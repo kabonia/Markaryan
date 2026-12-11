@@ -52,6 +52,38 @@ import Combine
 
     /// Листы, которые показал помощник (связь, магазины, калькулятор), — чтобы убрать их перед переходом в другой раздел.
     private var presentedSheets: [PresentedSheetHolder] = []
+
+    /// «Да» на платное в панели помощника: что и по какой цене. Только в памяти, живёт 10 с, срабатывает один раз.
+    private var paidConsent: (paid: AssistantPaid, credits: Int, at: Date)?
+}
+
+/// Платное действие, о котором помощник спрашивает с ценой.
+enum AssistantPaid: Sendable {
+    case render, cineTour
+}
+
+// MARK: - Платное голосом: цена и «да» — в панели помощника
+
+extension AssistantBus {
+    /// Панель: человек ответил «да» на «Рендер HD — 4 кредита. Делаем?» (credits — названная цена, 0 — из пакета).
+    /// Вызывается прямо перед отправкой команды в студию.
+    func confirmPaid(_ paid: AssistantPaid, credits: Int) {
+        paidConsent = (paid, credits, Date())
+    }
+
+    /// Студия перед платным: «да» на эту команду по этой же цене было в панели не раньше 10 с назад — запускать без
+    /// второго вопроса. Проверка снимает согласие. Цена другая или неизвестна (nil) — false: студия спросит сама.
+    func takeConfirmed(_ paid: AssistantPaid, credits: Int?) -> Bool {
+        guard let consent = paidConsent, consent.paid == paid else { return false }
+        paidConsent = nil
+        return credits == consent.credits && Date().timeIntervalSince(consent.at) <= 10
+    }
+
+    /// Экран платного, открытый голосом (кино‑прогулка): цену спрашивает панель помощника («Кино‑прогулка — 24 кредита.
+    /// Снимаем?»), «да» — `start`. false — спрашивает сам экран (открыли касанием, панель закрыта, цена неизвестна).
+    func askPaid(_ paid: AssistantPaid, credits: Int?, start: @escaping () -> Void) -> Bool {
+        VoiceAssistantModel.shared.askPaid(paid, credits: credits, start: start)
+    }
 }
 
 /// Итог команды в студии: «Диван у окна в гостиной», «+54 900 ₽ в смете».

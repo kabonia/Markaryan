@@ -2457,6 +2457,7 @@ struct WalkthroughView: View {
         let key = PhotoTourStore.key(model.map)
         guard let frames = PhotoTourStore.load(key) else {
             refreshPrices()
+            if AssistantBus.shared.askPaid(.cineTour, credits: CineWalkPipeline.price(map: model.map), start: { cineTask = Task { await makePhotoTour() } }) { return }
             confirmPhotoTour = true
             return
         }

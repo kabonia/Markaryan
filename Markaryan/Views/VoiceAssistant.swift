@@ -115,8 +115,18 @@ import Network
         var steps: [AssistantStep] = []
         var said: String
         var at = Date()
+        /// В вопросе платный рендер по названной цене (0 — из пакета): после «да» студия не спросит второй раз.
+        var renderCredits: Int?
+        /// Кино‑прогулка, о которой спросил экран прогулки: «да» — экран начинает съёмку сам.
+        var start: (() -> Void)?
+        /// Что сказать на «нет», если спрашивали только о платном («Хорошо, не снимаю.»).
+        var declined: String?
     }
     private var held: Held?
+    /// Человек сказал «да» на рендер с ценой: при отправке рендера в студию — согласие на 10 с (`AssistantBus.confirmPaid`).
+    private var paidAgreed: Int?
+    /// Голос отправил кино‑прогулку: её экран спросит цену в панели (`askPaid`), а не своим окном.
+    private var voiceCineAt: Date?
     /// Вопрос без ответа дольше двух минут — снят: «да» потом к нему не относится.
     static let heldLimit: TimeInterval = 120
     /// Как вернуть последнюю трату, бюджет, задачу или запись журнала («отмени», кнопка «Отменить»).
@@ -315,6 +325,8 @@ import Network
         typing = false
         awaitingReply = false
         dropHeld()
+        paidAgreed = nil
+        voiceCineAt = nil
         fillerSpeaking = false
         ignoredInARow = 0
         if bus.assistantOpen { bus.assistantOpen = false }
@@ -917,11 +929,88 @@ import Network
 
     // MARK: «Делаем?» — то, что трудно вернуть
 
-    /// Первое действие, которое делается только после «да». Платное (рендер, кино‑прогулка) спрашивает с ценой сама
-    /// студия, а без загруженного баланса не запускается вовсе (`paidBlocked`).
+    /// Первое действие, которое делается только после «да». Без загруженного баланса платное не запускается вовсе
+    /// (`paidBlocked`).
     private func firstHeld(_ actions: [AssistantAction]) -> Int? {
         let context = context()
-        return actions.firstIndex { AssistantRisk.of($0, context: context).map { !$0.isPaid } ?? false }
+        return actions.firstIndex { Self.needsYes(AssistantRisk.of($0, context: context)) }
+    }
+
+    /// Спросить «делаем?» перед этим: удаление, стены, бюджет, траты и платный рендер (вопрос с ценой). Кино‑прогулку
+    /// спрашивает её экран, когда прогулка построена и цена известна, — голосом через панель (`askPaid`).
+    private static func needsYes(_ risk: AssistantRisk?) -> Bool {
+        guard let risk else { return false }
+        switch risk {
+        case .render: return renderPrice() != .free
+        case .cineTour: return false
+        default: return true
+        }
+    }
+
+    /// Цена платного до запуска: как на кнопке студии.
+    enum PaidPrice: Equatable { case loading, free, credits(Int), pack }
+
+    /// Цена рендера HD — по тем же правилам, что и кнопка студии («Рендер HD»: `renderCredits`, `renderFromPack`):
+    /// кадр по движку сервера с запасом проверочных перерисовок (`GeometryLockedRender.credits`), рендеры в пакете —
+    /// «из пакета», оплата выключена — бесплатно. Баланс ещё не пришёл — `.loading`: платное не запускаем.
+    static func renderPrice() -> PaidPrice {
+        let billing = BillingCenter.shared
+        guard let me = billing.me else { return AIServerConfig.marketURL == nil ? .free : .loading }
+        guard me.enabled else { return .free }
+        if (me.packs?[BillingView.packKey("imageEdit")] ?? 0) > 0 { return .pack }
+        guard let credits = GeometryLockedRender.credits(frames: 1) ?? billing.credits(for: "imageEdit"), credits > 0 else { return .free }
+        return .credits(credits)
+    }
+
+    /// Перед вопросом о рендере: баланс не загрузился — не спрашиваем и не запускаем; кредитов не хватает — говорим,
+    /// сколько нужно, и кнопка «Пополнить баланс». `.ask` — цена для вопроса (nil — рендера в вопросе нет или он бесплатный).
+    private enum PaidGate { case ask(renderCredits: Int?), stop(String) }
+
+    private func paidGate(_ risks: [AssistantRisk]) async -> PaidGate {
+        guard risks.contains(.render) else { return .ask(renderCredits: nil) }
+        if let blocked = paidWithoutProject { return .stop(blocked) }
+        if Self.renderPrice() == .loading, let blocked = await paidBlocked() { return .stop(blocked) }
+        switch Self.renderPrice() {
+        case .credits(let need):
+            if let balance = BillingCenter.shared.me?.credits, balance < need {
+                needsTopUp = true
+                return .stop(String(format: "На рендер HD нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
+                                    CreditsText.count(need), CreditsText.count(balance)))
+            }
+            return .ask(renderCredits: need)
+        case .pack:
+            return .ask(renderCredits: 0)
+        case .free, .loading:
+            return .ask(renderCredits: nil)
+        }
+    }
+
+    /// Платное не спросили (баланс не загрузился, не хватает кредитов): сказать почему — и ничего не делать.
+    private func sayPaidStop(_ words: String, firstRound: Bool, said: String, onDevice: Bool = false, turn myTurn: Int) async {
+        if firstRound { remember(user: said, assistant: words) } else { appendAssistant(words) }
+        beginSpeaking()
+        Haptics.warning()
+        if onDevice { await voice.sayOnDevice(words, emotion: "sorry") } else { await voice.say(words, emotion: "sorry") }
+        guard turn == myTurn else { return }
+        afterPaidStop(turn: myTurn)
+    }
+
+    /// После «не хватает кредитов» панель ждёт с кнопкой «Пополнить баланс» (новое слушание её бы убрало);
+    /// иначе — обычный следующий шаг разговора.
+    private func afterPaidStop(turn myTurn: Int) {
+        guard needsTopUp else { afterTurn(expectReply: false, turn: myTurn); return }
+        guard turn == myTurn, panelOpen else { return }
+        awaitingReply = false
+        lastSpokeAt = Date()
+        phase = .idle
+        guard !typing else { return }
+        stopAudio()
+        scheduleCollapse(after: 20)
+    }
+
+    /// Только рендер в вопросе — на «нет» так и сказать.
+    private static func declinedWords(_ risks: [AssistantRisk]) -> String? {
+        !risks.isEmpty && risks.allSatisfy { $0 == .render } ? "Хорошо, без рендера.".tr : nil
     }
 
     /// В ответе есть то, что трудно вернуть: безопасное до него (открыть студию) — сразу, остальное — после «да».
@@ -949,8 +1038,18 @@ import Network
             }
         }
         let context = context()
-        let question = Self.question(for: rest.compactMap { AssistantRisk.of($0, context: context) }, store: store)
-        await ask(question, held: Held(actions: rest, reply: reply, request: request, said: said), firstRound: request != nil, turn: myTurn)
+        let risks = rest.compactMap { AssistantRisk.of($0, context: context) }
+        switch await paidGate(risks) {
+        case .stop(let words):
+            guard turn == myTurn, panelOpen else { return }
+            await sayPaidStop(words, firstRound: request != nil, said: said, turn: myTurn)
+        case .ask(let credits):
+            guard turn == myTurn, panelOpen else { return }
+            let question = Self.question(for: risks, store: store, renderCredits: credits)
+            await ask(question, held: Held(actions: rest, reply: reply, request: request, said: said, renderCredits: credits,
+                                           declined: Self.declinedWords(risks)),
+                      firstRound: request != nil, turn: myTurn)
+        }
     }
 
     /// Спросить «делаем?»: вопрос голосом и в панели («Да», «Не надо»); ответ — голосом, текстом или кнопкой.
@@ -972,6 +1071,21 @@ import Network
         dropHeld()
         history.append(AssistantTurn(role: "user", text: said))
         outcome = nil
+        // Кино‑прогулка: съёмку начинает её экран; ход виден там и на плашке задач.
+        if let start = waiting.start {
+            start()
+            Haptics.success()
+            let words = "Снимаю кино‑прогулку — это 2–3 минуты, можно свернуть.".tr
+            appendAssistant(words)
+            beginSpeaking()
+            await voice.say(words, emotion: "good")
+            guard turn == myTurn else { return }
+            afterTurn(expectReply: false, turn: myTurn)
+            return
+        }
+        // «Да» на рендер с ценой: студия получит согласие вместе с командой и не спросит второй раз.
+        paidAgreed = waiting.renderCredits
+        defer { paidAgreed = nil }
         if let reply = waiting.reply {
             appendAssistant(reply.say)
             await finish(reply, actions: waiting.actions, said: waiting.said, request: waiting.request, turn: myTurn)
@@ -982,8 +1096,9 @@ import Network
 
     /// «Нет»: ничего не трогаем.
     private func declineHeld(said: String, turn myTurn: Int) async {
+        let declined = held?.declined
         dropHeld()
-        let words = "Хорошо, ничего не меняю.".tr
+        let words = declined ?? "Хорошо, ничего не меняю.".tr
         remember(user: said, assistant: words)
         beginSpeaking()
         await voice.say(words, emotion: "neutral")
@@ -1016,11 +1131,15 @@ import Network
         Task { if yes { await confirmHeld(said: said, turn: myTurn) } else { await declineHeld(said: said, turn: myTurn) } }
     }
 
-    /// «Убрать “ковёр” и стену 3?», «Записать трату 4 500 ₽ — “Плитка”?» — что именно будет сделано.
-    static func question(for risks: [AssistantRisk], store: AppStore?) -> String {
+    /// «Убрать “ковёр” и стену 3?», «Записать трату 4 500 ₽ — “Плитка”?», «Рендер HD — 4 кредита. Делаем?» — что именно
+    /// будет сделано. renderCredits — цена рендера в вопросе (0 — из пакета, nil — бесплатно).
+    static func question(for risks: [AssistantRisk], store: AppStore?, renderCredits: Int? = nil) -> String {
+        if !risks.isEmpty, risks.allSatisfy({ $0 == .render }), let credits = renderCredits {
+            return credits > 0 ? String(format: "Рендер HD — %@. Делаем?".tr, CreditsText.count(credits)) : "Рендер HD — из пакета. Делаем?".tr
+        }
         var phrases: [String] = []
         for risk in risks {
-            let phrase = Self.phrase(risk, store: store)
+            let phrase = Self.phrase(risk, store: store, renderCredits: renderCredits)
             if !phrases.contains(phrase) { phrases.append(phrase) }
         }
         guard let first = phrases.first else { return "Делаем?".tr }
@@ -1035,7 +1154,7 @@ import Network
     }
 
     /// Что будет сделано — со строчной буквы: «убрать “ковёр”», «записать трату 4 500 ₽ — “Плитка”».
-    static func phrase(_ risk: AssistantRisk, store: AppStore?) -> String {
+    static func phrase(_ risk: AssistantRisk, store: AppStore?, renderCredits: Int? = nil) -> String {
         switch risk {
         case .budget(let value):
             return String(format: "поставить бюджет объекта %@".tr, CalculationEngine.money(value))
@@ -1072,7 +1191,8 @@ import Network
         case .resetCalculator:
             return "сбросить поля калькулятора".tr
         case .render:
-            return "сделать рендер HD".tr
+            guard let credits = renderCredits else { return "сделать рендер HD".tr }
+            return credits > 0 ? String(format: "сделать рендер HD за %@".tr, CreditsText.count(credits)) : "сделать рендер HD из пакета".tr
         case .cineTour:
             return "снять кино‑прогулку".tr
         }
@@ -1083,17 +1203,87 @@ import Network
         return first.uppercased() + text.dropFirst()
     }
 
-    /// Платное (рендер, кино‑прогулка) — только когда баланс известен: цену покажет студия, а без баланса её не знает
-    /// никто. Сборка без сервера оплаты — бесплатно. nil — можно.
+    /// Платное (рендер, кино‑прогулка) — только когда баланс известен: без него цену не знает никто. Пару секунд ждём
+    /// баланс, не пришёл — просим повторить. Сборка без сервера оплаты — бесплатно. nil — можно.
     private func paidBlocked() async -> String? {
         guard AIServerConfig.marketURL != nil else { return nil }
         let billing = BillingCenter.shared
         if billing.me == nil {
             let refresh = Task { await billing.refresh() }
-            _ = await waitUntil(seconds: 6) { billing.me != nil }
+            _ = await waitUntil(seconds: 4) { billing.me != nil }
             refresh.cancel()
         }
-        return billing.me == nil ? "Баланс ещё не загрузился, поэтому платное пока не запускаю. Проверьте интернет и попросите ещё раз".tr : nil
+        return billing.me == nil ? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr : nil
+    }
+
+    /// Студия закрыта, а своих проектов нет: помощник открыл бы демо‑проект и потратил кредиты на чужой дом.
+    private var paidWithoutProject: String? {
+        guard bus.studioMode == nil, store?.floorPlans.isEmpty ?? true else { return nil }
+        return "Рендер и кино‑прогулка делаются по проекту в 3D‑студии — откройте проект и скажите ещё раз".tr
+    }
+
+    /// Перед отправкой платного: «да» на рендер с ценой — согласие студии на 10 с (второго вопроса не будет);
+    /// кино‑прогулку цену спросит экран прогулки — через панель (`askPaid`).
+    private func armPaid(_ risk: AssistantRisk?) {
+        switch risk {
+        case .render?:
+            if let credits = paidAgreed {
+                paidAgreed = nil
+                bus.confirmPaid(.render, credits: credits)
+            }
+        case .cineTour?:
+            voiceCineAt = Date()
+        default:
+            break
+        }
+    }
+
+    /// Экран кино‑прогулки, открытой голосом, спрашивает цену здесь: «Кино‑прогулка — 24 кредита. Снимаем?»; «да» —
+    /// `start`. Бесплатно — сразу `start`. Не хватает кредитов — говорим и кнопка «Пополнить баланс». false — спросит
+    /// сам экран: открыли касанием, панель закрыта или занята, цена или баланс неизвестны.
+    func askPaid(_ paid: AssistantPaid, credits: Int?, start: @escaping () -> Void) -> Bool {
+        guard paid == .cineTour, let at = voiceCineAt, Date().timeIntervalSince(at) < 90 else { return false }
+        voiceCineAt = nil
+        guard panelOpen, !sampleMode, held == nil, !working, phase != .thinking,
+              phase != .listening || transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let billing = BillingCenter.shared
+        if AIServerConfig.marketURL == nil || billing.me?.enabled == false || credits == 0 {
+            start()
+            return true
+        }
+        guard let me = billing.me, let credits else { return false }
+        collapseTask?.cancel()
+        turn += 1
+        listenID += 1
+        stopRecognition()
+        transcript = ""
+        lastActivity = Date()
+        let myTurn = turn
+        let words: String
+        if me.credits < credits {
+            needsTopUp = true
+            words = String(format: "На кино‑прогулку нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
+                           CreditsText.count(credits), CreditsText.count(me.credits))
+            appendAssistant(words)
+        } else {
+            words = String(format: "Кино‑прогулка — %@. Снимаем?".tr, CreditsText.count(credits))
+            held = Held(said: "", start: start, declined: "Хорошо, не снимаю.".tr)
+            confirmQuestion = words
+            awaitingReply = true
+            appendAssistant(words)
+        }
+        let asking = held != nil
+        Task {
+            // Договорить начатое («Открываю кино‑прогулку») — потом вопрос.
+            _ = await waitUntil(seconds: 6) { !self.voice.isSpeaking }
+            guard turn == myTurn, panelOpen else { return }
+            beginSpeaking()
+            if !asking { Haptics.warning() }
+            await voice.say(words, emotion: asking ? "neutral" : "sorry")
+            guard turn == myTurn else { return }
+            if asking { afterTurn(expectReply: true, turn: myTurn) } else { afterPaidStop(turn: myTurn) }
+        }
+        return true
     }
 
     /// Ответ — и что дальше: ждёт ответа или «слушать дальше» — снова слушает; иначе панель скоро свернётся.
@@ -1115,7 +1305,9 @@ import Network
         } else {
             phase = .idle
             stopAudio()
-            scheduleCollapse(after: canUndo || usedStudio ? 12 : 7)
+            // Открывается кино‑прогулка — панель ждёт её вопроса о цене («Кино‑прогулка — 24 кредита. Снимаем?»).
+            let cineComing = voiceCineAt.map { Date().timeIntervalSince($0) < 60 } ?? false
+            scheduleCollapse(after: cineComing ? 30 : (canUndo || usedStudio ? 12 : 7))
         }
     }
 
@@ -1275,7 +1467,12 @@ import Network
     }
 
     private func run(_ action: AssistantAction) async -> ActionResult {
-        if AssistantRisk.of(action, context: context())?.isPaid == true, let blocked = await paidBlocked() { return .failed(blocked) }
+        let risk = AssistantRisk.of(action, context: context())
+        if risk?.isPaid == true {
+            if let blocked = paidWithoutProject { return .failed(blocked) }
+            if let blocked = await paidBlocked() { return .failed(blocked) }
+        }
+        armPaid(risk)
         let screens = AssistantScreens.shared
         if screens.handles(action.name) {
             let inStudio = screens.top?.id == "studio"
@@ -1482,8 +1679,8 @@ import Network
             afterTurn(expectReply: false, turn: myTurn)
             return
         }
-        // Удаление, бюджет, траты — и без сервера только после «да»: безопасное до них — сразу.
-        if let cut = steps.firstIndex(where: { AssistantRisk.of($0.command).map { !$0.isPaid } ?? false }) {
+        // Удаление, бюджет, траты, платный рендер — и без сервера только после «да»: безопасное до них — сразу.
+        if let cut = steps.firstIndex(where: { Self.needsYes(AssistantRisk.of($0.command)) }) {
             let safe = Array(steps[..<cut])
             if !safe.isEmpty {
                 let done = await executeSteps(safe)
@@ -1497,8 +1694,19 @@ import Network
                 }
             }
             let rest = Array(steps[cut...])
-            let question = Self.question(for: rest.compactMap { AssistantRisk.of($0.command) }, store: store)
-            held = Held(steps: rest, said: text)
+            let risks = rest.compactMap { AssistantRisk.of($0.command) }
+            let credits: Int?
+            switch await paidGate(risks) {
+            case .stop(let words):
+                guard turn == myTurn, panelOpen else { return }
+                await sayPaidStop(words, firstRound: false, said: text, onDevice: true, turn: myTurn)
+                return
+            case .ask(let price):
+                guard turn == myTurn, panelOpen else { return }
+                credits = price
+            }
+            let question = Self.question(for: risks, store: store, renderCredits: credits)
+            held = Held(steps: rest, said: text, renderCredits: credits, declined: Self.declinedWords(risks))
             confirmQuestion = question
             awaitingReply = true
             appendAssistant(question)
@@ -1539,7 +1747,12 @@ import Network
         defer { working = false }
         var last: AssistantOutcome?
         for step in steps {
-            if AssistantRisk.of(step.command)?.isPaid == true, let blocked = await paidBlocked() { return (last, blocked, false) }
+            let risk = AssistantRisk.of(step.command)
+            if risk?.isPaid == true {
+                if let blocked = paidWithoutProject { return (last, blocked, false) }
+                if let blocked = await paidBlocked() { return (last, blocked, false) }
+            }
+            armPaid(risk)
             freshUndo = nil
             switch await execute(step.command) {
             case .done(let result):

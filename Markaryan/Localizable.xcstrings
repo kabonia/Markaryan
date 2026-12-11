@@ -215625,29 +215625,6 @@
         }
       }
     },
-    "Баланс ещё не загрузился, поэтому платное пока не запускаю. Проверьте интернет и попросите ещё раз": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your balance hasn't loaded yet, so I won't start anything paid. Check your connection and ask again"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu saldo aún no se ha cargado, así que no inicio nada de pago. Revisa la conexión y vuelve a pedirlo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "余额还没加载出来，所以暂时不启动付费功能。请检查网络后再说一次"
-          }
-        }
-      }
-    },
     "Делаем?": {
       "extractionState": "manual",
       "localizations": {
@@ -216288,6 +216265,282 @@
           "stringUnit": {
             "state": "translated",
             "value": "花了多少钱？请连同金额一起说，例如：“水泥花了4500”。"
+          }
+        }
+      }
+    },
+    "Рендер HD — %@. Делаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HD render — %@. Shall I go ahead?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render HD — %@. ¿Lo hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高清渲染 — %@。要执行吗？"
+          }
+        }
+      }
+    },
+    "Рендер HD — из пакета. Делаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HD render — from your pack. Shall I go ahead?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render HD — del paquete. ¿Lo hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高清渲染 — 从套餐扣除。要执行吗？"
+          }
+        }
+      }
+    },
+    "сделать рендер HD за %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make an HD render for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hacer un render HD por %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成高清渲染图（%@）"
+          }
+        }
+      }
+    },
+    "сделать рендер HD из пакета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make an HD render from your pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hacer un render HD del paquete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从套餐中生成高清渲染图"
+          }
+        }
+      }
+    },
+    "На рендер HD нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An HD render needs %@, but your balance is %@. You can top up with the button below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un render HD necesita %@, pero tu saldo es de %@. Puedes recargar con el botón de abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高清渲染需要%@，但余额只有%@。可以用下方按钮充值。"
+          }
+        }
+      }
+    },
+    "На кино‑прогулку нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cinematic walkthrough needs %@, but your balance is %@. You can top up with the button below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El recorrido cinematográfico necesita %@, pero tu saldo es de %@. Puedes recargar con el botón de abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游需要%@，但余额只有%@。可以用下方按钮充值。"
+          }
+        }
+      }
+    },
+    "Кино‑прогулка — %@. Снимаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic walkthrough — %@. Shall I film it?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido cinematográfico — %@. ¿Lo grabo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级漫游 — %@。要拍吗？"
+          }
+        }
+      }
+    },
+    "Хорошо, не снимаю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay, I won't film it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De acuerdo, no lo grabo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，不拍了。"
+          }
+        }
+      }
+    },
+    "Хорошо, без рендера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay, no render."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De acuerdo, sin render."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，不做渲染。"
+          }
+        }
+      }
+    },
+    "Снимаю кино‑прогулку — это 2–3 минуты, можно свернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filming the cinematic walkthrough — about 2–3 minutes, you can switch away meanwhile."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabando el recorrido cinematográfico: 2–3 minutos, puedes minimizar la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在拍摄电影级漫游——大约 2–3 分钟，可以先切到后台。"
+          }
+        }
+      }
+    },
+    "Баланс ещё загружается — скажите ещё раз через пару секунд": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your balance is still loading — say it again in a couple of seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu saldo aún se está cargando: dilo otra vez en un par de segundos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额还在加载——过几秒再说一次"
+          }
+        }
+      }
+    },
+    "Рендер и кино‑прогулка делаются по проекту в 3D‑студии — откройте проект и скажите ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renders and cinematic walkthroughs are made from a project in the 3D studio — open a project and say it again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los renders y recorridos cinematográficos se hacen a partir de un proyecto en el estudio 3D: abre un proyecto y dilo otra vez"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图和电影级漫游需要基于 3D 工作室中的项目——请先打开项目，再说一次"
           }
         }
       }

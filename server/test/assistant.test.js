@@ -90,6 +90,7 @@ test('подсказка: заметки студии — только когд�
   assert.match(studio, /В СТУДИИ/);
   assert.match(studio, /what = settings, а не профиль/);
   assert.match(studio, /ты цену не называй/);
+  assert.match(studio, /say — «Открываю кино‑прогулку», а не «снимаю»/);
   assert.match(studio, /studio\.elevateItem/);
   assert.match(studio, /сама не предлагай/);
   const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
@@ -315,7 +316,10 @@ test('подсказка: удаление, стены, бюджет и трат
   assert.match(female, /не переспрашивай сама;/);
   assert.match(female, /купил 20 мешков цемента» — спроси, сколько заплатил/);
   assert.match(female, /отменить словом «отмени»/);
+  assert.match(female, /платное — с ценой/);
+  assert.match(female, /цену сама не называй;/);
   const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
   assert.match(male, /не переспрашивай сам;/);
   assert.match(male, /Удалять что‑то сам не предлагай/);
+  assert.match(male, /цену сам не называй;/);
 });
