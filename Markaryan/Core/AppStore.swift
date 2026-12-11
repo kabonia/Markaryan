@@ -129,6 +129,16 @@ extension SmetaProBackup {
 }
 
 @MainActor final class AppStore: ObservableObject {
+    /// Одно хранилище на процесс: приложение и Siri («Команды») работают с ним же. Раньше Siri, поднявшая приложение
+    /// в фоне, создавала своё AppStore, а потом экран — второе: отложенная запись одного могла затереть правки другого.
+    static func main() -> AppStore {
+        if let existing = mainInstance { return existing }
+        let store = AppStore()
+        mainInstance = store
+        return store
+    }
+    private static var mainInstance: AppStore?
+
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0
     @Published var favorites: Set<String> = [] { didSet { scheduleSave(favorites, key: "favorites") } }

@@ -4,7 +4,7 @@ import Combine
 
 @main struct MarkaryanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var store = AppStore()
+    @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
