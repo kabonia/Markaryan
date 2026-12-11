@@ -249,7 +249,11 @@ export const supportsVision = () => true;
 // ещё и из provider.options.elevenlabs.language_code. Цены в ответе нет (только X-Generation-Id): расход считается
 // по цене за знак — оценка (estimated) в data/costs.log.
 
-/** Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык. */
+/**
+ * Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык.
+ * ElevenLabs: стандартные голоса (jessica, eric и др.) ElevenLabs отключает 31.12.2026, замены (Infinity) в каталоге
+ * OpenRouter пока нет — поэтому по умолчанию озвучка на MAI‑Voice 2.1 (config.js), ElevenLabs — только с голосом из .env.
+ */
 const SPEECH_VOICES = {
   elevenlabs: { female: 'jessica', male: 'eric' },
   google: { female: 'Kore', male: 'Charon' },

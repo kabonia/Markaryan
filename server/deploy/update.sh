@@ -55,6 +55,12 @@ setenv DEV_GIFT list
 setenv ATTEST_STRICT tts,helper,redraw,reject
 setenv SMS_PROVIDER none
 grep -q '^SUPPORT_ADMIN_KEY=.' "$ENVF" || printf 'SUPPORT_ADMIN_KEY=%s\n' "$(openssl rand -hex 24)" >> "$ENVF"
+# Озвучка: ElevenLabs первым и свои голоса («microsoft=…-Flash») ломают озвучку по умолчанию (MAI‑Voice 2.1).
+# Такие строки не удаляются, а выключаются пометкой — видно, что было.
+offenv() { if grep -qE "^$1=$2" "$ENVF"; then sed -i -E "s|^($1=$2.*)$|# выключено $TS: \1|" "$ENVF"; echo "Выключено в настройках: $1"; fi; }
+offenv OPENROUTER_TTS_MODELS '.*elevenlabs'
+offenv OPENROUTER_TTS_VOICE_FEMALE '.'
+offenv OPENROUTER_TTS_VOICE_MALE '.'
 if [ $GIT = 1 ]; then
   if ! git -C "$CODE" merge -q --ff-only origin/main; then echo "СТОП: не обновился до main. Код прежний. Пришлите мне этот вывод."; exit 1; fi
   ROLLBACK="git -C $CODE checkout -q $PREV"

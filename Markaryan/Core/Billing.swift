@@ -143,7 +143,7 @@ final class BillingCenter: ObservableObject {
                     Haptics.success()
                 case .sandbox:
                     await transaction.finish()
-                    message = "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.".tr
+                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на этом устройстве исчерпан.".tr
                 case .otherAccount:
                     message = "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.".tr
                 case .notDelivered:
@@ -323,7 +323,7 @@ struct BillingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 balance
-                // Номер аккаунта — всегда (для поддержки и входа на другом устройстве), в любой стране.
+                // Номер аккаунта — всегда (для обращений в поддержку), в любой стране.
                 if billing.me != nil { accountCard }
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
@@ -426,7 +426,7 @@ struct BillingView: View {
             // Правило App Store 3.1.1/3.1.3(b): внутри приложения не указываем, где и как оплатить мимо App Store —
             // только номер аккаунта (кредиты, купленные в других местах, появляются здесь сами).
             Text("ВАШ АККАУНТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
-            Text("Номер аккаунта — для поддержки и для входа на другом устройстве. Баланс и подписка обновляются здесь автоматически.")
+            Text("Номер аккаунта — для обращений в поддержку. Баланс и подписка обновляются здесь автоматически.")
                 .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Text(billing.me?.code ?? "—").font(.system(.title3, design: .monospaced, weight: .bold)).foregroundStyle(Theme.ink)
@@ -436,12 +436,17 @@ struct BillingView: View {
                 }
             }
             .padding(14).fieldSurface(14)
+            // Правило 3.1.1: в приложении автосписание оформленной вне App Store подписки можно только выключить.
             if let pay = billing.me?.autopay {
-                Toggle(isOn: Binding(get: { pay.on }, set: { on in Task { await billing.setAutopay(on) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Автопродление подписки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(pay.title ?? "Сохранённый способ оплаты").font(.caption).foregroundStyle(Theme.muted)
+                if pay.on {
+                    Toggle(isOn: Binding(get: { pay.on }, set: { on in if !on { Task { await billing.setAutopay(false) } } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Автопродление подписки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(pay.title ?? "Сохранённый способ оплаты").font(.caption).foregroundStyle(Theme.muted)
+                        }
                     }
+                } else {
+                    Text("Автопродление подписки выключено.").font(.caption).foregroundStyle(Theme.muted)
                 }
             }
         }
