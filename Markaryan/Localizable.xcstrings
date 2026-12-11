@@ -214335,6 +214335,52 @@
           }
         }
       }
+    },
+    "Впишите сумму с чека": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the receipt total"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce el total del recibo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入收据总额"
+          }
+        }
+      }
+    },
+    "ИИ прочитал %@ — записываем вашу сумму": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI read %@ — we'll record your amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA leyó %@: registraremos tu importe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 识别为 %@ — 将记录您输入的金额"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
