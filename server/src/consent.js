@@ -1,5 +1,6 @@
 // Согласия в приложении (например, на отправку данных ИИ): пока только счётчик — сколько установок за день согласились
-// или отказались, по виду и версии текста. Номера установок не хранятся: только хэш на один день, чтобы не считать дважды.
+// или отказались, по виду и версии текста. Номера установок не хранятся нигде: чтобы не считать дважды, сервер помнит
+// только в памяти хэши сегодняшних ответов с солью, случайной на этот день (её нет на диске — хэш не сверить с номером).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -8,20 +9,25 @@ import { ApiError } from './util.js';
 
 const KEEP_DAYS = 400;
 let state = null;
+// Кто уже ответил сегодня — только в памяти. Перезапуск сервера посреди дня может посчитать ответ ещё раз: это счётчик,
+// а не учёт людей.
+let seen = { day: '', salt: null, ids: new Set() };
 const file = () => path.join(config.dataDir, 'consent.json');
 function load() {
   if (state) return state;
-  try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = {}; }
-  state.days ||= {}; state.seen ||= { day: '', ids: {} };
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { /* первый запуск */ }
+  // Только счётчики по дням: хэши ответов (их хранила прежняя версия) на диск больше не попадают.
+  state = { days: saved && typeof saved.days === 'object' && saved.days ? saved.days : {} };
   return state;
 }
 function save() {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state));
+  fs.writeFileSync(`${file()}.tmp`, JSON.stringify({ days: state.days }));
   fs.renameSync(`${file()}.tmp`, file());
 }
 /** For tests. */
-export function reset() { state = { days: {}, seen: { day: '', ids: {} } }; }
+export function reset() { state = { days: {} }; seen = { day: '', salt: null, ids: new Set() }; }
 
 export function record(installId, body, now = new Date()) {
   const kind = String(body?.kind ?? 'ai').trim();
@@ -32,11 +38,10 @@ export function record(installId, body, now = new Date()) {
   if (typeof accepted !== 'boolean') throw new ApiError(400, 'Нет ответа: granted.');
   const s = load();
   const day = now.toISOString().slice(0, 10);
-  if (s.seen.day !== day) s.seen = { day, ids: {} };
-  const salt = `${day}:${process.env.CONSENT_SALT || config.dataDir}`;
-  const id = crypto.createHash('sha256').update(`${salt}:${installId}:${kind}:${version}:${accepted}`).digest('hex').slice(0, 20);
-  if (!s.seen.ids[id]) {
-    s.seen.ids[id] = 1;
+  if (seen.day !== day) seen = { day, salt: crypto.randomBytes(16).toString('hex'), ids: new Set() };
+  const id = crypto.createHash('sha256').update(`${seen.salt}:${installId}:${kind}:${version}:${accepted}`).digest('hex').slice(0, 20);
+  if (!seen.ids.has(id)) {
+    seen.ids.add(id);
     const key = `${kind}:v${version}:${accepted ? 'yes' : 'no'}`;
     const counts = (s.days[day] ||= {});
     counts[key] = (counts[key] || 0) + 1;

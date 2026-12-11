@@ -459,3 +459,26 @@ test('возврат за брак кадра откатывает и накоп
   billing.rejectRender(id, 'frame-c:a1');
   assert.equal(billing.carryOf(id), 0);
 });
+
+test('помощник: вопрос с фото — обычной цепочкой моделей, не через Hermes; только текст — Hermes', async (t) => {
+  const { config } = await import('../src/config.js');
+  const ai = await import('../src/ai.js');
+  const saved = { fetch: globalThis.fetch, hermes: { ...config.hermes }, openrouter: { ...config.openrouter }, providers: config.providers };
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ model: 'm', choices: [{ finish_reason: 'stop', message: { content: 'ответ' } }], usage: { cost: 0.0001 } }), { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = saved.fetch; Object.assign(config.hermes, saved.hermes); Object.assign(config.openrouter, saved.openrouter); config.providers = saved.providers; });
+  Object.assign(config.hermes, { apiKey: 'hermes-test', base: 'http://hermes.test/v1' });
+  Object.assign(config.openrouter, { apiKey: 'or-test', base: 'http://openrouter.test/api/v1', models: ['openai/gpt-test'], helperModels: ['openai/gpt-test'] });
+  config.providers = ['openrouter', 'hermes'];
+
+  assert.equal(await ai.chat({ tier: 'helper', system: 's', messages: [{ role: 'user', text: 'что на фото?', image: 'AAAA' }] }), 'ответ');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].startsWith('http://openrouter.test/'), calls[0]);
+
+  calls.length = 0;
+  assert.equal(await ai.chat({ tier: 'helper', system: 's', messages: [{ role: 'user', text: 'сколько плитки на 10 м²?' }] }), 'ответ');
+  assert.ok(calls[0].startsWith('http://hermes.test/'), calls[0]);
+});

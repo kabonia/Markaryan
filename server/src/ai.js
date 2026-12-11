@@ -40,8 +40,10 @@ async function withFallback(task, { needsVision = false, needsImages = false, fo
 }
 
 export const chat = async (params) => {
-  // Встроенный помощник (tier helper, текст) отвечает агент Hermes; при сбое — обычная цепочка.
-  if (params.tier === 'helper' && hasHermes()) {
+  // Встроенный помощник (tier helper, только текст) отвечает агент Hermes; при сбое — обычная цепочка. Вопрос с фото —
+  // сразу обычной цепочкой моделей: фото человека в Hermes не уходят.
+  const photos = params.messages.some((m) => m.image);
+  if (params.tier === 'helper' && hasHermes() && !photos) {
     try {
       markUnmetered(); addUnmeteredEstimate('hermes');
       return await hermes.chat(params);
@@ -50,7 +52,7 @@ export const chat = async (params) => {
       console.warn(`[ai] hermes failed: ${error.message}`);
     }
   }
-  return withFallback((api) => api.chat(params), { needsVision: params.messages.some((m) => m.image) });
+  return withFallback((api) => api.chat(params), { needsVision: photos });
 };
 /** `params.model` — the model the app picked (OpenRouter only); `params.meta` receives the provider and the model that answered. */
 export const json = (params) => withFallback((api, name) => {
