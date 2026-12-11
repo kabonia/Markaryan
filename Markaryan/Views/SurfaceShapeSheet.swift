@@ -1,0 +1,327 @@
+import SwiftUI
+import ARKit
+
+// MARK: - «По форме»: площадь не прямоугольной или кривой поверхности для поля «Площадь» любого калькулятора.
+// Одна точка встраивания — `SurfaceShapeButton`: кнопка под полем площади открывает лист, выбранная площадь
+// возвращается в поле. Расчёт — Core/SurfaceShapes.swift; этот экран можно переделать под новый дизайн, не трогая его.
+
+/// Единственная точка встраивания в калькулятор: под полем «Площадь» — «По форме», у калькулятора свода под пролётом —
+/// «Измерить камерой» (заполняет пролёт, подъём и длину). Для остальных полей ничего не показывает.
+struct SurfaceShapeEntry: View {
+    let kind: CalculationKind
+    let fieldID: String
+    /// Записать значение в поле калькулятора: id поля и текст числа (метры, м²).
+    let write: (String, String) -> Void
+    @State private var camera = false
+
+    init(kind: CalculationKind, fieldID: String, write: @escaping (String, String) -> Void) {
+        self.kind = kind; self.fieldID = fieldID; self.write = write
+    }
+
+    var body: some View {
+        if fieldID == "area" {
+            SurfaceShapeButton { write("area", $0) }
+        } else if kind == .archRoof && fieldID == "span" && ARWorldTrackingConfiguration.isSupported {
+            Button { camera = true } label: {
+                Label("Измерить арку камерой", systemImage: "viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            .buttonStyle(.plain)
+            .fullScreenCover(isPresented: $camera) {
+                SurfaceCaptureView(kind: .vault) { outcome in
+                    guard case .shape(let result) = outcome else { return }
+                    for id in ["span", "rise", "length"] {
+                        if let value = result.values[id] { write(id, CalculationEngine.format((value * 100).rounded() / 100)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SurfaceShapeButton: View {
+    /// Подставить площадь (м², текстом в формате калькулятора) в поле.
+    let onPick: (String) -> Void
+    @State private var open = false
+
+    init(onPick: @escaping (String) -> Void) { self.onPick = onPick }
+
+    var body: some View {
+        Button { open = true } label: {
+            Label("По форме: арка, свод, купол, контур…", systemImage: "skew")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("Посчитать площадь кривой или не прямоугольной поверхности"))
+        .sheet(isPresented: $open) {
+            SurfaceShapeSheet { area in onPick(area); open = false }
+        }
+    }
+}
+
+struct SurfaceShapeSheet: View {
+    let onUse: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: SurfaceShapeKind = .vault
+    @State private var texts: [String: String] = [:]
+    @State private var pointsText = "0 0; 6 0; 6 4; 3 6; 0 4"
+    @State private var useProjection = false
+    @FocusState private var focused: String?
+    @State private var camera = false
+    /// Предупреждение обмера камерой (точки разбросаны, не полукруг…).
+    @State private var captureNote: String?
+    /// Площадь по сетке лидара — показывается вместо расчёта по размерам, пока их не поменяли.
+    @State private var meshArea: Double?
+
+    init(onUse: @escaping (String) -> Void) { self.onUse = onUse }
+
+    // Ввод в метрах или футах — как выбрано в профиле (Units.imperial); расчёт всегда в метрах.
+    private let imperial = Units.imperial
+    private static let foot = 0.3048
+    private func isLength(_ param: SurfaceParam) -> Bool { param.unit == "м" }
+    private func unitLabel(_ param: SurfaceParam) -> String { isLength(param) && imperial ? "ft" : param.unit.tr }
+    /// Начальное значение поля в единицах человека: в футах — пересчёт метров с одним знаком.
+    private func initialText(_ param: SurfaceParam) -> String {
+        guard imperial, isLength(param), let meters = CalculationEngine.parse(param.initial) else { return param.initial }
+        return CalculationEngine.format((meters / Self.foot * 10).rounded() / 10)
+    }
+    /// Число из поля в метрах (или как есть — для градусов и штук).
+    private func number(_ param: SurfaceParam) -> Double? {
+        guard let value = CalculationEngine.parse(texts[param.id] ?? initialText(param)) else { return nil }
+        return isLength(param) && imperial ? value * Self.foot : value
+    }
+    /// Точки контура в метрах.
+    private var pointsInMeters: [(x: Double, y: Double)]? {
+        SurfaceGeometry.parsePoints(pointsText).map { pts in imperial ? pts.map { ($0.x * Self.foot, $0.y * Self.foot) } : pts }
+    }
+
+    private var measure: Result<SurfaceMeasure, Error> {
+        let numbers = currentNumbers
+        let points = kind == .polygon ? (pointsInMeters ?? []) : []
+        if kind == .polygon && pointsInMeters == nil {
+            return .failure(SurfaceShapeError(message: "Не разобрать точки: пишите пары «x y» через точку с запятой."))
+        }
+        return Result { try SurfaceGeometry.measure(kind, numbers, points: points) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ParamCard("Кривые поверхности", icon: "rainbow", palette: .blue) {
+                        OptionChips(SurfaceShapeKind.allCases.filter(\.isCurved).map { ($0.rawValue, $0.title) }, selection: kindBinding)
+                    }
+                    ParamCard("Плоские фигуры", icon: "triangle", palette: .slate) {
+                        OptionChips(SurfaceShapeKind.allCases.filter { !$0.isCurved }.map { ($0.rawValue, $0.title) }, selection: kindBinding)
+                    }
+                    ParamCard(kind.title, icon: kind.icon, palette: .teal) {
+                        Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                        if SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported {
+                            Button { camera = true } label: { SecondaryActionLabel(title: "Измерить камерой", icon: "viewfinder") }
+                                .buttonStyle(PremiumPressStyle())
+                        }
+                        if let captureNote { Label(captureNote.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+                        SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
+                                              points: kind == .polygon ? (pointsInMeters ?? []) : [])
+                            .frame(height: 120).frame(maxWidth: .infinity)
+                        if kind == .polygon {
+                            Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                            TextField("0 0; 6 0; 6 4", text: $pointsText, axis: .vertical).lineLimit(2...6)
+                                .font(.body.monospacedDigit()).padding(12).fieldSurface(14).focused($focused, equals: "points")
+                        } else {
+                            ForEach(kind.params) { param in
+                                NumberInputField(title: "\(param.title.tr), \(unitLabel(param))", text: textBinding(param), id: param.id, focused: $focused)
+                            }
+                        }
+                    }
+                    resultCard
+                }
+                .padding(20)
+            }
+            .background(Theme.background)
+            .navigationTitle(Text("Площадь по форме"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
+            .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }
+            .onChange(of: pointsText) { _, _ in meshArea = nil }
+        }
+    }
+
+    /// Итог обмера камерой → форма и поля листа (в футах, если так выбрано в профиле).
+    private func apply(_ outcome: SurfaceCaptureOutcome) {
+        switch outcome {
+        case .meshArea(let area):
+            meshArea = area
+            captureNote = nil
+        case .shape(let result):
+            kind = result.kind
+            var filled: [String: String] = [:]
+            for param in result.kind.params {
+                guard let meters = result.values[param.id] else { continue }
+                let value = isLength(param) && imperial ? meters / Self.foot : meters
+                filled[param.id] = CalculationEngine.format((value * 100).rounded() / 100)
+            }
+            texts = filled
+            if result.kind == .polygon { pointsText = SurfaceCapture.pointsText(result.points, feet: imperial) }
+            // Подсказку ставим после полей: их onChange её сбросил бы.
+            DispatchQueue.main.async { captureNote = result.warning; meshArea = nil }
+        }
+    }
+
+    @ViewBuilder private var resultCard: some View {
+        if let meshArea {
+            ParamCard("По 3D‑сетке лидара", icon: "cube.transparent", palette: .green) {
+                row("Площадь поверхности", Units.area(meshArea, digits: 2))
+                Text("Реальная поверхность внутри отмеченного контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
+                PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
+                    onUse(CalculationEngine.format((meshArea * 100).rounded() / 100))
+                }
+            }
+        } else {
+            shapeResult
+        }
+    }
+
+    @ViewBuilder private var shapeResult: some View {
+        switch measure {
+        case .failure(let error):
+            Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
+        case .success(let m):
+            ParamCard("Результат", icon: "equal", palette: .green) {
+                row("Площадь поверхности (развёртка)", Units.area(m.area, digits: 2))
+                if kind.isCurved { row("Площадь в плане", Units.area(m.projection, digits: 2)) }
+                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), Units.length(arc)) }
+                if let ends = m.endsArea { row("Два торца под дугой", Units.area(ends, digits: 2)) }
+                row("Периметр по краю", Units.length(m.perimeter))
+                if let volume = m.volume { row("Объём под поверхностью", Units.volume(volume)) }
+                if let r = m.radius { row("Радиус", Units.length(r)) }
+                if kind.isCurved {
+                    Toggle("Подставить площадь в плане, а не развёртку", isOn: $useProjection).font(.caption)
+                }
+                if imperial {
+                    Text("Калькулятор считает в м²: площадь подставится в квадратных метрах.").font(.caption).foregroundStyle(Theme.muted)
+                }
+                PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
+                    let value = useProjection && kind.isCurved ? m.projection : m.area
+                    onUse(CalculationEngine.format((value * 100).rounded() / 100))
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title.tr).foregroundStyle(Theme.muted)
+            Spacer()
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
+        }
+    }
+
+    private var currentNumbers: [String: Double] {
+        var numbers: [String: Double] = [:]
+        for param in kind.params { numbers[param.id] = number(param) }
+        return numbers
+    }
+
+    private var kindBinding: Binding<String> {
+        Binding(get: { kind.rawValue }, set: { kind = SurfaceShapeKind(rawValue: $0) ?? kind; useProjection = false; meshArea = nil; captureNote = nil })
+    }
+
+    private func textBinding(_ param: SurfaceParam) -> Binding<String> {
+        Binding(get: { texts[param.id] ?? initialText(param) }, set: { texts[param.id] = $0 })
+    }
+}
+
+/// Схематичный профиль формы (вид сбоку или сверху), чтобы было понятно, что значат размеры.
+struct SurfaceProfilePreview: View {
+    let kind: SurfaceShapeKind
+    let measure: SurfaceMeasure?
+    let values: [String: Double]
+    /// Точки контура (для «Контур по точкам»).
+    var points: [(x: Double, y: Double)] = []
+
+    var body: some View {
+        Canvas { context, size in
+            let path = profile(in: CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 12))
+            context.fill(path, with: .color(Theme.accent.opacity(0.15)))
+            context.stroke(path, with: .color(Theme.accent), lineWidth: 2.5)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func v(_ id: String, _ fallback: Double) -> Double { values[id].flatMap { $0 > 0 ? $0 : nil } ?? fallback }
+
+    private func profile(in rect: CGRect) -> Path {
+        // Всё в Double, в точки — в конце: так не смешиваются CGFloat и Double.
+        let left = Double(rect.minX), top = Double(rect.minY), width = Double(rect.width), height = Double(rect.height)
+        let midX = left + width / 2, midY = top + height / 2, bottom = top + height
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+        var path = Path()
+        switch kind {
+        case .vault, .semicircleVault, .segment, .dome:
+            // Дуга по хорде и подъёму, вписанная в рамку с сохранением пропорций.
+            let chord = kind == .dome ? v("diameter", 4) : v("span", 4)
+            let rise = kind == .semicircleVault ? chord / 2 : v("rise", 1)
+            let scale = min(width / chord, height / rise)
+            let w = chord * scale, h = rise * scale
+            let radius = ArcMath.radius(chord: w, rise: h)
+            let half = ArcMath.angle(chord: w, rise: h) / 2
+            path.move(to: pt(midX - w / 2, bottom))
+            path.addArc(center: pt(midX, bottom - h + radius), radius: CGFloat(radius),
+                        startAngle: .radians(-Double.pi / 2 - half), endAngle: .radians(-Double.pi / 2 + half), clockwise: false)
+            path.addLine(to: pt(midX + w / 2, bottom))
+            path.closeSubpath()
+        case .cone, .triangle, .hipRoof:
+            let base = kind == .triangle ? v("base", 6) : (kind == .cone ? v("diameter", 4) : v("length", 6))
+            let h = kind == .triangle ? v("height", 2) : v("rise", 1.5)
+            let scale = min(width / base, height / h)
+            path.move(to: pt(midX - base * scale / 2, bottom))
+            path.addLine(to: pt(midX, bottom - h * scale))
+            path.addLine(to: pt(midX + base * scale / 2, bottom))
+            path.closeSubpath()
+        case .wave:
+            let span = v("span", 6), amp = v("amplitude", 0.5), waves = v("waves", 2)
+            let scale = min(width / span, height / max(amp, span / 6))
+            let w = span * scale, a = amp * scale / 2
+            for i in 0...120 {
+                let x = Double(i) / 120 * w
+                let p = pt(midX - w / 2 + x, midY - a * sin(2 * Double.pi * waves * x / w))
+                if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+        case .trapezoid:
+            let lower = v("bottom", 6), upper = v("top", 3), h = v("height", 2)
+            let scale = min(width / max(lower, upper), height / h)
+            path.move(to: pt(midX - lower * scale / 2, bottom))
+            path.addLine(to: pt(midX - upper * scale / 2, bottom - h * scale))
+            path.addLine(to: pt(midX + upper * scale / 2, bottom - h * scale))
+            path.addLine(to: pt(midX + lower * scale / 2, bottom))
+            path.closeSubpath()
+        case .rectangle:
+            let a = v("length", 5), b = v("width", 3)
+            let scale = min(width / a, height / b)
+            path.addRect(CGRect(x: midX - a * scale / 2, y: midY - b * scale / 2, width: a * scale, height: b * scale))
+        case .circle, .sector:
+            let side = min(width, height)
+            if kind == .circle { path.addEllipse(in: CGRect(x: midX - side / 2, y: midY - side / 2, width: side, height: side)) }
+            else {
+                path.move(to: pt(midX, midY))
+                path.addArc(center: pt(midX, midY), radius: CGFloat(side / 2), startAngle: .degrees(-90), endAngle: .degrees(-90 + v("angle", 90)), clockwise: false)
+                path.closeSubpath()
+            }
+        case .polygon:
+            // Контур по введённым точкам (ось y — вверх), вписанный в рамку.
+            guard points.count >= 2, let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
+                  let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { break }
+            let scale = min(width / max(maxX - minX, 0.01), height / max(maxY - minY, 0.01))
+            let offsetX = midX - (maxX - minX) * scale / 2, offsetY = midY + (maxY - minY) * scale / 2
+            for (i, p) in points.enumerated() {
+                let q = pt(offsetX + (p.x - minX) * scale, offsetY - (p.y - minY) * scale)
+                if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
+            }
+            path.closeSubpath()
+        }
+        return path
+    }
+
+}

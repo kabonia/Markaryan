@@ -4,11 +4,14 @@ import AVKit
 // MARK: - «История кредитов»: на что ушли кредиты, что за них получено (сразу открыть), что ещё идёт, где был возврат,
 // покупки и архив «Оплаченные» (удалённые со своих мест оплаченные результаты). Логика — Core/CreditsHistory.swift,
 // архив — Core/PaidArchive.swift, данные — BillingCenter.loadHistory() (GET /v1/billing/history).
+// Фильтр «ИИ» и строки «Что делал ИИ» в тех же днях — Core/AIActionLog.swift (только на устройстве).
 
 struct CreditsHistoryView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var billing = BillingCenter.shared
     @ObservedObject private var tasks = TaskCenter.shared
+    /// «Что делал ИИ»: журнал действий помощника на этом iPhone.
+    @ObservedObject private var aiLog = AIActionLog.shared
     @State private var filter: CreditFilter = .all
     @State private var showArchive = false
     @State private var files: [MyFiles.Item] = []
@@ -108,6 +111,15 @@ struct CreditsHistoryView: View {
 
     @ViewBuilder private var historySection: some View {
         if filter == .all || filter == .running { runningNow }
+        if filter == .ai {
+            InfoNote(text: "Что помощник сделал по вашей просьбе. Журнал хранится только на этом iPhone 90 дней; «Забыть всё» в настройках помощника стирает его.")
+            operationsList
+        } else {
+            serverHistory
+        }
+    }
+
+    @ViewBuilder private var serverHistory: some View {
         switch billing.historyLoad {
         case .idle, .loading where billing.history.isEmpty:
             CreditsSkeleton()
@@ -133,34 +145,55 @@ struct CreditsHistoryView: View {
 
     @ViewBuilder private var operationsList: some View {
         let shown = billing.history.filter { filter.matches($0) }
-        if shown.isEmpty {
+        let actions = filter.showsAIActions ? aiLog.entries : []
+        if shown.isEmpty && actions.isEmpty {
             emptyState
         } else {
-            let days = CreditHistory.byDay(shown)
+            // Сервер отдал не всё — действия ИИ старше последней загруженной операции подождут её дня.
+            let loadedUntil = billing.historyNext != nil ? billing.history.last?.date : nil
+            let days = CreditHistory.timeline(billing.history, actions: actions, filter: filter, loadedUntil: loadedUntil)
             ForEach(days, id: \.day) { group in
                 SectionHeader(Self.dayTitle(group.day)).padding(.top, 4)
                 VStack(spacing: 0) {
-                    ForEach(Array(group.operations.enumerated()), id: \.element.id) { index, op in
+                    ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 70) }
-                        CreditOperationRow(op: op, result: result(for: op)) { open(op) }
-                            .onAppear { if op.id == shown.last?.id { Task { await billing.loadMoreHistory() } } }
+                        switch row {
+                        case .operation(let op):
+                            CreditOperationRow(op: op, result: result(for: op)) { open(op) }
+                                .onAppear { if op.id == shown.last?.id { Task { await billing.loadMoreHistory() } } }
+                        case .action(let entry):
+                            AIActionRow(entry: entry, canUndo: aiLog.canUndo(entry)) { undo(entry) }
+                        }
                     }
                 }
                 .softCard()
             }
-            if billing.historyLoadingMore {
+            if billing.historyLoadingMore && filter != .ai {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
             }
         }
     }
 
-    private var emptyState: some View {
-        ContentUnavailableView {
-            Label((filter == .all ? "Пока нет операций" : "Здесь пусто").tr, systemImage: "clock.arrow.circlepath")
-        } description: {
-            Text((filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось." : "В этом разделе пока ничего нет.").tr)
+    private func undo(_ entry: AIActionEntry) {
+        if aiLog.undo(entry.id) { Haptics.success() } else { Haptics.warning() }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if filter == .ai {
+            ContentUnavailableView {
+                Label("ИИ пока ничего не делал", systemImage: "sparkles")
+            } description: {
+                Text("Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».")
+            }
+            .padding(.vertical, 20)
+        } else {
+            ContentUnavailableView {
+                Label((filter == .all ? "Пока нет операций" : "Здесь пусто").tr, systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text((filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось." : "В этом разделе пока ничего нет.").tr)
+            }
+            .padding(.vertical, 20)
         }
-        .padding(.vertical, 20)
     }
 
     private func errorState(_ message: String) -> some View {
@@ -398,6 +431,71 @@ struct CreditOperationRow: View {
         if back > 0 { return String(format: "Не завершено — вернули %lld".tr, back) }
         if op.paidByPack { return "Не завершено — вернули в пакет".tr }
         return "Не завершено".tr
+    }
+}
+
+// MARK: - Строка «Что делал ИИ»
+
+/// Действие помощника из журнала на устройстве: что сделано, что сказали, получилось ли — и «Отменить», пока можно.
+struct AIActionRow: View {
+    let entry: AIActionEntry
+    var canUndo = false
+    var onUndo: () -> Void = {}
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            GradientIconTile(entry.source.symbol, palette: entry.ok ? .violet : .amber, size: 44)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // Заголовок уже переведён тем, кто записал действие.
+                    Text(verbatim: entry.title).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(entry.undone ? Theme.muted : Theme.ink)
+                        .strikethrough(entry.undone, color: Theme.muted)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    if let credits = entry.credits {
+                        Text(String(format: "−%lld кр.".tr, credits)).font(.subheadline.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
+                    }
+                }
+                if let said = entry.said {
+                    Text(verbatim: "«\(said)»").font(.caption).italic().foregroundStyle(Theme.muted).lineLimit(2)
+                }
+                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                footer
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    private var subtitle: String {
+        [entry.at.formatted(date: .omitted, time: .shortened), entry.source.title.tr].joined(separator: " · ")
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack(spacing: 8) {
+            if entry.undone {
+                StatusTag("Отменено", kind: .neutral, icon: "arrow.uturn.backward")
+            } else if entry.ok {
+                StatusTag("Сделано", kind: .assistant, icon: "checkmark")
+            } else {
+                StatusTag("Не получилось", kind: .warning, icon: "exclamationmark")
+            }
+            Spacer(minLength: 4)
+            if canUndo {
+                Button(action: onUndo) {
+                    Label("Отменить", systemImage: "arrow.uturn.backward").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Theme.accentTint, in: Capsule())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityHint(Text("Вернуть как было"))
+            }
+        }
+        if !entry.ok, let detail = entry.detail {
+            Text(verbatim: detail).font(.caption).foregroundStyle(Theme.faint).lineLimit(2)
+        }
     }
 }
 

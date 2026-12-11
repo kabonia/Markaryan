@@ -1,0 +1,525 @@
+{
+  "generator": "tools/freecad/surfaces_golden.py",
+  "freecad": "26.3.0",
+  "freecadBuild": "20261203 (Git shallow)",
+  "python": "3.11.18",
+  "date": "2026-12-11",
+  "units": "meters, square meters, cubic meters",
+  "cases": [
+    {
+      "shape": "vault",
+      "values": {
+        "span": 4,
+        "rise": 1,
+        "length": 6
+      },
+      "freecad": {
+        "area": 27.81885654,
+        "projection": 24,
+        "perimeter": 21.27295218,
+        "arcLength": 4.63647609,
+        "endsArea": 5.591190225,
+        "volume": 16.773570675
+      }
+    },
+    {
+      "shape": "vault",
+      "values": {
+        "span": 6,
+        "rise": 0.6,
+        "length": 12
+      },
+      "freecad": {
+        "area": 73.904897608,
+        "projection": 72,
+        "perimeter": 36.317482935,
+        "arcLength": 6.158741467,
+        "endsArea": 4.838183445,
+        "volume": 29.02910067
+      }
+    },
+    {
+      "shape": "vault",
+      "values": {
+        "span": 3,
+        "rise": 2.2,
+        "length": 5
+      },
+      "freecad": {
+        "area": 31.337072737,
+        "projection": 15,
+        "perimeter": 22.534829095,
+        "arcLength": 6.267414547,
+        "endsArea": 11.864992987,
+        "volume": 29.662482467
+      }
+    },
+    {
+      "shape": "vault",
+      "values": {
+        "span": 12,
+        "rise": 4,
+        "length": 30
+      },
+      "freecad": {
+        "area": 458.642030767,
+        "projection": 360,
+        "perimeter": 90.576135384,
+        "arcLength": 15.288067692,
+        "endsArea": 69.37244,
+        "volume": 1040.586599993
+      }
+    },
+    {
+      "shape": "semicircleVault",
+      "values": {
+        "span": 6,
+        "length": 12
+      },
+      "freecad": {
+        "area": 113.097335529,
+        "projection": 72,
+        "perimeter": 42.849555922,
+        "arcLength": 9.424777961,
+        "endsArea": 28.274333882,
+        "volume": 169.646003294
+      }
+    },
+    {
+      "shape": "semicircleVault",
+      "values": {
+        "span": 3.2,
+        "length": 8
+      },
+      "freecad": {
+        "area": 40.212385966,
+        "projection": 25.6,
+        "perimeter": 26.053096491,
+        "arcLength": 5.026548246,
+        "endsArea": 8.042477193,
+        "volume": 32.169908773
+      }
+    },
+    {
+      "shape": "dome",
+      "values": {
+        "diameter": 4,
+        "rise": 2
+      },
+      "freecad": {
+        "area": 25.132741229,
+        "projection": 12.566370614,
+        "perimeter": 12.566370614,
+        "arcLength": 3.141592654,
+        "volume": 16.755160819,
+        "radius": 2.0
+      }
+    },
+    {
+      "shape": "dome",
+      "values": {
+        "diameter": 6,
+        "rise": 1
+      },
+      "freecad": {
+        "area": 31.415926536,
+        "projection": 28.274333882,
+        "perimeter": 18.849555922,
+        "arcLength": 3.217505544,
+        "volume": 14.660765717,
+        "radius": 5.0
+      }
+    },
+    {
+      "shape": "dome",
+      "values": {
+        "diameter": 3,
+        "rise": 2.5
+      },
+      "freecad": {
+        "area": 26.703537556,
+        "projection": 7.068583471,
+        "perimeter": 9.424777961,
+        "arcLength": 3.50328121,
+        "volume": 17.016960207,
+        "radius": 1.7
+      }
+    },
+    {
+      "shape": "cone",
+      "values": {
+        "diameter": 4,
+        "rise": 1.5
+      },
+      "freecad": {
+        "area": 15.707963268,
+        "projection": 12.566370614,
+        "perimeter": 12.566370614,
+        "arcLength": 2.5,
+        "volume": 6.283185307
+      }
+    },
+    {
+      "shape": "cone",
+      "values": {
+        "diameter": 6,
+        "rise": 4
+      },
+      "freecad": {
+        "area": 47.123889804,
+        "projection": 28.274333882,
+        "perimeter": 18.849555922,
+        "arcLength": 5.0,
+        "volume": 37.699111843
+      }
+    },
+    {
+      "shape": "hipRoof",
+      "values": {
+        "length": 6,
+        "width": 4,
+        "rise": 1.5
+      },
+      "freecad": {
+        "area": 28.416407865,
+        "projection": 24,
+        "perimeter": 20,
+        "arcLength": 3.905124838,
+        "volume": 12.0
+      }
+    },
+    {
+      "shape": "hipRoof",
+      "values": {
+        "length": 4,
+        "width": 4,
+        "rise": 2
+      },
+      "freecad": {
+        "area": 22.627416998,
+        "projection": 16,
+        "perimeter": 16,
+        "arcLength": 3.464101615,
+        "volume": 10.666666667
+      }
+    },
+    {
+      "shape": "hipRoof",
+      "values": {
+        "length": 10,
+        "width": 8,
+        "rise": 3.2
+      },
+      "freecad": {
+        "area": 98.715624554,
+        "projection": 80,
+        "perimeter": 36,
+        "arcLength": 7.158212067,
+        "volume": 85.333333333
+      }
+    },
+    {
+      "shape": "wave",
+      "values": {
+        "span": 6,
+        "amplitude": 0.5,
+        "waves": 2,
+        "length": 4
+      },
+      "freecad": {
+        "area": 25.568799255,
+        "projection": 24,
+        "perimeter": 20.784399603,
+        "arcLength": 6.392199802
+      }
+    },
+    {
+      "shape": "wave",
+      "values": {
+        "span": 8,
+        "amplitude": 1.2,
+        "waves": 1.5,
+        "length": 3
+      },
+      "freecad": {
+        "area": 26.763289894,
+        "projection": 24,
+        "perimeter": 23.84219328,
+        "arcLength": 8.92109664
+      }
+    },
+    {
+      "shape": "rectangle",
+      "values": {
+        "length": 5,
+        "width": 3
+      },
+      "freecad": {
+        "area": 15.0,
+        "projection": 15.0,
+        "perimeter": 16.0
+      }
+    },
+    {
+      "shape": "triangle",
+      "values": {
+        "base": 6,
+        "height": 2
+      },
+      "freecad": {
+        "area": 6.0,
+        "projection": 6.0,
+        "perimeter": 13.211102551
+      }
+    },
+    {
+      "shape": "trapezoid",
+      "values": {
+        "bottom": 6,
+        "top": 3,
+        "height": 2
+      },
+      "freecad": {
+        "area": 9.0,
+        "projection": 9.0,
+        "perimeter": 14.0
+      }
+    },
+    {
+      "shape": "circle",
+      "values": {
+        "diameter": 3
+      },
+      "freecad": {
+        "area": 7.068583471,
+        "projection": 7.068583471,
+        "perimeter": 9.424777961,
+        "radius": 1.5
+      }
+    },
+    {
+      "shape": "sector",
+      "values": {
+        "radius": 2,
+        "angle": 90
+      },
+      "freecad": {
+        "area": 3.141592654,
+        "projection": 3.141592654,
+        "perimeter": 7.141592654,
+        "arcLength": 3.141592654,
+        "radius": 2
+      }
+    },
+    {
+      "shape": "sector",
+      "values": {
+        "radius": 3,
+        "angle": 225
+      },
+      "freecad": {
+        "area": 17.671458676,
+        "projection": 17.671458676,
+        "perimeter": 17.780972451,
+        "arcLength": 11.780972451,
+        "radius": 3
+      }
+    },
+    {
+      "shape": "sector",
+      "values": {
+        "radius": 1.5,
+        "angle": 360
+      },
+      "freecad": {
+        "area": 7.068583471,
+        "projection": 7.068583471,
+        "perimeter": 9.424777961,
+        "arcLength": 9.424777961,
+        "radius": 1.5
+      }
+    },
+    {
+      "shape": "segment",
+      "values": {
+        "span": 4,
+        "rise": 1
+      },
+      "freecad": {
+        "area": 2.795595113,
+        "projection": 2.795595113,
+        "perimeter": 8.63647609,
+        "arcLength": 4.63647609,
+        "radius": 2.5
+      }
+    },
+    {
+      "shape": "segment",
+      "values": {
+        "span": 2,
+        "rise": 1.6
+      },
+      "freecad": {
+        "area": 2.993003915,
+        "projection": 2.993003915,
+        "perimeter": 6.504276701,
+        "arcLength": 4.504276701,
+        "radius": 1.1125
+      }
+    },
+    {
+      "shape": "polygon",
+      "values": {
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            6,
+            0
+          ],
+          [
+            6,
+            4
+          ],
+          [
+            3,
+            6
+          ],
+          [
+            0,
+            4
+          ]
+        ]
+      },
+      "freecad": {
+        "area": 30.0,
+        "projection": 30.0,
+        "perimeter": 21.211102551
+      }
+    },
+    {
+      "shape": "polygon",
+      "values": {
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            6,
+            0
+          ],
+          [
+            6,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            0,
+            4
+          ]
+        ]
+      },
+      "freecad": {
+        "area": 18.0,
+        "projection": 18.0,
+        "perimeter": 20.0
+      }
+    }
+  ],
+  "sheets": [
+    {
+      "span": 4,
+      "rise": 1,
+      "length": 6,
+      "sheetWidth": 2.05,
+      "sheetLength": 6,
+      "material": "polycarbonate",
+      "freecad": {
+        "arcLength": 4.63647609,
+        "area": 27.81885654,
+        "strips": 3,
+        "sheets": 3
+      }
+    },
+    {
+      "span": 3,
+      "rise": 0.8,
+      "length": 8,
+      "sheetWidth": 2.05,
+      "sheetLength": 6,
+      "material": "polycarbonate",
+      "freecad": {
+        "arcLength": 3.539941682,
+        "area": 28.319533457,
+        "strips": 4,
+        "sheets": 4
+      }
+    },
+    {
+      "span": 6,
+      "rise": 3,
+      "length": 12,
+      "sheetWidth": 2.05,
+      "sheetLength": 6,
+      "material": "polycarbonate",
+      "freecad": {
+        "arcLength": 9.424777961,
+        "area": 113.097335529,
+        "strips": 6,
+        "sheets": 12
+      }
+    },
+    {
+      "span": 6,
+      "rise": 3,
+      "length": 12,
+      "sheetWidth": 2.05,
+      "sheetLength": 12,
+      "material": "polycarbonate",
+      "freecad": {
+        "arcLength": 9.424777961,
+        "area": 113.097335529,
+        "strips": 6,
+        "sheets": 6
+      }
+    },
+    {
+      "span": 5,
+      "rise": 1.2,
+      "length": 9,
+      "sheetWidth": 1.1,
+      "sheetLength": 6,
+      "material": "profiled",
+      "freecad": {
+        "arcLength": 5.735714348,
+        "area": 51.621429134,
+        "strips": 9,
+        "sheets": 9
+      }
+    },
+    {
+      "span": 8,
+      "rise": 2,
+      "length": 15,
+      "sheetWidth": 1.1,
+      "sheetLength": 6,
+      "material": "profiled",
+      "freecad": {
+        "arcLength": 9.27295218,
+        "area": 139.0942827,
+        "strips": 14,
+        "sheets": 28
+      }
+    }
+  ]
+}

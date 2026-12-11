@@ -51,6 +51,7 @@ import Combine
     var body: some Scene {
         WindowGroup {
             LaunchGateView().environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
+                .aiConsentSheet() // окно согласия на обработку нейросетью (AIConsent)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 // Касание карточки процесса в Dynamic Island / на экране блокировки: smetapro://process/<вид>?id=<номер>.

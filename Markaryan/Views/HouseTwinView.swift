@@ -224,7 +224,7 @@ struct HouseTwinView: View {
                     Button("Смотреть готовые ракурсы") { Task { await scene.showLive360(first.id) } }
                 }
             } else {
-                Button("Сделать живой рендер 360°") { Task { await makeLive360() } }
+                Button("Сделать фото 360°") { Task { await makeLive360() } }
             }
             Button("Отмена", role: .cancel) {}
         } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично из пяти точек — со всех сторон и сверху, на все 360° — строго по 3D‑модели обмера; iPhone проверяет каждый кадр по линиям модели. В каждой точке можно осмотреться вокруг: ничего не гнётся и не растягивается. Оплата один раз.") }
@@ -471,7 +471,7 @@ struct HouseTwinView: View {
             TaskProgressBar(id: house360TaskID)
         } else {
             Button { openLive360() } label: {
-                promoCard(icon: "cube.transparent", title: "Живой рендер 360° дома", text: live360Text, price: livePrice)
+                promoCard(icon: "cube.transparent", title: "Фото 360° дома", text: live360Text, price: livePrice)
             }
             .buttonStyle(PremiumCardPressStyle())
             .disabled(live360Progress != nil)
@@ -859,10 +859,10 @@ struct HouseTwinView: View {
         guard let credits = Live360V2.price(points: points), BillingCenter.shared.me?.enabled == true else {
             return String(format: "ИИ · %lld ракурсов 360° · оплата один раз".tr, points)
         }
-        return String(format: "ИИ · %lld ракурсов 360° · %lld кредитов".tr, points, credits)
+        return String(format: "ИИ · %lld ракурсов 360°".tr, points) + " · " + CreditsText.estimate(approx: Live360V2.approx(points: points), max: credits)
     }
 
-    private var live360Question: String { "Живой рендер 360°".tr + " · " + live360Price }
+    private var live360Question: String { "Фото 360°".tr + " · " + live360Price }
 
     /// Уже оплаченный рендер 360° этого дома с этой отделкой — сразу у модели (точки «Ракурс 1…5»).
     /// Старый рендер (панорамы 21:9) — фоном в своих точках, без натягивания на модель, с предложением обновить.

@@ -559,6 +559,8 @@ final class DocEstimateCenter: ObservableObject {
     /// «Запустить» с тем же номером сервер второй раз не списывает — он просто вернёт состояние уже запущенной сметы.
     func confirm(_ id: String, title: String, options: DocEstimateResult.Options) async throws {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
+        // Запуск отдаёт загруженные документы ИИ: согласие могли отозвать после расчёта цены.
+        guard await AIConsent.require(forPath: "v1/ai/smeta/\(id)/start") else { throw AIConsentDeclined() }
         rememberStart(id, title: title, options: options)
         starting.insert(id)
         defer { starting.remove(id) }
@@ -589,6 +591,7 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     private static func send(_ base: URL, _ path: String, body: [String: Any], timeout: TimeInterval) async throws -> DocJobStatus {
+        guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
         var request = Self.request(base, path, timeout: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

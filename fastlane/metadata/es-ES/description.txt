@@ -4,7 +4,8 @@ DISEÑO Y 3D
 • Escaneo de habitaciones con LiDAR: un plano preciso en un minuto, con paredes, ventanas, puertas y superficies.
 • Diseño por foto: tu habitación con un nuevo estilo en un minuto, con tus materiales y muebles.
 • Prueba de acabados: fotografía tu habitación y prueba colores de pared, parqué, laminado, baldosa o microcemento, con luz y sombras reales.
-• Recorrido cinematográfico: un vídeo fotorrealista en 4K de tu futura reforma; la cámara recorre las habitaciones como con estabilizador.
+• Vídeo del paseo: un vídeo fotorrealista en 4K de tu futura reforma; la cámara recorre las habitaciones como con estabilizador.
+• Fotos 360° de habitaciones y de la calle: sitúate en cualquier punto y mira a tu alrededor.
 • Recorrido 3D por tu casa con minimapa del plano: «Con diseño / Como está ahora», día y noche.
 • Fotos y vídeo del recorrido en 4K para Reels, Stories, anuncios y tu contratista.
 
@@ -25,7 +26,7 @@ CONTROLA TU OBRA
 • Inspección de la reforma: el LiDAR mide la planitud de paredes y suelos, la IA detecta defectos y genera un informe PDF.
 
 GRATIS Y JUSTO
-Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos y el recorrido 3D son gratis. Las funciones de IA usan créditos; si la IA falla, se devuelven. Tus presupuestos y escaneos solo los ves tú.
+Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos y el recorrido 3D son gratis. Las funciones de IA usan créditos; si la IA falla, se devuelven. Tus presupuestos y escaneos solo los ves tú y las personas con quienes los compartes.
 
 Soporte dentro de la app: Perfil → Soporte.
 

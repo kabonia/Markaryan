@@ -26,12 +26,14 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
     case slab, strip, piles, concreteMix, rebar, masonry, drywall, roof, insulation, screed, plaster, paint, tiles, fence
     /// Квартира: обои, ламинат, плинтус, гидроизоляция, наливной пол, откосы, электроточки, грунтовка.
     case wallpaper, laminate, skirting, waterproofing, selfLeveling, slopes, electricPoints, primer
+    /// Арочный навес или свод: покрытие по дуге, листы гнутся поперёк (поликарбонат, профлист).
+    case archRoof
     var id: String { rawValue }
     var category: CalculationCategory {
         switch self {
         case .slab, .strip, .piles, .concreteMix, .rebar: return .foundation
         case .masonry, .drywall: return .walls
-        case .roof, .insulation: return .roof
+        case .roof, .insulation, .archRoof: return .roof
         case .screed, .plaster, .paint, .tiles: return .finishing
         case .wallpaper, .laminate, .skirting, .waterproofing, .selfLeveling, .slopes, .electricPoints, .primer: return .finishing
         case .fence: return .outdoor
@@ -61,6 +63,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: return "Откосы"
         case .electricPoints: return "Электроточки"
         case .primer: return "Грунтовка"
+        case .archRoof: return "Навес и свод по дуге"
         }
     }
     var icon: String {
@@ -86,6 +89,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: return "window.vertical.closed"
         case .electricPoints: return "powerplug"
         case .primer: return "paintbrush"
+        case .archRoof: return "rainbow"
         }
     }
     var summary: String {
@@ -110,6 +114,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: return "Панели · профили · погонные метры"
         case .electricPoints: return "Точки · кабель · подрозетники"
         case .primer: return "Слои · расход · канистры"
+        case .archRoof: return "Площадь по дуге · листы · торцы"
         }
     }
     var priceUnit: String {
@@ -132,6 +137,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: return "₽/панель"
         case .electricPoints: return "₽/м кабеля"
         case .primer: return "₽/канистра"
+        case .archRoof: return "₽/лист"
         }
     }
     /// Единица цены работы: за м², м³, пог. м, точку или тонну.
@@ -141,7 +147,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .rebar: return "₽/т"
         case .fence, .skirting, .slopes: return "₽/пог. м"
         case .electricPoints: return "₽/точку"
-        case .masonry, .drywall, .roof, .insulation, .screed, .plaster, .paint, .tiles, .wallpaper, .laminate, .waterproofing, .selfLeveling, .primer: return "₽/м²"
+        case .masonry, .drywall, .roof, .archRoof, .insulation, .screed, .plaster, .paint, .tiles, .wallpaper, .laminate, .waterproofing, .selfLeveling, .primer: return "₽/м²"
         }
     }
     /// Код работы в прайсе работ (WorksPriceBook в StudioPriceBook.swift): по нему поле «Цена работы» заполняется
@@ -161,7 +167,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: return "win.slopes"
         case .electricPoints: return "el.point"
         case .primer: return "rough.primer"
-        case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence: return nil
+        case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .archRoof, .insulation, .fence: return nil
         }
     }
     /// Запас по умолчанию, %: обои считаются целыми полосами, ламинат 7 %, плинтус 5 %, остальное 10 %.
@@ -195,6 +201,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .selfLeveling: return "Расход с мешка вашей смеси на 1 м² при толщине 1 мм: обычно 1,5–1,8 кг. Тонкие финишные смеси — от 2–3 мм, толстые базовые — до 50–100 мм."
         case .slopes: return "Откосы из сэндвич‑панели ПВХ: две стороны и верх каждого окна. Панель 3 × 1,5 м, стартовый и F‑профиль — по 3 м. Штукатурные откосы считают по погонным метрам без панелей."
         case .electricPoints: return "Точка — розетка, выключатель или вывод под светильник: штроба, кабель от распределительной коробки или щита, подрозетник и механизм. Кабеля на точку — 6–9 м в квартире. Отдельные линии на плиту и бойлер считайте отдельно."
+        case .archRoof: return "Свод — дуга окружности по пролёту и подъёму (полукруг — подъём равен половине пролёта). Листы кладут поперёк и гнут по дуге: из листа выходит целое число полос длиной в дугу, длинная дуга — со стыком. Полезная ширина — ширина листа минус нахлёст (сотовый поликарбонат 2,1 м — около 2,05 м). Торцы — два сегмента под дугой. Минимальный радиус гиба смотрите у производителя: для поликарбоната 8 мм — около 1,4 м."
         case .primer: return "Расход с канистры: 0,1–0,2 л/м² на слой, по впитывающему основанию — больше. Перед штукатуркой, шпаклёвкой, покраской и плиткой — по слою."
         }
     }
@@ -226,6 +233,7 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .slopes: result = [f("width", "Ширина окна", "м", "1,3"), f("height", "Высота окна", "м", "1,4"), f("count", "Количество окон", "шт.", "3"), f("depth", "Глубина откоса", "мм", "250")]
         case .electricPoints: result = [f("sockets", "Розеток", "шт.", "12", true), f("switches", "Выключателей", "шт.", "4", true), f("lights", "Выводов под светильники", "шт.", "6", true), f("cable", "Кабеля на точку", "м", "7")]
         case .primer: result = [f("area", "Площадь грунтования", "м²", "50"), f("coats", "Количество слоёв", "шт.", "1"), f("consumption", "Расход на 1 м² на слой", "л", "0,15"), f("package", "Объём канистры", "л", "10")]
+        case .archRoof: result = [f("span", "Пролёт (ширина по низу)", "м", "4"), f("rise", "Подъём дуги", "м", "1"), f("length", "Длина навеса", "м", "6"), f("sheetWidth", "Полезная ширина листа", "м", "2,05"), f("sheetLength", "Длина листа", "м", "6")]
         }
         result.append(f("reserve", "Запас материала", "%", defaultReserve, true))
         result.append(f("price", "Цена материала (необязательно)", priceUnit, "", true))
@@ -396,6 +404,18 @@ enum CalculationEngine {
             add("Длина конька", v("length") + 2 * v("overhang"), "м")
             add("Высота конька над стенами", v("width") / 2 * tan(v("angle") * Double.pi / 180), "м")
             formula = "Площадь = (длина + 2 × свес) × (ширина + 2 × свес) / cos(угол)"
+        case .archRoof:
+            guard v("rise") <= 2 * v("span") else { throw CalculationFailure(message: "Подъём дуги больше двух пролётов — проверьте размеры.") }
+            let arc = ArcMath.length(chord: v("span"), rise: v("rise"))
+            let area = arc * v("length")
+            let sheets = ArcMath.sheetsAlongArc(arc: arc, length: v("length") * factor, sheetWidth: v("sheetWidth"), sheetLength: v("sheetLength"))
+            quantity = Double(sheets.sheets)
+            work = area
+            add("Длина дуги", arc, "м"); add("Радиус дуги", ArcMath.radius(chord: v("span"), rise: v("rise")), "м")
+            add("Площадь покрытия по дуге", area, "м²"); add("Площадь в плане", v("span") * v("length"), "м²")
+            add("Полос поперёк навеса", Double(sheets.strips), "шт."); add("Листы к покупке", quantity, "шт.")
+            add("Два торца под дугой", 2 * ArcMath.segmentArea(chord: v("span"), rise: v("rise")), "м²")
+            formula = "R = (пролёт²/4 + подъём²) / (2 × подъём); дуга = R × 4·atan(2 × подъём / пролёт); площадь = дуга × длина. Полосы = длина × запас / полезная ширина листа, вверх; из листа — целое число полос длиной в дугу"
         case .concreteMix:
             let volume = v("volume") * factor
             // Absolute volumes: 1 kg of cement brings cement, sand, gravel and water; 2% of the volume is air.
@@ -556,6 +576,7 @@ extension CalculationKind {
         case .tiles: return ["Упаковки к покупке", "Мешки клея"]
         case .rebar: return ["Масса к покупке"]
         case .roof: return ["Покрытие с запасом"]
+        case .archRoof: return ["Листы к покупке"]
         case .concreteMix: return ["Мешки цемента", "Песок", "Щебень"]
         case .drywall: return ["Листы с запасом", "Саморезы"]
         case .insulation: return ["Упаковки к покупке"]
@@ -584,6 +605,7 @@ extension CalculationKind {
         case .slopes: return "Сэндвич‑панели 3 × 1,5 м"
         case .electricPoints: return "Кабель с запасом"
         case .primer: return "Канистры к покупке"
+        case .archRoof: return "Листы к покупке"
         case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .drywall, .roof, .insulation, .screed, .plaster, .paint, .tiles, .fence: return nil
         }
     }
@@ -592,5 +614,30 @@ extension CalculationKind {
 extension CalculationResult {
     func purchasableLines(for kind: CalculationKind) -> [ResultLine] {
         lines.filter { $0.value > 0 && kind.purchasableLabels.contains($0.label) }
+    }
+}
+
+// MARK: - Дуга окружности по хорде и подъёму (свод, арка, торец навеса)
+
+enum ArcMath {
+    /// Радиус дуги: R = (c²/4 + h²) / 2h.
+    static func radius(chord: Double, rise: Double) -> Double { (chord * chord / 4 + rise * rise) / (2 * rise) }
+    /// Центральный угол, рад: θ = 4·atan(2h / c) — верно и для дуги больше полукруга (h > c/2).
+    static func angle(chord: Double, rise: Double) -> Double { 4 * atan(2 * rise / chord) }
+    static func length(chord: Double, rise: Double) -> Double { radius(chord: chord, rise: rise) * angle(chord: chord, rise: rise) }
+    /// Площадь сегмента под дугой: R²(θ − sin θ) / 2.
+    static func segmentArea(chord: Double, rise: Double) -> Double {
+        let r = radius(chord: chord, rise: rise), t = angle(chord: chord, rise: rise)
+        return r * r * (t - sin(t)) / 2
+    }
+    /// Листы на свод: кладут поперёк, каждый гнут по дуге. Полос = длина / полезная ширина, вверх; из листа выходит
+    /// целое число полос длиной в дугу; дуга длиннее листа — полоса из нескольких листов со стыком.
+    static func sheetsAlongArc(arc: Double, length: Double, sheetWidth: Double, sheetLength: Double) -> (strips: Int, sheets: Int) {
+        let strips = Int(ceil(length / sheetWidth - 1e-9))
+        if arc <= sheetLength + 1e-9 {
+            let perSheet = max(1, Int(floor(sheetLength / arc + 1e-9)))
+            return (strips, Int(ceil(Double(strips) / Double(perSheet))))
+        }
+        return (strips, strips * Int(ceil(arc / sheetLength - 1e-9)))
     }
 }

@@ -1780,7 +1780,7 @@ extension ProStudioView {
             guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
             WalkthroughView.startCine = true
             openWalk()
-            reply("Открываю кино‑прогулку".tr)
+            reply("Открываю видеоролик прогулки".tr)
         case .removeItem(let name, let room):
             voiceRemove(name: name, room: room)
         case .selectItem(let name, let room):

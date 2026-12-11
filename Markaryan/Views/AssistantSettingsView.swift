@@ -136,11 +136,21 @@ struct AssistantSettingsView: View {
 
             Section {
                 Label {
-                    Text("Речь распознаёт служба распознавания Apple (без интернета — сам iPhone). Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка открытого объекта (бюджет, задачи, этапы и комнаты — без адреса, имён и телефонов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится только на этом iPhone и не попадает в резервные копии; наш сервер её не сохраняет.")
+                    Text("Ваши фразы распознаёт iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.")
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
                 } icon: {
                     Image(systemName: "lock.shield").foregroundStyle(Theme.assistant)
+                }
+            }
+
+            // Согласие на передачу фото, документов и фраз нейросетям за пределами России (Core/AIConsent.swift).
+            Section {
+                NavigationLink {
+                    AIConsentSettingsView()
+                } label: {
+                    Label("Конфиденциальность", systemImage: "hand.raised.fill")
+                        .foregroundStyle(Theme.ink)
                 }
             }
         }

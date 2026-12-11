@@ -14,7 +14,7 @@ test('согласия считаются по дням, виду и верси�
   const day = new Date('2026-12-11T10:00:00Z');
   consent.record(A, { kind: 'ai', version: 2, accepted: true }, day);
   consent.record(A, { kind: 'ai', version: 2, accepted: true }, day);
-  consent.record(B, { kind: 'ai', version: 2, accepted: false }, day);
+  consent.record(B, { version: 2, granted: false, at: '2026-12-11T10:00:00Z' }, day);
   consent.record(A, { kind: 'ai', version: 2, accepted: true }, new Date('2026-12-12T10:00:00Z'));
   assert.deepEqual(consent.stats(), { '2026-12-11': { 'ai:v2:yes': 1, 'ai:v2:no': 1 }, '2026-12-12': { 'ai:v2:yes': 1 } });
   const saved = fs.readFileSync(path.join(config.dataDir, 'consent.json'), 'utf8');

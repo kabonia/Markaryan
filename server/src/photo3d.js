@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as gpu from './gpu.js';
-import { record } from './costs.js';
+import { record, bill } from './costs.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 const INSTALL = /^[0-9A-Za-z-]{8,64}$/;
@@ -161,8 +161,10 @@ async function pump() {
   } finally {
     // Время видеокарты — в журнал расходов: GPU_USD_PER_HOUR (аренда в час, $) → оценка в $; 0 — только секунды.
     const gpuSec = Math.round((Date.now() - started) / 1000);
-    record({ kind: 'photo3d-gpu', gpuSec, usd: Number((gpuSec * (Number(process.env.GPU_USD_PER_HOUR) || 0) / 3600).toFixed(5)), estimated: true,
+    const gpuUsd = Number((gpuSec * (Number(process.env.GPU_USD_PER_HOUR) || 0) / 3600).toFixed(5));
+    record({ kind: 'photo3d-gpu', gpuSec, usd: gpuUsd, estimated: true,
       credits: job.paid || 0, ok: job.status === 'done', ref: job.id, paidBy: 'credits' });
+    if (job.paid > 0) bill(job.installId, gpuUsd);
     transport.clean(id).catch(() => {});
     running = null;
     setImmediate(pump);
