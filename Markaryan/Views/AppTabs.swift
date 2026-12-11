@@ -208,7 +208,7 @@ struct ProjectsTabView: View {
 
 /// Герой объекта — то, что человек реально сделал: последний рендер → 3D‑модель его плана → чертёж плана →
 /// пустой объект с быстрым стартом. Цифры на стекле, «Открыть в редакторе» (студия) и быстрые функции.
-private struct ProjectHeroSection: View {
+struct ProjectHeroSection: View {
     @EnvironmentObject private var store: AppStore
     var onFeature: (String) -> Void
     @State private var visual: ObjectHeroVisual?
@@ -347,7 +347,7 @@ private struct ProjectHeroSection: View {
 }
 
 /// Ссылка на страницу объекта: этап, что дальше, бюджет.
-private struct ProjectHubLinkCard: View {
+struct ProjectHubLinkCard: View {
     let stage: String
     let progress: Double
     let next: String?
