@@ -642,4 +642,81 @@ struct CIGLBCheck: View {
         camera.removeFromParentNode()
     }
 }
+/// frames:roomstudio — почему 3D «Студии комнаты» пустое на демо‑«Холле»: время сборки сцены и кадр (с тайм‑аутом) по вариантам.
+struct CIRoomStudioDiag: View {
+    @State private var text = "Студия комнаты: проверяем…"
+    @State private var live: (FloorPlan, DesignProposal)?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let live {
+                DuoSceneView(plan: live.0, proposal: live.1, selected: nil, onPick: { _ in }, onMove: { _, _, _ in })
+                    .frame(height: 300)
+            }
+            CICheck.ReportText(text: text)
+        }
+        .task { await run() }
+    }
+
+    @MainActor private func run() async {
+        var report: [String] = []
+        let rooms = DemoContent.apartment().rooms
+        guard let hall = rooms.first(where: { !$0.proposals.isEmpty }), let proposal = hall.proposals.first else {
+            CICheck.finish("roomstudio", report: "нет комнаты с концепцией"); return
+        }
+        live = (hall, proposal)
+        report.append("комната: \(hall.name); мебель: " + proposal.furniture.map { "\($0.name) [\($0.kind)]" }.joined(separator: ", "))
+        var variants: [(String, FloorPlan, DesignProposal)] = []
+        if let other = rooms.first(where: { $0.id != hall.id && !$0.proposals.isEmpty }), let op = other.proposals.first {
+            variants.append(("control", other, op))
+        }
+        var empty = proposal; empty.furniture = []
+        variants.append(("hall-empty", hall, empty))
+        var noStairs = proposal; noStairs.furniture.removeAll { $0.kind == "stairs" }
+        variants.append(("hall-no-stairs", hall, noStairs))
+        variants.append(("hall-full", hall, proposal))
+        for (index, item) in proposal.furniture.enumerated() {
+            var one = proposal; one.furniture = [item]
+            variants.append(("hall-only-\(index)", hall, one))
+        }
+        for (name, plan, p) in variants {
+            let t0 = Date()
+            let scene = Room3DBuilder.scene(plan: plan, proposal: p, mode: .top)
+            let build = Date().timeIntervalSince(t0)
+            var nodes = 0, bad = 0
+            scene.rootNode.enumerateHierarchy { node, _ in
+                nodes += 1
+                let w = node.simdWorldPosition
+                if !(w.x.isFinite && w.y.isFinite && w.z.isFinite) { bad += 1 }
+            }
+            let t1 = Date()
+            let image = await Self.snapshot(scene, timeout: 20)
+            let took = Date().timeIntervalSince(t1)
+            if let image { CICheck.save(image, "roomstudio-\(name)") }
+            report.append("\(name) (\(p.furniture.map(\.name).joined(separator: ", "))): сборка \(String(format: "%.2f", build)) с, узлов \(nodes), не‑конечных позиций \(bad); кадр: " + (image == nil ? "НЕТ (тайм‑аут 20 с)" : String(format: "%.2f с", took)))
+            text = report.joined(separator: "\n")
+        }
+        try? await Task.sleep(for: .seconds(4))
+        CICheck.finish("roomstudio", report: report.joined(separator: "\n"))
+    }
+
+    /// Кадр сцены в отдельном потоке; nil — не уложился в тайм‑аут (поток мог зависнуть).
+    static func snapshot(_ scene: SCNScene, timeout: Double) async -> UIImage? {
+        await withCheckedContinuation { (c: CheckedContinuation<UIImage?, Never>) in
+            let lock = NSLock()
+            var done = false
+            let finish: (UIImage?) -> Void = { image in
+                lock.lock(); defer { lock.unlock() }
+                if !done { done = true; c.resume(returning: image) }
+            }
+            Thread {
+                let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+                renderer.scene = scene
+                renderer.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: false)
+                finish(renderer.snapshot(atTime: 0, with: CGSize(width: 600, height: 450), antialiasingMode: .none))
+            }.start()
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { finish(nil) }
+        }
+    }
+}
 #endif
