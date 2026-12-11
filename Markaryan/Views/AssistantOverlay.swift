@@ -516,8 +516,9 @@ struct AssistantPanel: View {
         let asking = model.confirmQuestion != nil
         let showsUndo = model.canUndo && !asking
         let shows3D = model.usedStudio && AssistantBus.shared.studioMode != .inside && !asking
-        // Отказали в согласии на обработку нейросетью — передумать можно одной кнопкой (окно согласия).
-        let showsConsent = model.noConsent && model.phase == .idle && !asking
+        // Отказали в согласии на обработку нейросетью — передумать можно одной кнопкой (окно согласия). Видна и пока
+        // помощник слушает дальше («Слушать дальше после ответа» включено по умолчанию).
+        let showsConsent = model.noConsent && (model.phase == .idle || model.phase == .listening) && !asking
         if model.working || asking || showsUndo || shows3D || model.needsSettings || model.needsTopUp || showsConsent {
             HStack(spacing: 10) {
                 if model.working {

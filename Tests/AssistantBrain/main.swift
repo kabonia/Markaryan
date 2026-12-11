@@ -459,13 +459,22 @@ for (command, _) in journalCommands {
     if let name = AssistantJournal.tool(for: command) { check(toolNames.contains(name), "journal name is a catalog tool: \(name)") }
 }
 let screenTools = [AssistantTool("plan.rooms", "Узнать площадь комнат"), AssistantTool("plan.addWall", "Добавить стену‑перегородку")]
-for name in ["plan.addWall", "plan.save", "plan.undo", "furniture.remove", "shop.add", "shop.clearDone", "obj.payStage", "obj.taskDone",
-             "estimate.set", "estimate.section", "calc.save"] {
+for name in ["plan.save", "shop.add", "shop.clearDone", "obj.payStage", "obj.taskDone", "estimate.set", "estimate.section", "calc.save"] {
     check(AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal records screen action \(name)")
 }
-for name in ["plan.rooms", "calc.set", "calc.calculate", "calc.reset", "global.openTab", "studio.mode", "walk.start", "nothing"] {
+// Черновики «Правки плана» и «Студии комнаты» — только «Сохранить»; вопросы и поля калькулятора — нет.
+for name in ["plan.addWall", "plan.undo", "plan.straighten", "furniture.remove", "furniture.move", "plan.rooms", "calc.set",
+             "calc.calculate", "calc.reset", "global.openTab", "studio.mode", "walk.start", "nothing"] {
     check(!AssistantJournal.recordsScreenAction(name, tools: screenTools), "journal skips screen action \(name)")
 }
+for same in ["Купленного в списке нет", "Правок нет — сохранять нечего", "«Аванс» и так не оплачен", "«Чистовые работы» и так не оплачен"] {
+    check(AssistantJournal.isUnchanged(same, tr: { $0 }), "journal: nothing changed — \(same)")
+}
+for changed in ["В списке: клей", "Оплачено: Аванс", "План сохранён", "«Аванс» оплачен", "и так не оплачен", ""] {
+    check(!AssistantJournal.isUnchanged(changed, tr: { $0 }), "journal: a change — \(changed)")
+}
+check(AssistantJournal.isUnchanged("“Deposit” is not paid anyway", tr: { $0 == "«%@» и так не оплачен" ? "“%@” is not paid anyway" : $0 }),
+      "journal: nothing changed, translated")
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
