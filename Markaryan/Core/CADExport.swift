@@ -162,8 +162,8 @@ enum CADExport {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
-            let text = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw Failure.server(text ?? "Сервер экспорта недоступен. Проверьте интернет.".tr)
+            // Текст на языке приложения; 503 с `disabled` — сервер без FreeCAD: кнопки экспорта прячутся сразу.
+            throw Failure.server(AIErrorText.server(data, status: status, fallback: "Сервер экспорта недоступен. Проверьте интернет.".tr))
         }
         return try JSONDecoder().decode(T.self, from: data)
     }

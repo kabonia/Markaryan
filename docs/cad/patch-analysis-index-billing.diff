@@ -1,8 +1,8 @@
 diff --git a/server/src/billing.js b/server/src/billing.js
-index 7b3c504..ed72d36 100644
+index 404d892..900a719 100644
 --- a/server/src/billing.js
 +++ b/server/src/billing.js
-@@ -87,6 +87,8 @@ export const PRICES = {
+@@ -88,6 +88,8 @@ export const PRICES = {
    walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
    enhance: 1,         // «Улучшить до 4K» на видеокарте: ≈ 0,3 ₽ → 10 ₽ (меньше 1 кредита нельзя), платно с первого раза
    finish: 1,          // «Примерка отделки» на видеокарте: ≈ 0,4 ₽ → 10 ₽, платно с первого раза
@@ -11,8 +11,8 @@ index 7b3c504..ed72d36 100644
  };
  /**
   * Потолок расхода для единиц пакета: пакеты собраны 01.12, когда кадр стоил 2 кредита, и их выручки на кредит хватает
-@@ -757,7 +759,7 @@ export const KIND_TITLES = {
-   helper: 'Помощник', assistant: 'Голосовой помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
+@@ -837,7 +839,7 @@ export const KIND_TITLES = {
+   helper: 'Помощник', assistant: 'Голосовой помощник', tts: 'Озвучка', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
    imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
    houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
 -  enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
@@ -20,7 +20,7 @@ index 7b3c504..ed72d36 100644
  };
  /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
  const SUBJECT_TITLES = { live360: 'Рендер 360°', walk: 'Кадр прогулки', house: 'Кадр дома' };
-@@ -766,7 +768,7 @@ export const subjectOf = (ref) => {
+@@ -846,7 +848,7 @@ export const subjectOf = (ref) => {
    return SUBJECT_TITLES[prefix] ? prefix : undefined;
  };
  /** Сколько операция может идти: дольше без отметки «готово» и без возврата — считаем выполненной. */
@@ -30,27 +30,28 @@ index 7b3c504..ed72d36 100644
  const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
  const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate']);
 diff --git a/server/src/index.js b/server/src/index.js
-index 219d799..6ab4a1f 100644
+index fca7a84..1faf5b8 100644
 --- a/server/src/index.js
 +++ b/server/src/index.js
-@@ -39,6 +39,7 @@ import { xlsxToText } from './xlsx.js';
- import * as materials from './materials.js';
+@@ -41,6 +41,7 @@ import * as materials from './materials.js';
  import * as roof from './roof.js';
  import * as houseScans from './house-scans.js';
+ import * as houseWorker from './house-worker.js';
 +import * as cad from './cad.js';
- import { metered } from './costs.js';
+ import { metered, record as recordCost, owner as costOwner } from './costs.js';
  import * as assistant from './assistant.js';
  import * as tts from './tts.js';
-@@ -697,6 +698,8 @@ async function handle(req, res) {
+@@ -755,7 +756,8 @@ async function handle(req, res) {
+       photo3d: photo3d.available(),
+       // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
+       // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
+-      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }) },
++      // Без обработчика FreeCAD экспорт IFC/STEP, чертёж и навесы не продаются (cad.featureFlags), как 3D‑обмер дома.
++      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }), ...cad.featureFlags() },
+       media: media.available(),
+       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
        recipe: 1,
-       // Голосовой помощник с действиями, живая озвучка его ответов, детали отделки по кадрам скана.
-       assistant: providers.length > 0, tts: tts.available(), scanDetails: providers.length > 0,
-+      // Pro-экспорт IFC/STEP и навесы с раскроем: только когда на сервере есть обработчик FreeCAD.
-+      cadExport: cad.accepting(),
-     });
-   }
-   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
-@@ -746,6 +749,8 @@ async function handle(req, res) {
+@@ -810,6 +812,8 @@ async function handle(req, res) {
      if (smetaPath[1] && smetaPath[2] === '/wait') return send(res, 200, smetaView(await smeta.wait(smetaPath[1], installId), installId));
      return send(res, 404, { error: 'Не найдено' });
    }
@@ -59,7 +60,7 @@ index 219d799..6ab4a1f 100644
    // «Дом снаружи»: пакет скана частями (PUT …/parts/N — сырые байты), затем …/complete; GET — статус обработки.
    const scanPath = url.pathname.match(/^\/v1\/ai\/house\/scans(?:\/([0-9a-f-]{36}))?(?:\/(parts\/(\d+)|complete|model\.obj))?$/);
    if (scanPath) {
-@@ -1230,6 +1235,7 @@ server.headersTimeout = 60_000;
+@@ -1311,6 +1315,7 @@ server.headersTimeout = 60_000;
  server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
  // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
  houseScans.resume();
