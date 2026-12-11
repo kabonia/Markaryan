@@ -502,7 +502,7 @@ struct AssistantPanel: View {
         case .idle:
             if model.confirmQuestion != nil { return (model.typing ? "Напишите «да» или «нет»" : "Да или нет — кнопки ниже").tr }
             if model.offline { return "Без связи — понимаю простые команды".tr }
-            if model.needsTopUp { return "Нужны кредиты — простые команды работают".tr }
+            if model.needsTopUp { return (model.paidShortfall ? "Не хватает кредитов на это" : "Нужны кредиты — простые команды работают").tr }
             if model.typing { return "Напишите, что сделать".tr }
             return "Коснитесь шара, чтобы сказать".tr
         }

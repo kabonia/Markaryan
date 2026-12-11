@@ -165,9 +165,6 @@ LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" a
     + 'in the same warm, natural, spoken style (short sentences, numbers as people say them aloud, no lists or emoji). '
     + 'Keep JSON keys, tool names, argument names and enum values exactly as specified. Use the grammatical gender given above when the language has one.'
     + (LANGUAGE_STYLE[language] || '');
-  const unitsNote = input.units === 'imperial' ? `
-
-UNITS: the user measures in feet and inches. In "say", give lengths in feet and inches (8 feet 10 inches) and areas in square feet, converting from the meters in the app data, the screen and the results (1 m = 3.28 ft, 1 m² = 10.76 sq ft). Tool arguments stay in meters, as specified.` : '';
   const ignore = caps.has('ignore') ? `
 
 ПОСТОРОННЯЯ РЕЧЬ
@@ -216,15 +213,19 @@ UNITS: the user measures in feet and inches. In "say", give lengths in feet and 
 - Никогда не запоминай чувствительное: здоровье, пароли и коды, номера карт, счетов и документов, паспортные данные, точный адрес, телефоны, доходы, политику, религию.
 - forget — человек просит что‑то забыть: перепиши дословно эти факты из памяти (просит забыть всё — все факты) и коротко подтверди.
 
-emotion — с какой интонацией произнести say: neutral — обычно; good — приятное, получилось; sorry — не получилось, извиняешься; excited — радость, здорово получилось.${languageNote}${unitsNote}
+emotion — с какой интонацией произнести say: neutral — обычно; good — приятное, получилось; sorry — не получилось, извиняешься; excited — радость, здорово получилось.${languageNote}
 
 ИНСТРУМЕНТЫ (на любом экране)
 ${stable.length ? stable.map(toolLine).join('\n') : '(общих нет)'}`;
 }
 
-/** Изменчивая часть: имя и обращение, инструменты текущего экрана. */
+/** Изменчивая часть: имя и обращение, единицы, инструменты текущего экрана. */
 export function personalPrompt(input) {
   const { persona, tools } = input;
+  // Футы — после точки кэша: постоянная часть одна на голос и язык, в метрах и в футах.
+  const unitsNote = input.units === 'imperial' ? `
+
+UNITS: the user measures in feet and inches. In "say", give lengths in feet and inches (8 feet 10 inches) and areas in square feet, converting from the meters in the app data, the screen and the results (1 m = 3.28 ft, 1 m² = 10.76 sq ft). Tool arguments stay in meters, as specified.` : '';
   const { stable, screen } = splitTools(tools);
   const address = persona.address === 'ty'
     ? 'Обращайся к человеку на «ты» — он так попросил.'
@@ -247,7 +248,7 @@ export function personalPrompt(input) {
 - «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
 - Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
   return `КТО ТЫ
-- Ты — ${persona.name}. ${address}${studioNotes}
+- Ты — ${persona.name}. ${address}${unitsNote}${studioNotes}
 
 ИНСТРУМЕНТЫ ЭТОГО ЭКРАНА
 ${toolsNote}`;

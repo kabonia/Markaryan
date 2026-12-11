@@ -290,6 +290,16 @@ check(SpeechChunker.clean("Sofa 1,80 × 0,90 m, 0,45 m to the wall, ₽54,900", 
 check(SpeechChunker.clean("Sofá «Luna» 1,80 m", language: "es") == "Sofá «Luna» 1,80 m", "Spanish keeps «» and the decimal comma")
 check(SpeechChunker.clean("Готово: «Гостиная», 2,5 м", language: "ru") == "Готово: «Гостиная», 2,5 м", "Russian unchanged")
 check(SpeechChunker.sentences("Opening “House in the Pines.” Next step.", language: "en") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
+// Футы и дюймы — словами на языке голоса: «1 inch», «2 фута 11 с половиной дюймов», «pies», «英尺».
+check(SpeechChunker.clean("Make wall 3 8′ 1″ long? Move 1′ 0 ½″, then ½″.", language: "en")
+      == "Make wall 3 8 feet 1 inch long? Move 1 foot and a half inch, then half an inch.", "en: 1 inch, 1 foot, half an inch")
+check(SpeechChunker.clean("1 sq ft, 1,312 sq ft, 20.5 yd³", language: "en") == "1 square foot, 1,312 square feet, 20.5 cubic yards", "en: square foot, cubic yards")
+check(SpeechChunker.clean("Стена 3: 13′ 1 ½″, проём 2′ 11 ½″, 21′ 2″, покраска 215 sq ft, 2,5 sq ft", language: "ru")
+      == "Стена 3: 13 футов полтора дюйма, проём 2 фута 11 с половиной дюймов, 21 фут 2 дюйма, покраска 215 квадратных футов, 2,5 квадратного фута",
+      "ru: feet and inches in Russian words")
+check(SpeechChunker.clean("¿Hacer la pared 3 de 8′ 1″ de largo? 12 m², 200 sq ft", language: "es")
+      == "¿Hacer la pared 3 de 8 pies 1 pulgada de largo? 12 metros cuadrados, 200 pies cuadrados", "es: pies, pulgadas, metros cuadrados")
+check(SpeechChunker.clean("改为 8′ 1″，2′ 11 ½″，200 sq ft", language: "zh") == "改为 8英尺1英寸，2英尺11.5英寸，200平方英尺", "zh: 英尺 and 英寸")
 let words = Array(repeating: "слово", count: 120)
 let chunks = SpeechChunker.sentences(words.joined(separator: " "))
 check(chunks.first.map { $0.count <= SpeechChunker.firstLimit } == true && chunks.allSatisfy { $0.count <= SpeechChunker.limit }, "long text: chunk sizes \(chunks.map(\.count))")
@@ -351,6 +361,20 @@ for other in ["да, только сумма пять тысяч", "да, но �
               "no, make it 5000", "好的谢谢你帮我再算一下"] {
     check(AssistantConfirm.answer(other) == .other, "confirm other: \(other)")
 }
+// Платное (рендер, кино‑прогулка): только чистое «да»; отказ, «потом» и вопрос о цене кредиты не тратят.
+for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "yes", "sure, go ahead", "sí, adelante", "好的"] {
+    check(AssistantConfirm.answer(yes, strict: true) == .yes, "paid yes: \(yes)")
+}
+for no in ["давай отменим", "давай потом", "давай позже", "хорошо, без рендера", "давай без рендера", "хорошо, я подумаю", "может, потом",
+           "okay, skip it", "sure, maybe later", "sí, luego", "нет", "не надо"] {
+    check(AssistantConfirm.answer(no, strict: true) == .no, "paid no: \(no)")
+}
+for other in ["можно дешевле?", "да ладно", "да, а сколько это стоит?", "да, только вертикально", "ok, but why so expensive",
+              "давай отменим и поставь диван"] {
+    check(AssistantConfirm.answer(other, strict: true) == .other, "paid other: \(other)")
+}
+check(AssistantConfirm.answer("давай отменим") == .no && AssistantConfirm.answer("хорошо, без рендера") == .no, "decline after a yes word")
+check(AssistantConfirm.answer("можно дешевле?") == .other && AssistantConfirm.answer("да, без проблем") == .yes, "price question, yes phrase")
 
 // MARK: Что делать только после «да»
 

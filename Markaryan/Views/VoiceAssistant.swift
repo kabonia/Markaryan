@@ -35,7 +35,9 @@ import Network
     @Published private(set) var problem: String?
     @Published private(set) var needsSettings = false
     /// Кончились кредиты — в панели кнопка «Пополнить баланс».
-    @Published private(set) var needsTopUp = false
+    @Published private(set) var needsTopUp = false { didSet { if !needsTopUp { paidShortfall = false } } }
+    /// Кредитов не хватило на платное (рендер, кино‑прогулка), а не кончились совсем: помощник работает, статус — другой.
+    @Published private(set) var paidShortfall = false
     /// Последний ответ — правилами на устройстве (сервер недоступен).
     @Published private(set) var offline = false
     /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
@@ -695,7 +697,8 @@ import Network
             if Date().timeIntervalSince(waiting.at) > Self.heldLimit {
                 dropHeld()
             } else {
-                switch AssistantConfirm.answer(text) {
+                // Платное (рендер, кино‑прогулка) — только чистое «да»: «давай потом», «да, но дешевле» денег не тратят.
+                switch AssistantConfirm.answer(text, strict: waiting.renderCredits != nil || waiting.start != nil) {
                 case .yes:
                     lastSpokeAt = Date()
                     await confirmHeld(said: text, turn: myTurn)
@@ -974,6 +977,7 @@ import Network
         case .credits(let need):
             if let balance = BillingCenter.shared.me?.credits, balance < need {
                 needsTopUp = true
+                paidShortfall = true
                 return .stop(String(format: "На рендер HD нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
                                     CreditsText.count(need), CreditsText.count(balance)))
             }
@@ -1216,10 +1220,11 @@ import Network
         return billing.me == nil ? "Баланс ещё загружается — скажите ещё раз через пару секунд".tr : nil
     }
 
-    /// Студия закрыта, а своих проектов нет: помощник открыл бы демо‑проект и потратил кредиты на чужой дом.
+    /// Своих проектов нет, а студия закрыта или в ней пример (его откроет и сам ответ — «открой студию и сделай рендер»):
+    /// голосом кредиты на чужой дом не тратим. Кнопка рендера в студии — как раньше, со своим вопросом.
     private var paidWithoutProject: String? {
-        guard bus.studioMode == nil, store?.floorPlans.isEmpty ?? true else { return nil }
-        return "Рендер и кино‑прогулка делаются по проекту в 3D‑студии — откройте проект и скажите ещё раз".tr
+        guard bus.studioMode == nil || bus.studioIsDemo, store?.floorPlans.isEmpty ?? true else { return nil }
+        return "Рендер и кино‑прогулка делаются по вашему проекту — сначала создайте его в 3D‑студии".tr
     }
 
     /// Перед отправкой платного: «да» на рендер с ценой — согласие студии на 10 с (второго вопроса не будет);
@@ -1262,6 +1267,7 @@ import Network
         let words: String
         if me.credits < credits {
             needsTopUp = true
+            paidShortfall = true
             words = String(format: "На кино‑прогулку нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
                            CreditsText.count(credits), CreditsText.count(me.credits))
             appendAssistant(words)
@@ -1780,6 +1786,7 @@ import Network
             : refusal.message + " " + "Простые команды — например, «открой смету» — понимаю и так.".tr
         problem = refusal.message
         needsTopUp = credits
+        paidShortfall = false
         beginSpeaking()
         Haptics.warning()
         await voice.sayOnDevice(words, emotion: "sorry")

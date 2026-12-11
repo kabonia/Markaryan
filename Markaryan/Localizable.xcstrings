@@ -202676,6 +202676,29 @@
         }
       }
     },
+    "Не хватает кредитов на это": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough credits for this"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay créditos suficientes para esto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不足，无法完成此操作"
+          }
+        }
+      }
+    },
     "Напишите — я отвечу голосом и здесь": {
       "extractionState": "manual",
       "localizations": {
@@ -204815,25 +204838,25 @@
         }
       }
     },
-    "Рендер и кино‑прогулка делаются по проекту в 3D‑студии — откройте проект и скажите ещё раз": {
+    "Рендер и кино‑прогулка делаются по вашему проекту — сначала создайте его в 3D‑студии": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renders and cinematic walkthroughs are made from a project in the 3D studio — open a project and say it again"
+            "value": "Renders and cinematic walkthroughs are made from your own project — create one in the 3D studio first"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los renders y recorridos cinematográficos se hacen a partir de un proyecto en el estudio 3D: abre un proyecto y dilo otra vez"
+            "value": "Los renders y recorridos cinematográficos se hacen con tu propio proyecto: primero créalo en el estudio 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "渲染图和电影级漫游需要基于 3D 工作室中的项目——请先打开项目，再说一次"
+            "value": "渲染图和电影级漫游需要基于你自己的项目——请先在 3D 工作室中创建项目"
           }
         }
       }

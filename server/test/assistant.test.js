@@ -305,6 +305,12 @@ test('кэшируемая часть подсказки одинакова дл
   assert.match(a.system.slice(a.cachePrefix), /ИНСТРУМЕНТЫ ЭТОГО ЭКРАНА\n- calc\.set/);
   assert.match(b.system.slice(b.cachePrefix), /у этого экрана своих нет/);
   assert.doesNotMatch(head(a), /calc\.set/);
+  // Футы — после точки кэша: в метрах и в футах постоянная часть одна.
+  const feet = assistant.prompt(assistant.normalize({ ...base, tools: TOOLS, persona: { voice: 'female', name: 'Ника' }, units: 'imperial' }));
+  assert.equal(head(feet), head(b));
+  assert.match(feet.system.slice(feet.cachePrefix), /UNITS: the user measures in feet and inches/);
+  const english = (units) => assistant.prompt(assistant.normalize({ ...base, tools: TOOLS, language: 'en', units }));
+  assert.equal(head(english('imperial')), head(english('metric')));
   // Имя по умолчанию — как в приложении.
   assert.equal(assistant.normalize({ text: 'x' }).persona.name, 'Ника');
   assert.equal(assistant.normalize({ text: 'x', persona: { voice: 'male' } }).persona.name, 'Макс');

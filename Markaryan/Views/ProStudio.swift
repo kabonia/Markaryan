@@ -1764,7 +1764,7 @@ extension ProStudioView {
             guard !studio.rooms.isEmpty || studio.twin != nil else { reply("Нечего рендерить".tr, ok: false); return }
             if studio.mode == .plan { withAnimation(modeAnimation) { studio.mode = .inside } }
             renderCrop = nil
-            if AssistantBus.shared.takeConfirmed(.render, credits: renderFromPack ? 0 : renderCredits) { makeRender(); reply("Рисую фотореализм…".tr); return }
+            if AssistantBus.shared.takeConfirmed(.render, credits: renderFromPack ? 0 : renderCredits) { Task { @MainActor in try? await Task.sleep(nanoseconds: 1_000_000_000); makeRender() }; reply("Рисую фотореализм…".tr); return }
             if renderCostLine == nil {
                 makeRender()
                 reply("Рисую фотореализм…".tr)
