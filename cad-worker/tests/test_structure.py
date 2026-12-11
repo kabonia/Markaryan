@@ -72,3 +72,22 @@ def test_structure_exports(spec, tmp_path):
     cut = json.loads((tmp_path / "cutting.json").read_text())
     assert cut["items"] and cut["kg"] > 0
     assert (tmp_path / "cutting.csv").read_text(encoding="utf-8-sig").startswith("Марка;")
+
+
+def test_bent_chord_is_cut_to_the_true_arc_even_with_few_panels():
+    cut = structure.cutting_list({**BASE, "shape": "vault", "panels": 4})
+    top = max((i for i in cut["items"] if i["role"] == "chord"), key=lambda i: i["lengthMm"])
+    r = (6 ** 2 / 4 + 1.2 ** 2) / (2 * 1.2)
+    assert abs(top["lengthMm"] / 1000 - 2 * r * math.asin(3 / r)) < 0.002
+
+
+def test_far_eave_always_has_a_purlin_and_exact_multiples_waste_no_bar():
+    cut = structure.cutting_list({**BASE, "shape": "gable", "panels": 6, "purlinEvery": 4})
+    assert sum(i["qty"] for i in cut["items"] if i["role"] == "purlin") == 3  # узлы 0, 4 и свес 6
+    assert structure.pack([6.0, 12.0], 6.0) == [[6.0], [6.0], [6.0]]
+
+
+def test_wrong_types_are_a_clear_error():
+    for bad in ({"panels": "8"}, {"span": None}, {"profiles": ["80x80x3"]}, {"purlinEvery": 1.5}):
+        with pytest.raises(structure.StructureError):
+            structure.cutting_list({**BASE, "shape": "gable", **bad})
