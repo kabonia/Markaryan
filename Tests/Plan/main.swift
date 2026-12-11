@@ -1431,4 +1431,159 @@ check(cbMirroredCopy.mirrored == true && cbMirroredCopy.color == "#112233" && cb
 let cbMirrorData = try! JSONEncoder().encode(cbMirrored)
 check((try! JSONDecoder().decode(DesignFurniture.self, from: cbMirrorData)).mirrored == true, "Mirror survives saving")
 
+// MARK: «Добавить комнату» в студии: место рядом с комнатами этажа, двери, окна, раскладка при новом открытии
+
+/// Наименьшее расстояние между контурами двух комнат (координаты квартиры).
+func rpGap(_ a: [PlanPoint], _ b: [PlanPoint]) -> Double {
+    var best = Double.infinity
+    for (points, outline) in [(a, b), (b, a)] {
+        for p in points {
+            for i in outline.indices { best = min(best, PlanMath.distance(p, toSegment: outline[i], outline[(i + 1) % outline.count])) }
+        }
+    }
+    return best
+}
+
+/// Комнаты не заходят друг на друга: между контурами — стена 12 см, середина одной не внутри другой.
+func rpApart(_ a: StudioRoomPlacement.Placed, _ b: StudioRoomPlacement.Placed) -> Bool {
+    let first = a.outline, second = b.outline
+    func middle(_ o: [PlanPoint]) -> PlanPoint { o.reduce(PlanPoint(x: 0, y: 0)) { $0 + $1 } * (1 / Double(o.count)) }
+    return rpGap(first, second) >= StudioRoomPlacement.gap - 0.01 && !PlanMath.contains(first, middle(second)) && !PlanMath.contains(second, middle(first))
+}
+
+/// Каждая дверь новой комнаты — напротив двери одной из комнат (по ту сторону стены).
+func rpDoorsPaired(_ room: StudioRoomPlacement.Placed, _ others: [StudioRoomPlacement.Placed]) -> Bool {
+    let theirs = others.flatMap { other in other.plan.doors.map { other.toApartment(($0.start + $0.end) * 0.5) } }
+    return !room.plan.doors.isEmpty && room.plan.doors.allSatisfy { door in
+        let middle = room.toApartment((door.start + door.end) * 0.5)
+        return theirs.contains { $0.distance(to: middle) < 0.25 }
+    }
+}
+
+/// Прямоугольник (координаты квартиры) задевает контур комнаты.
+func rpTouches(_ outline: [PlanPoint], minX: Double, minY: Double, maxX: Double, maxY: Double) -> Bool {
+    let xs = outline.map(\.x), ys = outline.map(\.y)
+    return xs.min()! < maxX && xs.max()! > minX && ys.min()! < maxY && ys.max()! > minY
+}
+
+/// При новом открытии раскладка квартиры ставит комнаты так же, как в студии: без поворота и с общим сдвигом.
+func rpKeepsLayout(_ rooms: [StudioRoomPlacement.Placed], others: [FloorPlan] = []) -> Bool {
+    let plans = (rooms.map(\.plan) + others).sorted { $0.createdAt < $1.createdAt }
+    let laid = ApartmentLayout(Apartment(id: UUID(), name: "", rooms: plans)).rooms
+    var offset: PlanPoint?
+    for room in rooms {
+        guard let target = laid.first(where: { $0.id == room.plan.id })?.plan.floorPolygon,
+              target.count == room.plan.floorPolygon.count, target.count >= 3 else { return false }
+        let source = room.plan.floorPolygon.map(room.toApartment)
+        for i in 1..<source.count where (target[i] - target[0]).distance(to: source[i] - source[0]) > 1e-5 { return false }
+        let shift = target[0] - source[0]
+        if let offset, offset.distance(to: shift) > 1e-5 { return false }
+        offset = shift
+    }
+    return true
+}
+
+func rpPlaced(_ plan: FloorPlan) -> StudioRoomPlacement.Placed { StudioRoomPlacement.Placed(plan: plan, turn: 0, shift: PlanPoint(x: 0, y: 0)) }
+
+// Гостиная 5 × 4 по размерам: дверь на левой стене (x = 0), окно на верхней (y = 0). Спальня 4 × 3 — рядом, через стену
+// 12 см, с дверью в общей стене (у обеих комнат), окном на свободной стене, не закрывая окно гостиной.
+let rpLiving = FloorPlanBuilder.manual(name: "Гостиная", width: 5, depth: 4)!
+let rpFloor = [rpPlaced(rpLiving)]
+let rpBedroom = StudioRoomPlacement.place(name: "Спальня", width: 4, depth: 3, ceiling: 2.7, beside: rpFloor, prefer: 0)!
+let rpNew = rpBedroom.room
+near(rpNew.plan.area, 12, "New room: the asked size")
+check(rpNew.plan.name == "Спальня" && abs(rpNew.plan.ceilingHeight - 2.7) < 1e-9, "New room: the name and ceiling")
+check(rpApart(rpNew, rpFloor[0]), "New room: beside the living room through a 12 cm wall, not over it")
+near(rpGap(rpNew.outline, rpFloor[0].outline), StudioRoomPlacement.gap, "New room: right at the wall", 1e-6)
+check(rpBedroom.connected == 0 && rpBedroom.neighbour?.index == 0, "New room: a door cut into the living room")
+let rpLivingCut = rpBedroom.neighbour!.plan
+check(rpLivingCut.id == rpLiving.id && rpLivingCut.doors.count == 2 && rpLivingCut.windows.count == 1, "The living room keeps its door and window and gets one more door")
+check(rpNew.plan.doors.count == 1 && rpDoorsPaired(rpNew, [rpPlaced(rpLivingCut)]), "The new door is opposite the living room's new door")
+check(rpNew.plan.windows.count == 1, "New room: a window on its free wall")
+check(!rpTouches(rpNew.outline, minX: 1.9, minY: -0.52, maxX: 3.1, maxY: 0), "The living room's window stays clear")
+check(rpNew.plan.createdAt > rpLiving.createdAt, "New room: created after the others (last on reopening)")
+check(rpNew.plan.level == rpLiving.level && rpNew.plan.apartmentID == rpLiving.apartmentID, "New room: same level and apartment")
+check(rpKeepsLayout([rpPlaced(rpLivingCut), rpNew]), "Reopened apartment: the same layout, not turned")
+
+// Прихожая встаёт перед дверью гостиной: в неё и ведёт прежняя дверь (такая же — в стене прихожей), стену гостиной
+// не трогаем, окна в прихожей нет.
+let rpHall = StudioRoomPlacement.place(name: "Прихожая", width: 3, depth: 2, ceiling: 2.7, beside: rpFloor, prefer: 0)!
+check(rpHall.connected == 0 && rpHall.neighbour == nil, "Hall: the living room's door leads into it, its wall untouched")
+check(rpHall.room.plan.doors.count == 1 && rpDoorsPaired(rpHall.room, rpFloor), "Hall: the same door on its side of the wall")
+near(rpHall.room.plan.doors[0].length, 0.8, "Hall: the twin door is as wide as the old one", 1e-6)
+check(rpHall.room.plan.windows.isEmpty, "Hall: no window")
+check(rpApart(rpHall.room, rpFloor[0]), "Hall: beside the living room, not over it")
+check(rpKeepsLayout([rpFloor[0], rpHall.room]), "Hall: the same layout on reopening")
+
+// Кухня с окном на нижней стене: спальня не встаёт под окно, хотя там общая стена длиннее всего.
+let rpKitchen = rectangle("Кухня", 4, 3, doors: [segment(.door, 0, 1.1, 0, 1.9)], windows: [segment(.window, 1.4, 3, 2.6, 3, height: 1.5)])
+let rpByKitchen = StudioRoomPlacement.place(name: "Спальня", width: 4, depth: 3, ceiling: 2.7, beside: [rpPlaced(rpKitchen)], prefer: 0)!
+check(!rpTouches(rpByKitchen.room.outline, minX: 1.4, minY: 3, maxX: 2.6, maxY: 3.52), "The kitchen window stays clear")
+check(rpByKitchen.connected == 0 && rpDoorsPaired(rpByKitchen.room, [rpPlaced(rpByKitchen.neighbour?.plan ?? rpKitchen)]), "A door into the kitchen")
+check(rpKeepsLayout([rpPlaced(rpByKitchen.neighbour?.plan ?? rpKitchen), rpByKitchen.room]), "Kitchen: the same layout on reopening")
+
+// Санузел — без окна, но с дверью.
+let rpBath = StudioRoomPlacement.place(name: "Санузел", width: 2, depth: 1.5, ceiling: 2.7, beside: rpFloor, prefer: 0)!
+check(rpBath.room.plan.windows.isEmpty && rpBath.connected != nil && rpBath.room.plan.doors.count == 1, "Bathroom: a door and no window")
+
+// Скан под углом (место в координатах скана не нулевое): при новом открытии новая комната встаёт там же.
+let rpScanRaw = room("Комната 1", [(0, 0), (4.2, 0.013), (4.18, 3.1), (0.011, 3.107)])
+let rpScan = FloorPlanBuilder.normalize(FloorPlan(name: "Комната 1", source: .lidar,
+    segments: rpScanRaw.segments.map { var s = $0; s.start = PlanPlacement(x: 2, y: -1, rotation: 0.7).apply(s.start); s.end = PlanPlacement(x: 2, y: -1, rotation: 0.7).apply(s.end); return s },
+    objects: [], floorPolygon: rpScanRaw.floorPolygon.map { PlanPlacement(x: 2, y: -1, rotation: 0.7).apply($0) }, ceilingHeight: 2.7, modelFilename: nil))
+check(abs((rpScan.placement ?? .identity).rotation) > 0.1, "Scan: the room keeps its scan placement")
+let rpByScan = StudioRoomPlacement.place(name: "Кабинет", width: 3, depth: 2.5, ceiling: 2.7, beside: [rpPlaced(rpScan)], prefer: 0)!
+let rpScanAfter = rpPlaced(rpByScan.neighbour?.plan ?? rpScan)
+check(rpApart(rpByScan.room, rpScanAfter) && rpDoorsPaired(rpByScan.room, [rpScanAfter]), "Scan: beside it, with a door")
+check(rpKeepsLayout([rpScanAfter, rpByScan.room]), "Scan: the same layout on reopening")
+
+// Ещё одна комната — к спальне в фокусе: ни на кого не заходит, с дверью, и квартира при открытии та же.
+let rpTwo = [rpPlaced(rpLivingCut), rpNew]
+let rpKids = StudioRoomPlacement.place(name: "Детская", width: 3, depth: 3, ceiling: 2.7, beside: rpTwo, prefer: 1)!
+var rpThree = rpTwo
+if let cut = rpKids.neighbour { rpThree[cut.index].plan = cut.plan }
+check(rpThree.allSatisfy { rpApart(rpKids.room, $0) }, "Third room: over no other room")
+check(rpKids.connected != nil && rpDoorsPaired(rpKids.room, rpThree), "Third room: a door into a neighbour")
+check(rpKids.room.plan.createdAt > rpNew.plan.createdAt, "Third room: created last")
+check(rpKeepsLayout(rpThree + [rpKids.room]), "Three rooms: the same layout on reopening")
+
+// Комнаты других этажей: новая создана после них. Размеры вне 0,8…50 м, пустой этаж — места нет.
+var rpUpstairs = FloorPlanBuilder.manual(name: "Мансарда", width: 6, depth: 4)!
+rpUpstairs.level = 1
+rpUpstairs.createdAt = rpLiving.createdAt.addingTimeInterval(100)
+let rpWithUpstairs = StudioRoomPlacement.place(name: "Кабинет", width: 3, depth: 3, ceiling: 2.7, beside: rpFloor, prefer: 0, others: [rpUpstairs])!
+check(rpWithUpstairs.room.plan.createdAt > rpUpstairs.createdAt, "Created after the rooms of other levels too")
+check(StudioRoomPlacement.place(name: "Х", width: 0.5, depth: 3, ceiling: 2.7, beside: rpFloor, prefer: 0) == nil, "Too narrow — nil")
+check(StudioRoomPlacement.place(name: "Х", width: 60, depth: 3, ceiling: 2.7, beside: rpFloor, prefer: 0) == nil, "Too long — nil")
+check(StudioRoomPlacement.place(name: "Х", width: .nan, depth: 3, ceiling: 2.7, beside: rpFloor, prefer: 0) == nil, "Not a number — nil")
+check(StudioRoomPlacement.place(name: "Х", width: 3, depth: 3, ceiling: 2.7, beside: [], prefer: nil) == nil, "No rooms on the level — nil")
+
+// Сетка 10 см под пальцем (2D и 3D): предмет вдоль осей встаёт на неё краями, повёрнутый под углом — серединой.
+let gcAt = PlanPoint(x: 1.234, y: 2.071)
+let gcSquare = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: 0, step: 0.1)
+near(gcSquare.x - 0.475, 0.8, "Grid: the left edge on the grid")
+near(gcSquare.y - 0.3, 1.8, "Grid: the back edge on the grid")
+let gcQuarter = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: 90, step: 0.1)
+near(gcQuarter.x, 1.2, "Grid at 90°: depth across x")
+near(gcQuarter.y, 2.075, "Grid at 90°: width along y")
+let gcThree = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: -90, step: 0.1)
+near(gcThree.x, gcQuarter.x, "Grid at 270°: as at 90° (x)")
+near(gcThree.y, gcQuarter.y, "Grid at 270°: as at 90° (y)")
+let gcAlmost = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: 359.7, step: 0.1)
+near(gcAlmost.x, gcSquare.x, "Grid: 359.7° is square (x)")
+near(gcAlmost.y, gcSquare.y, "Grid: 359.7° is square (y)")
+let gcAngled = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: 45, step: 0.1)
+near(gcAngled.x, 1.2, "Grid at 45°: the centre on the grid (x)")
+near(gcAngled.y, 2.1, "Grid at 45°: the centre on the grid (y)")
+let gcNone = FurnitureEditor.gridCenter(gcAt, width: 0.95, depth: 0.6, turn: 0, step: 0)
+check(gcNone == gcAt, "Grid: no step — the point stays")
+
+// Заголовок листа предмета: выбранный товар — как его ввели (без пробелов по краям); пустое название — предмет.
+var ptSofa = DesignFurniture(name: "Диван", kind: "sofa", x: 1, y: 1, width: 2.2, depth: 0.95, rotation: 0)
+check(ptSofa.productTitle == nil, "Product title: none without a product")
+ptSofa.product = FurnitureProduct(title: "  Диван «Норд», 3 места \n")
+check(ptSofa.productTitle == "Диван «Норд», 3 места", "Product title: trimmed")
+ptSofa.product = FurnitureProduct(title: " ")
+check(ptSofa.productTitle == nil, "Product title: blank — the item name")
+
 print("PASS: \(passed) plan and design checks")
