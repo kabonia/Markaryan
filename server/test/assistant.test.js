@@ -90,7 +90,7 @@ test('подсказка: заметки студии — только когд�
   assert.match(studio, /В СТУДИИ/);
   assert.match(studio, /what = settings, а не профиль/);
   assert.match(studio, /ты цену не называй/);
-  assert.match(studio, /say — «Открываю кино‑прогулку», а не «снимаю»/);
+  assert.match(studio, /say — «Открываю видеоролик прогулки», а не «снимаю»/);
   assert.match(studio, /studio\.elevateItem/);
   assert.match(studio, /сама не предлагай/);
   const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));

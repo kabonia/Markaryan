@@ -2560,7 +2560,7 @@ private enum AssistantTitles {
         case .measure: return en ? "Turning on the tape" : "Включаю рулетку"
         case .render: return en ? "Rendering this view" : "Делаю рендер этого вида"
         case .walk: return en ? "Starting a walk" : "Начинаю прогулку"
-        case .cineTour: return en ? "Making a cinematic tour" : "Снимаю кино‑тур"
+        case .cineTour: return en ? "Opening the walk video" : "Открываю видеоролик прогулки"
         case .removeItem(let name, let room):
             return en ? "Removing \(itemName(name, en: en))\(inRoom(room, en: en))" : "Убираю \(itemName(name, en: en))\(inRoom(room, en: en))"
         case .selectItem(let name, let room):

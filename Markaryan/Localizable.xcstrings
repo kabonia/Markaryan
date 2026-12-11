@@ -205620,25 +205620,25 @@
         }
       }
     },
-    "снять кино‑прогулку": {
+    "снять видеоролик прогулки": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "make a cinematic walkthrough"
+            "value": "make a walk video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "grabar un recorrido cinematográfico"
+            "value": "grabar un vídeo del paseo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "生成电影级漫游视频"
+            "value": "生成漫游视频"
           }
         }
       }
@@ -206149,48 +206149,48 @@
         }
       }
     },
-    "На кино‑прогулку нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.": {
+    "На видеоролик прогулки нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The cinematic walkthrough needs %@, but your balance is %@. You can top up with the button below."
+            "value": "The walk video needs %@, but your balance is %@. You can top up with the button below."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El recorrido cinematográfico necesita %@, pero tu saldo es de %@. Puedes recargar con el botón de abajo."
+            "value": "El vídeo del paseo necesita %@, pero tu saldo es de %@. Puedes recargar con el botón de abajo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电影级漫游需要%@，但余额只有%@。可以用下方按钮充值。"
+            "value": "漫游视频需要%@，但余额只有%@。可以用下方按钮充值。"
           }
         }
       }
     },
-    "Кино‑прогулка — %@. Снимаем?": {
+    "Видеоролик прогулки — %@. Снимаем?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cinematic walkthrough — %@. Shall I film it?"
+            "value": "Walk video — %@. Shall I film it?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recorrido cinematográfico — %@. ¿Lo grabo?"
+            "value": "Vídeo del paseo — %@. ¿Lo grabo?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电影级漫游 — %@。要拍吗？"
+            "value": "漫游视频 — %@。要拍吗？"
           }
         }
       }
@@ -206241,25 +206241,25 @@
         }
       }
     },
-    "Снимаю кино‑прогулку — это 2–3 минуты, можно свернуть.": {
+    "Снимаю видеоролик прогулки — это 2–3 минуты, можно свернуть.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filming the cinematic walkthrough — about 2–3 minutes, you can switch away meanwhile."
+            "value": "Filming the walk video — about 2–3 minutes, you can switch away meanwhile."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grabando el recorrido cinematográfico: 2–3 minutos, puedes minimizar la app."
+            "value": "Grabando el vídeo del paseo: 2–3 minutos, puedes minimizar la app."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在拍摄电影级漫游——大约 2–3 分钟，可以先切到后台。"
+            "value": "正在拍摄漫游视频——大约 2–3 分钟，可以先切到后台。"
           }
         }
       }
@@ -206287,25 +206287,25 @@
         }
       }
     },
-    "Рендер и кино‑прогулка делаются по вашему проекту — сначала создайте его в 3D‑студии": {
+    "Рендер и видеоролик прогулки делаются по вашему проекту — сначала создайте его в 3D‑студии": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renders and cinematic walkthroughs are made from your own project — create one in the 3D studio first"
+            "value": "Renders and walk videos are made from your own project — create one in the 3D studio first"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los renders y recorridos cinematográficos se hacen con tu propio proyecto: primero créalo en el estudio 3D"
+            "value": "Los renders y los vídeos del paseo se hacen con tu propio proyecto: primero créalo en el estudio 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "渲染图和电影级漫游需要基于你自己的项目——请先在 3D 工作室中创建项目"
+            "value": "渲染图和漫游视频需要基于你自己的项目——请先在 3D 工作室中创建项目"
           }
         }
       }

@@ -322,7 +322,7 @@ enum AssistantConfirm {
     private static let declineWords: Set<String> = ["без", "without", "sin"]
     /// От чего отказываются: «без рендера», «давай без него», “skip it”.
     private static let declineObjects: Set<String> = ["рендер", "рендера", "него", "нее", "этого", "съемки", "съемок", "кино", "прогулки",
-                                                      "кинопрогулки", "render", "eso", "esto"]
+                                                      "кинопрогулки", "видео", "видеоролика", "ролика", "render", "eso", "esto"]
     /// Смягчение отказа: «может, потом», «лучше позже», “maybe later”.
     private static let softWords: Set<String> = ["может", "быть", "наверное", "пока", "лучше", "тогда", "maybe", "perhaps", "then",
                                                  "quizas", "quizás", "mejor", "tal", "vez"]
@@ -594,7 +594,7 @@ enum AssistantToolCatalog {
         AssistantTool("studio.measure", "Включить рулетку"),
         AssistantTool("studio.render", "Сделать фотореалистичный рендер текущего вида"),
         AssistantTool("studio.walk", "Начать прогулку по проекту"),
-        AssistantTool("studio.cineTour", "Снять кино‑тур по проекту"),
+        AssistantTool("studio.cineTour", "Снять видеоролик прогулки по проекту"),
         AssistantTool("studio.removeItem", "Убрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.selectItem", "Выбрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.moveItem", "Сдвинуть предмет: в сторону, на расстояние или к чему‑то",

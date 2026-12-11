@@ -1205,7 +1205,7 @@ import Network
         if let start = waiting.start {
             start()
             Haptics.success()
-            let words = "Снимаю кино‑прогулку — это 2–3 минуты, можно свернуть.".tr
+            let words = "Снимаю видеоролик прогулки — это 2–3 минуты, можно свернуть.".tr
             appendAssistant(words)
             beginSpeaking()
             await voice.say(words, emotion: "good")
@@ -1324,7 +1324,7 @@ import Network
             guard let credits = renderCredits else { return "сделать рендер HD".tr }
             return credits > 0 ? String(format: "сделать рендер HD за %@".tr, CreditsText.count(credits)) : "сделать рендер HD из пакета".tr
         case .cineTour:
-            return "снять кино‑прогулку".tr
+            return "снять видеоролик прогулки".tr
         }
     }
 
@@ -1350,7 +1350,7 @@ import Network
     /// голосом кредиты на чужой дом не тратим. Кнопка рендера в студии — как раньше, со своим вопросом.
     private var paidWithoutProject: String? {
         guard bus.studioMode == nil || bus.studioIsDemo, store?.floorPlans.isEmpty ?? true else { return nil }
-        return "Рендер и кино‑прогулка делаются по вашему проекту — сначала создайте его в 3D‑студии".tr
+        return "Рендер и видеоролик прогулки делаются по вашему проекту — сначала создайте его в 3D‑студии".tr
     }
 
     /// Перед отправкой платного: «да» на рендер с ценой — согласие студии на 10 с (второго вопроса не будет);
@@ -1394,11 +1394,11 @@ import Network
         if me.credits < credits {
             needsTopUp = true
             paidShortfall = true
-            words = String(format: "На кино‑прогулку нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
+            words = String(format: "На видеоролик прогулки нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
                            CreditsText.count(credits), CreditsText.count(me.credits))
             appendAssistant(words)
         } else {
-            words = String(format: "Кино‑прогулка — %@. Снимаем?".tr, CreditsText.count(credits))
+            words = String(format: "Видеоролик прогулки — %@. Снимаем?".tr, CreditsText.count(credits))
             held = Held(said: "", start: start, declined: "Хорошо, не снимаю.".tr)
             confirmQuestion = words
             awaitingReply = true
@@ -1437,7 +1437,7 @@ import Network
         } else {
             phase = .idle
             stopAudio()
-            // Открывается кино‑прогулка — панель ждёт её вопроса о цене («Кино‑прогулка — 24 кредита. Снимаем?»).
+            // Открывается видеоролик прогулки — панель ждёт его вопроса о цене («Видеоролик прогулки — 24 кредита. Снимаем?»).
             let cineComing = voiceCineAt.map { Date().timeIntervalSince($0) < 60 } ?? false
             scheduleCollapse(after: cineComing ? 30 : (noConsent ? 15 : (canUndo || usedStudio ? 12 : 7)))
         }
