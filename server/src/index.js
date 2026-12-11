@@ -23,6 +23,7 @@ import * as house from './house.js';
 import * as metal from './metal.js';
 import * as reports from './reports.js';
 import * as support from './support.js';
+import * as consent from './consent.js';
 import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
@@ -39,10 +40,12 @@ import { xlsxToText } from './xlsx.js';
 import * as materials from './materials.js';
 import * as roof from './roof.js';
 import * as houseScans from './house-scans.js';
-import { metered } from './costs.js';
+import * as houseWorker from './house-worker.js';
+import { metered, record as recordCost, owner as costOwner } from './costs.js';
 import * as assistant from './assistant.js';
 import * as tts from './tts.js';
 import * as scanDetails from './scanDetails.js';
+import * as aiSwitch from './ai-switch.js';
 
 const INSTALL_ID = /^[A-Za-z0-9-]{16,64}$/;
 
@@ -140,6 +143,8 @@ export function appBuild(req) {
  * (ту, что показывают), пока не обновятся. PRICING_V2=all — для всех, off — ни для кого.
  */
 export const PRICING_V2_BUILD = () => Number(process.env.PRICING_V2_BUILD || 132);
+/** С какой сборки работают платные функции ИИ (0 — со всех). Вместе с PRICING_V2=all закрывает старые цены. */
+const MIN_PAID_BUILD = () => Math.max(0, Number(process.env.MIN_PAID_BUILD || 0) || 0);
 export function pricingV2(req) {
   const mode = String(process.env.PRICING_V2 || '').toLowerCase();
   if (mode === 'all') return true;
@@ -171,7 +176,7 @@ export const FRAME_TASK = { promptChars: 6_000, references: 3 };
  */
 export const freeRedraws = () => String(process.env.FREE_REDRAWS || 'on').toLowerCase() !== 'off';
 /** Не больше перерисовок за счёт сервера на одну установку в сутки (запас на случай подделанного приложения). */
-const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 120) || 0);
+const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 20) || 0);
 /** Из них — не больше перерисовок по просьбе человека («Перерисовать бесплатно» у готового рендера) в сутки. */
 const FREE_USER_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_USER_REDRAWS_PER_DAY ?? 20) || 0);
 const redrawDays = new Map();
@@ -209,35 +214,53 @@ function dailyLeft(days, installId, limit) {
  */
 function dearerThanPaid(first, units) {
   const paidCredits = Number(first?.paidCredits);
-  return Number.isFinite(paidCredits) && Number(units?.credits) > paidCredits;
+  // Бесплатная попытка без цены оплаченной — не основание для ещё одной бесплатной.
+  if (!Number.isFinite(paidCredits)) return true;
+  return Number(units?.credits) > paidCredits;
 }
+/** Перерисовка — того же кадра: исходная картинка совпадает с оплаченной попыткой (у старых записей кэша отметки нет). */
+const sameFrame = (first, frameHash) => !first?.frame || first.frame === frameHash;
+/** Перерисовка по просьбе человека несёт цену и кадр оплаченного рендера: её попытки не дороже и того же кадра. */
+function carriedPaid(installId, key) {
+  const base = userRedrawBase(key);
+  const paid = base ? cachedRender(installId, `${base}:a1`) : null;
+  return paid && Number.isFinite(Number(paid.paidCredits)) ? { paidCredits: Number(paid.paidCredits), ...(paid.frame ? { frame: paid.frame } : {}) } : {};
+}
+/** Отпечаток исходного кадра — по нему перерисовка сверяется с оплаченной попыткой. */
+const frameHashOf = (image) => crypto.createHash('sha256').update(String(image || '')).digest('hex').slice(0, 32);
 /**
  * Перерисовка за счёт сервера, лимит суток:
  * — после проверки геометрии: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа);
  * — по просьбе человека: «<кадр>:r1:a1», оплаченный кадр «<кадр>:a1» готов не больше 3 часов назад (он в кэше).
  *   Одна на кадр: повтор того же ключа отдаёт готовую перерисовку из кэша, а «:r2» сервер не принимает.
  */
-function freeRedraw(installId, key, units) {
+function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  // ATTEST_STRICT=…,redraw — перерисовки за счёт сервера только подлинному приложению.
+  if (!attested && billing.attestStrict().has('redraw')) return false;
   const base = userRedrawBase(key);
   if (base) {
     const paid = cachedRender(installId, `${base}:a1`);
-    if (!paid || dearerThanPaid(paid, units)) return false;
+    if (!paid || dearerThanPaid(paid, units) || !sameFrame(paid, frame)) return false;
     if (dailyLeft(redrawDays, installId, FREE_REDRAWS_PER_DAY()) <= 0) return false;
     if (!takeDaily(userRedrawDays, installId, FREE_USER_REDRAWS_PER_DAY())) return false;
     return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
   }
   const match = /^(.+):a([23])$/.exec(key);
-  const first = match ? cachedRender(installId, `${match[1]}:a1`) : null;
-  if (!first || dearerThanPaid(first, units)) return false;
+  if (!match) return false;
+  // «…:r1:a2/a3» сверяются с «…:r1:a1», а у неё — цена и кадр оплаченного рендера (перенесены при перерисовке).
+  const first = cachedRender(installId, `${match[1]}:a1`);
+  if (!first || dearerThanPaid(first, units) || !sameFrame(first, frame)) return false;
   return takeDaily(redrawDays, installId, FREE_REDRAWS_PER_DAY());
 }
+/** Чем оплачен вызов — для журнала расходов (маржа по способу оплаты). */
+const paidByOf = (paid) => (paid?.pack ? 'pack' : paid?.credits > 0 ? 'credits' : 'free');
 /** Ответ на перерисовку по просьбе человека, на которую права уже нет: ничего не списываем (приложение обещало бесплатно). */
 export const USER_REDRAW_REFUSED = 'Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке.';
 /** Перерисовка за счёт сервера: без списания, расход ИИ — в бесплатные расходы установки, бюджет — как у кадра. */
 async function redrawCall(installId, units, fn) {
   const credits = Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1);
-  return metered('imageEdit', 0, fn, { budgetUsd: (credits * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST, installId, free: true, units });
+  return metered('imageEdit', 0, fn, { budgetUsd: (credits * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST, installId, free: true, units, paidBy: 'redraw' });
 }
 /** Кредиты за кадр движком `id` (как в списке движков, «провайдер:модель» или модель) в этом разрешении. */
 export function frameCredits(id, resolution) {
@@ -375,6 +398,8 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
 // Повтор платного запроса с тем же ключом (приложение переспросило после обрыва связи или таймаута): тот же ответ
 // без второго списания; идёт — ждём его. Хранится 30 минут, не больше 1000 ответов.
 const PAID_KEEP_MS = 30 * 60_000;
+/** Вторые круги помощника, уже выданные бесплатно (ключ первого круга) — по одному на фразу. */
+const assistantFollowUps = new Set();
 const paidAnswers = new Map();
 async function paidCall(call, fn) {
   const { installId, ref } = call;
@@ -399,11 +424,16 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
-  // Потолок цены (кадр по рецепту — не дороже цены на кнопке): доплата по факту — только до потолка.
-  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : paid.extraCredits;
+  // Человек никогда не платит больше показанной цены: доплата по факту — только до потолка, показанного на экране
+  // («не больше M», units.cap); без потолка — ничего сверх списанного. Перерасход ИИ — наш расход, он пишется
+  // в журнал расходов (overspend) и учитывается в ценах.
+  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
+    const charged = billing.chargedFor(installId, paid.op) ?? paid.credits;
+    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.creditsForUsd(bk, track.usd) : 0;
+    if (fair > charged) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), usd: Number(track.usd.toFixed(5)), charged, fair, uncovered: fair - charged });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
     if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;
@@ -543,9 +573,17 @@ async function handle(req, res) {
   if (tenderPath && (req.method === 'GET' || req.method === 'POST')) {
     try {
       if (req.method === 'GET') return html(res, tenders.page(tenderPath[1]));
-      const result = tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
+      const result = await tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
       return html(res, tenders.thanks(tenderPath[1], result));
     } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
+  }
+  // Код из SMS для каталога «Проверено замерами» (запись или удаление) и запрос кода на удаление со страницы рейтинга.
+  if (req.method === 'POST' && url.pathname === '/verify') {
+    try { return html(res, tenders.confirmedPage(tenders.confirmListing(await readForm(req)))); } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
+  }
+  const unlistPath = /^\/c\/([A-Za-z0-9_-]{12})\/unlist$/.exec(url.pathname);
+  if (req.method === 'POST' && unlistPath) {
+    try { return html(res, tenders.unlistPage(unlistPath[1], await tenders.requestUnlist(unlistPath[1], await readForm(req), clientIP(req)))); } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
   }
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
@@ -553,6 +591,12 @@ async function handle(req, res) {
   }
   // Публичные страницы для App Store: политика конфиденциальности и поддержка (форма → менеджеру в Telegram).
   if (req.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) return html(res, pages.privacy(pages.language(req, url)));
+  if (url.pathname === '/support/admin' || url.pathname.startsWith('/support/admin/')) {
+    const form = req.method === 'POST' ? await readForm(req, 16 * 1024) : null;
+    const answer = await support.admin(req, url.pathname, clientIP(req), form);
+    res.writeHead(answer.status, answer.headers);
+    return res.end(answer.body);
+  }
   if (url.pathname === '/support' || url.pathname === '/support/') {
     const lang = pages.language(req, url);
     if (req.method === 'GET') return html(res, pages.support(lang));
@@ -574,11 +618,14 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
+  // Согласие в приложении: пока только счётчик (consent.js).
+  if (req.method === 'POST' && url.pathname === '/v1/consent') return send(res, 200, consent.record(installId, await readBody(req, 4 * 1024)));
+  if (url.pathname === '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   // Запрос подлинного приложения (сессия App Attest) — только таким установкам подарочные кредиты.
   const verified = attest.validSession(installId, req.headers['x-app-session']);
   const attested = attest.mode() === 'off' || verified;
@@ -593,6 +640,13 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(installId, await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(installId, await readBody(req, 16 * 1024)));
   // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
+  // Выключенная функция отвечает сразу, до чтения тела и списаний.
+  aiSwitch.guard(req.method, url.pathname);
+  // Сборки старше MIN_PAID_BUILD (по умолчанию — без ограничения) платные функции ИИ не запускают: у них прежние цены
+  // без учёта размера задачи. Им — «обновите приложение»; бесплатное и готовые результаты работают.
+  if (aiSwitch.featureOf(req.method, url.pathname) && appBuild(req) < MIN_PAID_BUILD()) {
+    throw new ApiError(426, 'Обновите приложение в App Store — эта функция работает в новой версии.', { code: 'update_required' });
+  }
   if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
     && !attest.allow(installId, req.headers['x-app-session'])) {
     return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
@@ -632,12 +686,16 @@ async function handle(req, res) {
   if (objectPath?.[2] && req.method === 'POST') return send(res, 200, objectSync.leave(installId, objectPath[1]));
   if (url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
   // Тендеры заказчика.
+  // Создать тендер и отправить приёмку в рейтинг — только подлинному приложению (App Attest): скриптом рейтинг не накрутить.
+  if (req.method === 'POST' && /^\/v1\/tenders(?:\/[A-Za-z0-9_-]{12}\/review)?$/.test(url.pathname) && !verified && attest.mode() !== 'off') {
+    return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
+  }
   if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024)));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1]));
   if (tenderApi && req.method === 'POST' && tenderApi[2] === 'choose') return send(res, 200, tenders.choose(installId, tenderApi[1], String((await readBody(req, 4096)).bidId || '')));
-  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 4096)));
+  if (tenderApi && req.method === 'POST' && tenderApi[2] === 'review') return send(res, 200, tenders.review(installId, tenderApi[1], await readBody(req, 16 * 1024)));
   if (url.pathname.startsWith('/v1/tenders')) return send(res, 404, { error: 'Не найдено' });
   // Каталог «Проверено замерами»: подрядчики города, которые сами согласились, с рейтингом по замерам приёмки.
   if (req.method === 'GET' && url.pathname === '/v1/contractors') {
@@ -692,6 +750,9 @@ async function handle(req, res) {
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
       photo3d: photo3d.available(),
+      // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
+      // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
+      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }) },
       media: media.available(),
       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
       recipe: 1,
@@ -758,6 +819,7 @@ async function handle(req, res) {
       if (again) return send(res, 200, again);
       // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
       if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
+      if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, '3D‑обмер дома сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
       let scan;
@@ -810,7 +872,7 @@ async function handle(req, res) {
     const track = {};
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, paidBy: paidByOf(paid) });
       billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
@@ -860,6 +922,14 @@ async function handle(req, res) {
     const built = assistant.prompt(input);
     const model = config.openrouter.assistantModels[0];
     const units = sized(req, 'assistant', { model, price: modelPrice(model), ...textSize(built.system, built.messages, JSON.stringify(built.schema).length), maxTokens: assistant.MAX_TOKENS });
+    // Второй круг (доклад о сделанном после действий в приложении) — часть той же фразы: одно списание на фразу.
+    // Приложение шлёт parentKey — requestKey первого круга; бесплатно только если тот оплачен в последние 30 минут, один раз.
+    const parent = typeof body.parentKey === 'string' && body.parentKey.length <= 300 ? `${installId}\nassistant\n${body.parentKey}` : null;
+    if (parent && paidAnswers.has(parent) && !paidAnswers.get(parent).pending && !assistantFollowUps.has(parent)) {
+      assistantFollowUps.add(parent);
+      if (assistantFollowUps.size > 2000) assistantFollowUps.delete(assistantFollowUps.values().next().value);
+      return send(res, 200, await metered('assistant', 0, () => assistant.ask(input, built), { installId, free: true, op: 'follow-up', ref: body.parentKey, paidBy: 'free' }));
+    }
     return send(res, 200, await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey }, () => assistant.ask(input, built)));
   }
 
@@ -869,12 +939,14 @@ async function handle(req, res) {
     const input = tts.normalize(body);
     const hit = tts.cached(tts.cacheKey(input));
     if (hit) return sendAudio(res, hit);
-    let counted = false;
+    // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
+    let paid = null;
     try {
-      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { limitConsume('tts', installId, ip); counted = true; } }), { installId, free: true });
+      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
+        { installId, free: true, paidBy: () => paidByOf(paid) });
       return sendAudio(res, result);
     } catch (error) {
-      if (counted) limitRefund('tts', installId, ip);
+      if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
       throw error;
     }
   }
@@ -950,7 +1022,8 @@ async function handle(req, res) {
     const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
-      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units);
+      const frame = frameHashOf(body.image);
+      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units, { frame, attested });
       // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
       // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
       if (!free && billing.enabled() && isUserRedraw(body.requestKey)) throw new ApiError(409, USER_REDRAW_REFUSED);
@@ -961,7 +1034,7 @@ async function handle(req, res) {
       // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
       // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
       return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
-        ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
+        ...(free ? carriedPaid(installId, body.requestKey) : { paidCredits: Number(units?.credits) || 0, frame }) };
     });
     // Повтор из кэша (тот же ключ) ничего не списывает; остаток — после этого запроса.
     return send(res, 200, renderReceipt(installId, answer));
@@ -974,6 +1047,11 @@ async function handle(req, res) {
     if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа кадра.');
     // Возвращаем за первую (оплаченную) попытку кадра, даже если приложение прислало ключ перерисовки.
     const paidKey = key.replace(/:a[23]$/, ':a1');
+    // Брак кадра определяет приложение — сервер его не проверит; поэтому возврат только подлинному приложению (ATTEST_STRICT).
+    if (!attested && billing.attestStrict().has('reject')) {
+      const balance = billing.balanceOf(installId);
+      return send(res, 200, { refundedCredits: 0, balance, reason: 'attest' });
+    }
     const result = billing.rejectRender(installId, paidKey);
     if (result.refunded > 0) console.log('[render-reject]', String(body.reason || 'geometry').slice(0, 40), result.refunded);
     return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
