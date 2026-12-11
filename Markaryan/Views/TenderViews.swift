@@ -458,6 +458,15 @@ struct TenderDetailView: View {
             // Что уйдёт наружу — видно до отправки. Сервер считает только проверки числами и замечания по фото.
             let items = acceptanceItems(t)
             let countable = AcceptanceMeasure.payload(items).count
+            // Дата открытия приёмки видна сразу, ещё до замеров, — а не только из ответа сервера.
+            let opens = center.reviewOpens(t)
+            let reviewLocked = opens.map { $0 > Date() } ?? false
+            if let opens, reviewLocked {
+                Label {
+                    Text(String(format: "Оценить можно с %@ — через 7 дней после выбора подрядчика".tr, opens.formatted(date: .long, time: .omitted)))
+                        .font(.footnote).foregroundStyle(Theme.ink)
+                } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accent) }
+            }
             if countable >= 3 {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 6) {
@@ -481,10 +490,7 @@ struct TenderDetailView: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
                 .tint(Theme.accent)
-                if let opens = center.reviewOpens(t), opens > Date() {
-                    Label(String(format: "Оценить можно с %@ — через 7 дней после выбора подрядчика".tr, opens.formatted(date: .long, time: .omitted)), systemImage: "calendar")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                } else {
+                if !reviewLocked {
                     Toggle(isOn: $reviewConsent) {
                         Text(String(format: "Разрешаю показать итог приёмки на странице «%@»".tr, winner.name)).font(.footnote).foregroundStyle(Theme.ink)
                     }
