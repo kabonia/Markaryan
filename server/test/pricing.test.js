@@ -236,3 +236,20 @@ test('фото‑3D: по числу фото у всех сборок (стар
     assert.ok(credits * billing.CREDIT_FLOOR_RUB >= pricing.photo3dRub(images), images + ' фото: худший канал покрывает');
   }
 });
+
+test('360° и прогулки: 90 кадров стоят ровно себестоимость × 2,5 (дробь копится между кадрами), а не каждый кадр с округлением', () => {
+  const id = ID(9);
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 1000, 'test-topup');
+  const before = billing.account(id).credits;
+  const usd = 0.067;
+  const units = { v2: true, credits: pricing.creditsForUsd('imageEdit', usd) };
+  for (let i = 0; i < 90; i += 1) {
+    const paid = billing.chargeCall(id, 'imageEdit', units);
+    billing.settle(id, 'imageEdit', units, usd, paid.extraCredits, paid);
+  }
+  const spent = before - billing.account(id).credits;
+  const exact = 90 * pricing.exactCreditsForUsd('imageEdit', usd);
+  assert.ok(spent >= exact - 1e-6 && spent <= Math.ceil(exact) + 1, `списано ${spent}, точно ${exact.toFixed(1)}`);
+  assert.ok(spent < 90 * units.credits, 'дешевле, чем каждый кадр с округлением вверх');
+});

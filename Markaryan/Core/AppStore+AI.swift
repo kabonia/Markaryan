@@ -42,9 +42,16 @@ extension AppStore {
     var aiAvailable: Bool { claudeClient != nil }
     var usesAIServer: Bool { AIServerConfig.baseURL != nil }
 
-    func refreshAICapabilities() async {
-        guard let base = AIServerConfig.baseURL, let caps = try? await ServerAIClient(base: base).capabilities() else { return }
+    /// Возможности сервера ИИ: при возврате в приложение — не чаще раза в 10 минут (`force` — сразу, например после смены сервера).
+    func refreshAICapabilities(force: Bool = false) async {
+        if !force, let last = AICapabilitiesThrottle.last, Date().timeIntervalSince(last) < 10 * 60 { return }
+        AICapabilitiesThrottle.last = Date()
+        guard let base = AIServerConfig.baseURL, let caps = try? await ServerAIClient(base: base).capabilities() else {
+            AICapabilitiesThrottle.last = nil
+            return
+        }
         aiCapabilities = caps
+        AIFeatures.shared.update(caps.features)
     }
     func testClaude() async -> String {
         guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }
@@ -260,7 +267,7 @@ extension AppStore {
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
         guard let claude = designEngine else { throw ClaudeError.noKey }
         func ask(_ text: String) async throws -> DesignProposal {
-            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designSystem, turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
+            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
             var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
             // Which model made it: the one that answered, or the picked one when the engine does not say.
             proposal.designModel = answer.model
@@ -325,4 +332,8 @@ enum RenderImages {
         let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
         return (picture, UIGraphicsImageRenderer(size: size, format: format).image { _ in picture.draw(in: CGRect(origin: .zero, size: size)) })
     }
+}
+
+@MainActor enum AICapabilitiesThrottle {
+    static var last: Date?
 }

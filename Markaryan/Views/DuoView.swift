@@ -74,6 +74,8 @@ struct DuoSceneView: UIViewRepresentable {
         /// Номер узла `furniture-N` совпадает с номером предмета, только если расстановка уже вписана в комнату
         /// (`layoutVersion`): иначе сборщик вписывает её сам и может убрать лишнее — тогда честная пересборка.
         func moveInPlace(_ items: [DesignFurniture]) -> Bool {
+            // Номер узла `furniture-N` совпадает с номером предмета, только если расстановка уже вписана в комнату
+            // (`layoutVersion`): иначе сборщик вписывает её сам и может убрать лишнее — тогда честная пересборка.
             guard let root = view?.scene?.rootNode, parent.proposal.layoutVersion != nil, items.count == shown.count else { return false }
             var targets: [(Int, SCNNode)] = []
             for index in items.indices {
@@ -82,6 +84,8 @@ struct DuoSceneView: UIViewRepresentable {
                 // Привязка к стене и зона меняются на ходу (предмет отошёл от стены или прилип к другой) — это тоже
                 // только поза; без этого мебель у стены во время жеста стояла на месте до отпускания пальца.
                 var same = item
+                // Привязка к стене и зона меняются на ходу (предмет отошёл от стены или прилип к другой) — это тоже
+                // только поза; без этого мебель у стены во время жеста стояла на месте до отпускания пальца.
                 same.x = base.x; same.y = base.y; same.rotation = base.rotation; same.wall = base.wall; same.zone = base.zone
                 guard same == base, let node = root.childNode(withName: "furniture-\(index)", recursively: false) else { return false }
                 targets.append((index, node))

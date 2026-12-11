@@ -129,6 +129,16 @@ extension SmetaProBackup {
 }
 
 @MainActor final class AppStore: ObservableObject {
+    /// Одно хранилище на процесс: приложение и Siri («Команды») работают с ним же. Раньше Siri, поднявшая приложение
+    /// в фоне, создавала своё AppStore, а потом экран — второе: отложенная запись одного могла затереть правки другого.
+    static func main() -> AppStore {
+        if let existing = mainInstance { return existing }
+        let store = AppStore()
+        mainInstance = store
+        return store
+    }
+    private static var mainInstance: AppStore?
+
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0
     @Published var favorites: Set<String> = [] { didSet { scheduleSave(favorites, key: "favorites") } }
@@ -141,7 +151,20 @@ extension SmetaProBackup {
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
     @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
-    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); syncReminders() } }
+    @Published var projectTasks: [ProjectTask] = [] {
+        didSet {
+            scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace()
+            // Разрешение на уведомления спрашиваем, только когда человек сам поставил или поменял срок задачи,
+            // а не при запуске (раньше системный вопрос всплывал поверх «Проекта» через 1,5 с без объяснения).
+            if !isRestoringWorkspace {
+                let before = Dictionary(oldValue.map { ($0.id, $0.dueDate) }, uniquingKeysWith: { first, _ in first })
+                if projectTasks.contains(where: { $0.dueDate != nil && $0.status != .done && before[$0.id] != .some($0.dueDate) }) {
+                    TaskReminders.askIfNeeded()
+                }
+            }
+            syncReminders()
+        }
+    }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
     @Published var floorPlans: [FloorPlan] = [] {
         didSet {
@@ -261,7 +284,7 @@ extension SmetaProBackup {
             activeProjectID = first.id
             UserDefaults.standard.set(first.id.uuidString, forKey: "activeProjectID")
             if let data = try? JSONEncoder().encode(projectWorkspaces) {
-                UserDefaults.standard.set(data, forKey: "projectWorkspaces")
+                StoreFiles.write(data, key: "projectWorkspaces")
             }
         }
         migrateProjectKinds()
@@ -276,7 +299,7 @@ extension SmetaProBackup {
         return value
     }
     private static func read<T: Decodable>(_ key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = StoreFiles.read(key) else { return nil }
         do { return try JSONDecoder().decode(T.self, from: data) } catch {
             // Не прочиталось (например, после обновления формата) — сохраняем копию, чтобы следующая запись
             // не стёрла данные пользователя насовсем; их можно восстановить.
@@ -288,7 +311,7 @@ extension SmetaProBackup {
     /// Списки (комнаты, расчёты, фото…) читаются поштучно: одна испорченная запись не обнуляет весь список.
     /// Пропущенное при чтении (и внутри объекта — комната, задача; LossyDecoding) — повод сохранить копию исходных данных.
     private static func readList<E: Decodable>(_ key: String) -> [E]? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = StoreFiles.read(key) else { return nil }
         LossyDecoding.dropped = 0
         if let all = try? JSONDecoder().decode([E].self, from: data) {
             if LossyDecoding.dropped > 0 { backup(data, key: key, reason: nil) }
@@ -348,8 +371,7 @@ extension SmetaProBackup {
         let box = HouseBuildBox(value: value)
         return {
             guard let data = try? JSONEncoder().encode(box.value) else { return false }
-            UserDefaults.standard.set(data, forKey: key)
-            return true
+            return StoreFiles.write(data, key: key)
         }
     }
 
@@ -1352,6 +1374,8 @@ extension SmetaProBackup {
     }
 
     /// - Parameter silent: background refresh (launch) never shows alerts; only a manual refresh reports the result.
+    private static var silentPriceFetch: (city: String, at: Date)?
+
     func refreshPriceBook(silent: Bool = false) async {
         installPriceHooks()
         guard let region = userRegion else {
@@ -1362,6 +1386,11 @@ extension SmetaProBackup {
             if !silent { priceSyncMessage = "Сервер рыночных цен не настроен." }
             return
         }
+        // Тихое обновление (возврат в приложение) — не чаще раза в 30 минут на город: цены собираются раз в неделю,
+        // а каждое применение прайса перерисовывает всё приложение.
+        let throttleKey = region.city
+        if silent, let last = Self.silentPriceFetch, last.city == throttleKey, Date().timeIntervalSince(last.at) < 30 * 60 { return }
+        Self.silentPriceFetch = (throttleKey, Date())
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = silent ? 8 : 20
@@ -1376,6 +1405,8 @@ extension SmetaProBackup {
             let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
             let market = try decoder.decode(PriceBook.self, from: data)
             guard !market.lines.isEmpty else { throw PriceBookError.empty }
+            // Тот же прайс того же города — применять нечего (лишняя перерисовка всего приложения).
+            if silent, !priceBook.isBase, priceBook.city == market.city, priceBook.updatedAt == market.updatedAt { return }
             // Market lines replace the base guide line by line; lines without market data stay as a marked guide
             // (with the region coefficient: Voronezh is not priced like Moscow).
             let byCode = Dictionary(market.lines.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1877,5 +1908,41 @@ extension AppStore {
             default: return stage
             }
         }
+    }
+}
+
+/// Данные приложения (объекты, комнаты, расчёты, задачи…) — файлами в Application Support/Store/<ключ>.json, а не
+/// в UserDefaults: там весь список загружался в память при каждом запуске и переписывался целиком при любой правке,
+/// а большой объект с планами мог не записаться вовсе. Файл пишется атомарно (обрыв не оставит половину), защищён до
+/// первой разблокировки и попадает в резервную копию iPhone. Старые данные из UserDefaults читаются, пока файла нет,
+/// и убираются оттуда при первой записи в файл.
+enum StoreFiles {
+    static var folder: URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let url = base.appendingPathComponent("Store", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func read(_ key: String) -> Data? {
+        if let folder, let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".json")) { return data }
+        return UserDefaults.standard.data(forKey: key)
+    }
+
+    @discardableResult
+    static func write(_ data: Data, key: String) -> Bool {
+        guard let folder else {
+            UserDefaults.standard.set(data, forKey: key)
+            return true
+        }
+        do {
+            try data.write(to: folder.appendingPathComponent(key + ".json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            // Файл не записался (нет места) — как раньше, в UserDefaults: данные не теряются.
+            UserDefaults.standard.set(data, forKey: key)
+            return false
+        }
+        if UserDefaults.standard.object(forKey: key) != nil { UserDefaults.standard.removeObject(forKey: key) }
+        return true
     }
 }

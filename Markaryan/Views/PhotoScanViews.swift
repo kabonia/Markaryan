@@ -248,15 +248,47 @@ struct PhotoScanTile: View {
     enum Phase: Equatable { case capture, processing(Double), failed(String) }
     @Published var session: ObjectCaptureSession?
     @Published var phase: Phase = .capture
-    let id = UUID()
+    let id: UUID
     let area: Bool
     var onModel: ((PhotoScanItem) -> Void)?
     private var photogrammetry: PhotogrammetrySession?
     private var cancelling = false
+    /// Пересборка готовой модели по её кадрам (модель плохая): съёмки нет, старая модель живёт, пока новая не собрана.
+    private let existing: PhotoScanItem?
     private var images: URL { PhotoScanStore.folder(id).appendingPathComponent("Images", isDirectory: true) }
     private var checkpoints: URL { PhotoScanStore.folder(id).appendingPathComponent("Checkpoints", isDirectory: true) }
+    /// Новая модель при пересборке — сначала сюда; на место старой — только если собралась.
+    private var rebuildOutput: URL { PhotoScanStore.folder(id).appendingPathComponent("model-rebuild.usdz") }
 
-    init(area: Bool) { self.area = area }
+    init(area: Bool) {
+        self.area = area
+        self.id = UUID()
+        self.existing = nil
+    }
+
+    init(rebuild item: PhotoScanItem) {
+        self.area = item.area
+        self.id = item.id
+        self.existing = item
+    }
+
+    var isRebuild: Bool { existing != nil }
+
+    /// Кадров хватает, чтобы собрать модель ещё раз (как минимум для «Готово» при съёмке — 20).
+    var canRebuild: Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: images.path)) ?? []
+        return files.count >= 20
+    }
+
+    /// «Собрать ещё раз»: по уже снятым кадрам, без новой съёмки.
+    func rebuild() {
+        if case .processing = phase { return }
+        guard canRebuild, photogrammetry == nil else { return }
+        cancelling = false
+        session = nil
+        phase = .processing(0)
+        Task { [weak self] in await self?.reconstruct() }
+    }
 
     func start() {
         try? FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
@@ -288,7 +320,8 @@ struct PhotoScanTile: View {
         session = nil
         photogrammetry?.cancel()
         photogrammetry = nil
-        PhotoScanStore.delete(id)
+        // Пересборку остановили — готовая модель и её кадры остаются.
+        if existing != nil { try? FileManager.default.removeItem(at: rebuildOutput) } else { PhotoScanStore.delete(id) }
     }
 
     /// Сборка модели прямо на iPhone (облегчённая детализация — так устроен iOS).
@@ -296,14 +329,29 @@ struct PhotoScanTile: View {
     private func reconstruct() async {
         session = nil
         phase = .processing(0)
-        let output = PhotoScanStore.model(id)
+        let output = existing == nil ? PhotoScanStore.model(id) : rebuildOutput
+        // Остаток прошлой неудачной сборки мешает новой.
+        try? FileManager.default.removeItem(at: output)
         // На iPhone Apple собирает только облегчённую детализацию; полная — на Mac (Reality Composer Pro).
         let made = await build(detail: .reduced, output: output)
         guard made else {
+            if cancelling { return }
             if case .processing = phase { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты.") }
             return
         }
-        let item = PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
+        if existing != nil {
+            // Новая модель — на место старой; правка руками относилась к старой, её «исходник» больше не нужен.
+            let model = PhotoScanStore.model(id)
+            try? FileManager.default.removeItem(at: model)
+            guard (try? FileManager.default.moveItem(at: output, to: model)) != nil else {
+                phase = .failed("Не удалось сохранить новую модель. Попробуйте ещё раз.")
+                return
+            }
+            try? FileManager.default.removeItem(at: PhotoScanStore.original(id))
+        }
+        // При пересборке — та же запись (название могли поменять — берём сохранённое).
+        let item = existing.map { PhotoScanStore.item($0.id.uuidString) ?? $0 }
+            ?? PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
         PhotoScanStore.save(item)
         try? FileManager.default.removeItem(at: checkpoints)
         Haptics.success()
@@ -349,6 +397,12 @@ struct PhotoCaptureView: View {
         self.onDone = onDone
     }
 
+    /// «Собрать ещё раз» готовую модель по её кадрам.
+    init(rebuild item: PhotoScanItem, onDone: @escaping (PhotoScanItem) -> Void) {
+        _model = StateObject(wrappedValue: PhotoCaptureModel(rebuild: item))
+        self.onDone = onDone
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -385,13 +439,19 @@ struct PhotoCaptureView: View {
             .padding(.horizontal, 20).padding(.top, 6)
         }
         .confirmationDialog("Остановить сборку модели?", isPresented: $confirmClose, titleVisibility: .visible) {
-            Button("Остановить и удалить", role: .destructive) { model.cancel(); dismiss() }
+            if model.isRebuild {
+                Button("Остановить", role: .destructive) { model.cancel(); dismiss() }
+            } else {
+                Button("Остановить и удалить", role: .destructive) { model.cancel(); dismiss() }
+            }
             Button("Продолжить сборку", role: .cancel) {}
         }
         .onAppear {
             model.onModel = { item in onDone(item); dismiss() }
             UIApplication.shared.isIdleTimerDisabled = true
-            if model.session == nil, case .capture = model.phase { model.start() }
+            if model.isRebuild {
+                if case .capture = model.phase { model.rebuild() }
+            } else if model.session == nil, case .capture = model.phase { model.start() }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -487,8 +547,15 @@ struct PhotoCaptureView: View {
         VStack(spacing: 16) {
             GradientIconTile("exclamationmark.triangle.fill", palette: .amber, size: 72)
             Text(text.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(.horizontal, 30)
-            Button { model.cancel(); dismiss() } label: { SecondaryActionLabel(title: "Закрыть", icon: "xmark") }
-                .buttonStyle(PremiumPressStyle()).padding(.horizontal, 40)
+            // Кадры уже сняты — собрать ещё раз по ним, без новой съёмки.
+            if model.canRebuild {
+                PrimaryButton(title: "Собрать ещё раз", icon: "arrow.clockwise") { model.rebuild() }
+                    .padding(.horizontal, 40)
+            }
+            Button { model.cancel(); dismiss() } label: {
+                SecondaryActionLabel(title: model.isRebuild || !model.canRebuild ? "Закрыть" : "Закрыть и удалить кадры", icon: "xmark")
+            }
+            .buttonStyle(PremiumPressStyle()).padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(MeshBackground())
     }
@@ -499,6 +566,14 @@ struct PhotoCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     let area: Bool
     let onDone: (PhotoScanItem) -> Void
+    init(area: Bool, onDone: @escaping (PhotoScanItem) -> Void) {
+        self.area = area
+        self.onDone = onDone
+    }
+    init(rebuild item: PhotoScanItem, onDone: @escaping (PhotoScanItem) -> Void) {
+        self.area = item.area
+        self.onDone = onDone
+    }
     var body: some View {
         VStack(spacing: 16) {
             InfoNote(text: "Съёмка работает на iPhone Pro (12 Pro и новее).")
@@ -762,6 +837,8 @@ struct PhotoModelView: View {
     @State private var newTitle = ""
     @State private var confirmDelete = false
     @State private var photos: (url: URL, megabytes: Int)?
+    /// «Собрать ещё раз» по кадрам съёмки (модель вышла плохой).
+    @State private var rebuilding = false
     @State private var editing = false
     @State private var confirmRestore = false
     @State private var linking = false
@@ -858,6 +935,13 @@ struct PhotoModelView: View {
             Button("Вернуть исходную") { restoreOriginal() }
         }
         .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
+        .fullScreenCover(isPresented: $rebuilding) {
+            PhotoCaptureView(rebuild: item) { _ in
+                controller.reload(url: PhotoScanStore.model(item.id))
+                shareURL = namedCopy()
+                onChange()
+            }
+        }
         .fullScreenCover(isPresented: $editing) {
             MeshEditorView(url: PhotoScanStore.model(item.id), original: PhotoScanStore.original(item.id), title: title) {
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -1067,6 +1151,10 @@ struct PhotoModelView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Максимальное качество").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text("На iPhone модель собирается облегчённой. Отправьте кадры на Mac — в Reality Composer Pro (бесплатно) получится полная детализация с текстурами до 8K.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Button { rebuilding = true } label: { SecondaryActionLabel(title: "Собрать ещё раз", icon: "arrow.clockwise") }
+                        .buttonStyle(PremiumPressStyle())
+                    Text("Модель вышла плохой — соберите её заново по тем же кадрам, без новой съёмки.")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         ShareLink(item: photos.url) { SecondaryActionLabel(title: "Кадры для Mac", icon: "desktopcomputer") }

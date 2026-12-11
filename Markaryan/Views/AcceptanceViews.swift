@@ -80,7 +80,8 @@ struct AcceptanceCheck: Codable, Identifiable {
         var c = check
         if let image, let folder, let data = image.jpegData(compressionQuality: 0.82) {
             let name = "\(c.id.uuidString).jpg"
-            try? data.write(to: folder.appendingPathComponent(name))
+            // Фото квартиры — зашифрованы, пока телефон не разблокирован после включения.
+            try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             c.imageFile = name
         }
         checks.insert(c, at: 0)
@@ -386,7 +387,10 @@ enum DefectFinder {
 
     /// Фото с номерами дефектов.
     static func marked(_ image: UIImage, _ defects: [DefectReading.Defect]) -> UIImage {
-        UIGraphicsImageRenderer(size: image.size).image { _ in
+        // Масштаб 1: фото 4032×3024 — столько же пикселей, а не ×3 экрана (~440 МБ).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
             image.draw(at: .zero)
             let r = max(18, image.size.width / 40)
             for (i, d) in defects.enumerated() {
@@ -597,7 +601,7 @@ struct AcceptanceView: View {
             for (i, c) in checks.enumerated() {
                 text("\(i + 1). \(c.room): \(c.title)\(c.ok ? " — в норме" : c.fixed ? " — исправлено" : " — ЗАМЕЧАНИЕ")", .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
                 text(c.detail, .systemFont(ofSize: 10.5))
-                text("Норма: \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
+                text("Норма (справочно): \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
                 if let image = images(c) {
                     let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
                     if y + h > page.height - m { newPage() }
@@ -607,11 +611,11 @@ struct AcceptanceView: View {
             }
             y += 10
             if !problems.isEmpty { text("Требуется устранить замечания №\(checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")) до подписания акта приёма‑передачи / оплаты этапа.", .boldSystemFont(ofSize: 11)) }
-            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
+            text("Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
             text("Собственник: ____________________        Представитель подрядчика / застройщика: ____________________", .systemFont(ofSize: 10.5))
             text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Акт осмотра — \(store.projectDisplayName).pdf")
-        do { try data.write(to: url); return url } catch { return nil }
+        do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
     }
 }

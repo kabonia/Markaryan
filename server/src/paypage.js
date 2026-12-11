@@ -1,5 +1,5 @@
 // The payment page (Russia): account number from the app, e‑mail for the receipt, plan or credits, СБП or card → ЮKassa.
-import { PRODUCTS } from './billing.js';
+import { PRODUCTS, HIDDEN_PRODUCTS } from './billing.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rub = (n) => `${n.toLocaleString('ru-RU')} ₽`;
@@ -22,7 +22,8 @@ button{margin-top:20px;width:100%;border:0;border-radius:14px;padding:16px;font:
 </style></head><body><main>${body}</main></body></html>`;
 
 export function payPage() {
-  const plans = PRODUCTS.map((p, i) => `<label class="plan"><span><input type="radio" name="product" value="${p.id}"${i === 0 ? ' checked' : ''}><b>${esc(p.title)}</b>
+  // Скрытое (BILLING_HIDDEN) — как в приложении: не показываем.
+  const plans = PRODUCTS.filter((p) => p.rub && !HIDDEN_PRODUCTS.has(p.id)).map((p, i) => `<label class="plan"><span><input type="radio" name="product" value="${p.id}"${i === 0 ? ' checked' : ''}><b>${esc(p.title)}</b>
 <small>${p.includes ? `${esc(p.includes)} · не сгорает` : p.plan ? `${p.credits} кредитов${p.id === 'pro_year' ? ' каждый месяц' : ''} · все функции` : 'кредиты не сгорают'}</small></span><b>${rub(p.rub)}</b></label>`).join('');
   return layout('Оплата СметаПро', `<div class="eyebrow">СметаПро</div><h1>Тарифы и кредиты</h1>
 <p class="muted">Номер аккаунта — в приложении: Профиль → «Тарифы и баланс». Кредиты появятся в приложении сразу после оплаты.</p>

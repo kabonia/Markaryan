@@ -62,6 +62,8 @@ struct RoomScanView: View {
     @State private var here: (position: SIMD2<Float>, heading: Float)?
     /// Инструкция перед первым сканом — полная; потом — сокращённая.
     @AppStorage("scanGuideSeen") private var guideSeen = false
+    /// Платный разбор мелких деталей ИИ по кадрам — только если человек включил его до скана (цена — рядом).
+    @AppStorage(RoomScanLive.detailsKey) private var aiDetails = false
     @State private var counts = RoomScanCounts()
     @State private var coach: String?
     @State private var scanStarted = Date()
@@ -81,6 +83,8 @@ struct RoomScanView: View {
     @State private var repicking = false
     /// «Отмечено: арка» с «Отменить» — 4 с.
     @State private var marked: RoomScanMarkToast?
+    /// «Закрыть» во время скана, сборки или проверки: текущая комната ещё не сохранена — спросить.
+    @State private var confirmClose = false
 
     enum Phase { case intro, scanning, processing, review, between }
 
@@ -104,6 +108,13 @@ struct RoomScanView: View {
     var body: some View {
         scanBody
             .sheet(isPresented: $showHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: isSupported) }
+            // Экран не гаснет посреди скана.
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+            .confirmationDialog("Закрыть скан? Текущая комната не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
+                Button("Закрыть", role: .destructive) { closeNow() }
+                Button("Продолжить", role: .cancel) {}
+            }
     }
 
     @ViewBuilder private var scanBody: some View {
@@ -183,7 +194,24 @@ struct RoomScanView: View {
             }
             .tint(Theme.accent)
             .padding(14).softCard(radius: 22)
-            ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
+            if isSupported, BillingCenter.shared.credits(for: "vision") != nil {
+                // Разбор мелких деталей ИИ по кадрам — платный: цена до начала скана, а не после списания.
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: $aiDetails) {
+                        Text("Разобрать мелкие детали ИИ").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    }
+                    .tint(Theme.accent)
+                    Text("Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.")
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
+                        PaidNote(kind: "vision")
+                    }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+            }
+            // Скан комнаты (модель USDZ, кадры для деталей) — несколько сотен МБ, не 1,5 ГБ как у обхода дома.
+            ForEach(HouseScanPrecheck.issues(need: 500_000_000, purpose: "для скана комнаты"), id: \.self) { issue in
                 Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -221,6 +249,10 @@ struct RoomScanView: View {
 
     /// Closing after some rooms keeps them and opens what was scanned.
     private func close() {
+        if phase == .scanning || phase == .processing || phase == .review { confirmClose = true } else { closeNow() }
+    }
+
+    private func closeNow() {
         if saved.isEmpty { dismiss() } else { finish() }
     }
 
@@ -499,6 +531,12 @@ struct RoomScanView: View {
 
     private var processing: some View {
         VStack {
+            // Выход и здесь: если сборка зависла, человек не заперт на экране.
+            HStack {
+                Spacer()
+                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { close() }
+            }
+            .padding(.horizontal, 14).padding(.top, 6)
             Spacer()
             HStack(spacing: 12) {
                 ProgressView().tint(Theme.accent)
@@ -702,7 +740,7 @@ struct RoomScanView: View {
         let batches = live.photos
         let mine = live.personal
         review = ScanReviewModel(raw: plan, title: plan.name, floorY: FloorPlanBuilder.floorLevel(of: room), marks: columnMarks,
-                                 frames: frames, photos: true, own: mine.own, removed: mine.removed,
+                                 frames: aiDetails ? frames : [], photos: aiDetails, own: mine.own, removed: mine.removed,
                                  earlier: { await batches.settle() }, chunks: { anchors.map(LidarScanModel.chunk) })
         phase = .review
         Haptics.success()
@@ -1442,11 +1480,14 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
 }
 
 extension RoomScanLive {
+    /// Включил ли человек платный разбор деталей ИИ (переключатель перед сканом).
+    nonisolated static let detailsKey = "scanDetailsAI"
+
     /// С таймера скана (4 раза в секунду): пачки кадров для ИИ; раз в ~2,5 с — поиск по живой сетке.
     func tick(_ frame: ARFrame) {
         guard active else { return }
         ticks += 1
-        if let keyframes {
+        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey) {
             photos.consider(keyframes, snapshot: snapshot) { [weak self] found in
                 guard let self else { return }
                 Task { @MainActor in self.apply(photo: found) }

@@ -106,6 +106,9 @@ enum ScreenshotRoute {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             let _ = (WalkthroughView.startCine = true)
             WalkHouseView.any(DemoContent.villa())
+        } else if route == "walkways" {
+            // Справка «Как гулять?» — три способа с ценой и временем.
+            WalkWaysSheet(rooms: "ИИ · 360° · 8 точек · 36 кредитов", street: "ИИ · 360° · 9 точек · 41 кредит", video: "ИИ · 30 кадров · 34 кредита", roomMinutes: 13)
         } else if route == "walk" || route.hasPrefix("walk-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута; дом —

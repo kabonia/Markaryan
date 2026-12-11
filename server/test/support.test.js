@@ -10,6 +10,7 @@ process.env.BILLING_ENABLED = '1';
 process.env.TELEGRAM_BOT_TOKEN = 'test-token';
 process.env.TELEGRAM_CHAT_ID = '42';
 process.env.SUPPORT_POLL = 'off';
+process.env.SUPPORT_TELEGRAM = 'full';
 const billing = await import('../src/billing.js');
 const support = await import('../src/support.js');
 const ID = '00000000-0000-4000-8000-000000000077';
@@ -129,24 +130,68 @@ test('тендер: смета → предложения подрядчиков
   assert.match(t.page(made.id), /Монтаж металлочерепицы/);
   assert.doesNotMatch(t.page(made.id), /450/); // рынок подрядчику не показываем
   const form = (o) => new URLSearchParams(o);
-  const a = t.bid(made.id, form({ name: 'Бригада А', phone: '8 (918) 000-11-22', p0: '500', p1: '800', days: '14' }), '1.1.1.1');
+  const a = await t.bid(made.id, form({ name: 'Бригада А', phone: '8 (918) 000-11-22', p0: '500', p1: '800', days: '14' }), '1.1.1.1');
   assert.equal(a.total, 120 * 500 + 22 * 800);
-  t.bid(made.id, form({ name: 'Бригада Б', phone: '+7 918 000-33-44', p0: '430' }), '1.1.1.2');
+  await t.bid(made.id, form({ name: 'Бригада Б', phone: '+7 918 000-33-44', p0: '430' }), '1.1.1.2');
   // Тот же телефон (8… и +7…) — обновляет предложение, а не добавляет второе.
-  t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800' }), '1.1.1.1');
+  await t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800' }), '1.1.1.1');
   let view = t.get(OWNER, made.id);
   assert.equal(view.bids.length, 2);
   assert.equal(view.bids.find((b) => b.name === 'Бригада А').total, 120 * 480 + 22 * 800);
-  assert.throws(() => t.bid(made.id, form({ name: 'X', phone: '123', p0: '1' }), '1.1.1.3'), (e) => e.status === 400);
+  await assert.rejects(() => t.bid(made.id, form({ name: 'X', phone: '123', p0: '1' }), '1.1.1.3'), (e) => e.status === 400);
   assert.throws(() => t.get('00000000-0000-4000-8000-0000000000a2', made.id), (e) => e.status === 404);
   assert.throws(() => t.review(OWNER, made.id, { checks: 5, ok: 5 }), (e) => e.status === 400); // победитель не выбран
   const winner = view.bids.find((b) => b.name === 'Бригада А');
   view = t.choose(OWNER, made.id, winner.id);
   assert.equal(view.winner, winner.id);
-  assert.throws(() => t.bid(made.id, form({ name: 'В', phone: '+79180005566', p0: '1', p1: '1' }), '1.1.1.4'), (e) => e.status === 409);
-  const r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 });
+  await assert.rejects(() => t.bid(made.id, form({ name: 'В', phone: '+79180005566', p0: '1', p1: '1' }), '1.1.1.4'), (e) => e.status === 409);
+  // Приёмка — не раньше чем через TENDER_REVIEW_DAYS (7) дней после выбора подрядчика.
+  assert.throws(() => t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }), (e) => e.status === 409);
+  // Без согласия заказчика (publish) приёмка — в рейтинг, но не на открытую страницу подрядчика.
+  let r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }, Date.now() + 8 * 86_400_000);
   assert.equal(r.rating.checks, 12); assert.equal(r.rating.ok, 11);
+  assert.throws(() => t.contractorPage(winner.contractorId), (e) => e.status === 404);
+  r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1, publish: true }, Date.now() + 8 * 86_400_000);
   assert.match(t.contractorPage(winner.contractorId), /92 % проверок в норме/);
   assert.equal(t.list(OWNER).tenders.length, 1);
   assert.equal(t.get(OWNER, made.id).bids.find((b) => b.id === winner.id).rating.objects, 1);
+});
+
+test('по умолчанию в Telegram — только номер обращения и экран; текст и фото — на странице менеджера', async () => {
+  billing.reset(); support.reset();
+  delete process.env.SUPPORT_TELEGRAM;
+  process.env.SUPPORT_ADMIN_KEY = 'admin-key-for-tests-1';
+  try {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+    const ticket = await support.create(ID, { topic: 'broken', screen: 'Обмер', text: 'Мой телефон 89161234567, не работает', photo: jpeg, contact: 'me@example.com' });
+    const note = sent.at(-1);
+    assert.match(note.url, /sendMessage/);
+    assert.equal(note.body.text.split('\n')[0], `🆘 Обращение №${ticket.number} · экран «Обмер»`);
+    assert.doesNotMatch(note.body.text, /89161234567|example\.com|баланс|не работает/);
+    await support.reply(ID, ticket.id, { text: 'ещё подробности' });
+    assert.equal(sent.at(-1).body.text, `💬 Обращение №${ticket.number}: новое сообщение`);
+
+    const req = (password) => ({ headers: { authorization: 'Basic ' + Buffer.from(`m:${password}`).toString('base64') } });
+    assert.equal((await support.admin(req('wrong'), '/support/admin', '1.1.1.1')).status, 401);
+    const list = await support.admin(req('admin-key-for-tests-1'), '/support/admin', '1.1.1.2');
+    assert.equal(list.status, 200);
+    assert.match(list.body, new RegExp(`№${ticket.number}`));
+    const page = await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2');
+    assert.match(page.body, /89161234567/);
+    const img = /src="(\/support\/admin\/\d+\/photo\/[^"]+)"/.exec(page.body)[1];
+    const photo = await support.admin(req('admin-key-for-tests-1'), img, '1.1.1.2');
+    assert.equal(photo.headers['Content-Type'], 'image/jpeg');
+
+    // Ответ со страницы: без верного токена не уходит.
+    const token = /name="token" value="([0-9a-f]+)"/.exec(page.body)[1];
+    await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2', new URLSearchParams({ token: 'x', text: 'чужое' }));
+    assert.equal(support.list(ID).tickets[0].messages.at(-1).text, 'ещё подробности');
+    await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2', new URLSearchParams({ token, text: 'Починили' }));
+    const [mine] = support.list(ID).tickets;
+    assert.equal(mine.messages.at(-1).text, 'Починили');
+    assert.equal(mine.status, 'answered');
+  } finally {
+    process.env.SUPPORT_TELEGRAM = 'full';
+    delete process.env.SUPPORT_ADMIN_KEY;
+  }
 });

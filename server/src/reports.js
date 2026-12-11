@@ -31,7 +31,10 @@ export async function report(body, ip) {
   const token = env.TELEGRAM_BOT_TOKEN, chat = env.TELEGRAM_CHAT_ID;
   let telegram = false;
   if (token && chat) {
-    const text = [
+    // В Telegram — только «ошибка на экране X» (SUPPORT_TELEGRAM=full — с текстом ошибки); целиком — в reports.log.
+    const text = process.env.SUPPORT_TELEGRAM !== 'full'
+      ? `⚠️ СметаПро: ошибка на экране «${item.screen || '—'}»${item.autoFixed ? ' (исправлена автоматически)' : ''} · версия ${item.appVersion || '—'}`
+      : [
       `⚠️ СметаПро: ошибка${item.autoFixed ? ' (исправлена автоматически)' : ''}`,
       `Экран: ${item.screen || '—'}`,
       item.action ? `Действие: ${item.action}` : '',

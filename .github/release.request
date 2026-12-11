@@ -24,3 +24,26 @@ build: 121
 2026-12-04 — повтор выпуска: номер 133 уже загружен вручную, эта сборка — 134 (тот же код)
 2026-12-04 — сборка: редизайн графит+золото, прогулка изнутри наружу (терраса, фасад, двор), студии со вкладками, цены до нажатия, кино‑прогулка
 1.3 — TestFlight: колонны и пилоны из LiDAR, «Дом в соснах» на главной 2026-12-05
+1.3 — TestFlight: светлый дизайн, студия 2D/3D, голосовой помощник, вау-эффекты, приёмка по LiDAR, закупка со сканером, Siri и виджеты, бюджет на экране блокировки, видео для клиента, «Дом в соснах» 2026-12-05
+1.3 — повтор выпуска после исправления тестов на Mac 2026-12-05
+1.3 — TestFlight: панель вкладок до низа экрана, быстрый рендер 360, весь дом в студии и на прогулке, история кредитов, удаление везде, 3D‑иконки, живые фото функций 2026-12-06
+1.3 — TestFlight: дом из сканов комнат (4 шага), удобная камера в студии, кнопки с первого нажатия, все 3D‑иконки, живое видео интерьера 2026-12-06
+1.3 — TestFlight: квартира или дом, дом из сканов комнат, камера в студии, прогулка с первого нажатия, все 55 3D‑иконок 2026-12-06
+1.3 — повтор выпуска после исправления сборки (квартира или дом) 2026-12-06
+1.3 — TestFlight: новое видео дома (кинематографичный подлёт) 2026-12-06
+2026-12-06T12:03:46Z live render 360 timeouts
+2026-12-06T12:07:48Z live render 360 faster, room by room
+2026-12-06T12:11:59Z real time + progress in island, bottom bar
+2026-12-06T12:38:58Z dynamic island looks per function
+2026-12-06T12:46:05Z dynamic island after review
+2026-12-06T13:06:40Z developer gift
+2026-12-07T15:25:20Z photoreal renders, clear glass, cine walk, live 360 v2
+2026-12-07T21:23:38Z window/door types, stair from above, white ceilings, light, cine glass
+2026-12-08T10:42:49Z living street and garden, two-storey demo house
+2026-12-08T11:16:19Z living street (retry: deterministic house footprint trace)
+2026-12-09T01:54:17Z voice assistant 2.0, live LiDAR scan details up to 8 m, manual marks, cheaper renders, 1000 credits for testers
+2026-12-09T02:03:00Z estimate from documents priced by positions, cheaper pipeline
+2026-12-09T02:27:19Z process detail sheet, bottom inset, estimate by positions
+2026-12-09T11:22:02Z voice assistant listens until you finish, no silence cutoff, bottom bar inset fixed
+2026-12-09T13:03:28Z voice assistant listens until you finish, bottom bar inset, cinema walk row on Home
+2026-12-09T16:29:48Z studio redesign: full-screen plan, right rail, tab sheet, object menu, eye-level camera, render sheet
