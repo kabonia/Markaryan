@@ -11,6 +11,8 @@ from cad import structure
 
 CLASSES = {"post": "IfcColumn", "chord": "IfcMember", "web": "IfcMember", "purlin": "IfcBeam"}
 NAMES = {"post": "Стойка", "chord": "Пояс фермы", "web": "Решётка фермы", "purlin": "Прогон"}
+# Набор количеств — по классу элемента (длина и масса есть во всех трёх).
+QTOS = {"IfcColumn": "Qto_ColumnBaseQuantities", "IfcBeam": "Qto_BeamBaseQuantities", "IfcMember": "Qto_MemberBaseQuantities"}
 
 
 def placement_matrix(a, b):
@@ -56,7 +58,7 @@ def write(path, spec, name):
         shape = run("geometry.add_profile_representation", model, context=body, profile=profiles[rod["profile"]], depth=length / 1000)
         run("geometry.assign_representation", model, product=element, representation=shape)
         run("geometry.edit_object_placement", model, product=element, matrix=placement_matrix(rod["a"], rod["b"]), is_si=False)
-        qto = run("pset.add_qto", model, product=element, name="Qto_MemberBaseQuantities" if rod["role"] != "post" else "Qto_ColumnBaseQuantities")
+        qto = run("pset.add_qto", model, product=element, name=QTOS[CLASSES[rod["role"]]])
         run("pset.edit_qto", model, qto=qto, properties={"Length": round(length, 1), "NetWeight": round(length / 1000 * structure.kg_per_m(rod["profile"]), 2)})
         products.append(element)
     run("spatial.assign_container", model, relating_structure=storey, products=products)

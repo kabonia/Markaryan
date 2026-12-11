@@ -8,7 +8,8 @@ python -m cad.run plan.json out/ --formats ifc,step
 ```
 
 stderr: `STAGE <0..1> <текст>` — прогресс, `FAIL <причина>` — ошибка (код выхода 2).
-`out/result.json`: число стен, проёмов, помещений, перекрытий, мебели, площадь, `cpuSeconds`, `peakMemoryMB`, версия FreeCAD.
+`out/result.json`: число стен, окон, дверей, проёмов без дверей (`openings`), помещений, перекрытий, мебели, площадь,
+`cpuSeconds`, `peakMemoryMB`, версия FreeCAD.
 
 FreeCAD **26.3.0** (пакет conda-forge `freecad=2026.09.16`) + IfcOpenShell **0.9.0post1** (conda-forge), версия зафиксирована в Dockerfile.
 
@@ -29,6 +30,18 @@ FreeCAD **26.3.0** (пакет conda-forge `freecad=2026.09.16`) + IfcOpenShell 
 
 `offset` — расстояние от начала стены до середины проёма. `rotation` — градусы по часовой.
 
+Что получается в IFC (IFC4, длины в метрах — так пишет FreeCAD) и STEP:
+
+- Этаж — `IfcBuildingStorey` с `Elevation` = `levels[i].elevation`; геометрия — в абсолютных координатах (стены этажа
+  на отметке 3 м стоят от 3 м).
+- Стены стыкуются по общим концам: в углу — «на ус» (обе стены до общей диагонали угла), в Т-примыкании и в узле,
+  через который проходит прямая стена, — торец по грани той стены, в которую упирается. Ни щели, ни двойного объёма;
+  стена — выдавленный контур (`IfcArbitraryClosedProfileDef`) плюс ось `Axis` (`Curve2D`) по линии из плана.
+- `window` → `IfcWindow`, `door` → `IfcDoor`: вырез в стене `IfcOpeningElement` (`IfcRelVoidsElement`) и окно в нём
+  (`IfcRelFillsElement`). `opening` (проём без двери) — только вырез, без `IfcDoor` и без полотна.
+- STEP: каждый физический элемент ровно один раз — стены, перекрытия, окна, двери, мебель. Помещения (не физические),
+  этажи и здание (их форма — сборка тех же тел) не пишутся.
+
 ## Навесы и фермы: structure.json, версия 1
 
 Тот же запуск (`python -m cad.run structure.json out/`), признак — `"type": "canopy"`. Формы — как в SurfaceShapes
@@ -40,9 +53,14 @@ FreeCAD **26.3.0** (пакет conda-forge `freecad=2026.09.16`) + IfcOpenShell 
   "profiles": { "post": "80x80x3", "chord": "40x40x2", "web": "25x25x2", "purlin": "40x20x2" } }
 ```
 
-Результат: `model.ifc` (IfcColumn / IfcMember / IfcBeam с параметрическим сечением IfcRectangleHollowProfileDef, длиной и массой —
-пишется прямо через IfcOpenShell), `model.step` (тела FreeCAD), `cutting.json` и `cutting.csv` (раскрой: марка, профиль, длина, штук,
-гнутые пояса свода; итоги по профилям — метры, кг, хлысты, отход; пропил 3 мм). Геометрия и раскрой — `cad/structure.py`, чистый Python.
+Проверки (те же, дословно, на сервере в `server/src/cad.js`): свод — подъём от 5 см до половины пролёта; двускатный и
+односкатный — подъём не меньше 0,1 м («подъём ската — не меньше 10 см»); у любой формы высота фермы `trussDepth` ≤
+`height` − 0,5 м («высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м»); у плоского подъём всегда 0.
+
+Результат: `model.ifc` (IfcColumn / IfcMember / IfcBeam с параметрическим сечением IfcRectangleHollowProfileDef, длиной и массой
+в Qto_ColumnBaseQuantities / Qto_MemberBaseQuantities / Qto_BeamBaseQuantities, миллиметры — пишется прямо через IfcOpenShell),
+`model.step` (тела FreeCAD), `cutting.json` и `cutting.csv` (раскрой: марка, профиль, длина, штук, гнутые пояса свода;
+итоги по профилям — метры, кг, хлысты, отход; пропил 3 мм). Геометрия и раскрой — `cad/structure.py`, чистый Python.
 
 Замер (1 ядро): навесы 55–486 стержней — 0,9–2,5 с CPU, пик 160–235 МБ, файлы 0,8–7 МБ.
 
@@ -54,4 +72,6 @@ FreeCAD **26.3.0** (пакет conda-forge `freecad=2026.09.16`) + IfcOpenShell 
 
 ## Тесты
 
-`python -m pytest tests` (с Python из FreeCAD) — каждый план из `tests/plans/` собирается в IFC и STEP.
+`python -m pytest tests` (с Python из FreeCAD) — каждый план из `tests/plans/` собирается в IFC и STEP (один раз за прогон,
+`tests/conftest.py`); `tests/test_export.py` проверяет отметки этажей, проёмы и их заполнения, тела STEP и стыки стен
+(замеры во FreeCAD — отдельным процессом, `tests/fc_probe.py`).

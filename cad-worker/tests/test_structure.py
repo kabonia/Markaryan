@@ -50,6 +50,45 @@ def test_rejects_bad_input():
             structure.cutting_list({**BASE, **bad})
 
 
+@pytest.mark.parametrize("bad, text", [
+    ({"shape": "gable", "rise": 0.05}, "подъём ската — не меньше 10 см"),
+    ({"shape": "shed", "rise": 0}, "подъём ската — не меньше 10 см"),
+    ({"shape": "vault", "height": 2.0, "trussDepth": 1.6}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+    ({"shape": "flat", "height": 1.8, "trussDepth": 1.4}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+    ({"shape": "gable", "height": 3.0, "trussDepth": 2.6}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+], ids=["gable-rise", "shed-rise", "vault-truss", "flat-truss", "gable-truss"])
+def test_rejects_degenerate_canopy(bad, text):
+    """Общее с сервером правило: скат — от 10 см подъёма, ферма ниже стоек хотя бы на 0,5 м (у любой формы)."""
+    with pytest.raises(structure.StructureError, match=f"^{text}$"):
+        structure.clean({**BASE, **bad})
+
+
+def test_accepts_canopy_on_the_limits():
+    assert structure.clean({**BASE, "shape": "gable", "rise": 0.1})["rise"] == 0.1
+    assert structure.clean({**BASE, "shape": "shed", "rise": 0.1, "height": 2.5, "trussDepth": 2.0})["trussDepth"] == 2.0
+    assert structure.clean({**BASE, "shape": "flat", "rise": 0})["rise"] == 0  # у плоского подъёма нет
+    assert structure.clean({**BASE, "shape": "flat", "rise": 1.5})["rise"] == 0
+
+
+def test_ifc_quantities_match_element_class(tmp_path):
+    """Количества по классу: прогон IfcBeam — Qto_BeamBaseQuantities, стойка IfcColumn — Qto_ColumnBaseQuantities,
+    пояс и решётка IfcMember — Qto_MemberBaseQuantities; в каждом — длина и масса."""
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    import ifcopenshell.util.element
+    from cad import ifc_members
+    path = tmp_path / "model.ifc"
+    ifc_members.write(str(path), {**BASE, "shape": "gable"}, "Навес")
+    model = ifcopenshell.open(str(path))
+    expected = {"IfcBeam": "Qto_BeamBaseQuantities", "IfcColumn": "Qto_ColumnBaseQuantities", "IfcMember": "Qto_MemberBaseQuantities"}
+    for ifc_class, qto in expected.items():
+        elements = model.by_type(ifc_class)
+        assert elements, ifc_class
+        for element in elements:
+            qtos = ifcopenshell.util.element.get_psets(element, qtos_only=True)
+            assert list(qtos) == [qto], (element, list(qtos))
+            assert qtos[qto]["Length"] > 0 and qtos[qto]["NetWeight"] > 0
+
+
 def test_packing_respects_stock_and_kerf():
     bars = structure.pack([2.0, 2.0, 2.0, 3.5, 9.0], 6.0)
     for bar in bars:
