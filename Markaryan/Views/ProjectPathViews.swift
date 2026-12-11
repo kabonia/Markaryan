@@ -678,6 +678,37 @@ struct AppSearchView: View {
     }
 
     var body: some View {
+        Group {
+            if needle.isEmpty { catalog } else { results }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
+        .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $destination) { target in
+            switch target {
+            case .tasks: ProjectTasksView()
+            case .diary: ConstructionDiaryView()
+            case .budget: ProjectBudgetTrackerView()
+            }
+        }
+        .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    /// Пустой запрос — «Что умеет приложение»: «Лучшее» и все функции по шагам, с ценой.
+    /// Нажатие — открыть, ▶ — посмотреть вживую (как на «Все функции»).
+    private var catalog: some View {
+        ScrollView {
+            FeatureCatalogContent(
+                onOpen: { item in Haptics.tap(); open = item },
+                onWatch: { item in Haptics.tap(); watch = ShowcaseStart(item: item.id, step: item.step) })
+                .padding(20)
+                .readableWidth()
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .screenBackground(mesh: false)
+    }
+
+    /// Найденное по запросу: объекты, сметы, расчёты, функции и калькуляторы.
+    private var results: some View {
         List {
             if empty {
                 ContentUnavailableView.search(text: query)
@@ -719,16 +750,6 @@ struct AppSearchView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
-        .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $destination) { target in
-            switch target {
-            case .tasks: ProjectTasksView()
-            case .diary: ConstructionDiaryView()
-            case .budget: ProjectBudgetTrackerView()
-            }
-        }
-        .modifier(FeatureLauncher(open: $open, watch: $watch))
     }
 
     /// Секция одного объекта: сам объект, комнаты, задачи, журнал и бюджет.
