@@ -30,11 +30,33 @@ extension View {
 
     private static func show(_ kind: AIConsentKind) {
         let id = AIConsent.shared.prompt
-        // Приложение не на экране (фон, Siri без открытия приложения) — спросить негде: запрос не уходит.
-        guard let scene = activeScene() else {
-            AIConsent.shared.answer(false, prompt: id)
+        if let scene = scene(.foregroundActive) {
+            open(kind, prompt: id, in: scene)
             return
         }
+        // Приложение не на экране (фон, Siri без открытия приложения) — спросить негде: запрос не уходит, но человек
+        // не отказывался — без паузы после «Не сейчас».
+        guard scene(.foregroundInactive) != nil else {
+            AIConsent.shared.unshown(prompt: id)
+            return
+        }
+        // На экране, но не в фокусе: Siri поверх приложения (окно оказалось бы под ней, а запрос Siri ждёт ответа),
+        // Пункт управления, системный запрос. Подождать, пока приложение снова станет активным, недолго: Siri
+        // получит отказ и сама откроет приложение, где окно видно.
+        Task {
+            for _ in 0..<8 {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard AIConsent.shared.asking != nil, AIConsent.shared.prompt == id else { return }
+                if let scene = scene(.foregroundActive) {
+                    open(kind, prompt: id, in: scene)
+                    return
+                }
+            }
+            AIConsent.shared.unshown(prompt: id)
+        }
+    }
+
+    private static func open(_ kind: AIConsentKind, prompt id: Int, in scene: UIWindowScene) {
         let root = AIConsentRootController(kind: kind, prompt: id)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 100)
@@ -49,7 +71,7 @@ extension View {
         Task {
             try? await Task.sleep(for: .seconds(5))
             if root.presentedViewController == nil, AIConsent.shared.asking != nil, AIConsent.shared.prompt == id {
-                AIConsent.shared.answer(false, prompt: id)
+                AIConsent.shared.unshown(prompt: id)
             }
         }
     }
@@ -72,9 +94,8 @@ extension View {
         }
     }
 
-    private static func activeScene() -> UIWindowScene? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first { $0.activationState == .foregroundInactive }
+    private static func scene(_ state: UIScene.ActivationState) -> UIWindowScene? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == state }
     }
 
     /// POST /v1/consent: подтверждение для сервера. Старый сервер (404), нет сети — молча и без повторов.
@@ -126,14 +147,15 @@ private final class AIConsentRootController: UIViewController {
     }
 }
 
-/// Лист согласия. Убрали без ответа (закрылась сцена и т. п.) — «Не сейчас», чтобы запросы не висели.
+/// Лист согласия. Убрала система без ответа (закрылась сцена и т. п.) — запросы получают отказ, чтобы не висели,
+/// но без паузы после «Не сейчас»: человек не отказывался.
 private final class AIConsentHost: UIHostingController<AnyView> {
     var prompt = 0
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         // После ответа кнопкой запросы уже отпущены — тогда это ничего не меняет.
-        if presentingViewController == nil { AIConsent.shared.answer(false, prompt: prompt) }
+        if presentingViewController == nil { AIConsent.shared.unshown(prompt: prompt) }
     }
 }
 
