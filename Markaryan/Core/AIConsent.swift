@@ -176,7 +176,8 @@ final class AIConsent {
     /// Тело POST /v1/consent.
     nonisolated static func payload(_ record: AIConsentRecord) -> [String: Any] {
         let formatter = ISO8601DateFormatter()
-        return ["version": record.version, "granted": record.granted, "at": formatter.string(from: record.at)]
+        // accepted — то же, что granted: его ждёт первая версия счётчика на сервере (сборка 160).
+        return ["version": record.version, "granted": record.granted, "accepted": record.granted, "at": formatter.string(from: record.at)]
     }
 }
 

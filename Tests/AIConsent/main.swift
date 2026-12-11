@@ -107,6 +107,9 @@ await MainActor.run { check(!older.isGranted && older.record?.granted == true, "
 // Тело для сервера.
 let body = AIConsent.payload(AIConsentRecord(version: 3, granted: true, at: Date(timeIntervalSince1970: 0)))
 check(body["version"] as? Int == 3 && body["granted"] as? Bool == true && body["at"] as? String == "1970-01-01T00:00:00Z", "server payload")
+check(body["accepted"] as? Bool == true, "server payload: accepted for the first counter version")
+let withdrawn = AIConsent.payload(AIConsentRecord(version: 1, granted: false, at: Date(timeIntervalSince1970: 0)))
+check(withdrawn["granted"] as? Bool == false && withdrawn["accepted"] as? Bool == false, "server payload: withdrawn")
 check(AIConsentDeclined().errorDescription?.isEmpty == false, "declined message")
 
 defaults.removePersistentDomain(forName: suite)
