@@ -646,6 +646,8 @@ struct StudioRenderResult: View {
     let topInset: CGFloat
     /// Кредиты, которые сервер вернул за точный 3D‑кадр (`LockedRenderResult.refundedCredits`); 0 — строки нет.
     let refunded: Int
+    /// Списано за кадр по чеку сервера (`LockedRenderResult.chargedCredits`): «Списано: N» под кадром; nil — строки нет.
+    let charged: Int?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -658,7 +660,7 @@ struct StudioRenderResult: View {
     init(image: UIImage, kind: Kind, hdPrice: StudioPrice, busy: Bool,
          makeHD: @escaping () -> Void, redraw: (() -> Void)?, share: @escaping () -> Void, close: @escaping () -> Void,
          before: UIImage? = nil, diary: (() -> Bool)? = nil, topInset: CGFloat = StudioChromeMetrics.topReserve,
-         refunded: Int = 0) {
+         refunded: Int = 0, charged: Int? = nil) {
         self.image = image
         self.kind = kind
         self.hdPrice = hdPrice
@@ -671,13 +673,15 @@ struct StudioRenderResult: View {
         self.diary = diary
         self.topInset = topInset
         self.refunded = refunded
+        self.charged = charged
     }
 
     private var caption: String {
         switch kind {
         case .draft: return "Черновик этого вида · сохранён в «Мои файлы»".tr
-        case .hd: return "Рендер HD · сохранён в «Мои файлы»".tr
-        case .fallback: return [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refunded)].compactMap { $0 }.joined(separator: "\n")
+        case .hd: return ["Рендер HD · сохранён в «Мои файлы»".tr, RenderCharge.note(charged: charged, refunded: 0)].compactMap { $0 }.joined(separator: "\n")
+        case .fallback: return [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refunded),
+                                RenderCharge.note(charged: charged, refunded: refunded)].compactMap { $0 }.joined(separator: "\n")
         }
     }
 
@@ -1151,8 +1155,7 @@ struct StudioRenderRun {
         request.run = started
         do {
             let result = try await GeometryLockedRender.render(request, job: job, store: store)
-            LiveProgress.shared.finish(run.liveID, stage: result.fallback ? result.fallbackMessage(" · ") : "Рендер готов".tr,
-                                       action: "Смотреть".tr)
+            LiveProgress.shared.finish(run.liveID, stage: result.doneMessage(), action: "Смотреть".tr)
             if result.fallback { Haptics.warning() } else { Haptics.success() }
             store.track(run.redrawn ? "studio_redraw" : "studio_hd")
             return result

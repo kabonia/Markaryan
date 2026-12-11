@@ -215508,6 +215508,949 @@
           }
         }
       }
+    },
+    "Списано: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charged: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cobrado: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已扣除：%@"
+          }
+        }
+      }
+    },
+    "Большая детская с французским окном на юг и окном на запад, к соснам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A large kids' room with a French window to the south and a window to the west, facing the pines."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuarto infantil amplio con ventana francesa al sur y otra al oeste, hacia los pinos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽敞的儿童房：南面一扇落地窗，西面一扇窗，朝向松林。"
+          }
+        }
+      }
+    },
+    "Вторая гостевая спальня с окнами на север и восток.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A second guest bedroom with windows to the north and east."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segundo dormitorio de invitados con ventanas al norte y al este."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第二间客卧，北面和东面有窗。"
+          }
+        }
+      }
+    },
+    "Гараж на одну машину с верстаком, стеллажом и котельной.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A single-car garage with a workbench, shelving and a boiler room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garaje para un auto con banco de trabajo, estantería y cuarto de calderas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单车位车库，配有工作台、货架和锅炉房。"
+          }
+        }
+      }
+    },
+    "Гардеробная при спальне: системы хранения по трём стенам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk-in closet off the bedroom: storage systems along three walls."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vestidor junto al dormitorio: sistemas de almacenamiento en tres paredes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卧室配套衣帽间：三面墙均设收纳系统。"
+          }
+        }
+      }
+    },
+    "Гостевая спальня: кровать 160 с видом на сосны в окнах на север и восток, свой душ и шкаф.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guest bedroom: a 160 cm bed with a view of the pines through the north and east windows, its own shower and a wardrobe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dormitorio de invitados: cama de 160 cm con vista a los pinos por las ventanas al norte y al este, ducha propia y armario."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客卧：160 cm 宽的床，透过北窗和东窗可望见松林，自带淋浴间和衣柜。"
+          }
+        }
+      }
+    },
+    "Гостевой санузел: подвесной унитаз, тумба с раковиной, мрамор.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guest bathroom: a wall-hung toilet, a vanity with a sink, marble."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baño de visitas: inodoro suspendido, mueble con lavabo, mármol."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客用卫生间：壁挂式马桶、带洗手盆的浴室柜、大理石。"
+          }
+        }
+      }
+    },
+    "Гостиная с модульным диваном лицом к саду, стеллажом во всю стену и панорамными окнами на террасу и сосны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Living room with a modular sofa facing the garden, wall-to-wall shelving and panoramic windows onto the terrace and the pines."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sala de estar con sofá modular frente al jardín, estantería de pared a pared y ventanales panorámicos hacia la terraza y los pinos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客厅：模块化沙发面朝花园，整面墙的书架，全景窗外是露台和松林。"
+          }
+        }
+      }
+    },
+    "Графитовая кухня с колонной техники, мраморный остров на три стула, дубовый стол на восемь персон у раздвижных окон на террасу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphite kitchen with a tall appliance column, a marble island with three stools and an oak table for eight by the sliding windows to the terrace."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina en grafito con columna de electrodomésticos, isla de mármol con tres taburetes y mesa de roble para ocho personas junto a los ventanales corredizos hacia la terraza."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "石墨色厨房：家电高柜、可坐三人的大理石岛台，通往露台的推拉窗旁是一张八人橡木餐桌。"
+          }
+        }
+      }
+    },
+    "Детская ванная: ванна под окном, двойная раковина, душ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kids' bathroom: a bathtub under the window, a double sink and a shower."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baño infantil: bañera bajo la ventana, lavabo doble y ducha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儿童浴室：窗下浴缸、双洗手盆、淋浴。"
+          }
+        }
+      }
+    },
+    "Детская: кровать, письменный стол у окна, шкаф.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kids' room: a bed, a desk by the window and a wardrobe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuarto infantil: cama, escritorio junto a la ventana y armario."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儿童房：床、窗边书桌、衣柜。"
+          }
+        }
+      }
+    },
+    "Душевая с трапом в микроцементе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microcement shower room with a floor drain."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuarto de ducha de microcemento con desagüe de piso."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "微水泥淋浴间，带地漏。"
+          }
+        }
+      }
+    },
+    "Инженерная доска, дуб": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engineered oak flooring"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piso de roble de ingeniería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实木复合地板，橡木"
+          }
+        }
+      }
+    },
+    "Инженерная доска, орех": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engineered walnut flooring"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piso de nogal de ingeniería"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实木复合地板，胡桃木"
+          }
+        }
+      }
+    },
+    "Инженерная доска, светлый дуб, ёлочка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engineered light oak flooring, herringbone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piso de roble claro de ingeniería, en espiga"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实木复合地板，浅色橡木，人字拼"
+          }
+        }
+      }
+    },
+    "Кабинет с ореховым столом и видом на сосны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home office with a walnut desk and a view of the pines."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despacho con escritorio de nogal y vista a los pinos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书房：胡桃木书桌，窗外是松林。"
+          }
+        }
+      }
+    },
+    "Керамогранит 1200×600 под камень": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stone-look porcelain tile 1200×600"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porcelanato efecto piedra 1200×600"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1200×600 仿石瓷质砖"
+          }
+        }
+      }
+    },
+    "Керамогранит серый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gray porcelain tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porcelanato gris"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灰色瓷质砖"
+          }
+        }
+      }
+    },
+    "Кладовая: стеллаж, морозильник и винный шкаф.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantry: shelving, a freezer and a wine cabinet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despensa: estantería, congelador y vinoteca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "储藏室：货架、冰柜和酒柜。"
+          }
+        }
+      }
+    },
+    "Краска матовая, персиковая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, peach"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, durazno"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，桃色"
+          }
+        }
+      }
+    },
+    "Краска матовая, светло‑голубая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, light blue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, azul claro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，浅蓝色"
+          }
+        }
+      }
+    },
+    "Краска матовая, светлый лён": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, light linen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, lino claro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，浅亚麻色"
+          }
+        }
+      }
+    },
+    "Краска матовая, тёплый беж": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, warm beige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, beige cálido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，暖米色"
+          }
+        }
+      }
+    },
+    "Краска матовая, тёплый белый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, warm white"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, blanco cálido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，暖白色"
+          }
+        }
+      }
+    },
+    "Краска матовая, тёплый серый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte paint, warm gray"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura mate, gris cálido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哑光漆，暖灰色"
+          }
+        }
+      }
+    },
+    "Краска моющаяся": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Washable paint"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pintura lavable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可擦洗涂料"
+          }
+        }
+      }
+    },
+    "Натяжной матовый потолок с треками": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matte stretch ceiling with track lights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo tensado mate con rieles de iluminación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带轨道灯的哑光软膜吊顶"
+          }
+        }
+      }
+    },
+    "Плитка «шахматка»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkerboard tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baldosa con patrón de damero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "棋盘格瓷砖"
+          }
+        }
+      }
+    },
+    "Плитка белая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo blanco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白色瓷砖"
+          }
+        }
+      }
+    },
+    "Плитка под мрамор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marble-look tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo efecto mármol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仿大理石瓷砖"
+          }
+        }
+      }
+    },
+    "Полимерный наливной пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polymer self-leveling floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piso autonivelante de polímero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聚合物自流平地坪"
+          }
+        }
+      }
+    },
+    "Постирочная: стиральная и сушильная машины, раковина, шкаф.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laundry room: a washer and a dryer, a sink and a cabinet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lavadero: lavadora y secadora, fregadero y armario."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "洗衣房：洗衣机和烘干机、水槽、柜子。"
+          }
+        }
+      }
+    },
+    "Просторный холл с дубовой лестницей, встроенным шкафом и входом с крыльца.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spacious hall with an oak staircase, a built-in wardrobe and the entrance from the porch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibidor amplio con escalera de roble, armario empotrado y entrada desde el porche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽敞的门厅：橡木楼梯、嵌入式衣柜，从门廊进入。"
+          }
+        }
+      }
+    },
+    "Светлый холл второго этажа над лестницей: кресло для чтения у окна.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bright upstairs hall above the staircase: a reading armchair by the window."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibidor luminoso de la planta alta, sobre la escalera: sillón de lectura junto a la ventana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楼梯上方明亮的二楼门厅：窗边一把阅读扶手椅。"
+          }
+        }
+      }
+    },
+    "Семейная гостиная с телевизором и выходом на террасу второго этажа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family room with a TV and access to the upstairs terrace."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sala familiar con televisor y salida a la terraza de la planta alta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家庭起居室：配有电视，可通往二楼露台。"
+          }
+        }
+      }
+    },
+    "Технический": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utility"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilitario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实用型"
+          }
+        }
+      }
+    },
+    "Тёплый свет 2700–3000 K: треки и подвесы, вечером — торшеры и бра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm light 2700–3000 K: track lights and pendants, with floor lamps and wall sconces in the evening."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz cálida de 2700–3000 K: rieles y lámparas colgantes; por la noche, lámparas de pie y apliques."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2700–3000 K 暖光：轨道灯和吊灯，晚上开落地灯和壁灯。"
+          }
+        }
+      }
+    },
+    "Хозяйская ванная: отдельностоящая ванна у окна, душ, двойная раковина.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary bathroom: a freestanding tub by the window, a shower and a double sink."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baño principal: bañera exenta junto a la ventana, ducha y lavabo doble."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主卫：窗边独立式浴缸、淋浴、双洗手盆。"
+          }
+        }
+      }
+    },
+    "Хозяйская спальня: кровать 200 лицом к соснам, стекло от пола до потолка на юг и восток, гардероб и своя ванная.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary bedroom: a 200 cm bed facing the pines, floor-to-ceiling glass to the south and east, a walk-in closet and an en-suite bathroom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dormitorio principal: cama de 200 cm frente a los pinos, cristal de piso a techo al sur y al este, vestidor y baño propio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主卧：200 cm 宽的床正对松林，南面和东面为落地玻璃，配衣帽间和独立卫浴。"
+          }
+        }
+      }
+    },
+    "Отмена и возврат работают в комнатах, а не снаружи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo and redo work in the rooms, not outside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer y rehacer funcionan en las habitaciones, no en el exterior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销和重做仅在房间内可用，室外不可用"
+          }
+        }
+      }
+    },
+    "Длина стены %lld снаружи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall length %lld, outside"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud del muro %lld, por fuera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 面墙的外侧长度"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

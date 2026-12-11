@@ -114,7 +114,8 @@ struct FurnitureEditorView: View {
                     Text(plan.map { $0.name.isEmpty ? "Комната".tr : $0.name } ?? "Комната".tr)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                    Text("Студия комнаты").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    // Между «Отмена» и «? Сохранить» по‑русски подпись не влезала («Студия ком…») — чуть мельче, но целиком.
+                    Text("Студия комнаты").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -307,20 +308,29 @@ struct FurnitureEditorView: View {
         switch mode {
         case .model:
             // Касание выбирает предмет, палец на выбранном двигает его по полу, два пальца — поворот; иначе — камера.
-            DuoSceneView(plan: plan, proposal: shown, selected: selected,
-                         onPick: { index in selected = index },
-                         onMove: { index, point, ended in
-                             guard furniture.indices.contains(index) else { return }
-                             if !duoMoving { history.append(furniture); duoMoving = true }
-                             furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
-                             if ended { duoMoving = false; recheck(plan) }
-                         },
-                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
-                         measuring: measuring, measure: measurePoints,
-                         onMeasure: { point in
-                             Haptics.tap()
-                             if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
-                         })
+            // Пока 3D не нарисовало первый кадр (при первом открытии собираются шейдеры) — «Строим 3D…», а не пустое место.
+            SceneFirstFrameGate { ready in
+                DuoSceneView(plan: plan, proposal: shown, selected: selected,
+                             onPick: { index in selected = index },
+                             onMove: { index, point, ended in
+                                 guard furniture.indices.contains(index) else { return }
+                                 if !duoMoving { history.append(furniture); duoMoving = true }
+                                 furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
+                                 if ended {
+                                     duoMoving = false
+                                     // Подержали предмет и отпустили на месте — пустого шага отмены не остаётся.
+                                     if let last = history.last, last == furniture { history.removeLast() }
+                                     recheck(plan)
+                                 }
+                             },
+                             onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
+                             measuring: measuring, measure: measurePoints,
+                             onMeasure: { point in
+                                 Haptics.tap()
+                                 if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
+                             },
+                             onFirstFrame: ready)
+            }
         case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
@@ -874,7 +884,7 @@ struct FurnitureEditorView: View {
                 } else {
                     Haptics.success()
                 }
-                LiveProgress.shared.finish(liveID, stage: result.fallback ? result.fallbackMessage(" · ") : "Рендер готов".tr, action: "Смотреть".tr)
+                LiveProgress.shared.finish(liveID, stage: result.doneMessage(), action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
@@ -926,17 +936,16 @@ struct FurnitureEditorView: View {
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { renderEdit = false } } }
     }
 
-    /// «Новый рендер» с ценой в подписи — как у «Изменить рендер».
-    /// Цена — с запасом на проверочный повтор (кадр, искажённый ИИ, перерисовывается).
-    private var newRenderTitle: String {
-        guard let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "Новый рендер".tr }
-        return String(format: "Новый рендер · %lld кр.".tr, credits)
-    }
+    /// «Новый рендер · 4 кредита» — цена кадра так же, как на кнопке «Рендер HD» в студии (`StudioRenderPricing.hd`):
+    /// пакет — «Из пакета», оплата выключена — «бесплатно»; пока баланс не пришёл — без цены.
+    private var newRenderTitle: String { priced("Новый рендер") }
 
-    /// Цена правки — как у кадра конвейера: попытка и запас на одну проверочную перерисовку (больше не списывается).
-    private var renderEditTitle: String {
-        guard let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "Изменить рендер".tr }
-        return String(format: "Изменить рендер · %lld кр.".tr, credits)
+    /// Цена правки — как у кадра конвейера (больше не списывается).
+    private var renderEditTitle: String { priced("Изменить рендер") }
+
+    private func priced(_ title: String) -> String {
+        let price = StudioRenderPricing.hd()
+        return price.isLoading ? title.tr : title.tr + " · " + price.text
     }
 
     /// Правка рендера: отмеченное место обведено, ИИ меняет только его (по тексту и/или по фото образца).
@@ -1506,8 +1515,10 @@ struct FurnitureEditorView: View {
 
     private func save() {
         guard var plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
+        // Метка «изменено» — только когда мебель правда поменялась: иначе готовая презентация считалась устаревшей
+        // и главная кнопка проекта предлагала платно «Обновить рендер и PDF» после простого «Сохранить».
+        if plan.proposals[index].furniture != furniture { plan.proposals[index].editedAt = Date() }
         plan.proposals[index].furniture = furniture
-        plan.proposals[index].editedAt = Date()
         if plan.proposals[index].layoutVersion == nil { plan.proposals[index].layoutVersion = 2 }
         store.savePlan(plan)
         store.track("furniture_edited")
@@ -1583,6 +1594,8 @@ struct PlanEditorView: View {
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }
+        // Есть несохранённые правки — свайп вниз лист не закрывает: «Отмена» спросит «Выйти без сохранения?».
+        .interactiveDismissDisabled(!history.isEmpty)
         .confirmationDialog(wallToRemove.map { String(format: "Убрать стену %lld?".tr, $0) } ?? "", isPresented: Binding(get: { wallToRemove != nil }, set: { if !$0 { wallToRemove = nil } }), titleVisibility: .visible) {
             Button("Убрать стену", role: .destructive) {
                 if let number = wallToRemove { apply({ try PlanEditor.removeWall($0, number: number) }, notice: String(format: "Стена %lld убрана.".tr, number)) }

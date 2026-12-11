@@ -179,6 +179,8 @@ enum ScreenshotRoute {
             CICine2Check()
         } else if route == "frames:modelimport" {
             CIModelImportCheck()
+        } else if route == "frames:studio" {
+            CIStudioCheck()
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
         } else if route == "showcase" {

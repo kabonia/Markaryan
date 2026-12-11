@@ -50,10 +50,10 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
       - name: Сборка
         run: |
-          set -o pipefail
+          set -o pipefail; defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug \
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
-            || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
+            || { grep -E "error:" build.log | sort -u | head -400; tail -5 build.log; exit 1; }
           tail -3 build.log
       - name: Скриншоты (RU и EN)
         run: |
@@ -190,7 +190,7 @@ jobs:
       - name: Сборка для iPhone (без подписи)
         if: github.event.inputs.full == 'true'
         run: |
-          set -o pipefail
+          set -o pipefail; defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || { grep -E ": error:" device.log | sort -u | head -30; tail -20 device.log; exit 1; }
           tail -3 device.log

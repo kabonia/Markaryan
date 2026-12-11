@@ -112,6 +112,15 @@ extension FurnitureProduct {
 }
 
 extension DesignFurniture {
+    /// Название выбранного товара — как его ввёл или вставил человек (без перевода); nil — товар не выбран или
+    /// название пустое (мягкое чтение оставляет товар без названия).
+    var productTitle: String? {
+        guard let title = product?.title.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        return title
+    }
+}
+
+extension DesignFurniture {
     /// Lenient: a missing rotation or kind must not drop the item (an empty plan was the result before).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
