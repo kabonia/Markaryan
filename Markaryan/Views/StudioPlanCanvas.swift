@@ -166,7 +166,12 @@ struct StudioPlanCanvas: View {
         .onChange(of: insets) { _, value in model.resize(model.size, insets: value, railBottom: effectiveRailBottom) }
         .onChange(of: railBottom) { _, _ in model.resize(model.size, insets: insets, railBottom: effectiveRailBottom) }
         .onChange(of: fitToken) { _, _ in model.fit(animated: true) }
-        .onChange(of: roomFocusToken) { _, _ in frameFocusRoom() }
+        // Холст появляется вместе с просьбой приблизить комнату (первый переход в 2D из «Показать на плане», голос
+        // из 3D): начальное значение тоже считается — после первой раскладки холста.
+        .onChange(of: roomFocusToken, initial: true) { old, token in
+            guard token > 0 else { return }
+            frameFocusRoom(settle: old == token)
+        }
         .modifier(StudioPlanFollow(canvas: self, model: model, cardHeight: cardHeight))
         .modifier(StudioPlanDialogs(canvas: self, model: model, showCeiling: $showCeiling, ceilingText: $ceilingText,
                                     wallToRemove: $wallToRemove, openingForm: $openingForm))
@@ -233,9 +238,13 @@ struct StudioPlanCanvas: View {
     }
 
     /// Приблизить текущую комнату — над листом предмета или вкладок, если он поднят.
-    private func frameFocusRoom() {
+    private func frameFocusRoom(settle: Bool = false) {
         let model = model, room = focus, bottom = max(selectionBottom, sheetBottom)
-        Task { @MainActor in model.frame(room: room, bottom: bottom) }
+        Task { @MainActor in
+            // Только что появившийся холст: сначала его размер и первое вписывание плана, потом приближение.
+            if settle { try? await Task.sleep(nanoseconds: 150_000_000) }
+            model.frame(room: room, bottom: bottom)
+        }
     }
 
     /// Низ колонки справа: передан студией или по метрикам хрома — с запасом, как у самого длинного рельса (семь кнопок,

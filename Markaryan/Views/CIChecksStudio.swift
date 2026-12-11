@@ -33,6 +33,11 @@ struct CIStudioCheck: View {
     private var lines: [String] = []
     private var failures: [String] = []
     private var count = 0
+    /// Время: с начала проверки, начало шага, когда пришёл ответ студии — в отчёт (CI‑симулятор без GPU медленный,
+    /// по секундам видно, что именно тормозит: ответ студии, сцена или кадр).
+    private let began = Date()
+    private var stepStart = Date()
+    private var answeredAfter: Double?
 
     private init(_ studio: ProStudioController) {
         self.studio = studio
@@ -72,7 +77,8 @@ struct CIStudioCheck: View {
         listener = AssistantBus.shared.studioDone.sink { [weak self] outcome in self?.answer = outcome }
         // Сцена строится, камера примеряется, заставка уходит.
         await pause(2.5)
-        lines.append("Старт: комнат \(studio.rooms.count), предметов \(total), этажей \(studio.levels.count), режим \(studio.mode.rawValue)")
+        lines.append("Старт: комнат \(studio.rooms.count), предметов \(total), этажей \(studio.levels.count), режим \(studio.mode.rawValue)"
+                     + String(format: " (через %.1f с)", Date().timeIntervalSince(began)))
         frame("старт", scene: true)
         await modes()
         await items()
@@ -89,12 +95,14 @@ struct CIStudioCheck: View {
     private func step(_ name: String, _ command: StudioCommand, ok expected: Bool = true, settle: Double = 0.7, scene: Bool = false,
                       check: (() -> String?)? = nil) async {
         answer = nil
+        answeredAfter = nil
+        stepStart = Date()
         AssistantBus.shared.studio.send(command)
-        var waited = 0.0
-        while answer == nil, waited < 4 {
+        // Ждём ответ до 4 с по часам, а не по числу пауз: занятый главный поток растягивает каждую паузу.
+        while answer == nil, Date().timeIntervalSince(stepStart) < 4 {
             await pause(0.1)
-            waited += 0.1
         }
+        if answer != nil { answeredAfter = Date().timeIntervalSince(stepStart) }
         await pause(settle)
         var problem: String?
         if let answer {
@@ -113,6 +121,8 @@ struct CIStudioCheck: View {
     private func action(_ name: String, settle: Double = 0.9, scene: Bool = false, _ perform: () -> Void,
                         check: (() -> String?)? = nil) async {
         answer = nil
+        answeredAfter = nil
+        stepStart = Date()
         perform()
         await pause(settle)
         record(name, problem: check?(), scene: scene)
@@ -127,13 +137,24 @@ struct CIStudioCheck: View {
             said = "«\(answer.title)»"
             if let detail = answer.detail { said += " (\(detail))" }
         }
+        let shotStart = Date()
+        frame(name, scene: scene)
+        let spent: Double = Date().timeIntervalSince(stepStart)
+        let shot: Double = Date().timeIntervalSince(shotStart)
+        let elapsed: Double = Date().timeIntervalSince(began)
+        var answered = "—"
+        if let answeredAfter { answered = String(format: "%.1f", answeredAfter) }
+        var timing = String(format: "[%.1f с: ответ %@, кадр %.1f; с начала %.0f с]", spent, answered, shot, elapsed)
+        if spent > 8 { timing = "⏱ " + timing }
         if let problem {
             failures.append(name)
-            lines.append(String(format: "%02ld ✗ %@ — %@ %@", count, name, problem, said))
+            lines.append(String(format: "%02ld ✗ %@ — %@ %@ %@", count, name, problem, said, timing))
         } else {
-            lines.append(String(format: "%02ld ✓ %@ %@", count, name, said))
+            lines.append(String(format: "%02ld ✓ %@ %@ %@", count, name, said, timing))
         }
-        frame(name, scene: scene)
+        // Отчёт — после каждого шага: если CI перестанет ждать, пройденные шаги и их время всё равно видны.
+        try? (["Идёт: шаг \(count)", ""] + lines).joined(separator: "\n")
+            .write(to: CICheck.folder.appendingPathComponent("studio-report.txt"), atomically: true, encoding: .utf8)
     }
 
     /// Кадр окна (интерфейс студии); `scene` — ещё и кадр самого 3D (слой Metal снимком окна может не попасть).
@@ -143,7 +164,8 @@ struct CIStudioCheck: View {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
-                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+                // После обновления экрана: иначе кадр — состояние до команды (главный поток ещё перестраивал сцену).
+                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
             try? image.jpegData(compressionQuality: 0.6)?.write(to: CICheck.folder.appendingPathComponent(file + ".jpg"))
         }
@@ -158,9 +180,10 @@ struct CIStudioCheck: View {
         prefs.units = .cm
         if prefs.hideFurniture { prefs.setHideFurniture(false, studio: studio) }
         listener = nil
-        let summary = failures.isEmpty
+        var summary = failures.isEmpty
             ? "Итог: все \(count) шагов прошли"
             : "Итог: прошли \(count - failures.count) из \(count); не прошли: " + failures.joined(separator: ", ")
+        summary += String(format: " (за %.0f с)", Date().timeIntervalSince(began))
         CICheck.finish("studio", report: ([summary, ""] + lines).joined(separator: "\n"))
     }
 

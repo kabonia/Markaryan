@@ -152,6 +152,8 @@ struct ProStudioView: View {
     @State private var roomMenu: StudioRoomMenuTarget?
     /// «×» в примере с правками: выйти без сохранения?
     @State private var leaveAsk = false
+    /// Эта студия в списке «стереть после сбоя» (`StudioPendingPurge`): её удаления ещё можно отменить, пока она открыта.
+    @State private var session = UUID()
     /// «Поделиться» голосом: выбор, что отправить.
     @State private var shareAsk = false
     /// «Удалено: диван · Отменить» — после удаления и замены предмета.
@@ -322,7 +324,17 @@ extension ProStudioView {
                 flashSaved()
             }
             // Удалённая комната сразу уходит из проекта; её файлы стираются при закрытии студии (до этого «Отменить» её вернёт).
-            studio.onDelete = { plan in store.floorPlans.removeAll { $0.id == plan.id } }
+            // Снимок комнаты — ещё и в список «стереть после сбоя»: закроет студию система или помощник — файлы не
+            // останутся ничьими, а оплаченные рендеры попадут в «Оплаченные» при следующем открытии студии.
+            let session = session
+            studio.onDelete = { plan in
+                store.floorPlans.removeAll { $0.id == plan.id }
+                StudioPendingPurge.add(plan, project: store.activeProjectID, session: session)
+            }
+            if !isDemo {
+                StudioPendingPurge.sweep(store: store)
+                StudioPendingPurge.open(session)
+            }
         }
         StudioPriceBook.userFloorPrice = { key in UserMaterialFiles.material(key)?.pricePerM2 }
         library = ImportedModels.all()
@@ -409,8 +421,18 @@ extension ProStudioView {
         if studio.panel != nil, wideLayout { withAnimation(.snappy) { studio.panel = nil }; return }
         if !wideLayout, sheetDetent == .full { collapseSheet(); return }
         if !persist || isDemo, studio.canUndo { leaveAsk = true; return }
+        leave()
+    }
+
+    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «3D‑обмер»): удалённые комнаты —
+    /// насовсем, замыкания контроллера отпущены (иначе закрытая студия вместе со сценой держится в памяти через
+    /// `onRoomMenu` и `onDelete`, захватившие этот экран), потом `next` — когда студия уже ушла с экрана.
+    private func leave(then next: (() -> Void)? = nil) {
         purgeDeletedRooms()
+        studio.onRoomMenu = nil
+        studio.onDelete = nil
         dismiss()
+        if let next { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: next) }
     }
 
     /// Комнаты, удалённые в студии и не возвращённые «Отменить», — насовсем, с файлами (скан, рендеры). Только при
@@ -420,12 +442,14 @@ extension ProStudioView {
         guard persist, !isDemo else { return }
         for plan in studio.deletedRooms where !store.floorPlans.contains(where: { $0.id == plan.id }) { store.deletePlan(plan) }
         studio.deletedRooms.removeAll()
+        // Удаления этой студии разобраны (стёрты или отменены) — снимки «после сбоя» больше не нужны.
+        StudioPendingPurge.forget(session: session)
+        StudioPendingPurge.close(session)
     }
 
     /// «Свой проект» из примера: студия закрывается, открывается обмер комнаты.
     private func startOwnProject() {
-        dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { store.showRoomScan = true }
+        leave { store.showRoomScan = true }
     }
 
     private func finishCoach() {
@@ -2049,7 +2073,7 @@ extension ProStudioView {
                 Button("Отмена", role: .cancel) {}
             }
             .background(Color.clear.confirmationDialog("Выйти без сохранения?", isPresented: $leaveAsk, titleVisibility: .visible) {
-                Button("Выйти", role: .destructive) { dismiss() }
+                Button("Выйти", role: .destructive) { leave() }
                 Button("Остаться", role: .cancel) {}
             } message: {
                 Text("Это пример — правки в нём не сохраняются. В своём проекте всё сохраняется само.")
@@ -3211,9 +3235,12 @@ extension ProStudioView {
         let clean = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let title = clean.isEmpty ? "Комната".tr : clean
         guard let index = studio.addRoom(name: title, width: w, depth: d) else { reply("Не получилось добавить комнату".tr, ok: false); return }
-        if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .plan } }
-        studio.frameRoom(index)
-        if studio.mode == .plan { fitToken += 1 }
+        // `addRoom` уже вписал новую комнату (план — приближает, 3D — подлетает). Снаружи кадра комнат нет — сначала план.
+        // Вписывать весь план поверх (`fitToken`) не нужно: две анимации спорили, и новая комната оказывалась мелкой.
+        if studio.mode == .outside {
+            withAnimation(modeAnimation) { studio.mode = .plan }
+            studio.frameRoom(index)
+        }
         reply(String(format: "Добавлена комната «%@»".tr, title), detail: prefs.units.pair(w, d), undoable: true)
     }
 
@@ -3298,7 +3325,7 @@ extension ProStudioView {
     private var sampleBanner: some View {
         HStack(spacing: 8) {
             Text("Пример дома — снимите свой, и здесь будет он").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-            Button("3D‑обмер") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { store.showHouseScan = true } }
+            Button("3D‑обмер") { leave { store.showHouseScan = true } }
                 .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -3708,5 +3735,76 @@ enum StudioVoice {
             entry.kind == k || entry.item.model == k || (k == "light" && StudioPriceBook.priceKind(entry.item) == "light")
         }
         return FurnitureCatalog.entries(for: roomKind).first(where: matches) ?? FurnitureCatalog.all.first(where: matches)
+    }
+}
+
+// MARK: - Удалённые в студии комнаты: стереть и после сбоя
+
+/// Комната, удалённая в студии, сразу уходит из проекта, а её файлы (скан, рендеры, презентации) стираются при выходе
+/// из студии — до этого «Отменить» возвращает комнату целиком. Если студию закрыли не сами (приложение выгрузила
+/// система, студию закрыл помощник), снимок такой комнаты ждёт здесь и стирается при следующем открытии студии:
+/// оплаченные рендеры уходят в «Оплаченные», а не остаются ничьими на диске.
+@MainActor enum StudioPendingPurge {
+    private struct Entry: Codable {
+        var plan: FloorPlan
+        /// Объект, в котором была комната (его работы и название для «Оплаченных»).
+        var project: UUID?
+        /// Студия, в которой её удалили: пока та открыта, удаление ещё можно отменить.
+        var session: UUID
+    }
+
+    /// Студии, открытые сейчас в этом процессе (на iPad — в разных окнах).
+    private static var live: Set<UUID> = []
+
+    private static var file: URL? {
+        guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("MarkaryanStudioPendingPurge.json")
+    }
+
+    private static func load() -> [Entry] {
+        guard let file, let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }
+
+    private static func save(_ entries: [Entry]) {
+        guard let file else { return }
+        if entries.isEmpty {
+            try? FileManager.default.removeItem(at: file)
+        } else if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
+    static func open(_ session: UUID) { live.insert(session) }
+    static func close(_ session: UUID) { live.remove(session) }
+
+    static func add(_ plan: FloorPlan, project: UUID?, session: UUID) {
+        var entries = load().filter { $0.plan.id != plan.id }
+        entries.append(Entry(plan: plan, project: project, session: session))
+        save(entries)
+    }
+
+    /// Студия закрыта как положено: её удаления стёрты или отменены — снимки больше не нужны.
+    static func forget(session: UUID) {
+        let entries = load()
+        let kept = entries.filter { $0.session != session }
+        if kept.count != entries.count { save(kept) }
+    }
+
+    /// Снимки студий, которые уже не открыты: комната так и не вернулась в проект — стереть её насовсем.
+    static func sweep(store: AppStore) {
+        let entries = load()
+        guard !entries.isEmpty else { return }
+        let kept = entries.filter { live.contains($0.session) }
+        for entry in entries where !live.contains(entry.session) && !store.floorPlans.contains(where: { $0.id == entry.plan.id }) {
+            if entry.project == store.activeProjectID {
+                store.deletePlan(entry.plan)
+            } else {
+                // Другой объект сейчас открыт: работы той комнаты остаются в её объекте, файлы — стираются.
+                DataDeletionCenter.purge(plan: entry.plan, projectName: store.objectName(entry.project))
+            }
+        }
+        save(kept)
     }
 }
