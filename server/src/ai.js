@@ -40,8 +40,10 @@ async function withFallback(task, { needsVision = false, needsImages = false, fo
 }
 
 export const chat = async (params) => {
-  // Встроенный помощник (tier helper, текст) отвечает агент Hermes; при сбое — обычная цепочка.
-  if (params.tier === 'helper' && hasHermes()) {
+  // Встроенный помощник (tier helper, только текст) отвечает агент Hermes; при сбое — обычная цепочка. Вопрос с фото —
+  // сразу обычной цепочкой моделей: фото человека в Hermes не уходят.
+  const photos = params.messages.some((m) => m.image);
+  if (params.tier === 'helper' && hasHermes() && !photos) {
     try {
       markUnmetered(); addUnmeteredEstimate('hermes');
       return await hermes.chat(params);
@@ -50,16 +52,20 @@ export const chat = async (params) => {
       console.warn(`[ai] hermes failed: ${error.message}`);
     }
   }
-  return withFallback((api) => api.chat(params), { needsVision: params.messages.some((m) => m.image) });
+  return withFallback((api) => api.chat(params), { needsVision: photos });
 };
 /** `params.model` — the model the app picked (OpenRouter only); `params.meta` receives the provider and the model that answered. */
 export const json = (params) => withFallback((api, name) => {
   if (params.meta) params.meta.provider = name;
   return api.json(params);
 }, { needsVision: params.messages.some((m) => m.image) });
-/** Смета по документам и цены: Hermes (профиль smeta-json) первым, при сбое — обычная цепочка. */
+/**
+ * Смета по документам и цены: Hermes (профиль smeta-json) первым, при сбое — обычная цепочка. Запрос с картинками (лист
+ * чертежа без текстового слоя, сортировка листов) — только моделям, которые видят картинки: Hermes их не видит, но ответил
+ * бы правильным по форме JSON с выдуманными позициями, и запасная цепочка не включилась бы.
+ */
 export const smetaJson = (params) =>
-  hasHermesJson()
+  hasHermesJson() && !params.messages.some((m) => m.image)
     ? withFallback((api, name) => {
         if (params.meta) params.meta.provider = name;
         // Модель, выбранная в приложении, относится к OpenRouter: Hermes отвечает своей моделью.

@@ -279,11 +279,15 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
     res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG, media_type: 'image/png' }], usage: { cost } }));
   }).listen(FAKE_COST);
   const engineEnv = { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE_COST}/or`, OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter', IMAGE_RESOLUTION: '2K' };
-  const PAYER = '0aa1bb2cc3dd4ee5ff70';
+  const PAYER = '0aa1bb2cc3dd4ee5ff70', OVER = '0aa1bb2cc3dd4ee5ff71';
   const paidDir = `./data-test-images-${PAIDPORT}`;
   fs.rmSync(paidDir, { recursive: true, force: true });
   fs.mkdirSync(paidDir, { recursive: true });
-  fs.writeFileSync(`${paidDir}/billing.json`, JSON.stringify({ accounts: { [PAYER]: { code: 'SP-TEST', credits: 1000, createdAt: new Date().toISOString(), welcomePending: false, netRub: 100_000, costRub: 0, freeRub: 0 } }, refs: {}, welcome: {} }));
+  fs.writeFileSync(`${paidDir}/billing.json`, JSON.stringify({ accounts: {
+    [PAYER]: { code: 'SP-TEST', credits: 1000, createdAt: new Date().toISOString(), welcomePending: false, netRub: 100_000, costRub: 0, freeRub: 0 },
+    // Расход почти дошёл до оплаты (100 ₽ запаса): следующий платный кадр остановит платные функции.
+    [OVER]: { code: 'SP-OVER', credits: 100, createdAt: new Date().toISOString(), welcomePending: false, netRub: 0, costRub: 99, freeRub: 0 },
+  }, refs: {}, welcome: {} }));
   const free = startServer(FREE, { ...engineEnv, LIMIT_IMAGE_EDIT: '1', LIMIT_IMAGE_EDIT_RECIPE: '2' });
   const paid = startServer(PAIDPORT, { ...engineEnv, BILLING_ENABLED: '1' });
   t.after(() => {
@@ -389,6 +393,13 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   r = await postPaid({ ...big, engine: 'auto', requestKey: 'render:studio-k1:0:r1:r1:a1' });
   assert.equal(r.status, 409);
   assert.equal((await me()).credits, before, 'nothing charged for refused redraws');
+  // Платные функции остановлены (расход больше оплаты): «Перерисовать бесплатно» называет эту причину, а не «уже использована».
+  const postOver = (body) => fetch(`http://127.0.0.1:${PAIDPORT}/v1/ai/image-edit`, { method: 'POST', headers: { ...payHeaders, 'X-Install-ID': OVER }, body: JSON.stringify(body) });
+  r = await postOver({ ...big, engine: 'auto', requestKey: 'render:over-k:0:a1' });
+  assert.equal(r.status, 200, 'the last paid frame still goes through');
+  r = await postOver({ ...big, engine: 'auto', requestKey: 'render:over-k:0:r1:a1' });
+  assert.equal(r.status, 402);
+  assert.match((await r.json()).error, /приостановлены/);
 });
 
 test('render by recipe: a pinned engine dearer than the first one is billed at most the price the app shows (the first engine)', async (t) => {

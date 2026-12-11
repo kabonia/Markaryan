@@ -498,7 +498,8 @@ struct DocEstimateNewView: View {
         busy = true; error = nil; needsTopUp = false
         defer { busy = false }
         do {
-            try await DocEstimateCenter.shared.confirm(quoteID, title: title.trimmingCharacters(in: .whitespaces), options: options)
+            try await DocEstimateCenter.shared.confirm(quoteID, title: title.trimmingCharacters(in: .whitespaces), options: options,
+                                                       hasDocs: !docs.isEmpty)
             ProposalProfileStore.shared.profile.taxMode = tax
             Haptics.success()
             Task { await billing.refresh() }
@@ -514,6 +515,9 @@ struct DocEstimateNewView: View {
                 quote = nil; self.quoteID = nil
                 HelperCenter.shared.failed(failure, action: "Запустить смету по документам")
             }
+        } catch let declined as AIConsentDeclined {
+            // «Не сейчас» в окне согласия: смета не запущена, ничего не списано, оценка остаётся.
+            self.error = declined.localizedDescription
         } catch {
             // Ответ не дошёл (обрыв связи): сервер мог уже запустить смету. Номер задания запомнен, оценка остаётся —
             // повторный «Запустить» второй раз не спишет, а запущенная смета появится в «Считается».
@@ -547,12 +551,13 @@ struct DocEstimateResultView: View {
     @State private var exportFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Кто что покупает, договор и поставки этой сметы (Documents/doc-estimates/smeta/<id>.json).
+    /// Одна модель на смету: та же смета, открытая в другой вкладке, видит те же правки.
     @StateObject private var workspace: SmetaWorkspaceModel
 
     init(result: DocEstimateResult, saveID: String? = nil) {
         self.result = result
         self.saveID = saveID
-        _workspace = StateObject(wrappedValue: SmetaWorkspaceModel(id: saveID))
+        _workspace = StateObject(wrappedValue: SmetaWorkspaceModel.shared(id: saveID))
     }
 
     private var t: DocTotals { result.totals.typical }
@@ -831,7 +836,7 @@ struct DocEstimateResultView: View {
                             GradientIconTile(Self.symbol(for: section.title), palette: IconPalette.cycle(index + 1), size: 50)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(section.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                                Text("работы \(CalculationEngine.money(section.works.typical)) · материалы \(CalculationEngine.money(section.materials.typical))\(section.machines.typical > 0 ? " · техника \(CalculationEngine.money(section.machines.typical))" : "")")
+                                Text("работы \(CalculationEngine.money(section.works.typical)) · материалы \(CalculationEngine.money(section.materials.typical))\(section.machines.typical > 0 ? " · " + String(format: "техника %@".tr, CalculationEngine.money(section.machines.typical)) : "")")
                                     .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                                 GeometryReader { proxy in
                                     ZStack(alignment: .leading) {
@@ -969,7 +974,7 @@ extension DocEstimateResult {
         let typical = DocTotals(works: works, materials: materials, machines: machines, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
         var low = typical; low.total = total * 0.9
         var high = typical; high.total = total * 1.14
-        return DocEstimateResult(title: facts.name, city: "Сочи", createdAt: "2026-12-01",
+        return DocEstimateResult(title: facts.name, city: "Сочи".tr, createdAt: "2026-12-01",
                                  object: .init(name: facts.name, type: "Жилой дом", area: facts.area, floors: 2, summary: nil),
                                  sections: sections, totals: .init(typical: typical, low: low, high: high))
     }

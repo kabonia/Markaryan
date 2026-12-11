@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCTS, PACKS, PRICES, netRub } from '../src/billing.js';
+import { owner } from '../src/costs.js';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback; };
@@ -31,8 +32,23 @@ function readLog(name, timeKey) {
     try { const r = JSON.parse(line); return Date.parse(r[timeKey]) >= since ? [r] : []; } catch { return []; }
   });
 }
-const costs = readLog('costs.log', 't');
-const ledger = readLog('billing-ledger.log', 'at');
+// Установки только с тестовыми покупками App Store (за всё время журнала): их расход — не выручка и не цена функций,
+// а отдельная статья (как подарки); в таблице видов их нет.
+const sandboxOnly = (() => {
+  const file = path.join(dir, 'billing-ledger.log');
+  if (!fs.existsSync(file)) return new Set();
+  const sandbox = new Set(), paying = new Set();
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.includes('"type":"sandbox"') && !line.includes('"type":"grant"')) continue;
+    try { const e = JSON.parse(line); if (e.type === 'sandbox') sandbox.add(e.installId); else if (Number(e.net) > 0) paying.add(e.installId); } catch { /* битая строка */ }
+  }
+  return new Set([...sandbox].filter((id) => !paying.has(id)));
+})();
+const sandboxOwners = new Set([...sandboxOnly].map((id) => owner(id)));
+const allCosts = readLog('costs.log', 't');
+const allLedger = readLog('billing-ledger.log', 'at');
+const costs = allCosts.filter((r) => !(r.who && sandboxOwners.has(r.who)));
+const ledger = allLedger.filter((e) => !sandboxOnly.has(e.installId) || e.type === 'sandbox');
 const round = (x, d = 2) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
 const quantile = (xs, q) => {
   if (!xs.length) return null;
@@ -113,9 +129,16 @@ const rows = Object.entries(kinds).map(([kind, k]) => {
 }).sort((a, b) => (b.costRub || 0) - (a.costRub || 0));
 
 // ---------- подарки и итог ----------
-// Тестовые покупки App Store (проверка Apple, TestFlight): денег нет — это подарок, а не продажа.
-const GIFT_TYPES = { welcome: 'подарок за установку', trial: 'пробный период', dev: 'подарок разработчикам', support: 'компенсация поддержки', sandbox: 'тестовые покупки App Store' };
+const GIFT_TYPES = { welcome: 'подарок за установку', trial: 'пробный период', dev: 'подарок разработчикам', support: 'компенсация поддержки' };
 const gifts = Object.fromEntries(Object.keys(GIFT_TYPES).map((t) => [t, ledger.filter((e) => e.type === t).reduce((s, e) => s + (Number(e.credits) || 0), 0)]));
+// Тестовые покупки App Store (проверка Apple, TestFlight): денег нет — это подарок, а не продажа. Их цена — настоящий
+// расход ИИ установок только с ними (лимит — запас, выданный за сутки), а не кредиты на экране.
+const sandboxRows = allLedger.filter((e) => e.type === 'sandbox');
+const sandboxUsd = allCosts.filter((r) => r.who && sandboxOwners.has(r.who)).reduce((t, r) => t + (Number(r.usd) || 0) + (Number(r.wasted) || 0) + (Number(r.unmeteredUsd) || 0), 0);
+const sandbox = {
+  purchases: sandboxRows.length, installs: new Set(sandboxRows.map((e) => e.installId)).size, credits: sandboxRows.reduce((t, e) => t + (Number(e.credits) || 0), 0),
+  allowanceRub: round(sandboxRows.reduce((t, e) => t + (Number(e.free) || 0), 0)), costRub: round(sandboxUsd * fx),
+};
 const totalCost = rows.reduce((t, r) => t + (r.costRub || 0), 0);
 const totalCredits = rows.reduce((t, r) => t + (r.credits || 0), 0);
 const totalRevenue = rows.reduce((t, r) => t + (r.revenueRub || 0), 0);
@@ -128,6 +151,7 @@ const report = {
   sales: { net: round(soldNet + packNet), credits: soldCredits, packs: packSales.length, purchases: grants.length, moneyRefunds: refunds.length },
   kinds: rows,
   gifts: { credits: gifts, costRubEstimate: round(Object.values(gifts).reduce((t, n) => t + n, 0) * (totalCredits > 0 ? totalCost / totalCredits : 0)) },
+  sandbox,
   total: {
     costRub: round(totalCost), revenueRub: round(totalRevenue), multiple: round(totalCost > 0 ? totalRevenue / totalCost : null),
     fixedRub: round(fixedRub), multipleWithFixed: round(totalCost + fixedRub > 0 ? totalRevenue / (totalCost + fixedRub) : null),
@@ -147,6 +171,8 @@ else {
   }
   const g = report.gifts.credits;
   console.log(`Подарено кредитов: ${Object.entries(g).map(([t, n]) => `${GIFT_TYPES[t]} ${n}`).join(', ')} — себестоимость ≈ ${f(report.gifts.costRubEstimate)} ₽ (если их потратят).`);
+  const sb = report.sandbox;
+  if (sb.purchases || sb.costRub) console.log(`Тестовые покупки App Store: за период ${sb.purchases} на ${sb.installs} установках, кредитов ${sb.credits}; запас на ИИ ${f(sb.allowanceRub)} ₽, расход ИИ установок только с тестовыми покупками ${f(sb.costRub)} ₽ (в таблице выше его нет).`);
   console.log(`Итого: себестоимость ${f(report.total.costRub)} ₽, выручка ${f(report.total.revenueRub)} ₽, × ${f(report.total.multiple)}; с постоянными (${f(report.total.fixedRub)} ₽) — × ${f(report.total.multipleWithFixed)}.`);
   if (report.alerts.length) console.log(`⚠ Ниже ${target}×: ${report.alerts.join(', ')}.`);
 }

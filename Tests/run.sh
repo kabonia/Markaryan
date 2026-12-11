@@ -22,6 +22,10 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" 
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"
+# Pro-экспорт (CAD): стены комнат → стены здания для plan.json — общие стены, наружные, частичные перекрытия.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swift -o "$OUT/markaryan-cad-tests"
+"$OUT/markaryan-cad-tests"
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
 "$OUT/markaryan-parcel-tests"
@@ -48,7 +52,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanDetailsClient.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
 # Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
 # shellcheck disable=SC2086
@@ -156,3 +160,7 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
+# Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
+"$OUT/markaryan-mep-tests"

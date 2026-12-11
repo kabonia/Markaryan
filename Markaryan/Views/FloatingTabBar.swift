@@ -371,7 +371,7 @@ struct FloatingTabBar: View {
         }
         guard !Self.hintShownThisLaunch, hintShows < 2 else { return }
         try? await Task.sleep(nanoseconds: 1_600_000_000)
-        guard !Task.isCancelled, hintAllowed else { return }
+        guard !Task.isCancelled, hintAllowed, !FeatureIntro.presenting else { return }
         Self.hintShownThisLaunch = true
         hintShows += 1
         withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { showsHint = true }

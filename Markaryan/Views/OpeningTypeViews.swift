@@ -345,6 +345,8 @@ struct OpeningTypeSheet: View {
             segment.door = door
         }
         edited.segments[index] = segment
+        // Проём стал дверью — входом (стеной 1) может стать он: детали, мебель и замеры остаются у своих стен.
+        if segment.kind != plan.segments[index].kind { edited = PlanEditor.renumbered(edited, from: plan) }
         edited.editedAt = Date()
         plan = edited
         if kind == .door {
@@ -381,7 +383,9 @@ struct OpeningTypeSheet: View {
         var segment = before
         change(&segment)
         guard segment.kind != before.kind || segment.door != before.door else { return }
+        let original = other
         other.segments[index] = segment
+        if segment.kind != before.kind { other = PlanEditor.renumbered(other, from: original) }
         other.editedAt = Date()
         if let onTwin {
             onTwin(other)

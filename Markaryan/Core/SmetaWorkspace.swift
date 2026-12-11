@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - Рабочие настройки сметы: кто что покупает, договор, поставки, свои сроки этапов.
 // Лежит в своей папке рядом со сметами: Documents/doc-estimates/smeta/<id>.json (файлы DocEstimateCenter не трогаем).
-// Смету удалили — настройки удаляются при следующей загрузке (prune по DocEstimateCenter.hasResult).
+// Смету удалили — настройки удаляются вместе с ней (DocEstimateCenter.delete → remove); prune по DocEstimateCenter.hasResult
+// при следующей загрузке добирает то, что осталось (например, от старых версий).
 
 struct SmetaWorkspace: Codable, Equatable {
     var rules = SupplyRules()

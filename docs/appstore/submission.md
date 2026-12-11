@@ -81,4 +81,11 @@ Thank you for reviewing the app.
 (`BILLING_HIDDEN`, по умолчанию скрыты `pro_month, pro_year, business_month, credits_1500, pack_renovation`).
 Хотите продавать скрытую покупку с первой версии — сначала уберите её из `BILLING_HIDDEN`, потом отправляйте.
 
+`tools/asc_setup.py` (режимы `submit`, `submitv`, `fixsubmit`, `resubmit`, `replace`, `unresolved`, `iaps`) скрытые
+покупки на проверку не отправляет и убирает их из черновика отправки, если его собрал прежний запуск; заметки для
+проверяющего (у версии и у всех уже созданных покупок) называют только показанные. Список берётся из переменной
+репозитория `BILLING_HIDDEN` в формате сервера (`credits_1500,pack_renovation`); переменной нет — значение по умолчанию
+из `server/src/billing.js`; `none` — ничего не скрыто. Держите её такой же, как `BILLING_HIDDEN` в `.env` сервера; пустое
+`BILLING_HIDDEN=` на сервере тоже значит «ничего не скрыто» — в переменной репозитория для этого пишите `none`.
+
 Остальное — `docs/deploy/2026-12.md`, раздел 3: `BILLING_HIDDEN`, `MIN_PAID_BUILD`, `SANDBOX_*`.

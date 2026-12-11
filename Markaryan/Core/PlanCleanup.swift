@@ -40,6 +40,7 @@ enum PlanCleanup {
             let angle = dominantAngle(plan.walls.map { ($0.start, $0.end) }, tolerance: tolerance)
             report.columnsFromWalls = interiorColumns(&result, outline: plan.outline, angle: angle, tolerance: tolerance)
             if !result.features.isEmpty { result.features = PlanFeatures.renumbered(result.features, in: result) }
+            if let survey = result.survey { result.survey = survey.renumbered(in: result) }
             return (result, report)
         }
 
@@ -213,6 +214,7 @@ enum PlanCleanup {
         report.columnsFromWalls = notches.count + interior
         // Стены могли соединиться или уйти в колонны — номера стен у деталей заново.
         if !result.features.isEmpty { result.features = PlanFeatures.renumbered(result.features, in: result) }
+        if let survey = result.survey { result.survey = survey.renumbered(in: result) }
         return (result, report)
     }
 

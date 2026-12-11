@@ -299,5 +299,31 @@ if let out = ProcessInfo.processInfo.environment["DEMO_VILLA_OUT"] {
     print("Записано: poses.json, villa-rooms.md")
 }
 
+// Перевод: всё, что пример показывает словами (комнаты, мебель, отделка, описание, свет, стиль), есть по‑английски
+// в Localizable.xcstrings — английский интерфейс не показывает русских названий (лист предмета, отделка, смета).
+let stringsFile = [URL(fileURLWithPath: "Markaryan/Localizable.xcstrings"),
+                   URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Markaryan/Localizable.xcstrings").standardized]
+    .first { FileManager.default.fileExists(atPath: $0.path) }
+if let stringsFile, let data = try? Data(contentsOf: stringsFile),
+   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let table = json["strings"] as? [String: Any] {
+    func english(_ key: String) -> Bool {
+        guard let entry = table[key] as? [String: Any], let localizations = entry["localizations"] as? [String: Any] else { return false }
+        return localizations["en"] != nil
+    }
+    var shown: Set<String> = []
+    for plan in rooms {
+        shown.insert(plan.name)
+        guard let p = plan.proposals.first else { continue }
+        shown.formUnion([p.title, p.style, p.summary, p.roomPurpose, p.lighting, p.floor.material, p.walls.material, p.ceiling.material])
+        shown.formUnion(p.materials.map(\.name))
+        shown.formUnion(p.furniture.map(\.name))
+    }
+    for text in shown.sorted() where text.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil {
+        check(english(text), "нет перевода на английский: «\(text)»")
+    }
+} else {
+    check(false, "Localizable.xcstrings не прочитан")
+}
+
 print(failures == 0 ? "DemoVilla tests passed" : "DemoVilla: \(failures) problems")
 if failures > 0 { exit(1) }

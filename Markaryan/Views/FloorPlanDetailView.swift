@@ -294,7 +294,7 @@ struct FloorPlanDetailView: View {
         }
         openingsCard(plan)
         // Детали помещения: короба, балки, арки, ступени, плинтусы, рейки, розетки, точки света — со скана и вручную.
-        NavigationLink { PlanFeaturesScreen(planID: planID) } label: { PlanFeaturesCard(features: plan.features) }
+        NavigationLink { PlanFeaturesScreen(planID: planID) } label: { PlanFeaturesCard(features: plan.features, survey: plan.survey) }
             .buttonStyle(PremiumCardPressStyle())
         // Три равных плитки: цифры, правка плана и комната в 3D — без похода в меню «Ещё».
         LazyVGrid(columns: toolColumns(3), spacing: 8) {
@@ -899,6 +899,11 @@ struct FloorPlanDetailView: View {
             if let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: shot), RenderQuality.isUsable(sketch.beauty) {
                 exact.append((title: shot.title, sketch: sketch))
             }
+        }
+        // Согласие — до первого запроса к ИИ (перевод названий): окно называет то, что уйдёт, — кадры комнаты.
+        // «Не сейчас» — презентация не собирается, кредиты не списываются.
+        if !exact.isEmpty {
+            guard await AIConsent.require(.photo) else { return }
         }
         // Названия мебели по‑английски — словарём на iPhone (без лишнего запроса к ИИ, минус 5–15 секунд);
         // ИИ — только если в словаре чего‑то нет.

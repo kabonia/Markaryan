@@ -50,6 +50,45 @@ def test_rejects_bad_input():
             structure.cutting_list({**BASE, **bad})
 
 
+@pytest.mark.parametrize("bad, text", [
+    ({"shape": "gable", "rise": 0.05}, "подъём ската — не меньше 10 см"),
+    ({"shape": "shed", "rise": 0}, "подъём ската — не меньше 10 см"),
+    ({"shape": "vault", "height": 2.0, "trussDepth": 1.6}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+    ({"shape": "flat", "height": 1.8, "trussDepth": 1.4}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+    ({"shape": "gable", "height": 3.0, "trussDepth": 2.6}, "высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м"),
+], ids=["gable-rise", "shed-rise", "vault-truss", "flat-truss", "gable-truss"])
+def test_rejects_degenerate_canopy(bad, text):
+    """Общее с сервером правило: скат — от 10 см подъёма, ферма ниже стоек хотя бы на 0,5 м (у любой формы)."""
+    with pytest.raises(structure.StructureError, match=f"^{text}$"):
+        structure.clean({**BASE, **bad})
+
+
+def test_accepts_canopy_on_the_limits():
+    assert structure.clean({**BASE, "shape": "gable", "rise": 0.1})["rise"] == 0.1
+    assert structure.clean({**BASE, "shape": "shed", "rise": 0.1, "height": 2.5, "trussDepth": 2.0})["trussDepth"] == 2.0
+    assert structure.clean({**BASE, "shape": "flat", "rise": 0})["rise"] == 0  # у плоского подъёма нет
+    assert structure.clean({**BASE, "shape": "flat", "rise": 1.5})["rise"] == 0
+
+
+def test_ifc_quantities_match_element_class(tmp_path):
+    """Количества по классу: прогон IfcBeam — Qto_BeamBaseQuantities, стойка IfcColumn — Qto_ColumnBaseQuantities,
+    пояс и решётка IfcMember — Qto_MemberBaseQuantities; в каждом — длина и масса."""
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    import ifcopenshell.util.element
+    from cad import ifc_members
+    path = tmp_path / "model.ifc"
+    ifc_members.write(str(path), {**BASE, "shape": "gable"}, "Навес")
+    model = ifcopenshell.open(str(path))
+    expected = {"IfcBeam": "Qto_BeamBaseQuantities", "IfcColumn": "Qto_ColumnBaseQuantities", "IfcMember": "Qto_MemberBaseQuantities"}
+    for ifc_class, qto in expected.items():
+        elements = model.by_type(ifc_class)
+        assert elements, ifc_class
+        for element in elements:
+            qtos = ifcopenshell.util.element.get_psets(element, qtos_only=True)
+            assert list(qtos) == [qto], (element, list(qtos))
+            assert qtos[qto]["Length"] > 0 and qtos[qto]["NetWeight"] > 0
+
+
 def test_packing_respects_stock_and_kerf():
     bars = structure.pack([2.0, 2.0, 2.0, 3.5, 9.0], 6.0)
     for bar in bars:
@@ -72,3 +111,22 @@ def test_structure_exports(spec, tmp_path):
     cut = json.loads((tmp_path / "cutting.json").read_text())
     assert cut["items"] and cut["kg"] > 0
     assert (tmp_path / "cutting.csv").read_text(encoding="utf-8-sig").startswith("Марка;")
+
+
+def test_bent_chord_is_cut_to_the_true_arc_even_with_few_panels():
+    cut = structure.cutting_list({**BASE, "shape": "vault", "panels": 4})
+    top = max((i for i in cut["items"] if i["role"] == "chord"), key=lambda i: i["lengthMm"])
+    r = (6 ** 2 / 4 + 1.2 ** 2) / (2 * 1.2)
+    assert abs(top["lengthMm"] / 1000 - 2 * r * math.asin(3 / r)) < 0.002
+
+
+def test_far_eave_always_has_a_purlin_and_exact_multiples_waste_no_bar():
+    cut = structure.cutting_list({**BASE, "shape": "gable", "panels": 6, "purlinEvery": 4})
+    assert sum(i["qty"] for i in cut["items"] if i["role"] == "purlin") == 3  # узлы 0, 4 и свес 6
+    assert structure.pack([6.0, 12.0], 6.0) == [[6.0], [6.0], [6.0]]
+
+
+def test_wrong_types_are_a_clear_error():
+    for bad in ({"panels": "8"}, {"span": None}, {"profiles": ["80x80x3"]}, {"purlinEvery": 1.5}):
+        with pytest.raises(structure.StructureError):
+            structure.cutting_list({**BASE, "shape": "gable", **bad})

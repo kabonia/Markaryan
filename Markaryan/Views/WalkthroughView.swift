@@ -2270,6 +2270,8 @@ struct WalkthroughView: View {
     @StateObject private var model: WalkthroughModel
     let title: String
     @State private var bigMap = false
+    /// «?» под крестиком — памятка прогулки (полноэкранный вид: кнопки «?» в навигационной панели здесь нет).
+    @State private var showHelp = false
     @State private var exporting: Double?
     @State private var video: SharedFile?
     @State private var saved: SavedNotice?
@@ -2443,7 +2445,9 @@ struct WalkthroughView: View {
         .sheet(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
             if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title) } }
         }
-        .featureIntro(.walkthrough)
+        // Открыли ради кино‑прогулки — сразу её окно, памятка не всплывает поверх.
+        .featureIntro(.walkthrough, auto: !Self.startCine)
+        .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .walkthrough) }
         .fullScreenCover(item: $photoTour) { cover in PhotoTourScreen(frames: cover.frames, map: model.map, title: title) }
         .fullScreenCover(item: $cineCover, onDismiss: { openEstimateIfAsked() }) { cover in
             CineWalkScreen(video: cover.video, track: cover.track, map: model.map, frames: cover.frames, title: title,
@@ -2492,6 +2496,7 @@ struct WalkthroughView: View {
         let key = PhotoTourStore.key(model.map)
         guard let frames = PhotoTourStore.load(key) else {
             refreshPrices()
+            if AssistantBus.shared.askPaid(.cineTour, credits: CineWalkPipeline.price(map: model.map), start: { cineTask = Task { await makePhotoTour() } }) { return }
             confirmPhotoTour = true
             return
         }
@@ -2686,6 +2691,7 @@ struct WalkthroughView: View {
                 }
                 VStack(spacing: 10) {
                     CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
+                    CircleGlassButton("questionmark", label: "Как пользоваться") { showHelp = true }
                     if let floors { WalkFloorPanel(floors: floors) }
                 }
             }

@@ -79,12 +79,13 @@ struct HouseScanView: View {
         .task { await autoIntro() }
     }
 
-    /// Инструкция с анимацией при первом входе — пока не нажата «Больше не показывать» (как у остальных функций).
-    private func autoIntro() async {
+    /// Инструкция с анимацией — один раз, при первом входе (как у остальных функций); потом — кнопкой «?».
+    @MainActor private func autoIntro() async {
         let intro = FeatureIntro.houseScan
-        guard !intro.hidden, !FeatureIntro.seenThisLaunch.contains(intro.rawValue) else { return }
-        FeatureIntro.seenThisLaunch.insert(intro.rawValue)
+        guard intro.mayAutoShow else { return }
         try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled, intro.mayAutoShow else { return }
+        FeatureIntro.seenThisLaunch.insert(intro.rawValue)
         showIntro = true
     }
 

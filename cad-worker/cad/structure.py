@@ -47,11 +47,22 @@ def clean(spec):
         raise StructureError(f"форма «{shape}» пока не поддерживается")
 
     def num(key, default, low, high):
-        value = float(spec.get(key, default))
+        try:
+            value = float(spec.get(key, default))
+        except (TypeError, ValueError):
+            raise StructureError(f"{key}: нужно число")
         if not (low <= value <= high):
             raise StructureError(f"{key} = {value} вне пределов {low}–{high} м")
         return value
 
+    def whole(key, default):
+        value = spec.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value:
+            raise StructureError(f"{key}: нужно целое число")
+        return int(value)
+
+    if not isinstance(spec.get("profiles") or {}, dict):
+        raise StructureError("профили не читаются")
     s = {
         "shape": shape,
         "span": num("span", 6, 1, 30),
@@ -60,8 +71,8 @@ def clean(spec):
         "rise": num("rise", 1.0, 0, 8),
         "frameSpacing": num("frameSpacing", 3, 0.5, 12),
         "trussDepth": num("trussDepth", 0.3, 0.1, 3),
-        "panels": int(spec.get("panels", 8)),
-        "purlinEvery": int(spec.get("purlinEvery", 1)),
+        "panels": whole("panels", 8),
+        "purlinEvery": whole("purlinEvery", 1),
         "stock": num("stock", 6.0, 1, 12.5),
         "profiles": {**DEFAULT_PROFILES, **(spec.get("profiles") or {})},
         "name": str(spec.get("name") or "Навес")[:120],
@@ -70,6 +81,11 @@ def clean(spec):
         s["rise"] = 0.0
     if s["shape"] == "vault" and not (0.05 <= s["rise"] <= s["span"] / 2):
         raise StructureError("подъём свода должен быть от 5 см до половины пролёта")
+    # Вырожденные навесы — правило общее с сервером (server/src/cad.js), проверки дословно те же.
+    if s["shape"] in ("gable", "shed") and not (s["rise"] >= 0.1):
+        raise StructureError("подъём ската — не меньше 10 см")
+    if not (s["trussDepth"] <= s["height"] - 0.5):
+        raise StructureError("высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м")
     if not (2 <= s["panels"] <= 60) or s["panels"] % 2:
         raise StructureError("число панелей фермы — чётное, от 2 до 60")
     if not (1 <= s["purlinEvery"] <= s["panels"]):
@@ -125,7 +141,8 @@ def members(spec):
                 halves = [nodes] if s["shape"] == "vault" else [nodes[: panels // 2 + 1], nodes[panels // 2:]]
                 for half, part in enumerate(halves):
                     for a, b in zip(part, part[1:]):
-                        out.append({"role": "chord", "profile": s["profiles"]["chord"], "a": a, "b": b, "piece": f"{chord}-{half}-{x}"})
+                        out.append({"role": "chord", "profile": s["profiles"]["chord"], "a": a, "b": b, "piece": f"{chord}-{half}-{x}",
+                                    "curve": chord if s["shape"] == "vault" else None})
             else:
                 out.append({"role": "chord", "profile": s["profiles"]["chord"], "a": nodes[0], "b": nodes[-1], "piece": f"{chord}-{x}"})
         # Решётка: стойки и раскосы между поясами (где пояса расходятся больше чем на 5 см).
@@ -138,7 +155,8 @@ def members(spec):
                     out.append({"role": "web", "profile": s["profiles"]["web"], "a": a, "b": b})
     # Прогоны вдоль навеса по узлам верхнего пояса.
     xs = frames_x(s)
-    for i in range(0, panels + 1, s["purlinEvery"]):
+    rows = sorted(set(range(0, panels + 1, s["purlinEvery"])) | {panels})  # крайний свес — всегда с прогоном
+    for i in rows:
         y = ys[i]
         z = H + top_z(s, y) + profile_size(s["profiles"]["chord"])[1]
         out.append({"role": "purlin", "profile": s["profiles"]["purlin"], "a": (xs[0], y, z), "b": (xs[-1], y, z)})
@@ -149,16 +167,27 @@ ROLE_TITLES = {"post": "Стойка", "chord": "Пояс фермы", "web": "�
 ROLE_MARKS = {"post": "Ст", "chord": "Пс", "web": "Р", "purlin": "Пр"}
 
 
+def curve_length(s, chord, samples=2000):
+    """Длина пояса свода по кривой от пяты до пяты."""
+    f = top_z if chord == "top" else bottom_z
+    ys = [s["span"] * i / samples for i in range(samples + 1)]
+    return sum(math.hypot(b - a, f(s, b) - f(s, a)) for a, b in zip(ys, ys[1:]))
+
+
 def cutting_list(spec):
     """Раскрой: позиции (марка, профиль, длина мм, штук, гнутый ли), раскладка по хлыстам, итоги по профилям (м, кг, отход)."""
     s, rods = members(spec)
     # Гнутый пояс свода и скат собираются в одну деталь: длина — сумма звеньев.
+    # Гнутый пояс свода режут по длине дуги (плотная выборка кривой), а не по сумме хорд между узлами фермы.
     pieces = {}
     for rod in rods:
         key = rod.get("piece") or id(rod)
-        p = pieces.setdefault(key, {"role": rod["role"], "profile": rod["profile"], "length": 0.0, "segments": 0})
+        p = pieces.setdefault(key, {"role": rod["role"], "profile": rod["profile"], "length": 0.0, "segments": 0, "curve": rod.get("curve")})
         p["length"] += math.dist(rod["a"], rod["b"])
         p["segments"] += 1
+    for p in pieces.values():
+        if p["curve"]:
+            p["length"] = curve_length(s, p["curve"])
     bent = s["shape"] == "vault"
     groups = {}
     for p in pieces.values():
@@ -187,9 +216,11 @@ def pack(lengths, stock):
     """Раскладка по хлыстам «первый подходящий по убыванию» с пропилом; деталь длиннее хлыста — на стыке (несколько хлыстов)."""
     bars = []
     for length in sorted(lengths, reverse=True):
-        while length > stock:  # длинная деталь — целые хлысты + остаток (стык по месту)
+        while length > stock + 1e-6:  # длинная деталь — целые хлысты + остаток (стык по месту)
             bars.append([stock])
             length -= stock
+        if length < 1e-6:
+            continue
         for bar in bars:
             if sum(bar) + len(bar) * SAW_KERF + length <= stock + 1e-9:
                 bar.append(length)

@@ -9,12 +9,13 @@ struct SmetaText: Hashable {
     var format: String
     var args: [String] = []
     init(_ format: String, _ args: String...) { self.format = format; self.args = args }
-    /// Подставляет значения по порядку в формат, переведённый `translate`.
+    /// Подставляет значения по порядку в формат, переведённый `translate`. Значения тоже проходят через `translate`:
+    /// ключ каталога («Отделка», «заказчик») переводится, остальное (название, число, сумма) возвращается как есть.
     func render(_ translate: (String) -> String = { $0 }) -> String {
         var out = translate(format)
         for arg in args {
             guard let range = out.range(of: "%@") else { break }
-            out.replaceSubrange(range, with: arg)
+            out.replaceSubrange(range, with: translate(arg))
         }
         return out
     }
@@ -134,7 +135,9 @@ enum DocReading {
 
     // MARK: Тип документа
 
-    /// Тип по имени файла (вес 3) и словам в тексте (до 7 за признак). Нет ни того ни другого — `.other`.
+    /// Тип по имени файла (вес 3) и словам в тексте (до 7 за признак). Предмет — кабель, перегородки, арматура — есть
+    /// в любой смете, поэтому по тексту он даёт не больше 2,4 и имя не перебивает; графы и итоги сметы («Ед. изм.»,
+    /// «Кол-во», «Цена», «Сумма», «Итого») говорят за смету. Нет ни того ни другого — `.other`.
     static func classify(name: String, text: String) -> (type: DocReadingType, confidence: Confidence) {
         let n = SmetaMatch.normalize(name)
         let t = SmetaMatch.normalize(String(text.prefix(60_000)))
@@ -145,9 +148,10 @@ enum DocReading {
             (.ar, word("ар|аи") + "|архитект"), (.kr, word("кр|кж|км|кд|кмд") + "|конструк|фундамент"),
             (.ov, word("ов|овик|ив") + "|отоплен|вентиляц"), (.vk, word("вк|нвк") + "|водопровод|канализ"),
             (.eom, word("эом|эм|эо|эс") + "|электр"), (.design, word("дп") + "|дизайн"),
-            (.estimate, "смет|" + word("лср|кс-?2")), (.scope, word("вор") + "|объем\\w* работ"),
+            (.estimate, "смет|" + word("лср")), (.scope, word("вор") + "|объем\\w* работ"),
             (.spec, "специфик"), (.finishes, "ведомост\\w* отделк"), (.contract, "договор|" + word("кп") + "|коммерческ|оферт"),
-            (.act, word("акт") + "|кс-?3"),
+            // КС-2 — акт о приёмке: графы «Количество», «Цена», «Итого» в нём не делают его сметой.
+            (.act, word("акт|кс-?2") + "|кс-?3"),
         ]
         for (type, pattern) in byName where SmetaMatch.has(n, pattern) { score[type, default: 0] += 3 }
         let byText: [(DocReadingType, String)] = [
@@ -161,13 +165,18 @@ enum DocReading {
             (.kr, "армирован|арматур|класс бетона|бетон класс|защитный слой|опалубк|монолит"),
             (.ov, "воздуховод|радиатор|отопительн|приточн|вытяжн|теплоносител"),
             (.vk, "стояк|водомер|канализационн|сантехнич"),
-            (.eom, "кабел|автомат|узо|щит|освещени|розетк|ввгнг"),
+            (.eom, "кабел|автомат|(^|[^а-я])узо([^а-я]|$)|(?<!за)щит|освещени|розетк|ввгнг"),
             (.design, "дизайн-проект|визуализац|развертк|раскладка плитки|артикул"),
         ]
+        let subject: Set<DocReadingType> = [.ar, .kr, .ov, .vk, .eom, .design]
         for (type, pattern) in byText {
-            let hits = SmetaMatch.count(t, pattern)
+            let hits = SmetaMatch.count(t, pattern, limit: subject.contains(type) ? 4 : 12)
             if hits > 0 { score[type, default: 0] += Double(hits) * 0.6 }
         }
+        // Форма сметы: каждая графа — по разу, так смета без ГЭСН («Смета.pdf» со списком электрики) остаётся сметой.
+        let form = ["(^|[^а-я])ед\\.?\\s*изм", "кол-?во|количеств", "цен[аы]", "сумм[аы]", "итого", "(^|[^а-я])смет[аеуы]([^а-я]|$)"]
+        let cues = form.filter { SmetaMatch.has(t, $0) }.count
+        if cues > 0 { score[.estimate, default: 0] += Double(cues) * 0.6 }
         guard let best = score.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key.rawValue > $1.key.rawValue) }) else {
             return (.other, .none)
         }
@@ -333,7 +342,8 @@ enum DocReading {
         ("материал[а-яё]* подрядчика|поставк[а-яё]* подрядчика|силами подрядчика", "Поставка подрядчика", .contractor),
         ("не входит|не входят|не учтен[а-яё]*|не учтён[а-яё]*|не включ[а-яё]*", "Что‑то не входит в цену", .high),
         ("приблизительн[а-яё]*", "Приблизительная цена может вырасти", .high),
-        ("неустойк[а-яё]*|штраф[а-яё]*|пен[ияей]\\b", "Санкции", .high),
+        // «Пени» отдельным словом: не «степени», «ступени», «Пенетрон»; «пене» не ищем — это «на монтажной пене».
+        ("неустойк[а-яё]*|штраф[а-яё]*|(?<![а-яё])пен(?:я|и|ю|ей|ям|ями|ях)(?![а-яё])", "Санкции", .high),
         ("взамен|аннулир[а-яё]*", "Документ менялся — проверьте версию", .high),
         ("усилени[а-яё]*|несущ[а-яё]+ стен[а-яё]*", "Несущие конструкции — нужен проект", .high),
         ("или аналог[а-яё]*|или эквивалент[а-яё]*", "Допускается замена — цена может плавать", .medium),
@@ -401,16 +411,45 @@ enum DocReading {
         ("узел", "Увеличенный фрагмент конструкции"), ("в осях", "Участок между осями здания, например 1–3/А–В"),
     ].map { DocGlossaryTerm(term: $0.0, meaning: $0.1) }
 
+    /// Слова словаря — по основе, в любой форме: «давальческие», «экспликации», «развертки», «узлы», «без аналогов»
+    /// («аналогично», «аналоговый выход» — не аналог).
+    private static let stems: [String: String] = [
+        "давальческий": "давальческ[а-я]*", "аналог": "аналог(?!ичн|ов[аеоыу])[а-я]*", "экспликация": "экспликац[а-я]*",
+        "развёртка": "развертк[а-я]*|разверток", "узел": "узел|узл[а-я]*",
+    ]
+    /// С учётом регистра, хотя длиннее 3 знаков: «Изм.» — не графа «ед. изм.», «м.п.» — не «М.П.» (место печати).
+    private static let exactCase: Set<String> = ["Изм.", "м.п."]
+    /// Латиница, похожая на кириллицу: в документах «B25», «A500C» — это «В25», «А500С» словаря.
+    private static let lookalikes: [Unicode.Scalar: Unicode.Scalar] = [
+        "A": "А", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О", "P": "Р", "T": "Т", "X": "Х",
+        "a": "а", "b": "в", "c": "с", "e": "е", "h": "н", "k": "к", "m": "м", "o": "о", "p": "р", "t": "т", "x": "х",
+    ]
+    private static func cyrillic(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars { out.append(lookalikes[scalar] ?? scalar) }
+        return String(out)
+    }
+
     /// Термины словаря, которые встречаются в тексте. Короткие метки (до 3 знаков) — с учётом регистра,
-    /// чтобы «СП» не находилось внутри «спасибо».
+    /// чтобы «СП» не находилось внутри «спасибо». «ё» = «е»; коды с цифрой или знаком (B25, A500C, KC-2) сравниваются
+    /// и в латинском написании, буквенные метки — нет: латинское «AP» — не «АР»; слова — по основе.
     static func terms(in text: String) -> [DocGlossaryTerm] {
         guard !text.isEmpty else { return [] }
-        let sample = String(text.prefix(200_000))
+        let sample = String(text.prefix(200_000)).replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "Ё", with: "Е")
+        let coded = cyrillic(sample)
         return glossary.filter { item in
-            let escaped = NSRegularExpression.escapedPattern(for: item.term)
-            let pattern = "(^|[^А-Яа-яЁёA-Za-z])" + escaped + "(?=$|[^А-Яа-яЁёA-Za-z])"
-            let options: String.CompareOptions = item.term.count <= 3 ? [.regularExpression] : [.regularExpression, .caseInsensitive]
-            return sample.range(of: pattern, options: options) != nil
+            let term = item.term.replacingOccurrences(of: "ё", with: "е")
+            let code = term.contains { $0.isNumber || !$0.isLetter } && term.contains { $0.isUppercase || $0.isNumber }
+            var source = code ? coded : sample
+            // «Ед. изм.» — графа почти каждой сметы, а не «Изм.» штампа.
+            if item.term == "Изм." {
+                source = source.replacingOccurrences(of: "[Ее][Дд]\\.?\\s*[Ии][Зз][Мм]\\.?", with: " ", options: .regularExpression)
+            }
+            let body = stems[item.term] ?? NSRegularExpression.escapedPattern(for: code ? cyrillic(term) : term)
+            let pattern = "(^|[^А-Яа-яЁёA-Za-z])(?:" + body + ")(?=$|[^А-Яа-яЁёA-Za-z])"
+            let exact = item.term.count <= 3 || exactCase.contains(item.term)
+            let options: String.CompareOptions = exact ? [.regularExpression] : [.regularExpression, .caseInsensitive]
+            return source.range(of: pattern, options: options) != nil
         }
     }
 

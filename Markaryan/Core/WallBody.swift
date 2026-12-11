@@ -43,9 +43,30 @@ struct WallBody {
         var polygon: [PlanPoint] { [innerStart, innerEnd, outerEnd, outerStart] }
     }
 
+    /// One side of the outline as a whole wall, doors and windows ignored: its inner face (the scanned line) and its
+    /// outer face, mitred at both corners. The outer length is what a tape measure shows along the outside of the
+    /// building; a partition with the next room (`shared`) has no outside.
+    struct Face {
+        /// Index of the outline edge.
+        let edge: Int
+        let innerStart: PlanPoint
+        let innerEnd: PlanPoint
+        let outerStart: PlanPoint
+        let outerEnd: PlanPoint
+        /// Unit vector out of the room.
+        let outward: PlanPoint
+        /// A partition with a neighbouring room: the outer face is the middle of the partition, not an outside wall.
+        let shared: Bool
+
+        var innerLength: Double { innerStart.distance(to: innerEnd) }
+        var outerLength: Double { outerStart.distance(to: outerEnd) }
+    }
+
     let thickness: Double
     let pieces: [Piece]
     let gaps: [Gap]
+    /// Every side of the outline, in outline order (see `Face`).
+    let faces: [Face]
     /// The room outline the walls follow, clockwise on screen.
     let outline: [PlanPoint]
 
@@ -58,7 +79,7 @@ struct WallBody {
         if PlanMath.signedArea2(outline) < 0 { outline.reverse() }
         self.outline = outline
         let count = outline.count
-        guard count >= 3 else { pieces = []; gaps = []; return }
+        guard count >= 3 else { pieces = []; gaps = []; faces = []; return }
 
         struct Edge { let a: PlanPoint; let d: PlanPoint; let length: Double; let out: PlanPoint }
         let edges: [Edge] = (0..<count).map { i in
@@ -221,6 +242,22 @@ struct WallBody {
             }
         }
         self.pieces = pieces + innerPieces
+
+        // Whole sides for the outside dimensions: mitred at both corners whatever the openings and the open sides.
+        self.faces = edges.indices.map { index in
+            let edge = edges[index]
+            let previous = (index + count - 1) % count, next = (index + 1) % count
+            let own = thicknesses[index]
+            let end = edge.a + edge.d * edge.length
+            var outer0 = mitre(previous, index) ?? edge.a + edge.out * own
+            var outer1 = mitre(index, next) ?? end + edge.out * own
+            // A side shorter than the mitres turns inside out: square ends instead.
+            if (outer1 - outer0).dot(edge.d) <= 0 {
+                outer0 = edge.a + edge.out * own; outer1 = end + edge.out * own
+            }
+            return Face(edge: index, innerStart: edge.a, innerEnd: end, outerStart: outer0, outerEnd: outer1,
+                        outward: edge.out, shared: partitions[index] != nil)
+        }
     }
 
     /// The outline the walls follow: the scanned floor, or — without one — the loop of the numbered walls.

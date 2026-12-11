@@ -1001,12 +1001,15 @@ struct HeroButton: View {
     let title: String
     let icon: String
     var primary = false
+    /// Насколько можно ужать подпись, прежде чем обрезать её «…» (две длинные кнопки рядом на узком герое — меньше).
+    var minScale: CGFloat = 0.8
     let action: () -> Void
 
-    init(_ title: String, icon: String, primary: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, icon: String, primary: Bool = false, minScale: CGFloat = 0.8, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.primary = primary
+        self.minScale = minScale
         self.action = action
     }
 
@@ -1014,7 +1017,7 @@ struct HeroButton: View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                Text(title.tr).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title.tr).lineLimit(1).minimumScaleFactor(minScale)
             }
             .font(.subheadline.weight(.bold))
             .foregroundStyle(primary ? Theme.ink : Color.white)

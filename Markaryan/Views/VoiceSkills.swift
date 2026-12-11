@@ -104,10 +104,12 @@ struct VoiceSkillsView: View {
     }
 
     private func chip(_ phrase: String) -> some View {
-        HStack(spacing: 0) {
-            Text(verbatim: "«").foregroundStyle(Theme.assistant.opacity(0.7))
+        // Кавычки языка: «…» по‑русски и по‑испански, “…” по‑английски и по‑китайски.
+        let quotes = "«%@»".tr.components(separatedBy: "%@")
+        return HStack(spacing: 0) {
+            Text(verbatim: quotes.first ?? "«").foregroundStyle(Theme.assistant.opacity(0.7))
             Text(phrase).foregroundStyle(Theme.ink)
-            Text(verbatim: "»").foregroundStyle(Theme.assistant.opacity(0.7))
+            Text(verbatim: quotes.count > 1 ? quotes[quotes.count - 1] : "»").foregroundStyle(Theme.assistant.opacity(0.7))
         }
         .font(.subheadline.weight(.semibold))
         .lineLimit(2)

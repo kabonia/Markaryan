@@ -28,7 +28,7 @@ import { priceEstimate } from './estimate.js';
 import { xlsxToText } from './xlsx.js';
 import * as billing from './billing.js';
 import * as pricing from './pricing.js';
-import { record } from './costs.js';
+import { record, billSplit, owner } from './costs.js';
 import { mask } from './pii.js';
 
 const AI_TIMEOUT = 420_000;
@@ -1182,19 +1182,33 @@ export async function run(job, input) {
     dropInput(job.id);
     job.spentUsd = usd(spent + meter.total);
     job.cost = { usd: usd(spent + meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
-    // Расход сметы — в счёт аккаунта, как у остальных вызовов ИИ (защита от перерасхода видит и сметы); только ещё не
-    // учтённое: запуск, оборванный перезапуском сервера, учитывается здесь же, при доработке.
+    // Расход сметы — в счёт аккаунта, как у остальных вызовов ИИ. Платная часть — что покрыли кредиты сметы, не больше
+    // её исходного бюджета. Единицы пакета, перерасход сверх бюджета (он растёт под фактическое число работ за счёт
+    // сервера) и сбой, после которого вернулось всё (кончился наш баланс ИИ), — расход сервера: защита от перерасхода
+    // его не считает и человека не останавливает. Только ещё не учтённое: запуск, оборванный перезапуском сервера,
+    // учитывается здесь же, при доработке.
     const billed = Math.max(0, Number(job.billedUsd) || 0);
-    if (job.installId && job.cost.usd > billed) { billing.spent(job.installId, job.cost.usd - billed); job.billedUsd = job.cost.usd; }
+    if (job.installId && job.cost.usd > billed) {
+      const cap = job.serverPays ? 0 : paidBudgetUsd(job);
+      const paid = billSplit(job.installId, job.cost.usd - billed, Math.max(0, cap - (Number(job.paidUsd) || 0)));
+      job.paidUsd = usd((Number(job.paidUsd) || 0) + paid);
+      job.billedUsd = job.cost.usd;
+    }
     save(job);
     console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
     // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.
     const q = job.quote;
     // В журнал — всё потраченное сметой: запуск, оборванный перезапуском сервера, сюда не доходил.
-    record({ kind: 'smeta', usd: job.cost.usd, calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
+    record({ kind: 'smeta', usd: job.cost.usd, ...(job.installId ? { who: owner(job.installId) } : {}), calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
       ...(q ? { est: q.usd, quote: q.credits, positions: q.positions, pages: q.usefulPages, skipped: q.skippedPages } : {}),
       ...(job.result ? { works: job.result.sections.reduce((t, s) => t + s.items.length, 0) } : {}) });
   }
+}
+
+/** Сколько расхода сметы оплатил человек: кредиты — до бюджета сметы, пакет — только кредиты сверх пакета. */
+function paidBudgetUsd(job) {
+  if (job.pack) return billing.smetaBudgetUsd(job.credits || 0);
+  return Number.isFinite(job.budgetUsd) ? job.budgetUsd : 0;
 }
 
 /** Во сколько раз бюджет ИИ сметы может вырасти под фактическое число работ — за всё время сметы, с перезапусками. */
@@ -1307,7 +1321,9 @@ async function runJob(job, input, meter) {
       ? 'ИИ на сервере временно без баланса, поэтому смета остановлена, а не выдана с пустыми строками. Всё уже посчитанное сохранено: запустите эту смету ещё раз с теми же файлами чуть позже — расчёт продолжится с того же места.'
       : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
     // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил (без наценки).
-    // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места.
+    // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места (расход
+    // этого запуска — наш, serverPays).
+    if (broke) job.serverPays = true;
     billing.refund(job.installId, 'smeta', job.credits || 0, { costUsd: broke ? 0 : meter.total, op: job.op, ref: job.id });
     if (!(error instanceof ApiError)) console.error('[smeta]', error);
   }
@@ -1357,7 +1373,7 @@ async function runQuote(job, input) {
     job.triageCost = usd(meter.total);
     save(job);
     // Оценка бесплатна для человека: её расход — наш (в журнале отдельной строкой).
-    record({ kind: 'smetaQuote', usd: job.triageCost, calls: meter.calls, credits: 0, ok: job.status === 'quoted', pages: job.pages, ...(job.quote ? { positions: job.quote.positions, est: job.quote.usd } : {}) });
+    record({ kind: 'smetaQuote', usd: job.triageCost, ...(job.installId ? { who: owner(job.installId) } : {}), calls: meter.calls, credits: 0, ok: job.status === 'quoted', pages: job.pages, ...(job.quote ? { positions: job.quote.positions, est: job.quote.usd } : {}) });
   }
 }
 

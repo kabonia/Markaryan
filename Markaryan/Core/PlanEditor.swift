@@ -145,6 +145,8 @@ enum PlanEditor {
         let segment = try opening(spec, id: UUID(), in: plan, ignoring: nil)
         var edited = plan
         edited.segments.append(segment)
+        // Стена 1 — с входом: новая дверь может им стать, и номера стен сдвинутся (детали, мебель и замеры — за своей).
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return (edited, segment.id)
     }
@@ -158,6 +160,7 @@ enum PlanEditor {
         if segment.kind == .door, segment.door == nil, old.kind == .door { segment.door = old.door }
         var edited = plan
         edited.segments[index] = segment
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return edited
     }
@@ -239,6 +242,7 @@ enum PlanEditor {
     static func removeOpening(_ plan: FloorPlan, id: UUID) -> FloorPlan {
         var edited = plan
         edited.segments.removeAll { $0.id == id && $0.kind != .wall }
+        edited = renumbered(edited, from: plan)
         edited.editedAt = Date()
         return edited
     }
@@ -357,6 +361,9 @@ enum PlanEditor {
         edited.features = plan.features.map { feature in
             feature.mapped({ map($0) }, turn: feature.center.map { turn($0) } ?? 0)
         }
+        // Геометрия по скану: начала карт — вместе с планом (поворот — как у середины комнаты).
+        let middle = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
+        edited.survey = plan.survey?.mapped({ map($0) }, turn: turn(middle))
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in
@@ -563,6 +570,7 @@ extension PlanEditor {
         }
         // Детали со скана — как колонны: место и размеры в плане вместе с комнатой (высоты не меняются).
         edited.features = plan.features.map { $0.mapped({ scaled($0) }, scale: factor) }
+        edited.survey = plan.survey?.mapped({ scaled($0) }, scale: factor)
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             // Мебель — только место: размеры у неё каталожные, рулетка их не меняет.
@@ -649,12 +657,50 @@ extension PlanEditor {
     /// at — где: доля 0…1 поперёк стены от меньшей координаты; больше 1 — метры от того же края. Высота — потолок комнаты.
     /// Не ставит стену ближе 30 см к краю, вплотную к двери или окну и поверх существующей стены.
     static func partition(_ plan: FloorPlan, axis: String?, at: Double) throws -> (plan: FloorPlan, id: UUID) {
+        let line = try partitionLine(plan, axis: axis, at: at)
+        return try placeWall(plan, from: line.from, to: line.to)
+    }
+
+    /// Перегородка, как `partition`, но конец не упирается в дверь или окно: если на этом месте до проёма меньше 15 см,
+    /// стена встаёт на ближайшее место, где проём не мешает (шаг 5 см в обе стороны, не дальше `reach` м и не ближе 30 см
+    /// к стене — ни к наружной, ни к другой перегородке). Свободного места рядом нет — как `partition` (та же ошибка). `shift` — сдвиг, метры (0 — на месте).
+    static func partitionClear(_ plan: FloorPlan, axis: String?, at: Double, reach: Double = 1.5) throws -> (plan: FloorPlan, id: UUID, shift: Double) {
+        let line = try partitionLine(plan, axis: axis, at: at)
+        let openings = plan.doors + plan.windows
+        func clear(_ line: PartitionLine) -> Bool {
+            openings.allSatisfy { o in [line.from, line.to].allSatisfy { PlanMath.distance($0, toSegment: o.start, o.end) >= 0.15 - 1e-9 } }
+        }
+        /// Оба конца у одной стены (ближе 30 см) — новая встала бы вплотную вдоль неё.
+        func besideWall(_ line: PartitionLine) -> Bool {
+            plan.walls.contains { w in
+                PlanMath.distance(line.from, toSegment: w.start, w.end) < 0.3 && PlanMath.distance(line.to, toSegment: w.start, w.end) < 0.3
+            }
+        }
+        if !clear(line), reach > 0 {
+            for k in 1...max(1, Int((reach / 0.05).rounded())) {
+                for sign in [1.0, -1.0] {
+                    let offset = line.offset + sign * Double(k) * 0.05
+                    guard let moved = try? partitionLine(plan, alongX: line.alongX, offset: offset), clear(moved), !besideWall(moved),
+                          let placed = try? placeWall(plan, from: moved.from, to: moved.to) else { continue }
+                    return (placed.plan, placed.id, offset - line.offset)
+                }
+            }
+        }
+        let placed = try placeWall(plan, from: line.from, to: line.to)
+        return (placed.plan, placed.id, 0)
+    }
+
+    /// Линия перегородки от контура до контура: `alongX` — идёт вдоль x; `offset` — метры от меньшей координаты поперёк.
+    private struct PartitionLine {
+        var from: PlanPoint, to: PlanPoint, alongX: Bool, offset: Double
+    }
+
+    private static func partitionLine(_ plan: FloorPlan, axis: String?, at: Double) throws -> PartitionLine {
         let outline = plan.outline
         guard outline.count >= 3 else { throw EditError.value("В этом плане нет контура пола — перегородку ставить некуда.") }
         guard at.isFinite, at > 0 else { throw EditError.value("Место перегородки — доля от 0 до 1 или метры от края.") }
         let xs = outline.map(\.x), ys = outline.map(\.y)
-        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
-        let spanX = maxX - minX, spanY = maxY - minY
+        let spanX = (xs.max() ?? 0) - (xs.min() ?? 0), spanY = (ys.max() ?? 0) - (ys.min() ?? 0)
         // true — стена идёт вдоль x (y постоянный), false — вдоль y (x постоянный).
         let alongX: Bool
         switch axis?.lowercased() {
@@ -664,7 +710,14 @@ extension PlanEditor {
         default: alongX = spanX < spanY
         }
         let span = alongX ? spanY : spanX
-        let offset = at > 1 ? at : at * span
+        return try partitionLine(plan, alongX: alongX, offset: at > 1 ? at : at * span)
+    }
+
+    private static func partitionLine(_ plan: FloorPlan, alongX: Bool, offset: Double) throws -> PartitionLine {
+        let outline = plan.outline
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
+        let span = alongX ? maxY - minY : maxX - minX
         guard offset >= 0.3 - 1e-9, span - offset >= 0.3 - 1e-9 else {
             throw EditError.value("Перегородка слишком близко к стене — нужно хотя бы 30 см до неё.")
         }
@@ -674,7 +727,7 @@ extension PlanEditor {
         guard let longest = inside.max(by: { $0.upperBound - $0.lowerBound < $1.upperBound - $1.lowerBound }) else {
             throw EditError.value("Здесь перегородку не поставить: линия не проходит через комнату.")
         }
-        return try placeWall(plan, from: origin + direction * longest.lowerBound, to: origin + direction * longest.upperBound)
+        return PartitionLine(from: origin + direction * longest.lowerBound, to: origin + direction * longest.upperBound, alongX: alongX, offset: offset)
     }
 
     /// Стена от точки до точки (метры плана). Концы за контуром обрезаются по нему, конец ближе 15 см к контуру
@@ -701,11 +754,15 @@ extension PlanEditor {
         return try placeWall(plan, from: from + direction * low, to: from + direction * high)
     }
 
-    /// Номера стен после правки, которая добавила или убрала стену: детали со скана и мебель «у стены N» остаются у той же
-    /// стены (по сегменту), у убранной — без номера.
+    /// Номера стен после правки, которая добавила или убрала стену, дверь или проём (стена 1 — с входом): детали со
+    /// скана, мебель «у стены N» и замеры остаются у той же стены (по сегменту и стороне), у убранной — без номера.
     static func renumbered(_ edited: FloorPlan, from original: FloorPlan) -> FloorPlan {
-        let before = Dictionary(PlanWalls.numbered(original).map { ($0.number, $0.segment.id) }, uniquingKeysWith: { a, _ in a })
-        let after = Dictionary(PlanWalls.numbered(edited).map { ($0.segment.id, $0.number) }, uniquingKeysWith: { a, _ in a })
+        // Сторона стены: у перегородки две стороны на одном сегменте, у каждой свой номер.
+        func key(_ side: WallSide) -> String {
+            "\(side.segment.id)" + ((side.segment.end - side.segment.start).cross(side.normal) > 0 ? "+" : "-")
+        }
+        let before = Dictionary(PlanWalls.numbered(original).map { ($0.number, key($0)) }, uniquingKeysWith: { a, _ in a })
+        let after = Dictionary(PlanWalls.numbered(edited).map { (key($0), $0.number) }, uniquingKeysWith: { a, _ in a })
         func map(_ number: Int?) -> Int? {
             guard let number, let id = before[number] else { return number }
             return after[id]
@@ -716,6 +773,9 @@ extension PlanEditor {
             f.wall = map(feature.wall)
             return f
         }
+        // Замеры убранной стены — тоже убрать: иначе её номер останется и у следующей стены (две «стены 2»).
+        let gone = Set(before.compactMap { after[$0.value] == nil ? $0.key : nil })
+        plan.survey = edited.survey?.removingWalls(gone).renumbered { map($0) }
         plan.proposals = edited.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in
@@ -726,6 +786,26 @@ extension PlanEditor {
             return p
         }
         return plan
+    }
+
+    /// План правят (черновик снят с `original`), а в хранилище тем временем дописались детали и замеры скана — их ищет
+    /// ИИ уже после сохранения скана (`stored`). Черновик сохраняется поверх, поэтому новые детали (каких не было в
+    /// `original`) и замеры, если они появились или сменились, переносятся в него — в номера его стен (у убранных
+    /// стен — без номера, их замеры — долой).
+    static func carryingLateScan(_ draft: FloorPlan, original: FloorPlan, stored: FloorPlan) -> FloorPlan {
+        let known = Set(original.features.map(\.id))
+        let added = stored.features.filter { !known.contains($0.id) }
+        let surveyChanged = stored.survey != original.survey
+        guard !added.isEmpty || surveyChanged else { return draft }
+        var late = draft
+        late.features = added
+        late.survey = stored.survey
+        late.proposals = []
+        late = renumbered(late, from: stored)
+        var out = draft
+        out.features = PlanFeatures.merge(draft.features, adding: late.features)
+        if surveyChanged { out.survey = late.survey }
+        return out
     }
 
     /// Проверенная новая стена: длина 0,3…50 м, концы не упираются в дверь или окно, не поверх другой стены.

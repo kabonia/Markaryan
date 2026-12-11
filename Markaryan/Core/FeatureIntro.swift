@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-// MARK: - First-use explanations: what a function does and how to use it, until «Больше не показывать»
+// MARK: - First-use explanations: what a function does and how to use it — pops up once, then by «?»
 
 enum FeatureIntro: String, CaseIterable, Identifiable {
     case home, estimates, docEstimate, fullEstimate, calculators, calculator, design, photoDesign, facade, ar, photoCount, project, billing, marketEstimate, houseScan
@@ -126,7 +126,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
 
     var steps: [String] {
         switch self {
-        case .home: ["Карусель сверху — живые примеры: нажмите, чтобы попробовать.", "«Начать свой проект» — три пути: комната, дом или смета по документам.", "«Продолжить» — ваши комнаты, дома и сметы: всё, что уже начато.", "Внизу — вкладки: Смета, Дизайн, Проект, Профиль.", "Баланс кредитов и пополнение — справа вверху."]
+        case .home: ["Сверху — ваш проект: «Продолжить» откроет его с того же места. Пока проекта нет — пример «Дом в соснах».", "«Новый проект» — скан лидаром, размеры комнаты, дизайн по фото, смета по документам и другое; «Все способы» — полный список.", "Ниже — «Недавние», «Сегодня» с задачами и ответами, путь проекта из 4 шагов и инструменты.", "Внизу — Главная, Смета, Дизайн и Проект; шар посередине — голосовой помощник: нажмите и скажите, что сделать.", "Справа вверху — баланс кредитов и аватар профиля: настройки, поддержка и помощь."]
         case .estimates: ["Есть документы (чертежи, задание, Excel) — «Смета по документам».", "Документов нет — «Полная смета объекта»: дом или металлоконструкции по параметрам.", "Всё сохранённое — в «Мои расчёты»."]
         case .docEstimate: ["Нажмите «Новая смета» и загрузите PDF, Excel, фото листов или напишите список работ.", "Для каждого файла выберите тип: АР, КР, ТЗ, смета или другое.", "Проверьте город и начисления (НДС, доставка, непредвиденные) и нажмите «Рассчитать».", "Расчёт идёт 5–15 минут — можно свернуть приложение, придёт уведомление.", "Готовую смету откройте в «Мои сметы»: разделы, закупка материалов, основания, PDF и Excel."]
         case .fullEstimate: ["Выберите тип объекта.", "Укажите площадь, этажность и запас.", "Отключите ненужные разделы — итог пересчитается.", "Сохраните или отправьте PDF."]
@@ -137,7 +137,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .facade: ["Загрузите фото дома или участка или опишите идею.", "Выберите стиль и что изменить.", "Получите визуализацию и уточняйте словами."]
         case .ar: ["Медленно поведите телефоном по полу, пока не появится сетка.", "Наведите центр экрана на начало и нажмите «+».", "Поставьте следующую точку — появится длина; замкните контур для площади.", "Размер можно сразу передать в калькулятор. Перепроверяйте рулеткой перед закупкой."]
         case .photoCount: ["Снимите пачку строго с торца, при хорошем свете.", "Выберите, что считать, — ИИ отметит каждую штуку.", "Касанием добавьте или уберите метку, если ИИ ошибся."]
-        case .project: ["Выберите объект вверху или создайте новый — всё дальше сохранится в нём.", "«Деньги»: впишите свой бюджет — увидите, укладывается ли смета и где перерасход.", "«Этапы» показывают, что сделано: обмер, материалы, смета, дизайн, закупка, приёмка, работы.", "Скажите голосом: «Потратил 20 тысяч на плитку» или «Задача купить клей».", "Задачи, фото и журнал решений хранятся на этом iPhone."]
+        case .project: ["Выберите объект вверху или создайте новый — всё дальше сохранится в нём.", "«Бюджет»: впишите свой лимит — увидите, укладывается ли смета и где перерасход.", "«Путь объекта» показывает, что сделано: обмер, материалы, смета, дизайн, закупка, приёмка, работы.", "Скажите голосом: «Потратил 20 тысяч на плитку» или «Задача купить клей».", "Задачи, фото и журнал решений хранятся на этом iPhone."]
         case .billing: ["Кредиты списываются только за функции ИИ — цена указана в списке ниже.", "Если ИИ не справился, кредиты возвращаются автоматически.", "Пополнить баланс или оформить подписку можно на этом экране."]
         case .houseScan: [
             "По желанию сначала «Участок»: площадь, категория земли и вид использования из выписки ЕГРН.",
@@ -152,9 +152,9 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .quoteCheck: ["Сфотографируйте смету подрядчика или загрузите PDF — до 4 страниц.", "Нажмите «Проверить смету» — ИИ перепишет строки и найдёт цены города.", "Красное — завышено, зелёное — в рынке; сверху — сумма переплаты.", "«Возможно, забыли» — что спросить у подрядчика. «Отправить разбор» — для торга."]
         case .receipt: ["Нажмите «Снять чек» и сфотографируйте его целиком.", "«Прочитать чек» — ИИ найдёт магазин, сумму и статью бюджета.", "Проверьте статью и нажмите «Добавить в „Потрачено“» — бюджет объекта обновится."]
         case .photoRoom: ["Снимите комнату из угла, чтобы были видны пол, потолок и дверь.", "«Оценить размеры» — ИИ посчитает длину, ширину и высоту.", "Поправьте цифры, если мерили рулеткой, и нажмите «Создать комнату».", "Откроется комната с материалами, ценами и визуализацией."]
-        case .roomScan: ["Встаньте в центре, нажмите «Начать» и медленно поверните телефон по кругу.", "Наведите камеру на все стены, окна и двери — они появятся на плане.", "Пропущенное место подсветится — подойдите и доснимите.", "«Готово» — откроется комната: размеры, материалы, цены и дизайн на одной странице."]
+        case .roomScan: ["Нажмите «Начать скан» и медленно обойдите комнату по периметру — в 1–1,5 м от стен, телефон на уровне груди.", "Наведите камеру на все стены, окна и двери — они появятся на плане.", "Пропущенное место подсветится — подойдите и доснимите.", "«Готово» — откроется комната: размеры, материалы, цены и дизайн на одной странице."]
         case .roomMaterials: ["Выберите тип помещения — работы подставятся сами.", "Включите нужные работы и формат плитки — материалы посчитаются сразу.", "«Цены в вашем городе» — у каждой позиции ссылка на магазин.", "«Показать комнату с этой отделкой» — картинка и шторка «до / после».", "«Отправить» — список с ценами; «В бюджет объекта» — сумма в план."]
-        case .purchase: ["Материалы приходят из комнат с открытым расчётом и из расчётов, добавленных в объект.", "Коснитесь строки, когда купили, — она зачеркнётся.", "«Цены в вашем городе» — эконом, средний и премиум, ссылки на магазины.", "«Отправить список» — в мессенджер себе или прорабу."]
+        case .purchase: ["Материалы приходят из комнат с открытым расчётом и из расчётов, добавленных в объект.", "Коснитесь строки, когда купили, — она зачеркнётся.", "Удержите строку → «Где купить» — магазины и ссылки на товар. «Заявка в магазин» — цены назовёт магазин.", "«Отправить список» — в мессенджер себе или прорабу."]
         case .houseEstimate: ["Укажите длину, ширину и этажность.", "Выберите фундамент, стены, кровлю, фасад и отделку кнопками.", "«Рассчитать смету» — разделы, материалы, работы и диапазон рынка.", "Ниже — «Дом с этой отделкой»: картинка с выбранными фасадом и кровлей."]
         case .metalEstimate: ["Выберите тип конструкции и укажите размеры.", "Отметьте покрытие и окраску.", "«Рассчитать» — тонны металла, работа, монтаж и цены города."]
         case .houseResult: ["Крутите 3D‑модель пальцем — выберите ракурс для картинки.", "«Смета по этим размерам»: выберите стены, фасад и кровлю — и «Посчитать смету».", "«Показать дом с этой отделкой» — картинка по вашей модели, шторка «до / после».", "Ниже — размеры с метками «измерено / по фото», крыша, окна и площади для сметы.", "«Сохранить в объект» и «Отправить размеры и смету»."]
@@ -162,17 +162,17 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .apartment: ["Отсканируйте комнаты по очереди — они соберутся в квартиру.", "Поправьте расположение комнат, если нужно.", "Откройте общий план и чертежи на всю квартиру."]
         case .walkthrough: ["Сначала идёт авто‑прогулка по комнатам — просто смотрите. Коснитесь экрана — и идите сами.", "Джойстик слева — идти, палец по экрану — смотреть, двойное касание пола — подойти.", "Карточка «Шаг N из 6» ведёт по маршруту: осмотреться → к входной двери → на улицу → терраса → фасад → двор. Золотая метка показывает цель, «Провести» — дойдёт за вас.", "Внизу — быстрые переходы: «В дом», «К двери», «Терраса», «Фасад», «Двор». Мини‑карта в углу: нажмите — и перейдите в любую точку.", "«Фото 360° комнат» — комнаты в фотокачестве; на улице «Фото 360° улицы» рисует фасад, террасу и двор. «3D‑модель / Фото 360°» — переключить вид.", "«Снять» — видеоролик прогулки, фото 4K этого вида и видео для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия."]
         case .roomStudio: ["«3D» — двигайте мебель пальцем: один палец — крутить вид, предмет — тянуть.", "«План» — точная расстановка сверху, с размерами.", "«Рендер» — ИИ рисует комнату в фотокачестве по вашей расстановке; цена видна до нажатия.", "Внизу — инструменты: добавить предмет, отделка стен и пола, прогулка по комнате."]
-        case .proStudio: ["Сверху — вид: «Внутри», «Снаружи» или «План».", "Слева — инструменты: выбор, мебель, стены, окна, отделка, свет, замер.", "Коснитесь предмета — внизу появятся его размеры, цвет и материал.", "«Рендер» — фотореалистичная картинка этого вида; «Прогулка» — пройтись с джойстиком."]
+        case .proStudio: ["Справа — панель: «2D / 3D» переключает план и объём, «Рендер» — фотореалистичная картинка; ниже — этажи, смета и «Ещё»: прогулка, свет и ракурс.", "Внизу — вкладки: комнаты, стены и проёмы, мебель, отделка, поиск. Коснитесь предмета в списке — он встанет в центр комнаты.", "Нажмите на предмет в комнате — над ним появится меню: повернуть, заменить ткань, удалить. Цена сразу попадёт в смету.", "В 3D разведите пальцы — камера опустится к глазам. Всё сохраняется само."]
         case .houseTwin: ["«3D» — крутите дом, меняйте фасад, кровлю и окна, ставьте предметы на участок.", "«Ведомость» — материалы и объёмы по вашему дому.", "«Энергия» — теплопотери и что утеплить в первую очередь.", "«Чертежи» — фасады и планы в PDF."]
         case .photoScan: ["Выберите «Предмет» (куча, мебель, деталь) или «Территория» (двор, комната, фасад).", "Медленно обходите по кругу, телефон — на предмет. Кольцо внизу показывает, что уже снято.", "Пройдите ещё круг выше или ниже — модель будет точнее. Затем «Готово — собрать модель».", "Через 2–10 минут модель готова: крутите пальцем, «Замер» — касайтесь двух точек.", "«Объём» — коснитесь кучи: кубометры над землёй, сколько КамАЗов и сколько стоит вывоз.", "AR — поставить модель в комнату; USDZ и OBJ — в Unreal Engine, Blender, SketchUp; ИИ‑стиль — кадр как в игре или кино."]
-        case .support: ["Спросите помощника поддержки — он ответит сразу, днём и ночью.", "Не помогло — «Позвать оператора»: вопрос и переписка уйдут вместе, можно приложить снимок экрана.", "Ответ оператора появится здесь — на вкладке «Профиль» загорится значок.", "Если функция сломалась по нашей вине — вернём кредиты."]
+        case .support: ["Спросите помощника поддержки — он ответит сразу, днём и ночью.", "Не помогло — «Позвать оператора»: вопрос и переписка уйдут вместе, можно приложить снимок экрана.", "Ответ оператора появится здесь, а на аватаре профиля справа вверху загорится значок.", "Если функция сломалась по нашей вине — вернём кредиты."]
         }
     }
 
     var tip: String? {
         switch self {
         case .docEstimate: "Чем полнее документы — планы с размерами, разрезы, спецификации, ведомости проёмов и отделки, — тем точнее смета."
-        case .design: "Помощник — кнопка со звёздочкой — подскажет на любом шаге."
+        case .design: "Голосовой помощник — шар внизу посередине — подскажет на любом шаге: просто спросите."
         case .ar: "AR‑замер приблизительный: для закупки и разметки перепроверяйте рулеткой."
         case .houseScan: "Снимайте днём, лучше в пасмурную погоду. На iPhone Pro точность — сантиметры; на обычном — ±2–5 %, и тогда рулетка обязательна."
         case .walkthrough: "Снимите все комнаты одним сканом («Следующая комната») — тогда прогулка пройдёт через двери по всему дому, а входная дверь выведет на улицу."
@@ -182,10 +182,45 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
     }
 
     private var key: String { "intro.hidden.\(rawValue)" }
+    private var seenKey: String { "intro.seen.\(rawValue)" }
+    /// «Больше не показывать» из прежних версий — тоже «уже видели».
     var hidden: Bool { UserDefaults.standard.bool(forKey: key) }
-    func hideForever() { UserDefaults.standard.set(true, forKey: key) }
-    /// «Понятно» hides it until the next launch.
+    /// Памятку уже видели (сама всплыла, открыли «?» или прочитали карточку «Как это работает»):
+    /// сама больше не всплывает — только по кнопке.
+    var seen: Bool { hidden || UserDefaults.standard.bool(forKey: seenKey) }
+    func markSeen() { UserDefaults.standard.set(true, forKey: seenKey) }
+    /// Уже всплывала в этом запуске (экран открыли повторно, пока первая не закрыта).
     static var seenThisLaunch: Set<String> = []
+    /// Памятка на экране прямо сейчас: другая не всплывает поверх, подсказка над шаром не тратит показ под ней.
+    static var presenting = false
+
+    /// Сама памятка всплывает один раз: если её ещё не видели, знакомство с приложением пройдено,
+    /// не идёт экскурсия (и не ждёт ответа её предложение) и поверх не открыта другая памятка.
+    @MainActor var mayAutoShow: Bool {
+        #if DEBUG
+        if ScreenshotRoute.current != nil { return false }
+        #endif
+        let defaults = UserDefaults.standard
+        return !seen && !Self.seenThisLaunch.contains(rawValue) && !Self.presenting
+            && defaults.bool(forKey: "onboardingCompleted")
+            && defaults.integer(forKey: "onboardingVersion") >= LaunchGateView.onboardingCurrent
+            && HelperCenter.shared.tourStep == nil
+    }
+
+    /// «Профиль → Как пользоваться → Показать подсказки заново»: памятки, подсказки студий, скана, шара и Siri — как в первый раз.
+    static func resetAll() {
+        let defaults = UserDefaults.standard
+        for intro in allCases {
+            defaults.removeObject(forKey: intro.key)
+            defaults.removeObject(forKey: intro.seenKey)
+            defaults.removeObject(forKey: "guide.expanded.\(intro.rawValue)")
+        }
+        for key in ["coach.proStudio", "coach.studio2", "coach.roomStudio", "coach.room3d", "studio.cameraHint.count",
+                    "studioNavHintShown", "scanGuideSeen", "voiceHintShows", "siriTipHidden"] {
+            defaults.removeObject(forKey: key)
+        }
+        seenThisLaunch = []
+    }
 }
 
 struct FeatureIntroSheet: View {
@@ -195,6 +230,8 @@ struct FeatureIntroSheet: View {
     /// Озвучки нет: инструкции — текстом и анимацией.
     private let voiceOn = false
     @State private var index = 0
+    /// Перезапуск того же шага («назад» на первом, касание текущего шага): новый id задачи отменяет прежний цикл.
+    @State private var run = 0
     @State private var progress: Double = 0
     @State private var playing = true
     @State private var finished = false
@@ -245,8 +282,15 @@ struct FeatureIntroSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
-        .task(id: index) { await play() }
-        .onDisappear { voice.stop() }
+        .task(id: PlayKey(index: index, run: run)) { await play() }
+        .onAppear {
+            intro.markSeen()
+            FeatureIntro.presenting = true
+        }
+        .onDisappear {
+            FeatureIntro.presenting = false
+            voice.stop()
+        }
     }
 
     // MARK: Ролик
@@ -291,7 +335,7 @@ struct FeatureIntroSheet: View {
                     .id(index).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 if finished {
                     Button { jump(0) } label: {
-                        Label("Повторить", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold))
+                        Label("Смотреть снова", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14).padding(.vertical, 8).foregroundStyle(.white)
                             .glassSurface(in: Capsule(), tone: .photo)
                     }
@@ -325,9 +369,11 @@ struct FeatureIntroSheet: View {
         }
     }
 
+    private struct PlayKey: Hashable { let index: Int; let run: Int }
+
     private func jump(_ i: Int) {
         finished = false
-        if i == index { progress = 0; Task { await play() } } else { index = i }
+        if i == index { run &+= 1 } else { index = i }
         Haptics.tap()
     }
 
@@ -349,16 +395,14 @@ struct FeatureIntroSheet: View {
         if index < slides.count - 1 { index += 1 } else { finished = true }
     }
 
+    /// Сама памятка всплывает один раз — «Больше не показывать» не нужно: дальше она открывается только кнопкой.
     private var actions: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             PrimaryButton(title: "Понятно, начнём", icon: "arrow.right") { voice.stop(); dismiss() }
-            Button { intro.hideForever(); voice.stop(); dismiss() } label: {
-                Text("Больше не показывать").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .contentShape(Rectangle())
-            }
-            .foregroundStyle(Theme.muted)
+            Text("Ещё раз — кнопка «?» или «Профиль → Как пользоваться»").font(.caption).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 24).padding(.top, 10)
+        .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 8)
     }
 }
 
@@ -399,6 +443,7 @@ struct FeatureIntroSheet: View {
 
 private struct FeatureIntroModifier: ViewModifier {
     let intro: FeatureIntro
+    let auto: Bool
     @State private var shown = false
 
     func body(content: Content) -> some View {
@@ -410,20 +455,20 @@ private struct FeatureIntroModifier: ViewModifier {
             }
             .sheet(isPresented: $shown) { FeatureIntroSheet(intro: intro) }
             .task {
-                #if DEBUG
-                if ScreenshotRoute.current != nil { return }
-                #endif
-                guard !intro.hidden, !FeatureIntro.seenThisLaunch.contains(intro.rawValue), UserDefaults.standard.bool(forKey: "onboardingCompleted") else { return }
-                FeatureIntro.seenThisLaunch.insert(intro.rawValue)
+                guard auto, intro.mayAutoShow else { return }
                 try? await Task.sleep(for: .milliseconds(450))
+                // За это время ушли с экрана, началась экскурсия или карточка «Как это работает» уже всё показала — не всплываем.
+                guard !Task.isCancelled, intro.mayAutoShow else { return }
+                FeatureIntro.seenThisLaunch.insert(intro.rawValue)
                 shown = true
             }
     }
 }
 
 extension View {
-    /// Shows the explanation of this function on entry until the person taps «Больше не показывать»; «?» opens it again.
-    func featureIntro(_ intro: FeatureIntro) -> some View { modifier(FeatureIntroModifier(intro: intro)) }
+    /// Памятка «как пользоваться»: сама всплывает один раз, при первом входе (если на экране нет карточки «Как это работает»);
+    /// потом — только кнопкой «?». `auto: false` — только по «?» (у экрана своя подсказка, или сейчас не до неё).
+    func featureIntro(_ intro: FeatureIntro, auto: Bool = true) -> some View { modifier(FeatureIntroModifier(intro: intro, auto: auto)) }
 }
 
 /// Памятка «как пользоваться» прямо на экране функции: шаги по порядку, совет и ролик.
@@ -435,7 +480,8 @@ struct FeatureGuideCard: View {
 
     init(_ intro: FeatureIntro) {
         self.intro = intro
-        _expanded = State(initialValue: UserDefaults.standard.bool(forKey: "guide.expanded.\(intro.rawValue)"))
+        // В первый раз — раскрыта (вместо всплывающего листа), дальше — как человек оставил, по умолчанию свёрнута.
+        _expanded = State(initialValue: UserDefaults.standard.object(forKey: "guide.expanded.\(intro.rawValue)") as? Bool ?? !intro.seen)
     }
 
     var body: some View {
@@ -499,5 +545,7 @@ struct FeatureGuideCard: View {
         }
         .softCard(radius: Theme.Radius.card)
         .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: intro) }
+        // Карточка на экране — то же, что памятка: лист поверх неё уже не всплывает.
+        .onAppear { intro.markSeen() }
     }
 }

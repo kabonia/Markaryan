@@ -2632,11 +2632,13 @@ enum PlanFeatureNodes {
         case cone(PlanPoint, bottomRadius: Double, topRadius: Double, bottom: Double, top: Double, surface: Surface, name: String)
         /// Плоский кружок на стене лицом в комнату (гнёзда розетки).
         case puck(PlanPoint, facing: PlanPoint, radius: Double, y: Double, thickness: Double, surface: Surface, name: String)
+        /// Тело под скатом: многоугольник плана, низ у каждой вершины свой (`bottoms`, наклонная плоскость), верх общий.
+        case wedge([PlanPoint], bottoms: [Double], top: Double, surface: Surface, name: String)
 
         var name: String {
             switch self {
             case .prism(_, _, _, _, let name), .cylinder(_, _, _, _, _, let name), .cone(_, _, _, _, _, _, let name),
-                 .puck(_, _, _, _, _, _, let name): return name
+                 .puck(_, _, _, _, _, _, let name), .wedge(_, _, _, _, let name): return name
             }
         }
     }
@@ -2691,6 +2693,16 @@ enum PlanFeatureNodes {
     private static func parts(_ f: PlanFeature, plan: FloorPlan, ceiling: Double, cut: Double, spots: Bool,
                               skirting: (height: Double, depth: Double)) -> [Part] {
         guard let rect = PlanFeatureShape.rect(f) else { return [] }
+        if f.kind == .step, (f.bottom ?? 0) < -0.005 {
+            // Пол ниже основного (утопленная зона): пол сцены плоский — по краю зоны профиль‑стык покрытий.
+            let c = rect.corners
+            return (0..<4).map { k -> Part in
+                let a = c[k], b = c[(k + 1) % 4], toCentre = rect.center - (a + b) * 0.5
+                let n = toCentre * (0.015 / max(1e-6, toCentre.length))
+                // 8 мм: сцена не строит призмы ниже 5 мм (как у порога — `max(hi, 0.008)`).
+                return .prism([a - n, b - n, b + n, a + n], bottom: 0, top: 0.008, surface: .metal, name: "threshold")
+            }
+        }
         let full = span(f, plan: plan, ceiling: ceiling)
         // До потолка — впритык к его плите (она на 1 см выше стен), без светлой щели над коробом или балкой.
         let lo = full.bottom, hi = cut >= ceiling - 0.001 && full.top >= ceiling - 0.001 ? ceiling + 0.012 : min(full.top, cut)
@@ -2708,6 +2720,19 @@ enum PlanFeatureNodes {
         switch f.kind {
         case .box, .protrusion, .ledge, .tileLedge, .pilasterTrim, .radiatorBox, .other:
             let surface: Surface = f.kind == .tileLedge ? .tile : (f.kind == .pilasterTrim || f.kind == .radiatorBox ? .trim : .wall)
+            if f.kind == .box, f.shape?.isBevel == true {
+                // Скошенный короб в углу: треугольная призма, плинтус — по грани наискосок.
+                let triangle = PlanFeatureShape.bevelTriangle(rect, shape: f.shape)
+                out.append(.prism(triangle, bottom: lo, top: hi, surface: .wall, name: "wall"))
+                let a = triangle[1], b = triangle[2], edge = b - a
+                if lo < 0.02, edge.length > 0.02 {
+                    var n = PlanPoint(x: -edge.y, y: edge.x) * (1 / edge.length)
+                    if n.dot(triangle[0] - a) > 0 { n = n * -1 }
+                    let d = skirting.depth
+                    out.append(.prism([a, b, b + n * d, a + n * d], bottom: 0, top: min(skirting.height, hi), surface: .skirting, name: "trim"))
+                }
+                break
+            }
             out.append(.prism(rect.corners, bottom: lo, top: hi, surface: surface, name: surface == .wall || surface == .tile ? "wall" : "trim"))
             if f.kind == .radiatorBox {
                 // Экран радиатора: тёмная решётка спереди, перекрытая белыми рейками.
@@ -2734,6 +2759,13 @@ enum PlanFeatureNodes {
             if let p = box(face, rect.width, 0.004, lo, hi, .shade, "wall") { out.append(p) }
         case .beam, .crossbar, .ceilingBox, .ceilingLevel:
             out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .ceiling, name: "ceiling"))
+        case .slopedCeiling:
+            // Скат: тело от наклонной плоскости до потолка; нижний край — у −y детали, верх ската — у +y.
+            let roof = cut >= ceiling - 0.001 ? ceiling + 0.012 : min(ceiling, cut)
+            let low = min(roof, lo), high = min(roof, max(lo, full.top))
+            guard roof - low > 0.003 else { break }
+            // На 3 мм шире: грани у стен (колено, фронтоны) уходят в стену, без мерцания двух плоскостей.
+            out.append(.wedge(rect.grown(by: 0.003).corners, bottoms: [low, low, high, high], top: roof, surface: .ceiling, name: "ceiling"))
         case .molding:
             out.append(.prism(rect.corners, bottom: lo, top: hi, surface: .trim, name: "trim"))
         case .curtainRail:
@@ -2753,7 +2785,8 @@ enum PlanFeatureNodes {
         case .step, .podium:
             out.append(.prism(rect.corners, bottom: 0, top: hi, surface: .floor, name: "floor"))
         case .threshold:
-            out.append(.prism(rect.corners, bottom: 0, top: max(hi, 0.008), surface: .metal, name: "threshold"))
+            // Перепад пола в проёме (по лидару до 25 см) — планкой не выше 5 см: сам перепад — уровень пола за проёмом.
+            out.append(.prism(rect.corners, bottom: 0, top: min(0.05, max(hi, 0.008)), surface: .metal, name: "threshold"))
         case .rail, .cornerProfile, .panelJoint:
             let surface: Surface = f.kind == .rail ? .wood : (f.kind == .panelJoint ? .dark : .trim)
             for p in PlanFeatureShape.points(f) {
@@ -2865,6 +2898,8 @@ enum PlanFeatureNodes {
             let c = p + facing * (thickness / 2)
             node.position = SCNVector3(Float(c.x), Float(y), Float(c.y))
             return node
+        case let .wedge(polygon, bottoms, top, surface, _):
+            return wedge(polygon, bottoms: bottoms, top: top, material: look(surface))
         case let .prism(polygon, bottom, top, surface, _):
             guard polygon.count >= 3, top - bottom > 0.002 else { return nil }
             let path = UIBezierPath()
@@ -2878,6 +2913,42 @@ enum PlanFeatureNodes {
             node.position.y = Float((bottom + top) / 2)
             return node
         }
+    }
+
+    /// Выпуклое тело с наклонным низом: грани с плоскими нормалями, обращёнными наружу (от середины тела).
+    static func wedge(_ polygon: [PlanPoint], bottoms: [Double], top: Double, material: SCNMaterial) -> SCNNode? {
+        guard polygon.count >= 3, bottoms.count == polygon.count, bottoms.contains(where: { top - $0 > 0.002 }) else { return nil }
+        let low = polygon.indices.map { SIMD3<Float>(Float(polygon[$0].x), Float(min(top, bottoms[$0])), Float(polygon[$0].y)) }
+        let high = polygon.map { SIMD3<Float>(Float($0.x), Float(top), Float($0.y)) }
+        let middle = (low + high).reduce(SIMD3<Float>(repeating: 0), +) / Float(low.count + high.count)
+        var vertices: [SCNVector3] = [], normals: [SCNVector3] = [], indices: [UInt32] = []
+        func face(_ ring: [SIMD3<Float>]) {
+            guard ring.count >= 3 else { return }
+            var n = SIMD3<Float>(repeating: 0)
+            for k in 1..<(ring.count - 1) { n += simd_cross(ring[k] - ring[0], ring[k + 1] - ring[0]) }
+            guard simd_length(n) > 1e-7 else { return }
+            let centre = ring.reduce(SIMD3<Float>(repeating: 0), +) / Float(ring.count)
+            var ordered = ring
+            if simd_dot(n, centre - middle) < 0 { ordered.reverse(); n = -n }
+            n = simd_normalize(n)
+            let base = UInt32(vertices.count)
+            for v in ordered {
+                vertices.append(SCNVector3(v.x, v.y, v.z))
+                normals.append(SCNVector3(n.x, n.y, n.z))
+            }
+            for k in 1..<(ordered.count - 1) { indices += [base, base + UInt32(k), base + UInt32(k + 1)] }
+        }
+        face(low)
+        face(high)
+        for i in polygon.indices {
+            let j = (i + 1) % polygon.count
+            face([low[i], low[j], high[j], high[i]])
+        }
+        guard !indices.isEmpty else { return nil }
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals)],
+                                   elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
+        geometry.materials = [material]
+        return SCNNode(geometry: geometry)
     }
 
     // MARK: Что сцена строит сама
@@ -2935,21 +3006,13 @@ enum PlanFeatureNodes {
         let spring = min((whole ? nil : ok(arch.bottom)).map { max(0.3, $0) } ?? top - rise, top - 0.02)
         rise = min(rise, top - spring - 0.002)
         guard rise > 0.02 else { return nil }
-        var curve: [CGPoint] = []
-        let steps = 32
-        if rise >= a * 0.9 {
-            for i in 0...steps {
-                let t = Double.pi * Double(i) / Double(steps)
-                curve.append(CGPoint(x: a * cos(t), y: spring + rise * sin(t)))
-            }
-        } else {
-            let r = (a * a + rise * rise) / (2 * rise), cy = spring + rise - r
-            let half = asin(min(1, a / r))
-            for i in 0...steps {
-                let t = Double.pi / 2 - half + 2 * half * Double(i) / Double(steps)
-                curve.append(CGPoint(x: r * cos(t), y: cy + r * sin(t)))
-            }
-        }
+        let u = (gap.innerEnd - gap.innerStart) * (1 / width)
+        // Форма по скану (полукруг, эллипс, лучковая, романтика, трапеция, полуарка); полуарка — скруглением у своего
+        // конца: ось детали против хода проёма — зеркально.
+        let mirrored = PlanPoint(x: cos(arch.rotation), y: sin(arch.rotation)).dot(u) < 0
+        var points = ArchProfile.curve(shape: arch.shape, halfWidth: a, spring: spring, rise: rise, radius: arch.radius, steps: 48)
+        if mirrored { points = points.reversed().map { PlanPoint(x: -$0.x, y: $0.y) } }
+        let curve = points.map { CGPoint(x: $0.x, y: $0.y) }
         let path = UIBezierPath()
         path.move(to: CGPoint(x: -a, y: top))
         path.addLine(to: CGPoint(x: a, y: top))
@@ -2958,7 +3021,6 @@ enum PlanFeatureNodes {
         let shape = SCNShape(path: path, extrusionDepth: CGFloat(gap.thickness))
         shape.materials = [material]
         let node = SCNNode(geometry: shape)
-        let u = (gap.innerEnd - gap.innerStart) * (1 / width)
         node.eulerAngles.y = -Float(atan2(u.y, u.x))
         let c = gap.innerStart + u * a + gap.outward * (gap.thickness / 2)
         node.position = SCNVector3(Float(c.x), 0, Float(c.y))
@@ -3020,10 +3082,37 @@ enum PlanFeatureNodes {
     /// Низ потолка в точке: под балкой, коробом или перепадом потолка — их низ, иначе `ceiling`.
     static func ceilingUnderside(at p: PlanPoint, plan: FloorPlan, ceiling: Double) -> Double {
         var y = ceiling
-        for f in plan.features where [.beam, .crossbar, .ceilingBox, .ceilingLevel].contains(f.kind) {
+        for f in plan.features where [.beam, .crossbar, .ceilingBox, .ceilingLevel, .slopedCeiling].contains(f.kind) {
             guard let rect = PlanFeatureShape.rect(f), rect.contains(p) else { continue }
-            y = min(y, span(f, plan: plan, ceiling: ceiling).bottom)
+            let range = span(f, plan: plan, ceiling: ceiling)
+            if f.kind == .slopedCeiling {
+                // Под скатом потолок наклонный: от низа у нижнего края (−y) до верха ската (+y).
+                let t = min(1, max(0, ((p - rect.center).dot(rect.axisY) + rect.depth / 2) / max(0.01, rect.depth)))
+                y = min(y, range.bottom + (range.top - range.bottom) * t)
+            } else {
+                y = min(y, range.bottom)
+            }
         }
         return y
+    }
+}
+
+// MARK: - Картинки каталога
+
+extension Room3DBuilder {
+    /// Узел предмета каталога — тот же, что студия ставит в комнату (картинки плиток каталога): цвет по виду предмета,
+    /// материал и «Отразить» как в сцене. Начало координат — середина низа предмета, перед — к +z.
+    static func catalogNode(for item: DesignFurniture) -> SCNNode {
+        // Цвета самого предмета (корпус, обивка, подушки) — материалы сцены, не интерфейс: тема на них не влияет.
+        let tint = item.color.flatMap { UIColor(hexString: $0) }
+        let color = tint ?? UIColor(FurnitureStyle.color(item.model))
+        let accent = UIColor(red: 0.84, green: 0.64, blue: 0.42, alpha: 1)
+        let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)),
+                             color: color, accent: accent, height: item.height.map { CGFloat($0) })
+        if let id = item.material {
+            FurnitureMaterialCatalog.apply(id, to: node, baseColor: color, tint: tint)
+        }
+        if item.mirrored == true { mirror(node) }
+        return node
     }
 }

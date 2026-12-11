@@ -13,12 +13,58 @@ BUNDLE = os.environ.get("BUNDLE_ID") or "com.sochiart.markaryan"  # переме
 VERSION = os.environ.get("ASC_VERSION", "1.3")
 BUILD = os.environ.get("ASC_BUILD", "121")
 SHOT = os.path.join(os.path.dirname(__file__), "..", ".github", "asc", "review.png")
-NOTE = ("Login is not required. Purchases: Profile → Plans and balance (Профиль → Тарифы и баланс). "
-        "Pro subscriptions have a 7-day free trial with 20 trial credits; the full monthly credits arrive with the first payment. "
-        "Price confirmation (requested by App Review): all prices are correct and intended, including Business — monthly "
-        "($44.99 USD per month, 360 AI credits every month for construction companies and contractors) and 1500 credits "
-        "($189.99 USD, a bulk pack for companies with high usage). Smaller options: Pro monthly $12.99, Pro yearly $119.99, "
-        "100 credits $14.99, 500 credits $69.99.")
+SERVER_BILLING = os.path.join(os.path.dirname(__file__), "..", "server", "src", "billing.js")
+# Заметка для проверяющего — только о покупках, которые приложение показывает (скрытые на сервере он не найдёт).
+NOTE_PRICES = [  # productId, как назвать в подтверждении цен (крупные — отдельно: о них спрашивала проверка)
+    ("smetapro.business.monthly2", "Business — monthly ($44.99 USD per month, 360 AI credits every month for construction companies and contractors)", True),
+    ("smetapro.v2.credits.1500", "1500 credits ($189.99 USD, a bulk pack for companies with high usage)", True),
+    ("smetapro.pro.monthly2", "Pro monthly $12.99", False),
+    ("smetapro.pro.yearly2", "Pro yearly $119.99", False),
+    ("smetapro.v2.credits.100", "100 credits $14.99", False),
+    ("smetapro.v2.credits.500", "500 credits $69.99", False),
+    ("smetapro.v2.pack.smeta", "Project estimate pack $13.99", False),
+    ("smetapro.v2.pack.renovation", "Apartment renovation pack $22.99", False),
+]
+
+
+def server_products():
+    """Ключи покупок сервера → productId App Store и скрытые по умолчанию — из server/src/billing.js (PRODUCTS, PACKS,
+    BILLING_HIDDEN): одна карта на сервер и отправку."""
+    import re
+    with open(SERVER_BILLING, encoding="utf-8") as f:
+        source = f.read()
+    ids = dict(re.findall(r"\{ id: '([a-z0-9_]+)'[^\n]*?apple: '([^']+)'", source))
+    default = re.search(r"process\.env\.BILLING_HIDDEN \?\? '([^']*)'", source)
+    if not ids or not default: raise RuntimeError("не нашёл в server/src/billing.js покупки или BILLING_HIDDEN")
+    return ids, default.group(1)
+
+
+def hidden_products():
+    """productId покупок, скрытых на сервере: приложение их не показывает, проверяющий их не найдёт (отказ 2.1) — с версией
+    их не отправляем. BILLING_HIDDEN — как на сервере (credits_1500,pack_renovation,…); не задана или пустая (переменная
+    репозитория не создана) — по умолчанию из billing.js; «none» — ничего не скрыто."""
+    ids, default = server_products()
+    raw = (os.environ.get("BILLING_HIDDEN") or "").strip() or default
+    keys = [k.strip() for k in raw.split(",") if k.strip() and k.strip().lower() != "none"]
+    unknown = [k for k in keys if k not in ids]
+    if unknown: note("Скрытые покупки", f"нет таких покупок на сервере: {', '.join(unknown)}", "warning")
+    return {ids[k] for k in keys if k in ids}
+
+
+def review_note(hidden=None):
+    hidden = hidden_products() if hidden is None else hidden
+    shown = lambda pid: pid not in hidden
+    parts = ["Login is not required. Purchases: Profile → Plans and balance (Профиль → Тарифы и баланс)."]
+    if shown("smetapro.pro.monthly2") or shown("smetapro.pro.yearly2"):
+        parts.append("Pro subscriptions have a 7-day free trial with 20 trial credits; the full monthly credits arrive with the first payment.")
+    big = [text for pid, text, large in NOTE_PRICES if large and shown(pid)]
+    small = [text for pid, text, large in NOTE_PRICES if not large and shown(pid)]
+    if big:
+        parts.append("Price confirmation (requested by App Review): all prices are correct and intended, including " + " and ".join(big) + "."
+                     + (" Smaller options: " + ", ".join(small) + "." if small else ""))
+    elif small:
+        parts.append("Prices: " + ", ".join(small) + ".")
+    return " ".join(parts)
 
 IAPS = [  # productId, имя (внутреннее), цена USD, RU (название, описание), EN
     ("smetapro.v2.credits.100", "100 credits", "14.99", ("100 кредитов", "Кредиты на функции ИИ"), ("100 credits", "Credits for AI features")),
@@ -181,7 +227,7 @@ def setup_iaps(app, all_territories):
                 iid = existing[pid]["id"]
             else:
                 iid = api("POST", "v2/inAppPurchases", {"data": {"type": "inAppPurchases", "attributes": {
-                    "name": name, "productId": pid, "inAppPurchaseType": "CONSUMABLE", "reviewNote": NOTE},
+                    "name": name, "productId": pid, "inAppPurchaseType": "CONSUMABLE", "reviewNote": review_note()},
                     "relationships": {"app": rel("apps", app)}}})["data"]["id"]
             iap_texts(pid, iid, ru, en)
             schedule = api("GET", f"v2/inAppPurchases/{iid}/iapPriceSchedule", ok_missing=True)
@@ -256,7 +302,7 @@ def setup_subs(app, all_territories):
             note(f"Подписка {pid}", "нет в App Store Connect", "warning"); continue
         def one():
             attempt(f"Заметка {pid}", lambda: api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid,
-                                                                                         "attributes": {"reviewNote": NOTE}}}))
+                                                                                         "attributes": {"reviewNote": review_note()}}}))
             locs = {l["attributes"]["locale"] for l in get_all(f"v1/subscriptions/{sid}/subscriptionLocalizations?limit=50")}
             for locale, (title, desc) in (("ru", ru), ("en-US", en)):
                 if locale not in locs:
@@ -320,7 +366,7 @@ def sub_texts(app):
                 attempt(f"Текст {pid} {locale}", lambda loc=loc, want=want: api("PATCH", f"v1/subscriptionLocalizations/{loc['id']}", {"data": {
                     "type": "subscriptionLocalizations", "id": loc["id"], "attributes": {"name": want[0], "description": want[1]}}}))
                 changed.append(locale)
-        attempt(f"Заметка {pid}", lambda sid=sid: api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid, "attributes": {"reviewNote": NOTE}}}))
+        attempt(f"Заметка {pid}", lambda sid=sid: api("PATCH", f"v1/subscriptions/{sid}", {"data": {"type": "subscriptions", "id": sid, "attributes": {"reviewNote": review_note()}}}))
         note(f"Тексты {pid}", f"обновлены: {changed or 'без изменений'}")
 
 
@@ -455,7 +501,10 @@ def fix_submit(app):
     for sid, st, kinds in submissions(app): note("Отправка до", f"{sid[:8]} {st}: {kinds or 'пусто'}")
     iaps, subs = iap_states(app)
     note("Покупки до", f"{iaps}; подписки {subs}")
-    wanted_iaps = [x[0] for x in IAPS]
+    hidden = hidden_products()
+    wanted_iaps = [x[0] for x in IAPS if x[0] not in hidden]
+    subs = {pid: v for pid, v in subs.items() if pid not in hidden}
+    if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
     if all(iaps.get(p) in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED") for p in wanted_iaps) and all(v in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED") for v in subs.values()):
         note("Отправка", "покупки и подписки уже на проверке — ничего не делаем"); return
     # 1. Снять с проверки отправку с версией.
@@ -474,6 +523,8 @@ def fix_submit(app):
     with_version = [sid for sid, kinds in drafts if any(k.startswith("appStoreVersion:") for k in kinds)]
     rid = with_version[0] if with_version else (drafts[0][0] if drafts else api("POST", "v1/reviewSubmissions", {"data": {
         "type": "reviewSubmissions", "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"])
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
+    attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
     if not with_version:
         try:
             api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
@@ -485,7 +536,7 @@ def fix_submit(app):
     # 3. Покупки и подписки — к этой отправке (Apple прикрепляет первые покупки к версии в черновике), с повторами.
     for attempt_no in range(4):
         iaps, subs = iap_states(app)
-        pending = [(pid, "iap") for pid in wanted_iaps if iaps.get(pid) == "READY_TO_SUBMIT"] + [(pid, "sub") for pid, v in subs.items() if v == "READY_TO_SUBMIT"]
+        pending = [(pid, "iap") for pid in wanted_iaps if iaps.get(pid) == "READY_TO_SUBMIT"] + [(pid, "sub") for pid, v in subs.items() if v == "READY_TO_SUBMIT" and pid not in hidden]
         if not pending: break
         ids = {p["attributes"]["productId"]: p["id"] for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
         sids = sub_ids(app)
@@ -536,6 +587,45 @@ def pending_version(list_url, create_url, create_type, rel_name, rel_type, owner
     return created["id"], f"новая v{created['attributes'].get('version')} {created['attributes'].get('state')} (была {state})"
 
 
+def review_notes(app, vid=None):
+    """Заметки для проверяющего — только о показанных покупках: у версии (vid) и у уже созданных покупок (их заметку
+    прежний запуск мог написать о тарифах, которые сервер теперь скрывает)."""
+    text = review_note()
+    if vid:
+        current = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
+        attrs = {"demoAccountRequired": False, "notes": text}
+        if current and current.get("data"):
+            api("PATCH", f"v1/appStoreReviewDetails/{current['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current["data"]["id"], "attributes": attrs}})
+        else:
+            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
+                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
+    for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+        if (p["attributes"].get("reviewNote") or "") != text:
+            attempt(f"Заметка {p['attributes']['productId']}", lambda p=p: api("PATCH", f"v2/inAppPurchases/{p['id']}", {"data": {
+                "type": "inAppPurchases", "id": p["id"], "attributes": {"reviewNote": text}}}))
+
+
+def drop_hidden_items(app, rid):
+    """Черновик проверки мог собрать прошлый запуск: версии скрытых на сервере покупок и подписок (и группу подписок, если
+    ни одна подписка не показана) — убрать из него."""
+    hidden = hidden_products()
+    if not hidden: return
+    versions = set()
+    for x in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+        if x["attributes"]["productId"] in hidden:
+            versions |= {v["id"] for v in get_all(f"v2/inAppPurchases/{x['id']}/versions?limit=50")}
+    subs = sub_ids(app)
+    for pid, sid in subs.items():
+        if pid in hidden: versions |= {v["id"] for v in get_all(f"v1/subscriptions/{sid}/versions?limit=50")}
+    shown_subs = any(pid not in hidden for pid in subs)
+    for it in get_all(f"v1/reviewSubmissions/{rid}/items?limit=50"):
+        for k, val in (it.get("relationships") or {}).items():
+            ref = val.get("data") if isinstance(val, dict) else None
+            if isinstance(ref, dict) and (ref.get("id") in versions or (k == "subscriptionGroupVersion" and not shown_subs)):
+                attempt(f"Убрать из отправки {k}", lambda it=it: api("DELETE", f"v1/reviewSubmissionItems/{it['id']}"))
+                note("Отправка", f"скрытое на сервере убрано из {rid[:8]}: {k}")
+
+
 def add_item(rid, rel_name, rel_type, item_id):
     try:
         api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
@@ -564,23 +654,29 @@ def submit_versions(app):
             "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"]
         err = add_item(rid, "appStoreVersion", "appStoreVersions", vid)
         if err: note("Черновик", f"версия: {err}", "error"); return
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
+    attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
     errors, done = [], []
+    hidden = hidden_products()
+    if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
     ids = {x["attributes"]["productId"]: x["id"] for x in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200")}
-    for pid in [x[0] for x in IAPS]:
+    for pid in [x[0] for x in IAPS if x[0] not in hidden]:
         try:
             ver, info = pending_version(f"v2/inAppPurchases/{ids[pid]}/versions?limit=50", "v1/inAppPurchaseVersions", "inAppPurchaseVersions", "inAppPurchase", "inAppPurchases", ids[pid])
             err = ver and add_item(rid, "inAppPurchaseVersion", "inAppPurchaseVersions", ver)
             (errors if err else done).append(f"{pid}: {info}" + (f" → {err}" if err else ""))
         except Exception as e:
             errors.append(f"{pid}: {str(e)[:300]}")
-    for g in api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10").get("data") or []:
+    subscriptions = {pid: sid for pid, sid in sub_ids(app).items() if pid not in hidden}
+    # Группа подписок — только вместе с подписками, которые идут на проверку.
+    for g in (api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10").get("data") or []) if subscriptions else []:
         try:
             ver, info = pending_version(f"v1/subscriptionGroups/{g['id']}/versions?limit=50", "v1/subscriptionGroupVersions", "subscriptionGroupVersions", "subscriptionGroup", "subscriptionGroups", g["id"])
             err = ver and add_item(rid, "subscriptionGroupVersion", "subscriptionGroupVersions", ver)
             (errors if err else done).append(f"группа: {info}" + (f" → {err}" if err else ""))
         except Exception as e:
             errors.append(f"группа: {str(e)[:300]}")
-    for pid, sid in sub_ids(app).items():
+    for pid, sid in subscriptions.items():
         try:
             ver, info = pending_version(f"v1/subscriptions/{sid}/versions?limit=50", "v1/subscriptionVersions", "subscriptionVersions", "subscription", "subscriptions", sid)
             err = ver and add_item(rid, "subscriptionVersion", "subscriptionVersions", ver)
@@ -608,7 +704,10 @@ def resubmit_unresolved(app):
         note("Повторная отправка", "нет отправок с вопросами проверки — обычная отправка")
         submit_versions(app)
         return
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    attempt("Сведения для проверки", lambda: review_notes(app, versions[0]["id"] if versions else None))
     for r in pending:
+        attempt("Скрытое в отправке", lambda r=r: drop_hidden_items(app, r["id"]))
         try:
             api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"submitted": True}}})
             note("Повторная отправка", f"отправка {r['id'][:8]} снова на проверке")
@@ -665,15 +764,7 @@ def replace_build(app):
     attempt("Сборка", lambda: api("PATCH", f"v1/appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": newest["id"]}}))
     attempt("Шифрование", lambda: api("PATCH", f"v1/builds/{newest['id']}", {"data": {"type": "builds", "id": newest["id"],
                                                                                     "attributes": {"usesNonExemptEncryption": False}}}))
-    def review_details():
-        current_detail = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
-        attrs = {"demoAccountRequired": False, "notes": NOTE}
-        if current_detail and current_detail.get("data"):
-            api("PATCH", f"v1/appStoreReviewDetails/{current_detail['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current_detail["data"]["id"], "attributes": attrs}})
-        else:
-            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
-                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
-    attempt("Сведения для проверки", review_details)
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
     eula(vid)
     resubmit_unresolved(app)
 
@@ -710,15 +801,7 @@ def submit(app):
         attempt("Шифрование", lambda: api("PATCH", f"v1/builds/{builds[0]['id']}", {"data": {"type": "builds", "id": builds[0]["id"],
                                                                                         "attributes": {"usesNonExemptEncryption": False}}}))
     # Сведения для проверки: без входа, где покупки.
-    def review_details():
-        current = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
-        attrs = {"demoAccountRequired": False, "notes": NOTE}
-        if current and current.get("data"):
-            api("PATCH", f"v1/appStoreReviewDetails/{current['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current["data"]["id"], "attributes": attrs}})
-        else:
-            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
-                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
-    attempt("Сведения для проверки", review_details)
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
     attempt("Выпуск", lambda: api("PATCH", f"v1/appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
                                                                                    "attributes": {"releaseType": "MANUAL"}}}))
     def review():
@@ -731,14 +814,17 @@ def submit(app):
                 "reviewSubmission": rel("reviewSubmissions", rid), "appStoreVersion": rel("appStoreVersions", vid)}}})
         except Exception as e:
             if "already" not in str(e).lower(): note("Версия в проверку", str(e), "warning")
-        # Первые покупки и подписки — к той же отправке, когда версия уже в ней.
+        attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
+        # Первые покупки и подписки — к той же отправке, когда версия уже в ней; скрытые на сервере — нет.
+        hidden = hidden_products()
+        if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
         for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
-            if p["attributes"]["productId"] in {x[0] for x in IAPS} and p["attributes"].get("state") == "READY_TO_SUBMIT":
+            if p["attributes"]["productId"] in {x[0] for x in IAPS} - hidden and p["attributes"].get("state") == "READY_TO_SUBMIT":
                 attempt(f"К проверке {p['attributes']['productId']}", lambda p=p: api("POST", "v1/inAppPurchaseSubmissions", {"data": {
                     "type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", p["id"])}}}))
         groups = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
         for s in groups.get("included") or []:
-            if s["type"] == "subscriptions" and s["attributes"].get("state") == "READY_TO_SUBMIT":
+            if s["type"] == "subscriptions" and s["attributes"].get("state") == "READY_TO_SUBMIT" and s["attributes"]["productId"] not in hidden:
                 attempt(f"К проверке {s['attributes']['productId']}", lambda s=s: api("POST", "v1/subscriptionSubmissions", {"data": {
                     "type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", s["id"])}}}))
         api("PATCH", f"v1/reviewSubmissions/{rid}", {"data": {"type": "reviewSubmissions", "id": rid, "attributes": {"submitted": True}}})
@@ -837,15 +923,19 @@ def main():
         terr = territories()
         setup_app_price(app)
         setup_iaps(app, terr)
+        attempt("Заметки покупок", lambda: review_notes(app))
         setup_subs(app, terr)
     if "iaps" in mode:
+        attempt("Заметки покупок", lambda: review_notes(app))
+        hidden = hidden_products()
+        if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
         for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
-            if p["attributes"].get("state") == "READY_TO_SUBMIT":
+            if p["attributes"].get("state") == "READY_TO_SUBMIT" and p["attributes"]["productId"] not in hidden:
                 attempt(f"К проверке {p['attributes']['productId']}", lambda p=p: api("POST", "v1/inAppPurchaseSubmissions", {"data": {
                     "type": "inAppPurchaseSubmissions", "relationships": {"inAppPurchaseV2": rel("inAppPurchases", p["id"])}}}))
         g = api("GET", f"v1/apps/{app}/subscriptionGroups?limit=10&include=subscriptions")
         for x in g.get("included") or []:
-            if x["type"] == "subscriptions" and x["attributes"].get("state") == "READY_TO_SUBMIT":
+            if x["type"] == "subscriptions" and x["attributes"].get("state") == "READY_TO_SUBMIT" and x["attributes"]["productId"] not in hidden:
                 attempt(f"К проверке {x['attributes']['productId']}", lambda x=x: api("POST", "v1/subscriptionSubmissions", {"data": {
                     "type": "subscriptionSubmissions", "relationships": {"subscription": rel("subscriptions", x["id"])}}}))
     if "report" in mode:

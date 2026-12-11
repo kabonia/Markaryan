@@ -137,10 +137,31 @@ await MainActor.run {
     consent.revoke()
 }
 
-// Окно показать не удалось (нет сцены): презентер отвечает «Не сейчас» сразу, изнутри present.
-await MainActor.run { consent.present = { _ in consent.answer(false, prompt: consent.prompt) } }
+// Окно показать не удалось (нет сцены, Siri поверх приложения): презентер сразу, изнутри present, отвечает
+// `unshown` — запрос не уходит, но это не «Не сейчас»: следующий запрос спрашивает сразу, без паузы.
+var unshownCalls = 0
+await MainActor.run { consent.present = { _ in unshownCalls += 1; consent.unshown(prompt: consent.prompt) } }
 check(!(await consent.require(.photo)), "sheet could not be shown → request blocked at once")
-await MainActor.run { check(consent.asking == nil && !consent.isGranted, "nothing left waiting after a synchronous decline") }
+await MainActor.run { check(consent.asking == nil && !consent.isGranted, "nothing left waiting after the sheet could not be shown") }
+check(!(await consent.require(.text)), "next request is blocked too while the sheet cannot be shown")
+check(unshownCalls == 2, "…but it tried to show the sheet again: no quiet time after unshown (\(unshownCalls))")
+await MainActor.run {
+    consent.unshown(prompt: consent.prompt - 1)
+    check(consent.asking == nil, "a stale unshown is ignored")
+    consent.present = { shown.append($0) }
+}
+let afterUnshown = Task { await consent.require(.photo) }
+check(await waitForPrompt() == .photo, "sheet shown right away once the app can show it")
+await MainActor.run {
+    consent.unshown(prompt: consent.prompt - 1)
+    check(consent.asking == .photo, "unshown of an older window does not touch the new one")
+    consent.answer(false, prompt: consent.prompt)
+}
+check(!(await afterUnshown.value), "not now from the shown sheet")
+let shownBefore = shown.count
+check(!(await consent.require(.photo)), "a real not now still starts the quiet time")
+await MainActor.run { check(shown.count == shownBefore, "no window within the quiet time after a real not now") }
+clock = clock.addingTimeInterval(AIConsent.quietAfterDecline + 1)
 
 // Старая версия текста — спросить снова.
 let old = try! JSONEncoder().encode(AIConsentRecord(version: AIConsent.version - 1, granted: true, at: clock))
@@ -158,6 +179,35 @@ check(AIConsentDeclined().errorDescription?.isEmpty == false, "declined message"
 // Помощник по словам в тексте ошибки решает, что случилось: отказ не должен выглядеть обрывом связи или разрешением iOS.
 let declinedText = AIConsentDeclined.key.lowercased()
 check(!["сеть", "интернет", "доступ", "разреш", "отмен", "лимит"].contains { declinedText.contains($0) }, "declined text has no trigger words")
+
+// Переключатель включили снова сразу после «Не сейчас» — это новое действие человека: окно снова, а не тихий отказ.
+let toggled = await MainActor.run { () -> AIConsent in
+    let c = AIConsent(defaults: UserDefaults(suiteName: suite + "-toggle")!, now: { clock })
+    c.close = {}
+    return c
+}
+var toggleShown = 0
+await MainActor.run { toggled.present = { _ in toggleShown += 1 } }
+func waitForToggle() async -> Bool {
+    for _ in 0..<200 {
+        if await MainActor.run(body: { toggled.asking != nil }) { return true }
+        await Task.yield()
+    }
+    return false
+}
+let firstSwitch = Task { await toggled.require(.photo, askAgain: true) }
+check(await waitForToggle(), "switch on asks")
+await MainActor.run { toggled.answer(false, prompt: toggled.prompt) }
+check(!(await firstSwitch.value), "not now → switch goes off")
+check(!(await toggled.require(.photo)), "a chained request right after not now stays quiet")
+let secondSwitch = Task { await toggled.require(.photo, askAgain: true) }
+check(await waitForToggle(), "switching on again right away asks again")
+await MainActor.run {
+    check(toggleShown == 2, "two windows for two switch-ons (\(toggleShown))")
+    toggled.answer(true, prompt: toggled.prompt)
+}
+check(await secondSwitch.value, "allowed on the second switch-on")
+UserDefaults.standard.removePersistentDomain(forName: suite + "-toggle")
 
 defaults.removePersistentDomain(forName: suite)
 if failures == 0 { print("AI consent tests passed") } else { print("\(failures) AI consent test(s) failed"); exit(1) }

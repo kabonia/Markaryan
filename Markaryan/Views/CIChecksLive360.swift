@@ -555,7 +555,7 @@ enum ImportDemo {
         let sofa = Room3DBuilder.furniture(kind: "sofa", name: "Диван", width: 2.2, depth: 0.95,
                                           color: UIColor(red: 0.42, green: 0.47, blue: 0.4, alpha: 1), accent: UIColor(red: 0.78, green: 0.63, blue: 0.35, alpha: 1))
         scene.rootNode.addChildNode(sofa)
-        guard let url = try? GLBExport.export(scene: scene, name: "Диван Nordic") else { return nil }
+        guard let url = try? GLBExport.export(scene: scene, name: "Диван Nordic".tr) else { return nil }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("import-demo", isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -588,7 +588,7 @@ struct ImportedModelStudioRoute: View {
             guard target == nil, var room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), !room.proposals.isEmpty,
                   let url = ImportDemo.glb(), let scene = try? ImportedModels.load(url) else { return }
             let made = ImportedModels.normalized(scene, unit: 1, tilt: 0, turn: 0)
-            guard let meta = try? ImportedModels.store(from: url, name: "Диван Nordic", unit: 1, tilt: 0, turn: 0, mount: .floor, preview: made.node, size: made.size) else { return }
+            guard let meta = try? ImportedModels.store(from: url, name: "Диван Nordic".tr, unit: 1, tilt: 0, turn: 0, mount: .floor, preview: made.node, size: made.size) else { return }
             let b = room.bounds
             var piece = DesignFurniture(name: meta.name, kind: meta.mount.kind, x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2,
                                         width: meta.width, depth: meta.depth, rotation: 0, height: meta.height)

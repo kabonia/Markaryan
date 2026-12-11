@@ -92,8 +92,13 @@ enum AssistantScreenText {
         return String(text.prefix(limit - 1)) + "…"
     }
 
-    /// «3,42» — метры для контекста и ответов.
-    static func metres(_ value: Double) -> String { PlanEditor.meters(value) }
+    /// Размер для ответа голосом: «1,2 м», «1.2 m» или «3′ 11 ½″» — как выбрано в профиле; без лишних нулей.
+    /// Контекст для сервера остаётся в метрах (аргументы действий — метры).
+    static func length(_ meters: Double) -> String {
+        let cm = (meters * 100).rounded()
+        let digits = cm.truncatingRemainder(dividingBy: 100) == 0 ? 0 : (cm.truncatingRemainder(dividingBy: 10) == 0 ? 1 : 2)
+        return Units.length(meters, digits: digits)
+    }
 
     /// Нижний регистр, ё → е, без лишних пробелов и знаков.
     static func normalized(_ text: String) -> String {
@@ -189,7 +194,7 @@ enum AssistantPlanVoice {
             side = fits.filter { $0.doors.isEmpty && $0.windows.isEmpty }.max { $0.length < $1.length } ?? fits.max { $0.length < $1.length }
         }
         guard let side, let from = freeSpot(on: side, width: spec.width) else {
-            return .failure(.value(String(format: "Нет места для проёма шириной %@ м".tr, PlanEditor.meters(spec.width))))
+            return .failure(.value(String(format: "Нет места для проёма шириной %@".tr, AssistantScreenText.length(spec.width))))
         }
         spec.wall = side.number
         spec.from = from

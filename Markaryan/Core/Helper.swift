@@ -34,9 +34,19 @@ struct HelperMessage: Identifiable {
     @Published var notice: String?
     /// Последняя ошибка — нехватка кредитов: в сообщении кнопка «Пополнить».
     @Published var needsTopUp = false
+    /// Плашка — о согласии на обработку нейросетью, а не о сбое: без кнопки «Написать в поддержку».
+    @Published private(set) var consentNotice = false
     /// Tour: nil — off, -1 — the offer, 0… — steps.
     @Published var tourStep: Int?
-    weak var store: AppStore?
+    weak var store: AppStore? {
+        // Приложение запустилось: «Отменить» в «Что делал ИИ» работает и до первого разговора с помощником; память
+        // помощника из прежних версий уходит из резервной копии, даже если помощника не открывают.
+        didSet {
+            guard store != nil else { return }
+            AssistantDataUndo.installJournalUndo()
+            AssistantMemory.excludeStoredFileFromBackup()
+        }
+    }
     private var lastReports: [String: Date] = [:]
     /// Функция, которую попросили открыть («открой 3D‑студию»): главная открывает её через общий пульт функций.
     @Published var pendingFeature: String?
@@ -106,9 +116,9 @@ struct HelperMessage: Identifiable {
         Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
         объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
         Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
-        ГДЕ ЧТО. Вкладки внизу: «Главная» (мои проекты, начать проект, путь проекта из 4 шагов, все функции, поиск), «Смета» (калькуляторы; смета по документам — АР, КР, ТЗ, Excel или список работ; смета по рыночным ценам),
+        ГДЕ ЧТО. Вкладки внизу (четыре, шар помощника — посередине): «Главная» (мои проекты, начать проект, путь проекта из 4 шагов, все функции, поиск), «Смета» (калькуляторы; смета по документам — АР, КР, ТЗ, Excel или список работ; смета по рыночным ценам),
         «Дизайн» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Проект» (объекты, бюджет план/факт, задачи, фото, журнал, совместный доступ по коду),
-        «Профиль» (тарифы и баланс, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, единицы, голосовой помощник, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия).
+        «Профиль» — не вкладка, а аватар справа вверху на «Главной» и в «Проекте»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, единицы, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка рядом с аватаром на «Главной».
         Внизу по центру — шар голосового помощника: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
         Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
         Все функции приложения (id — название: зачем):
@@ -264,6 +274,12 @@ struct HelperMessage: Identifiable {
         do {
             for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
             if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
+        } catch let error as AIConsentDeclined {
+            // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
+            // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
+            messages[index].text = error.localizedDescription
+            messages[index].offersOperator = true
+            return
         } catch {
             // Fix it ourselves first: one quiet retry without streaming.
             do {
@@ -285,6 +301,12 @@ struct HelperMessage: Identifiable {
 
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
+        // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
+        if error is AIConsentDeclined {
+            let text = error.localizedDescription
+            Task { @MainActor in self.showConsentNotice(text) }
+            return
+        }
         let description = error.localizedDescription
         // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
         let topUp = (error as? ClaudeError)?.needsTopUp ?? false
@@ -292,8 +314,15 @@ struct HelperMessage: Identifiable {
         Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
     }
 
+    private func showConsentNotice(_ text: String) {
+        needsTopUp = false
+        consentNotice = true
+        notice = text
+    }
+
     private func handleFailure(description: String, action: String?, topUp: Bool = false, explained: Bool = false) {
         if description.lowercased().contains("отмен") || description.lowercased().contains("cancel") { return }
+        consentNotice = false
         // Кончились кредиты — в сообщении сразу кнопка «Пополнить», а не только текст «зайдите в Профиль…».
         let lower = description.lowercased()
         needsTopUp = topUp || (lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните")))
@@ -320,7 +349,9 @@ struct HelperMessage: Identifiable {
         if explained, !description.isEmpty { return what + " " + description }
         let lower = description.lowercased()
         let advice: String
-        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || lower.contains("сеть") || lower.contains("timed out") || lower.contains("время ожидания") {
+        // «Сеть», «сети», но не «нейросеть»: ошибка нейросети — не обрыв связи.
+        let network = lower.range(of: "(^|[^а-яё])сет(ь|и|ью)([^а-яё]|$)", options: .regularExpression) != nil
+        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || network || lower.contains("timed out") || lower.contains("время ожидания") {
             advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось.".tr
         } else if lower.contains("лимит") || lower.contains("429") {
             advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра.".tr
@@ -352,11 +383,11 @@ struct HelperMessage: Identifiable {
 
     struct TourStep { let tab: Int?; let icon: String; let title: String; let text: String }
     let tour: [TourStep] = [
-        TourStep(tab: 0, icon: "house.fill", title: "Главная", text: "Самое нужное в одном месте: дизайн по фото, AR‑рулетка, счёт по фото и быстрые калькуляторы."),
+        TourStep(tab: 0, icon: "house.fill", title: "Главная", text: "Ваш проект и всё, чтобы начать новый: скан лидаром, размеры комнаты, дизайн по фото, смета по документам. Ниже — недавнее и инструменты."),
         TourStep(tab: 1, icon: "function", title: "Смета", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
         TourStep(tab: 2, icon: "cube.transparent.fill", title: "Дизайн", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
         TourStep(tab: 3, icon: "folder.fill", title: "Проект", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Город для цен и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
+        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар справа вверху: город для цен, баланс и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
         TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Шар внизу по центру — голосовой помощник. Нажмите один раз и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
     ]
 
@@ -367,7 +398,12 @@ struct HelperMessage: Identifiable {
         closeRequest &+= 1
         startTour()
     }
-    func startTour() { tourStep = 0; applyTourTab() }
+    func startTour() {
+        // Экскурсия начинается с «Главной» — её памятка после экскурсии уже не нужна.
+        FeatureIntro.home.markSeen()
+        tourStep = 0
+        applyTourTab()
+    }
     func nextTourStep() {
         guard let step = tourStep else { return }
         if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { tourStep = nil }
@@ -402,7 +438,8 @@ struct HelperNoticeBanner: View {
     @ViewBuilder private var banner: some View {
         if let notice = helper.notice {
             HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : "sparkles", palette: helper.needsTopUp ? .amber : .violet, size: 38)
+                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : helper.consentNotice ? "hand.raised.fill" : "sparkles",
+                                 palette: helper.needsTopUp ? .amber : .violet, size: 38)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if helper.needsTopUp {
@@ -412,7 +449,7 @@ struct HelperNoticeBanner: View {
                                 .background(Theme.accentGradient, in: Capsule())
                         }
                         .buttonStyle(.pressScale)
-                    } else {
+                    } else if !helper.consentNotice {
                         Button { helper.notice = nil; showSupport = true } label: {
                             Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)

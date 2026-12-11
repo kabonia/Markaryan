@@ -85,11 +85,15 @@ struct ProStudioView: View {
     @State private var showFiles = false
     @State private var importing: ModelImportDraft?
     @State private var recognizing = false
+    /// Запрос «По фото»: «Отмена» на карточке ожидания обрывает его (сеть может висеть до 4 минут).
+    @State private var recognizeTask: Task<Void, Never>?
     @State private var showFileForYard = false
     // Подсказка первого входа, вопрос перед платным рендером, отметка «Сохранено»
     @ObservedObject private var billing = BillingCenter.shared
     @AppStorage("coach.proStudio") private var coachSeen = false
     @AppStorage("coach.studio2") private var coach2Seen = false
+    /// Подсказка первого входа вот‑вот появится — подсказка о щипке ждёт её конца (иначе обе разом и показ сгорает).
+    @State private var coachPending = false
     @State private var renderAsk = false
     @State private var savedShown = false
     @State private var savedTick = 0
@@ -114,15 +118,65 @@ struct ProStudioView: View {
     @State private var objectHeight: CGFloat = 0
     @State private var screenSize: CGSize = .zero
     @State private var safeInsets = EdgeInsets()
-    @State private var renderSheet = false
     @State private var settingsOpen = false
     @State private var extrasOpen = false
-    @State private var renderDraft = false
-    @State private var renderCrop: StudioRenderAspect?
+    // «Снимок этого вида»: карточка под живым 3D (не системный лист), ход HD на плашке, готовый кадр
+    @State private var renderCardOpen = false
+    @State private var renderCardHeight: CGFloat = 250
+    /// Что за кадр на экране результата: черновик, HD или точный 3D вместо искажённого.
+    @State private var renderKind: StudioRenderResult.Kind = .draft
+    /// Кредиты, возвращённые за показанный точный 3D‑кадр (строка под ним); у черновика и обычного HD — 0.
+    @State private var renderRefunded = 0
+    /// Списано за показанный кадр по чеку сервера (`LockedRenderResult.chargedCredits`); nil — не сообщал.
+    @State private var renderCharged: Int?
+    /// Последний запрос HD — для бесплатной перерисовки того же кадра.
+    @State private var renderRun: StudioRenderRun?
+    /// Точный 3D‑кадр того же вида — сравнение «3D / рендер».
+    @State private var renderBefore: UIImage?
+    /// Рисуется HD: задача (её останавливают), ход на плашке.
+    @State private var renderTask: Task<Void, Never>?
+    @State private var renderJobShown: RenderJobState?
+    @State private var renderRunning: StudioRenderRun?
+    /// HD готов, пока человек правил план: плашка «Рендер готов · Смотреть».
+    @State private var renderPending: UIImage?
+    /// «Пополнить»: экран кредитов.
+    @State private var billingOpen = false
     // «ИИ‑дизайн»: ИИ‑дизайнер для комнаты в фокусе (как в карточке плана), концепция — сразу в студии
     @State private var designTarget: StudioDesignTarget?
     @State private var designBusy = false
     @AppStorage("studio.render.aspect") private var renderAspect: StudioRenderAspect = .standard
+    // Лист предмета открывают «Размер» и «Вид и материал»; без них у предмета — только меню над ним.
+    @ObservedObject private var objectBus = StudioObjectBus.shared
+    @ObservedObject private var prefs = StudioPrefs.shared
+    /// Предмет, для которого студия открыла лист предмета (выбор сменился на него же — лист остаётся).
+    @State private var objectSheetFor: ProStudioController.Selection?
+    /// Последняя открытая вкладка: лист, потянутый пальцем, открывается на ней.
+    @State private var lastTab: StudioSheetTab?
+    /// Меню комнаты на плане («Переименовать», «Отделка», «Размеры», «Удалить комнату») — у точки касания.
+    @State private var roomMenu: StudioRoomMenuTarget?
+    /// «×» в примере с правками: выйти без сохранения?
+    @State private var leaveAsk = false
+    /// Эта студия в списке «стереть после сбоя» (`StudioPendingPurge`): её удаления ещё можно отменить, пока она открыта.
+    @State private var session = UUID()
+    /// «Поделиться» голосом: выбор, что отправить.
+    @State private var shareAsk = false
+    /// «Удалено: диван · Отменить» — после удаления и замены предмета.
+    @State private var undoNote: String?
+    @State private var undoTick = 0
+    /// Чья плашка: номер правки и этаж, на которых она появилась. Другая правка, «Отменить»/«Вернуть» или другой этаж —
+    /// плашка уходит, и её «Отменить» не отменяет чужой шаг.
+    @State private var noteEdits = 0
+    @State private var noteLevel = 0
+    /// Когда показана плашка «Удалено · Отменить»: ответ, пришедший позже (не вместе с ней), её сменяет.
+    @State private var undoShownAt = Date.distantPast
+    /// Что было в комнатах до правки — понять, что предмет удалили или заменили.
+    @State private var itemsSeen = StudioItemsSeen()
+    /// Высота тела без клавиатуры (для расчёта, сколько закрывает клавиатура).
+    @State private var bodyHeight: CGFloat = 0
+    /// «Мебель скрыта · Показать» нажали — тост «Мебель снова видна» не нужен.
+    @State private var unhideByChip = false
+    /// Ключ сохранённого режима (2D или 3D) проекта; nil — пример и снимки экрана: не сохраняем.
+    private let modeKey: String?
     /// Начальное состояние (снимки экрана, демо): вызывается, когда сцена уже на экране.
     private let configure: ((ProStudioController) -> Void)?
 
@@ -133,12 +187,26 @@ struct ProStudioView: View {
         self.isDemo = isDemo
         self.startPanel = startPanel
         self.configure = configure
+        let key = persist && !isDemo ? Self.modeKey(plans) : nil
+        self.modeKey = key
+        // Без явного режима студия открывается на плане (план — главный экран); у своего проекта — в том режиме,
+        // в котором его оставили (2D или 3D). Снимки экрана, «снаружи» и инструмент плана — как просили.
+        var mode = startMode
+        if mode == nil, startPlanTool == nil, configure == nil, !startOutside, !plans.isEmpty {
+            let saved = key.flatMap { UserDefaults.standard.string(forKey: $0) }.flatMap(ProStudioController.Mode.init(rawValue:))
+            mode = saved == .inside ? .inside : .plan
+        }
         // Внутри автозамыкания: студия и сцена дома строятся один раз, а не при каждой перерисовке родителя.
         // Тип объекта: пример «Дом в соснах» — дом; иначе — активный объект (квартира — без дома снаружи).
         let setting: ObjectSetting = setting ?? (isDemo ? .demoHouse : .forRooms(plans))
         _studio = StateObject(wrappedValue: Self.makeStudio(plans: plans, focus: focus, title: title, house: house, startOutside: startOutside,
-                                                            startMode: startMode, startPlanTool: startPlanTool, setting: setting))
-        _planMounted = State(initialValue: startMode == .plan || startPlanTool != nil)
+                                                            startMode: mode, startPlanTool: startPlanTool, setting: setting))
+        _planMounted = State(initialValue: mode == .plan || startPlanTool != nil)
+    }
+
+    /// Ключ последнего режима проекта (квартира или комната).
+    private static func modeKey(_ plans: [FloorPlan]) -> String? {
+        plans.first.map { "studio.mode." + ($0.apartmentID ?? $0.id).uuidString }
     }
 
     @MainActor private static func makeStudio(plans: [FloorPlan], focus: (FloorPlan.ID, UUID?)?, title: String, house: HouseResult?,
@@ -170,11 +238,17 @@ struct ProStudioView: View {
         GeometryReader { geo in
             ZStack {
                 stage
+                // «Снимок этого вида»: рамка выбранной пропорции над живым 3D — что в ней, то и в кадре.
+                if renderCardOpen, render == nil, studio.mode != .plan {
+                    StudioAspectFrame(aspect: renderAspect, insets: stageInsetsNow)
+                        .transition(.opacity)
+                }
                 chrome(geo)
                 overlays
                 // Миниатюра из каталога летит к месту предмета (касания проходят насквозь).
                 WowFlyLayer()
             }
+            .onChange(of: geo.size.height, initial: true) { _, height in bodyHeight = height }
         }
         .background { layoutReader }
         .overlayPreferenceValue(StudioCoachTargets.self) { targets in
@@ -190,7 +264,6 @@ struct ProStudioView: View {
         .background { keyboardShortcuts }
         .background { chromeEvents }
         .statusBarHidden(false)
-        .modifier(StudioIntroGate(active: configure == nil && !isDemo))
         .onAppear(perform: appear)
         .onDisappear(perform: disappear)
         .onReceive(AssistantBus.shared.studio) { handle($0) }
@@ -199,13 +272,20 @@ struct ProStudioView: View {
                          details: { studio.voiceDetails() }, handle: { action in voicePerform(action) })
         .onChange(of: studio.mode) { _, mode in
             if mode == .plan { planMounted = true }
+            // Свой проект откроется в том же режиме (снаружи — нет: дом открывают отдельно).
+            if let modeKey, mode != .outside { UserDefaults.standard.set(mode.rawValue, forKey: modeKey) }
             publish()
         }
         .onChange(of: studio.focus) { _, _ in publish() }
         .onChange(of: studio.selection) { _, _ in publish() }
         .onChange(of: studio.revision) { _, _ in publish() }
         .onChange(of: studio.estimate.total) { old, new in showDelta(new - old) }
-        .onChange(of: studio.toast) { _, text in scheduleToastHide(text) }
+        .onChange(of: studio.toast) { _, text in
+            scheduleToastHide(text)
+            // Новое сообщение важнее старой плашки «Удалено · Отменить»: она стоит над тостом и прятала ответы
+            // («Гостиная: 8 предметов») до 4 с. Отменить по-прежнему можно кнопкой ↶ внизу.
+            if text != nil, undoNote != nil, Date().timeIntervalSince(undoShownAt) > 0.6 { hideUndoNote() }
+        }
         .modifier(StudioPriceRefresh(studio: studio))
     }
 
@@ -226,6 +306,8 @@ struct ProStudioView: View {
     private struct StudioMarketTarget: Identifiable { let id = UUID(); let plan: FloorPlan; let proposal: DesignProposal }
     private struct StudioShopTarget: Identifiable { let id = UUID(); let room: Int; let item: Int }
     private struct StudioDesignTarget: Identifiable { let id = UUID(); let plan: FloorPlan }
+    /// Меню комнаты: комната и точка касания (координаты экрана; nil — середина свободной области).
+    private struct StudioRoomMenuTarget: Equatable { let room: Int; let point: CGPoint? }
 
     // MARK: Образцы отделки — один раз на запуск (рисуются и читаются с диска не на каждом кадре)
 
@@ -255,19 +337,44 @@ extension ProStudioView {
                 store.savePlan(plan)
                 flashSaved()
             }
+            // Удалённая комната сразу уходит из проекта; её файлы стираются при закрытии студии (до этого «Отменить» её вернёт).
+            // Снимок комнаты — ещё и в список «стереть после сбоя»: закроет студию система или помощник — файлы не
+            // останутся ничьими, а оплаченные рендеры попадут в «Оплаченные» при следующем открытии студии.
+            let session = session
+            studio.onDelete = { plan in
+                store.floorPlans.removeAll { $0.id == plan.id }
+                StudioPendingPurge.add(plan, project: store.activeProjectID, session: session)
+            }
+            if !isDemo {
+                StudioPendingPurge.sweep(store: store)
+                StudioPendingPurge.open(session)
+            }
         }
         StudioPriceBook.userFloorPrice = { key in UserMaterialFiles.material(key)?.pricePerM2 }
         library = ImportedModels.all()
+        // Что стоит в комнатах сейчас — чтобы после удаления предложить «Отменить».
+        itemsSeen = StudioItemsSeen(studio.rooms)
         // Голос ждёт режим студии — публикуем сразу, до `configure`.
         publish()
         // Сохранённое «Скрыть мебель» («Вид и привязки») действует и в 3D.
         StudioPrefs.shared.apply(to: studio)
-        if firstVisit {
+        // Второе касание пола той же комнаты в 3D — то же меню комнаты у пальца, что на плане.
+        studio.onRoomMenu = { room, point in openRoomMenu(room, at: point) }
+        // Открыли сразу на панели (голосом, из другого экрана) — подсказку первого входа не прячем под лист: она будет в следующий раз.
+        if firstVisit && startPanel == nil {
             coach2Seen = true
             coachSeen = true
+            coachPending = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
+                // Подсказки — когда 3D уже нарисовано, а не поверх заставки «Строим 3D…» (не дольше 15 с ожидания).
+                var waited = 0
+                while studio.mode == .inside, !studio.sceneDrawn, waited < 150 {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    waited += 1
+                }
                 withAnimation(.easeInOut(duration: 0.25)) { studio.coachStep = 0 }
+                coachPending = false
             }
         }
         if let startPanel {
@@ -327,11 +434,46 @@ extension ProStudioView {
         if wide != wideLayout { wideLayout = wide }
     }
 
-    /// «×»: сначала подсказка и панель слева (iPad); потом — выход из студии (поднятый лист не мешает).
+    /// «×»: сначала подсказка, меню комнаты, панель слева (iPad) и лист на весь экран (его верх — сразу под «×»);
+    /// потом — выход. Пример не сохраняется: если в нём что‑то меняли, сначала спрашиваем.
     private func close() {
         if studio.coachStep != nil { finishCoach(); return }
+        if roomMenu != nil { closeRoomMenu(); return }
+        if render != nil { closeResult(); return }
+        if renderCardOpen { closeRenderCard(); return }
         if studio.panel != nil, wideLayout { withAnimation(.snappy) { studio.panel = nil }; return }
+        if !wideLayout, sheetDetent == .full { collapseSheet(); return }
+        // Правки на других этажах тоже считаются: у каждого этажа своя история «Отменить».
+        if !persist || isDemo, studio.hasUndoableEdits { leaveAsk = true; return }
+        leave()
+    }
+
+    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «3D‑обмер»): удалённые комнаты —
+    /// насовсем, замыкания контроллера отпущены (иначе закрытая студия вместе со сценой держится в памяти через
+    /// `onRoomMenu` и `onDelete`, захватившие этот экран), потом `next` — когда студия уже ушла с экрана.
+    private func leave(then next: (() -> Void)? = nil) {
+        purgeDeletedRooms()
+        studio.onRoomMenu = nil
+        studio.onDelete = nil
         dismiss()
+        if let next { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: next) }
+    }
+
+    /// Комнаты, удалённые в студии и не возвращённые «Отменить», — насовсем, с файлами (скан, рендеры). Только при
+    /// выходе: `onDisappear` срабатывает и под полноэкранными окнами (прогулка), пока студия ещё открыта и «Отменить»
+    /// должна вернуть комнату целиком.
+    private func purgeDeletedRooms() {
+        guard persist, !isDemo else { return }
+        for plan in studio.deletedRooms where !store.floorPlans.contains(where: { $0.id == plan.id }) { store.deletePlan(plan) }
+        studio.deletedRooms.removeAll()
+        // Удаления этой студии разобраны (стёрты или отменены) — снимки «после сбоя» больше не нужны.
+        StudioPendingPurge.forget(session: session)
+        StudioPendingPurge.close(session)
+    }
+
+    /// «Свой проект» из примера: студия закрывается, открывается обмер комнаты.
+    private func startOwnProject() {
+        leave { store.showRoomScan = true }
     }
 
     private func finishCoach() {
@@ -396,9 +538,11 @@ extension ProStudioView {
 
     private var stage: some View {
         ZStack {
-            if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio) }
+            // Пока SceneKit не нарисовал первый кадр (первое открытие после установки — сборка шейдеров), над 3D —
+            // «Строим 3D: стены, свет, мебель…», а не пустое место.
+            if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio).overlay { StudioSceneLoadingCover(studio: studio) } }
             if studio.mode == .outside {
-                if let twin = studio.twin { TwinSceneView(controller: twin) } else { Self.stageColor }
+                if let twin = studio.twin { StudioTwinStage(twin: twin) } else { Self.stageColor }
             }
             if planMounted, !studio.rooms.isEmpty { planCanvas }
             if studio.mode == .inside { StudioLabelsOverlay(labels: studio.labels) }
@@ -409,10 +553,14 @@ extension ProStudioView {
 
     private var planCanvas: some View {
         let on = studio.mode == .plan
+        // Низ «ИИ‑дизайн» под рельсом из стольких кнопок, сколько их сейчас (у дома — семь): широкий план под ним не встаёт.
+        let railTop: CGFloat = safeInsets.top + 4
+        let railBottom: CGFloat = railTop + StudioChromeMetrics.railHeight(railCount) + 16 + StudioChromeMetrics.button
         return StudioPlanCanvas(rooms: studio.rooms, revision: studio.revision, focus: studio.focus, selection: studio.selection,
-                                tool: $studio.planTool, openingTemplate: studio.openingTemplate, layers: studio.layers,
+                                tool: $studio.planTool, openingTemplate: $studio.openingTemplate, layers: studio.layers,
                                 flagged: studio.flagged, insets: planInsets, cardBottom: planCardBottom, selectionBottom: planSelectionBottom,
-                                fitToken: fitToken, actions: planActions, isActive: on)
+                                fitToken: fitToken, actions: planActions, isActive: on, landing: studio.landing,
+                                railBottom: railBottom, sheetBottom: planSheetBottom, roomFocusToken: studio.roomFocusToken)
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
             .accessibilityHidden(!on)
@@ -420,16 +568,56 @@ extension ProStudioView {
 
     private var planActions: StudioPlanActions {
         let studio = studio
-        return StudioPlanActions(
-            select: { room, item in studio.select(room: room, item: item) },
+        var actions = StudioPlanActions(
+            select: { room, item in
+                studio.select(room: room, item: item)
+                // Касание плана мимо предметов над поднятым листом — лист уходит вниз.
+                if item == nil { stageTapped() }
+            },
             replaceFurniture: { room, item, value in studio.replaceFurniture(room: room, item: item, with: value) },
             replacePlan: { room, plan in studio.replacePlan(room: room, with: plan) },
             itemAction: { action in itemAction(action) },
             notify: { text in studio.toast = text },
-            openListEditor: { room in if studio.rooms.indices.contains(room) { editOpenings = studio.rooms[room].id } },
+            openListEditor: { room in
+                guard studio.rooms.indices.contains(room) else { return }
+                // «Списком» правит сохранённый план; у примера его нет — вместо вечной загрузки объясняем.
+                guard store.floorPlans.contains(where: { $0.id == studio.rooms[room].id }) else {
+                    studio.toast = "Это пример — правки в нём не сохраняются. В своём проекте всё сохраняется само.".tr
+                    return
+                }
+                editOpenings = studio.rooms[room].id
+            },
             selectionAnchor: { point in coachAnchor = point },
             drop: { name, room, point in dropEntry(name, room: room, at: point) },
             wallPicked: { pick in studio.voiceWall = pick })
+        // Подпись «220 × 95 см» у выбранного — лист «Размер».
+        actions.openSize = { openObjectSheet(.size) }
+        // Второе касание подписи комнаты или удержание на комнате — меню комнаты у пальца.
+        actions.roomMenu = { room, point in openRoomMenu(room, at: point) }
+        // Вторая сторона общей двери из листа «Тип и цена» — тем же шагом «Отменить», что и первая.
+        actions.replaceTwin = { room, plan in studio.replaceTwinPlan(room: room, with: plan) }
+        return actions
+    }
+
+    /// Лист предмета на вкладке: «Размер» или «Вид и материал». Без выбранного предмета — подсказка.
+    private func openObjectSheet(_ tab: StudioObjectBus.Tab) {
+        guard studio.selectedItem != nil else { studio.toast = "Сначала выберите предмет".tr; return }
+        if !wideLayout, sheetDetent != .collapsed { collapseSheet() }
+        objectSheetFor = studio.selection
+        withAnimation(sheetAnimation) {
+            objectBus.tab = tab
+            objectBus.collapsed = false
+            objectBus.sheetOpen = true
+        }
+    }
+
+    /// Касание сцены мимо предметов (план или 3D): поднятый лист сворачивается. Остаётся открытым для «Отделки»
+    /// (там касанием выбирают комнату и красят кистью) и пока работают кисть или рулетка.
+    private func stageTapped() {
+        if roomMenu != nil { closeRoomMenu() }
+        guard sheetExpanded, sheetTab != .finish, !studio.brush, studio.tool != .measure,
+              studio.mode != .plan || studio.planTool == .select else { return }
+        collapseSheet()
     }
 
     /// Холст во весь экран; занятые хромом края — в координатах всего экрана: сверху «×» и помощник, справа рельс,
@@ -448,10 +636,23 @@ extension ProStudioView {
         return cardTop + 10 + StudioChromeMetrics.button
     }
 
-    /// Сколько снизу закрывает лист предмета (на телефоне): выбранный под ним — план сдвигается вверх.
+    /// Сколько снизу закрывает лист предмета (на телефоне), с клавиатурой, пока вводят размер: выбранный под ним —
+    /// план сдвигается вверх.
     private var planSelectionBottom: CGFloat {
         guard showsObjectSheet, !wideLayout, objectHeight > 0 else { return 0 }
-        return objectHeight + safeInsets.bottom
+        return objectHeight + max(safeInsets.bottom, keyboardHeight)
+    }
+
+    /// Поднятый лист вкладок от нижнего края экрана (0 — свёрнут): «сюда встанет» и комната на плане не прячутся под ним.
+    private var planSheetBottom: CGFloat {
+        guard sheetExpanded else { return 0 }
+        return sheetDetent == .full ? fullHeight : halfHeight
+    }
+
+    /// Клавиатура от нижнего края экрана (0 — спрятана).
+    private var keyboardHeight: CGFloat {
+        guard bodyHeight > 0, screenSize.height - bodyHeight > 40 else { return 0 }
+        return screenSize.height - bodyHeight + safeInsets.bottom
     }
 
     private func itemAction(_ action: StudioItemAction) {
@@ -460,10 +661,7 @@ extension ProStudioView {
         case .duplicate: studio.duplicateSelected()
         case .recolor:
             // Лист предмета: вкладка «Вид и материал».
-            withAnimation(.snappy) {
-                StudioObjectBus.shared.tab = .look
-                StudioObjectBus.shared.collapsed = false
-            }
+            openObjectSheet(.look)
         case .show3D: showIn3D()
         case .delete: studio.deleteSelected()
         }
@@ -493,13 +691,20 @@ extension ProStudioView {
             extrasPanel
             bottomControls(geo)
             if showsObjectMenu {
-                StudioObjectMenuLayer(studio: studio, limits: objectMenuLimits, more: {})
+                // «Размер» и «Вид и материал» из «ещё» меню открывают лист предмета.
+                StudioObjectMenuLayer(studio: studio, limits: objectMenuLimits, more: { objectBus.sheetOpen = true })
             }
             leftPanel
             bottomArea
+            // Готовый кадр — под строкой «×» и помощника: голос работает и над рендером.
+            if let render {
+                renderResult(render)
+                    .transition(.opacity)
+            }
             // Последним: тост («Диван — в комнате …», «В избранном») виден и над поднятым листом.
             topLeft
             if toastAtBottom { bottomToast }
+            roomMenuLayer
         }
         .animation(.snappy, value: studio.panel)
         .animation(.snappy, value: studio.selection)
@@ -530,21 +735,54 @@ extension ProStudioView {
 
     private var leftPanelWidth: CGFloat { screenSize.width >= 1000 ? 400 : 360 }
 
-    /// Выбран предмет: вместо нижней карточки — лист предмета (на плане — только с «Выбором»: у инструмента своя карточка).
+    /// Лист предмета вместо нижней карточки — только когда его открыли («Размер», «Вид и материал», подпись размеров);
+    /// просто выбранному предмету хватает меню над ним (на плане — только с «Выбором»: у инструмента своя карточка).
     private var showsObjectSheet: Bool {
-        studio.selectedItem != nil && studio.mode != .outside && (studio.mode != .plan || studio.planTool == .select)
+        !renderCardOpen && objectBus.sheetOpen && studio.selectedItem != nil && studio.mode != .outside && (studio.mode != .plan || studio.planTool == .select)
     }
 
     /// Лист предмета не выше рельса справа: что не влезает, прокручивается.
     private var objectSheetMaxHeight: CGFloat {
-        let railBottom = 4 + StudioChromeMetrics.railHeight(6) + 8
+        let railBottom = 4 + StudioChromeMetrics.railHeight(railCount) + 8
         return max(240, screenHeight - safeInsets.top - safeInsets.bottom - railBottom)
+    }
+
+    /// Телефон: смета или «О проекте» подняты системным листом (до 62 % экрана) — кнопки под рельсом он закрыл бы
+    /// наполовину, поэтому они прячутся; рельс остаётся (₽ снова закрывает смету).
+    private var estimateSheetUp: Bool { !wideLayout && (studio.panel == .estimate || studio.panel == .info) }
+
+    /// Дом снаружи — отдельной кнопкой на рельсе (2D, 3D и «Снаружи» в одно касание): у своего дома и у примера.
+    private var showsOutsideButton: Bool {
+        studio.twin != nil && !studio.rooms.isEmpty && (!studio.twinIsSample || isDemo)
+    }
+
+    /// Кнопок на рельсе.
+    private var railCount: Int { showsOutsideButton ? 7 : 6 }
+
+    /// Края экрана, занятые хромом (координаты всего экрана): сверху «×» и помощник, справа рельс с ползунком,
+    /// снизу карточка вкладок, поднятый лист или лист предмета (с клавиатурой), слева панель iPad.
+    /// 3D вписывает модель в оставшуюся область.
+    private var stageInsetsNow: EdgeInsets {
+        let safe = safeInsets
+        if renderCardOpen {
+            // Рендер: рамка кадра и 3D — между верхней строкой, ползунком (рельсом на iPad) и карточкой.
+            let right: CGFloat = wideLayout ? StudioChromeMetrics.railReserve : (renderSliderLength != nil ? Self.renderSliderReserve : 8)
+            return EdgeInsets(top: safe.top + StudioChromeMetrics.topReserve + 4, leading: safe.leading + 8,
+                              bottom: bottomBlock + safe.bottom + 8, trailing: safe.trailing + right)
+        }
+        let rail = !sheetExpanded || screenSize.height - 4 - bottomBlock - 10 >= StudioChromeMetrics.railHeight(railCount)
+        var bottom = bottomBlock + safe.bottom
+        if showsObjectSheet, !wideLayout { bottom = objectHeight + max(safe.bottom, keyboardHeight) }
+        return EdgeInsets(top: safe.top + StudioChromeMetrics.topReserve + 4,
+                          leading: safe.leading + (leftPanelOpen ? leftPanelWidth + 16 : 8),
+                          bottom: bottom + 8,
+                          trailing: safe.trailing + (rail ? StudioChromeMetrics.railReserve : 8))
     }
 
     /// Нижняя карточка вкладок: у комнат — всегда, у дома — снаружи; на iPad её место занимает открытая панель слева.
     private var showsTabCard: Bool {
         let hasTabs = studio.mode == .outside ? studio.twin != nil : !studio.rooms.isEmpty
-        return hasTabs && !showsObjectSheet && !leftPanelOpen
+        return hasTabs && !showsObjectSheet && !leftPanelOpen && !renderCardOpen
     }
 
     /// Верх свёрнутой карточки от нижнего края экрана.
@@ -552,6 +790,7 @@ extension ProStudioView {
 
     /// Сколько занято снизу (от нижней границы безопасной зоны): карточка, лист вкладок или лист предмета.
     private var bottomBlock: CGFloat {
+        if renderCardOpen { return renderCardHeight + (wideLayout ? 8 : 0) }
         if showsObjectSheet { return objectHeight }
         guard showsTabCard else { return 0 }
         if sheetExpanded { return max(0, (sheetDetent == .full ? fullHeight : halfHeight) - safeInsets.bottom) }
@@ -559,16 +798,61 @@ extension ProStudioView {
     }
 
     /// Снизу слева: на iPad лист предмета стоит справа, слева ничего не мешает.
-    private var leftBottomBlock: CGFloat { wideLayout && showsObjectSheet ? 0 : bottomBlock }
+    private var leftBottomBlock: CGFloat { wideLayout && (showsObjectSheet || renderCardOpen) ? 0 : bottomBlock }
 
     /// «Отменить / Вернуть»: и над листом на половину (сразу после «добавить» или отделки); прячется только на весь экран.
-    private var showsUndo: Bool { studio.mode != .outside && !studio.rooms.isEmpty && !(sheetExpanded && sheetDetent == .full) }
+    private var showsUndo: Bool {
+        studio.mode != .outside && !studio.rooms.isEmpty && !(sheetExpanded && sheetDetent == .full) && !renderCardOpen
+    }
 
     /// Тост — снизу, когда лист поднят на весь экран: сверху он закрыл бы ручку и вкладки листа.
     private var toastAtBottom: Bool { sheetExpanded && sheetDetent == .full }
 
     private var showsObjectMenu: Bool {
-        studio.selection != nil && studio.mode != .outside && render == nil && !sheetExpanded
+        studio.selection != nil && studio.mode != .outside && render == nil && !sheetExpanded && !renderCardOpen
+    }
+
+    // MARK: Рендер: раскладка карточки «Снимок этого вида»
+
+    /// Телефон в рендере: сверху «×», «2D | 3D | Снаружи» и помощник шаром; рельса нет (на iPad рельс остаётся).
+    private var renderModeTopRow: Bool { renderCardOpen && !wideLayout && render == nil }
+
+    /// Полоса справа под ползунок высоты камеры в рендере: 44 pt и поля.
+    private static let renderSliderReserve: CGFloat = StudioChromeMetrics.button + 10 + 8
+
+    /// Ползунок «Сверху … Глаза» в рендере на телефоне: под верхней строкой, до карточки (не длиннее 380 pt);
+    /// nil — не нужен (план, «Весь дом» снаружи) или не помещается.
+    private var renderSliderLength: CGFloat? {
+        guard renderModeTopRow, studio.mode == .inside, !studio.rooms.isEmpty,
+              !(studio.wholeHouse && studio.housePreset == .outside) else { return nil }
+        let free = screenSize.height - StudioChromeMetrics.topReserve - 8 - renderCardHeight - 16
+        return free >= 120 ? min(380, free) : nil
+    }
+
+    /// «2D | 3D | Снаружи» над рендером: «Снаружи» — у дома (как в «Этажах»).
+    private var modeSegmentItems: [StudioModeSegment.Item] {
+        var items = [StudioModeSegment.Item(id: "2d", title: "2D"), StudioModeSegment.Item(id: "3d", title: "3D")]
+        if studio.twin != nil, !studio.twinIsSample || isDemo { items.append(StudioModeSegment.Item(id: "outside", title: "Снаружи")) }
+        return items
+    }
+
+    private var modeSegmentSelected: String {
+        switch studio.mode {
+        case .plan: return "2d"
+        case .inside: return "3d"
+        case .outside: return "outside"
+        }
+    }
+
+    /// 2D — к плану (карточка закрывается); 3D и «Снаружи» — что снимать, карточка остаётся.
+    private func pickModeSegment(_ id: String) {
+        switch id {
+        case "2d":
+            closeRenderCard()
+            setMode(.plan)
+        case "outside": setMode(.outside)
+        default: setMode(.inside)
+        }
     }
 
     /// Где может стоять меню предмета: не под верхними кнопками, рельсом, панелью слева и листом.
@@ -581,36 +865,93 @@ extension ProStudioView {
 
     private var topLeft: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                CircleGlassButton("xmark", label: "Закрыть") { close() }
-                StudioVoiceCapsule(saved: savedShown)
-                Spacer(minLength: 0)
+            HStack(spacing: 12) {
+                CircleGlassButton("xmark", label: "Закрыть студию") { close() }
+                if renderModeTopRow {
+                    // Рендер: «2D | 3D | Снаружи» и помощник шаром — рельса нет, режим меняется здесь.
+                    StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
+                    StudioVoiceCapsule(saved: savedShown, compact: true)
+                } else {
+                    StudioVoiceCapsule(saved: savedShown)
+                    Spacer(minLength: 0)
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
-                if showsCameraHint { StudioCameraHint() }
-                if let toast = studio.toast, !toastAtBottom {
+                if let job = renderJobShown, render == nil {
+                    StudioRenderProgress(job: job) { stopRender() }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                if render == nil { statusChips }
+                if showsCameraHint, !renderCardOpen, render == nil { StudioCameraHint() }
+                if let undoNote, !toastAtBottom {
+                    StudioUndoToast(text: undoNote, undo: { undoFromNote() }, hide: { hideUndoNote() })
+                        .frame(maxWidth: .infinity)
+                } else if let toast = studio.toast, !toastAtBottom {
                     StudioToastView(text: toast) { withAnimation { studio.toast = nil } }
                         .frame(maxWidth: .infinity)
                 }
-                if studio.rooms.isEmpty, !studio.twinIsSample || isDemo { houseOnlyBanner }
-                if studio.mode == .outside, studio.twinIsSample, !isDemo { sampleBanner }
-                if studio.brush { brushCapsule }
+                if render == nil, !renderCardOpen {
+                    if studio.rooms.isEmpty, !studio.twinIsSample || isDemo { houseOnlyBanner }
+                    if studio.mode == .outside, studio.twinIsSample, !isDemo { sampleBanner }
+                    if studio.brush { brushCapsule }
+                    if studio.mode == .inside, studio.tool == .measure, !studio.rooms.isEmpty { measureCapsule }
+                }
             }
             .padding(.leading, leftPanelOpen ? leftPanelWidth + 4 : 0)
+            // Рендер на телефоне: справа под верхней строкой — ползунок высоты камеры.
+            .padding(.trailing, renderModeTopRow ? Self.renderSliderReserve - 12 : 0)
         }
         .padding(.leading, 12)
-        .padding(.trailing, StudioChromeMetrics.railReserve)
+        .padding(.trailing, renderModeTopRow ? 12 : StudioChromeMetrics.railReserve)
         .padding(.top, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// Тост над полоской «домой», поверх листа на весь экран.
     @ViewBuilder private var bottomToast: some View {
-        if let toast = studio.toast {
+        if let undoNote {
+            StudioUndoToast(text: undoNote, undo: { undoFromNote() }, hide: { hideUndoNote() })
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .transition(.opacity)
+        } else if let toast = studio.toast {
             StudioToastView(text: toast) { withAnimation { studio.toast = nil } }
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .transition(.opacity)
+        }
+    }
+
+    /// Состояние под верхними кнопками: «Стены закреплены» (на плане), «Мебель скрыта · Показать», пример без сохранения.
+    /// Касание снимает состояние.
+    @ViewBuilder private var statusChips: some View {
+        let lock = prefs.lockWalls && studio.mode == .plan && !studio.rooms.isEmpty
+        let hidden = studio.furnitureHiddenByPrefs && studio.mode != .outside && !studio.rooms.isEmpty
+        let demo = isDemo && studio.hasUndoableEdits && studio.mode != .outside && !renderCardOpen
+        let ready = renderPending != nil
+        // Лист на весь экран встаёт сразу под «×» — плашки его не закрывают.
+        if lock || hidden || demo || ready, !toastAtBottom {
+            VStack(alignment: .leading, spacing: 6) {
+                if ready {
+                    StudioStatusChip(icon: "sparkles", text: "Рендер готов", action: "Смотреть") { showPendingRender() }
+                }
+                if lock {
+                    StudioStatusChip(icon: "lock.fill", text: "Стены закреплены", hint: "Коснитесь, чтобы открепить") {
+                        prefs.lockWalls = false
+                        studio.toast = "Стены можно двигать".tr
+                    }
+                }
+                if hidden {
+                    StudioStatusChip(icon: "eye.slash", text: "Мебель скрыта", action: "Показать") {
+                        unhideByChip = true
+                        StudioPrefs.shared.setHideFurniture(false, studio: studio)
+                    }
+                }
+                if demo {
+                    StudioStatusChip(icon: "info.circle", text: "Пример не сохраняется", action: "Свой проект") { startOwnProject() }
+                }
+            }
+            .transition(.opacity)
         }
     }
 
@@ -620,6 +961,7 @@ extension ProStudioView {
         if ScreenshotRoute.current != nil { return false }
         #endif
         return configure == nil && studio.mode == .inside && !studio.rooms.isEmpty
+            && !firstVisit && !coachPending && studio.coachStep == nil
     }
 
     private var brushCapsule: some View {
@@ -637,6 +979,32 @@ extension ProStudioView {
         .glassSurface(in: Capsule())
     }
 
+    /// Рулетка в 3D: что меряем, итог или подсказка; «×» — снова «Выбор». Видна при любом входе («Ещё», голос, чип в
+    /// «Свет и ракурс»): пока рулетка включена, касания уходят ей, и без плашки выйти было нечем.
+    private var measureCapsule: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "ruler").foregroundStyle(Theme.accent)
+            Text(measureCapsuleText).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+            Button { Haptics.tap(); studio.tool = .select } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+        .glassSurface(in: Capsule())
+    }
+
+    private var measureCapsuleText: String {
+        if let value = studio.measureText { return "Рулетка".tr + ": " + value }
+        switch studio.measureKind {
+        case .length: return (studio.measure.isEmpty ? "Рулетка: коснитесь первой точки" : "Коснитесь второй точки").tr
+        case .area: return "Коснитесь пола комнаты — покажем её площадь".tr
+        case .height: return "Коснитесь пола — покажем высоту потолка в этом месте".tr
+        }
+    }
+
     private var brushText: String {
         let surface = studio.surfaceName(studio.finishSurface).tr
         let where_ = (studio.mode == .plan ? "коснитесь комнаты" : "коснитесь пола или стены").tr
@@ -648,33 +1016,43 @@ extension ProStudioView {
 
     /// Рельс виден: лист вкладок не поднят или над ним хватает места.
     private func railShown(_ geo: GeometryProxy) -> Bool {
-        !sheetExpanded || geo.size.height - 4 - bottomBlock - 10 >= StudioChromeMetrics.railHeight(6)
+        if renderCardOpen { return wideLayout }
+        return !sheetExpanded || geo.size.height - 4 - bottomBlock - 10 >= StudioChromeMetrics.railHeight(railCount)
     }
 
     /// Колонка справа: рельс, «ИИ‑дизайн», высота камеры. Что не помещается над нижней карточкой и «Отменить»,
-    /// прячется снизу вверх. Рельс виден всегда, кроме поднятого листа, если места над ним нет.
+    /// прячется снизу вверх. Рельс виден всегда, кроме поднятого листа, если места над ним нет. Под поднятой сметой
+    /// (системный лист) кнопки ниже рельса прячутся: лист закрыл бы их наполовину.
     private func rightColumn(_ geo: GeometryProxy) -> some View {
-        let railHeight = StudioChromeMetrics.railHeight(6)
+        let railHeight = StudioChromeMetrics.railHeight(railCount)
         let above = geo.size.height - 4 - bottomBlock - 10
         let showsRail = railShown(geo)
         let button = StudioChromeMetrics.button
-        var free = above - (showsUndo ? button + 10 : 0) - railHeight - 8
-        let showsAI = showsRail && !sheetExpanded && free >= button
+        let aiGap: CGFloat = 16
+        var free = above - (showsUndo ? button + 10 : 0) - railHeight - aiGap
+        let showsAI = showsRail && !sheetExpanded && !estimateSheetUp && !renderCardOpen && free >= button
         if showsAI { free -= button + 8 }
-        // Высота камеры — где камера может опуститься к глазам («Весь дом» снаружи — нет).
-        let wantsSlider = showsAI && studio.mode == .inside && !studio.rooms.isEmpty
+        // Высота камеры — где камера может опуститься к глазам («Весь дом» снаружи — нет). В рендере на iPad — под рельсом.
+        let wantsSlider = (showsAI || (renderCardOpen && showsRail)) && studio.mode == .inside && !studio.rooms.isEmpty
             && !(studio.wholeHouse && studio.housePreset == .outside)
-        let sliderLength = min(220, free)
+        let sliderLength = min(380, free)
         let showsSlider = wantsSlider && sliderLength >= 120
-        return VStack(spacing: 8) {
+        return VStack(spacing: 0) {
+            // Рендер на телефоне: рельса нет — ползунок высоты сразу под верхней строкой, до карточки.
+            if let length = renderSliderLength {
+                StudioHeightSlider(rig: studio.cameraRig, length: length)
+                    .padding(.top, StudioChromeMetrics.topReserve + 4)
+                    .transition(.opacity)
+            }
             if showsRail {
                 rail
                     .overlay(alignment: .topTrailing) { deltaBadge }
                     .transition(.opacity)
             }
-            if showsAI { aiButton.transition(.opacity) }
+            if showsAI { aiButton.padding(.top, aiGap).transition(.opacity) }
             if showsSlider {
                 StudioHeightSlider(rig: studio.cameraRig, length: sliderLength)
+                    .padding(.top, 8)
                     .transition(.opacity)
             }
         }
@@ -683,12 +1061,20 @@ extension ProStudioView {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 
-    /// Рельс: 2D/3D, рендер, этажи, смета, поделиться, ещё.
+    /// Рельс: 2D/3D (у дома — и «Снаружи»), рендер, этажи, смета, поделиться, ещё.
     private var rail: some View {
         StudioRail {
-            StudioModeToggle(target: studio.mode == .plan ? "3D" : "2D", enabled: !studio.rooms.isEmpty) { toggleMode() }
+            // В 2D — «3D», в 3D — «2D», снаружи — «3D» (назад к комнатам). Удержание — все режимы сразу.
+            StudioModeToggle(target: studio.mode == .inside ? "2D" : "3D", enabled: !studio.rooms.isEmpty) { toggleMode() }
+                .contextMenu { modeMenuItems }
                 .studioCoachTarget(2)
-            StudioRailButton(symbol: "camera", label: "Рендер", enabled: !studio.rooms.isEmpty || studio.twin != nil) { openRenderSheet() }
+            if showsOutsideButton {
+                StudioRailButton(symbol: studio.mode == .outside ? "house.fill" : "house",
+                                 label: studio.mode == .outside ? "Комнаты в 3D" : "Дом снаружи") {
+                    setMode(studio.mode == .outside ? .inside : .outside)
+                }
+            }
+            StudioRailButton(symbol: "camera", label: "Рендер", enabled: !studio.rooms.isEmpty || studio.twin != nil) { openRenderCard() }
             Menu { floorsMenuItems } label: { floorsIcon }
                 .accessibilityLabel(Text("Этажи"))
             StudioRailEstimate(total: studio.estimate.total, enabled: !studio.rooms.isEmpty) { togglePanel(.estimate) }
@@ -707,8 +1093,8 @@ extension ProStudioView {
                 .background(Theme.accentGradient, in: Capsule())
                 .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 4)
                 .fixedSize()
-                // Четвёртая кнопка рельса («₽»): 4 + 3 × 46 сверху, левее рельса.
-                .padding(.top, 150)
+                // Кнопка «₽» (четвёртая, у дома — пятая): 4 + 3 × 46 сверху, левее рельса.
+                .padding(.top, showsOutsideButton ? 196 : 150)
                 .padding(.trailing, StudioChromeMetrics.railWidth + 6)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -746,7 +1132,7 @@ extension ProStudioView {
                 .accessibilityElement()
                 .accessibilityLabel(Text("ИИ‑дизайнер работает…"))
         } else {
-            CircleGlassButton("sparkles", label: "ИИ‑дизайн") { openDesign() }
+            CircleGlassButton("sparkles", label: "ИИ‑дизайн комнаты") { openDesign() }
                 .disabled(studio.rooms.isEmpty && studio.twin == nil)
         }
     }
@@ -765,7 +1151,7 @@ extension ProStudioView {
     /// Панель «Свет и ракурс» слева от рельса: в 3D — ракурсы (или «Весь дом»), свет, мини‑план, кнопки камеры;
     /// снаружи — солнце и кнопки камеры.
     @ViewBuilder private var extrasPanel: some View {
-        if extrasOpen, !sheetExpanded, studio.mode != .plan {
+        if extrasOpen, !sheetExpanded, studio.mode != .plan, !renderCardOpen {
             VStack(alignment: .trailing, spacing: 8) {
                 Button { Haptics.tap(); withAnimation(.snappy) { extrasOpen = false } } label: {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
@@ -802,12 +1188,32 @@ extension ProStudioView {
     /// левее рельса).
     private func bottomControls(_ geo: GeometryProxy) -> some View {
         let undoTop = geo.size.height - bottomBlock - 10 - StudioChromeMetrics.button
-        let railBottom = 4 + StudioChromeMetrics.railHeight(6) + 8
-        let undoTrailing: CGFloat = railShown(geo) && undoTop < railBottom ? StudioChromeMetrics.railReserve : 10
+        let railBottom = 4 + StudioChromeMetrics.railHeight(railCount) + 8
+        let railHidden = !railShown(geo)
+        let undoTrailing: CGFloat = !railHidden && undoTop < railBottom ? StudioChromeMetrics.railReserve : 10
+        // «Камера … · комната» не заходит под «Отменить / Вернуть» и 2D/3D рядом с ним: название комнаты обрезается.
+        let chipLeading: CGFloat = leftPanelOpen ? leftPanelWidth + 16 : 12
+        let toggleBeside = railHidden && showsUndo && !studio.rooms.isEmpty && studio.mode != .outside
+        var chipRight: CGFloat = 12
+        if showsUndo {
+            chipRight = undoTrailing + Self.undoPillWidth + 12
+            if toggleBeside { chipRight += StudioChromeMetrics.button + 16 }
+        }
+        let chipMax = max(120, geo.size.width - chipLeading - chipRight)
         return ZStack {
+            // Лист поднят и рельс спрятан: 2D/3D остаётся рядом с «Отменить» — проверить отделку в 3D, не закрывая лист.
+            if railHidden, showsUndo, !studio.rooms.isEmpty, studio.mode != .outside {
+                StudioModeToggle(target: studio.mode == .inside ? "2D" : "3D") { toggleMode() }
+                    .padding(4)
+                    .glassSurface(in: Circle())
+                    .padding(.trailing, undoTrailing + Self.undoPillWidth + 8)
+                    .padding(.bottom, bottomBlock + 10 - 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .transition(.opacity)
+            }
             if studio.mode == .inside, !studio.rooms.isEmpty, !sheetExpanded {
-                StudioCameraChip(studio: studio)
-                    .padding(.leading, leftPanelOpen ? leftPanelWidth + 16 : 12)
+                StudioCameraChip(studio: studio, maxWidth: chipMax)
+                    .padding(.leading, chipLeading)
                     .padding(.bottom, leftBottomBlock + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .transition(.opacity)
@@ -822,12 +1228,27 @@ extension ProStudioView {
         }
     }
 
+    /// Ширина «Отменить / Вернуть»: две кнопки, черта и поля.
+    private static let undoPillWidth = StudioChromeMetrics.button * 2 + 1 + 4
+
     /// Низ: лист выбранного предмета или карточка вкладок (на телефоне поднимается листом на половину и весь экран).
     @ViewBuilder private var bottomArea: some View {
-        if showsObjectSheet {
+        if renderCardOpen {
+            // «Снимок этого вида»: на телефоне — карточка внизу под живым 3D, на iPad — плавает справа внизу.
+            VStack(spacing: 0) {
+                Spacer(minLength: StudioChromeMetrics.topReserve)
+                renderCard
+                    .frame(width: wideLayout ? 420 : nil)
+                    .padding(.trailing, wideLayout ? 8 : 0)
+                    .padding(.bottom, wideLayout ? 8 : 0)
+            }
+            .frame(maxWidth: .infinity, alignment: wideLayout ? .trailing : .center)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if showsObjectSheet {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                StudioObjectSheet(studio: studio, maxHeight: objectSheetMaxHeight) { closeSelection() }
+                // «×» листа закрывает только лист: предмет остаётся выбранным, меню над ним — на месте.
+                StudioObjectSheet(studio: studio, maxHeight: objectSheetMaxHeight)
                     .background {
                         GeometryReader { box in
                             Color.clear
@@ -844,8 +1265,9 @@ extension ProStudioView {
             VStack(spacing: 0) {
                 Spacer(minLength: StudioChromeMetrics.topReserve)
                 StudioBottomSheet(tabs: tabItems, selected: selectedTabID, detent: wideLayout ? .collapsed : sheetDetent,
-                                  halfHeight: halfHeight, fullHeight: fullHeight, safeBottom: safeInsets.bottom,
-                                  select: { selectTab($0) }, setDetent: { setDetent($0) }, onCardHeight: { cardHeight = $0 }) {
+                                  halfHeight: halfHeight, fullHeight: fullHeight, safeBottom: safeInsets.bottom, canPull: !wideLayout,
+                                  select: { selectTab($0) }, setDetent: { setDetent($0) }, onCardHeight: { cardHeight = $0 },
+                                  prepare: { prepareSheet() }, cancel: { cancelPreparedSheet() }) {
                     sheetContent
                 }
                 .frame(maxWidth: wideLayout ? 560 : .infinity)
@@ -906,10 +1328,9 @@ extension ProStudioView {
         return StudioSheetTab.allCases.map { StudioTabItem(id: $0.rawValue, title: $0.title, icon: $0.icon) }
     }
 
-    /// Выбранная вкладка — только у поднятого листа (свёрнутая карточка без выбора).
+    /// Выбранная вкладка листа (свёрнутая карточка выбора не показывает; лист под пальцем — подготовленную вкладку).
     private var selectedTabID: String? {
-        guard sheetDetent != .collapsed else { return nil }
-        return studio.mode == .outside ? studio.outTool.rawValue : sheetTab?.rawValue
+        studio.mode == .outside ? studio.outTool.rawValue : sheetTab?.rawValue
     }
 
     /// Содержимое листа: вкладка студии или варианты дома снаружи.
@@ -922,7 +1343,14 @@ extension ProStudioView {
             }
             .scrollIndicators(.hidden)
         } else if let tab = sheetTab {
-            StudioSheetTabContent(studio: studio, tab: tab, collapse: { collapseSheet() })
+            if sheetDetent == .collapsed, tab.needsPlan, studio.mode != .plan {
+                // Лист ещё тянут: «Комнаты» и «Стены» перевели бы 3D в 2D, даже если палец отпустят — ждём отпускания.
+                Color.clear
+            } else {
+                StudioSheetTabContent(studio: studio, tab: tab, collapse: { collapseSheet() },
+                                      fromPhoto: { photoMenu = true },
+                                      fromFile: { showFileForYard = false; showFiles = true })
+            }
         }
     }
 
@@ -940,14 +1368,28 @@ extension ProStudioView {
     }
 
     /// Открыть вкладку. «Комнаты» и «Стены, проёмы» сами переводят 3D в 2D (это делает содержимое вкладки).
+    /// «Отделка» в 3D: комната в фокусе встаёт над листом — отделку видно сразу (у глаз камера не трогается).
     private func openTab(_ tab: StudioSheetTab, detent: StudioSheetDetent = .half) {
         guard !studio.rooms.isEmpty else { return }
+        closeRenderCard()
+        let framesRoom = tab == .finish && !wideLayout && studio.mode == .inside && !studio.wholeHouse
+            && (sheetDetent == .collapsed || sheetTab != .finish) && studio.cameraRig.heightFraction > 0.2
         withAnimation(sheetAnimation) {
             if studio.mode == .outside { studio.mode = .inside }
             if !wideLayout, studio.selection != nil { studio.selection = nil }
             sheetTab = tab
             sheetDetent = detent
             extrasOpen = false
+        }
+        lastTab = tab
+        if roomMenu != nil { closeRoomMenu() }
+        if framesRoom {
+            // Сначала студия узнаёт новую высоту листа (stageInsets), потом камера летит к комнате.
+            let studio = studio
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                studio.frameRoom(studio.focus)
+            }
         }
     }
 
@@ -956,6 +1398,18 @@ extension ProStudioView {
             sheetDetent = .collapsed
             sheetTab = nil
         }
+    }
+
+    /// Свёрнутую карточку тянут пальцем: под пальцем — последняя вкладка (или «Мебель»), высота ещё не выбрана.
+    private func prepareSheet() {
+        guard studio.mode != .outside, !studio.rooms.isEmpty, sheetTab == nil else { return }
+        sheetTab = lastTab ?? .furniture
+    }
+
+    /// Потянули и отпустили, не дотянув: вкладку убираем, лист остаётся свёрнутым.
+    private func cancelPreparedSheet() {
+        guard sheetDetent == .collapsed else { return }
+        sheetTab = nil
     }
 
     /// Лист потянули или коснулись ручки.
@@ -968,7 +1422,7 @@ extension ProStudioView {
             }
             return
         }
-        openTab(sheetTab ?? .furniture, detent: detent)
+        openTab(sheetTab ?? lastTab ?? .furniture, detent: detent)
     }
 
     private func setOutTool(_ tool: ProStudioController.OutTool) {
@@ -980,20 +1434,38 @@ extension ProStudioView {
         }
     }
 
-    private func closeSelection() {
-        withAnimation(sheetAnimation) { studio.selection = nil }
-    }
 
     // MARK: Хром следит за студией: голос и снимки экрана открывают вкладки, выбор — лист предмета
 
     private var chromeEvents: some View {
         Color.clear
             .onChange(of: studio.panel) { _, panel in panelChanged(panel) }
+            .onChange(of: studio.openRequest) { _, request in
+                guard let request else { return }
+                studio.openRequest = nil
+                performOpen(request)
+            }
             .onChange(of: studio.selection) { old, new in selectionChanged(from: old, to: new) }
             .onChange(of: studio.mode) { old, mode in chromeModeChanged(from: old, to: mode) }
             .onChange(of: studio.outTool) { _, _ in
                 // Снимки экрана и голос выбирают вариант дома — лист с ним поднимается.
                 if studio.mode == .outside, sheetDetent == .collapsed { withAnimation(sheetAnimation) { sheetDetent = .half } }
+            }
+            // Края, занятые хромом, — студии: 3D вписывает модель в свободную область.
+            .onChange(of: stageInsetsNow, initial: true) { _, insets in
+                studio.stageInsets = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+            }
+            // Касание 3D мимо предметов снимает выбор (и когда выбора не было): над поднятым листом — лист вниз.
+            .onReceive(studio.$selection.dropFirst()) { value in
+                guard value == nil, studio.mode == .inside else { return }
+                stageTapped()
+            }
+            // Удалили или заменили предмет — «Удалено: … · Отменить».
+            .onChange(of: studio.revision) { _, _ in noteItemsChange() }
+            .onChange(of: prefs.hideFurniture) { old, hidden in
+                // Мебель показали не плашкой (добавили предмет, «Этажи» → «Мебель») — скажем, куда она делась и вернулась.
+                if old, !hidden, !unhideByChip, !settingsOpen { studio.toast = "Мебель снова видна".tr }
+                unhideByChip = false
             }
     }
 
@@ -1009,15 +1481,27 @@ extension ProStudioView {
         case .estimate, .info:
             if sheetDetent != .collapsed { collapseSheet() }
             extrasOpen = false
+            closeRenderCard()
         case nil:
             break
         }
     }
 
     private func selectionChanged(from old: ProStudioController.Selection?, to new: ProStudioController.Selection?) {
+        // Лист предмета — у того предмета, для которого его открыли: выбор снят или другой предмет — лист закрыт.
+        if new == nil || (new != old && new != objectSheetFor) {
+            if objectBus.sheetOpen { objectBus.sheetOpen = false }
+            objectSheetFor = nil
+        }
+        if roomMenu != nil { closeRoomMenu() }
         guard new != nil else { return }
-        // Новый выбор — лист предмета развёрнут; на телефоне лист вкладок уступает место листу предмета.
-        if old == nil { StudioObjectBus.shared.collapsed = false }
+        // Карточка «Снимок этого вида»: касание предмета ничего не открывает (метка выбора в кадр не идёт).
+        if renderCardOpen {
+            studio.selection = nil
+            return
+        }
+        // Новый выбор — лист предмета развёрнут, когда его откроют; лист вкладок уходит вниз: предмет и меню над ним видны.
+        if old == nil { objectBus.collapsed = false }
         if !wideLayout, sheetDetent != .collapsed { collapseSheet() }
     }
 
@@ -1028,14 +1512,30 @@ extension ProStudioView {
         } else if old == .outside, sheetTab == nil, sheetDetent != .collapsed {
             collapseSheet()
         }
-        if mode == .plan { extrasOpen = false }
+        if mode == .plan {
+            extrasOpen = false
+            // Снимают 3D: в план карточка «Снимок этого вида» не нужна.
+            closeRenderCard()
+        }
     }
 
     // MARK: Режимы и меню рельса
 
-    /// 2D/3D на рельсе: из 2D — в 3D, из 3D и снаружи — на план.
+    /// 2D/3D на рельсе: из 2D — в 3D, из 3D — на план, снаружи — назад к комнатам в 3D.
     private func toggleMode() {
-        setMode(studio.mode == .plan ? .inside : .plan)
+        setMode(studio.mode == .inside ? .plan : .inside)
+    }
+
+    /// Удержание 2D/3D: все режимы сразу (у дома — и «Снаружи»).
+    @ViewBuilder private var modeMenuItems: some View {
+        Button { setMode(.plan) } label: { Label("2D‑план", systemImage: "square.grid.2x2") }
+            .disabled(studio.mode == .plan || studio.rooms.isEmpty)
+        Button { setMode(.inside) } label: { Label("Показать в 3D", systemImage: "cube") }
+            .disabled(studio.mode == .inside || studio.rooms.isEmpty)
+        if studio.twin != nil, !studio.twinIsSample || isDemo {
+            Button { setMode(.outside) } label: { Label("Снаружи", systemImage: "house") }
+                .disabled(studio.mode == .outside)
+        }
     }
 
     /// Режим студии. «Весь дом» — в 3D; план правится по этажам: подсказываем, какой этаж открыт.
@@ -1050,21 +1550,10 @@ extension ProStudioView {
         withAnimation(modeAnimation) { studio.mode = mode }
     }
 
-    /// «Этажи»: этаж или весь дом, дом снаружи, слои и «Вписать план».
+    /// «Этажи»: где вы (этаж N из M), дом снаружи, этаж или весь дом, слои, «Вид и привязки…» и «Вписать».
     @ViewBuilder private var floorsMenuItems: some View {
-        if studio.levels.count > 1 {
-            Picker(selection: Binding(get: { studio.wholeHouse ? Self.wholeHouseTag : studio.level }, set: { pickLevel($0) })) {
-                Label(wholeTitle, systemImage: studio.setting.kind.symbolFill).tag(Self.wholeHouseTag)
-                ForEach(Array(studio.levels.enumerated()), id: \.element) { index, level in
-                    Text(String(format: "Этаж %lld".tr, index + 1)).tag(level)
-                }
-            } label: {
-                Label("Этаж", systemImage: "building.2")
-            }
-            .pickerStyle(.inline)
-        }
-        if studio.twin != nil {
-            Section {
+        Section(floorsHeader) {
+            if studio.twin != nil {
                 if studio.mode == .outside {
                     if !studio.rooms.isEmpty {
                         Button { setMode(.inside) } label: { Label("Комнаты в 3D", systemImage: "cube") }
@@ -1076,18 +1565,56 @@ extension ProStudioView {
                 }
             }
         }
+        if studio.levels.count > 1 {
+            Picker(selection: Binding(get: { studio.wholeHouse ? Self.wholeHouseTag : studio.level }, set: { pickLevel($0) })) {
+                Label(wholeTitle, systemImage: studio.setting.kind.symbolFill).tag(Self.wholeHouseTag)
+                ForEach(Array(studio.levels.enumerated()), id: \.element) { index, level in
+                    Text(String(format: "Этаж %lld".tr, index + 1)).tag(level)
+                }
+            } label: {
+                Label("Этаж", systemImage: "building.2")
+            }
+            .pickerStyle(.inline)
+        }
         if !studio.rooms.isEmpty {
             Section {
-                Toggle(isOn: $studio.layers.dimensions) { Label("Размеры", systemImage: "ruler") }
+                Toggle(isOn: dimensionsLayer) { Label("Размеры", systemImage: "ruler") }
                 Toggle(isOn: $studio.layers.labels) { Label("Подписи", systemImage: "textformat") }
                 // «Мебель» — то же, что «Скрыть мебель» в «Вид и привязки» (2D, 3D и лист заодно).
                 Toggle(isOn: furnitureLayer) { Label("Мебель", systemImage: "sofa") }
                 Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
                 Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
-                // Привязки — в «Ещё» → «Вид и привязки».
+                // Привязки, замок стен, единицы — в одном листе.
+                Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки…", systemImage: "slider.horizontal.3") }
             }
         }
-        Button { fitView() } label: { Label("Вписать план", systemImage: "scope") }
+        Button { fitView() } label: { Label(LocalizedStringKey(studio.mode == .plan ? "Вписать план" : "Вписать вид"), systemImage: "scope") }
+    }
+
+    /// Где вы: «Этаж 1 из 2» у дома, «Уровень 1» у квартиры и помещения, «Весь дом» в 3D всего дома.
+    private var floorsHeader: String {
+        if studio.mode == .outside { return headerTitle }
+        if studio.wholeHouse, studio.mode == .inside { return wholeTitle }
+        let index = (studio.levels.firstIndex(of: studio.level) ?? 0) + 1
+        if studio.setting.kind.hasExterior { return String(format: "Этаж %lld из %lld".tr, index, max(1, studio.levels.count)) }
+        return String(format: "Уровень %lld".tr, index)
+    }
+
+    /// «Размеры» в «Этажах» — те же подписи, что «Размеры внутри / снаружи» в «Вид и привязки»: выключить — убрать обе,
+    /// включить — вернуть размеры внутри комнат.
+    private var dimensionsLayer: Binding<Bool> {
+        let studio = studio
+        return Binding(get: { studio.layers.dimensions && (StudioPrefs.shared.dimsInside || StudioPrefs.shared.dimsOutside) },
+                       set: { on in
+                           let prefs = StudioPrefs.shared
+                           if on {
+                               if !studio.layers.dimensions { studio.layers.dimensions = true }
+                               if !prefs.dimsInside, !prefs.dimsOutside { prefs.dimsInside = true }
+                           } else {
+                               prefs.dimsInside = false
+                               prefs.dimsOutside = false
+                           }
+                       })
     }
 
     /// Слой «Мебель» через «Скрыть мебель» («Вид и привязки»): план, 3D и лист настроек показывают одно и то же.
@@ -1097,20 +1624,35 @@ extension ProStudioView {
                        set: { StudioPrefs.shared.setHideFurniture(!$0, studio: studio) })
     }
 
-    /// «Поделиться»: чертежи, DXF, 3D, картинка, смета, видео‑прогулка — всё на устройстве.
+    /// «Поделиться»: картинка того, что на экране (план в 2D, 3D‑вид), чертежи, DXF, 3D‑модели, смета, видеоролик прогулки —
+    /// всё на устройстве. На плане первой идёт картинка плана.
     @ViewBuilder private var shareMenuItems: some View {
-        Button { exportDrawings() } label: { Label("Чертежи PDF", systemImage: "doc.richtext") }.disabled(studio.rooms.isEmpty)
-        Button { exportDXF() } label: { Label("DXF для AutoCAD", systemImage: "square.and.pencil") }.disabled(studio.rooms.isEmpty)
-        Button { exportUSDZ() } label: { Label("3D‑модель USDZ", systemImage: "arkit") }
-        Button { exportGLB() } label: { Label("3D‑модель GLB", systemImage: "cube.transparent") }
-        Button { exportImage() } label: { Label("Картинка 3D", systemImage: "photo") }
-        Button { exportEstimate() } label: { Label("Смета PDF", systemImage: "rublesign.circle") }.disabled(studio.estimate.lines.isEmpty)
-        Button { openWalk() } label: { Label("Видео‑прогулка", systemImage: "video") }.disabled(studio.rooms.isEmpty)
+        if studio.mode == .plan {
+            Button { exportPlanImage() } label: { Label("Картинка плана", systemImage: "photo") }.disabled(studio.rooms.isEmpty)
+            Button { exportImage() } label: { Label("Картинка 3D", systemImage: "cube") }
+        } else {
+            Button { exportImage() } label: { Label("Картинка 3D", systemImage: "photo") }
+            if !studio.rooms.isEmpty {
+                Button { exportPlanImage() } label: { Label("Картинка плана", systemImage: "square.grid.2x2") }
+            }
+        }
+        Section {
+            Button { exportDrawings() } label: { Label("Чертежи PDF", systemImage: "doc.richtext") }.disabled(studio.rooms.isEmpty)
+            Button { exportDXF() } label: { Label("DXF для AutoCAD", systemImage: "square.and.pencil") }.disabled(studio.rooms.isEmpty)
+            Button { exportUSDZ() } label: { Label("3D‑модель USDZ", systemImage: "arkit") }
+            Button { exportGLB() } label: { Label("3D‑модель GLB", systemImage: "cube.transparent") }
+        }
+        Section {
+            Button { exportEstimate() } label: { Label("Смета PDF", systemImage: "rublesign.circle") }.disabled(studio.estimate.lines.isEmpty)
+            Button { openCine() } label: { Label("Видеоролик прогулки", systemImage: "video") }.disabled(studio.rooms.isEmpty)
+        }
     }
 
-    /// «Ещё»: проект (название · помещения · площадь), прогулка, вид и привязки, мебель по фото и из файла, помощь.
+    /// «Ещё»: проект (название · помещения · площадь) с «Вид и привязки» первым, прогулка и рулетка, мебель по фото
+    /// и из файла, помощь. «Вписать» — в «Этажах».
     @ViewBuilder private var moreMenuItems: some View {
         Section(headerTitle.tr + " · " + headerSubtitle) {
+            Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки", systemImage: "slider.horizontal.3") }
             if persist, !studio.rooms.isEmpty {
                 Button { renameText = studio.title; renaming = true } label: { Label("Переименовать…", systemImage: "pencil") }
             }
@@ -1137,7 +1679,9 @@ extension ProStudioView {
             if hasExtras {
                 Button { openExtras() } label: { Label("Свет и ракурс", systemImage: "sun.max") }
             }
-            Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки", systemImage: "slider.horizontal.3") }
+            if !studio.rooms.isEmpty, studio.mode != .outside {
+                Button { startMeasure() } label: { Label("Рулетка", systemImage: "ruler") }
+            }
         }
         if !studio.rooms.isEmpty {
             Section {
@@ -1150,8 +1694,22 @@ extension ProStudioView {
             }
         }
         Section {
-            Button { fitView() } label: { Label("Вписать план", systemImage: "scope") }
             Button { collapseSheet(); studio.panel = nil; studio.coachStep = 0 } label: { Label("Как пользоваться", systemImage: "questionmark.circle") }
+        }
+    }
+
+    /// «Рулетка»: на плане — инструмент плана, в 3D — рулетка по 3D (касания по полу и стенам).
+    private func startMeasure() {
+        guard !studio.rooms.isEmpty else { return }
+        if sheetDetent != .collapsed { collapseSheet() }
+        extrasOpen = false
+        if studio.mode == .plan {
+            studio.planTool = .measure
+        } else {
+            if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            // Дом снаружи: касание этажа открывает разрез, рулетке там нечего мерить — сначала внутрь.
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
+            studio.tool = .measure
         }
     }
 
@@ -1186,7 +1744,8 @@ extension ProStudioView {
             let floors = max(1, twin.twin.floors)
             return String(format: "%lld эт. · кровля %@ м²".tr, floors, ProStudioController.metres(twin.twin.roofArea, digits: 0))
         }
-        let area = studio.rooms.reduce(0) { $0 + $1.plan.area }
+        // Площадь пола — та же, что в подписях комнат на плане (за вычетом колонн и выступов).
+        let area = studio.rooms.reduce(0) { $0 + $1.plan.netFloorArea }
         let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return rooms }
         let floor = String(format: "Этаж %lld".tr, index + 1)
@@ -1228,15 +1787,92 @@ extension ProStudioView {
         withAnimation(.snappy) { studio.panel = studio.panel == panel ? nil : panel }
     }
 
-    // MARK: Рендер: лист «Снимок этого вида»
+    // MARK: Рендер: карточка «Снимок этого вида»
 
-    /// Рельс «Рендер» и «ИИ‑дизайн»: из 2D — в 3D (снимается 3D), лист с пропорцией, черновиком и рендером HD.
-    private func openRenderSheet() {
+    /// Рельс «Рендер»: из 2D — в 3D (снимается 3D); внизу карточка с пропорцией, черновиком, HD, 360° и кино, над 3D —
+    /// рамка кадра. Рельс, «Отменить», вкладки и меню предмета на это время уходят: видно ровно то, что попадёт в кадр.
+    private func openRenderCard() {
         guard !studio.rooms.isEmpty || studio.twin != nil else { studio.toast = "Нечего рендерить".tr; return }
         extrasOpen = false
+        if roomMenu != nil { closeRoomMenu() }
+        if studio.brush { studio.brush = false }
         if studio.mode == .plan { withAnimation(modeAnimation) { studio.mode = .inside } }
         if sheetDetent != .collapsed { collapseSheet() }
-        afterPanel { renderSheet = true }
+        if studio.panel != nil { studio.panel = nil }
+        if objectBus.sheetOpen { objectBus.sheetOpen = false }
+        if studio.selection != nil { studio.selection = nil }
+        withAnimation(sheetAnimation) { renderCardOpen = true }
+    }
+
+    private func closeRenderCard() {
+        guard renderCardOpen else { return }
+        withAnimation(sheetAnimation) { renderCardOpen = false }
+    }
+
+    /// Карточка «Снимок этого вида»: цены на кнопках — из `StudioRenderPricing` (пока баланс не пришёл — «…», не «бесплатно»).
+    private var renderCard: some View {
+        StudioRenderCard(aspect: $renderAspect, hd: StudioRenderPricing.hd(), live360: StudioRenderPricing.live360(), cine: nil,
+                         balance: StudioRenderPricing.balance, busy: renderBusy,
+                         showsWalks: !studio.rooms.isEmpty && studio.mode != .outside,
+                         draft: { makeDraft() },
+                         makeHD: { startHD() },
+                         live360Here: { openWalk() },
+                         cineWalk: { openCine() },
+                         topUp: { billingOpen = true },
+                         close: { closeRenderCard() },
+                         studio: studio, floating: wideLayout,
+                         onHeight: { height in if abs(renderCardHeight - height) > 0.5 { renderCardHeight = height } })
+    }
+
+    /// Готовый кадр: черновик → «Рендер HD · цена» того же вида; HD → «Поделиться», бесплатная перерисовка (пока есть);
+    /// точный 3D вместо искажённого — перерисовка. Сверху остаются «×» и помощник.
+    private func renderResult(_ image: UIImage) -> some View {
+        var redraw: (() -> Void)?
+        if renderKind != .draft, StudioRedraw.available(renderRun) { redraw = { redrawRender() } }
+        var diary: (() -> Bool)?
+        if persist, !isDemo { diary = { saveToDiary(image) } }
+        return StudioRenderResult(image: image, kind: renderKind, hdPrice: StudioRenderPricing.hd(), busy: renderBusy,
+                                  makeHD: { startHD() },
+                                  redraw: redraw,
+                                  share: { share = StudioShareItem(items: [image]) },
+                                  close: { closeResult() },
+                                  before: renderKind == .draft ? nil : renderBefore,
+                                  diary: diary,
+                                  refunded: renderKind == .fallback ? renderRefunded : 0,
+                                  charged: renderKind == .draft ? nil : renderCharged)
+    }
+
+    private func closeResult() {
+        withAnimation(.easeInOut(duration: 0.25)) { render = nil }
+    }
+
+    /// «В фото‑дневник проекта»: кадр с подписью «Рендер HD · проект».
+    private func saveToDiary(_ image: UIImage) -> Bool {
+        let caption = (renderKind == .draft ? "Черновик".tr : "Рендер HD".tr) + " · " + studio.title
+        do {
+            try store.addProjectPhoto(image, caption: caption)
+            return true
+        } catch {
+            studio.toast = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Показать готовый кадр: человек ждёт его в рендере (карточка или кадр на экране) — сразу; ушёл править — плашка
+    /// «Рендер готов · Смотреть», экран не закрывается.
+    private func presentRender(_ image: UIImage) {
+        if render != nil || renderCardOpen {
+            renderPending = nil
+            withAnimation(.easeInOut(duration: 0.3)) { render = image }
+        } else {
+            withAnimation(.snappy) { renderPending = image }
+        }
+    }
+
+    private func showPendingRender() {
+        guard let image = renderPending else { return }
+        renderPending = nil
+        withAnimation(.easeInOut(duration: 0.3)) { render = image }
     }
 
     // MARK: «ИИ‑дизайн»: ИИ‑дизайнер для комнаты в фокусе
@@ -1244,7 +1880,7 @@ extension ProStudioView {
     /// Лист ИИ‑дизайнера (назначение, стиль, пожелания) для комнаты в фокусе; без комнат — лист «Снимок этого вида».
     private func openDesign() {
         guard !designBusy else { return }
-        guard let room = focusRoom else { openRenderSheet(); return }
+        guard let room = focusRoom else { openRenderCard(); return }
         extrasOpen = false
         if sheetDetent != .collapsed { collapseSheet() }
         let plan = room.plan
@@ -1277,8 +1913,21 @@ extension ProStudioView {
             }
             do {
                 let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
+                // За минуту могли уйти на другой этаж. Этаж сам не переключаем (под пальцем мог идти жест или быть
+                // открыт лист): дизайн оплачен — он сохраняется в комнате и будет выбран на её этаже.
+                // Комнату удалили — сказать, а не молчать.
+                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else {
+                    let name = studio.plans.first(where: { $0.id == plan.id })?.name ?? plan.name
+                    if let floor = studio.storeDesign(result, room: plan.id) {
+                        Haptics.success()
+                        studio.toast = String(format: "Дизайн для «%@» готов — откройте этаж %lld".tr, name.tr, floor)
+                    } else {
+                        Haptics.warning()
+                        studio.toast = "Комнату удалили — дизайн не применён".tr
+                    }
+                    return
+                }
                 // За минуту комнату могли править — концепция ложится на её текущий план.
-                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
                 var updated = studio.rooms[index].plan
                 updated.proposals.append(result)
                 withAnimation(modeAnimation) {
@@ -1304,42 +1953,93 @@ extension ProStudioView {
         return renderer.uiImage
     }
 
-    private var renderSheetView: some View {
-        StudioRenderSheet(aspect: $renderAspect, hdPrice: renderCostLine, busy: renderBusy,
-                          showsWalks: !studio.rooms.isEmpty && studio.mode != .outside,
-                          draft: { afterRenderSheet { makeDraft() } },
-                          hd: { afterRenderSheet { startHD() } },
-                          live360: { afterRenderSheet { openWalk() } },
-                          cine: { afterRenderSheet { WalkthroughView.startCine = true; openWalk() } })
-    }
-
-    /// Действие из листа: сначала лист уходит (два листа сразу iOS не показывает), потом — действие.
-    private func afterRenderSheet(_ action: @escaping () -> Void) {
-        renderSheet = false
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            action()
-        }
-    }
-
-    /// «Черновик»: кадр этого вида без ИИ сразу в выбранной пропорции (весь вид экрана в кадре, без обрезки) —
-    /// бесплатно, сразу; сохраняется в «Мои файлы» тем же кадром, что на экране.
+    /// «Черновик»: кадр этого вида без ИИ ровно в рамке пропорции — бесплатно, сразу; в «Мои файлы» тем же кадром.
     private func makeDraft() {
-        let shot: UIImage?
-        if studio.mode == .outside, let twin = studio.twin { shot = exteriorShot(twin, aspect: renderAspect) } else { shot = interiorShot(renderAspect) }
-        guard let image = shot else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }
+        guard let image = StudioRenderRun.draft(studio: studio, aspect: renderAspect) else {
+            studio.toast = "Не удалось снять 3D для рендера.".tr
+            return
+        }
         let title = "Черновик".tr + " · " + studio.title
         Task.detached(priority: .utility) { _ = MyFiles.add(image, to: .renders, title: title) }
         store.track("studio_draft")
         Haptics.success()
-        renderDraft = true
+        renderKind = .draft
+        renderRefunded = 0
+        renderCharged = nil
+        renderBefore = nil
+        renderPending = nil
         withAnimation(.easeInOut(duration: 0.3)) { render = image }
     }
 
-    /// «Рендер HD»: бесплатно — сразу; платно — сначала вопрос с ценой. Эскиз снимается сразу в выбранной пропорции.
+    /// «Рендер HD · цена»: цена уже на кнопке — нажатие и есть согласие, второго вопроса нет. Не хватает кредитов —
+    /// «Пополнить». Кадр снимается сразу (ровно рамка над 3D), дальше студию можно править: ход — на плашке с «Остановить».
     private func startHD() {
-        renderCrop = renderAspect
-        if renderCostLine == nil { makeRender() } else { renderAsk = true }
+        guard !renderBusy else { return }
+        // Цена ещё не пришла (голосом «сделай рендер» — вопрос с «цена…»): платный кадр не запускаем, как кнопки карточки.
+        if StudioRenderPricing.hd().isLoading {
+            Task { await BillingCenter.shared.refresh() }
+            studio.toast = "Баланс загружается…".tr
+            return
+        }
+        if StudioRenderPricing.shortfall(StudioRenderPricing.hd(), balance: StudioRenderPricing.balance) != nil {
+            billingOpen = true
+            return
+        }
+        renderBusy = true
+        let aspect = renderAspect
+        renderTask = Task { @MainActor in
+            defer { finishRenderTask() }
+            guard let run = await StudioRenderRun.capture(studio: studio, aspect: aspect) else {
+                studio.toast = "Не удалось снять 3D для рендера.".tr
+                return
+            }
+            renderRunning = run
+            renderJobShown = run.job
+            do {
+                let result = try await StudioRenderRun.render(run, store: store)
+                renderRun = run
+                renderBefore = run.exact
+                renderKind = result.fallback ? .fallback : .hd
+                renderRefunded = result.refundedCredits
+                renderCharged = result.chargedCredits
+                presentRender(result.image)
+            } catch {
+                StudioRenderRun.failed(error)
+            }
+        }
+    }
+
+    /// «Перерисовать бесплатно»: тот же кадр и рецепт, новое зерно (сервер даёт один раз на оплаченный кадр).
+    private func redrawRender() {
+        guard !renderBusy, let run = renderRun, StudioRedraw.available(run) else { return }
+        renderBusy = true
+        renderTask = Task { @MainActor in
+            defer { finishRenderTask() }
+            renderRunning = run
+            renderJobShown = run.job
+            do {
+                let result = try await StudioRedraw.run(run, job: run.job, store: store)
+                renderKind = result.fallback ? .fallback : .hd
+                renderRefunded = result.refundedCredits
+                renderCharged = result.chargedCredits
+                presentRender(result.image)
+            } catch {
+                StudioRenderRun.failed(error)
+            }
+        }
+    }
+
+    /// «Остановить» на плашке хода: задача на сервере и ожидание здесь.
+    private func stopRender() {
+        renderRunning?.stop()
+        renderTask?.cancel()
+    }
+
+    private func finishRenderTask() {
+        renderBusy = false
+        renderTask = nil
+        renderRunning = nil
+        withAnimation(.snappy) { renderJobShown = nil }
     }
 
     // MARK: Панели: листы на телефоне, боковые панели на iPad
@@ -1392,7 +2092,18 @@ extension ProStudioView {
     }
 
     /// Все листы, вопросы и выбор файлов — на прозрачной подложке, чтобы тело студии оставалось простым.
+    /// Разбито на короткие цепочки: одна длинная цепочка модификаторов не успевает проверяться компилятором.
     private var sheetHost: some View {
+        Color.clear
+            .background(panelSheetHost)
+            .background(screenSheetHost)
+            .background(questionHost)
+            .background(photoHost)
+            .background(furnitureShopHost)
+    }
+
+    /// Лист панели (смета, «О проекте»), оплата, дизайн, настройки вида.
+    private var panelSheetHost: some View {
         Color.clear
             .sheet(item: panelSheet) { panel in
                 panelContent(panel, closable: true)
@@ -1403,29 +2114,61 @@ extension ProStudioView {
                     .presentationDragIndicator(.visible)
                     .presentationBackground(Color.white.opacity(0.94))
             }
-            .background(Color.clear.sheet(isPresented: $renderSheet) { renderSheetView })
+            .background(Color.clear.sheet(isPresented: $billingOpen) {
+                NavigationStack {
+                    BillingView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { billingOpen = false } } }
+                }
+            })
             .background(Color.clear.sheet(item: $designTarget) { target in designSheet(target) })
             .background(Color.clear.sheet(isPresented: $settingsOpen) { StudioSettingsSheet(studio: studio) })
-            .background(Color.clear.sheet(item: Binding(get: { editOpenings.map { OpeningsTarget(id: $0) } }, set: { editOpenings = $0?.id })) { target in
+    }
+
+    /// Окна и проёмы плана — отдельным экраном.
+    private var openingsSheet: Binding<OpeningsTarget?> {
+        Binding(get: { editOpenings.map { OpeningsTarget(id: $0) } }, set: { editOpenings = $0?.id })
+    }
+
+    /// Экраны поверх студии: окна и проёмы, прогулка, «Поделиться», цены рынка.
+    private var screenSheetHost: some View {
+        Color.clear
+            .sheet(item: openingsSheet) { target in
                 NavigationStack { PlanEditorView(planID: target.id) }
-                    .onDisappear { if let plan = store.floorPlans.first(where: { $0.id == target.id }) { studio.reload(plan) } }
-            })
+                    .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
+            }
             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
             .background(Color.clear.sheet(item: $market) { target in NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) } })
-            .background(Color.clear.alert("Переименовать", isPresented: $renaming) {
+    }
+
+    /// Вопросы: переименовать, выйти из примера, поделиться, рендер голосом.
+    private var questionHost: some View {
+        Color.clear
+            .alert("Переименовать", isPresented: $renaming) {
                 TextField("Название", text: $renameText)
                 Button("Готово") { studio.renameProject(renameText) }
                 Button("Отмена", role: .cancel) {}
+            }
+            .background(Color.clear.confirmationDialog("Выйти без сохранения?", isPresented: $leaveAsk, titleVisibility: .visible) {
+                Button("Выйти", role: .destructive) { leave() }
+                Button("Остаться", role: .cancel) {}
+            } message: {
+                Text("Это пример — правки в нём не сохраняются. В своём проекте всё сохраняется само.")
             })
+            .background(Color.clear.confirmationDialog("Поделиться", isPresented: $shareAsk, titleVisibility: .visible) {
+                if !studio.rooms.isEmpty { Button("Картинка плана") { exportPlanImage() } }
+                Button("Картинка 3D") { exportImage() }
+                if !studio.rooms.isEmpty { Button("Чертежи PDF") { exportDrawings() } }
+                if !studio.estimate.lines.isEmpty { Button("Смета PDF") { exportEstimate() } }
+                Button("Отмена", role: .cancel) {}
+            })
+            // Только голосом («сделай рендер»): цену человек на кнопке не видел — спрашиваем с ценой.
             .background(Color.clear.confirmationDialog("Фотореалистичный рендер этого вида", isPresented: $renderAsk, titleVisibility: .visible) {
-                Button("Сделать рендер") { makeRender() }
+                Button("Сделать рендер") { startHD() }
                 Button("Отмена", role: .cancel) {}
             } message: {
                 Text(renderAskMessage)
             })
-            .background(photoHost)
-            .background(furnitureShopHost)
     }
 
     /// По фото и из файла.
@@ -1473,11 +2216,21 @@ extension ProStudioView {
             })
     }
 
+    /// Снаружи правки двора в историю не попадают, а кнопки отмены там нет. ⌘Z и «отмени» снаружи молча откатили бы
+    /// правку в комнатах, которых сейчас не видно, — поэтому снаружи отмена не работает и об этом говорится прямо.
+    private var undoIsOutside: Bool { studio.mode == .outside }
+    static let noUndoOutside = "Отмена и возврат работают в комнатах, а не снаружи"
+
+    private func keyboardUndo(redo: Bool) {
+        if undoIsOutside { studio.toast = Self.noUndoOutside.tr; return }
+        if redo { studio.redo() } else { studio.undo() }
+    }
+
     /// ⌘Z и ⇧⌘Z с клавиатуры iPad (⌫ не берём: он нужен полю поиска).
     private var keyboardShortcuts: some View {
         ZStack {
-            Button("Отменить") { studio.undo() }.keyboardShortcut("z", modifiers: .command)
-            Button("Вернуть") { studio.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
+            Button("Отменить") { keyboardUndo(redo: false) }.keyboardShortcut("z", modifiers: .command)
+            Button("Вернуть") { keyboardUndo(redo: true) }.keyboardShortcut("z", modifiers: [.command, .shift])
         }
         .opacity(0)
         .allowsHitTesting(false)
@@ -1487,8 +2240,8 @@ extension ProStudioView {
     // MARK: Поверх всего: рендер и ожидание
 
     @ViewBuilder private var overlays: some View {
-        if let render { renderView(render) }
-        if renderBusy || recognizing { busy(recognizing ? "ИИ смотрит на фото…" : "Рисуем фотореалистичный рендер этого вида…") }
+        // Рендер HD идёт плашкой с «Остановить» (студия не замирает); ожидание во весь экран — только для фото.
+        if recognizing { busy("ИИ смотрит на фото…") { cancelRecognize() } }
     }
 
     // MARK: Настоящая мебель: «Подобрать товар» и «Мебель к покупке»
@@ -1665,9 +2418,18 @@ extension ProStudioView {
 
     private func exportImage() {
         if studio.mode == .plan {
-            // Картинка снимается с 3D: переключаем, человек жмёт ещё раз, когда вид устроит.
+            // Картинка снимается с 3D: переключаем и снимаем, когда камера встанет (второго касания не нужно).
+            guard !studio.rooms.isEmpty else { return }
             withAnimation(modeAnimation) { studio.mode = .inside }
-            studio.toast = "Выберите вид в 3D и нажмите «Картинка 3D» ещё раз".tr
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                guard studio.mode == .inside else { return }
+                if let shot = studio.snapshot() {
+                    afterPanel { share = StudioShareItem(items: [shot]) }
+                } else {
+                    studio.toast = "Выберите вид в 3D и нажмите «Картинка 3D» ещё раз".tr
+                }
+            }
             return
         }
         shareFiles {
@@ -1695,6 +2457,10 @@ extension ProStudioView {
     // MARK: Голос: команды помощника в открытой студии
 
     private func reply(_ title: String, detail: String? = nil, ok: Bool = true, undoable: Bool = false) {
+        // «Отменить» у ответа — только если команда записала шаг: правка, которая ничего не поменяла (тот же цвет, тот же
+        // угол), шага не пишет, и кнопка отменила бы прошлую, чужую правку.
+        var undoable = undoable
+        if undoable, let mark = StudioVoice.editsAtCommand, studio.editCount == mark { undoable = false }
         let outcome = AssistantOutcome(title: title, detail: detail, ok: ok, undoable: undoable)
         studio.voiceOutcome = outcome
         AssistantBus.shared.studioDone.send(outcome)
@@ -1703,6 +2469,7 @@ extension ProStudioView {
     }
 
     private func handle(_ command: StudioCommand) {
+        StudioVoice.editsAtCommand = studio.editCount
         switch command {
         case .mode(let mode):
             voiceMode(mode)
@@ -1746,10 +2513,12 @@ extension ProStudioView {
             setLevel(studio.levels[number - 1])
             reply(String(format: "Этаж %lld".tr, number))
         case .undo:
+            guard !undoIsOutside else { reply(Self.noUndoOutside.tr, ok: false); return }
             guard studio.canUndo else { reply("Нечего отменять".tr, ok: false); return }
             studio.undo()
             reply("Отменено".tr)
         case .redo:
+            guard !undoIsOutside else { reply(Self.noUndoOutside.tr, ok: false); return }
             guard studio.canRedo else { reply("Нечего возвращать".tr, ok: false); return }
             studio.redo()
             reply("Вернул".tr)
@@ -1757,13 +2526,28 @@ extension ProStudioView {
             voiceMeasure()
         case .render:
             guard !studio.rooms.isEmpty || studio.twin != nil else { reply("Нечего рендерить".tr, ok: false); return }
-            if studio.mode == .plan { withAnimation(modeAnimation) { studio.mode = .inside } }
-            renderCrop = nil
-            if renderCostLine == nil {
-                makeRender()
+            if renderBusy { reply("Рисуем фотореалистичный рендер этого вида…".tr); return }
+            // Голосом цену на кнопке не видели: бесплатно — сразу, иначе вопрос с ценой (кадр — в выбранной пропорции).
+            // Цена ещё грузится — не спрашиваем «цена…», а просим повторить, когда баланс придёт.
+            let hdPrice = StudioRenderPricing.hd()
+            if hdPrice.isLoading {
+                Task { await BillingCenter.shared.refresh() }
+                reply("Баланс загружается…".tr, ok: false)
+                return
+            }
+            // «Да» с этой же ценой уже сказали в панели помощника (не раньше 10 с) — без второго вопроса на экране.
+            let agreedCredits: Int? = {
+                switch hdPrice {
+                case .pack: return 0
+                case .credits(let n): return n
+                default: return nil
+                }
+            }()
+            if hdPrice == .free || AssistantBus.shared.takeConfirmed(.render, credits: agreedCredits) {
+                inThreeD { startHD() }
                 reply("Рисую фотореализм…".tr)
             } else {
-                renderAsk = true
+                inThreeD { renderAsk = true }
                 reply("Подтвердите рендер на экране".tr)
             }
         case .walk:
@@ -1805,6 +2589,28 @@ extension ProStudioView {
             voiceListItems(room: room)
         case .listDetails(let room):
             voiceListDetails(room: room)
+        case .open(let request):
+            voiceOpen(request)
+        case .viewPref(let key, let on):
+            voiceViewPref(key, on: on)
+        case .units(let value):
+            voiceUnits(value)
+        case .mirrorItem(let name):
+            voiceMirror(name: name)
+        case .elevateItem(let name, let meters):
+            voiceElevate(name: name, meters: meters)
+        case .renameRoom(let room, let name):
+            voiceRenameRoom(room: room, name: name)
+        case .addRoom(let name, let width, let depth):
+            voiceAddRoom(name: name, width: width, depth: depth)
+        case .deleteRoom(let room):
+            voiceDeleteRoom(room: room)
+        case .searchCatalog(let query):
+            guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+            searchCatalog(query)
+            reply(String(format: "Ищу в каталоге: %@".tr, query))
+        case .aspect(let value):
+            voiceAspect(value)
         default:
             reply("Эта команда пока недоступна в студии".tr, ok: false)
         }
@@ -1894,6 +2700,7 @@ extension ProStudioView {
             studio.planTool = .measure
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
             studio.measureLongestWall()
         }
         reply(String(format: "Самая длинная стена — %@ м".tr, ProStudioController.metres(longest)), detail: room.plan.name.tr)
@@ -1906,7 +2713,8 @@ extension ProStudioView {
     @MainActor private func voicePerform(_ action: AssistantAction) -> AssistantOutcome? {
         let room = focusRoom?.plan.name
         let context = AssistantContext(screen: "studio", studioOpen: true, studioMode: studio.mode.assistant, currentRoom: room,
-                                       roomNames: studio.rooms.map(\.plan.name), english: !AppLanguage.isRussian)
+                                       roomNames: studio.rooms.map(\.plan.name), english: !AppLanguage.isRussian,
+                                       furnitureHidden: studio.furnitureHiddenByPrefs)
         guard case .studio(let command)? = AssistantActionMapper.command(action, context: context) else { return nil }
         studio.voiceOutcome = nil
         handle(command)
@@ -2069,8 +2877,12 @@ extension ProStudioView {
         if share > 1 { share /= max(0.5, max(plan.width, plan.depth)) }
         share = min(0.9, max(0.1, share))
         let cleanAxis = axis.flatMap { ["x", "y", "along", "across"].contains($0.lowercased()) ? $0.lowercased() : nil }
-        voicePlanEdit(index, title: String(format: "Стена добавлена — %@".tr, roomLabel(index))) {
-            try PlanEditor.partition($0, axis: cleanAxis, at: share).plan
+        // Место не названо — стена встаёт у середины, где не мешают дверь и окно; названо — сдвигается не дальше 50 см.
+        let reach = at == nil ? 1.5 : 0.5
+        let shift = (try? PlanEditor.partitionClear(plan, axis: cleanAxis, at: share, reach: reach))?.shift ?? 0
+        let detail = abs(shift) > 0.001 ? String(format: "Мешала дверь или окно — стена сдвинута на %@".tr, prefs.units.length(abs(shift))) : nil
+        voicePlanEdit(index, title: String(format: "Стена добавлена — %@".tr, roomLabel(index)), detail: detail) {
+            try PlanEditor.partitionClear($0, axis: cleanAxis, at: share, reach: reach).plan
         }
     }
 
@@ -2195,34 +3007,403 @@ extension ProStudioView {
         }
     }
 
-    // MARK: Рендер: цена
+    // MARK: Запросы `studio.openRequest`: голос, снимки экрана, другие панели
 
-    /// Цена кадра в кредитах (nil — оплата выключена или рендер бесплатный): наибольшее, что спишет рендер, —
-    /// кадр и запас проверочных перерисовок конвейера (`GeometryLockedRender.credits`).
-    private var renderCredits: Int? {
-        guard billing.me?.enabled == true else { return nil }
-        return GeometryLockedRender.credits(frames: 1) ?? billing.credits(for: "imageEdit")
+    /// Одно слово — одно действие студии: render, settings, sheet-…, estimate, share, share-plan, fit, mode-…, ai-design,
+    /// draft, hd, 360, cine, camera-eye, camera-top, object-size, object-look, catalog-search:<запрос>, undo, redo.
+    private func performOpen(_ request: String) {
+        #if DEBUG
+        if request == "render-demo" { showDemoRender(); return }
+        #endif
+        if request.hasPrefix(Self.catalogSearchPrefix) {
+            searchCatalog(String(request.dropFirst(Self.catalogSearchPrefix.count)))
+            return
+        }
+        switch request {
+        case "render": openRenderCard()
+        case "settings": afterPanel { settingsOpen = true }
+        case "sheet-full": openTab(sheetTab ?? lastTab ?? .furniture, detent: .full)
+        case "sheet-close": if sheetDetent != .collapsed { collapseSheet() }
+        case "estimate": if !studio.rooms.isEmpty { withAnimation(.snappy) { studio.panel = .estimate } }
+        case "share": afterPanel { shareAsk = true }
+        case "share-plan": exportPlanImage()
+        case "fit": fitView()
+        case "mode-2d": setMode(.plan)
+        case "mode-3d": setMode(.inside)
+        case "mode-outside": setMode(.outside)
+        case "ai-design": openDesign()
+        case "draft": inThreeD { makeDraft() }
+        // HD бесплатно — сразу; платно — карточка с ценой на кнопке (без согласия кредиты не тратятся).
+        case "hd": inThreeD { if StudioRenderPricing.hd() == .free { startHD() } else { openRenderCard() } }
+        case "360": openWalk()
+        case "cine": openCine()
+        case "camera-eye": cameraToEyes()
+        case "camera-top": cameraToTop()
+        case "object-size": openObjectSheet(.size)
+        case "object-look": openObjectSheet(.look)
+        case "room-menu": openRoomMenu(studio.focus, at: nil)
+        case "undo": if studio.canUndo, !undoIsOutside { studio.undo() }
+        case "redo": if studio.canRedo, !undoIsOutside { studio.redo() }
+        default:
+            if request.hasPrefix("sheet-"), let tab = StudioSheetTab(rawValue: String(request.dropFirst(6))) { openTab(tab) }
+        }
     }
 
-    /// В купленном пакете есть рендеры — кредиты не тратятся.
-    private var renderFromPack: Bool {
-        guard let me = billing.me, me.enabled else { return false }
-        let left = me.packs?[BillingView.packKey("imageEdit")] ?? 0
-        return left > 0
+    private static let catalogSearchPrefix = "catalog-search:"
+
+    /// Кадр снимается с 3D: из плана — сначала в 3D, действие — когда камера встанет.
+    private func inThreeD(_ action: @escaping () -> Void) {
+        guard studio.mode == .plan else { action(); return }
+        guard !studio.rooms.isEmpty else { return }
+        withAnimation(modeAnimation) { studio.mode = .inside }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            action()
+        }
     }
 
-    /// Цена на кнопке «Рендер HD»: «120 кредитов», «Из пакета»; nil — бесплатно.
-    private var renderCostLine: String? {
-        if renderFromPack { return "Из пакета".tr }
-        guard let credits = renderCredits else { return nil }
-        return CreditsText.count(credits)
+    /// «Найди …»: вкладка «Мебель» с этим запросом в поиске (вкладка сама забирает запрос).
+    private func searchCatalog(_ query: String) {
+        guard !studio.rooms.isEmpty else { return }
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        StudioCatalogMemory.shared.pendingQuery = clean.isEmpty ? nil : clean
+        openTab(.furniture)
     }
 
+    /// «Видеоролик прогулки»: прогулка сразу запускает кино по комнатам.
+    private func openCine() {
+        guard !studio.rooms.isEmpty else { return }
+        WalkthroughView.startCine = true
+        openWalk()
+    }
+
+    /// Камера плавно опускается к глазам (как ползунок «Глаза»); из плана — сначала в 3D.
+    private func cameraToEyes() {
+        guard !studio.rooms.isEmpty else { return }
+        if studio.wholeHouse, studio.housePreset == .outside { withAnimation(modeAnimation) { studio.enterHouse(.inside) } }
+        let rig = studio.cameraRig
+        inThreeD {
+            rig.finishHeightChange()
+            rig.setHeightFraction(0, animated: true)
+            rig.finishHeightChange()
+        }
+    }
+
+    /// Вид сверху на этаж.
+    private func cameraToTop() {
+        guard !studio.rooms.isEmpty else { return }
+        if studio.mode != .inside { withAnimation(modeAnimation) { studio.mode = .inside } }
+        studio.applyCamera(.top)
+    }
+
+    #if DEBUG
+    /// Снимок экрана «studio-render-result»: готовый кадр примера (из приложения, без сети).
+    private func showDemoRender() {
+        guard let image = DemoRenders.image("demo-apt-0") ?? studio.snapshot() else { return }
+        renderKind = .hd
+        renderRefunded = 0
+        renderCharged = nil
+        renderRun = nil
+        renderBefore = studio.snapshot()
+        withAnimation(.easeInOut(duration: 0.3)) { render = image }
+    }
+    #endif
+
+    // MARK: Меню комнаты на плане
+
+    /// Меню комнаты у пальца (на плане: второе касание подписи комнаты или удержание); без точки — посередине.
+    private func openRoomMenu(_ room: Int, at point: CGPoint?) {
+        guard studio.rooms.indices.contains(room) else { return }
+        if !wideLayout, sheetDetent != .collapsed { collapseSheet() }
+        if studio.focus != room { studio.focus = room }
+        Haptics.tap()
+        withAnimation(.easeOut(duration: 0.15)) { roomMenu = StudioRoomMenuTarget(room: room, point: point) }
+    }
+
+    private func closeRoomMenu() {
+        withAnimation(.easeOut(duration: 0.15)) { roomMenu = nil }
+    }
+
+    /// Слой меню комнаты: касание мимо закрывает меню.
+    @ViewBuilder private var roomMenuLayer: some View {
+        if let target = roomMenu, studio.rooms.indices.contains(target.room) {
+            GeometryReader { geo in
+                let origin = geo.frame(in: .global).origin
+                ZStack(alignment: .topLeading) {
+                    Theme.ink.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { closeRoomMenu() }
+                        .accessibilityHidden(true)
+                    StudioRoomMenu(studio: studio, room: target.room) { closeRoomMenu() }
+                        .fixedSize()
+                        .position(roomMenuPoint(target, size: geo.size, origin: origin))
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// Середина меню комнаты: над точкой касания (план рисуется во весь экран — точка в координатах экрана),
+    /// не под верхними кнопками, рельсом и нижней карточкой.
+    private func roomMenuPoint(_ target: StudioRoomMenuTarget, size: CGSize, origin: CGPoint) -> CGPoint {
+        let halfWidth: CGFloat = 150, halfHeight: CGFloat = 30
+        let top = StudioChromeMetrics.topReserve + halfHeight
+        let bottom = max(top, size.height - bottomBlock - 10 - halfHeight)
+        let left = 8 + halfWidth
+        let right = max(left, size.width - StudioChromeMetrics.railReserve - halfWidth)
+        guard let point = target.point else {
+            return CGPoint(x: min(max(size.width / 2, left), right), y: min(max((top + bottom) / 2, top), bottom))
+        }
+        let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        var y = local.y - 16 - halfHeight
+        if y < top { y = local.y + 24 + halfHeight }
+        return CGPoint(x: min(max(local.x, left), right), y: min(max(y, top), bottom))
+    }
+
+    // MARK: «Удалено: … · Отменить»
+
+    /// После правки: в одной комнате не стало одного предмета — «Удалено»; один предмет сменился другим — «Заменено».
+    /// Отмена, повтор и смена этажа — не новая правка.
+    private func noteItemsChange() {
+        if undoNote != nil, studio.editCount != noteEdits || studio.canRedo || studio.level != noteLevel { hideUndoNote() }
+        let now = StudioItemsSeen(studio.rooms)
+        let before = itemsSeen
+        itemsSeen = now
+        guard !before.names.isEmpty, studio.canUndo, !studio.canRedo, Set(before.names.keys) == Set(now.names.keys) else { return }
+        let changed = now.names.filter { before.names[$0.key] != $0.value }
+        guard changed.count == 1, let room = changed.first, let old = before.names[room.key] else { return }
+        let items = room.value
+        if items.count == old.count - 1 {
+            var index = items.count
+            for i in items.indices where items[i] != old[i] { index = i; break }
+            showUndoNote(String(format: "Удалено: %@".tr, old[index].tr))
+            Haptics.warning()
+        } else if items.count == old.count {
+            let differs = items.indices.filter { items[$0] != old[$0] }
+            guard differs.count == 1, let i = differs.first else { return }
+            showUndoNote(String(format: "Заменено: %@ → %@".tr, old[i].tr.lowercased(), items[i].tr.lowercased()))
+        }
+    }
+
+    private func showUndoNote(_ text: String) {
+        noteEdits = studio.editCount
+        noteLevel = studio.level
+        let tick = undoTick + 1
+        undoTick = tick
+        undoShownAt = Date()
+        withAnimation(reduceMotion ? nil : .snappy) { undoNote = text }
+        // VoiceOver читает дольше — тост держится дольше.
+        let seconds: UInt64 = UIAccessibility.isVoiceOverRunning ? 8 : 4
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            if undoTick == tick { withAnimation(.easeOut(duration: 0.25)) { undoNote = nil } }
+        }
+    }
+
+    private func hideUndoNote() {
+        undoTick += 1
+        withAnimation(.easeOut(duration: 0.2)) { undoNote = nil }
+    }
+
+    private func undoFromNote() {
+        // Только своя правка: после неё не было других правок, отмен и смены этажа.
+        let own = studio.editCount == noteEdits && !studio.canRedo && studio.level == noteLevel
+        hideUndoNote()
+        guard own, studio.canUndo else { return }
+        studio.undo()
+        Haptics.success()
+    }
+
+    // MARK: Голос: настройки, комнаты, отражение и высота предмета, поиск, пропорция кадра
+
+    /// «Открой …» голосом: то же, что `openRequest`, и короткий ответ.
+    private func voiceOpen(_ request: String) {
+        let needsRooms: Set<String> = ["sheet-rooms", "sheet-walls", "sheet-furniture", "sheet-finish", "sheet-search", "sheet-full",
+                                       "estimate", "share-plan", "mode-2d", "mode-3d", "360", "cine", "camera-eye", "camera-top"]
+        if needsRooms.contains(request) || request.hasPrefix(Self.catalogSearchPrefix), studio.rooms.isEmpty {
+            reply("В этом проекте нет комнат".tr, ok: false); return
+        }
+        if request == "mode-outside", studio.twin == nil { reply("Снаружи есть только у дома".tr, ok: false); return }
+        if request == "object-size" || request == "object-look", studio.selectedItem == nil { reply("Сначала выберите предмет".tr, ok: false); return }
+        if request == "undo" || request == "redo", undoIsOutside { reply(Self.noUndoOutside.tr, ok: false); return }
+        if request == "undo", !studio.canUndo { reply("Нечего отменять".tr, ok: false); return }
+        if request == "redo", !studio.canRedo { reply("Нечего возвращать".tr, ok: false); return }
+        guard let title = Self.openTitle(request, plan: studio.mode == .plan) else {
+            reply("Эта команда пока недоступна в студии".tr, ok: false); return
+        }
+        performOpen(request)
+        reply(title)
+    }
+
+    /// Ответ на «открой …» (переведённый); nil — такого запроса нет.
+    private static func openTitle(_ request: String, plan: Bool) -> String? {
+        if request.hasPrefix(catalogSearchPrefix) {
+            return String(format: "Ищу в каталоге: %@".tr, String(request.dropFirst(catalogSearchPrefix.count)))
+        }
+        if request.hasPrefix("sheet-"), let tab = StudioSheetTab(rawValue: String(request.dropFirst(6))) { return tab.title.tr }
+        let key: String
+        switch request {
+        case "render": key = "Снимок этого вида"
+        case "settings": key = "Вид и привязки"
+        case "sheet-full": key = "Развернуть"
+        case "sheet-close": key = "Свернуть"
+        case "estimate": key = "Смета"
+        case "share": key = "Поделиться"
+        case "share-plan": key = "Картинка плана"
+        case "fit": key = plan ? "Вписать план" : "Вписать вид"
+        case "mode-2d": key = "2D‑план"
+        case "mode-3d": key = "3D"
+        case "mode-outside": key = "Дом снаружи"
+        case "ai-design": key = "ИИ‑дизайн комнаты"
+        case "draft": key = "Черновик"
+        case "hd": key = "Рендер HD"
+        case "360": key = "Открываю прогулку"
+        case "cine": key = "Видеоролик прогулки"
+        case "camera-eye": key = "Камера на уровне глаз"
+        case "camera-top": key = "Вид сверху"
+        case "object-size": key = "Точные размеры"
+        case "object-look": key = "Вид и материал"
+        case "undo": key = "Отменено"
+        case "redo": key = "Вернул"
+        default: return nil
+        }
+        return key.tr
+    }
+
+    /// «Вид и привязки» голосом: привязки, замок стен, скрыть мебель, размеры.
+    private func voiceViewPref(_ key: String, on: Bool) {
+        let p = prefs
+        let title: String
+        switch key {
+        case "snapWalls": p.snapWalls = on; title = "К стенам"
+        case "snapObjects": p.snapObjects = on; title = "К предметам"
+        case "snapGrid": p.snapGrid = on; title = "К сетке 10 см"
+        case "lockWalls": p.lockWalls = on; title = "Закрепить стены"
+        case "hideFurniture":
+            // Мебель вернули голосом — ответ уже скажет, тост «Мебель снова видна» не нужен.
+            if !on, p.hideFurniture { unhideByChip = true }
+            p.setHideFurniture(on, studio: studio)
+            title = "Скрыть мебель"
+        case "dimsInside": p.dimsInside = on; title = "Размеры внутри комнат"
+        case "dimsOutside": p.dimsOutside = on; title = "Размеры снаружи"
+        default:
+            reply("Такой настройки нет".tr, ok: false)
+            return
+        }
+        reply(String(format: (on ? "%@: включено" : "%@: выключено").tr, title.tr))
+    }
+
+    private func voiceUnits(_ value: String) {
+        let clean = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let units = StudioUnits(rawValue: clean) ?? StudioUnits.allCases.first { $0.title == clean || $0.title.tr.lowercased() == clean }
+        guard let units else { reply("Единицы: см, м или мм".tr, ok: false); return }
+        prefs.units = units
+        reply(String(format: "Размеры — в %@".tr, units.title.tr))
+    }
+
+    private func voiceMirror(name: String?) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        guard let item = studio.voiceEdit(s, { item, _ in item.mirrored = item.mirrored == true ? nil : true }) else {
+            reply("Не получилось отразить предмет".tr, ok: false); return
+        }
+        reply(String(format: "Отражено: %@".tr, item.name.tr), undoable: true)
+    }
+
+    /// Высота низа предмета над полом (полка, телевизор на стене): метры; больше 5 — сказали в сантиметрах.
+    private func voiceElevate(name: String?, meters: Double) {
+        guard let s = voiceItem(name, room: nil) else { return }
+        guard meters.isFinite, meters >= 0 else { reply("На какую высоту?".tr, ok: false); return }
+        let value = meters > 5 ? meters / 100 : meters
+        guard let item = studio.voiceEdit(s, { item, room in
+            let ceiling = room.plan.ceilingHeight > 0.5 ? room.plan.ceilingHeight : 3
+            let top = max(0, ceiling - min(item.estimatedHeight, ceiling))
+            let height = min(max(0, value), top)
+            item.elevation = height > 0.001 ? height : nil
+        }) else { reply("Не получилось поднять предмет".tr, ok: false); return }
+        reply(String(format: "Над полом: %@".tr, item.name.tr), detail: prefs.units.length(item.elevation ?? 0), undoable: true)
+    }
+
+    private func voiceRenameRoom(room: String?, name: String) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { reply("Как назвать комнату?".tr, ok: false); return }
+        let old = studio.rooms[index].plan.name.tr
+        studio.renameRoom(at: index, to: clean)
+        reply(String(format: "Комната «%@» теперь «%@»".tr, old, clean), undoable: true)
+    }
+
+    /// Новая прямоугольная комната рядом с остальными: размеры в метрах (больше 30 — сантиметры), без размеров — 3 × 3 м.
+    private func voiceAddRoom(name: String?, width: Double?, depth: Double?) {
+        func size(_ value: Double?) -> Double {
+            guard let value, value.isFinite, value > 0 else { return 3 }
+            return min(30, max(1, value > 30 ? value / 100 : value))
+        }
+        let w = size(width), d = size(depth ?? width)
+        let clean = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = clean.isEmpty ? "Комната".tr : clean
+        guard let index = studio.addRoom(name: title, width: w, depth: d) else { reply("Не получилось добавить комнату".tr, ok: false); return }
+        // `addRoom` уже вписал новую комнату (план — приближает, 3D — подлетает). Снаружи кадра комнат нет — сначала план.
+        // Вписывать весь план поверх (`fitToken`) не нужно: две анимации спорили, и новая комната оказывалась мелкой.
+        if studio.mode == .outside {
+            withAnimation(modeAnimation) { studio.mode = .plan }
+            studio.frameRoom(index)
+        }
+        reply(String(format: "Добавлена комната «%@»".tr, title), detail: prefs.units.pair(w, d), undoable: true)
+    }
+
+    private func voiceDeleteRoom(room: String?) {
+        guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
+        guard let index = voiceRoom(room) else { return }
+        guard studio.rooms.count > 1 else { reply("Это единственная комната — её не убрать".tr, ok: false); return }
+        let name = studio.rooms[index].plan.name.tr
+        studio.deleteRoom(at: index)
+        reply(String(format: "Комната «%@» удалена".tr, name), undoable: true)
+    }
+
+    /// Пропорция кадра для «Снимок этого вида»: 4:3, 16:9, 9:16.
+    private func voiceAspect(_ value: String) {
+        let clean = value.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "x", with: ":")
+            .replacingOccurrences(of: "×", with: ":").replacingOccurrences(of: "/", with: ":")
+        guard let aspect = StudioRenderAspect.allCases.first(where: { $0.title == clean }) else {
+            reply("Пропорции кадра: 4:3, 16:9 или 9:16".tr, ok: false); return
+        }
+        renderAspect = aspect
+        reply(String(format: "Кадр %@".tr, aspect.title))
+    }
+
+    // MARK: «Картинка плана»
+
+    /// План этажа картинкой: одна комната — с мебелью и размерами, квартира и этаж дома — все комнаты с номерами.
+    private func exportPlanImage() {
+        guard !studio.rooms.isEmpty else { return }
+        shareFiles { planPicture().map { [$0] } ?? [] }
+    }
+
+    private func planPicture() -> UIImage? {
+        if let layout = exportApartment {
+            let b = layout.bounds
+            let ratio = max(0.5, min(2.2, (b.maxX - b.minX) / max(0.5, b.maxY - b.minY)))
+            let width: CGFloat = 1400
+            let renderer = ImageRenderer(content: ApartmentCanvas(layout: layout).frame(width: width, height: (width / CGFloat(ratio)).rounded()))
+            renderer.scale = 2
+            return renderer.uiImage
+        }
+        guard let plan = exportPlans().first else { return nil }
+        return DrawingsPDF.planPicture(plan: plan, proposal: plan.proposals.last, furniture: true, size: CGSize(width: 720, height: 560))
+    }
+
+    // MARK: Рендер: цена (вопрос голосом)
+
+    /// Вопрос перед HD голосом: та же цена, что на кнопке («4 кредита», «Из пакета»).
     private var renderAskMessage: String {
         let about = "ИИ нарисует этот вид как фотографию — около минуты. 3D останется как есть.".tr
-        if renderFromPack { return "Рендер спишется из пакета.".tr + " " + about }
-        guard let credits = renderCredits else { return about }
-        return String(format: "Не больше %lld кр.".tr, credits) + " " + about
+        switch StudioRenderPricing.hd() {
+        case .pack: return "Рендер спишется из пакета.".tr + " " + about
+        case .credits(let n): return "Рендер HD".tr + " · " + CreditsText.count(n) + ". " + about
+        case .loading: return "Рендер HD".tr + " · " + "цена…".tr + ". " + about
+        case .free: return about
+        }
     }
 
     /// «1 комната», «3 комнаты», «5 комнат».
@@ -2252,7 +3433,7 @@ extension ProStudioView {
     private var sampleBanner: some View {
         HStack(spacing: 8) {
             Text("Пример дома — снимите свой, и здесь будет он").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-            Button("3D‑обмер") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { store.showHouseScan = true } }
+            Button("3D‑обмер") { leave { store.showHouseScan = true } }
                 .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -2460,11 +3641,15 @@ extension ProStudioView {
 
     private func recognize(_ image: UIImage) {
         guard let room = focusRoom else { return }
+        recognizeTask?.cancel()
         recognizing = true
-        Task {
-            defer { recognizing = false }
+        recognizeTask = Task {
+            // Отменённый запрос карточку не трогает: её уже убрала «Отмена», а новый запрос мог начаться.
+            defer { if !Task.isCancelled { recognizing = false; recognizeTask = nil } }
             do {
                 let item = try await MaterialRecognizer.identifyItem(image, room: room.plan.name)
+                // Нажали «Отмена» — поздний ответ в комнату не ставим.
+                guard !Task.isCancelled else { return }
                 if item.isFinish {
                     studio.toast = String(format: "Это отделка «%@» — примерить её на стены или пол можно в «Студии комнаты».".tr, item.title)
                     return
@@ -2476,9 +3661,18 @@ extension ProStudioView {
                 studio.add(piece)
                 store.track("furniture_from_photo")
             } catch {
+                // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
+                guard !Task.isCancelled else { return }
                 studio.toast = error.localizedDescription
             }
         }
+    }
+
+    /// «Отмена» на карточке «ИИ смотрит на фото…»: запрос обрывается, студия снова доступна.
+    private func cancelRecognize() {
+        recognizeTask?.cancel()
+        recognizeTask = nil
+        recognizing = false
     }
 
     private func addModel(_ meta: ImportedModels.Meta) {
@@ -2494,130 +3688,7 @@ extension ProStudioView {
         store.track("furniture_from_file")
     }
 
-    // MARK: Рендер
-
-    static let cutawayPrompt = "The first image is an exact 3D render of this apartment from the 3D model: a cutaway \"dollhouse\" view from above at an angle, with the walls cut at waist height. Turn it into a photorealistic high-end architectural visualization of exactly this cutaway: real materials and textures in exactly the colours of the 3D render (floors, walls, every piece of furniture), soft natural daylight, soft shadows and global illumination, the same plain light grey background around the apartment. Keep exactly the same camera, perspective and framing; every wall, opening, room and piece of furniture must stay at exactly the same pixel position with the same outline and size; the walls stay cut at the same height; do not add, remove, move, resize or reshape anything; no people, no text, no watermark."
-
-    /// Цена — с запасом на проверочный повтор (кадр, искажённый ИИ, перерисовывается).
-    private var renderPrice: String {
-        guard BillingCenter.shared.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit") else { return "" }
-        return String(format: " · %lld кр.".tr, credits)
-    }
-
-    /// Фотореализм вида студии через общий геометрически точный конвейер: точные проходы 3D (кадр, линии, глубина, классы)
-    /// → рецепт на сервере → проверка линий на iPhone → повтор с поправкой; не вышло — точный 3D‑кадр с пометкой.
-    private func makeRender() {
-        guard !renderBusy else { return }
-        renderBusy = true
-        // Пропорция из листа «Снимок этого вида» — эскиз сразу в ней (голосом — кадр как есть).
-        let aspect = renderCrop
-        renderCrop = nil
-        Task {
-            defer { renderBusy = false }
-            // Кадры SceneKit снимаются сразу (до первого ожидания — ровно тот вид, что на экране), разбор 2K‑эскиза
-            // идёт вне главного потока: студия не замирает.
-            let sketch: SketchPasses?
-            var facts = Self.cutawayPrompt
-            var references: [MaterialReference] = []
-            var recipe: RenderRecipe
-            let look: String
-            if studio.mode == .outside, let twin = studio.twin {
-                sketch = await exteriorSketch(twin, aspect: aspect)
-                facts = twin.houseFacts
-                recipe = RenderRecipe(feature: .studio, view: .exterior, fov: sketch?.fov ?? 60,
-                                      aspect: sketch.map { LockedShots.aspect(of: $0.beauty) } ?? "3:4")
-                recipe.light = .golden
-                recipe.outside = .sketch
-                look = "studio-outside"
-            } else {
-                sketch = await cutawaySketch(aspect: aspect)
-                references = FurniturePhotos.references(for: studio.rooms.flatMap(\.furniture))
-                // Тип объекта: у дома — этаж частного дома, у квартиры — квартира в многоэтажке (без сада за окнами).
-                // Разрез стоит на сером фоне — вида из окна в нём нет: только тип объекта и запрет дорисовывать сад вокруг.
-                if studio.setting.kind.hasExterior {
-                    let what = studio.wholeHouse ? "this private house" : "this floor of a private house"
-                    facts = facts.replacingOccurrences(of: "this apartment", with: what)
-                        .replacingOccurrences(of: "around the apartment", with: "around the house")
-                } else {
-                    if studio.setting.kind == .premises {
-                        facts = facts.replacingOccurrences(of: "this apartment", with: "these commercial premises")
-                            .replacingOccurrences(of: "around the apartment", with: "around the premises")
-                    }
-                    facts += " " + studio.setting.promptContextEnglish + " Never add a garden, lawn, plot, terrace or street around it."
-                }
-                if studio.evening { facts += " Evening: warm interior lamps are on, dark blue dusk outside." }
-                recipe = RenderRecipe(feature: .studio, view: .interior, fov: sketch?.fov ?? 60, aspect: sketch.map { LockedShots.aspect(of: $0.beauty) } ?? "4:3")
-                recipe.light = studio.evening ? .evening : .day
-                recipe.outside = .none
-                look = "studio-cutaway"
-            }
-            guard let sketch else { studio.toast = "Не удалось снять 3D для рендера.".tr; return }
-            // Ключ задачи на каждое нажатие: связь оборвалась или приложение свернули — повтор отдаёт готовый кадр с сервера.
-            let key = "render:studio-\(UUID().uuidString.prefix(8)):0"
-            // Задача — своя у каждого проекта (зерно проекта, а не общее на все квартиры и дома за запуск).
-            // Отделку и мебель в студии меняют между рендерами, поэтому опорный кадр прошлого рендера не передаётся
-            // (он тянул бы ИИ к старым материалам), а движок и запас перерисовок сбрасываются на каждое нажатие.
-            let project = studio.rooms.first.map { ($0.plan.apartmentID ?? $0.plan.id).uuidString } ?? studio.title
-            let job = RenderJobState.shared(look + "-" + project)
-            job.reset()
-            job.begin(frames: 1)
-            do {
-                let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: references, requestKey: key,
-                                                          library: .renders, useAnchor: false, job: job, store: store)
-                // Кадр уже в пропорции эскиза: на экране то же, что сохранено в «Мои файлы».
-                let image = result.image
-                renderDraft = false
-                withAnimation(.easeInOut(duration: 0.35)) { render = image }
-                if result.fallback {
-                    studio.toast = GeometryLockedRender.fallbackNote.tr
-                    Haptics.warning()
-                } else {
-                    Haptics.success()
-                }
-            } catch {
-                studio.toast = error.localizedDescription
-            }
-        }
-    }
-
-    /// Разрез «кукольный домик» — точные проходы с камеры вида, 2048 px по длинной стороне (метка выбора спрятана).
-    /// `aspect` — пропорция из листа: эскиз сразу в ней, весь вид экрана в кадре; nil — как на экране.
-    /// Ортогональная камера («Сверху») или нет Metal — эскиз только по картинке (тогда — середина кадра в пропорции).
-    private func cutawaySketch(aspect: StudioRenderAspect?) async -> SketchPasses? {
-        guard let view = studio.view, let camera = view.pointOfView else {
-            return studio.snapshot().map { shot in SketchPasses(image: aspect.map { $0.cropped(shot) } ?? shot) }
-        }
-        let bounds = view.bounds.size
-        guard bounds.width > 0, bounds.height > 0 else {
-            return studio.snapshot().map { shot in SketchPasses(image: aspect.map { $0.cropped(shot) } ?? shot) }
-        }
-        let ratio = aspect?.ratio ?? bounds.width / bounds.height
-        let size = Self.frameSize(ratio: ratio, long: 2048)
-        if camera.camera?.usesOrthographicProjection != true, let device = view.device ?? MTLCreateSystemDefaultDevice(),
-           let passes = await LockedShots.captureAsync(rig: SketchRig(scene: studio.scene, device: device), scene: studio.scene,
-                                                       from: Self.framingCamera(camera, screen: bounds, ratio: ratio),
-                                                       size: size, interior: false, hidden: [studio.marker]) {
-            return passes
-        }
-        let hidden = studio.marker.isHidden
-        studio.marker.isHidden = true
-        defer { studio.marker.isHidden = hidden }
-        return LockedShots.snapshot(view).map { shot in SketchPasses(image: aspect.map { $0.cropped(shot) } ?? shot) }
-    }
-
-    /// Дом снаружи — точные проходы с камеры вида, 2048 px по длинной стороне (компас спрятан: ИИ превращает его в
-    /// предмет). `aspect` — пропорция из листа (весь вид экрана в кадре); nil — 3:4, как раньше.
-    private func exteriorSketch(_ twin: TwinSceneController, aspect: StudioRenderAspect?) async -> SketchPasses? {
-        let ratio = aspect?.ratio ?? 0.75
-        let screen = aspect == nil ? CGSize(width: 3, height: 4) : stageSize
-        if let device = MTLCreateSystemDefaultDevice(),
-           let passes = await LockedShots.captureAsync(rig: SketchRig(scene: twin.scene, device: device), scene: twin.scene,
-                                                       from: Self.framingCamera(twin.cameraNode, screen: screen, ratio: ratio),
-                                                       size: Self.frameSize(ratio: ratio, long: 2048), interior: false, hidden: [twin.compass]) {
-            return passes
-        }
-        return exteriorShot(twin, aspect: aspect).map { SketchPasses(image: $0) }
-    }
+    // MARK: Кадр «Картинка 3D» дома снаружи
 
     /// Дом снаружи — кадр того, что сейчас на экране (компас спрятан: ИИ превращает его в предмет): в пропорции `aspect`
     /// (весь вид экрана в кадре), без неё — 3:4.
@@ -2625,17 +3696,6 @@ extension ProStudioView {
         let screen = aspect == nil ? CGSize(width: 3, height: 4) : stageSize
         return Self.framedShot(scene: twin.scene, camera: twin.cameraNode, screen: screen, ratio: aspect?.ratio ?? 0.75,
                                long: 1536, hidden: [twin.compass])
-    }
-
-    /// Черновик комнат: кадр этого вида сразу в пропорции `aspect` (метка выбора спрятана); без 3D‑вида — снимок экрана,
-    /// середина в пропорции.
-    private func interiorShot(_ aspect: StudioRenderAspect) -> UIImage? {
-        if let view = studio.view, let camera = view.pointOfView, view.bounds.width > 0, view.bounds.height > 0,
-           let image = Self.framedShot(scene: view.scene ?? studio.scene, camera: camera, screen: view.bounds.size, ratio: aspect.ratio,
-                                       long: 2048, hidden: [studio.marker], defaultLighting: view.autoenablesDefaultLighting) {
-            return image
-        }
-        return studio.snapshot().map { aspect.cropped($0) }
     }
 
     /// Сцена на экране — во весь экран, под полосками сверху и снизу.
@@ -2685,54 +3745,35 @@ extension ProStudioView {
         return renderer.snapshot(atTime: 0, with: frameSize(ratio: ratio, long: long), antialiasingMode: .multisampling4X)
     }
 
-    private func renderView(_ image: UIImage) -> some View {
-        ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
-            // Кадр целиком — в той пропорции, что выбрана в «Снимок этого вида».
-            Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(spacing: 10) {
-                Text(renderDraft ? "Черновик этого вида · сохранён в «Мои файлы»".tr : ("Фотореалистичный рендер этого вида".tr + renderPrice))
-                    .font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule())
-                HStack(spacing: 10) {
-                    ShareLink(item: Image(uiImage: image), preview: SharePreview("Рендер".tr, image: Image(uiImage: image))) {
-                        Label("Поделиться", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperInk)
-                            .padding(.horizontal, 16).padding(.vertical, 11).background(.white, in: Capsule())
-                    }
-                    Button { withAnimation { render = nil } } label: {
-                        Label("К 3D", systemImage: "cube").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 16).padding(.vertical, 11).background(Theme.accentGradient, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.bottom, 30)
-        }
-        .transition(.opacity)
-    }
-
-    private func busy(_ text: String) -> some View {
+    private func busy(_ text: String, cancel: (() -> Void)? = nil) -> some View {
         VStack(spacing: 12) {
             ProgressView().tint(Theme.accent).controlSize(.large)
             Text(text.tr).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(.horizontal, 30)
+            if let cancel {
+                Button { Haptics.tap(); cancel() } label: {
+                    Text("Отмена").font(.headline).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.vertical, 28).padding(.horizontal, 12)
         .glassCard(radius: 28)
         .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.35)).ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.paper.opacity(0.35)).ignoresSafeArea()
     }
 }
 
-/// Первое знакомство со студией («что это и как устроено»). В демо и на снимках экрана не показывается.
-private struct StudioIntroGate: ViewModifier {
-    let active: Bool
+/// Названия предметов по комнатам (id плана комнаты) — до и после правки: что удалили или заменили.
+private struct StudioItemsSeen: Equatable {
+    var names: [UUID: [String]] = [:]
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if active {
-            content.featureIntro(.proStudio)
-        } else {
-            content
-        }
+    init() {}
+
+    init(_ rooms: [StudioRoom]) {
+        for room in rooms { names[room.id] = room.furniture.map(\.name) }
     }
 }
 
@@ -2761,8 +3802,9 @@ struct StudioLabelsOverlay: View {
                 if let label = labels.selection {
                     Text(label.text).font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Theme.accent, in: Capsule())
-                        .shadow(color: Theme.accent.opacity(0.3), radius: 6, y: 2)
+                        // Синяя, как рамка выбранного предмета на плане и в 3D.
+                        .background(StudioPlanDraw.selectionTint, in: Capsule())
+                        .shadow(color: StudioPlanDraw.selectionTint.opacity(0.3), radius: 6, y: 2)
                         .fixedSize()
                         .position(label.point)
                 }
@@ -2804,11 +3846,85 @@ struct ProStudioCard: View {
 
 /// Голос: вид мебели → запись каталога, сначала из подходящих комнате.
 enum StudioVoice {
+    /// Сколько шагов «Отменить» было записано, когда пришла последняя команда (`handle`): ответ с «Отменить» — только
+    /// если с тех пор шаг добавился.
+    @MainActor static var editsAtCommand: Int?
     static func entry(kind: String, roomKind: RoomKind) -> FurnitureCatalog.Entry? {
         let k = kind.lowercased()
         func matches(_ entry: FurnitureCatalog.Entry) -> Bool {
             entry.kind == k || entry.item.model == k || (k == "light" && StudioPriceBook.priceKind(entry.item) == "light")
         }
         return FurnitureCatalog.entries(for: roomKind).first(where: matches) ?? FurnitureCatalog.all.first(where: matches)
+    }
+}
+
+// MARK: - Удалённые в студии комнаты: стереть и после сбоя
+
+/// Комната, удалённая в студии, сразу уходит из проекта, а её файлы (скан, рендеры, презентации) стираются при выходе
+/// из студии — до этого «Отменить» возвращает комнату целиком. Если студию закрыли не сами (приложение выгрузила
+/// система, студию закрыл помощник), снимок такой комнаты ждёт здесь и стирается при следующем открытии студии:
+/// оплаченные рендеры уходят в «Оплаченные», а не остаются ничьими на диске.
+@MainActor enum StudioPendingPurge {
+    private struct Entry: Codable {
+        var plan: FloorPlan
+        /// Объект, в котором была комната (его работы и название для «Оплаченных»).
+        var project: UUID?
+        /// Студия, в которой её удалили: пока та открыта, удаление ещё можно отменить.
+        var session: UUID
+    }
+
+    /// Студии, открытые сейчас в этом процессе (на iPad — в разных окнах).
+    private static var live: Set<UUID> = []
+
+    private static var file: URL? {
+        guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("MarkaryanStudioPendingPurge.json")
+    }
+
+    private static func load() -> [Entry] {
+        guard let file, let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }
+
+    private static func save(_ entries: [Entry]) {
+        guard let file else { return }
+        if entries.isEmpty {
+            try? FileManager.default.removeItem(at: file)
+        } else if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
+    static func open(_ session: UUID) { live.insert(session) }
+    static func close(_ session: UUID) { live.remove(session) }
+
+    static func add(_ plan: FloorPlan, project: UUID?, session: UUID) {
+        var entries = load().filter { $0.plan.id != plan.id }
+        entries.append(Entry(plan: plan, project: project, session: session))
+        save(entries)
+    }
+
+    /// Студия закрыта как положено: её удаления стёрты или отменены — снимки больше не нужны.
+    static func forget(session: UUID) {
+        let entries = load()
+        let kept = entries.filter { $0.session != session }
+        if kept.count != entries.count { save(kept) }
+    }
+
+    /// Снимки студий, которые уже не открыты: комната так и не вернулась в проект — стереть её насовсем.
+    static func sweep(store: AppStore) {
+        let entries = load()
+        guard !entries.isEmpty else { return }
+        let kept = entries.filter { live.contains($0.session) }
+        for entry in entries where !live.contains(entry.session) && !store.floorPlans.contains(where: { $0.id == entry.plan.id }) {
+            if entry.project == store.activeProjectID {
+                store.deletePlan(entry.plan)
+            } else {
+                // Другой объект сейчас открыт: работы той комнаты остаются в её объекте, файлы — стираются.
+                DataDeletionCenter.purge(plan: entry.plan, projectName: store.objectName(entry.project))
+            }
+        }
+        save(kept)
     }
 }

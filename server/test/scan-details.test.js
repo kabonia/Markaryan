@@ -43,7 +43,7 @@ test('подсказка: каждый кадр с подписью, схема 
   assert.ok(built.messages[0].image && built.messages[1].image && !built.messages[2].image);
   assert.deepEqual(built.schema.properties.items.items.properties.frame.enum, ['k1', 'k2']);
   assert.deepEqual(built.schema.properties.items.items.properties.kind.enum, scan.KINDS);
-  for (const kind of ['box', 'protrusion', 'ledge', 'niche', 'beam', 'crossbar', 'ceilingLevel', 'ceilingBox', 'cornice', 'arch', 'transom', 'windowSill',
+  for (const kind of ['box', 'protrusion', 'ledge', 'niche', 'beam', 'crossbar', 'ceilingLevel', 'ceilingBox', 'slopedCeiling', 'cornice', 'arch', 'transom', 'windowSill',
     'step', 'podium', 'threshold', 'skirting', 'molding', 'rail', 'cornerProfile', 'panelJoint', 'tileLedge', 'pipe', 'riser', 'radiator', 'radiatorBox',
     'vent', 'socket', 'lightSwitch', 'spotlight', 'lamp', 'curtainRail', 'other']) assert.ok(scan.KINDS.includes(kind), kind);
   for (const word of ['короба', 'выступы', 'балки', 'поперечины', 'перепады уровня потолка', 'потолочные плинтусы', 'арки', 'фрамуги', 'подоконники', 'ступени',

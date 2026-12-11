@@ -4,7 +4,8 @@ import Combine
 // MARK: - Память голосового помощника: что он знает о человеке
 // Факты из разговоров («меня зовут Анна», «ремонт в квартире на Ленина», «люблю светлый дуб») — `AssistantMemoryStore`
 // (Core/AssistantBrain.swift): сервер в ответе говорит, что запомнить и что забыть. Хранится только на телефоне —
-// Application Support/assistant-memory.json (UserDataPaths.assistantMemory); «Забыть всё» и удаление всех данных стирают файл.
+// Application Support/assistant-memory.json (UserDataPaths.assistantMemory), вне резервных копий; «Забыть всё» и удаление
+// всех данных стирают файл.
 // Здесь же — образ помощника: имя (по умолчанию «Ника» у женского голоса, «Макс» у мужского) и обращение «ты» / «вы».
 
 @MainActor final class AssistantMemory: ObservableObject {
@@ -120,9 +121,20 @@ import Combine
     // MARK: Диск
 
     private static func load() -> AssistantMemoryStore {
+        excludeStoredFileFromBackup()
         guard let data = try? Data(contentsOf: UserDataPaths.assistantMemory),
               let decoded = try? JSONDecoder().decode(AssistantMemoryStore.self, from: data) else { return AssistantMemoryStore() }
         return decoded
+    }
+
+    /// Файл прежних версий мог лежать в резервной копии — убрать его оттуда сразу, не дожидаясь новой записи. Зовётся и
+    /// при запуске приложения (HelperCenter): помощника могут ни разу не открыть.
+    nonisolated static func excludeStoredFileFromBackup() {
+        let url = UserDataPaths.assistantMemory
+        disk.async {
+            guard FileManager.default.fileExists(atPath: url.path) else { return }
+            excludeFromBackup(url)
+        }
     }
 
     private func save() {
@@ -133,8 +145,18 @@ import Combine
         Self.disk.async {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            // Атомарная запись подменяет файл и теряет отметку — ставим её после каждой записи.
+            Self.excludeFromBackup(url)
         }
     }
 
-    private static let disk = DispatchQueue(label: "assistant.memory.disk", qos: .utility)
+    /// Память — только на этом iPhone: не в резервной копии iCloud или компьютера и не на новом телефоне из неё.
+    nonisolated private static func excludeFromBackup(_ url: URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var target = url
+        try? target.setResourceValues(values)
+    }
+
+    nonisolated private static let disk = DispatchQueue(label: "assistant.memory.disk", qos: .utility)
 }

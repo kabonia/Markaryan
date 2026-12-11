@@ -201,6 +201,13 @@ struct RoomScanView: View {
                         Text("Разобрать мелкие детали ИИ").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.accent)
+                    // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
+                    // И при открытии экрана, если переключатель включён с прошлого раза (до согласия или после его отзыва).
+                    // Включили сами — спросить и сразу после «Не сейчас» (иначе переключатель 10 с молча выключался).
+                    .onChange(of: aiDetails, initial: true) { _, on in
+                        guard on, !AIConsent.shared.isGranted else { return }
+                        Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
+                    }
                     Text("Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
@@ -693,9 +700,18 @@ struct RoomScanView: View {
         // Детали ещё ищутся (ИИ по кадрам) — план сохраняется сейчас, найденное допишется в него само.
         if let review, review.findingDetails {
             let store = store
-            review.finishLater { id, features in
+            let committed = plan
+            review.finishLater { id, features, survey in
                 guard var saved = store.floorPlans.first(where: { $0.id == id }) else { return }
-                saved.features = PlanFeatures.merge(saved.features, adding: features)
+                // Пока искались детали, план могли поправить (убрать стену, дверь): номера стен у найденного — как при
+                // сохранении; переводятся в номера плана сейчас, у убранных стен — без номера, их замеры — долой.
+                var found = saved
+                found.features = features
+                found.survey = survey
+                found.proposals = []
+                found = PlanEditor.renumbered(found, from: committed)
+                saved.features = PlanFeatures.merge(saved.features, adding: found.features)
+                if let survey = found.survey { saved.survey = survey }
                 store.savePlan(saved)
             }
         }
@@ -1487,7 +1503,8 @@ extension RoomScanLive {
     func tick(_ frame: ARFrame) {
         guard active else { return }
         ticks += 1
-        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey) {
+        // Без согласия на ИИ кадры во время скана не уходят (окно посреди скана мешает); остаток спросит после скана.
+        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey), AIConsent.shared.isGranted {
             photos.consider(keyframes, snapshot: snapshot) { [weak self] found in
                 guard let self else { return }
                 Task { @MainActor in self.apply(photo: found) }
@@ -1780,8 +1797,8 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     @Published var foundDetails = 0
     /// Мелкие детали по кадрам не разобраны (нет сети, сервера, кредитов) — пояснение под списком деталей.
     @Published var detailsNote: String?
-    /// План уже сохранён, пока искались детали: найденное уходит сюда (в сохранённый план).
-    private var late: ((FloorPlan.ID, [PlanFeature]) -> Void)?
+    /// План уже сохранён, пока искались детали: найденное и геометрия помещения уходят сюда (в сохранённый план).
+    private var late: ((FloorPlan.ID, [PlanFeature], RoomSurvey?) -> Void)?
     /// «Сохранить как есть»: детали этого скана не нужны.
     private var detailsCancelled = false
     /// Отметки и решения человека во время скана (координаты скана): свои детали, подтверждённые и исправленные
@@ -1847,17 +1864,20 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
                 }
                 return .success(found)
             }
-            let lidar = ScanFeatureFinder.find(chunks: mesh, plan: snapshot, floorY: floorY) + (seed?(snapshot) ?? [])
+            // Детали и геометрия помещения (неровности, уклоны, завал стен, углы, высота) — одним разбором сетки.
+            let analysis = ScanFeatureFinder.analyze(chunks: mesh, plan: snapshot, floorY: floorY)
+            let lidar = analysis.features + (seed?(snapshot) ?? [])
             let photo = await photoTask.value
             await MainActor.run {
-                self.finishDetails(lidar: lidar, photo: photo, frames: frames, photos: photos, floorY: floorY)
+                self.finishDetails(lidar: lidar, survey: analysis.survey, photo: photo, frames: frames, photos: photos, floorY: floorY)
             }
         }
     }
 
     /// Найденные детали — в план (лидар, затем фото; повторы сливает `PlanFeatures.merge`). Рамки с кадров переводятся
     /// на план, каким он стал сейчас.
-    private func finishDetails(lidar: [PlanFeature], photo: Result<[ScanDetailItem], Error>, frames: [ScanKeyframe], photos: Bool, floorY: Float) {
+    private func finishDetails(lidar: [PlanFeature], survey: RoomSurvey?, photo: Result<[ScanDetailItem], Error>, frames: [ScanKeyframe],
+                               photos: Bool, floorY: Float) {
         var fromPhotos: [PlanFeature] = []
         switch photo {
         case .success(let items):
@@ -1874,9 +1894,10 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
         let added = PlanFeatures.merge(mine.keep, adding: found)
         if detailsCancelled { return }
         if let late {
-            late(plan.id, added)
+            late(plan.id, added, survey)
             self.late = nil
         }
+        if let survey { plan.survey = survey }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             plan.features = PlanFeatures.merge(plan.features, adding: added)
             foundDetails = added.count
@@ -1909,8 +1930,10 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
         return (keep, blocked)
     }
 
-    /// Места двух деталей на плане пересекаются (с запасом 5 см).
+    /// Места двух деталей на плане пересекаются (с запасом 5 см). Скаты — только тот же скат: соседние (у конька,
+    /// излома мансарды) всегда касаются, и отметка одного не должна убирать другой.
     nonisolated static func overlaps(_ a: PlanFeature, _ b: PlanFeature) -> Bool {
+        if a.kind == .slopedCeiling, b.kind == .slopedCeiling { return PlanFeatures.sameSlope(a, b) }
         guard let ra = a.planRect, let rb = b.planRect else { return false }
         return ra.grown(by: 0.05).overlaps(rb.grown(by: 0.05))
     }
@@ -1927,7 +1950,7 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     var findingDetails: Bool { (stage == .columns || stage == .details) && !detailsCancelled }
 
     /// План сохраняют, пока ищутся детали: найденное — в сохранённый план, когда будет готово.
-    func finishLater(_ deliver: @escaping (FloorPlan.ID, [PlanFeature]) -> Void) {
+    func finishLater(_ deliver: @escaping (FloorPlan.ID, [PlanFeature], RoomSurvey?) -> Void) {
         guard findingDetails else { return }
         late = deliver
     }

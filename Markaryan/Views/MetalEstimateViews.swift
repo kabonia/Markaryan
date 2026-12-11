@@ -92,7 +92,7 @@ struct MetalEstimateParamsView: View {
 
                 ParamCard("Что строим", icon: "square.on.square.dashed", palette: .teal) {
                     OptionChips(MetalOptions.type, selection: $p.type)
-                    Text(MetalOptions.note[p.type] ?? "").font(.caption).foregroundStyle(Theme.muted)
+                    Text((MetalOptions.note[p.type] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Размеры", icon: "ruler.fill", palette: .blue) {
                     HStack(spacing: 12) {

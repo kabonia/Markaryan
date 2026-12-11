@@ -3,13 +3,14 @@
 // с потолком памяти и процессорного времени. Сервер только хранит задачу, ставит в очередь и отдаёт файл.
 // ИИ здесь нет. Схема — как у «Дома снаружи» (house-scans.js / house-worker.js): create → статус → файл, уборка через N дней.
 import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as billing from './billing.js';
-import { record } from './costs.js';
+import { record, owner } from './costs.js';
 
 export const PLAN_VERSIONS = [1];
 export const FORMATS = {
@@ -48,29 +49,58 @@ function load(id, installId) {
 
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n) && Math.abs(n) < 10_000);
 const positive = (n, max = 1000) => Number.isFinite(n) && n > 0 && n <= max;
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Обработчик читает эти поля через float() и арифметику: строка или null там ломают сборку, поэтому — только число.
+const optional = (n, low = -Infinity, high = Infinity) => n === undefined || (Number.isFinite(n) && n >= low && n <= high);
+const OPENING_KINDS = ['window', 'door', 'opening'];
+const LEVEL_LISTS = { rooms: 'помещений', openings: 'проёмов', furniture: 'мебели' };
+const MIN_WALL = 0.05;     // м — короче обработчик стену не строит (wall_frame в cad/run.py)
+const MIN_ROOM_AREA = 0.1; // м²
+const SAME_POINT = 1e-6;   // м — точки ближе считаем совпадающими (погрешность округления)
 
 /** Навес/ферма (structure.json v1, cad-worker/cad/structure.py): та же проверка пределов, что в обработчике, — до списания. */
+/** Потолок размера навеса: больше стержней обработчик не соберёт в лимит процессорного времени (замер: 486 стержней ≈ 2,5 с). */
+export const CANOPY_MAX_MEMBERS = Number(process.env.CAD_CANOPY_MAX_MEMBERS || 3000);
+
 function inspectCanopy(spec) {
   if (spec.version !== 1) throw new ApiError(400, 'Версия описания навеса не поддерживается — обновите приложение.');
   if (!CANOPY_SHAPES.includes(spec.shape)) throw new ApiError(400, 'Такая форма навеса пока не поддерживается.');
-  const range = (key, def, low, high) => {
-    const v = spec[key] === undefined ? def : Number(spec[key]);
-    if (!(v >= low && v <= high)) throw new ApiError(400, `Размер «${key}» вне пределов ${low}–${high}.`);
+  // Те же проверки, что в обработчике (cad-worker/cad/structure.py: clean), — чтобы не брать деньги за заведомо неудачную задачу.
+  const range = (key, def, low, high, { integer = false } = {}) => {
+    if (spec[key] !== undefined && typeof spec[key] !== 'number') throw new ApiError(400, `Размер «${key}» должен быть числом.`);
+    const v = spec[key] === undefined ? def : spec[key];
+    if (!(v >= low && v <= high) || (integer && !Number.isInteger(v))) throw new ApiError(400, `Размер «${key}» вне пределов ${low}–${high}.`);
     return v;
   };
   const span = range('span', 6, 1, 30), length = range('length', 9, 1, 100), rise = range('rise', 1, 0, 8);
-  range('height', 2.5, 1.8, 12); range('frameSpacing', 3, 0.5, 12); range('trussDepth', 0.3, 0.1, 3); range('stock', 6, 1, 12.5);
-  const panels = range('panels', 8, 2, 60);
+  const height = range('height', 2.5, 1.8, 12);
+  const trussDepth = range('trussDepth', 0.3, 0.1, 3); range('stock', 6, 1, 12.5);
+  const frameSpacing = range('frameSpacing', 3, 0.5, 12);
+  const panels = range('panels', 8, 2, 60, { integer: true });
   if (panels % 2) throw new ApiError(400, 'Число панелей фермы должно быть чётным.');
+  const purlinEvery = range('purlinEvery', 1, 1, panels, { integer: true });
   if (spec.shape === 'vault' && !(rise >= 0.05 && rise <= span / 2)) throw new ApiError(400, 'Подъём свода — от 5 см до половины пролёта.');
+  // Общее с обработчиком правило вырожденных навесов (clean в structure.py): у скатов подъём не меньше 10 см
+  // (у плоского подъём всегда 0), а ферма ниже верха стоек хотя бы на 0,5 м — у любой формы.
+  if ((spec.shape === 'gable' || spec.shape === 'shed') && !(rise >= 0.1)) throw new ApiError(400, 'Подъём ската — не меньше 10 см.');
+  if (!(trussDepth <= height - 0.5)) throw new ApiError(400, 'Высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м.');
+  if (spec.profiles !== undefined && (spec.profiles === null || typeof spec.profiles !== 'object' || Array.isArray(spec.profiles))) throw new ApiError(400, 'Профили не читаются.');
   for (const text of Object.values(spec.profiles || {})) {
-    if (!/^\d+([.,]\d+)?[xх]\d+([.,]\d+)?[xх]\d+([.,]\d+)?$/i.test(String(text))) throw new ApiError(400, `Профиль «${String(text).slice(0, 20)}» не читается.`);
+    const m = String(text).toLowerCase().replace(/х/g, 'x').split('x').map((v) => Number(v.replace(',', '.')));
+    const [b, h, t] = m;
+    if (m.length !== 3 || !m.every(Number.isFinite) || !(b >= 10 && b <= 500 && h >= 10 && h <= 500 && t >= 0.8 && t < Math.min(b, h) / 2)) {
+      throw new ApiError(400, `Профиль «${String(text).slice(0, 20)}» не читается или вне разумных размеров.`);
+    }
   }
-  const frames = Math.ceil(length / Number(spec.frameSpacing ?? 3) - 1e-9) + 1;
+  const frames = Math.ceil(length / frameSpacing - 1e-9) + 1;
+  // Оценка сверху: стойки, пояса и решётка каждой рамы + прогоны.
+  const members = frames * (2 + 4 * panels + 1) + Math.floor(panels / purlinEvery) + 2;
+  if (members > CANOPY_MAX_MEMBERS) throw new ApiError(400, 'Навес слишком большой для одного расчёта — увеличьте шаг рам или уменьшите число панелей.');
   return { type: 'canopy', shape: spec.shape, span, length, frames, area: Math.round(span * length * 10) / 10 };
 }
 
-/** Проверка плана до списания: версия, размеры, числа. Возвращает сводку (для цены и журнала). */
+/** Проверка плана до списания: версия, размеры, числа — всё, на чём обработчик (cad/run.py) заведомо упадёт.
+ *  Возвращает сводку (для цены и журнала). */
 export function inspect(plan) {
   if (!plan || typeof plan !== 'object') throw new ApiError(400, 'Нет плана.');
   if (plan.type === 'canopy') return inspectCanopy(plan);
@@ -79,22 +109,54 @@ export function inspect(plan) {
   const levels = Array.isArray(plan.levels) ? plan.levels : [];
   if (!levels.length || levels.length > LIMITS.levels) throw new ApiError(400, `В плане должно быть от 1 до ${LIMITS.levels} этажей.`);
   const sum = { levels: levels.length, rooms: 0, walls: 0, openings: 0, furniture: 0, area: 0 };
-  for (const level of levels) {
-    const rooms = level.rooms || [], walls = level.walls || [], openings = level.openings || [], furniture = level.furniture || [];
+  for (const [li, level] of levels.entries()) {
+    const bad = (text) => { throw new ApiError(400, `Этаж ${li + 1}: ${text}`); };
+    if (!isObject(level)) bad('план повреждён — обновите приложение.');
+    // Стены обязательны (level["walls"]), остальные списки — по желанию, но если есть, то списком.
+    if (!Array.isArray(level.walls)) bad('нет списка стен — обновите приложение.');
+    for (const [key, title] of Object.entries(LEVEL_LISTS)) {
+      if (level[key] !== undefined && !Array.isArray(level[key])) bad(`неверный список ${title} — обновите приложение.`);
+    }
+    if (!optional(level.elevation)) bad('неверная отметка этажа — обновите приложение.');
+    // Нулевая толщина — нулевое выдавливание перекрытия, FreeCAD его не строит.
+    if (level.slabThickness !== undefined && !positive(level.slabThickness, 3)) bad('толщина перекрытия должна быть больше нуля.');
+    const { walls, rooms = [], openings = [], furniture = [] } = level;
+    const lengths = walls.map((w) => {
+      if (!isObject(w) || !isPoint(w.start) || !isPoint(w.end) || !positive(w.thickness, 3) || !positive(w.height, 30)) {
+        bad('неверная стена — проверьте её толщину и высоту.');
+      }
+      const length = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
+      if (length < MIN_WALL) bad('стена короче 5 см — удалите её или удлините.');
+      return length;
+    });
     for (const r of rooms) {
-      if (!Array.isArray(r.polygon) || r.polygon.length < 3 || !r.polygon.every(isPoint)) throw new ApiError(400, 'Неверный контур помещения.');
+      const name = isObject(r) && typeof r.name === 'string' && r.name.trim() ? ` «${r.name.trim().slice(0, 40)}»` : '';
+      const polygon = isObject(r) ? r.polygon : null;
+      if (!Array.isArray(polygon) || polygon.length < 3 || !polygon.every(isPoint)) bad(`неверный контур помещения${name}.`);
       let a = 0;
-      r.polygon.forEach((p, i) => { const q = r.polygon[(i + 1) % r.polygon.length]; a += p[0] * q[1] - q[0] * p[1]; });
+      polygon.forEach((p, i) => {
+        const q = polygon[(i + 1) % polygon.length]; // и замыкающая сторона: последняя точка → первая
+        if (Math.hypot(q[0] - p[0], q[1] - p[1]) < SAME_POINT) bad(`в контуре помещения${name} совпадают соседние точки — поправьте контур.`);
+        a += p[0] * q[1] - q[0] * p[1];
+      });
+      if (Math.abs(a) / 2 < MIN_ROOM_AREA) bad(`помещение${name} меньше 0,1 м² — удалите его или поправьте контур.`);
+      if (r.ceilingHeight !== undefined && !positive(r.ceilingHeight, 30)) bad(`высота потолка помещения${name} должна быть больше нуля.`);
       sum.area += Math.abs(a) / 2;
     }
-    for (const w of walls) {
-      if (!isPoint(w.start) || !isPoint(w.end) || !positive(w.thickness, 3) || !positive(w.height, 30)) throw new ApiError(400, 'Неверная стена в плане.');
-    }
     for (const o of openings) {
-      if (!Number.isInteger(o.wall) || !walls[o.wall] || !positive(o.width, 30) || !positive(o.height, 30)) throw new ApiError(400, 'Неверный проём в плане.');
+      if (!isObject(o) || !OPENING_KINDS.includes(o.kind)) bad('неизвестный тип проёма — обновите приложение.');
+      if (!Number.isInteger(o.wall) || !walls[o.wall]) bad('проём стоит на несуществующей стене — обновите приложение.');
+      if (!Number.isFinite(o.offset) || !optional(o.elevation)) bad('неверный проём — обновите приложение.');
+      // offset — от начала стены до середины проёма; допуск — только на погрешность округления.
+      if (o.offset < -SAME_POINT || o.offset > lengths[o.wall] + SAME_POINT) bad('проём выходит за пределы стены — сдвиньте его.');
+      if (!positive(o.width, 30) || !positive(o.height, 30)) bad('неверные размеры проёма — проверьте ширину и высоту.');
+      if (o.elevation < 0) bad('проём ниже пола — поднимите его.');
     }
     for (const f of furniture) {
-      if (!isPoint(f.center) || !positive(f.width, 50) || !positive(f.depth, 50)) throw new ApiError(400, 'Неверный предмет в плане.');
+      const name = isObject(f) && typeof f.name === 'string' && f.name.trim() ? ` «${f.name.trim().slice(0, 40)}»` : '';
+      // Высота 0 — обработчик берёт 0,8 м; отрицательная — FreeCAD не строит коробку.
+      if (!isObject(f) || !isPoint(f.center) || !positive(f.width, 50) || !positive(f.depth, 50)
+        || !optional(f.height, 0, 50) || !optional(f.rotation) || !optional(f.elevation)) bad(`неверный предмет${name} — проверьте его размеры.`);
     }
     sum.rooms += rooms.length; sum.walls += walls.length; sum.openings += openings.length; sum.furniture += furniture.length;
   }
@@ -123,9 +185,28 @@ function cuttingTotals(id) {
   } catch { return null; }
 }
 
-/** Новая задача: { plan, formats: ['ifc','step'] }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же.
+const REQUEST_KEY = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** Ключ запроса (body.requestKey): приложение шлёт его с POST jobs, чтобы повтор после обрыва связи не списал второй раз.
+ *  Нет ключа — null (как раньше); ключ не по формату — 400 до списания. */
+export function requestKeyOf(body) {
+  const key = body?.requestKey;
+  if (key === undefined || key === null) return null;
+  if (typeof key !== 'string' || !REQUEST_KEY.test(key)) throw new ApiError(400, 'Неверный ключ запроса — обновите приложение.');
+  return key;
+}
+
+/** Задача того же устройства с тем же ключом, созданная за последние сутки, — это повтор того же запроса. */
+export function findByKey(installId, requestKey, now = Date.now()) {
+  if (!requestKey) return null;
+  return ids().map(tryLoad).find((m) => m && m.installId === installId && m.requestKey === requestKey
+    && now - Date.parse(m.createdAt) < DAY) || null;
+}
+
+/** Новая задача: { plan, formats: ['ifc','step'], requestKey? }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же.
  *  Навес/ферма — всегда IFC + STEP + раскрой (csv): так его и оценил «Финдир» (одна цена за всё). */
 export function create(body, installId, { credits = 0, op = null } = {}) {
+  const requestKey = requestKeyOf(body);
   const summary = inspect(body?.plan);
   const formats = summary.type === 'canopy' ? ['ifc', 'step', 'csv']
     : [...new Set(Array.isArray(body?.formats) ? body.formats : ['ifc'])].filter((f) => f === 'ifc' || f === 'step');
@@ -136,7 +217,7 @@ export function create(body, installId, { credits = 0, op = null } = {}) {
   fs.mkdirSync(dir(id), { recursive: true });
   fs.writeFileSync(path.join(dir(id), 'plan.json'), JSON.stringify(body.plan));
   const meta = {
-    id, installId, status: 'queued', formats, summary, credits, op, billingKind: billingKind(summary),
+    id, installId, status: 'queued', formats, summary, credits, op, billingKind: billingKind(summary), requestKey,
     title: typeof body?.title === 'string' ? body.title.slice(0, 120) : null,
     message: enabled() ? 'В очереди' : 'Экспорт подключается — файл появится, когда обработчик заработает.',
     createdAt: new Date().toISOString(),
@@ -166,6 +247,14 @@ export function filePath(id, installId, format) {
 export function remove(id, installId) {
   const meta = load(id, installId);
   if (meta.status === 'processing') throw new ApiError(409, 'Экспорт идёт — удалите его через минуту.');
+  // Удалили до обработки — убираем из очереди и возвращаем кредиты (файла не будет).
+  if (meta.status === 'queued') {
+    const at = queue.indexOf(id);
+    if (at >= 0) queue.splice(at, 1);
+    if (!meta.refunded) {
+      try { onFailure?.(meta); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+    }
+  }
   fs.rmSync(dir(id), { recursive: true, force: true });
   return { id, deleted: true };
 }
@@ -181,12 +270,21 @@ export function cleanup(now = Date.now()) {
 
 /** После перезапуска сервера — вернуть в очередь ждавшие и прерванные задачи. */
 export function resume() {
-  if (!enabled()) return;
   for (const id of ids()) {
     const meta = tryLoad(id);
-    if (meta && ['queued', 'processing'].includes(meta.status)) {
+    if (!meta || !['queued', 'processing'].includes(meta.status)) continue;
+    if (enabled()) {
       if (meta.status === 'processing') { meta.status = 'queued'; save(meta); }
       enqueue(id);
+    } else if (accepting()) {
+      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); } // копим очередь до появления обработчика
+    } else {
+      // Обработчик выключен насовсем: оплаченные задачи не должны висеть — неудача и возврат кредитов.
+      const failed = update(id, { status: 'failed', progress: null, message: 'Экспорт сейчас недоступен. Кредиты возвращены.', finishedAt: new Date().toISOString() });
+      if (failed && !failed.refunded) {
+        try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+        update(id, { refunded: true });
+      }
     }
   }
 }
@@ -224,15 +322,16 @@ function update(id, patch) {
   return meta;
 }
 
-/** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10. */
+/** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10.
+ *  prlimit мягкий:жёсткий — на мягком ядро шлёт SIGXCPU (честная причина «лимит процессора»), на жёстком — SIGKILL. */
 export function command(planFile, out, formats) {
   const py = [PYTHON(), '-m', 'cad.run', planFile, out, '--formats', formats.filter((f) => f !== 'csv').join(',')];
   const useSystemd = process.getuid?.() === 0 && fs.existsSync('/usr/bin/systemd-run') && process.env.CAD_WORKER_SYSTEMD !== 'off';
   if (useSystemd) {
     return ['/usr/bin/systemd-run', ['--scope', '--quiet', '-p', `MemoryMax=${MEMORY_MAX()}`, '-p', 'MemorySwapMax=0', '-p', 'CPUQuota=100%',
-      'prlimit', `--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]];
+      'prlimit', `--cpu=${CPU_SECONDS()}:${CPU_SECONDS() + 5}`, 'nice', '-n', '10', ...py]];
   }
-  return fs.existsSync('/usr/bin/prlimit') ? ['/usr/bin/prlimit', [`--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]] : ['nice', ['-n', '10', ...py]];
+  return fs.existsSync('/usr/bin/prlimit') ? ['/usr/bin/prlimit', [`--cpu=${CPU_SECONDS()}:${CPU_SECONDS() + 5}`, 'nice', '-n', '10', ...py]] : ['nice', ['-n', '10', ...py]];
 }
 
 function next() {
@@ -301,7 +400,7 @@ export const BILLING_KIND = 'cadExport';
 function costLine(meta, ok) {
   const cpuSec = meta.result?.cpuSeconds ?? meta.seconds ?? 0;
   record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: cpuSec * CPU_USD_PER_SEC(),
-    credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id });
+    credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id, ...(meta.installId ? { who: owner(meta.installId) } : {}) });
 }
 /** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
 export const priceFor = (summary) => billing.price(billingKind(summary), { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
@@ -320,7 +419,8 @@ const CAD_PATH = /^\/v1\/ai\/cad\/(quote|jobs)(?:\/([0-9a-f-]{36}))?(?:\/(?:mode
 
 /**
  * POST quote {plan, formats} → {credits, summary} — цена до оплаты, без списания.
- * POST jobs {plan, formats, title, maxCredits} → задача (кредиты списываются; цена не выше показанной: maxCredits).
+ * POST jobs {plan, formats, title, maxCredits, requestKey} → задача (кредиты списываются; цена не выше показанной: maxCredits).
+ *   Тот же requestKey того же устройства за сутки → та же задача, без второго списания.
  * GET jobs · GET jobs/{id} · DELETE jobs/{id} · GET jobs/{id}/model.ifc|model.step.
  * Возвращает false, если путь не наш.
  */
@@ -339,6 +439,9 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   if (req.method === 'POST' && !id) {
     requireWorker(); // до чтения тела и до списания: без обработчика ничего не берём
     const body = await readBody(req, LIMITS.bytes + 64 * 1024);
+    // Повтор запроса (обрыв связи, повторная отправка): отдаём уже созданную задачу — до consume, без нового списания.
+    const same = findByKey(installId, requestKeyOf(body));
+    if (same) { send(res, 200, view(same)); return true; }
     const summary = inspect(body?.plan);
     const credits = priceFor(summary);
     // Правило для всех платных функций: списываем не больше цены, которую человек видел.
@@ -358,9 +461,13 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   if (req.method === 'DELETE' && id && !format) { send(res, 200, remove(id, installId)); return true; }
   if (req.method === 'GET' && id && format) {
     const file = filePath(id, installId, format); // повторное скачивание за 7 дней — бесплатно (без списания)
-    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.statSync(file.file).size, 'Cache-Control': 'private, max-age=86400',
+    // Файл открываем сразу: удаление или уборка во время скачивания не уронит сервер; pipeline закрывает файл,
+    // если приложение оборвало загрузку.
+    let fd;
+    try { fd = fs.openSync(file.file, 'r'); } catch { throw new ApiError(404, 'Файл ещё не готов.'); }
+    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.fstatSync(fd).size, 'Cache-Control': 'private, max-age=86400',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}` });
-    fs.createReadStream(file.file).pipe(res);
+    pipeline(fs.createReadStream(null, { fd }), res, (error) => { if (error && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn(`[cad] скачивание ${id}: ${error.message}`); });
     return true;
   }
   send(res, 405, { error: 'Метод не поддерживается.' });
