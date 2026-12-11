@@ -19,15 +19,26 @@ export function record(entry) {
 }
 
 /**
- * Выполняет `fn`, считая стоимость всех вызовов ИИ внутри (usage.cost OpenRouter), и пишет строку учёта.
- * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
- * `free` — бесплатный вызов. Потраченное ($) — в `track.usd` и, при ошибке, в `error.costUsd` (для честного возврата).
+ * Расход вне metered (видеокарта, смета по этапам) — в счёт аккаунта: платная часть — против выручки аккаунта (защита
+ * от перерасхода), `free` — за счёт сервера (сбой, после которого всё вернулось; перерасход сверх бюджета).
  */
-/** Расход вне metered (видеокарта, смета по этапам) — в счёт аккаунта: защита от перерасхода видит и его. */
 export function bill(installId, usd, { free = false } = {}) {
   if (installId && usd > 0) billing.spent(installId, usd, { free });
 }
+/** Расход задания: платная часть — не больше `capUsd` (что покрыла оплата), остальное — за счёт сервера. */
+export function billSplit(installId, usd, capUsd) {
+  const paid = Math.max(0, Math.min(usd, Number(capUsd) || 0));
+  bill(installId, paid);
+  bill(installId, usd - paid, { free: true });
+  return paid;
+}
 
+/**
+ * Выполняет `fn`, считая стоимость всех вызовов ИИ внутри (usage.cost OpenRouter), и пишет строку учёта.
+ * `budgetUsd` — потолок расхода этого вызова (дальше ИИ не вызывается), `installId` — чей расход (учёт по аккаунту),
+ * `free` — бесплатный вызов (или функция (ok) → bool: расход сервера при таком исходе). Потраченное ($) — в `track.usd`
+ * и, при ошибке, в `error.costUsd` (для честного возврата).
+ */
 export async function metered(kind, credits, fn, { budgetUsd = Infinity, installId, free = false, track, units, op, ref, paidBy } = {}) {
   const meter = newMeter(budgetUsd);
   let ok = false;
@@ -40,7 +51,8 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     throw error;
   } finally {
     if (track) { track.usd = meter.total; track.unmetered = Boolean(meter.unmetered); }
-    if (installId) billing.spent(installId, meter.total, { free });
+    // free может зависеть от исхода: сбой, после которого вернулось всё (пакет, бесплатное), — расход сервера.
+    if (installId) billing.spent(installId, meter.total, { free: typeof free === 'function' ? Boolean(free(ok)) : free });
     // Для цены по размеру задачи — что это была за задача (модель, разрешение, оценка): по журналу уточняются оценки.
     const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),
       ...(units.images ? { images: units.images } : {}), ...(units.chars ? { chars: units.chars } : {}), ...(units.missing !== undefined ? { missing: units.missing } : {}) } : {};

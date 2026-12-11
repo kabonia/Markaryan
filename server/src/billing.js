@@ -434,10 +434,15 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // на экране): доплата по факту — только до потолка.
     const extra = Number.isFinite(units?.cap) ? Math.min(extraCredits, Math.max(0, Math.round(units.cap) - base)) : extraCredits;
     const credits = budgetBase + (units?.v2 ? extra : 0);
-    return { credits: amount, pack: Boolean(fromPack), budgetUsd: (credits * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST, extraCredits: extra, op, ref };
+    return { credits: amount, pack: Boolean(fromPack), budgetUsd: smetaBudgetUsd(credits), extraCredits: extra, op, ref };
   }
   return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((Math.max(budgetBase, spend) + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
 }
+
+/** Бюджет ИИ сметы на `credits` кредитов: половина того, что они принесут в худшем канале (наценка сметы +100 %). */
+export const smetaBudgetUsd = (credits) => ((Number(credits) || 0) * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST;
+/** Сколько $ расхода ИИ покрывают `credits` кредитов по худшей цене кредита (потолок платной части задания). */
+export const creditsWorthUsd = (credits) => ((Number(credits) || 0) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST;
 
 /** Номер операции в журнале: короткий, без личных данных. */
 const newOp = () => crypto.randomBytes(6).toString('base64url');

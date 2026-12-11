@@ -441,7 +441,8 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   // в журнал расходов (overspend) и учитывается в ценах.
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход наш, а не против выручки аккаунта.
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !(paid.credits > 0)), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
     const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
@@ -894,7 +895,7 @@ async function handle(req, res) {
     const track = {};
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, paidBy: paidByOf(paid) });
+        { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !started && !(paid.credits > 0)), track, units, op: paid.op, paidBy: paidByOf(paid) });
       billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
@@ -964,8 +965,10 @@ async function handle(req, res) {
     // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
     let paid = null;
     try {
+      // Новая фраза за кредиты — платный расход (защита от перерасхода видит и озвучку); из квоты дня и сбой (возврат
+      // целиком) — бесплатный.
       const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
-        { installId, free: true, paidBy: () => paidByOf(paid) });
+        { installId, free: (ok) => !ok || !(paid?.credits > 0), paidBy: () => paidByOf(paid) });
       return sendAudio(res, result);
     } catch (error) {
       if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }

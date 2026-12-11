@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as gpu from './gpu.js';
-import { record, bill } from './costs.js';
+import { record, billSplit } from './costs.js';
+import { creditsWorthUsd } from './billing.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 const INSTALL = /^[0-9A-Za-z-]{8,64}$/;
@@ -164,7 +165,9 @@ async function pump() {
     const gpuUsd = Number((gpuSec * (Number(process.env.GPU_USD_PER_HOUR) || 0) / 3600).toFixed(5));
     record({ kind: 'photo3d-gpu', gpuSec, usd: gpuUsd, estimated: true,
       credits: job.paid || 0, ok: job.status === 'done', ref: job.id, paidBy: 'credits' });
-    if (job.paid > 0) bill(job.installId, gpuUsd);
+    // Платная часть — только у готового задания и не больше того, что принесли его кредиты; сбой (кредиты вернулись),
+    // бесплатное и сверх цены — расход сервера (защита от перерасхода его не считает).
+    billSplit(job.installId, gpuUsd, job.status === 'done' && job.paid > 0 ? creditsWorthUsd(job.paid) : 0);
     transport.clean(id).catch(() => {});
     running = null;
     setImmediate(pump);
