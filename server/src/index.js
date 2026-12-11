@@ -39,10 +39,11 @@ import { xlsxToText } from './xlsx.js';
 import * as materials from './materials.js';
 import * as roof from './roof.js';
 import * as houseScans from './house-scans.js';
-import { metered } from './costs.js';
+import { metered, record as recordCost, owner as costOwner } from './costs.js';
 import * as assistant from './assistant.js';
 import * as tts from './tts.js';
 import * as scanDetails from './scanDetails.js';
+import * as aiSwitch from './ai-switch.js';
 
 const INSTALL_ID = /^[A-Za-z0-9-]{16,64}$/;
 
@@ -399,11 +400,16 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
-  // Потолок цены (кадр по рецепту — не дороже цены на кнопке): доплата по факту — только до потолка.
-  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : paid.extraCredits;
+  // Человек никогда не платит больше показанной цены: доплата по факту — только до потолка, показанного на экране
+  // («не больше M», units.cap); без потолка — ничего сверх списанного. Перерасход ИИ — наш расход, он пишется
+  // в журнал расходов (overspend) и учитывается в ценах.
+  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref });
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
+    const charged = billing.chargedFor(installId, paid.op) ?? paid.credits;
+    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.creditsForUsd(bk, track.usd) : 0;
+    if (fair > charged) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), usd: Number(track.usd.toFixed(5)), charged, fair, uncovered: fair - charged });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
     if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;
@@ -593,6 +599,8 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/ai/attest') return send(res, 200, attest.attest(installId, await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/ai/attest/assert') return send(res, 200, attest.assert(installId, await readBody(req, 16 * 1024)));
   // ИИ и видеокарта — только подлинному приложению (в мягком режиме пока пропускаем всех и считаем).
+  // Выключенная функция отвечает сразу, до чтения тела и списаний.
+  aiSwitch.guard(req.method, url.pathname);
   if (((url.pathname.startsWith('/v1/ai/') && url.pathname !== '/v1/ai/capabilities') || url.pathname.startsWith('/v1/media') || url.pathname.startsWith('/v1/photo3d'))
     && !attest.allow(installId, req.headers['x-app-session'])) {
     return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
@@ -692,6 +700,8 @@ async function handle(req, res) {
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
       photo3d: photo3d.available(),
+      // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
+      features: aiSwitch.features(),
       media: media.available(),
       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
       recipe: 1,

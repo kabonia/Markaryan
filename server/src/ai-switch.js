@@ -1,0 +1,62 @@
+// Аварийный выключатель ИИ-функций: выключенная функция сразу отвечает 503 с code «feature_disabled» (ничего
+// не списывается), а /v1/ai/capabilities сообщает приложению, что выключено, — оно прячет кнопку.
+// Где выключить: переменная AI_DISABLED=chat,imageEdit,… (до перезапуска) или файл DATA_DIR/ai-switch.json
+// {"disabled": ["imageEdit"]} — он перечитывается сам в течение нескольких секунд, без перезапуска.
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+import { ApiError } from './util.js';
+
+export const FEATURES = ['chat', 'design', 'priceEstimate', 'assistant', 'tts', 'scanDetails', 'material', 'roof', 'imageEdit', 'image', 'smeta', 'houseScan'];
+
+const ROUTES = {
+  '/v1/ai/chat': 'chat', '/v1/ai/json': 'design', '/v1/ai/price-estimate': 'priceEstimate', '/v1/ai/assistant': 'assistant',
+  '/v1/ai/tts': 'tts', '/v1/ai/scan-details': 'scanDetails', '/v1/ai/material-identify': 'material', '/v1/ai/house/roof': 'roof',
+  '/v1/ai/image-edit': 'imageEdit', '/v1/ai/image': 'image',
+};
+
+let cache = { at: 0, dir: null, mtime: -1, list: [] };
+const file = () => path.join(config.dataDir, 'ai-switch.json');
+
+function fromFile(now) {
+  if (now - cache.at < 3_000 && cache.dir === config.dataDir) return cache.list;
+  cache.at = now; cache.dir = config.dataDir;
+  let mtime = -1;
+  try { mtime = fs.statSync(file()).mtimeMs; } catch { cache.mtime = -1; cache.list = []; return cache.list; }
+  if (mtime !== cache.mtime) {
+    cache.mtime = mtime;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
+      cache.list = Array.isArray(parsed?.disabled) ? parsed.disabled.map(String) : [];
+    } catch { cache.list = []; }
+  }
+  return cache.list;
+}
+
+/** Выключенные функции сейчас (переменная окружения + файл). */
+export function disabled(now = Date.now()) {
+  const env = String(process.env.AI_DISABLED || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return [...new Set([...env, ...fromFile(now)])].filter((f) => FEATURES.includes(f) || f === 'all');
+}
+
+export const off = (feature) => { const list = disabled(); return list.includes('all') || list.includes(feature); };
+
+/** Для /v1/ai/capabilities: { chat: true, imageEdit: false, … }. */
+export const features = () => Object.fromEntries(FEATURES.map((f) => [f, !off(f)]));
+
+/** Какая функция у запроса (null — не ИИ или не платная часть, например чтение готового результата). */
+export function featureOf(method, pathname) {
+  if (method !== 'POST') return null;
+  if (ROUTES[pathname]) return ROUTES[pathname];
+  if (/^\/v1\/ai\/smeta(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'smeta';
+  if (pathname === '/v1/ai/house/scans') return 'houseScan';
+  return null;
+}
+
+/** Бросает 503 feature_disabled, если функция запроса выключена. */
+export function guard(method, pathname) {
+  const feature = featureOf(method, pathname);
+  if (feature && off(feature)) {
+    throw new ApiError(503, 'Эта функция временно выключена — мы уже разбираемся. Кредиты не списаны.', { code: 'feature_disabled', retryable: true });
+  }
+}
