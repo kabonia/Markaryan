@@ -244,6 +244,29 @@ test('App Store Sandbox: общий лимит запаса на всех за �
   sandboxEnv();
 });
 
+test('App Store Sandbox: тестовые покупки сервера сборки 161 — прошлый бесплатный расход функции не останавливает, новый считается', (t) => {
+  sandboxEnv();
+  billing.reset();
+  const file = path.join(config.dataDir, 'billing.json');
+  t.after(() => { fs.rmSync(file, { force: true }); billing.reset(); });
+  const payer = ID(43), tester = ID(44);
+  const at = new Date().toISOString(), day = at.slice(0, 10);
+  // Запись тестовых покупок до лимитов за сутки: счётчик «за 30 дней» (since, rub), без freeBase.
+  const old = { day, grants: 1, since: at, rub: 767.49, paid: {} };
+  fs.writeFileSync(file, JSON.stringify({ accounts: {
+    // Покупатель App Store, раньше купивший в TestFlight: бесплатный расход (перерисовки, помощник, озвучка) — 2300 ₽.
+    [payer]: { code: 'SP-MIG1', credits: 610, createdAt: at, netRub: 3583.49, freeRub: 832.49, costRub: 2500, freeCostRub: 2300, sandbox: { ...old } },
+    [tester]: { code: 'SP-MIG2', credits: 90, createdAt: at, netRub: 0, freeRub: 832.49, costRub: 0, freeCostRub: 1100, sandbox: { ...old } },
+  }, refs: {}, welcome: {} }));
+  billing.reload();
+  assert.equal(billing.isOverdrawn(payer), false, 'платящий покупатель не остановлен');
+  assert.equal(billing.isOverdrawn(tester), false);
+  assert.deepEqual(billing.account(tester).sandbox, { day, grants: 1, rub: 0, paid: {}, freeBase: 1100 });
+  // С выкладки бесплатный расход тестировщика считается против лимита.
+  billing.spent(tester, 1000 / billing.RUB_PER_USD_COST, { free: true });
+  assert.equal(billing.overdrawnText(tester), billing.SANDBOX_LIMIT_TEXT);
+});
+
 test('App Store Sandbox: бюджет идущих вызовов в резерве — параллельные вызовы не проходят мимо лимита; бесплатный расход — в счёт', () => {
   sandboxEnv();
   billing.reset();
