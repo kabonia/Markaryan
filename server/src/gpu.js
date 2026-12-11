@@ -67,15 +67,25 @@ export function ssh(command, { input, output, collect, timeoutMs } = {}) {
     }, timeoutMs ?? sshTimeoutMs({ input, output }));
     timer.unref?.();
     let text = '', error = '';
-    if (input) fs.createReadStream(input).on('error', reject).pipe(child.stdin);
-    if (output) child.stdout.pipe(fs.createWriteStream(output));
-    else child.stdout.on('data', (d) => { if (collect) text += d; });
+    // Ошибки файлов и труб (диск полон, EPIPE, файл удалён) — отказ этого задания, а не падение всего сервера.
+    if (input) {
+      child.stdin.on('error', (failure) => { if (failure.code !== 'EPIPE') reject(failure); });
+      fs.createReadStream(input).on('error', reject).pipe(child.stdin);
+    }
+    let written = Promise.resolve();
+    if (output) {
+      const sink = fs.createWriteStream(output);
+      written = new Promise((done, fail) => { sink.on('finish', done); sink.on('error', fail); });
+      written.catch(reject);
+      child.stdout.pipe(sink);
+    } else child.stdout.on('data', (d) => { if (collect) text += d; });
     child.stderr.on('data', (d) => { error += d; });
     child.on('error', (failure) => { clearTimeout(timer); reject(failure); });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (timedOut) return undefined;
-      if (code === 0) { online = true; checkedAt = Date.now(); return resolve(text); }
+      // Ответ — только когда файл результата дописан до конца (а не по закрытию ssh).
+      if (code === 0) { online = true; checkedAt = Date.now(); return written.then(() => resolve(text), reject); }
       if (code === 255) { online = false; checkedAt = Date.now(); }   // ssh: нет связи с видеокартой
       reject(new Error(`gpu ${command.split(' ')[0]}: ${code} ${error.slice(0, 200)}`));
     });
