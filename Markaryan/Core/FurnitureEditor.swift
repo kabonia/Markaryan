@@ -953,7 +953,7 @@ enum StudioRoomPlacement {
                 let steps = max(1, Int((length / 0.05).rounded()))
                 for k in 0..<steps {
                     let p = edge.0 + (edge.1 - edge.0) * ((Double(k) + 0.5) / Double(steps))
-                    if let hit = StudioRoomPlacement.ray(p, outward[index], segments), hit >= gap - 0.02, hit <= gap + 0.08 {
+                    if let hit = StudioRoomPlacement.ray(p, outward[index], segments), hit >= StudioRoomPlacement.gap - 0.02, hit <= StudioRoomPlacement.gap + 0.08 {
                         total += length / Double(steps)
                     }
                 }
