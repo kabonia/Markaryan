@@ -661,7 +661,13 @@ async function handle(req, res) {
     return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
   if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested, ...devGiftOptions() }) });
-  if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') { billing.setAutopay(installId, (await readBody(req, 4096)).on); return send(res, 200, billing.me(installId)); }
+  // Из приложения автосписание можно только выключить (App Store 3.1.1): включают его при оплате на сайте.
+  if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') {
+    const body = await readBody(req, 4096);
+    if (body.on !== false) throw new ApiError(403, 'Автопродление включается при оплате на сайте.');
+    billing.setAutopay(installId, false);
+    return send(res, 200, billing.me(installId));
+  }
   // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
   if (req.method === 'GET' && url.pathname === '/v1/billing/history') {
     return send(res, 200, billing.operations(installId, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') || undefined }));

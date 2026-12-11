@@ -135,7 +135,7 @@ final class BillingCenter: ObservableObject {
                     Haptics.success()
                 case .sandbox:
                     await transaction.finish()
-                    message = "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.".tr
+                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на этом устройстве исчерпан.".tr
                 case .otherAccount:
                     message = "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.".tr
                 case .notDelivered:
@@ -428,12 +428,17 @@ struct BillingView: View {
                 }
             }
             .padding(14).fieldSurface(14)
+            // Правило 3.1.1: в приложении автосписание оформленной вне App Store подписки можно только выключить.
             if let pay = billing.me?.autopay {
-                Toggle(isOn: Binding(get: { pay.on }, set: { on in Task { await billing.setAutopay(on) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Автопродление подписки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(pay.title ?? "Сохранённый способ оплаты").font(.caption).foregroundStyle(Theme.muted)
+                if pay.on {
+                    Toggle(isOn: Binding(get: { pay.on }, set: { on in if !on { Task { await billing.setAutopay(false) } } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Автопродление подписки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(pay.title ?? "Сохранённый способ оплаты").font(.caption).foregroundStyle(Theme.muted)
+                        }
                     }
+                } else {
+                    Text("Автопродление подписки выключено.").font(.caption).foregroundStyle(Theme.muted)
                 }
             }
         }

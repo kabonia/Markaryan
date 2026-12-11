@@ -183,15 +183,16 @@ export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Nu
  * старой (Apple вернул за неё деньги).
  */
 /**
- * Тестовые покупки (среда Sandbox: TestFlight, Xcode) бесплатны — кредитов за них не даём, иначе любой тестировщик
- * получает их без ограничений. Для проверки оплаты на тестовом сервере — APPLE_ALLOW_SANDBOX=1.
+ * Тестовые покупки (среда Sandbox: проверка Apple, TestFlight, Xcode) денег не приносят. Проверяющий Apple покупает
+ * именно в Sandbox против боевого сервера, поэтому они засчитываются — но не больше SANDBOX_GRANTS_PER_INSTALL (2)
+ * на установку, с пометкой sandbox и без выручки. APPLE_ALLOW_SANDBOX=1 — без потолка (тестовый сервер).
  */
 export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
 const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
 
 export function applyAppleTransaction(installId, tx) {
   if (!ourBundle(tx.bundleId)) throw new ApiError(400, 'Покупка из другого приложения.');
-  if (isSandbox(tx) && !sandboxAllowed()) return { status: 'sandbox' };
+  const sandbox = isSandbox(tx) && !sandboxAllowed();
   if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
   if (tx.revocationDate) {
     if (tx.isUpgraded && tx.expiresDate && tx.purchaseDate) {
@@ -204,9 +205,10 @@ export function applyAppleTransaction(installId, tx) {
   const p = billing.product(tx.productId);
   if (!p) return { status: 'unknown-product' };
   const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, {
-    until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx),
+    until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx), sandbox,
   });
-  return { status: 'ok', duplicate: result.duplicate };
+  if (result.limited) return { status: 'sandbox' };
+  return { status: 'ok', duplicate: result.duplicate, ...(sandbox ? { sandbox: true } : {}) };
 }
 
 /** The app sends the signed transactions after a purchase and at launch (renewals while the app was closed). */

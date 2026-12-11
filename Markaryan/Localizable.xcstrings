@@ -213255,29 +213255,6 @@
         }
       }
     },
-    "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is a test purchase (TestFlight): no money was charged, so no credits are added."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es una compra de prueba (TestFlight): no se cobró dinero, por eso no se añaden créditos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这是测试购买（TestFlight）：未扣款，因此不会增加点数。"
-          }
-        }
-      }
-    },
     "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.": {
       "extractionState": "manual",
       "localizations": {
@@ -214907,6 +214884,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "识别一张照片："
+          }
+        }
+      }
+    },
+    "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на этом устройстве исчерпан.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a test purchase: no money was charged. The test purchase limit on this device has been reached."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una compra de prueba: no se cobró dinero. Se alcanzó el límite de compras de prueba en este dispositivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是测试购买：未扣款。此设备的测试购买次数已达上限。"
+          }
+        }
+      }
+    },
+    "Автопродление подписки выключено.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription auto-renewal is off."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La renovación automática de la suscripción está desactivada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅自动续费已关闭。"
           }
         }
       }

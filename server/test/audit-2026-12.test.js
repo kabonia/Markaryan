@@ -36,17 +36,26 @@ test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сер�
   assert.ok(Date.now() - started < 2000, 'быстро');
 });
 
-test('App Store: тестовые покупки (Sandbox) кредитов не дают, если это не включено явно', () => {
+test('App Store: тестовые покупки (Sandbox) засчитываются с потолком на установку и без выручки', () => {
   billing.reset();
   const id = ID(1);
   billing.account(id, '', { attested: true });
   const tx = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.credits.100', transactionId: '9001', environment: 'Sandbox' };
-  assert.equal(payments.applyAppleTransaction(id, tx).status, 'sandbox');
-  assert.equal(billing.account(id).credits, 10);
+  // Проверяющий Apple покупает в Sandbox против боевого сервера — кредиты приходят.
+  const first = payments.applyAppleTransaction(id, tx);
+  assert.equal(first.status, 'ok'); assert.equal(first.sandbox, true);
+  assert.equal(billing.account(id).credits, 110);
+  assert.equal(payments.applyAppleTransaction(id, tx).duplicate, true);
+  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9003' }).status, 'ok');
+  // Третья тестовая покупка той же установки — уже нет (SANDBOX_GRANTS_PER_INSTALL = 2).
+  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9004' }).status, 'sandbox');
+  assert.equal(billing.account(id).credits, 210);
+  assert.equal(billing.account(id).netRub || 0, 0, 'тестовые покупки — не выручка');
   process.env.APPLE_ALLOW_SANDBOX = '1';
-  assert.equal(payments.applyAppleTransaction(id, tx).status, 'ok');
+  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9005' }).status, 'ok');
   delete process.env.APPLE_ALLOW_SANDBOX;
   assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9002', environment: 'Production' }).status, 'ok');
+  assert.ok(billing.account(id).netRub > 0);
 });
 
 test('ЮKassa: частичный возврат забирает свою долю, повтор того же возврата — ничего', () => {

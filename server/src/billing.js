@@ -719,19 +719,27 @@ export function netRub(p, source) {
  * `trial` — бесплатный пробный период подписки: подписка активна до конца пробного периода, на пробу — TRIAL_CREDITS
  * (один раз на аккаунт), полный пакет кредитов — с первой оплатой (она придёт отдельной транзакцией).
  */
-export function grant(installId, productId, source, ref, { until, trial = false } = {}) {
+/** Тестовых покупок App Store (Sandbox: проверка Apple, TestFlight) засчитывается не больше стольких на установку. */
+const SANDBOX_GRANTS = () => Math.max(0, Number(process.env.SANDBOX_GRANTS_PER_INSTALL ?? 2) || 0);
+
+export function grant(installId, productId, source, ref, { until, trial = false, sandbox = false } = {}) {
   const p = product(productId);
   if (!p) throw new ApiError(400, 'Неизвестный тариф.');
   const s = load();
   if (s.refs[ref]) return { duplicate: true, account: s.accounts[installId] };
   const acc = account(installId);
+  // Тестовая покупка (денег нет): засчитывается с потолком на установку, помечается sandbox и не идёт в выручку.
+  if (sandbox) {
+    if ((acc.sandboxGrants || 0) >= SANDBOX_GRANTS()) return { duplicate: false, limited: true, account: acc };
+    acc.sandboxGrants = (acc.sandboxGrants || 0) + 1;
+  }
   let credits = p.credits;
   if (trial) {
     credits = acc.trialAt ? 0 : Math.min(TRIAL_CREDITS, p.credits);
     acc.trialAt ||= new Date().toISOString();
     acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + credits * CREDIT_FLOOR_RUB);
   }
-  const net = trial ? 0 : netRub(p, source);
+  const net = trial || sandbox ? 0 : netRub(p, source);
   acc.credits += credits;
   acc.netRub = round2((acc.netRub || 0) + net);
   if (net) { const day = new Date().toISOString().slice(0, 10); s.revenue[day] = round2((s.revenue[day] || 0) + net); }
@@ -744,10 +752,11 @@ export function grant(installId, productId, source, ref, { until, trial = false 
     const end = until ? Date.parse(until) : from + p.days * 86_400_000;
     // Годовая подписка: кредиты каждый месяц — первые сразу, ещё 11 раз через 30 дней (12 за год, не больше).
     acc.plan = { id: p.plan, product: p.id, until: new Date(end).toISOString(), source, ref, trial: trial || undefined,
-      monthly: p.monthly && !trial ? { credits: p.credits, next: new Date(Date.now() + 30 * 86_400_000).toISOString(), left: 11 } : undefined };
+      monthly: p.monthly && !trial && !sandbox ? { credits: p.credits, next: new Date(Date.now() + 30 * 86_400_000).toISOString(), left: 11 } : undefined };
   }
-  s.refs[ref] = { installId, product: p.id, source, at: new Date().toISOString(), credits, net, trial: trial || undefined };
-  log({ installId, type: trial ? 'trial' : 'grant', product: p.id, source, ref, credits, net, balance: acc.credits });
+  s.refs[ref] = { installId, product: p.id, source, at: new Date().toISOString(), credits, net, trial: trial || undefined, sandbox: sandbox || undefined };
+  // sandbox — отдельный тип записи: отчёты считают выручкой только 'grant'.
+  log({ installId, type: trial ? 'trial' : sandbox ? 'sandbox' : 'grant', product: p.id, source, ref, credits, net, balance: acc.credits });
   saveNow();
   return { duplicate: false, account: acc };
 }
