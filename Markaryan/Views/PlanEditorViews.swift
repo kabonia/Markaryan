@@ -13,7 +13,7 @@ struct FurnitureEditorView: View {
     enum StudioMode: String, CaseIterable, Identifiable {
         case model, plan, render
         var id: String { rawValue }
-        var title: String { switch self { case .model: return "3D"; case .plan: return "План"; case .render: return "Рендер" } }
+        var title: String { switch self { case .model: return "3D"; case .plan: return "2D"; case .render: return "Рендер" } }
         var icon: String { switch self { case .model: return "cube"; case .plan: return "square.grid.3x3"; case .render: return "sparkles" } }
     }
     @EnvironmentObject private var store: AppStore
@@ -108,6 +108,17 @@ struct FurnitureEditorView: View {
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(expanded)
         .toolbar {
+            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «Отмена», «?» и «Сохранить» одна длинная строка обрезалась до «Студия…».
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(plan.map { $0.name.isEmpty ? "Комната".tr : $0.name } ?? "Комната".tr)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text("Студия комнаты").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .cancellationAction) {
                 Button("Отмена") { if changed { confirmDiscard = true } else { dismiss() } }
             }
@@ -296,20 +307,24 @@ struct FurnitureEditorView: View {
         switch mode {
         case .model:
             // Касание выбирает предмет, палец на выбранном двигает его по полу, два пальца — поворот; иначе — камера.
-            DuoSceneView(plan: plan, proposal: shown, selected: selected,
-                         onPick: { index in selected = index },
-                         onMove: { index, point, ended in
-                             guard furniture.indices.contains(index) else { return }
-                             if !duoMoving { history.append(furniture); duoMoving = true }
-                             furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
-                             if ended { duoMoving = false; recheck(plan) }
-                         },
-                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
-                         measuring: measuring, measure: measurePoints,
-                         onMeasure: { point in
-                             Haptics.tap()
-                             if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
-                         })
+            // Пока 3D не нарисовало первый кадр (при первом открытии собираются шейдеры) — «Строим 3D…», а не пустое место.
+            SceneFirstFrameGate { ready in
+                DuoSceneView(plan: plan, proposal: shown, selected: selected,
+                             onPick: { index in selected = index },
+                             onMove: { index, point, ended in
+                                 guard furniture.indices.contains(index) else { return }
+                                 if !duoMoving { history.append(furniture); duoMoving = true }
+                                 furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
+                                 if ended { duoMoving = false; recheck(plan) }
+                             },
+                             onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
+                             measuring: measuring, measure: measurePoints,
+                             onMeasure: { point in
+                                 Haptics.tap()
+                                 if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
+                             },
+                             onFirstFrame: ready)
+            }
         case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))
@@ -858,12 +873,12 @@ struct FurnitureEditorView: View {
                 // рендеров он не попадает (иначе при следующем открытии выглядел бы обычным готовым рендером).
                 if !result.fallback { StudioRenders.save(result.image, proposal: proposalID, fov: sketch.fov) }
                 if result.fallback {
-                    notice = GeometryLockedRender.fallbackNote
+                    notice = result.fallbackMessage()
                     Haptics.warning()
                 } else {
                     Haptics.success()
                 }
-                LiveProgress.shared.finish(liveID, stage: result.fallback ? GeometryLockedRender.fallbackNote.tr : "Рендер готов".tr, action: "Смотреть".tr)
+                LiveProgress.shared.finish(liveID, stage: result.fallback ? result.fallbackMessage(" · ") : "Рендер готов".tr, action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
@@ -2269,19 +2284,22 @@ struct LockedPriceNote: View {
     }
 
     /// Один кадр через общий конвейер (повторы связи, проверка, поправки и запасной точный кадр — внутри).
-    /// `run` — запуск, из запаса которого берутся перерисовки (nil — последний начатый у `job`).
+    /// `run` — запуск, из запаса которого берутся перерисовки (nil — последний начатый у `job`); `report` — этапы кадра
+    /// (рисуем, проверяем, исправляем) для своей подписи хода; `libraryTitle` — подпись в «Мои файлы».
     static func render(_ sketch: SketchPasses, recipe: RenderRecipe, facts: String, products: [MaterialReference] = [],
                        requestKey: String?, library: MyFiles.Section?, useAnchor: Bool, job: RenderJobState, store: AppStore,
-                       outsidePlate: UIImage? = nil, composeOutside: Bool = false, run: RenderRun? = nil) async throws -> LockedRenderResult {
+                       outsidePlate: UIImage? = nil, composeOutside: Bool = false, run: RenderRun? = nil,
+                       libraryTitle: String? = nil, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
         var request = LockedRenderRequest(sketch: sketch, recipe: recipe, facts: facts)
         request.run = run
         request.products = products
         request.requestKey = requestKey
         request.library = library
+        request.libraryTitle = libraryTitle
         request.useAnchor = useAnchor
         request.outsidePlate = outsidePlate
         request.composeOutside = composeOutside
-        return try await GeometryLockedRender.render(request, job: job, store: store)
+        return try await GeometryLockedRender.render(request, job: job, store: store, report: report)
     }
 
     /// Стиль концепции для рецепта: английское описание из каталога стилей, иначе название как есть.
@@ -2290,10 +2308,11 @@ struct LockedPriceNote: View {
         return DesignStyle.named(name)?.english ?? name
     }
 
-    /// Ближайшая к кадру пропорция, которую понимает рецепт (1:1, 4:3, 3:4, 16:9).
+    /// Ближайшая к кадру пропорция, которую понимает рецепт (1:1, 4:3, 3:4, 16:9, 9:16): кадр 9:16 (вертикальный
+    /// снимок, сторис) ИИ рисует вертикальным 9:16, а не 3:4 с обрезкой краёв.
     static func aspect(of image: UIImage) -> String {
         let ratio = Double(image.size.width / max(1, image.size.height))
-        let options: [(Double, String)] = [(1, "1:1"), (4.0 / 3, "4:3"), (3.0 / 4, "3:4"), (16.0 / 9, "16:9")]
+        let options: [(Double, String)] = [(1, "1:1"), (4.0 / 3, "4:3"), (3.0 / 4, "3:4"), (16.0 / 9, "16:9"), (9.0 / 16, "9:16")]
         return options.min { abs(log($0.0 / ratio)) < abs(log($1.0 / ratio)) }?.1 ?? "4:3"
     }
 

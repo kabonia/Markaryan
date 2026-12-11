@@ -17,9 +17,14 @@ struct DuoSceneView: UIViewRepresentable {
     var measuring = false
     var measure: [SIMD3<Float>] = []
     var onMeasure: ((SIMD3<Float>) -> Void)? = nil
+    /// SceneKit нарисовал первый кадр (один раз за жизнь вида). До него вид прозрачный: на первом открытии шейдеры
+    /// сцены (HDR, мягкие тени, SSAO) собираются, и на месте 3D было пустое место — экран кладёт заставку и снимает её здесь.
+    var onFirstFrame: (() -> Void)? = nil
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
         var parent: DuoSceneView
+        /// Первый кадр уже был (пишется только в потоке рендера).
+        private var frameSeen = false
         weak var view: SCNView?
         var shown: [DesignFurniture] = []
         /// Отделка, с которой собрана сцена: поменяли стены или пол — пересобрать.
@@ -27,6 +32,12 @@ struct DuoSceneView: UIViewRepresentable {
         var rebuild: DispatchWorkItem?
         var marker = SCNNode()
         init(_ parent: DuoSceneView) { self.parent = parent }
+
+        func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+            guard !frameSeen else { return }
+            frameSeen = true
+            DispatchQueue.main.async { [weak self] in self?.parent.onFirstFrame?() }
+        }
 
         /// Новая сцена с тем же ракурсом камеры (пересборка — не чаще раза в 0,15 с, пока палец двигает мебель).
         func scheduleRebuild() {
@@ -160,6 +171,7 @@ struct DuoSceneView: UIViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.backgroundColor = UIColor(Theme.panel)
         context.coordinator.view = view
+        view.delegate = context.coordinator
         context.coordinator.build()
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
@@ -184,5 +196,39 @@ struct DuoSceneView: UIViewRepresentable {
         } else {
             coordinator.highlight()
         }
+    }
+}
+
+/// Заставка поверх 3D, пока SceneKit не нарисовал первый кадр: фон карточки, круг загрузки и «Строим 3D…».
+/// Состояние живёт ровно столько, сколько вид внутри: новый вид 3D (вернулись из плана) — снова заставка до его кадра.
+/// Касания проходят к 3D. `content` получает действие «первый кадр есть» — его передают в `onFirstFrame`.
+struct SceneFirstFrameGate<Content: View>: View {
+    private let content: (@escaping () -> Void) -> Content
+    @State private var ready = false
+
+    init(@ViewBuilder content: @escaping (@escaping () -> Void) -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        content { if !ready { withAnimation(.easeOut(duration: 0.25)) { ready = true } } }
+            .overlay {
+                if !ready {
+                    ZStack {
+                        Theme.panel
+                        VStack(spacing: 10) {
+                            ProgressView().tint(Theme.accent)
+                            Text("Строим 3D: стены, свет, мебель…")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(24)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
     }
 }
