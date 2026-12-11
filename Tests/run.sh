@@ -156,7 +156,7 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
-# Инженерные сети: трассы кабеля от щита по зонам, обход стен, цепочки групп, проверки по нормам РФ (MEP).
+# Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"

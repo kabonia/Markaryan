@@ -73,7 +73,8 @@ enum MEPElectric {
         }
         let onCeiling = point.wall == nil && point.kind.isLight && point.kind != .wallLight
         let target = onCeiling ? MEPGeometry.project(point.position, on: outline).point : point.position
-        for p in MEPGeometry.alongWalls(from: start, to: target, outline: outline).dropFirst() { nodes.append(MEPNode(p, z: zone)) }
+        // Путь начинается с проекции на стену: точка за стеной (выключатель снаружи у двери) — сначала к стене, не наискось.
+        for p in MEPGeometry.alongWalls(from: start, to: target, outline: outline) { nodes.append(MEPNode(p, z: zone)) }
         if onCeiling {
             nodes.append(MEPNode(target, z: ceiling))
             nodes.append(MEPNode(point.position, z: ceiling))
