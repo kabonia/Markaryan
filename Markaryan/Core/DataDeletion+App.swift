@@ -55,6 +55,8 @@ struct ProjectDeletionPreview: Identifiable {
         let calculations = Set(footprint.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue }.map(\.id))
         if !calculations.isEmpty { store.calculations.removeAll { calculations.contains($0.id.uuidString) } }
         ObjectLinks.shared.removeAll(object: workspace.id)
+        // «Что делал ИИ»: строки этого объекта.
+        AIActionLog.shared.forget(project: workspace.id)
 
         // Общий доступ: удалённый объект не должен оставаться у участников и на сервере.
         if let code = ObjectSync.code(workspace.id) { Task { await ObjectSync.leave(code: code) } }

@@ -819,6 +819,7 @@ enum ScanDetailsClient {
     private enum ScanDetailsTooLarge: Error { case frames }
 
     private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, renewed: Bool, key: String) async throws -> [ScanDetailItem] {
+        guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
         var body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code)
         body["requestKey"] = key
         guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return [] }

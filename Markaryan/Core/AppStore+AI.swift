@@ -286,6 +286,8 @@ extension AppStore {
     }
 
     func createVisualization(style: String, brief: String, source: UIImage?) async throws -> UIImage {
+        // Старый адрес тоже рисует нейросетью по фото и описанию — то же согласие, что у /v1/ai/*.
+        guard await AIConsent.require(source == nil ? .text : .photo) else { throw AIConsentDeclined() }
         guard let url = serverURL("/v1/public/visualization") else { throw VisualizationError.serverAddress }
         var values: [String: AnyEncodable] = ["style": AnyEncodable(style), "brief": AnyEncodable(brief)]
         if let source { values["imageBase64"] = AnyEncodable(try Self.compactJPEG(source, maxDimension: 1600, quality: 0.78, limit: 5_000_000, failure: VisualizationError.imagePreparation).base64EncodedString()) }

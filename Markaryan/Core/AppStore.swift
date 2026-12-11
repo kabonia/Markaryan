@@ -1513,6 +1513,8 @@ extension SmetaProBackup {
             track("assistant_answer_claude")
             return AIAssistantReply(answer: answer, links: nil)
         }
+        // Старый адрес помощника отвечает нейросетью на текст вопроса — то же согласие, что у /v1/ai/*.
+        guard await AIConsent.require(.text) else { throw AIConsentDeclined() }
         guard let url = serverURL("/v1/public/assistant") else { throw AIAssistantError.serverAddress }
         func encode(_ text: String) throws -> Data {
             try JSONEncoder().encode(["question": AnyEncodable(text), "context": AnyEncodable(context)])
