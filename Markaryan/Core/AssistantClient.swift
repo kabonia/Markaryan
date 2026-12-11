@@ -57,8 +57,10 @@ struct AssistantRequest: Encodable, Sendable {
     var persona: AssistantPersona
     /// "ru", "en", "es", "zh".
     var language: String
-    /// Ключ запроса для журнала оплаты (второй круг — тот же ключ с «:2»).
+    /// Ключ запроса: повтор с тем же ключом после обрыва связи вернёт тот же ответ без второго списания.
     var requestKey: String?
+    /// Второй круг: requestKey первого круга — одна фраза, одно списание (у второго круга свой новый requestKey).
+    var parentKey: String?
     /// Что приложение умеет (`AssistantSpeech.capabilities`): посторонняя речь, второй круг, сводка проектов.
     /// Пусто — прежний договор (сервер ведёт себя как раньше).
     var capabilities: [String]
@@ -71,7 +73,7 @@ struct AssistantRequest: Encodable, Sendable {
 
     init(text: String, history: [AssistantTurn] = [], memory: [String] = [], screen: AssistantScreenInfo, tools: [AssistantTool] = [],
          persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil,
-         capabilities: [String] = [], app: String = "", results: [AssistantResult] = [], spoken: String = "") {
+         capabilities: [String] = [], app: String = "", results: [AssistantResult] = [], spoken: String = "", parentKey: String? = nil) {
         self.text = text
         self.history = history
         self.memory = memory
@@ -84,13 +86,14 @@ struct AssistantRequest: Encodable, Sendable {
         self.app = app
         self.results = results
         self.spoken = spoken
+        self.parentKey = parentKey
     }
 
     /// Язык интерфейса приложения в виде, который понимает сервер.
     static var deviceLanguage: String { AssistantLimits.language(AppLanguage.code) }
 
     private enum CodingKeys: String, CodingKey {
-        case text, history, memory, screen, tools, persona, language, requestKey, capabilities, app, results, spoken
+        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken
     }
 
     func encode(to encoder: Encoder) throws {
@@ -105,6 +108,7 @@ struct AssistantRequest: Encodable, Sendable {
         try c.encode(persona, forKey: .persona)
         try c.encode(AssistantLimits.language(language), forKey: .language)
         if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
+        if let parentKey, !parentKey.isEmpty { try c.encode(AssistantLimits.clip(parentKey, 80), forKey: .parentKey) }
         let known = capabilities.filter { AssistantSpeech.capabilities.contains($0) }
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)

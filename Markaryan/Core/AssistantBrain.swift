@@ -208,11 +208,172 @@ enum AssistantSpeech {
         return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
     }
 
+    /// «Отмени», «верни как было», «undo» — вся фраза про отмену последнего действия (а не «отмени встречу в пятницу»).
+    static func isUndo(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation }
+        if ["撤销", "撤回", "撤销上一步", "恢复原样", "还原"].contains(compact) { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard !words.isEmpty, words.count <= 5 else { return false }
+        let strong: Set<String> = ["отмени", "отменить", "отмените", "верни", "вернуть", "верните", "undo", "revert", "deshaz", "deshacer"]
+        let soft: Set<String> = ["как", "было", "последнее", "последнюю", "последний", "это", "все", "назад", "пожалуйста", "ну", "давай",
+                                 "трату", "запись", "задачу", "бюджет", "действие", "that", "it", "last", "please", "the", "change", "lo", "eso",
+                                 "ultimo", "último", "por", "favor", "cambio"]
+        return words.contains(where: strong.contains) && words.allSatisfy { strong.contains($0) || soft.contains($0) }
+    }
+
     private static let interjections: Set<String> = [
         "а", "о", "э", "эм", "эээ", "ммм", "мм", "м", "угу", "ага", "ну", "ой", "ах", "ох", "эх", "хм", "да", "нет", "так", "вот",
         "uh", "um", "uhm", "hmm", "mm", "oh", "ah", "yeah", "yes", "no", "ok", "okay", "eh", "mhm",
         "si", "sí", "pues", "bueno", "vale", "嗯", "啊", "哦", "呃", "对", "是",
     ]
+}
+
+// MARK: - «Да» или «нет» на вопрос «делаем?»
+
+/// Ответ на подтверждение (трата, бюджет, удаление, платное) — разбирается на телефоне, без сервера и кредитов.
+/// «Да, давай», «да, удали стену» — да; «нет», «не надо», «да нет», «не удаляй стену», «стоп» — нет; уточнение или новая
+/// просьба («да, только пять тысяч», «нет, убери стол», «да, и ещё задачу») — ни то ни другое: подтверждение снимается,
+/// фраза уходит помощнику как обычно. Ошибка в сторону «нет» или «другое» безопасна — ничего не делается без «да».
+enum AssistantConfirm {
+    enum Answer: Equatable { case yes, no, other }
+
+    static func answer(_ text: String) -> Answer {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        // Китайский пишется без пробелов: «好的», «不要» — целиком.
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation && !$0.isSymbol }
+        if chineseNo.contains(compact) { return .no }
+        if chineseYes.contains(compact) { return .yes }
+        let words = lower.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        guard !words.isEmpty, words.count <= 6 else { return .other }
+        let phrase = words.joined(separator: " ")
+        // «Не надо», «не удаляй стену», «не» — отказ, о чём бы ни шла речь дальше.
+        if words == ["не"] || noPhrases.contains(where: { phrase == $0 || phrase.hasPrefix($0 + " ") }) { return .no }
+        if words.contains(where: noWords.contains) || noPhrases.contains(where: { contains(phrase, $0) }) {
+            // Чистое «нет» («да нет, не надо», «я передумал») — отказ; «нет, убери стол» — новая просьба.
+            let negation = Set(noPhrases.filter { contains(phrase, $0) }.flatMap { $0.split(separator: " ").map(String.init) })
+            let rest = words.filter { !noWords.contains($0) && !negation.contains($0) && !yesWords.contains($0) && !fillers.contains($0) }
+            return rest.isEmpty ? .no : .other
+        }
+        // «Да», «да, давай», «конечно, записывай», «sí, de acuerdo» — только согласие и вежливые слова.
+        let agreed = words.contains(where: yesWords.contains) || yesPhrases.contains { contains(phrase, $0) }
+        let rest = words.filter { !yesWords.contains($0) && !fillers.contains($0) }
+        if agreed, rest.isEmpty || yesPhrases.contains(rest.joined(separator: " ")) || yesPhrases.contains(phrase) { return .yes }
+        // «Да, удали стену» — согласие и та же просьба своими словами. Числа, «только», «но», «и ещё», «на кухне» —
+        // уточнение или новая просьба: пусть разберётся помощник.
+        if let lead = words.first(where: { !fillers.contains($0) }), yesWords.contains(lead),
+           !rest.contains(where: { $0.contains(where: \.isNumber) || numberWords.contains($0) || hedges.contains($0) }) { return .yes }
+        return .other
+    }
+
+    /// Целое слово или фраза из слов: «не надо» в «нет не надо» — да, «нет» в «нетрудно» — нет.
+    private static func contains(_ phrase: String, _ part: String) -> Bool {
+        " \(phrase) ".contains(" \(part) ")
+    }
+
+    private static let yesWords: Set<String> = [
+        "да", "ага", "угу", "давай", "давайте", "конечно", "подтверждаю", "верно", "точно", "согласен", "согласна", "делай",
+        "делайте", "делаем", "запускай", "запускайте", "записывай", "записывайте", "удаляй", "удаляйте", "ок", "окей", "хорошо",
+        "можно", "поехали", "правильно", "именно", "го", "заказывай",
+        "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "confirmed", "correct", "right", "go", "proceed",
+        "si", "sí", "vale", "claro", "adelante", "hazlo", "correcto", "confirmo", "dale",
+    ]
+    private static let yesPhrases = ["do it", "go ahead", "of course", "de acuerdo", "por supuesto", "так и есть", "все верно"]
+    /// Вежливые и пустые слова: в «ну да, пожалуйста» и «нет, спасибо» смысла не меняют.
+    private static let fillers: Set<String> = [
+        "ну", "так", "вот", "же", "уж", "пожалуйста", "спасибо", "я", "это", "все", "последнее",
+        "please", "do", "it", "thanks", "thank", "you", "i", "that", "this", "por", "favor", "gracias", "eso",
+    ]
+    private static let noWords: Set<String> = [
+        "нет", "неа", "отмена", "отмени", "отменить", "стоп", "стой", "погоди", "подожди", "передумал", "передумала", "отбой",
+        "no", "nope", "nah", "cancel", "stop", "wait",
+        "cancela", "cancelar", "espera",
+    ]
+    private static let noPhrases = [
+        "не надо", "не нужно", "не делай", "не записывай", "не удаляй", "не убирай", "не запускай", "не стоит", "не сейчас", "не хочу",
+        "don t", "do not", "not now", "never mind", "no lo hagas", "ahora no",
+    ]
+    /// После «да» — уточнение или новая просьба, а не повтор той же.
+    private static let hedges: Set<String> = [
+        "но", "только", "а", "и", "еще", "лучше", "на", "в", "во", "к", "для", "по", "за", "вместо", "не",
+        "but", "only", "and", "also", "instead", "for", "to", "in", "at", "on", "not",
+        "pero", "solo", "sólo", "y", "también", "para", "en", "a", "con",
+    ]
+    private static let numberWords: Set<String> = [
+        "ноль", "один", "одну", "одна", "два", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять",
+        "сто", "двести", "тысяча", "тысячи", "тысяч", "миллион", "миллиона", "миллионов", "полтора", "половину",
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand", "million",
+        "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "cien", "mil",
+    ]
+    private static let chineseYes: Set<String> = ["是", "是的", "好", "好的", "对", "对的", "确认", "可以", "行", "嗯好", "好吧", "没问题"]
+    private static let chineseNo: Set<String> = ["不", "不要", "不用", "取消", "算了", "别", "不是", "不行", "等等", "停"]
+}
+
+// MARK: - Что делать только после «да»
+
+/// Действие, которое трудно вернуть или которое тратит деньги: удаление, стены, бюджет, траты, платное. Такое помощник
+/// делает только после явного «да» (`AssistantConfirm`), остальное — сразу. Вопрос с подробностями (сумма, статья,
+/// номер стены, цена) составляет приложение.
+enum AssistantRisk: Equatable, Sendable {
+    case budget(Double)
+    case spend(Double, item: String?)
+    /// Предмет по названию; nil — выбранный.
+    case removeItem(String?)
+    /// Стена по номеру; nil — последняя перегородка или выбранная.
+    case removeWall(Int?)
+    case wallLength(number: Int, meters: Double)
+    /// kind: door, window, arch, opening; nil — любой проём.
+    case removeOpening(kind: String?, wall: Int?)
+    case shopRemove(String)
+    case shopClearDone
+    case payStage(String, amount: Double?)
+    case unpayStage(String)
+    case resetCalculator
+    case render
+    case cineTour
+
+    /// Платное: вопрос называет цену; без загруженного баланса не запускается.
+    var isPaid: Bool { self == .render || self == .cineTour }
+
+    /// Нужен ли вопрос перед действием сервера (инструмент экрана, общий или студии).
+    static func of(_ action: AssistantAction, context: AssistantContext) -> AssistantRisk? {
+        let a = AssistantActionMapper.Args(action)
+        switch AssistantActionMapper.normalized(action.name) {
+        case "furniture.remove", "plan.removeobject": return .removeItem(a.string("name"))
+        case "plan.removewall": return .removeWall(a.int("number", "wall"))
+        case "plan.setwalllength":
+            guard let number = a.int("number", "wall"), let meters = a.number("meters", "length") else { return nil }
+            return .wallLength(number: number, meters: meters)
+        case "plan.removeopening": return .removeOpening(kind: a.string("kind"), wall: a.int("wall"))
+        case "shop.remove": return .shopRemove(a.string("name") ?? "")
+        case "shop.cleardone": return .shopClearDone
+        case "obj.paystage": return .payStage(a.string("stage") ?? "", amount: a.number("amount"))
+        case "obj.unpaystage": return .unpayStage(a.string("stage") ?? "")
+        case "calc.reset": return .resetCalculator
+        default: break
+        }
+        return AssistantActionMapper.command(action, context: context).flatMap(of)
+    }
+
+    /// Нужен ли вопрос перед командой (ответ сервера или разбор фразы на телефоне).
+    static func of(_ command: AssistantCommand) -> AssistantRisk? {
+        switch command {
+        case .budget(let value): return .budget(value)
+        case .spend(let value, let item): return .spend(value, item: item)
+        case .studio(let studio):
+            switch studio {
+            case .deleteSelected: return .removeItem(nil)
+            case .removeItem(let name, _): return .removeItem(name)
+            case .removeWall(_, let number): return .removeWall(number)
+            case .setWallLength(_, let number, let meters): return .wallLength(number: number, meters: meters)
+            case .removeOpening(let kind, _, let wall): return .removeOpening(kind: kind, wall: wall)
+            case .render: return .render
+            case .cineTour: return .cineTour
+            default: return nil
+            }
+        default: return nil
+        }
+    }
 }
 
 extension AssistantReply {

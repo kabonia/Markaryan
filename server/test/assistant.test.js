@@ -308,3 +308,14 @@ test('кэшируемая часть подсказки одинакова дл
   assert.equal(assistant.normalize({ text: 'x' }).persona.name, 'Ника');
   assert.equal(assistant.normalize({ text: 'x', persona: { voice: 'male' } }).persona.name, 'Макс');
 });
+
+test('подсказка: удаление, стены, бюджет и траты переспрашивает приложение; трата — только деньги, не количество', () => {
+  const female = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'female', name: 'Аня' } }));
+  assert.match(female, /приложение само переспросит/);
+  assert.match(female, /не переспрашивай сама;/);
+  assert.match(female, /купил 20 мешков цемента» — спроси, сколько заплатил/);
+  assert.match(female, /отменить словом «отмени»/);
+  const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
+  assert.match(male, /не переспрашивай сам;/);
+  assert.match(male, /Удалять что‑то сам не предлагай/);
+});
