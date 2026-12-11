@@ -26,6 +26,8 @@ def test_plan_exports_ifc_and_step(plan, tmp_path):
         assert entity in ifc, entity
     assert ("IFCWINDOW" in ifc) == any(o["kind"] == "window" for o in level.get("openings", []))
     assert (tmp_path / "model.step").stat().st_size > 1000
+    # Площади помещений — в Qto_SpaceBaseQuantities, по одной на помещение.
+    assert ifc.count("'NetFloorArea'") == result["spaces"]
 
 
 def test_rejects_unknown_version(tmp_path):

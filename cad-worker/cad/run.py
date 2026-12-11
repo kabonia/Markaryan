@@ -104,6 +104,11 @@ def build(plan):
             body = doc.addObject("Part::Feature", "SpaceShape")
             body.Shape = face.extrude(App.Vector(0, 0, float(r.get("ceilingHeight", 2.7)) * MM))
             space = Arch.makeSpace(body, name=f'{r.get("number", "")}. {r.get("name", "Помещение")}'.strip(". "))
+            outline = r["polygon"] + [r["polygon"][0]]
+            space.addProperty("App::PropertyPythonObject", "Proxy_room")
+            space.Proxy_room = {"name": r.get("name", ""), "area": round(face.Area / 1e6, 2),
+                                "height": float(r.get("ceilingHeight", 2.7)),
+                                "perimeter": round(sum(math.dist(a, b) for a, b in zip(outline, outline[1:])), 2)}
             members.append(space)
             stats["spaces"] += 1
         for f in level.get("furniture", []):
@@ -126,6 +131,26 @@ def build(plan):
     return doc, site, stats
 
 
+def add_space_quantities(path, doc):
+    """Площадь, периметр и высота помещений (Qto_SpaceBaseQuantities) — FreeCAD сам их в IfcSpace не пишет."""
+    import ifcopenshell
+    import ifcopenshell.api
+    import ifcopenshell.util.element
+    rooms = {o.Label: o.Proxy_room for o in doc.Objects if hasattr(o, "Proxy_room")}
+    model = ifcopenshell.open(path)
+    for space in model.by_type("IfcSpace"):
+        room = rooms.get(space.Name)
+        if not room:
+            continue
+        qto = ifcopenshell.api.run("pset.add_qto", model, product=space, name="Qto_SpaceBaseQuantities")
+        ifcopenshell.api.run("pset.edit_qto", model, qto=qto, properties={
+            "NetFloorArea": room["area"], "GrossFloorArea": room["area"],
+            "FinishCeilingHeight": room["height"], "Height": room["height"], "NetPerimeter": room["perimeter"],
+        })
+        space.LongName = room["name"]
+    model.write(path)
+
+
 def export(doc, site, out, formats):
     files = {}
     if "ifc" in formats:
@@ -133,6 +158,7 @@ def export(doc, site, out, formats):
         from importers import exportIFC
         path = os.path.join(out, "model.ifc")
         exportIFC.export([site], path)
+        add_space_quantities(path, doc)
         files["ifc"] = os.path.getsize(path)
     if "step" in formats:
         stage(0.9, "Записываем STEP")
