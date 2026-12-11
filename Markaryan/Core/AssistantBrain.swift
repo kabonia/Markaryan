@@ -208,25 +208,61 @@ enum AssistantSpeech {
         return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
     }
 
-    /// «Даю согласие», «ладно, согласен», «разрешаю», «I agree», «acepto», «我同意»: после отказа в согласии на обработку
-    /// нейросетью человек передумал — помощник покажет окно согласия («Разрешить» нажимает сам человек). С отрицанием
-    /// («не согласен», «не разрешаю», «I don't agree», «我不同意») и «согласуй смету» — нет.
+    /// «Даю согласие», «ладно, согласен», «разрешаю», «я не против», «I agree», «acepto», «我同意»: после отказа в согласии
+    /// на обработку нейросетью человек передумал — помощник покажет окно согласия («Разрешить» нажимает сам человек).
+    /// С отрицанием («не согласен», «не разрешаю», «I don't agree», «我不同意») и «согласуй смету» — нет.
     static func asksForConsent(_ text: String) -> Bool {
         let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
-        if ["不", "别", "没"].contains(where: lower.contains) { return false }
-        if lower.contains("同意") || lower.contains("允许") { return true }
+        // «没问题» — «без проблем»: согласие, хоть в нём и «没».
+        let chinese = lower.replacingOccurrences(of: "没问题", with: "")
+        if ["不", "别", "没"].contains(where: chinese.contains) { return false }
+        if chinese != lower || ["同意", "允许", "授权"].contains(where: chinese.contains) { return true }
         let words = lower.split { !$0.isLetter }.map(String.init)
         guard !words.isEmpty, words.count <= 8 else { return false }
-        let negations: Set<String> = ["не", "нет", "ни", "без", "no", "not", "dont", "don", "never", "nunca", "sin"]
-        if words.contains(where: negations.contains) { return false }
-        let consent: Set<String> = [
-            "согласие", "согласия", "согласен", "согласна", "согласны", "соглашаюсь", "согласиться", "согласимся",
-            "разрешаю", "разрешить", "разреши", "разрешите", "разрешаем",
-            "consent", "agree", "agreed", "allow", "accept",
-            "consiento", "consentimiento", "acepto", "permito", "autorizo",
-        ]
-        return words.contains(where: consent.contains)
+        // «Я не против», «без проблем», “no problem” — согласие с «не», «без», “no”: отрицание ищем в остальном.
+        let rest = consentRest(words)
+        if rest.contains(where: consentNegations.contains) { return false }
+        return rest.count < words.count || rest.contains(where: consentWords.contains)
     }
+
+    /// Во фразе согласия нет другой просьбы: «даю согласие», «хорошо, я согласна на обработку нейросетью». В «согласна,
+    /// но только пять тысяч» — есть: после «Разрешить» её разберёт сервер.
+    static func isOnlyConsent(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        var chinese = lower.filter { !$0.isWhitespace && !$0.isPunctuation && !$0.isSymbol }
+        if chinese.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) {
+            for part in ["没问题", "同意", "允许", "授权", "人工智能", "处理", "可以", "我", "好", "的", "了", "吧", "是", "对", "嗯"] {
+                chinese = chinese.replacingOccurrences(of: part, with: "")
+            }
+            return chinese.allSatisfy { !$0.isLetter }
+        }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        return consentRest(words).allSatisfy { consentWords.contains($0) || consentFillers.contains($0) }
+    }
+
+    /// Слова фразы без оборотов согласия («не против», «без проблем»).
+    private static func consentRest(_ words: [String]) -> [String] {
+        let phrase = consentPhrases.reduce(" \(words.joined(separator: " ")) ") { $0.replacingOccurrences(of: " \($1) ", with: " ") }
+        return phrase.split(separator: " ").map(String.init)
+    }
+
+    private static let consentPhrases = ["не против", "не возражаю", "не возражаем", "без проблем", "без вопросов", "no problem",
+                                         "sin problema", "no hay problema"]
+    private static let consentNegations: Set<String> = ["не", "нет", "ни", "без", "no", "not", "dont", "don", "never", "nunca", "sin"]
+    private static let consentWords: Set<String> = [
+        "согласие", "согласия", "согласен", "согласна", "согласны", "соглашаюсь", "согласиться", "согласимся",
+        "разрешаю", "разрешить", "разреши", "разрешите", "разрешаем", "разрешение",
+        "consent", "agree", "agreed", "allow", "accept", "permission",
+        "consiento", "consentimiento", "acepto", "permito", "autorizo", "permiso", "acuerdo",
+    ]
+    /// Что ещё говорят вместе с согласием: «я», «даю», «на обработку нейросетью», «хорошо», “you have my”.
+    private static let consentFillers: Set<String> = [
+        "я", "мы", "даю", "дать", "даем", "мое", "свое", "на", "обработку", "обработка", "нейросетью", "нейросети", "нейросеть",
+        "ии", "данных", "ну", "так", "вот", "да", "ок", "окей", "хорошо", "ладно", "ага", "конечно", "пожалуйста", "теперь", "уже",
+        "тогда", "все", "i", "we", "give", "my", "you", "have", "to", "the", "it", "ok", "okay", "yes", "sure", "fine", "now", "then",
+        "please", "ai", "processing", "data", "yo", "doy", "mi", "te", "lo", "el", "la", "de", "estoy", "si", "sí", "vale", "bueno",
+        "ahora", "por", "favor", "ia", "procesamiento", "datos",
+    ]
 
     /// «Отмени», «верни как было», «undo» — вся фраза про отмену последнего действия (а не «отмени встречу в пятницу»).
     static func isUndo(_ text: String) -> Bool {
@@ -272,9 +308,13 @@ enum AssistantConfirm {
         // «Не надо», «не удаляй стену», «не» — отказ, о чём бы ни шла речь дальше.
         if words == ["не"] || noPhrases.contains(where: { phrase == $0 || phrase.hasPrefix($0 + " ") }) { return .no }
         if words.contains(where: noWords.contains) || noPhrases.contains(where: { contains(phrase, $0) }) {
-            // Чистое «нет» («да нет, не надо», «я передумал») — отказ; «нет, убери стол» — новая просьба.
+            // Чистое «нет» («да нет, не надо», «я передумал», «нет, без видеоролика», «нет, может потом») — отказ;
+            // «нет, убери стол» — новая просьба.
             let negation = Set(noPhrases.filter { contains(phrase, $0) }.flatMap { $0.split(separator: " ").map(String.init) })
-            let rest = words.filter { !noWords.contains($0) && !negation.contains($0) && !yesWords.contains($0) && !fillers.contains($0) }
+            let rest = words.filter { w in
+                !noWords.contains(w) && !negation.contains(w) && !yesWords.contains(w) && !fillers.contains(w) && !declineWords.contains(w)
+                    && !declineObjects.contains(w) && !softWords.contains(w) && !declineStems.contains { w.hasPrefix($0) }
+            }
             return rest.isEmpty ? .no : .other
         }
         // «Давай отменим», «хорошо, без рендера», «давай потом», «я подумаю», “okay, skip it” — отказ, хоть и начинается
@@ -314,7 +354,7 @@ enum AssistantConfirm {
         "si", "sí", "vale", "claro", "adelante", "hazlo", "correcto", "confirmo", "dale",
     ]
     private static let yesPhrases = ["do it", "go ahead", "of course", "de acuerdo", "por supuesto", "так и есть", "все верно",
-                                     "без проблем", "без вопросов", "no problem", "sin problema"]
+                                     "без проблем", "без вопросов", "не против", "не возражаю", "no problem", "sin problema"]
     /// Отказ после «да»: «отменим», «передумал», «потом», «позже», «подумаю», «откажусь», “skip”, “later”.
     private static let declineStems = ["отмен", "передума", "подума", "потом", "позже", "попозже", "отказ", "откажу", "skip", "later",
                                        "cancel", "luego", "despues", "después"]
@@ -322,7 +362,8 @@ enum AssistantConfirm {
     private static let declineWords: Set<String> = ["без", "without", "sin"]
     /// От чего отказываются: «без рендера», «давай без него», “skip it”.
     private static let declineObjects: Set<String> = ["рендер", "рендера", "него", "нее", "этого", "съемки", "съемок", "кино", "прогулки",
-                                                      "кинопрогулки", "видео", "видеоролика", "ролика", "render", "eso", "esto"]
+                                                      "кинопрогулки", "видео", "видеоролика", "ролика", "снимать", "render", "video",
+                                                      "vídeo", "eso", "esto"]
     /// Смягчение отказа: «может, потом», «лучше позже», “maybe later”.
     private static let softWords: Set<String> = ["может", "быть", "наверное", "пока", "лучше", "тогда", "maybe", "perhaps", "then",
                                                  "quizas", "quizás", "mejor", "tal", "vez"]
@@ -332,7 +373,7 @@ enum AssistantConfirm {
     /// Вежливые и пустые слова: в «ну да, пожалуйста» и «нет, спасибо» смысла не меняют.
     private static let fillers: Set<String> = [
         "ну", "так", "вот", "же", "уж", "пожалуйста", "спасибо", "я", "это", "все", "последнее",
-        "please", "do", "it", "thanks", "thank", "you", "i", "that", "this", "por", "favor", "gracias", "eso",
+        "please", "do", "it", "the", "thanks", "thank", "you", "i", "that", "this", "por", "favor", "gracias", "eso",
     ]
     private static let noWords: Set<String> = [
         "нет", "неа", "отмена", "отмени", "отменить", "стоп", "стой", "погоди", "подожди", "передумал", "передумала", "отбой",
@@ -341,6 +382,7 @@ enum AssistantConfirm {
     ]
     private static let noPhrases = [
         "не надо", "не нужно", "не делай", "не записывай", "не удаляй", "не убирай", "не запускай", "не стоит", "не сейчас", "не хочу",
+        "не снимай", "не снимаем", "не будем",
         "don t", "do not", "not now", "never mind", "no lo hagas", "ahora no",
     ]
     /// После «да» — уточнение или новая просьба, а не повтор той же.

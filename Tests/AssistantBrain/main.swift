@@ -352,7 +352,7 @@ for yes in ["да", "Да.", "да, давай", "Да, конечно, запи
 }
 for no in ["нет", "Нет!", "не", "не надо", "да нет, не надо", "нет, давай", "нет, спасибо", "отмена", "отмени", "отмени это", "стоп", "подожди",
            "я передумал", "не записывай", "не удаляй стену", "не сейчас", "no", "nope", "don't", "don't do that", "cancel", "never mind",
-           "no, espera", "no lo hagas", "不要", "取消", "算了"] {
+           "no, espera", "no lo hagas", "不要", "取消", "算了", "нет, без видеоролика", "нет, может потом", "не будем", "не снимай"] {
     check(AssistantConfirm.answer(no) == .no, "confirm no: \(no)")
 }
 for other in ["да, только сумма пять тысяч", "да, но на клей", "да, и ещё добавь задачу", "да, удали стену три", "да на кухне",
@@ -362,11 +362,12 @@ for other in ["да, только сумма пять тысяч", "да, но �
     check(AssistantConfirm.answer(other) == .other, "confirm other: \(other)")
 }
 // Платное (рендер, кино‑прогулка): только чистое «да»; отказ, «потом» и вопрос о цене кредиты не тратят.
-for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "yes", "sure, go ahead", "sí, adelante", "好的"] {
+for yes in ["да", "да, делаем", "конечно", "давай", "да, снимай", "хорошо", "да, без проблем", "я не против", "yes", "sure, go ahead", "sí, adelante", "好的"] {
     check(AssistantConfirm.answer(yes, strict: true) == .yes, "paid yes: \(yes)")
 }
 for no in ["давай отменим", "давай потом", "давай позже", "хорошо, без рендера", "давай без рендера", "давай без видеоролика", "не надо видео", "хорошо, я подумаю", "может, потом",
-           "okay, skip it", "sure, maybe later", "sí, luego", "нет", "не надо"] {
+           "okay, skip it", "sure, maybe later", "sí, luego", "нет", "не надо", "нет, без видеоролика", "нет, не снимаем", "не снимай видео",
+           "давай не будем снимать видео", "no, skip the video"] {
     check(AssistantConfirm.answer(no, strict: true) == .no, "paid no: \(no)")
 }
 for other in ["можно дешевле?", "да ладно", "да, а сколько это стоит?", "да, только вертикально", "ok, but why so expensive",
@@ -410,12 +411,22 @@ for not in ["отмени встречу в пятницу", "верни ков�
 
 // После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
 for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",
-            "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意"] {
+            "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意", "好了，我同意", "я не против",
+            "не возражаю", "без проблем", "даю разрешение", "no problem", "you have my permission", "te doy permiso",
+            "estoy de acuerdo", "没问题", "我授权"] {
     check(AssistantSpeech.asksForConsent(yes), "asks for consent: \(yes)")
 }
 for no in ["не согласен", "не разрешаю", "нет", "открой смету", "согласуй смету с заказчиком", "I don't agree", "no acepto",
-           "我不同意", "без согласия", "да", "потратил 5000 на плитку", ""] {
+           "我不同意", "没有同意", "без согласия", "да", "потратил 5000 на плитку", "", "не против, но без нейросети", "no"] {
     check(!AssistantSpeech.asksForConsent(no), "not asking for consent: \(no)")
+}
+// Без другой просьбы — окно согласия и «Спасибо!»; с просьбой — её после «Разрешить» разберёт сервер.
+for only in ["даю согласие", "хорошо, я согласна на обработку нейросетью", "я не против", "ok, I consent", "you have my permission",
+             "doy mi consentimiento", "好的，我同意", "没问题"] {
+    check(AssistantSpeech.isOnlyConsent(only), "only consent: \(only)")
+}
+for more in ["согласна, но только пять тысяч", "согласен, посчитай смету", "I agree, show the budget", "我同意，帮我算预算"] {
+    check(!AssistantSpeech.isOnlyConsent(more), "consent and a request: \(more)")
 }
 
 // MARK: «Что делал ИИ»: что записывается в журнал

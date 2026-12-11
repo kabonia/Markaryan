@@ -899,7 +899,8 @@ private enum AssistantRules {
         for verb in ["купить", "позвонить", "заказать", "вызвать", "привезти", "оплатить", "проверить", "buy", "call", "order"] where w.t.first == verb && w.t.count >= 2 {
             return .task(rest(raw, skipping: [], keepTrigger: true))
         }
-        let noteTriggers: [[String]] = [["запиши", "в", "журнал"], ["запись", "в", "журнал"], ["добавь", "в", "журнал"], ["в", "журнал"], ["запиши"],
+        let noteTriggers: [[String]] = [["запиши", "в", "журнал"], ["запись", "в", "журнал"], ["добавь", "в", "журнал"], ["в", "журнал"],
+                                        ["запиши", "заметку"], ["добавь", "заметку"], ["запиши"],
                                         ["запись"], ["заметка"], ["отметь"], ["журнал"], ["note"], ["log"], ["write", "down"]]
         for trigger in noteTriggers where w.t.starts(with: trigger) && w.t.count > trigger.count {
             return .note(rest(raw, skipping: trigger, keepTrigger: false))

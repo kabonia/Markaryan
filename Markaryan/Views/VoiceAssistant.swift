@@ -401,6 +401,9 @@ import Network
         dataUndo = nil
         dataUndoEntry = nil
         journalSaid = ""
+        // «Забыть всё»: и просьба, отложенная до согласия, — тоже.
+        consentPendingPhrase = nil
+        consentPendingSource = .voice
     }
 
     // MARK: Слушать
@@ -745,6 +748,7 @@ import Network
         journalSource = source ?? (typed ? .text : .voice)
         // Помощник спросил «делаем?»: «да» — делает, «нет» — ничего не трогает (без сервера и кредитов). Другая фраза —
         // новая просьба: вопрос снят, отложенное не делается.
+        let answering = held != nil
         if let waiting = held {
             if Date().timeIntervalSince(waiting.at) > Self.heldLimit {
                 dropHeld()
@@ -769,7 +773,8 @@ import Network
                 }
             }
         }
-        if Self.isGoodbye(text) {
+        // Без согласия «好了，我同意» — согласие, а не «пока».
+        if Self.isGoodbye(text), !(noConsent && AssistantSpeech.asksForConsent(text)) {
             lastSpokeAt = Date()
             await goodbye(turn: myTurn)
             return
@@ -792,8 +797,16 @@ import Network
         if noConsent {
             lastSpokeAt = Date()
             outcome = nil
-            // «Даю согласие», «согласен» — окно согласия: «Разрешить» человек нажимает сам.
-            if AssistantSpeech.asksForConsent(text) {
+            // «Даю согласие», «согласен» — окно согласия: «Разрешить» человек нажимает сам. «Добавь задачу получить
+            // согласие соседей» — команда: её выполним сами. На вопрос помощника «согласна, но только пять тысяч» — ответ
+            // на вопрос, а не про согласие: окно не навязываем.
+            let onlyConsent = AssistantSpeech.isOnlyConsent(text)
+            if AssistantSpeech.asksForConsent(text), deviceSteps(text).isEmpty, !answering || onlyConsent {
+                // «Я согласен, посчитай смету» — кроме согласия есть просьба: после «Разрешить» её разберёт сервер.
+                if !onlyConsent {
+                    consentPendingPhrase = text
+                    consentPendingSource = journalSource
+                }
                 await offerConsent(turn: myTurn)
                 return
             }
@@ -1870,16 +1883,9 @@ import Network
             self.noConsent = true
             consentPendingPhrase = nil
         }
-        let plan = AssistantParser.parse(text, context: context())
-        let steps = plan.steps.filter {
-            switch $0.command {
-            case .ask: return false
-            case .help(let topic): return topic == nil || topic?.isEmpty == true
-            default: return true
-            }
-        }
+        let steps = deviceSteps(text)
         remember(user: text, assistant: "")
-        guard !steps.isEmpty, plan.confidence >= 0.5 else {
+        guard !steps.isEmpty else {
             if let refusal {
                 await refuse(refusal, turn: myTurn)
                 return
@@ -1949,6 +1955,19 @@ import Network
             return
         }
         await runSteps(steps, turn: myTurn)
+    }
+
+    /// Что из фразы выполнят правила на устройстве: вопрос и справка по теме — не в счёт (на них нужен сервер).
+    private func deviceSteps(_ text: String) -> [AssistantStep] {
+        let plan = AssistantParser.parse(text, context: context())
+        guard plan.confidence >= 0.5 else { return [] }
+        return plan.steps.filter {
+            switch $0.command {
+            case .ask: return false
+            case .help(let topic): return topic == nil || topic?.isEmpty == true
+            default: return true
+            }
+        }
     }
 
     /// Шаги разбора на телефоне по порядку — и короткий итог голосом устройства.

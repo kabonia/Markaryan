@@ -204045,13 +204045,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin consentimiento: entiendo órdenes sencillas"
+            "value": "Sin consentimiento — necesito tu permiso"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未同意——只能听懂简单指令"
+            "value": "未同意——需要你的授权"
           }
         }
       }
@@ -204068,13 +204068,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin tu consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto». Si cambias de opinión, di «doy mi consentimiento» o toca el botón de abajo."
+            "value": "Sin tu consentimiento para el procesamiento con IA no puedo entender tu petición. Si cambias de opinión, di «doy mi consentimiento» o toca el botón de abajo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未经你同意进行 AI 处理，我只能听懂简单指令，例如“打开预算”。如果改变主意，请说“我同意”，或点下面的按钮。"
+            "value": "未经你同意进行 AI 处理，我无法理解这个请求。如果改变主意，请说“我同意”，或点下面的按钮。"
           }
         }
       }
@@ -204114,13 +204114,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin consentimiento para el procesamiento con IA, solo entiendo órdenes sencillas, por ejemplo, «abre el presupuesto»."
+            "value": "Sin consentimiento para el procesamiento con IA no puedo entender tu petición."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未同意 AI 处理时，我只能听懂简单指令，例如“打开预算”。"
+            "value": "未同意 AI 处理时，我无法理解这个请求。"
           }
         }
       }
@@ -208921,13 +208921,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No puedo conectar con el servidor, así que ahora solo entiendo órdenes sencillas. Por ejemplo: «abre el presupuesto» o «muestra en 3D»."
+            "value": "No puedo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接服务器，所以现在只能听懂简单指令。例如：“打开预算”或“用 3D 显示”。"
+            "value": "无法连接服务器。请检查网络后再试。"
           }
         }
       }
