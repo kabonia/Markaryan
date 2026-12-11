@@ -3,6 +3,7 @@
 // с потолком памяти и процессорного времени. Сервер только хранит задачу, ставит в очередь и отдаёт файл.
 // ИИ здесь нет. Схема — как у «Дома снаружи» (house-scans.js / house-worker.js): create → статус → файл, уборка через N дней.
 import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,23 +51,38 @@ const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((n) => Numb
 const positive = (n, max = 1000) => Number.isFinite(n) && n > 0 && n <= max;
 
 /** Навес/ферма (structure.json v1, cad-worker/cad/structure.py): та же проверка пределов, что в обработчике, — до списания. */
+/** Потолок размера навеса: больше стержней обработчик не соберёт в лимит процессорного времени (замер: 486 стержней ≈ 2,5 с). */
+export const CANOPY_MAX_MEMBERS = Number(process.env.CAD_CANOPY_MAX_MEMBERS || 3000);
+
 function inspectCanopy(spec) {
   if (spec.version !== 1) throw new ApiError(400, 'Версия описания навеса не поддерживается — обновите приложение.');
   if (!CANOPY_SHAPES.includes(spec.shape)) throw new ApiError(400, 'Такая форма навеса пока не поддерживается.');
-  const range = (key, def, low, high) => {
-    const v = spec[key] === undefined ? def : Number(spec[key]);
-    if (!(v >= low && v <= high)) throw new ApiError(400, `Размер «${key}» вне пределов ${low}–${high}.`);
+  // Те же проверки, что в обработчике (cad-worker/cad/structure.py: clean), — чтобы не брать деньги за заведомо неудачную задачу.
+  const range = (key, def, low, high, { integer = false } = {}) => {
+    if (spec[key] !== undefined && typeof spec[key] !== 'number') throw new ApiError(400, `Размер «${key}» должен быть числом.`);
+    const v = spec[key] === undefined ? def : spec[key];
+    if (!(v >= low && v <= high) || (integer && !Number.isInteger(v))) throw new ApiError(400, `Размер «${key}» вне пределов ${low}–${high}.`);
     return v;
   };
   const span = range('span', 6, 1, 30), length = range('length', 9, 1, 100), rise = range('rise', 1, 0, 8);
-  range('height', 2.5, 1.8, 12); range('frameSpacing', 3, 0.5, 12); range('trussDepth', 0.3, 0.1, 3); range('stock', 6, 1, 12.5);
-  const panels = range('panels', 8, 2, 60);
+  range('height', 2.5, 1.8, 12); range('trussDepth', 0.3, 0.1, 3); range('stock', 6, 1, 12.5);
+  const frameSpacing = range('frameSpacing', 3, 0.5, 12);
+  const panels = range('panels', 8, 2, 60, { integer: true });
   if (panels % 2) throw new ApiError(400, 'Число панелей фермы должно быть чётным.');
+  const purlinEvery = range('purlinEvery', 1, 1, panels, { integer: true });
   if (spec.shape === 'vault' && !(rise >= 0.05 && rise <= span / 2)) throw new ApiError(400, 'Подъём свода — от 5 см до половины пролёта.');
+  if (spec.profiles !== undefined && (spec.profiles === null || typeof spec.profiles !== 'object' || Array.isArray(spec.profiles))) throw new ApiError(400, 'Профили не читаются.');
   for (const text of Object.values(spec.profiles || {})) {
-    if (!/^\d+([.,]\d+)?[xх]\d+([.,]\d+)?[xх]\d+([.,]\d+)?$/i.test(String(text))) throw new ApiError(400, `Профиль «${String(text).slice(0, 20)}» не читается.`);
+    const m = String(text).toLowerCase().replace(/х/g, 'x').split('x').map((v) => Number(v.replace(',', '.')));
+    const [b, h, t] = m;
+    if (m.length !== 3 || !m.every(Number.isFinite) || !(b >= 10 && b <= 500 && h >= 10 && h <= 500 && t >= 0.8 && t < Math.min(b, h) / 2)) {
+      throw new ApiError(400, `Профиль «${String(text).slice(0, 20)}» не читается или вне разумных размеров.`);
+    }
   }
-  const frames = Math.ceil(length / Number(spec.frameSpacing ?? 3) - 1e-9) + 1;
+  const frames = Math.ceil(length / frameSpacing - 1e-9) + 1;
+  // Оценка сверху: стойки, пояса и решётка каждой рамы + прогоны.
+  const members = frames * (2 + 4 * panels + 1) + Math.floor(panels / purlinEvery) + 2;
+  if (members > CANOPY_MAX_MEMBERS) throw new ApiError(400, 'Навес слишком большой для одного расчёта — увеличьте шаг рам или уменьшите число панелей.');
   return { type: 'canopy', shape: spec.shape, span, length, frames, area: Math.round(span * length * 10) / 10 };
 }
 
@@ -166,6 +182,14 @@ export function filePath(id, installId, format) {
 export function remove(id, installId) {
   const meta = load(id, installId);
   if (meta.status === 'processing') throw new ApiError(409, 'Экспорт идёт — удалите его через минуту.');
+  // Удалили до обработки — убираем из очереди и возвращаем кредиты (файла не будет).
+  if (meta.status === 'queued') {
+    const at = queue.indexOf(id);
+    if (at >= 0) queue.splice(at, 1);
+    if (!meta.refunded) {
+      try { onFailure?.(meta); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+    }
+  }
   fs.rmSync(dir(id), { recursive: true, force: true });
   return { id, deleted: true };
 }
@@ -181,12 +205,21 @@ export function cleanup(now = Date.now()) {
 
 /** После перезапуска сервера — вернуть в очередь ждавшие и прерванные задачи. */
 export function resume() {
-  if (!enabled()) return;
   for (const id of ids()) {
     const meta = tryLoad(id);
-    if (meta && ['queued', 'processing'].includes(meta.status)) {
+    if (!meta || !['queued', 'processing'].includes(meta.status)) continue;
+    if (enabled()) {
       if (meta.status === 'processing') { meta.status = 'queued'; save(meta); }
       enqueue(id);
+    } else if (accepting()) {
+      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); } // копим очередь до появления обработчика
+    } else {
+      // Обработчик выключен насовсем: оплаченные задачи не должны висеть — неудача и возврат кредитов.
+      const failed = update(id, { status: 'failed', progress: null, message: 'Экспорт сейчас недоступен. Кредиты возвращены.', finishedAt: new Date().toISOString() });
+      if (failed && !failed.refunded) {
+        try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+        update(id, { refunded: true });
+      }
     }
   }
 }
@@ -224,15 +257,16 @@ function update(id, patch) {
   return meta;
 }
 
-/** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10. */
+/** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10.
+ *  prlimit мягкий:жёсткий — на мягком ядро шлёт SIGXCPU (честная причина «лимит процессора»), на жёстком — SIGKILL. */
 export function command(planFile, out, formats) {
   const py = [PYTHON(), '-m', 'cad.run', planFile, out, '--formats', formats.filter((f) => f !== 'csv').join(',')];
   const useSystemd = process.getuid?.() === 0 && fs.existsSync('/usr/bin/systemd-run') && process.env.CAD_WORKER_SYSTEMD !== 'off';
   if (useSystemd) {
     return ['/usr/bin/systemd-run', ['--scope', '--quiet', '-p', `MemoryMax=${MEMORY_MAX()}`, '-p', 'MemorySwapMax=0', '-p', 'CPUQuota=100%',
-      'prlimit', `--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]];
+      'prlimit', `--cpu=${CPU_SECONDS()}:${CPU_SECONDS() + 5}`, 'nice', '-n', '10', ...py]];
   }
-  return fs.existsSync('/usr/bin/prlimit') ? ['/usr/bin/prlimit', [`--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]] : ['nice', ['-n', '10', ...py]];
+  return fs.existsSync('/usr/bin/prlimit') ? ['/usr/bin/prlimit', [`--cpu=${CPU_SECONDS()}:${CPU_SECONDS() + 5}`, 'nice', '-n', '10', ...py]] : ['nice', ['-n', '10', ...py]];
 }
 
 function next() {
@@ -358,9 +392,13 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   if (req.method === 'DELETE' && id && !format) { send(res, 200, remove(id, installId)); return true; }
   if (req.method === 'GET' && id && format) {
     const file = filePath(id, installId, format); // повторное скачивание за 7 дней — бесплатно (без списания)
-    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.statSync(file.file).size, 'Cache-Control': 'private, max-age=86400',
+    // Файл открываем сразу: удаление или уборка во время скачивания не уронит сервер; pipeline закрывает файл,
+    // если приложение оборвало загрузку.
+    let fd;
+    try { fd = fs.openSync(file.file, 'r'); } catch { throw new ApiError(404, 'Файл ещё не готов.'); }
+    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.fstatSync(fd).size, 'Cache-Control': 'private, max-age=86400',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}` });
-    fs.createReadStream(file.file).pipe(res);
+    pipeline(fs.createReadStream(null, { fd }), res, (error) => { if (error && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn(`[cad] скачивание ${id}: ${error.message}`); });
     return true;
   }
   send(res, 405, { error: 'Метод не поддерживается.' });
