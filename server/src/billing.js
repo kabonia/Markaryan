@@ -173,7 +173,20 @@ function load() {
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = { accounts: {}, refs: {}, welcome: {} }; }
   state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {}; state.devGift ||= {};
   reconcile(state);
+  migrateSandbox(state);
   return state;
+}
+/**
+ * Тестовые покупки, сделанные до лимитов за сутки (сервер сборки 161): бесплатный расход считается против лимита только
+ * с этого запуска (раньше он не считался), счётчик «за 30 дней» — не счётчик суток.
+ */
+function migrateSandbox(s) {
+  for (const acc of Object.values(s.accounts)) {
+    const box = acc?.sandbox;
+    if (!box || box.freeBase !== undefined) continue;
+    box.freeBase = acc.freeCostRub || 0;
+    if (box.since !== undefined) { delete box.since; box.rub = 0; }
+  }
 }
 /**
  * При запуске: баланс из billing.json сверяется с журналом операций. Если записи журнала новее файла (сервер упал
@@ -359,11 +372,12 @@ const overdrawn = (acc) => used(acc) > allowance(acc);
 /** Чем объяснить остановку: у аккаунта только с тестовыми покупками — лимитом тестовых покупок, а не возвратом денег. */
 const limitText = (acc) => (acc.sandbox && !(acc.netRub > 0) ? SANDBOX_LIMIT_TEXT
   : 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
-/** Остановлены ли платные функции (перерисовки за счёт сервера тоже не даём). */
-export function isOverdrawn(installId) {
+/** Остановлены ли платные функции (перерисовки за счёт сервера тоже не даём): текст причины или null. */
+export function overdrawnText(installId) {
   const acc = enabled() ? load().accounts[installId] : null;
-  return Boolean(acc && overdrawn(acc));
+  return acc && overdrawn(acc) ? limitText(acc) : null;
 }
+export const isOverdrawn = (installId) => overdrawnText(installId) !== null;
 
 export function findByCode(code) {
   const wanted = String(code || '').toUpperCase().replace(/\s/g, '').replace(/[‐-―]/g, '-');

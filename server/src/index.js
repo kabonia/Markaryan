@@ -1062,7 +1062,11 @@ async function handle(req, res) {
       const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units, { frame, attested });
       // «Перерисовать бесплатно» без права на неё (прошло больше 3 часов, уже перерисовывали, лимит суток) — не списываем
       // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
-      if (!free && billing.enabled() && isUserRedraw(body.requestKey)) throw new ApiError(409, USER_REDRAW_REFUSED);
+      // Платные функции остановлены (расход больше оплаты, лимит тестовых покупок) — эта причина, а не «уже использована».
+      if (!free && billing.enabled() && isUserRedraw(body.requestKey)) {
+        const stopped = billing.overdrawnText(installId);
+        throw stopped ? new ApiError(402, stopped) : new ApiError(409, USER_REDRAW_REFUSED);
+      }
       const receipt = {};
       const { image, engine } = free
         ? await redrawCall(installId, units, draw)
