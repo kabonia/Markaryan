@@ -62,6 +62,8 @@ struct RoomScanView: View {
     @State private var here: (position: SIMD2<Float>, heading: Float)?
     /// Инструкция перед первым сканом — полная; потом — сокращённая.
     @AppStorage("scanGuideSeen") private var guideSeen = false
+    /// Платный разбор мелких деталей ИИ по кадрам — только если человек включил его до скана (цена — рядом).
+    @AppStorage(RoomScanLive.detailsKey) private var aiDetails = false
     @State private var counts = RoomScanCounts()
     @State private var coach: String?
     @State private var scanStarted = Date()
@@ -195,7 +197,11 @@ struct RoomScanView: View {
             if isSupported, BillingCenter.shared.credits(for: "vision") != nil {
                 // Разбор мелких деталей ИИ по кадрам — платный: цена до начала скана, а не после списания.
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Мелкие детали (короба, балки, плинтусы, трубы) ИИ разбирает по кадрам камеры — это платно: до 5 разборов на комнату, «Переснять» — заново.")
+                    Toggle(isOn: $aiDetails) {
+                        Text("Разобрать мелкие детали ИИ").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    }
+                    .tint(Theme.accent)
+                    Text("Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
@@ -735,7 +741,7 @@ struct RoomScanView: View {
         let batches = live.photos
         let mine = live.personal
         review = ScanReviewModel(raw: plan, title: plan.name, floorY: FloorPlanBuilder.floorLevel(of: room), marks: columnMarks,
-                                 frames: frames, photos: true, own: mine.own, removed: mine.removed,
+                                 frames: aiDetails ? frames : [], photos: aiDetails, own: mine.own, removed: mine.removed,
                                  earlier: { await batches.settle() }, chunks: { anchors.map(LidarScanModel.chunk) })
         phase = .review
         Haptics.success()
@@ -1475,11 +1481,14 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
 }
 
 extension RoomScanLive {
+    /// Включил ли человек платный разбор деталей ИИ (переключатель перед сканом).
+    nonisolated static let detailsKey = "scanDetailsAI"
+
     /// С таймера скана (4 раза в секунду): пачки кадров для ИИ; раз в ~2,5 с — поиск по живой сетке.
     func tick(_ frame: ARFrame) {
         guard active else { return }
         ticks += 1
-        if let keyframes {
+        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey) {
             photos.consider(keyframes, snapshot: snapshot) { [weak self] found in
                 guard let self else { return }
                 Task { @MainActor in self.apply(photo: found) }

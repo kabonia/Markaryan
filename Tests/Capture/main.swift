@@ -124,15 +124,17 @@ for (i, list) in wideGraph.edges.enumerated() {
 
 if let site = WalkSite(map: flat) {
     let outside = CapturePoints.exterior(map: flat, site: site)
-    check(outside.count >= 6 && outside.count <= 7, "6–7 points around the house: \(outside.count)")
-    check(outside.enumerated().allSatisfy { $0.element.id == "x\($0.offset)" && $0.element.exterior && $0.element.room == nil }, "exterior ids x<j>")
+    let ring = outside.filter { !["xL", "xR"].contains($0.id) }
+    check(ring.count >= 6 && ring.count <= 7, "6–7 ring points around the house: \(ring.count)")
+    check(ring.enumerated().allSatisfy { $0.element.id == "x\($0.offset)" && $0.element.exterior && $0.element.room == nil }, "ring ids x<j> (already rendered points keep their ids)")
+    check(outside.count >= ring.count + 1 && outside.count <= ring.count + 2, "side points xL/xR beside the house: \(outside.count - ring.count)")
     for p in outside {
         check(flat.room(at: p.point) == nil && site.contains(p.point), "exterior point on the plot, not in a room")
     }
     let all = flatPoints + outside
     let g = CapturePoints.graph(map: flat, points: all)
     let ext = all.indices.filter { all[$0].exterior }
-    check(ext.allSatisfy { g.edges[$0].filter { all[$0].exterior }.count >= 2 }, "exterior ring")
+    check(ext.allSatisfy { g.edges[$0].filter { all[$0].exterior }.count >= 3 }, "street: 3+ neighbours from every point")
     check(g.edges[0].contains { all[$0].exterior }, "entrance links the living room to the street")
     let t = CapturePoints.tour(map: flat, graph: g)
     check(t.count == all.count && Set(t).count == all.count, "tour covers inside and outside")

@@ -738,6 +738,17 @@ extension ProjectWorkspace {
             if (rank[l.status] ?? 0) > (rank[r.status] ?? 0) { m.status = l.status }
             return m
         }
+        // Контакты исполнителя, которые не уходят соавторам (ObjectSync.payload), остаются свои.
+        let localTasks = Dictionary(local.tasks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        out.tasks = out.tasks.map { task in
+            guard let mine = localTasks[task.id] else { return task }
+            var m = task
+            if m.assignee.isEmpty { m.assignee = mine.assignee }
+            guard m.assignee == mine.assignee else { return m }
+            if m.assigneePhone == nil { m.assigneePhone = mine.assigneePhone }
+            if m.assigneeTelegram == nil { m.assigneeTelegram = mine.assigneeTelegram }
+            return m
+        }
         out.budgetItems = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)

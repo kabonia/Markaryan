@@ -577,8 +577,13 @@ struct HouseScanManifest: Codable {
         var located = manifest
         located.language = AppLanguage.code
         if let location {
-            located.world.location = .init(lat: location.coordinate.latitude, lon: location.coordinate.longitude,
-                                           accuracy: location.horizontalAccuracy, altitude: location.verticalAccuracy >= 0 ? location.altitude : nil)
+            // Точное место дома нужно только для проверки отступов на участке. Без участка на сервер уходит
+            // место с точностью ~1 км: для стран света и солнца этого хватает, а адрес по нему не найти.
+            let precise = parcel != nil
+            let rounded = { (value: Double) in precise ? value : (value * 100).rounded() / 100 }
+            located.world.location = .init(lat: rounded(location.coordinate.latitude), lon: rounded(location.coordinate.longitude),
+                                           accuracy: precise ? location.horizontalAccuracy : max(location.horizontalAccuracy, 1_000),
+                                           altitude: precise && location.verticalAccuracy >= 0 ? location.altitude : nil)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
