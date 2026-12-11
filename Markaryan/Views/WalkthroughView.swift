@@ -2840,12 +2840,10 @@ struct WalkthroughView: View {
             } else if !model.outside, !model.rooms360Done, !model.legacy360 {
                 renderButton("Фото 360° комнат", price: live360Price, busy: running360ID != nil) { refreshPrices(); confirmLive360 = true }
             }
-            HStack(spacing: 8) {
-                let running = model.touring || model.tour360
-                pill(running ? "Стоп" : "Авто‑прогулка", icon: running ? "pause.fill" : "play.fill") {
-                    if running { model.stopTour() } else { model.startTour() }
-                }
-                shootMenu
+            // В строку, если влезает рядом с джойстиком; иначе — столбиком, без обрезки и сплющивания.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { tourPill; shootMenu }
+                VStack(alignment: .trailing, spacing: 9) { tourPill; shootMenu }
             }
         }
     }
@@ -2883,6 +2881,7 @@ struct WalkthroughView: View {
             }
         } label: {
             Label((aiBusy ? "Рисуем…" : "Снять").tr, systemImage: "camera.fill").font(.subheadline.weight(.semibold))
+                .lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.accentGradient, in: Capsule())
                 .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
@@ -3165,6 +3164,13 @@ struct WalkthroughView: View {
         .buttonStyle(.plain)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var tourPill: some View {
+        let running = model.touring || model.tour360
+        return pill(running ? "Стоп" : "Авто‑прогулка", icon: running ? "pause.fill" : "play.fill") {
+            if running { model.stopTour() } else { model.startTour() }
+        }
     }
 
     private func pill(_ text: String, icon: String, filled: Bool = false, _ action: @escaping () -> Void) -> some View {
