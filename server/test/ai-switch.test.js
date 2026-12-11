@@ -37,6 +37,7 @@ test('аварийный выключатель: файл и переменна�
     process.env.AI_OFF = 'all';
     assert.throws(() => sw.guard('POST', '/v1/ai/chat'));
     assert.equal(sw.featureOf('POST', '/v1/ai/house/scans'), 'houseScan');
+    assert.equal(sw.featureOf('POST', '/v1/cad/jobs'), 'cadExport');
   } finally {
     delete process.env.AI_DISABLED;
     delete process.env.AI_OFF;

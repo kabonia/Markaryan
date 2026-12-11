@@ -7,7 +7,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 
-export const FEATURES = ['chat', 'design', 'priceEstimate', 'assistant', 'tts', 'scanDetails', 'material', 'roof', 'imageEdit', 'image', 'smeta', 'houseScan'];
+export const FEATURES = ['chat', 'design', 'priceEstimate', 'assistant', 'tts', 'scanDetails', 'material', 'roof', 'imageEdit', 'image', 'smeta', 'houseScan', 'cadExport'];
 
 const ROUTES = {
   '/v1/ai/chat': 'chat', '/v1/ai/json': 'design', '/v1/ai/price-estimate': 'priceEstimate', '/v1/ai/assistant': 'assistant',
@@ -54,6 +54,8 @@ export function featureOf(method, pathname) {
   if (ROUTES[pathname]) return ROUTES[pathname];
   if (/^\/v1\/ai\/smeta(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'smeta';
   if (pathname === '/v1/ai/house/scans') return 'houseScan';
+  // Экспорт в IFC/STEP (FreeCAD на сервере, сессия «CAD»): платная задача — тот же выключатель.
+  if (/^\/v1\/(?:ai\/)?cad(?:\/|$)/.test(pathname)) return 'cadExport';
   return null;
 }
 

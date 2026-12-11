@@ -69,11 +69,20 @@ enum AIServerConfig {
                     KeychainStore.save(saved, account: "ai-install-id")
                 }
             }
+            if InstallIDBackup.read() != saved { InstallIDBackup.write(saved) }
             return saved
+        }
+        // Связка ключей привязана к команде разработчика: после переноса приложения в другую команду она пуста,
+        // а копия в файле приложения осталась — тот же номер, тот же баланс и покупки на сервере.
+        if let copy = InstallIDBackup.read() {
+            KeychainStore.save(copy, account: "ai-install-id", portable: true)
+            UserDefaults.standard.set(true, forKey: "install-id-portable")
+            return copy
         }
         let id = UUID().uuidString
         KeychainStore.save(id, account: "ai-install-id", portable: true)
         UserDefaults.standard.set(true, forKey: "install-id-portable")
+        InstallIDBackup.write(id)
         return id
     }
 
@@ -826,5 +835,26 @@ enum RenderRetry {
         guard let url = error as? URLError, url.code != .cancelled else { return error is CancellationError ? .cancelled : .server }
         // Обрыв, пока приложение свёрнуто, — не неудачная попытка: вернёмся и повторим.
         return UIApplication.shared.applicationState == .active ? .transport : .lostInBackground
+    }
+}
+
+/// Копия номера установки в файле приложения (Application Support/install-id): переживает перенос приложения
+/// в другую команду разработчика, когда связка ключей становится пустой. Баланс хранится на сервере — копия его не удвоит.
+enum InstallIDBackup {
+    private static var file: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return dir.appendingPathComponent("install-id")
+    }
+
+    static func read() -> String? {
+        guard let file, let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.count >= 16 && id.count <= 64 ? id : nil
+    }
+
+    static func write(_ id: String) {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(id.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }

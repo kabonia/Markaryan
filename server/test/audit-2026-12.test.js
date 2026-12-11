@@ -237,3 +237,18 @@ test('ATTEST_STRICT: бесплатная квота помощника и оз�
     if (before === undefined) delete process.env.ATTEST_STRICT; else process.env.ATTEST_STRICT = before;
   }
 });
+
+test('переезд на другой аккаунт разработчика: APPLE_BUNDLE_ID списком — покупки старых и новых сборок', () => {
+  const before = process.env.APPLE_BUNDLE_ID;
+  process.env.APPLE_BUNDLE_ID = 'com.sochiart.markaryan, com.newteam.smetapro';
+  try {
+    const id = '00000000-0000-4000-8000-00000000b001';
+    billing.account(id, '', { attested: true });
+    const tx = (bundleId, n) => ({ bundleId, productId: 'smetapro.credits.100', transactionId: `bund-${n}`, environment: 'Production', appAccountToken: id.toLowerCase() });
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.sochiart.markaryan', 1)).status, 'error');
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.newteam.smetapro', 2)).status, 'error');
+    assert.throws(() => payments.applyAppleTransaction(id, tx('com.other.app', 3)), /другого приложения/);
+  } finally {
+    if (before === undefined) delete process.env.APPLE_BUNDLE_ID; else process.env.APPLE_BUNDLE_ID = before;
+  }
+});

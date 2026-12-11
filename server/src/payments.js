@@ -134,7 +134,9 @@ export async function renewPlans(now = Date.now()) {
 // ---------- App Store (StoreKit 2 signed transactions) ----------
 
 const APPLE_ROOT_G3_SHA256 = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79';
-const bundleId = () => process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan';
+// Через запятую — несколько (переезд на другой аккаунт разработчика: покупки старых и новых сборок).
+const bundleIds = () => String(process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
+const ourBundle = (id) => bundleIds().includes(String(id || ''));
 
 /** Verifies a JWS signed by the App Store: the chain up to Apple Root CA G3 and the ES256 signature. Returns the payload. */
 export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } = {}) {
@@ -163,7 +165,7 @@ export function testflightProof(jws, options) {
   try {
     if (!jws || String(jws).length > 16_384) return null;
     const tx = verifyAppleJWS(jws, options);
-    if (tx.bundleId !== bundleId() || (tx.receiptType ?? tx.environment) !== 'Sandbox') return null;
+    if (!ourBundle(tx.bundleId) || (tx.receiptType ?? tx.environment) !== 'Sandbox') return null;
     const id = tx.appTransactionId || tx.originalPurchaseDate;
     return id ? { channel: 'testflight', id: `at:${id}` } : null;
   } catch { return null; }
@@ -185,7 +187,7 @@ export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
 const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
 
 export function applyAppleTransaction(installId, tx) {
-  if (tx.bundleId !== bundleId()) throw new ApiError(400, 'Покупка из другого приложения.');
+  if (!ourBundle(tx.bundleId)) throw new ApiError(400, 'Покупка из другого приложения.');
   if (isSandbox(tx) && !sandboxAllowed()) return { status: 'sandbox' };
   if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
   if (tx.revocationDate) {
