@@ -184,8 +184,9 @@ export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Nu
  */
 /**
  * Тестовые покупки (среда Sandbox: проверка Apple, TestFlight, Xcode) денег не приносят. Проверяющий Apple покупает
- * именно в Sandbox против боевого сервера, поэтому они засчитываются — но не больше SANDBOX_GRANTS_PER_INSTALL (2)
- * на установку, с пометкой sandbox и без выручки. APPLE_ALLOW_SANDBOX=1 — без потолка (тестовый сервер).
+ * именно в Sandbox против боевого сервера, поэтому они засчитываются — с пометкой sandbox, без выручки и с потолками
+ * (billing.grantSandbox). Засчитываются только привязанные к номеру установки (appAccountToken — приложение ставит его
+ * всегда): потолки считаются по этому номеру. APPLE_ALLOW_SANDBOX=1 — как настоящие (только тестовый сервер!).
  */
 export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
 const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
@@ -204,8 +205,10 @@ export function applyAppleTransaction(installId, tx) {
   if (tx.expiresDate && tx.expiresDate < Date.now()) return { status: 'expired' };
   const p = billing.product(tx.productId);
   if (!p) return { status: 'unknown-product' };
+  if (sandbox && !tx.appAccountToken) return { status: 'sandbox' };
   const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, {
     until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx), sandbox,
+    chain: tx.originalTransactionId ? `as:${tx.originalTransactionId}` : undefined,
   });
   if (result.limited) return { status: 'sandbox' };
   return { status: 'ok', duplicate: result.duplicate, ...(sandbox ? { sandbox: true } : {}) };

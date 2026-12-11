@@ -48,6 +48,15 @@ import * as scanDetails from './scanDetails.js';
 import * as aiSwitch from './ai-switch.js';
 
 const INSTALL_ID = /^[A-Za-z0-9-]{16,64}$/;
+const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Номер установки из заголовка. Приложение всегда шлёт UUID заглавными (UUID().uuidString): тот же номер строчными или
+ * вперемешку — та же установка, а не новый аккаунт (иначе один iPhone — тысячи аккаунтов с подарками и тестовыми покупками).
+ */
+const installIdOf = (req) => {
+  const raw = String(req.headers['x-install-id'] || '');
+  return UUID_ID.test(raw) ? raw.toUpperCase() : raw;
+};
 
 /** Сравнение токена приложения за постоянное время (нельзя подобрать по скорости ответа). */
 function sameToken(given, expected) {
@@ -627,7 +636,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
   if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
   // Согласие в приложении: пока только счётчик (consent.js).
@@ -1131,7 +1140,7 @@ async function handleHH(req, res, url) {
 
   // App requests
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || '');
 
@@ -1197,7 +1206,7 @@ const searchCache = new Map();
 /** Vacancies of other employers on hh.ru and Avito (construction, the chosen city) — one merged list for the app. */
 async function handleMarketSearch(req, res, url) {
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const text = String(url.searchParams.get('text') || '').slice(0, 100);
   const city = String(url.searchParams.get('city') || 'Сочи').slice(0, 60);
@@ -1265,7 +1274,7 @@ async function handleMarket(req, res, url, provider, slug, title) {
   if (req.method === 'GET' && url.pathname === `/v1/${slug}/status`) return send(res, 200, await provider.status(url.searchParams.get('key')));
 
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
-  const installId = String(req.headers['x-install-id'] || '');
+  const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const orderToken = String(req.headers['x-hh-order-token'] || req.headers['x-order-token'] || '');
   if (req.method === 'POST' && url.pathname === `/v1/${slug}/vacancies`) {

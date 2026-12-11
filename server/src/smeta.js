@@ -1182,6 +1182,10 @@ export async function run(job, input) {
     dropInput(job.id);
     job.spentUsd = usd(spent + meter.total);
     job.cost = { usd: usd(spent + meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
+    // Расход сметы — в счёт аккаунта, как у остальных вызовов ИИ (защита от перерасхода видит и сметы); только ещё не
+    // учтённое: запуск, оборванный перезапуском сервера, учитывается здесь же, при доработке.
+    const billed = Math.max(0, Number(job.billedUsd) || 0);
+    if (job.installId && job.cost.usd > billed) { billing.spent(job.installId, job.cost.usd - billed); job.billedUsd = job.cost.usd; }
     save(job);
     console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
     // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.

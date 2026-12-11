@@ -36,26 +36,160 @@ test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сер�
   assert.ok(Date.now() - started < 2000, 'быстро');
 });
 
-test('App Store: тестовые покупки (Sandbox) засчитываются с потолком на установку и без выручки', () => {
+// Тестовая покупка App Store, как её присылает приложение: среда Sandbox, привязка к номеру установки.
+const sandboxTx = (id, productId, transactionId, extra = {}) => ({ bundleId: 'com.sochiart.markaryan', environment: 'Sandbox', appAccountToken: id.toLowerCase(), productId, transactionId, ...extra });
+const ledgerRows = () => fs.readFileSync(path.join(config.dataDir, 'billing-ledger.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const SANDBOX_ENV = ['SANDBOX_GRANTS_PER_DAY', 'SANDBOX_RUB_PER_30_DAYS', 'APPLE_ALLOW_SANDBOX'];
+const sandboxEnv = (env = {}) => { for (const k of SANDBOX_ENV) delete process.env[k]; Object.assign(process.env, env); };
+
+test('App Store Sandbox: проверяющий Apple получает всё, что купил, — и может этим пользоваться', () => {
+  sandboxEnv();
   billing.reset();
   const id = ID(1);
   billing.account(id, '', { attested: true });
-  const tx = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.credits.100', transactionId: '9001', environment: 'Sandbox' };
-  // Проверяющий Apple покупает в Sandbox против боевого сервера — кредиты приходят.
-  const first = payments.applyAppleTransaction(id, tx);
-  assert.equal(first.status, 'ok'); assert.equal(first.sandbox, true);
-  assert.equal(billing.account(id).credits, 110);
-  assert.equal(payments.applyAppleTransaction(id, tx).duplicate, true);
-  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9003' }).status, 'ok');
-  // Третья тестовая покупка той же установки — уже нет (SANDBOX_GRANTS_PER_INSTALL = 2).
-  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9004' }).status, 'sandbox');
-  assert.equal(billing.account(id).credits, 210);
-  assert.equal(billing.account(id).netRub || 0, 0, 'тестовые покупки — не выручка');
-  process.env.APPLE_ALLOW_SANDBOX = '1';
-  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9005' }).status, 'ok');
-  delete process.env.APPLE_ALLOW_SANDBOX;
-  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9002', environment: 'Production' }).status, 'ok');
+  const start = billing.account(id).credits;
+  // Всё, что показывает приложение (100 и 500 кредитов, пакет «Смета»), и повторная покупка того же — каждый раз «Готово».
+  const buys = [['smetapro.v2.pack.smeta', 'sb-1'], ['smetapro.v2.credits.100', 'sb-2'], ['smetapro.v2.credits.500', 'sb-3'], ['smetapro.v2.credits.100', 'sb-4']]
+    .map(([product, tx]) => payments.applyAppleTransaction(id, sandboxTx(id, product, tx)));
+  for (const r of buys) { assert.equal(r.status, 'ok'); assert.equal(r.sandbox, true); }
+  const acc = billing.account(id);
+  assert.equal(acc.credits, start + 700);
+  assert.equal(acc.packs.smeta, 1);
+  // Не выручка: ни у аккаунта, ни в учёте дня; в журнале — 'sandbox'.
+  assert.equal(acc.netRub || 0, 0);
+  assert.equal(billing.revenue30(), 0);
+  assert.equal(ledgerRows().filter((e) => e.type === 'sandbox').length, 4);
+  assert.equal(ledgerRows().filter((e) => e.type === 'grant').length, 0);
+  // В «Истории кредитов» — как обычные покупки (без слова «тестовая»).
+  const history = billing.operations(id, { limit: 50 });
+  assert.equal(history.operations.filter((r) => r.kind === 'purchase').length, 4);
+  assert.ok(history.operations.some((r) => r.title === 'Смета по проекту' && r.packGrants));
+  // Повтор той же покупки (запуск приложения, «Восстановить») — «уже учтена».
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'sb-2')).duplicate, true);
+  // Купленным можно пользоваться: защита от перерасхода считает тестовую покупку как подарок (запас до 1000 ₽ за 30 дней).
+  assert.ok(acc.freeRub >= 1000);
+  billing.spent(id, 9); // ≈ 810 ₽ себестоимости ИИ
+  assert.ok(billing.chargeCall(id, 'chat', {}, '', { attested: true }).credits > 0);
+  // Дальше запаса — остановка, как у любого аккаунта, потратившего больше оплаченного.
+  billing.spent(id, 4);
+  assert.throws(() => billing.chargeCall(id, 'chat', {}, '', { attested: true }), (e) => e.status === 402);
+});
+
+test('App Store Sandbox: подписка продлевается вместе с App Store, кредиты — за пробный период и первую оплату тарифа', () => {
+  sandboxEnv({ BILLING_HIDDEN: '' });
+  billing.reset();
+  const id = ID(2);
+  billing.account(id, '', { attested: true });
+  const start = billing.account(id).credits;
+  const t0 = Date.now();
+  const sub = (tx, minutes, extra = {}) => payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.pro.monthly2', tx, { originalTransactionId: 'pro-1', expiresDate: t0 + minutes * 60_000, ...extra }));
+  // Пробная неделя (3 минуты в Sandbox) — 20 кредитов, затем первая оплата — 100, продления каждые 5 минут — без кредитов.
+  assert.equal(sub('pro-1', 3, { offerDiscountType: 'FREE_TRIAL' }).status, 'ok');
+  assert.equal(billing.account(id).credits, start + 20);
+  assert.equal(sub('pro-2', 8).status, 'ok');
+  assert.equal(billing.account(id).credits, start + 120);
+  for (let i = 3; i <= 14; i += 1) assert.equal(sub(`pro-${i}`, 8 + 5 * (i - 2)).status, 'ok');
+  assert.equal(billing.account(id).credits, start + 120);
+  // Подписка активна до конца последнего продления — как в App Store; старое продление, пришедшее позже, её не укорачивает.
+  assert.equal(Date.parse(billing.account(id).plan.until), t0 + (8 + 5 * 12) * 60_000);
+  assert.equal(sub('pro-old', 8).status, 'ok');
+  assert.equal(Date.parse(billing.account(id).plan.until), t0 + (8 + 5 * 12) * 60_000);
+  assert.equal(billing.me(id).plan.id, 'pro');
+  // Продления не съедают потолок: кредиты и пакет после них покупаются как обычно.
+  assert.equal(billing.account(id).sandbox.grants, 1);
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'sb-c1')).status, 'ok');
+  // Переход на «Бизнес» в той же цепочке — первая оплата тарифа: 360 кредитов.
+  const before = billing.account(id).credits;
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.business.monthly2', 'biz-1', { originalTransactionId: 'pro-1', expiresDate: t0 + 80 * 60_000 })).status, 'ok');
+  assert.equal(billing.account(id).credits, before + 360);
+  assert.equal(billing.account(id).plan.id, 'business');
+  // Настоящий пробный период человека тестовым не тратится.
+  assert.equal(billing.account(id).trialAt, undefined);
+  sandboxEnv();
+});
+
+test('App Store Sandbox: настоящую подписку, её ежемесячные кредиты и автоплатёж тестовая покупка не трогает', () => {
+  sandboxEnv({ BILLING_HIDDEN: '' });
+  billing.reset();
+  const id = ID(3);
+  billing.grant(id, 'pro_year', 'yookassa', 'yk:year-1');
+  billing.setPaymentMethod(id, { id: 'pm-1', product: 'pro_year' });
+  const real = { ...billing.account(id).plan };
+  const r = payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.pro.monthly2', 'sb-p1', { originalTransactionId: 'sb-p1', expiresDate: Date.now() + 5 * 60_000 }));
+  assert.equal(r.status, 'ok');
+  assert.equal(billing.account(id).plan.ref, real.ref);
+  assert.equal(billing.account(id).plan.monthly.left, real.monthly.left);
+  // Возврат тестовой покупки: кредиты назад, а настоящая подписка и автоплатёж — как были.
+  billing.revoke('as:sb-p1', 'appstore');
+  assert.equal(billing.account(id).plan.ref, real.ref);
+  assert.equal(billing.account(id).autopay.on, true);
+  assert.ok(ledgerRows().some((e) => e.type === 'revoke' && e.sandbox === true));
+  sandboxEnv();
+});
+
+test('App Store Sandbox: потолки — покупок в сутки, запаса на ИИ; без привязки к установке и повтором чужой — ничего', () => {
+  sandboxEnv({ SANDBOX_GRANTS_PER_DAY: '2', SANDBOX_RUB_PER_30_DAYS: '500' });
+  billing.reset();
+  const id = ID(4);
+  billing.account(id, '', { attested: true });
+  const free0 = billing.account(id).freeRub;
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'lim-1')).status, 'ok');
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'lim-2')).status, 'ok');
+  // Запас на ИИ — не больше SANDBOX_RUB_PER_30_DAYS, сколько бы ни купили.
+  assert.equal(billing.account(id).freeRub, free0 + 500);
+  const credits = billing.account(id).credits;
+  // Третья за сутки — без кредитов; записана: повтор — «уже учтена», другой установке её тоже не засчитать.
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'lim-3')).status, 'sandbox');
+  assert.equal(billing.account(id).credits, credits);
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'lim-3')).duplicate, true);
+  assert.equal(payments.applyAppleTransaction(ID(5), sandboxTx(ID(5), 'smetapro.v2.credits.500', 'lim-3')).duplicate, true);
+  assert.ok(ledgerRows().some((e) => e.type === 'sandbox-limit' && e.ref === 'as:lim-3'));
+  // Тестовая покупка без привязки к номеру установки не засчитывается вовсе.
+  const loose = sandboxTx(ID(6), 'smetapro.v2.credits.100', 'lim-4'); delete loose.appAccountToken;
+  assert.equal(payments.applyAppleTransaction(ID(6), loose).status, 'sandbox');
+  assert.equal(billing.account(ID(6)).credits, billing.account(ID(7)).credits);
+  // Пустое или неверное значение потолка — значение по умолчанию, а не ноль.
+  sandboxEnv({ SANDBOX_GRANTS_PER_DAY: '' });
+  assert.equal(payments.applyAppleTransaction(ID(8), sandboxTx(ID(8), 'smetapro.v2.credits.100', 'lim-5')).status, 'ok');
+  // Тестовый сервер (APPLE_ALLOW_SANDBOX=1) — как настоящие покупки; настоящая покупка — всегда выручка.
+  sandboxEnv({ APPLE_ALLOW_SANDBOX: '1' });
+  assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'lim-6')).status, 'ok');
+  sandboxEnv();
+  assert.equal(payments.applyAppleTransaction(id, { ...sandboxTx(id, 'smetapro.v2.credits.100', 'prod-1'), environment: 'Production' }).status, 'ok');
   assert.ok(billing.account(id).netRub > 0);
+});
+
+test('отчёт: тестовые покупки — подарок, не продажа; их возврат — не возврат денег', async () => {
+  sandboxEnv();
+  billing.reset();
+  const ledgerFile = path.join(config.dataDir, 'billing-ledger.log');
+  fs.rmSync(ledgerFile, { force: true });
+  const id = ID(9);
+  payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'rep-1'));
+  billing.revoke('as:rep-1', 'appstore');
+  const { execFileSync } = await import('node:child_process');
+  const out = JSON.parse(execFileSync(process.execPath, ['scripts/finance-report.mjs', '--json', '--data', config.dataDir], { encoding: 'utf8' }));
+  assert.equal(out.sales.purchases, 0);
+  assert.equal(out.sales.moneyRefunds, 0);
+  assert.equal(out.gifts.credits.sandbox, 100);
+});
+
+test('сервер: номер установки строчными — та же установка, не новый аккаунт', async (t) => {
+  const { spawn } = await import('node:child_process');
+  const PORT = 18_793;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'install-case-'));
+  const child = spawn(process.execPath, ['src/index.js'], {
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ATTEST_MODE: 'off', BILLING_ENABLED: '1', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '', APP_TOKEN: '' },
+    stdio: 'pipe',
+  });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await new Promise((resolve) => child.stdout.once('data', resolve));
+  const me = async (installId) => (await fetch(`http://127.0.0.1:${PORT}/v1/billing/me`, { headers: { 'X-Install-ID': installId } })).json();
+  const id = 'A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D';
+  const upper = await me(id);
+  assert.ok(upper.code);
+  assert.equal((await me(id.toLowerCase())).code, upper.code);
+  assert.equal((await me('a1B2c3D4-e5F6-4a7B-8c9D-0e1F2a3B4c5D')).code, upper.code);
 });
 
 test('ЮKassa: частичный возврат забирает свою долю, повтор того же возврата — ничего', () => {

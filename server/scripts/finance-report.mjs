@@ -113,13 +113,15 @@ const rows = Object.entries(kinds).map(([kind, k]) => {
 }).sort((a, b) => (b.costRub || 0) - (a.costRub || 0));
 
 // ---------- подарки и итог ----------
-const GIFT_TYPES = { welcome: 'подарок за установку', trial: 'пробный период', dev: 'подарок разработчикам', support: 'компенсация поддержки' };
+// Тестовые покупки App Store (проверка Apple, TestFlight): денег нет — это подарок, а не продажа.
+const GIFT_TYPES = { welcome: 'подарок за установку', trial: 'пробный период', dev: 'подарок разработчикам', support: 'компенсация поддержки', sandbox: 'тестовые покупки App Store' };
 const gifts = Object.fromEntries(Object.keys(GIFT_TYPES).map((t) => [t, ledger.filter((e) => e.type === t).reduce((s, e) => s + (Number(e.credits) || 0), 0)]));
 const totalCost = rows.reduce((t, r) => t + (r.costRub || 0), 0);
 const totalCredits = rows.reduce((t, r) => t + (r.credits || 0), 0);
 const totalRevenue = rows.reduce((t, r) => t + (r.revenueRub || 0), 0);
 const fixedRub = fixedMonth * days / 30;
-const refunds = ledger.filter((e) => e.type === 'revoke' || e.type === 'prorate');
+// Возврат тестовой покупки — не возврат денег.
+const refunds = ledger.filter((e) => (e.type === 'revoke' || e.type === 'prorate') && !e.sandbox);
 const report = {
   period: { days, from: new Date(since).toISOString(), to: new Date(now).toISOString() },
   fx, target, worstCredit: round(worstCredit), avgCredit: round(avgCredit),
