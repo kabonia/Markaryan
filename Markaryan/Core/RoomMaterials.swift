@@ -81,6 +81,40 @@ struct RoomWorks: Codable, Equatable {
 }
 
 /// Что снять с пола. Неизвестное значение из новой версии читается как «ничего» (RoomWorks не теряется).
+/// Толщины черновых слоёв по геометрии помещения со скана (`RoomSurvey`), мм: штукатурка — средний слой до ровной
+/// вертикальной стены + 5 мм по маяку (шаг 5 мм), стяжка — средний слой до горизонтали + 30 мм (шаг 5 мм), наливной
+/// пол — до горизонтали + 3 мм (шаг 1 мм). Где поверхность не видна — nil.
+struct SurveyLayers: Equatable {
+    var plasterMM: Double?
+    var screedMM: Double?
+    var selfLevelingMM: Double?
+    /// Под наливной пол нужно больше 30 мм хотя бы в одном месте (яма, уклон) — сначала стяжка.
+    var needsScreed = false
+
+    init(_ survey: RoomSurvey) {
+        func up(_ metres: Double?, step: Double, range: ClosedRange<Double>) -> Double? {
+            guard let metres, metres.isFinite else { return nil }
+            let mm = max(0, (metres * 1000 / step - 1e-6).rounded(.up)) * step
+            return min(range.upperBound, max(range.lowerBound, mm))
+        }
+        plasterMM = up(survey.plasterLayer(minimum: 0.005), step: 5, range: 5...50)
+        screedMM = up(survey.floorLayer(minimum: 0.03), step: 5, range: 30...100)
+        selfLevelingMM = up(survey.floorLayer(minimum: 0.003), step: 1, range: 2...30)
+        needsScreed = (survey.floor?.fillMax ?? 0) + 0.003 > 0.03
+    }
+
+    var isEmpty: Bool { plasterMM == nil && screedMM == nil && selfLevelingMM == nil }
+}
+
+extension RoomWorks {
+    /// Толщины слоёв — по скану (включённые работы не меняются, только их толщина).
+    mutating func fit(to layers: SurveyLayers) {
+        if let mm = layers.plasterMM { plasterThicknessMM = mm }
+        if let mm = layers.screedMM { screedThicknessMM = mm }
+        if let mm = layers.selfLevelingMM { selfLevelingMM = mm }
+    }
+}
+
 enum DemolitionFloor: String, Codable, CaseIterable, Identifiable {
     case keep = "none", laminate, tile, screed
     var id: String { rawValue }

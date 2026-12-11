@@ -294,7 +294,7 @@ struct FloorPlanDetailView: View {
         }
         openingsCard(plan)
         // Детали помещения: короба, балки, арки, ступени, плинтусы, рейки, розетки, точки света — со скана и вручную.
-        NavigationLink { PlanFeaturesScreen(planID: planID) } label: { PlanFeaturesCard(features: plan.features) }
+        NavigationLink { PlanFeaturesScreen(planID: planID) } label: { PlanFeaturesCard(features: plan.features, survey: plan.survey) }
             .buttonStyle(PremiumCardPressStyle())
         // Три равных плитки: цифры, правка плана и комната в 3D — без похода в меню «Ещё».
         LazyVGrid(columns: toolColumns(3), spacing: 8) {

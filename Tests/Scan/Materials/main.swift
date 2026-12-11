@@ -135,6 +135,21 @@ if let data = described.data(using: .utf8), let json = try? JSONSerialization.js
     check(false, "AI: details parse")
 }
 
+// Скат потолка для ИИ: вид, размер и высота нижнего края — высокий шкаф под него не встанет.
+do {
+    var attic = base
+    attic.features = [PlanFeature(kind: .slopedCeiling, center: pt(3, 0.75), width: 6, depth: 1.5, height: 1.2, bottom: 1.3, source: .lidar)]
+    let text = PlanWalls.aiDescription(attic)
+    check(text.contains("Скат потолка"), "AI: the note explains the slope")
+    if let data = text.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let details = json["details"] as? [[String: Any]], let slope = details.first {
+        check(slope["type"] as? String == "скат потолка" && slope["size"] as? String == "600×150×120 см", "AI: slope type and size — \(slope)")
+        near(slope["bottom"] as? Double ?? 0, 1.3, 1e-9, "AI: slope low edge")
+    } else {
+        check(false, "AI: slope parse")
+    }
+}
+
 // 4. Комната повёрнута на 30° и сдвинута, normalize ставит её ровно: детали едут вместе со стенами, расчёт тот же.
 func turned(_ plan: FloorPlan, _ angle: Double, _ shift: PlanPoint) -> FloorPlan {
     let c = cos(angle), s = sin(angle)
@@ -209,6 +224,43 @@ do {
     check(RoomMaterials.partitionFreeEnds(stub) == 1, "partition with a free end")
     let free = WallBody(plan: stub).pieces.filter(\.inner)
     check(free.count == 1 && free[0].capEnd && !free[0].capStart, "free end: jamb only at the free end")
+}
+
+// Толщины черновых слоёв по геометрии помещения со скана: штукатурка до ровной стены + 5 мм, стяжка до горизонтали
+// + 30 мм, наливной пол + 3 мм; перепад пола больше 30 мм — наливному полу нужна стяжка.
+do {
+    func wall(_ number: Int, fill: Double, coverage: Double = 1) -> RoomSurvey.Wall {
+        RoomSurvey.Wall(number: number, plumb: 0, height: 2.7, range: 0, flatness: 0, fillMean: fill, fillMax: 2 * fill, coverage: coverage, grid: nil)
+    }
+    var survey = RoomSurvey()
+    survey.walls = [wall(1, fill: 0.012), wall(2, fill: 0.004), wall(3, fill: 0.012), wall(4, fill: 0.004)]
+    survey.floor = RoomSurvey.Plane(slope: 0.002, direction: 0, range: 0.014, flatness: 0.004, fillMean: 0.007, fillMax: 0.014,
+                                    bump: nil, dip: nil, coverage: 0.9, grid: nil)
+    near(survey.plasterLayer(minimum: 0.005) ?? 0, 0.013, 1e-9, "survey layers: mean plaster to plumb + 5 mm")
+    near(survey.plasterLayer(minimum: 0, walls: [1]) ?? 0, 0.012, 1e-9, "survey layers: one wall")
+    let layers = SurveyLayers(survey)
+    check(layers.plasterMM == 15, "survey layers: plaster rounded up to 5 mm — \(String(describing: layers.plasterMM))")
+    check(layers.screedMM == 40, "survey layers: screed 7 + 30 → 40 mm — \(String(describing: layers.screedMM))")
+    check(layers.selfLevelingMM == 10, "survey layers: self-leveling 7 + 3 → 10 mm — \(String(describing: layers.selfLevelingMM))")
+    check(!layers.needsScreed, "survey layers: 14 mm range fits self-leveling")
+    var works = RoomWorks.suggested(for: .living)
+    works.fit(to: layers)
+    check(works.plasterThicknessMM == 15 && works.screedThicknessMM == 40 && works.selfLevelingMM == 10, "survey layers: works take the thicknesses")
+    var deep = survey
+    deep.floor?.fillMax = 0.045
+    deep.floor?.fillMean = 0.08
+    let deepLayers = SurveyLayers(deep)
+    check(deepLayers.needsScreed, "survey layers: a 45 mm pit needs screed first")
+    check(deepLayers.screedMM == 100 && deepLayers.selfLevelingMM == 30, "survey layers: within the steppers' ranges")
+    check(SurveyLayers(RoomSurvey()).isEmpty, "survey layers: nothing seen — nothing suggested")
+    // Объём воздуха: высота по скану, если она есть.
+    var plan = base
+    near(plan.airVolume, 30 * 2.7, 1e-9, "air volume: plan height")
+    survey.height = 2.64
+    plan.survey = survey
+    near(plan.airVolume, 30 * 2.64, 1e-9, "air volume: measured height")
+    plan.ceilingHeight = 2.4
+    near(plan.airVolume, 30 * 2.4, 1e-9, "air volume: height changed by hand wins over the scan")
 }
 
 print(failures == 0 ? "Scan detail materials tests passed: \(passed)" : "Scan detail materials tests: \(failures) problems")

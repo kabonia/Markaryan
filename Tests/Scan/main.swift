@@ -895,5 +895,406 @@ do {
     } else { check(false, "cleanup keeps the box with its place") }
 }
 
+// MARK: - Скаты, скошенные короба, формы арок, перепад пола у двери, геометрия помещения, объёмы
+
+extension TestMesh {
+    /// Прямоугольник, сдвинутый по нормали на `bump(точка)`, м (горб или яма пола, завал стены, стена не по линии плана).
+    mutating func warped(_ o: SIMD3<Double>, _ a: SIMD3<Double>, _ b: SIMD3<Double>, normal n: SIMD3<Double>, step: Double = 0.05,
+                         skip: (SIMD3<Double>) -> Bool = { _ in false }, bump: (SIMD3<Double>) -> Double) {
+        let na = max(1, Int(((a * a).sum().squareRoot() / step).rounded(.up))), nb = max(1, Int(((b * b).sum().squareRoot() / step).rounded(.up)))
+        let da = a / Double(na), db = b / Double(nb)
+        for i in 0..<na {
+            for j in 0..<nb {
+                let p00 = o + da * Double(i) + db * Double(j)
+                if skip(p00 + da * 0.5 + db * 0.5) { continue }
+                let base = UInt32(vertices.count)
+                for corner in [p00, p00 + da, p00 + db, p00 + da + db] {
+                    let q = corner + n * (jitter() + bump(corner))
+                    vertices.append(SIMD3<Float>(Float(q.x), Float(q.z), Float(q.y)))
+                    normals.append(SIMD3<Float>(Float(n.x), Float(n.z), Float(n.y)))
+                }
+                faces += [base, base + 1, base + 2, base + 1, base + 3, base + 2]
+            }
+        }
+    }
+}
+
+// Мансарда 5 × 4, потолок 2,7: у верхней стены (y = 0) колено 1,2 м, от него скат под 45° до потолка (заложение 1,5 м).
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    let roofLine = { (y: Double) -> Double in min(2.7, 1.2 + y) }
+    mesh.shell(5, 4, 2.7) { surface, p in
+        switch surface {
+        case "top": return p.z > 1.2
+        case "left", "right": return p.z > roofLine(p.y)
+        case "ceiling": return p.y < 1.5
+        default: return false
+        }
+    }
+    let n = 1 / 2.0.squareRoot()
+    mesh.quad(v3(0, 0, 1.2), v3(5, 0, 0), v3(0, 1.5, 1.5), normal: v3(0, n, -n))
+    let analysis = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    let found = analysis.features
+    let slopes = found.filter { $0.kind == .slopedCeiling }
+    check(slopes.count == 1, "attic: one slope, got [\(kinds(found))]")
+    check(!found.contains { [.beam, .crossbar, .ceilingBox, .ceilingLevel, .cornice].contains($0.kind) }, "attic: slope is not a beam or a box: [\(kinds(found))]")
+    if let slope = slopes.first, let c = slope.center {
+        near(slope.width ?? 0, 5, 0.06, "attic: slope width along the eave")
+        near(slope.depth ?? 0, 1.5, 0.05, "attic: slope run")
+        near(slope.height ?? 0, 1.5, 0.05, "attic: slope rise")
+        near(slope.bottom ?? 0, 1.2, 0.03, "attic: eave (knee wall) height")
+        near(slope.slopeAngle ?? 0, 45, 1.5, "attic: slope angle")
+        near(c.y, 0.75, 0.04, "attic: slope centre y")
+        check(slope.wall == wallNumberAt(plan, 2.5, 0), "attic: the slope sits on the knee wall")
+        // +y детали — вверх по скату: от колена (y = 0) в комнату.
+        let up = PlanPoint(x: -sin(slope.rotation), y: cos(slope.rotation))
+        near(up.y, 1, 0.02, "attic: +y of the slope points up the slope")
+        check(slope.sizeText.contains("45°"), "attic: size text shows the angle — \(slope.sizeText)")
+        var withSlope = plan
+        withSlope.features = [slope]
+        // Над скатом не воздух: 5 · 1,5 · (2,7 − 1,2 − 0,75) = 5,625 м³.
+        near(slope.volume(ceiling: 2.7) ?? 0, 5.625, 0.35, "attic: volume above the slope")
+        near(withSlope.airVolume, 5 * 4 * 2.7 - 5.625, 0.4, "attic: air volume without the space above the slope")
+        let x = PlanFeatures.extras(withSlope)
+        // Потолок: скат длиннее своего заложения (√2 · 1,5 − 1,5) · 5 ≈ 3,1 м² отделки сверх плоского потолка.
+        near(x.ceilingArea, 5 * (1.5 * 2.0.squareRoot() - 1.5), 0.25, "attic: sloped ceiling adds its own area")
+        check(x.wallArea < 0, "attic: knee wall and gables are lower than the room — less wall: \(x.wallArea)")
+    }
+    if let survey = analysis.survey {
+        near(survey.height ?? 0, 2.7, 0.02, "attic: room height under the flat ceiling")
+        check(survey.ceiling != nil, "attic: flat part of the ceiling measured")
+    } else { check(false, "attic: survey") }
+}
+
+// Скошенный короб в углу (стояк): грань наискосок от (3,65; 0) до (4; 0,25), от пола до потолка.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    func inBevel(_ p: SIMD3<Double>) -> Bool {
+        let along: Double = (p.x - 3.65) / 0.35, across: Double = p.y / 0.25
+        return along > across
+    }
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "top": return p.x > 3.65
+        case "right": return p.y < 0.25
+        case "floor", "ceiling": return inBevel(p)
+        default: return false
+        }
+    }
+    let face = v3(-0.25, 0.35, 0) / (0.25 * 0.25 + 0.35 * 0.35).squareRoot()
+    mesh.quad(v3(3.65, 0, 0), v3(0.35, 0.25, 0), v3(0, 0, 2.7), normal: face, step: 0.025)
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    let boxes = found.filter { $0.kind == .box }
+    check(boxes.count == 1 && found.count == 1, "bevel: one corner box, got [\(kinds(found))]")
+    if let box = boxes.first, let rect = box.planRect {
+        check(box.shape?.isBevel == true, "bevel: box is bevelled, shape \(String(describing: box.shape))")
+        near(box.width ?? 0, 0.35, 0.03, "bevel: leg along the top wall")
+        near(box.depth ?? 0, 0.25, 0.03, "bevel: leg along the right wall")
+        near(box.height ?? 0, 2.7, 0.03, "bevel: floor to ceiling")
+        check(box.wall == wallNumberAt(plan, 2, 0), "bevel: on the wall with the longer leg")
+        let triangle = PlanFeatureShape.bevelTriangle(rect, shape: box.shape)
+        near(triangle[0].distance(to: pt(4, 0)), 0, 0.03, "bevel: right angle in the room corner")
+        near(triangle[1].distance(to: triangle[2]), (0.35 * 0.35 + 0.25 * 0.25).squareRoot(), 0.04, "bevel: the face across the corner")
+        near(box.volume(ceiling: 2.7) ?? 0, 0.35 * 0.25 / 2 * 2.7, 0.03, "bevel: half the box volume")
+        var withBox = plan
+        withBox.features = [box]
+        let x = PlanFeatures.extras(withBox)
+        near(x.floorTaken, 0.35 * 0.25 / 2, 0.01, "bevel: floor under the triangle")
+        // Отделывается гипотенуза вместо двух катетов: 2,7 · (0,43 − 0,35 − 0,25).
+        near(x.wallArea, 2.7 * ((0.35 * 0.35 + 0.25 * 0.25).squareRoot() - 0.6), 0.1, "bevel: wall area — face instead of two legs")
+        check(box.sizeText.hasPrefix("скошенный"), "bevel: size text — \(box.sizeText)")
+    }
+}
+
+// Угол, скруглённый сеткой (полоса наискосок с катетами 7 см от пола до потолка, как у ARKit), — не короб.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "top": return p.x > 3.93
+        case "right": return p.y < 0.07
+        default: return false
+        }
+    }
+    let face = v3(-1, 1, 0) / 2.0.squareRoot()
+    mesh.quad(v3(3.93, 0, 0), v3(0.07, 0.07, 0), v3(0, 0, 2.7), normal: face, step: 0.025)
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    check(found.isEmpty, "rounded corner: no box, got [\(kinds(found))]")
+}
+
+// Формы арок по профилю свода: полукруг, эллипс, лучковая, «романтика», трапеция, полуарка.
+do {
+    var seed: UInt64 = 5
+    func noise() -> Double {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return (Double(seed >> 11) / Double(UInt64(1) << 53) - 0.5) * 0.004
+    }
+    func profile(_ shape: PlanFeature.Shape, a: Double, rise: Double, radius: Double? = nil, spring: Double = 2.0) -> ([Double], [Double]) {
+        var xs: [Double] = [], ps: [Double] = []
+        var x = -a + 0.04
+        while x <= a - 0.04 {
+            xs.append(x)
+            ps.append(spring + ArchProfile.lift(x, shape: shape, halfWidth: a, rise: rise, radius: radius) + noise())
+            x += 0.025
+        }
+        return (xs, ps)
+    }
+    let cases: [(PlanFeature.Shape, Double, Double, Double?, Set<PlanFeature.Shape>)] = [
+        (.semicircle, 0.45, 0.45, nil, [.semicircle]),
+        (.ellipse, 0.6, 0.35, nil, [.ellipse]),
+        (.segmental, 0.6, 0.2, nil, [.segmental]),
+        (.romance, 0.7, 0.3, 0.3, [.romance]),
+        (.trapezoid, 0.6, 0.25, 0.25, [.trapezoid]),
+        (.halfArchStart, 0.45, 0.4, 0.9, [.halfArchStart]),
+        (.halfArchEnd, 0.45, 0.4, 0.9, [.halfArchEnd]),
+    ]
+    for (shape, a, rise, radius, accepted) in cases {
+        let (xs, ps) = profile(shape, a: a, rise: rise, radius: radius)
+        guard let fit = FeatureScan.fitArch(xs, ps, half: a) else { check(false, "arch \(shape): fitted"); continue }
+        check(accepted.contains(fit.shape), "arch \(shape): recognised, got \(fit.shape)")
+        near(fit.rise, rise, 0.03, "arch \(shape): rise")
+        near(fit.spring, 2.0, 0.03, "arch \(shape): spring")
+        if let radius, accepted.contains(fit.shape) { near(fit.radius ?? 0, radius, 0.06, "arch \(shape): corner size") }
+    }
+    near(ArchProfile.length(shape: .semicircle, halfWidth: 0.5, rise: 0.5, radius: nil), Double.pi * 0.5, 0.002, "arch: semicircle length")
+    near(ArchProfile.area(shape: .semicircle, halfWidth: 0.5, rise: 0.5, radius: nil), Double.pi * 0.25 / 2, 0.002, "arch: semicircle area")
+    near(ArchProfile.length(shape: .trapezoid, halfWidth: 0.6, rise: 0.2, radius: 0.2), 0.8 + 2 * (0.08).squareRoot(), 0.003, "arch: trapezoid length")
+    near(ArchProfile.area(shape: .trapezoid, halfWidth: 0.6, rise: 0.2, radius: 0.2), 0.2 * 1.2 - 0.2 * 0.2, 0.002, "arch: trapezoid area")
+    // Из профиля: точки от +a до −a, пята и замок на своих местах.
+    let curve = ArchProfile.curve(shape: .romance, halfWidth: 0.6, spring: 2.0, rise: 0.3, radius: 0.25, steps: 24)
+    check(curve.count == 25 && abs(curve[0].x - 0.6) < 1e-9 && abs(curve[24].x + 0.6) < 1e-9, "arch: curve from +a to −a")
+    near(curve[0].y, 2.0, 1e-9, "arch: curve starts at the spring")
+    near(curve[12].y, 2.3, 1e-9, "arch: curve reaches the crown")
+    // Без записанной формы — как раньше: высокая — эллипс, низкая — лучковая.
+    check(ArchProfile.resolved(nil, halfWidth: 0.5, rise: 0.5) == .ellipse && ArchProfile.resolved(nil, halfWidth: 0.5, rise: 0.2) == .segmental, "arch: legacy shape")
+}
+
+// Арка в проёме комнаты: «романтика» в стене толщиной 25 см — форма и толщина свода (откос под отделку).
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    var opening = PlanSegment(kind: .opening, start: pt(0, 2.6), end: pt(0, 1.2), height: 2.1)
+    opening.elevation = 0
+    let plan = room(outline, walls(outline) + [opening])
+    let crown = { (y: Double) -> Double in 2.1 + ArchProfile.lift(y - 1.9, shape: .romance, halfWidth: 0.7, rise: 0.3, radius: 0.3) }
+    var mesh = TestMesh()
+    mesh.shell(5, 4, 2.7, wallStep: 0.025) { surface, p in
+        surface == "left" && within(p.y, 1.2, 2.6) && p.z < crown(p.y)
+    }
+    // Свод в толще стены: полоски по 2,5 см лицом вниз от x = 0 до x = −0,25.
+    var y = 1.2
+    while y < 2.6 - 1e-9 {
+        mesh.quad(v3(0, y, crown(y + 0.0125)), v3(-0.25, 0, 0), v3(0, 0.025, 0), normal: v3(0, 0, -1), step: 0.025)
+        y += 0.025
+    }
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    let arch = found.first { $0.kind == .arch }
+    check(arch != nil, "romance arch: found [\(kinds(found))]")
+    if let arch {
+        check(arch.shape == .romance, "romance arch: shape \(String(describing: arch.shape))")
+        near(arch.height ?? 0, 0.3, 0.04, "romance arch: rise")
+        near(arch.bottom ?? 0, 2.1, 0.04, "romance arch: spring")
+        near(arch.radius ?? 0, 0.3, 0.08, "romance arch: corner")
+        near(arch.depth ?? 0, 0.25, 0.04, "romance arch: soffit depth = wall thickness")
+        var withArch = plan
+        withArch.features = [arch]
+        let x = PlanFeatures.extras(withArch)
+        let edge = ArchProfile.length(shape: .romance, halfWidth: 0.7, rise: arch.height ?? 0.3, radius: arch.radius)
+        near(x.archEdge, 2 * edge, 0.15, "romance arch: arch corner profile on both faces along the curve")
+        check(arch.sizeText.hasPrefix("романтика"), "romance arch: size text — \(arch.sizeText)")
+    }
+}
+
+// Перепад пола в двери: за дверью пол на 4 см выше (плитка коридора и ламинат комнаты); в углу комнаты пол ниже на 5 см.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var door = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    door.elevation = 0
+    let plan = room(outline, walls(outline) + [door])
+    var mesh = TestMesh()
+    let sunken = { (p: SIMD3<Double>) -> Bool in within(p.x, 2.8, 3.9) && within(p.y, 0.1, 1.2) }
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "floor": return sunken(p)
+        default: return false
+        }
+    }
+    mesh.quad(v3(0.8, 3.0, 0.04), v3(1.3, 0, 0), v3(0, 1.3, 0), normal: v3(0, 0, 1))      // пол за дверью
+    mesh.quad(v3(2.8, 0.1, -0.05), v3(1.1, 0, 0), v3(0, 1.1, 0), normal: v3(0, 0, 1))     // утопленная зона
+    mesh.quad(v3(2.8, 0.1, -0.05), v3(1.1, 0, 0), v3(0, 0, 0.05), normal: v3(0, 1, 0))
+    mesh.quad(v3(2.8, 1.2, -0.05), v3(1.1, 0, 0), v3(0, 0, 0.05), normal: v3(0, -1, 0))
+    let found = ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    let threshold = found.first { $0.kind == .threshold }
+    check(threshold != nil, "door level: found [\(kinds(found))]")
+    if let threshold, let c = threshold.center {
+        near(threshold.height ?? 0, 0.04, 0.006, "door level: 4 cm")
+        check(threshold.note == "за проёмом пол выше", "door level: higher beyond — \(threshold.note ?? "—")")
+        check(threshold.opening == door.id, "door level: belongs to the door")
+        near(c.x, 1.45, 0.02, "door level: in the doorway")
+        check(threshold.sizeText.contains("перепад 4 см"), "door level: size text — \(threshold.sizeText)")
+    }
+    let low = found.first { $0.kind == .step && ($0.bottom ?? 0) < 0 }
+    check(low != nil, "sunken floor: found [\(kinds(found))]")
+    if let low {
+        near(low.height ?? 0, 0.05, 0.01, "sunken floor: 5 cm lower")
+        near(low.width ?? 0, 1.1, 0.06, "sunken floor: width")
+        var withLow = plan
+        withLow.features = [low]
+        near(PlanFeatures.extras(withLow).volumeAdded, 1.1 * 1.1 * 0.05, 0.015, "sunken floor: adds air volume")
+        check(low.sizeText.contains("ниже пола"), "sunken floor: size text — \(low.sizeText)")
+    }
+}
+
+// Геометрия помещения 1: пол с уклоном 3 мм на метр (к −x), левая стена завалена верхом в комнату на 2 см, верхняя стена
+// идёт не по линии плана (3 см на 4 м) — углы 89,6° и 90,4°.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, _ in surface == "floor" || surface == "left" || surface == "top" }
+    mesh.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, 1)) { 0.003 * $0.x }
+    mesh.warped(v3(0, 0, 0), v3(0, 3, 0), v3(0, 0, 2.7), normal: v3(1, 0, 0)) { 0.02 * $0.z / 2.7 }
+    mesh.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 0, 2.7), normal: v3(0, 1, 0)) { 0.03 * $0.x / 4 }
+    let analysis = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    check(!analysis.features.contains { $0.kind == .step || $0.kind == .podium }, "survey: a sloping floor is not a step [\(kinds(analysis.features))]")
+    guard let survey = analysis.survey, let floor = survey.floor else { check(false, "survey: measured"); fatalError() }
+    near(floor.slope, 0.003, 0.0006, "survey: floor slope")
+    near(cos(floor.direction), -1, 0.02, "survey: floor goes down towards −x")
+    near(floor.range, 0.003 * 3.6, 0.003, "survey: floor height range")
+    check(floor.flatness <= 0.002, "survey: a plane floor is flat under the straightedge — \(floor.flatness)")
+    near(floor.fillMean, 0.003 * 1.8, 0.002, "survey: mean layer to level")
+    check(floor.coverage > 0.8, "survey: floor coverage \(floor.coverage)")
+    near(survey.height ?? 0, 2.7 - 0.006, 0.01, "survey: room height")
+    let numbers = PlanWalls.numbered(plan)
+    func wallAt(_ x: Double, _ y: Double) -> RoomSurvey.Wall? {
+        let number = wallNumberAt(plan, x, y)
+        return survey.walls.first { $0.number == number }
+    }
+    check(survey.walls.count == numbers.count, "survey: every wall measured (\(survey.walls.count))")
+    if let left = wallAt(0, 1.5) {
+        near(left.plumb, 0.02, 0.004, "survey: left wall leans in by 2 cm")
+        near(left.fillMean, 0.01, 0.003, "survey: left wall — mean plaster to plumb")
+        check(left.flatness <= 0.003, "survey: left wall is flat, only leaning — \(left.flatness)")
+        check(RoomSurvey.grade(wall: left) == .poor, "survey: 2 cm lean is poor")
+    } else { check(false, "survey: left wall") }
+    if let right = wallAt(4, 1.5) {
+        near(right.plumb, 0, 0.003, "survey: right wall plumb")
+        check(RoomSurvey.grade(wall: right) == .good, "survey: right wall is good (\(right.plumb), \(right.range))")
+    }
+    let topNumber = wallNumberAt(plan, 2, 0), leftNumber = wallNumberAt(plan, 0, 1.5), rightNumber = wallNumberAt(plan, 4, 1.5)
+    let leftCorner = survey.corners.first { Set($0.walls) == Set([topNumber, leftNumber].compactMap { $0 }) }
+    let rightCorner = survey.corners.first { Set($0.walls) == Set([topNumber, rightNumber].compactMap { $0 }) }
+    check(survey.corners.count == 4, "survey: four corners, got \(survey.corners.count)")
+    near(leftCorner?.angle ?? 0, 90 - atan(0.0075) * 180 / Double.pi, 0.15, "survey: corner at (0, 0)")
+    near(rightCorner?.angle ?? 0, 90 + atan(0.0075) * 180 / Double.pi, 0.15, "survey: corner at (4, 0)")
+    let lines = survey.lines()
+    check(lines.contains { $0.id == "floor" } && lines.contains { $0.id == "corners" } && lines.contains { $0.id == "height" }, "survey: summary lines")
+    check(lines.first { $0.id == "wall\(leftNumber ?? 0)" }?.value.contains("верх в комнату") == true, "survey: left wall line — lean in")
+    check(survey.floorLayer(minimum: 0.03).map { abs($0 - 0.0354) < 0.003 } == true, "survey: screed layer")
+    // Сохраняется в плане и едет с ним (нормализация и поворот).
+    var saved = plan
+    saved.survey = survey
+    let data = try! JSONEncoder().encode(saved)
+    let back = try! JSONDecoder().decode(FloorPlan.self, from: data)
+    check(back.survey == survey, "survey: saved with the plan")
+    let turned = survey.mapped({ PlanPoint(x: -$0.y, y: $0.x) }, turn: Double.pi / 2)
+    near(sin(turned.floor?.direction ?? 0), -1, 0.02, "survey: slope direction turns with the plan")
+    if let grid = turned.floor?.grid, let original = survey.floor?.grid {
+        let a = original.center(2, 3), b = grid.center(2, 3)
+        near(b.distance(to: PlanPoint(x: -a.y, y: a.x)), 0, 1e-9, "survey: floor map turns with the plan")
+    }
+    // План повернули на 180°: номера стен у геометрии — по месту, завал остаётся у той же (теперь правой) стены.
+    let half = { (p: PlanPoint) -> PlanPoint in PlanPoint(x: 4 - p.x, y: 3 - p.y) }
+    let flipped = room(outline.map(half), walls(outline).map { PlanSegment(kind: .wall, start: half($0.start), end: half($0.end), height: 2.7) })
+    let moved = survey.mapped(half, turn: Double.pi).renumbered(in: flipped)
+    let leaning = moved.walls.first { $0.number == wallNumberAt(flipped, 4, 1.5) }
+    near(leaning?.plumb ?? 0, 0.02, 0.004, "survey: the leaning wall keeps its lean under its new number")
+    check(Set(moved.walls.map(\.number)) == Set(survey.walls.map(\.number)), "survey: renumbered walls are still all walls")
+    check(survey.renumbered(in: plan) == survey, "survey: renumbering in place changes nothing")
+}
+
+// Геометрия помещения 2: горб пола 10 мм у (1,2; 1,5), яма 8 мм у (3; 1,5) — не ступени, место и перепад.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, _ in surface == "floor" }
+    mesh.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, 1)) { p in
+        let bump = max(0, 1 - (pow(p.x - 1.2, 2) + pow(p.y - 1.5, 2)) / 0.25), dip = max(0, 1 - (pow(p.x - 3, 2) + pow(p.y - 1.5, 2)) / 0.25)
+        return 0.01 * bump - 0.008 * dip
+    }
+    mesh.block(2.0, 0.6, 2.12, 0.72, 0, 0.03, ["+h", "-x", "+x", "-y", "+y"])   // тапок 12 × 12 × 3 см — не горб
+    let analysis = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    check(analysis.features.isEmpty, "bumpy floor: no details [\(kinds(analysis.features))]")
+    if let floor = analysis.survey?.floor {
+        check(within(floor.range, 0.012, 0.02), "bumpy floor: range \(floor.range)")
+        check(floor.flatness >= 0.006, "bumpy floor: gap under the straightedge \(floor.flatness)")
+        check((floor.bump?.distance(to: pt(1.2, 1.5)) ?? 9) < 0.3, "bumpy floor: hump place \(String(describing: floor.bump))")
+        check((floor.dip?.distance(to: pt(3, 1.5)) ?? 9) < 0.3, "bumpy floor: pit place \(String(describing: floor.dip))")
+        check(floor.slope < 0.001, "bumpy floor: no slope \(floor.slope)")
+        check(RoomSurvey.grade(floor: floor) == .fair, "bumpy floor: grade fair")
+        if let grid = floor.grid {
+            let hump = (0..<grid.rows).flatMap { j in (0..<grid.columns).compactMap { i in grid.value(i, j).map { (grid.center(i, j), $0) } } }
+                .max { $0.1 < $1.1 }
+            check((hump?.0.distance(to: pt(1.2, 1.5)) ?? 9) < 0.3, "bumpy floor: map shows the hump")
+        }
+    } else { check(false, "bumpy floor: survey") }
+}
+
+// Геометрия помещения 3: Г‑образная комната — внутренний угол 270° прямой, не «сильно кривой»; эркер 135° — задуманный.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 2), pt(2, 2), pt(2, 4), pt(0, 4)]
+    let plan = room(outline, walls(outline))
+    let c = 2.7
+    var mesh = TestMesh()
+    mesh.quad(v3(0, 0, 0), v3(4, 0, 0), v3(0, 0, c), normal: v3(0, 1, 0))
+    mesh.quad(v3(4, 0, 0), v3(0, 2, 0), v3(0, 0, c), normal: v3(-1, 0, 0))
+    mesh.quad(v3(2, 2, 0), v3(2, 0, 0), v3(0, 0, c), normal: v3(0, -1, 0))
+    mesh.quad(v3(2, 2, 0), v3(0, 2, 0), v3(0, 0, c), normal: v3(-1, 0, 0))
+    mesh.quad(v3(0, 4, 0), v3(2, 0, 0), v3(0, 0, c), normal: v3(0, -1, 0))
+    mesh.quad(v3(0, 0, 0), v3(0, 4, 0), v3(0, 0, c), normal: v3(1, 0, 0))
+    for (h, n) in [(0.0, 1.0), (c, -1.0)] {
+        mesh.quad(v3(0, 0, h), v3(4, 0, 0), v3(0, 2, 0), normal: v3(0, 0, n))
+        mesh.quad(v3(0, 2, h), v3(2, 0, 0), v3(0, 2, 0), normal: v3(0, 0, n))
+    }
+    let analysis = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0)
+    check(analysis.features.isEmpty, "L room: no details [\(kinds(analysis.features))]")
+    if let survey = analysis.survey {
+        check(survey.corners.count == 6, "L room: six corners, got \(survey.corners.count)")
+        let inner = survey.corners.min { $0.point.distance(to: pt(2, 2)) < $1.point.distance(to: pt(2, 2)) }
+        near(inner?.angle ?? 0, 270, 0.3, "L room: the inner corner is 270°")
+        check(survey.corners.allSatisfy { RoomSurvey.grade(corner: $0) == .good }, "L room: all corners square — \(survey.corners.map(\.angle))")
+        check(survey.lines().first { $0.id == "corners" }?.value == "все прямые", "L room: corners line")
+    } else { check(false, "L room: survey") }
+    let bay = RoomSurvey.Corner(walls: [1, 2], point: pt(0, 0), angle: 135.8)
+    check(bay.nominal == 135 && RoomSurvey.grade(corner: bay) == .fair, "bay corner: 135° is the intended angle, 0.8° off")
+    let skew = RoomSurvey.Corner(walls: [2, 3], point: pt(0, 0), angle: 92.1)
+    check(RoomSurvey.grade(corner: skew) == .poor, "corner 2.1° off is poor")
+    let bayLines = RoomSurvey(corners: [RoomSurvey.Corner(walls: [1, 2], point: pt(0, 0), angle: 135.2),
+                                        RoomSurvey.Corner(walls: [2, 3], point: pt(1, 0), angle: 89.8)]).lines()
+    check(bayLines.first { $0.id == "corners" }?.value == "без отклонений", "bay room: corners line")
+}
+
+// Объёмы деталей.
+do {
+    near(PlanFeature(kind: .box, width: 0.3, depth: 0.25, height: 2.7, bottom: 0).volume(ceiling: 2.7) ?? 0, 0.2025, 1e-9, "volume: box")
+    near(PlanFeature(kind: .box, width: 0.3, depth: 0.25, bottom: 0).volume(ceiling: 2.5) ?? 0, 0.1875, 1e-9, "volume: box to the ceiling")
+    near(PlanFeature(kind: .beam, depth: 0.2, height: 0.15, length: 2).volume(ceiling: 2.7) ?? 0, 0.06, 1e-9, "volume: beam")
+    near(PlanFeature(kind: .riser, width: 0.11, bottom: 0).volume(ceiling: 2.7) ?? 0, Double.pi * 0.0121 / 4 * 2.7, 1e-9, "volume: riser")
+    check(PlanFeature(kind: .socket).volume(ceiling: 2.7) == nil, "volume: socket has none")
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var plan = room(outline, walls(outline))
+    near(plan.airVolume, 4 * 3 * 2.7, 1e-9, "air volume: empty room")
+    plan.features = [PlanFeature(kind: .box, wall: 1, center: pt(3.85, 0.125), width: 0.3, depth: 0.25, height: 2.7, bottom: 0),
+                     PlanFeature(kind: .niche, wall: 1, center: pt(2, -0.1), width: 0.6, depth: 0.2, height: 0.5, bottom: 1)]
+    near(plan.airVolume, 4 * 3 * 2.7 - 0.2025 + 0.06, 1e-6, "air volume: box taken, niche added")
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

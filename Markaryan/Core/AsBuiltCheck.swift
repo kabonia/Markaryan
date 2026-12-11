@@ -410,6 +410,7 @@ enum AsBuiltCheck {
         }
         out.columns = plan.columns.map { $0.moved(turn: rotation, shift: t) }
         out.features = plan.features.map { $0.mapped(move, turn: rotation) }
+        out.survey = plan.survey?.mapped(move, turn: rotation)
         out.placement = (plan.placement ?? .identity).undoing(rotation: rotation, thenShift: t)
         return out
     }

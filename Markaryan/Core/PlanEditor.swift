@@ -357,6 +357,9 @@ enum PlanEditor {
         edited.features = plan.features.map { feature in
             feature.mapped({ map($0) }, turn: feature.center.map { turn($0) } ?? 0)
         }
+        // Геометрия по скану: начала карт — вместе с планом (поворот — как у середины комнаты).
+        let middle = PlanPoint(x: (plan.bounds.minX + plan.bounds.maxX) / 2, y: (plan.bounds.minY + plan.bounds.maxY) / 2)
+        edited.survey = plan.survey?.mapped({ map($0) }, turn: turn(middle))
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in
@@ -563,6 +566,7 @@ extension PlanEditor {
         }
         // Детали со скана — как колонны: место и размеры в плане вместе с комнатой (высоты не меняются).
         edited.features = plan.features.map { $0.mapped({ scaled($0) }, scale: factor) }
+        edited.survey = plan.survey?.mapped({ scaled($0) }, scale: factor)
         edited.proposals = plan.proposals.map { proposal in
             var p = proposal
             // Мебель — только место: размеры у неё каталожные, рулетка их не меняет.
@@ -716,6 +720,7 @@ extension PlanEditor {
             f.wall = map(feature.wall)
             return f
         }
+        plan.survey = edited.survey?.renumbered { map($0) }
         plan.proposals = edited.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in

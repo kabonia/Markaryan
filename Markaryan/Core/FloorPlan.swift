@@ -32,6 +32,9 @@ struct FloorPlan: Codable, Identifiable {
     var columns: [PlanColumn] = []
     /// Детали помещения со скана и от человека: короба, балки, арки, ступени, плинтусы… (см. `PlanFeature`).
     var features: [PlanFeature] = []
+    /// Геометрия по сетке лидара: неровности и уклон пола, потолка и стен, завал стен, углы, средняя высота
+    /// (см. `RoomSurvey`, `ScanSurvey`). nil — комната не со скана или скан до этой версии.
+    var survey: RoomSurvey? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -185,6 +188,7 @@ extension FloorPlan {
         level = try c.decodeIfPresent(Int.self, forKey: .level)
         columns = try c.decodeIfPresent([PlanColumn].self, forKey: .columns) ?? []
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
+        survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -208,6 +212,7 @@ enum FloorPlanBuilder {
             plan.objects = plan.objects.map { var o = $0; o.center = rotate(o.center); o.rotation += angle; return o }
             plan.columns = plan.columns.map { $0.moved(turn: angle, shift: PlanPoint(x: 0, y: 0)) }
             plan.features = plan.features.map { $0.mapped(rotate, turn: angle) }
+            plan.survey = plan.survey?.mapped(rotate, turn: angle)
         }
         let b = plan.bounds
         let shift = PlanPoint(x: -b.minX, y: -b.minY)
@@ -216,9 +221,11 @@ enum FloorPlanBuilder {
         plan.objects = plan.objects.map { var o = $0; o.center = o.center + shift; return o }
         plan.columns = plan.columns.map { var column = $0; column.center = column.center + shift; return column }
         plan.features = plan.features.map { feature in feature.mapped({ point in point + shift }) }
+        plan.survey = plan.survey?.mapped { point in point + shift }
         plan.placement = (plan.placement ?? .identity).undoing(rotation: angle, thenShift: shift)
         // Стена 1 без дверей — верхняя: после поворота она может стать другой.
         if !plan.features.isEmpty { plan.features = PlanFeatures.renumbered(plan.features, in: plan) }
+        if let survey = plan.survey { plan.survey = survey.renumbered(in: plan) }
         return plan
     }
 

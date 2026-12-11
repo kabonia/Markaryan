@@ -615,6 +615,7 @@ enum PlanFeatureShape {
         case .crossbar: return Spec(along: 2.0, across: 0.15, height: 0.15, bottom: nil, mount: .ceiling, mark: .dashed, linear: true)
         case .ceilingLevel: return Spec(along: 2.0, across: 0.6, height: 0.1, bottom: nil, mount: .ceiling, mark: .dashed, linear: true)
         case .ceilingBox: return Spec(along: 1.5, across: 0.35, height: 0.25, bottom: nil, mount: .ceiling, mark: .dashed, linear: true)
+        case .slopedCeiling: return Spec(along: 3.0, across: 1.5, height: 1.2, bottom: 1.2, mount: .ceiling, mark: .dashed)
         case .cornice: return Spec(along: 3.0, across: 0.05, height: 0.06, bottom: nil, mount: .ceiling, mark: .dashed, linear: true)
         case .arch: return Spec(along: 0.9, across: 0.1, height: 0.3, bottom: nil, mount: .wall, mark: .dashed)
         case .transom: return Spec(along: 0.8, across: 0.05, height: 0.4, bottom: 2.0, mount: .wall, mark: .dashed)
@@ -700,6 +701,13 @@ enum PlanFeatureShape {
             out.append(rect.center + rect.axisX * x + rect.axisY * y)
         }
         return out
+    }
+
+    /// Скошенный короб в углу на плане: треугольник в прямоугольнике детали — прямой угол у стены (−y) с начала (`bevel`,
+    /// −x) или с конца (`bevelEnd`, +x), гипотенуза — грань в комнату.
+    static func bevelTriangle(_ rect: PlanRect, shape: PlanFeature.Shape?) -> [PlanPoint] {
+        let c = rect.corners
+        return shape == .bevelEnd ? [c[1], c[2], c[0]] : [c[0], c[1], c[3]]
     }
 
     /// Прямоугольник детали на плане; нет места — nil (деталь только в списке).

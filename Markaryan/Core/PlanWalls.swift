@@ -84,7 +84,7 @@ enum PlanWalls {
         let details = plan.features.filter(\.countsInEstimate).compactMap { featureDescription($0, walls: walls) }
         if !details.isEmpty {
             payload["details"] = details
-            payload["detailsNote"] = "Детали помещения по скану — часть стен, потолка и пола, их нельзя убрать или сдвинуть. Короба, выступы и стояки у стены занимают её отрезок from–to: мебель ставится рядом, а не на них и не сквозь них. На уступ (полку у стены) мебель не ставится, на него можно поставить декор. Ниша — углубление в стене (можно встроить полки или шкаф). Балки, поперечины и короба на потолке опускают потолок до bottom (метры от пола): высокие шкафы под ними ниже bottom. Ступень и подиум — перепад пола: мебель не ставится на их край. Арка — скруглённый верх проёма. nearWall — ближайшая стена, from/to — метры по ней, distanceFromWall — отступ от стены."
+            payload["detailsNote"] = "Детали помещения по скану — часть стен, потолка и пола, их нельзя убрать или сдвинуть. Короба, выступы и стояки у стены занимают её отрезок from–to: мебель ставится рядом, а не на них и не сквозь них. На уступ (полку у стены) мебель не ставится, на него можно поставить декор. Ниша — углубление в стене (можно встроить полки или шкаф). Балки, поперечины и короба на потолке опускают потолок до bottom (метры от пола): высокие шкафы под ними ниже bottom. Скат потолка — наклонный потолок: у нижнего края высота bottom, к другому краю выше; высокие шкафы — не под скатом. Ступень и подиум — перепад пола: мебель не ставится на их край. Арка — скруглённый верх проёма. nearWall — ближайшая стена, from/to — метры по ней, distanceFromWall — отступ от стены."
         }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) else { return "" }
         return text
@@ -98,7 +98,7 @@ enum PlanWalls {
         func cm(_ value: Double?) -> Int? { value.flatMap { $0.isFinite && $0 > 0 ? Int(($0 * 100).rounded()) : nil } }
         switch feature.kind {
         case .box, .protrusion, .ledge, .niche, .radiatorBox, .tileLedge, .radiator, .beam, .crossbar, .ceilingBox, .ceilingLevel,
-             .step, .podium, .pipe, .riser, .arch, .windowSill:
+             .slopedCeiling, .step, .podium, .pipe, .riser, .arch, .windowSill:
             break
         default:
             return nil
@@ -119,7 +119,8 @@ enum PlanWalls {
             item["size"] = (feature.kind == .pipe || feature.kind == .riser ? "⌀" : "") + size.map(String.init).joined(separator: "×") + " см"
         }
         switch feature.kind {
-        case .beam, .crossbar, .ceilingBox, .ceilingLevel:
+        case .beam, .crossbar, .ceilingBox, .ceilingLevel, .slopedCeiling:
+            // У ската — высота нижнего края: под ним высокая мебель не встанет.
             if let bottom = feature.bottom { item["bottom"] = r(bottom) }
         case .ledge, .tileLedge, .radiatorBox, .step, .podium, .windowSill:
             if let top = feature.top { item["height"] = r(top) }
