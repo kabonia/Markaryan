@@ -244,22 +244,28 @@ struct CatalogHomeHeader: View {
 
 /// Функция в каталоге: объёмный значок, название (с меткой «НОВОЕ», «ХИТ»…), что даёт — в одну‑две строки;
 /// справа — цена и ▶ «посмотреть вживую». Нажатие на строку открывает функцию.
+/// Шрифт крупнее обычного — цена и ▶ уходят под описание: текст не сжимается в узкую колонку и не рвётся посреди слова.
 struct CatalogFeatureRow: View {
     let item: ShowcaseItem
     let onOpen: () -> Void
     let onWatch: () -> Void
     @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let price = FeatureCatalog.label(FeatureCatalog.price(of: item.id), billing: billing)
-        HStack(alignment: .center, spacing: 10) {
+        let stacked = typeSize > .large
+        let row = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        let side = stacked ? AnyLayout(HStackLayout(alignment: .center, spacing: 10)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+        row {
             Button(action: onOpen) {
                 HStack(alignment: .center, spacing: 12) {
                     GradientIconTile(item.symbol, palette: item.palette, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // Одно длинное слово («Металлоконструкции») — в строку с уменьшением, а не с переносом посреди слова.
                             Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .lineLimit(2).minimumScaleFactor(0.85)
+                                .lineLimit(item.name.tr.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let badge { TileBadge(badge) }
                         }
@@ -272,7 +278,8 @@ struct CatalogFeatureRow: View {
             }
             .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 3))
             .accessibilityValue(price?.spoken ?? "")
-            VStack(alignment: .trailing, spacing: 8) {
+            side {
+                if stacked { Spacer(minLength: 0) }
                 if let price { CatalogPriceChip(label: price).accessibilityHidden(true) }
                 Button(action: onWatch) {
                     Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
