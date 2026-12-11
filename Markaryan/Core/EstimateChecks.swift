@@ -25,13 +25,14 @@ enum EstimateChecks {
         guard !works.isEmpty || !materials.isEmpty else { return [] }
         var out: [EstimateCheck] = []
         let workNames = works.map { SmetaMatch.normalize($0.name) }
-        let allNames = workNames + materials.map { SmetaMatch.normalize($0.input.name) }
+        let materialNames = materials.map { SmetaMatch.normalize($0.input.name) }
+        let allNames = workNames + materialNames
         // Сопутствующие работы ищем по тому, что делают, а не убирают: «Демонтаж плитки» не требует затирки,
-        // «Снятие обоев» — грунта. Демонтаж и вывоз мусора — по всем названиям (`any`).
+        // «Снятие обоев» — грунта. Демонтаж и вывоз мусора — по всем названиям (`mentions`).
         let removal = "демонтаж|снятие|разборк|сбивк|отбивк|вывоз"
-        let builtNames = workNames.filter { !SmetaMatch.has($0, removal) } + materials.map { SmetaMatch.normalize($0.input.name) }
+        let builtNames = workNames.filter { !SmetaMatch.has($0, removal) } + materialNames
         func has(_ pattern: String) -> Bool { builtNames.contains { SmetaMatch.has($0, pattern) } }
-        func any(_ pattern: String) -> Bool { allNames.contains { SmetaMatch.has($0, pattern) } }
+        func mentions(_ pattern: String) -> Bool { allNames.contains { SmetaMatch.has($0, pattern) } }
         func key(_ s: String) -> String { SmetaMatch.normalize(s).replacingOccurrences(of: "[^а-яa-z0-9]", with: "", options: .regularExpression) }
 
         // Дубли: та же работа, единица и раздел.
@@ -74,8 +75,8 @@ enum EstimateChecks {
         func need(_ condition: Bool, _ severity: EstimateCheck.Severity, _ text: String, _ hint: String) {
             if condition { out.append(EstimateCheck(severity: severity, text: SmetaText(text), hint: SmetaText(hint))) }
         }
-        // Мокрая зона: санузел в любом падеже («в санузле»), ванная, душ. Кухня — нет: фартук не требует гидроизоляции.
-        let wet = (works.map(\.section) + works.map(\.name)).contains { SmetaMatch.has(SmetaMatch.normalize($0), "санузл|санузел|ванн|душ|с/у|туалет") }
+        // Мокрая зона: санузел в любом падеже («в санузле»), ванная, душ (не «подушка»). Кухня — нет: фартук не требует гидроизоляции.
+        let wet = (works.map(\.section) + works.map(\.name)).contains { SmetaMatch.has(SmetaMatch.normalize($0), "санузл|санузел|ванн|(^|[^а-я])душ|с/у|туалет") }
         let anyWork = !works.isEmpty
         need(has("штукатур|шпакл|окраск|покраск|обо[иея]") && !has("грунт"), .warning, "Нет грунтования",
              "Перед штукатуркой, шпаклёвкой и покраской основание грунтуют.")
@@ -84,7 +85,7 @@ enum EstimateChecks {
         need(has("плитк|керамогранит|мозаик") && !has("затирк"), .warning, "Нет затирки швов",
              "Затирку покупают отдельно; цвет часто выбирает заказчик.")
         need(has("ламинат|паркет|кварцвинил") && !has("подложк"), .warning, "Нет подложки под напольное покрытие", "")
-        need(anyWork && !any("мусор|отход|контейнер|вывоз"), any("демонтаж|разборк") ? .critical : .warning, "Нет вывоза мусора",
+        need(anyWork && !mentions("мусор|отход|контейнер|вывоз"), mentions("демонтаж|разборк") ? .critical : .warning, "Нет вывоза мусора",
              "Демонтаж и отделка дают мусор: погрузка, вывоз, контейнер.")
         need(has("окраск|покраск") && !has("шпакл|шпатл"), .warning, "Покраска без шпаклёвки",
              "Под покраску стены шпаклюют в 2 слоя со шлифовкой.")

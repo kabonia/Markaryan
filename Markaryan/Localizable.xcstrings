@@ -226547,72 +226547,6 @@
         }
       }
     },
-    "предел %@%": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cap %@%"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "límite %@%"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上限 %@%"
-          }
-        }
-      }
-    },
-    "без предела": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no cap"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sin límite"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无上限"
-          }
-        }
-      }
-    },
-    "Риск неустойки: до %@ — %@ дн. × %@% в день, %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Penalty risk: up to %@ — %@ days × %@% per day, %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riesgo de penalización: hasta %@ — %@ días × %@% al día, %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "违约金风险：最高 %@——%@ 天 × 每天 %@%，%@"
-          }
-        }
-      }
-    },
     "Из них %@ дн. — из-за поставок заказчика: по договору риск сдвига на заказчика при письменном уведомлении. Справочно, не юридическая консультация.": {
       "localizations": {
         "en": {
@@ -227775,28 +227709,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "上限：无"
-          }
-        }
-      }
-    },
-    "База неустойки — итог сметы: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Penalty base — estimate total: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Base de la penalización: total del presupuesto: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "违约金基数——预算合计：%@"
           }
         }
       }
@@ -229469,6 +229381,270 @@
           "stringUnit": {
             "state": "translated",
             "value": "可从 %@ 起发送结果：服务器不会在选定承包商后立即接受验收，而是在完工后接受。"
+          }
+        }
+      }
+    },
+    "Риск неустойки: до %@ — %@ дн. × %@% в день, предел %@%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penalty risk: up to %@ — %@ days × %@% per day, cap %@%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riesgo de penalización: hasta %@ — %@ días × %@% al día, límite %@%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "违约金风险：最高 %@——%@ 天 × 每天 %@%，上限 %@%"
+          }
+        }
+      }
+    },
+    "Риск неустойки: до %@ — %@ дн. × %@% в день, без предела": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penalty risk: up to %@ — %@ days × %@% per day, no cap"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riesgo de penalización: hasta %@ — %@ días × %@% al día, sin límite"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "违约金风险：最高 %@——%@ 天 × 每天 %@%，无上限"
+          }
+        }
+      }
+    },
+    "«%@»: обещали к %@, но ещё не привезли": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\": promised by %@ but not delivered yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: prometido para el %@, pero aún no ha llegado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」：承诺 %@ 前到货，但尚未送到"
+          }
+        }
+      }
+    },
+    "Уточните новую дату и укажите её в поставке. Пока график считает, что привезут не раньше сегодняшнего дня.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the new date and enter it in the delivery. Until then, the schedule assumes it arrives no earlier than today."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirme la nueva fecha e indíquela en el suministro. Mientras tanto, el cronograma supone que no llegará antes de hoy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认新的日期并填入该供货。在此之前，进度表按最早今天到货计算。"
+          }
+        }
+      }
+    },
+    "черновые": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rough materials"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materiales de obra gruesa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粗装材料"
+          }
+        }
+      }
+    },
+    "чистовые": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "finishing materials"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materiales de acabado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精装材料"
+          }
+        }
+      }
+    },
+    "оборудование": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "equipment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "equipos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备"
+          }
+        }
+      }
+    },
+    "Для этой сметы настройки не сохраняются: кто что покупает, договор и поставки сбросятся, когда вы закроете смету.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings for this estimate aren't saved: who buys what, the contract and deliveries reset when you close the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuración de este presupuesto no se guarda: quién compra qué, el contrato y los suministros se restablecen al cerrar el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此预算的设置不会保存：关闭预算后，谁采购什么、合同和供货信息都会重置。"
+          }
+        }
+      }
+    },
+    "База неустойки — цена договора без давальческого: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penalty base — contract price without customer-supplied materials: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base de la penalización: precio del contrato sin material suministrado por el cliente: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "违约金基数——不含甲供材料的合同价：%@"
+          }
+        }
+      }
+    },
+    "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с запасом и налогом на него; доставка рейсами остаётся в оплате подрядчику.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customer-supplied material is paid by the client directly — it leaves the contractor's payment along with its reserve and tax; delivery trips stay in the contractor's payment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El material suministrado por el cliente lo paga el cliente directamente: sale del pago al contratista junto con su reserva e impuestos; los viajes de entrega siguen en el pago al contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "甲供材料由业主直接付款——连同其损耗余量和税费一并从承包商款项中扣除；按趟计算的运费仍计入承包商款项。"
+          }
+        }
+      }
+    },
+    "Таблица Excel — её прочитает сервер при расчёте, пометки найдёт сметчик.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel spreadsheet — the server reads it during the calculation, and the estimator will find the notes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoja de Excel: el servidor la leerá al calcular y el presupuestador encontrará las anotaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel 表格——服务器会在计算时读取，预算员会找出标注。"
+          }
+        }
+      }
+    },
+    "Тип документа: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document type: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo de documento: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档类型：%@"
           }
         }
       }
