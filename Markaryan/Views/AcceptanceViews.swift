@@ -55,6 +55,45 @@ struct AcceptanceCheck: Codable, Identifiable {
     var imageFile: String?
     var date = Date()
     var fixed = false
+    /// Замер в мм: вид проверки (`AcceptanceMeasureKind.rawValue`), отклонение и допуск. У старых записей и фото-дефектов — nil.
+    var measure: String? = nil
+    var deviationMm: Double? = nil
+    var toleranceMm: Double? = nil
+}
+
+extension AcceptanceCheck {
+    var measureKind: AcceptanceMeasureKind? { measure.flatMap(AcceptanceMeasureKind.init(rawValue:)) }
+
+    /// Пункт для рейтинга подрядчика: замер числами или неисправленное замечание по фото. Остальное не отправляется.
+    var item: AcceptanceItem? {
+        if let measure, let deviationMm, let toleranceMm { return AcceptanceItem(kind: measure, deviationMm: deviationMm, toleranceMm: toleranceMm) }
+        if kind == .defect && !ok && !fixed { return AcceptanceItem(kind: AcceptanceItem.defectKind) }
+        return nil
+    }
+
+    /// «Отклонение 3,5 мм · допуск 2 мм» в мм или дюймах — как выбрано в «м / ft».
+    var measureText: String? {
+        guard let deviationMm, let toleranceMm else { return nil }
+        let per = measureKind?.perMeter ?? false
+        return String(format: "Отклонение %@ · допуск %@".tr, AcceptanceUnits.text(deviationMm, perMeter: per), AcceptanceUnits.text(toleranceMm, perMeter: per))
+    }
+
+    /// Замер в акт: вид проверки, комната, отклонение против допуска.
+    static func measured(_ kind: AcceptanceMeasureKind, room: String, deviationMm: Double, detail: String? = nil) -> AcceptanceCheck {
+        let ok = AcceptanceMeasure.ok(deviationMm: deviationMm, toleranceMm: kind.toleranceMm)
+        return AcceptanceCheck(kind: .flatness, room: room, title: "\(kind.title.tr): \(ok ? "в норме".tr : "отклонение".tr)",
+                               detail: detail ?? String(format: "Замер: %@".tr, kind.tool.tr), norm: kind.norm, ok: ok,
+                               measure: kind.rawValue, deviationMm: deviationMm, toleranceMm: kind.toleranceMm)
+    }
+}
+
+/// Мм или дюймы — по переключателю «м / ft» (Units.imperial), числа — как у Units.length.
+enum AcceptanceUnits {
+    static var locale: Locale { AppLanguage.isRussian ? Locale(identifier: "ru_RU") : .current }
+    static func text(_ mm: Double, perMeter: Bool = false) -> String {
+        AcceptanceMeasure.format(mm: mm, perMeter: perMeter, imperial: Units.imperial, locale: locale, mmLabel: "мм".tr, perMeterLabel: "мм/м".tr)
+    }
+    static func unit(perMeter: Bool) -> String { Units.imperial ? (perMeter ? "″/ft" : "″") : (perMeter ? "мм/м".tr : "мм".tr) }
 }
 
 /// Проверки по объекту: в телефоне (JSON + картинки).
@@ -269,7 +308,8 @@ struct FlatnessScanView: View {
     @State private var measuring = false
     @State private var result: FlatnessResult?
     @State private var failed = false
-    let onSave: (AcceptanceCheck, UIImage) -> Void
+    /// Ровность и вертикаль (горизонталь) — двумя пунктами; карта отклонений — к первому.
+    let onSave: ([AcceptanceCheck], UIImage) -> Void
 
     var body: some View {
         ZStack {
@@ -338,10 +378,15 @@ struct FlatnessScanView: View {
             HStack(spacing: 10) {
                 Button { result = nil } label: { SecondaryActionLabel(title: "Ещё раз", icon: "arrow.counterclockwise") }
                 Button {
-                    let check = AcceptanceCheck(kind: .flatness, room: room, title: "\(surface.title): \(ok ? "в норме" : "отклонения")",
-                                                detail: "Просвет \(fmt(r.spanMM)) мм (норма \(fmt(surface.flatnessMM))); \(surface.isWall ? "вертикаль" : "уклон") \(fmt(r.slopeMMPerM)) мм/м (норма \(fmt(surface.slopeMMPerM))); площадь \(fmt(r.areaM2)) м²",
-                                                norm: surface.norm, ok: ok)
-                    onSave(check, r.image); dismiss()
+                    let lidar = String(format: "Лидар: горб %@, яма %@, площадь %@".tr, AcceptanceUnits.text(r.bumpMM), AcceptanceUnits.text(r.dipMM), Units.area(r.areaM2))
+                    var checks: [AcceptanceCheck] = []
+                    if let flat = AcceptanceMeasureKind.flatness(surface: surface.rawValue) {
+                        checks.append(.measured(flat, room: room, deviationMm: r.spanMM, detail: lidar))
+                    }
+                    if let slope = AcceptanceMeasureKind.slope(surface: surface.rawValue) {
+                        checks.append(.measured(slope, room: room, deviationMm: r.slopeMMPerM, detail: "Лидар iPhone".tr))
+                    }
+                    onSave(checks, r.image); dismiss()
                 } label: { SecondaryActionLabel(title: "В акт", icon: "doc.badge.plus") }
             }
             .buttonStyle(PremiumPressStyle())
@@ -423,6 +468,7 @@ struct AcceptanceView: View {
     @State private var error: String?
     @State private var act: SharedFile?
     @State private var tasksAdded = false
+    @State private var manual = false
 
     private var problems: [AcceptanceCheck] { acceptance.checks.filter { !$0.ok && !$0.fixed } }
 
@@ -445,7 +491,10 @@ struct AcceptanceView: View {
         .navigationTitle("Приёмка").navigationBarTitleDisplayMode(.inline).featureIntro(.acceptance)
         .onAppear { acceptance.load(object: store.inObject ? store.activeProjectID : nil) }
         .fullScreenCover(isPresented: $scanning) {
-            FlatnessScanView { check, image in acceptance.add(check, image: image) }
+            FlatnessScanView { checks, image in
+                // Новые — сверху: сначала второй пункт, затем первый с картой, чтобы ровность шла первой.
+                for (i, check) in checks.enumerated().reversed() { acceptance.add(check, image: i == 0 ? image : nil) }
+            }
         }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
         .onChange(of: pickerItem) { _, item in
@@ -458,6 +507,9 @@ struct AcceptanceView: View {
         }
         .onChange(of: photo) { _, image in if let image { Task { await findDefects(image) } } }
         .sheet(item: $act) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(isPresented: $manual) {
+            NavigationStack { ManualMeasureSheet(room: room) { acceptance.add($0, image: nil) } }.presentationDetents([.medium, .large])
+        }
     }
 
     private var hero: some View {
@@ -490,6 +542,10 @@ struct AcceptanceView: View {
             } else {
                 InfoNote(text: "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.")
             }
+            Button { manual = true } label: {
+                AppTabRow(icon: "level.fill", title: "Замер рейкой или уровнем", subtitle: "Отклонение в мм против допуска СП: ровность, вертикаль, швы плитки")
+            }
+            .buttonStyle(PremiumCardPressStyle())
             HStack(spacing: 10) {
                 Button { showCamera = true } label: { SecondaryActionLabel(title: "Снять дефект", icon: "camera.fill") }
                 PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
@@ -530,6 +586,9 @@ struct AcceptanceView: View {
                         Image(systemName: check.ok ? "checkmark.circle.fill" : check.fixed ? "checkmark.circle" : "exclamationmark.circle.fill")
                             .foregroundStyle(check.ok ? Theme.success : check.fixed ? Theme.muted : Theme.danger)
                         Text(check.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).strikethrough(check.fixed)
+                    }
+                    if let measure = check.measureText {
+                        Text(measure).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(check.ok ? Theme.ink : Theme.danger)
                     }
                     Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
@@ -600,6 +659,7 @@ struct AcceptanceView: View {
             text("Проверок: \(checks.count). Замечаний: \(problems.count). В норме: \(checks.filter(\.ok).count).", .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
                 text("\(i + 1). \(c.room): \(c.title)\(c.ok ? " — в норме" : c.fixed ? " — исправлено" : " — ЗАМЕЧАНИЕ")", .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
+                if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : UIColor.systemRed) }
                 text(c.detail, .systemFont(ofSize: 10.5))
                 text("Норма: \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
                 if let image = images(c) {
@@ -617,5 +677,55 @@ struct AcceptanceView: View {
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Акт осмотра — \(store.projectDisplayName).pdf")
         do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
+    }
+}
+
+// MARK: - Ручной замер: рейка, уровень, щуп
+
+/// Вид проверки, отклонение в мм (или дюймах при «ft»), допуск подставляется из СП — пункт в акт.
+struct ManualMeasureSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var room: String
+    let onSave: (AcceptanceCheck) -> Void
+    @State private var kind: AcceptanceMeasureKind = .flatnessWallPaint
+    @State private var value = ""
+
+    private var deviation: Double? { AcceptanceMeasure.parse(value, perMeter: kind.perMeter, imperial: Units.imperial) }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Комната", text: $room)
+                Picker("Что меряем", selection: $kind) { ForEach(AcceptanceMeasureKind.allCases) { Text($0.title.tr).tag($0) } }
+            }
+            Section {
+                HStack {
+                    TextField(kind.perMeter ? "Отклонение на 1 м" : "Отклонение (просвет)", text: $value).keyboardType(.decimalPad)
+                    Text(AcceptanceUnits.unit(perMeter: kind.perMeter)).foregroundStyle(Theme.muted)
+                }
+                LabeledContent("Допуск", value: AcceptanceUnits.text(kind.toleranceMm, perMeter: kind.perMeter))
+                if let deviation {
+                    let ok = AcceptanceMeasure.ok(deviationMm: deviation, toleranceMm: kind.toleranceMm)
+                    Label(ok ? "В норме" : "Больше допуска", systemImage: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(ok ? Theme.success : Theme.danger)
+                } else if !value.isEmpty {
+                    Text("Введите число, например 2,5").font(.caption).foregroundStyle(Theme.danger)
+                }
+            } footer: {
+                Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr))
+            }
+        }
+        .navigationTitle("Замер вручную".tr).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Отмена".tr) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("В акт".tr) {
+                    guard let deviation else { return }
+                    onSave(.measured(kind, room: room.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : room, deviationMm: deviation))
+                    Haptics.success(); dismiss()
+                }
+                .disabled(deviation == nil)
+            }
+        }
     }
 }

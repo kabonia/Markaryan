@@ -134,3 +134,6 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
+# Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
+swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
+"$OUT/markaryan-acceptance-tests"
