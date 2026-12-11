@@ -646,16 +646,31 @@ enum AssistantToolCatalog {
 /// траты, задачи, записи, правки в студии, плане, мебели, списке покупок, объекте и смете. Переходы, вид (камера, свет,
 /// этаж), вопросы не записываются, платное (рендер, видеоролик) — тоже: у него своя строка в истории кредитов.
 enum AssistantJournal {
-    /// Экраны, где каждое действие помощника — правка данных.
-    static let editingScreens: Set<String> = ["furniture", "plan", "shop", "obj", "estimate"]
+    /// Экраны, где каждое действие помощника — сразу сохранённая правка: список покупок, объект, смета.
+    static let editingScreens: Set<String> = ["shop", "obj", "estimate"]
+    /// «Правка плана», «Студия комнаты» и калькулятор правят черновик (его можно и не сохранить): из них в журнал
+    /// идёт только сохранение.
+    static let savingActions: Set<String> = ["plan.save", "calc.save"]
 
     /// Действие экрана (`AssistantScreens`) — в журнал? Вопросы («Узнать…», «Назвать…») — нет.
     static func recordsScreenAction(_ name: String, tools: [AssistantTool]) -> Bool {
         guard !AssistantToolCatalog.isQuery(name, in: tools) else { return false }
         let key = AssistantActionMapper.normalized(name)
-        if key == "calc.save" { return true }
+        if savingActions.contains(key) { return true }
         guard let dot = key.firstIndex(of: ".") else { return false }
         return editingScreens.contains(String(key[..<dot]))
+    }
+
+    /// Ответы экранов «делать нечего»: действие прошло, но ничего не поменялось — в журнал не идут.
+    static let unchangedTitles = ["Купленного в списке нет", "Правок нет — сохранять нечего", "Углы уже прямые.", "«%@» и так не оплачен"]
+
+    /// Заголовок итога — «делать нечего»? `tr` — перевод ключа на язык приложения.
+    static func isUnchanged(_ title: String, tr: (String) -> String) -> Bool {
+        unchangedTitles.contains { key in
+            let parts = tr(key).components(separatedBy: "%@")
+            guard parts.count == 2 else { return title == parts.joined() }
+            return title.count > parts[0].count + parts[1].count && title.hasPrefix(parts[0]) && title.hasSuffix(parts[1])
+        }
     }
 
     /// Имя для журнала, если команда меняет данные человека; nil — переход, вид, вопрос или платное.
