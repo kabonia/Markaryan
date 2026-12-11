@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SwiftUI
 import StoreKit
 
 /// Common interface of the AI the app talks to: the app's AI server (release) or Claude directly (owner's debug builds).
@@ -68,11 +69,20 @@ enum AIServerConfig {
                     KeychainStore.save(saved, account: "ai-install-id")
                 }
             }
+            if InstallIDBackup.read() != saved { InstallIDBackup.write(saved) }
             return saved
+        }
+        // Связка ключей привязана к команде разработчика: после переноса приложения в другую команду она пуста,
+        // а копия в файле приложения осталась — тот же номер, тот же баланс и покупки на сервере.
+        if let copy = InstallIDBackup.read() {
+            KeychainStore.save(copy, account: "ai-install-id", portable: true)
+            UserDefaults.standard.set(true, forKey: "install-id-portable")
+            return copy
         }
         let id = UUID().uuidString
         KeychainStore.save(id, account: "ai-install-id", portable: true)
         UserDefaults.standard.set(true, forKey: "install-id-portable")
+        InstallIDBackup.write(id)
         return id
     }
 
@@ -190,9 +200,11 @@ struct AICapabilities: Decodable {
     var renderModels: [ImageEngine] = []
     /// Версия рецептов рендера на сервере (0 — сервер не знает рецептов: просьба уходит готовым текстом).
     var recipe = 0
+    /// Аварийный выключатель сервера: вид функции → включена ли (нет вида — включена).
+    var features: [String: Bool] = [:]
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -205,7 +217,43 @@ struct AICapabilities: Decodable {
         designModels = (try? c.decode([AIModelInfo].self, forKey: .designModels)) ?? []
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
+        features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
     }
+}
+
+/// Какие ИИ-функции сервер сейчас выключил (аварийный выключатель). Виды — как на сервере: chat, design,
+/// priceEstimate, assistant, tts, scanDetails, material, roof, imageEdit, image, smeta, houseScan.
+/// Обновляется из /v1/ai/capabilities и сразу — по ответу 503 с полем `disabled`.
+/// Кнопке: `.aiFeature("imageEdit")` — пока функция выключена, кнопки нет.
+@MainActor final class AIFeatures: ObservableObject {
+    static let shared = AIFeatures()
+    @Published private(set) var off: Set<String> = []
+
+    func isEnabled(_ kind: String) -> Bool { !off.contains(kind) && !off.contains("all") }
+
+    func update(_ features: [String: Bool]) {
+        let now = Set(features.filter { !$0.value }.map(\.key))
+        if now != off { off = now }
+    }
+
+    /// Сервер ответил «временно выключена» — прячем сразу, не дожидаясь следующей проверки возможностей.
+    func markOff(_ kind: String) {
+        guard !off.contains(kind) else { return }
+        off.insert(kind)
+    }
+}
+
+private struct AIFeatureGate: ViewModifier {
+    let kind: String
+    @ObservedObject private var features = AIFeatures.shared
+    func body(content: Content) -> some View {
+        if features.isEnabled(kind) { content }
+    }
+}
+
+extension View {
+    /// Прячет кнопку или раздел, пока сервер держит эту ИИ-функцию выключенной.
+    func aiFeature(_ kind: String) -> some View { modifier(AIFeatureGate(kind: kind)) }
 }
 
 /// Client of the app's AI server (GigaChat / YandexGPT behind it, keys only on the server).
@@ -790,5 +838,26 @@ enum RenderRetry {
         guard let url = error as? URLError, url.code != .cancelled else { return error is CancellationError ? .cancelled : .server }
         // Обрыв, пока приложение свёрнуто, — не неудачная попытка: вернёмся и повторим.
         return UIApplication.shared.applicationState == .active ? .transport : .lostInBackground
+    }
+}
+
+/// Копия номера установки в файле приложения (Application Support/install-id): переживает перенос приложения
+/// в другую команду разработчика, когда связка ключей становится пустой. Баланс хранится на сервере — копия его не удвоит.
+enum InstallIDBackup {
+    private static var file: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return dir.appendingPathComponent("install-id")
+    }
+
+    static func read() -> String? {
+        guard let file, let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.count >= 16 && id.count <= 64 ? id : nil
+    }
+
+    static func write(_ id: String) {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(id.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
