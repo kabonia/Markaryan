@@ -72,13 +72,17 @@ struct DuoSceneView: UIViewRepresentable {
         /// Изменились только место и поворот предметов (идёт жест): переставить их узлы без пересборки сцены.
         /// false — изменилось что‑то ещё (размер, вид, состав) или узла нет: нужна пересборка.
         func moveInPlace(_ items: [DesignFurniture]) -> Bool {
-            guard let root = view?.scene?.rootNode, items.count == shown.count else { return false }
+            // Номер узла `furniture-N` совпадает с номером предмета, только если расстановка уже вписана в комнату
+            // (`layoutVersion`): иначе сборщик вписывает её сам и может убрать лишнее — тогда честная пересборка.
+            guard let root = view?.scene?.rootNode, parent.proposal.layoutVersion != nil, items.count == shown.count else { return false }
             var targets: [(Int, SCNNode)] = []
             for index in items.indices {
                 let item = items[index], base = shown[index]
                 guard item != base || movedInPlace.contains(index) else { continue }
                 var same = item
-                same.x = base.x; same.y = base.y; same.rotation = base.rotation
+                // Привязка к стене и зона меняются на ходу (предмет отошёл от стены или прилип к другой) — это тоже
+                // только поза; без этого мебель у стены во время жеста стояла на месте до отпускания пальца.
+                same.x = base.x; same.y = base.y; same.rotation = base.rotation; same.wall = base.wall; same.zone = base.zone
                 guard same == base, let node = root.childNode(withName: "furniture-\(index)", recursively: false) else { return false }
                 targets.append((index, node))
             }

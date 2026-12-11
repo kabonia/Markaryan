@@ -177,10 +177,9 @@ struct LockedRenderResult {
         guard let frame = BillingCenter.shared.frameCredits(resolution: resolution, engine: engine) else { return nil }
         guard frames > 0 else { return 0 }
         let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
-        // Сервер считает задачу целиком (дробь кредита копится между кадрами) — и цена на экране та же: кадры × точная цена.
-        if let exact = BillingCenter.shared.frameCreditsExact(resolution: resolution, engine: engine), exact > 0 {
-            return max(1, Int((Double(count) * exact - 1e-6).rounded(.up)))
-        }
+        // Верхняя граница: сервер берёт за кадр не больше его целой цены, а дробь кредита копится между кадрами,
+        // поэтому обычно выходит меньше. Точная цена (`frameCreditsExact`) — только как «≈», не как «до/не больше»:
+        // если ответил запасной движок, кадры честно стоят дороже оценки, и «до N» по точной цене было бы превышено.
         return count * frame
     }
 
