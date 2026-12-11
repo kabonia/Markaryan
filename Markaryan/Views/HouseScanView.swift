@@ -1,6 +1,7 @@
 import SwiftUI
 import ARKit
 import RealityKit
+import AVFoundation
 
 /// «Дом снаружи» → «Скан дома»: обход с подсказками и кольцом покрытия, запись кадров, глубины и поз ARKit,
 /// упаковка и загрузка на сервер. Обработка в макет — на GPU (этап 1b), сюда придёт статус.
@@ -21,6 +22,12 @@ struct HouseScanView: View {
     @State private var showScans = false
     @State private var showIntro = false
     @State private var blockedText = ""
+    /// Доступ к камере запрещён — вместо чёрного экрана объясняем и даём «Открыть Настройки».
+    @State private var cameraDenied = false
+    /// Память iPhone почти заполнена во время обхода — запись на паузе.
+    @State private var lowSpace = false
+    /// Скан сохраняется (меш, manifest) — повторное «Отправить» не запускает второе сохранение.
+    @State private var saving = false
 
     enum Phase { case intro, scanning, control, uploading, sent }
 
@@ -29,12 +36,21 @@ struct HouseScanView: View {
 
     var body: some View {
         content
-            .onAppear { pending = HouseScanStore.pending() }
+            .onAppear {
+                pending = HouseScanStore.pending()
+                // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
+                let keep = recorder.folder
+                DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
+            }
             .onChange(of: phase) { _, value in phaseChanged(value) }
             .onDisappear { closed() }
             .confirmationDialog("Прервать скан? Снятые кадры удалятся.", isPresented: $confirmCancel, titleVisibility: .visible) {
                 Button("Прервать", role: .destructive) { abandon() }
-                Button("Продолжить снимать", role: .cancel) {}
+                if phase == .control {
+                    Button("Вернуться", role: .cancel) {}
+                } else {
+                    Button("Продолжить снимать", role: .cancel) {}
+                }
             }
     }
 
@@ -51,6 +67,10 @@ struct HouseScanView: View {
             phaseView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .safeAreaInset(edge: .top, spacing: 0) { if !showsCamera { header } }
+            if showsCamera, let message = recorder.sessionError {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                sessionFailure(message)
+            }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.88), value: phase)
         // На уровне всего экрана: «Мои сканы» открываются и со вступления, и после отправки.
@@ -109,7 +129,73 @@ struct HouseScanView: View {
     }
 
     private func close() {
-        if phase == .scanning && recorder.frameCount > 0 { confirmCancel = true } else { dismiss() }
+        // На шаге «Контрольный размер» обход ещё не сохранён: крестик без вопроса стёр бы весь обход.
+        if (phase == .scanning || phase == .control) && recorder.frameCount > 0 { confirmCancel = true } else { dismiss() }
+    }
+
+    /// Сбой камеры ARKit: понятный текст, перезапуск камеры или выход (вместо чёрного экрана).
+    private func sessionFailure(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(message.tr, systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text("Снятые кадры не потеряны. Перезапустите камеру и продолжайте обход или выйдите.")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            PrimaryButton(title: "Перезапустить камеру", icon: "arrow.clockwise") { recorder.restartSession() }
+            if AVCaptureDevice.authorizationStatus(for: .video) != .authorized {
+                Button { openSettings() } label: { SecondaryActionLabel(title: "Открыть Настройки", icon: "gear") }
+                    .buttonStyle(PremiumPressStyle())
+            }
+            Button { close() } label: { SecondaryActionLabel(title: "Выйти", icon: "xmark") }
+                .buttonStyle(PremiumPressStyle())
+        }
+        .padding(20)
+        .glassCard(radius: 28)
+        .padding(.horizontal, 16)
+        .readableWidth(560)
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// «Начать обход»: место в памяти, доступ к камере — и только потом камера.
+    private func beginScan() {
+        error = nil
+        if let free = HouseScanStore.freeBytes(), free < 500_000_000 {
+            error = "Мало места в памяти iPhone. Освободите хотя бы 0,5 ГБ (лучше 1,5 ГБ), иначе обход оборвётся."
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            cameraDenied = false
+            startRecording()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    if granted { cameraDenied = false; startRecording() } else { cameraDenied = true }
+                }
+            }
+        default:
+            cameraDenied = true
+        }
+    }
+
+    private func startRecording() {
+        lowSpace = false
+        recorder.parcel = ParcelStore.load()
+        recorder.start()
+        phase = .scanning
+        store.track("house_scan_start")
+    }
+
+    /// Во время обхода: раз в 25 кадров — место в памяти; меньше 300 МБ — пауза, чтобы запись не оборвалась.
+    private func checkSpaceWhileScanning(_ count: Int) {
+        guard count > 0, count % 25 == 0, let free = HouseScanStore.freeBytes() else { return }
+        if free < 300_000_000 {
+            recorder.pause()
+            lowSpace = true
+            Haptics.warning()
+        }
     }
 
     private var title: String {
@@ -136,7 +222,7 @@ struct HouseScanView: View {
                 FeatureGuideCard(.houseScan)
                 Text("Обойдите дом с iPhone — получите точный 3D‑макет дома с размерами стен, окон и крыши. Потом в нём можно менять крышу, фасад и окна и сразу видеть смету.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                accuracyNote.appearStagger(index: 2)
+                if HouseScanRecorder.canScanHouse { accuracyNote.appearStagger(index: 2) }
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
                     Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -144,15 +230,21 @@ struct HouseScanView: View {
                 }
                 walkSteps.appearStagger(index: 3)
                 parcelCard.appearStagger(index: 4)
-                if HouseScanRecorder.isSupported {
+                if HouseScanRecorder.canScanHouse {
                     PaidNote(kind: "houseScan")
-                    PrimaryButton(title: "Начать обход", icon: "viewfinder") {
-                        error = nil
-                        recorder.parcel = ParcelStore.load()
-                        recorder.start()
-                        phase = .scanning
-                        store.track("house_scan_start")
+                    PrimaryButton(title: "Начать обход", icon: "viewfinder") { beginScan() }
+                    if cameraDenied {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("Нет доступа к камере — без неё обход не снять. Разрешите камеру для приложения в Настройках iPhone.", systemImage: "camera.fill")
+                                .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                            Button { openSettings() } label: { SecondaryActionLabel(title: "Открыть Настройки", icon: "gear") }
+                                .buttonStyle(PremiumPressStyle())
+                        }
+                        .padding(14).softCard(radius: 20)
                     }
+                } else if HouseScanRecorder.isSupported {
+                    // Без LiDAR макет не собрать (сервер откажет): не даём 10 минут ходить и грузить сотни МБ впустую.
+                    InfoNote(text: "Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro, начиная с iPhone 12 Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».")
                 } else {
                     InfoNote(text: "На этом устройстве нет AR‑камеры. 3D‑обмер работает на iPhone XS и новее.")
                 }
@@ -291,6 +383,12 @@ struct HouseScanView: View {
             if recorder.blockedLimitReached {
                 hudNote("Недоступной может быть не больше трети дома — остальное нужно снять.")
             }
+            if recorder.interrupted {
+                hudNote("Запись на паузе: камера была прервана. Продолжим, когда камера снова найдёт дом.")
+            }
+            if lowSpace {
+                hudNote("Память iPhone почти заполнена — запись на паузе. Нажмите «Готово» или освободите место.")
+            }
             if !enoughCoverage && recorder.frameCount >= 10 {
                 hudNote("Снято меньше 60 % — макет будет неполным")
             }
@@ -313,7 +411,7 @@ struct HouseScanView: View {
             }
             HStack(spacing: 10) {
                 ScanHUDButton(title: recorder.recording ? "Пауза" : "Дальше", icon: recorder.recording ? "pause.fill" : "play.fill") {
-                    recorder.recording ? recorder.pause() : recorder.start()
+                    if recorder.recording { recorder.pause() } else { lowSpace = false; recorder.start() }
                 }
                 ScanHUDButton(title: "Сторона недоступна", icon: "hand.raised") { recorder.markBlocked() }
                     .disabled(recorder.coverage.current == nil)
@@ -321,6 +419,7 @@ struct HouseScanView: View {
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: recorder.hint)
+        .onChange(of: recorder.frameCount) { _, count in checkSpaceWhileScanning(count) }
     }
 
     private func hudNote(_ text: String) -> some View {
@@ -394,6 +493,7 @@ struct HouseScanView: View {
                         .keyboardType(.decimalPad).padding(14).fieldSurface(14, focused: !blockedText.isEmpty)
                 }
                 PrimaryButton(title: "Отправить на обработку", icon: "icloud.and.arrow.up") { Task { await sendScan() } }
+                    .disabled(saving)
                 if HouseScanRecorder.hasLiDAR {
                     Button("Без размера") { controlText = ""; Task { await sendScan() } }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 36)
@@ -409,6 +509,7 @@ struct HouseScanView: View {
     }
 
     private func sendScan() async {
+        guard !saving else { return }
         error = nil
         let meters = Double(controlText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
         if !HouseScanRecorder.hasLiDAR && !(meters.map { $0 > 0.5 && $0 < 100 } ?? false) {
@@ -419,6 +520,8 @@ struct HouseScanView: View {
         if let side = Double(blockedText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), side > 0.5, side < 100 {
             control.append(HouseScanManifest.Control(kind: "blocked_side_length", meters: side, note: "недоступная сторона: техпаспорт или замер"))
         }
+        saving = true
+        defer { saving = false }
         do {
             let folder = try await recorder.finish(control: control)
             var state = HouseScanStore.State(frames: recorder.frameCount, bytes: recorder.bytesWritten)
@@ -450,7 +553,12 @@ struct HouseScanView: View {
             Haptics.success()
             phase = .sent
         } catch {
-            self.error = "Загрузка прервалась: \(error.localizedDescription). Скан сохранён — нажмите «Отправить», когда будет связь."
+            // Сервер окончательно отказал (скан не принят, кредиты возвращены) — без совета «нажмите Отправить».
+            if HouseScanStore.state(of: folder)?.status == "failed" {
+                self.error = error.localizedDescription
+            } else {
+                self.error = "Загрузка прервалась: \(error.localizedDescription). Скан сохранён — нажмите «Отправить», когда будет связь."
+            }
             pending = HouseScanStore.pending()
             phase = .intro
         }

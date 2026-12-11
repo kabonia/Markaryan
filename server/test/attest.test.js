@@ -124,3 +124,17 @@ test('корень Apple в коде — настоящий сертификат
   assert.match(apple.subject, /Apple App Attestation Root CA/);
   assert.equal(apple.fingerprint256, '1C:B9:82:3B:A2:8B:A6:AD:2D:33:A0:06:94:1D:E2:AE:4F:51:3E:F1:D4:E8:31:B9:F7:E0:FA:7B:62:42:C9:32');
 });
+
+test('переезд на другой аккаунт разработчика: APP_ATTEST_APP_ID списком — проходят старые и новые сборки', () => {
+  const challenge = crypto.randomBytes(32).toString('base64');
+  const a = makeAttestation(challenge);
+  assert.ok(attest.verifyAttestation({ keyId: a.keyId, attestation: a.attestation, challenge }, { root, appId: ['OLDTEAM123.com.old.app', APP] }));
+  assert.throws(() => attest.verifyAttestation({ keyId: a.keyId, attestation: a.attestation, challenge }, { root, appId: ['OLDTEAM123.com.old.app', 'NEWTEAM456.com.new.app'] }), /другое приложение/);
+  const before = process.env.APP_ATTEST_APP_ID;
+  process.env.APP_ATTEST_APP_ID = ` OLDTEAM123.com.old.app , ${APP} `;
+  try {
+    assert.ok(attest.verifyAttestation({ keyId: a.keyId, attestation: a.attestation, challenge }, { root }));
+  } finally {
+    if (before === undefined) delete process.env.APP_ATTEST_APP_ID; else process.env.APP_ATTEST_APP_ID = before;
+  }
+});

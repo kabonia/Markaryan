@@ -155,11 +155,18 @@ struct HouseScanManifest: Codable {
     /// Где человек сейчас и куда смотрит (для мини‑карты; обновляется ~5 раз в секунду).
     @Published private(set) var here: (position: SIMD2<Float>, heading: Float)?
     @Published private(set) var stillCount = 0
+    /// Сбой сессии ARKit (камера недоступна и т. п.) — текст для человека; nil — всё в порядке.
+    @Published var sessionError: String?
+    /// Сессия прервана (звонок, свернули приложение): запись на паузе до возврата.
+    @Published private(set) var interrupted = false
+    private var resumeAfterInterruption = false
     private var lastHereUpdate: TimeInterval = 0
     private var darkSince: TimeInterval?
 
     static var isSupported: Bool { ARWorldTrackingConfiguration.isSupported }
     static var hasLiDAR: Bool { ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) }
+    /// Обмер дома собирается только по сетке LiDAR: без неё сервер отвечает отказом (422 no-lidar).
+    static var canScanHouse: Bool { isSupported && ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
 
     let id = UUID()
     let folder: URL
@@ -268,6 +275,46 @@ struct HouseScanManifest: Codable {
     @Published private(set) var blockedLimitReached = false
 
     // MARK: ARSessionDelegate
+
+    nonisolated func sessionWasInterrupted(_ session: ARSession) {
+        Task { @MainActor in
+            if self.recording { self.resumeAfterInterruption = true }
+            self.recording = false
+            self.interrupted = true
+        }
+    }
+
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        Task { @MainActor in
+            self.interrupted = false
+            // Позы продолжают ту же систему координат (релокализация ниже): кадры пишутся, когда трекинг снова «нормальный».
+            if self.resumeAfterInterruption, self.sessionError == nil { self.recording = true }
+            self.resumeAfterInterruption = false
+        }
+    }
+
+    /// После прерывания ARKit пытается вернуться в прежнюю систему координат — макет не «съезжает».
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+
+    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+        let message: String
+        if let arError = error as? ARError, arError.code == .cameraUnauthorized {
+            message = "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone."
+        } else {
+            message = "Камера AR остановилась: \(error.localizedDescription)"
+        }
+        Task { @MainActor in
+            self.recording = false
+            self.resumeAfterInterruption = false
+            self.sessionError = message
+        }
+    }
+
+    /// Перезапуск камеры после сбоя: без сброса трекинга, чтобы снятое раньше не потеряло привязку.
+    func restartSession() {
+        sessionError = nil
+        session?.run(Self.configuration())
+    }
 
     nonisolated func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let state = camera.trackingState
@@ -515,9 +562,10 @@ struct HouseScanManifest: Codable {
     func finish(control: [HouseScanManifest.Control]) async throws -> URL {
         recording = false
         let meshes = session?.currentFrame?.anchors.compactMap { $0 as? ARMeshAnchor } ?? []
-        let obj = Self.obj(from: meshes)
+        // Меш в текст OBJ — десятки МБ строк: в фоне, чтобы экран не замирал.
+        let obj = await Task.detached(priority: .userInitiated) { HouseScanRecorder.obj(from: meshes) }.value
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in writer.async { done.resume() } }
-        if let obj { try obj.write(to: folder.appendingPathComponent("mesh/arkit.obj")) }
+        if let obj { try obj.write(to: folder.appendingPathComponent("mesh/arkit.obj"), options: .atomic) }
         let center = centerCount >= 5 ? centerSum / centerCount : nil
         let manifest = HouseScanManifest(
             createdAt: ISO8601DateFormatter().string(from: Date()), device: Self.deviceModel, lidar: Self.hasLiDAR,
@@ -529,12 +577,17 @@ struct HouseScanManifest: Codable {
         var located = manifest
         located.language = AppLanguage.code
         if let location {
-            located.world.location = .init(lat: location.coordinate.latitude, lon: location.coordinate.longitude,
-                                           accuracy: location.horizontalAccuracy, altitude: location.verticalAccuracy >= 0 ? location.altitude : nil)
+            // Точное место дома нужно только для проверки отступов на участке. Без участка на сервер уходит
+            // место с точностью ~1 км: для стран света и солнца этого хватает, а адрес по нему не найти.
+            let precise = parcel != nil
+            let rounded = { (value: Double) in precise ? value : (value * 100).rounded() / 100 }
+            located.world.location = .init(lat: rounded(location.coordinate.latitude), lon: rounded(location.coordinate.longitude),
+                                           accuracy: precise ? location.horizontalAccuracy : max(location.horizontalAccuracy, 1_000),
+                                           altitude: precise && location.verticalAccuracy >= 0 ? location.altitude : nil)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(located).write(to: folder.appendingPathComponent("manifest.json"))
+        try encoder.encode(located).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
         return folder
     }
 
@@ -610,7 +663,7 @@ struct HouseScanManifest: Codable {
     }
 
     /// Живой меш ARKit (LiDAR) одним OBJ в мировых координатах.
-    static func obj(from anchors: [ARMeshAnchor]) -> Data? {
+    nonisolated static func obj(from anchors: [ARMeshAnchor]) -> Data? {
         guard !anchors.isEmpty else { return nil }
         var text = "# SmetaPro house scan: ARKit scene mesh, world coordinates, metres\n"
         var offset = 0
@@ -657,6 +710,8 @@ enum HouseScanStore {
         var frames: Int = 0
         var bytes: Int64 = 0
         var createdAt = Date()
+        /// Ключ скана для сервера: повтор создания с тем же ключом возвращает тот же скан без второй оплаты.
+        var clientKey: String?
     }
 
     static func state(of folder: URL) -> State? {
@@ -664,7 +719,29 @@ enum HouseScanStore {
         return try? JSONDecoder().decode(State.self, from: data)
     }
     static func save(_ state: State, in folder: URL) {
-        try? JSONEncoder().encode(state).write(to: folder.appendingPathComponent("state.json"))
+        try? JSONEncoder().encode(state).write(to: folder.appendingPathComponent("state.json"), options: .atomic)
+    }
+
+    /// Свободное место на iPhone (для важных данных), байт; nil — не удалось узнать.
+    static func freeBytes() -> Int64? {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        return (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+    }
+
+    /// Брошенные обходы: папка скана без state.json (обход не дошёл до сохранения — приложение закрылось или упало),
+    /// старше `days` дней. Сохранённые сканы (есть state.json) и скачанные модели не трогаем.
+    static func cleanupOrphans(olderThan days: Double = 7, keeping keep: URL? = nil) {
+        let fm = FileManager.default
+        let folders = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey, .contentModificationDateKey])) ?? []
+        let limit = Date().addingTimeInterval(-days * 86_400)
+        for folder in folders {
+            guard UUID(uuidString: folder.lastPathComponent) != nil,
+                  folder.standardizedFileURL != keep?.standardizedFileURL,
+                  !fm.fileExists(atPath: folder.appendingPathComponent("state.json").path) else { continue }
+            let values = try? folder.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+            let date = values?.contentModificationDate ?? values?.creationDate ?? Date()
+            if date < limit { try? fm.removeItem(at: folder) }
+        }
     }
     struct Pending: Identifiable {
         let folder: URL
@@ -848,18 +925,45 @@ struct HouseScanUploader {
         if let body { (data, response) = try await URLSession.shared.upload(for: request, from: body) } else { (data, response) = try await URLSession.shared.data(for: request) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            if status == 409, let message = json?["error"] as? String {
+                throw ResendParts(message: message, code: json?["code"] as? String)
+            }
             throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
+    }
+
+    /// 409 от сервера: пакет не сошёлся (code «reupload» — части сброшены, шлём все заново) или не хватает частей.
+    struct ResendParts: LocalizedError {
+        let message: String
+        let code: String?
+        var errorDescription: String? { message.tr }
     }
 
     /// Пакует папку скана (если ещё не упакована) и отправляет; `progress` — доля 0…1.
     func upload(folder: URL, frames: Int, lidar: Bool, progress: @escaping @MainActor (Double, String) -> Void) async throws -> Remote {
         let zip = folder.appendingPathComponent("scan.zip")
         var state = HouseScanStore.state(of: folder) ?? HouseScanStore.State(frames: frames)
+        // Ключ скана — один на скан и навсегда: повтор после обрыва связи не создаёт и не оплачивает второй скан.
+        if state.clientKey == nil {
+            state.clientKey = UUID().uuidString
+            HouseScanStore.save(state, in: folder)
+        }
         if !FileManager.default.fileExists(atPath: zip.path) {
+            // Архив — копия кадров: столько же места нужно ещё раз (плюс запас).
+            if let free = HouseScanStore.freeBytes(), state.bytes > 0, free < state.bytes + 200_000_000 {
+                throw ClaudeError.api("Мало места в памяти iPhone: для упаковки скана нужно около \(Self.mb(state.bytes + 200_000_000)), свободно \(Self.mb(free)). Освободите место и нажмите «Отправить».")
+            }
             await progress(0, "Упаковываем скан…")
-            try await Task.detached(priority: .userInitiated) { try StoredZip.make(from: folder, to: zip) }.value
+            // Сначала во временный файл, потом переименование: если приложение упадёт посреди упаковки,
+            // битый scan.zip не останется и не уйдёт на сервер.
+            let temp = folder.appendingPathComponent("scan.zip.tmp")
+            try await Task.detached(priority: .userInitiated) {
+                try? FileManager.default.removeItem(at: temp)
+                try StoredZip.make(from: folder, to: temp, skip: ["state.json", "scan.zip", "scan.zip.tmp"])
+                try FileManager.default.moveItem(at: temp, to: zip)
+            }.value
         }
         let size = (try FileManager.default.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.int64Value ?? 0
         state.bytes = size
@@ -870,18 +974,66 @@ struct HouseScanUploader {
         if let id = state.serverID { existing = try? await call(request("v1/ai/house/scans/\(id)", method: "GET")) }
         if let existing, existing.status == "uploading" {
             remote = existing
+        } else if let existing, existing.status == "failed" {
+            state.status = "failed"
+            state.message = existing.message
+            HouseScanStore.save(state, in: folder)
+            throw ClaudeError.api(existing.message ?? "Сервер не смог принять скан. Снимите дом ещё раз.")
         } else if let existing {
             return existing // уже загружен раньше
         } else {
             var create = request("v1/ai/house/scans", method: "POST")
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let body = try JSONSerialization.data(withJSONObject: ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]])
+            var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]
+            if let key = state.clientKey { payload["clientKey"] = key }
+            let body = try JSONSerialization.data(withJSONObject: payload)
             remote = try await call(create, body: body)
             state.serverID = remote.id
-            state.status = "uploading"
+            state.status = remote.status
             HouseScanStore.save(state, in: folder)
+            // Повтор с тем же ключом: сервер вернул уже загруженный скан.
+            if remote.status != "uploading" { return remote }
         }
 
+        // Части → «complete». Если сервер ответил 409 (пакет повредился или не хватает частей) — досылаем и повторяем.
+        var rounds = 0
+        while true {
+            try await sendParts(remote, zip: zip, size: size, progress: progress)
+            do {
+                let final = try await call(request("v1/ai/house/scans/\(remote.id)/complete", method: "POST"), body: Data("{}".utf8))
+                state.status = final.status
+                state.message = final.message
+                HouseScanStore.save(state, in: folder)
+                // Пакет целиком на сервере (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем:
+                // это сотни мегабайт на каждый обмер. Остаётся только запись о скане (state.json).
+                if final.status != "uploading" { HouseScanStore.removeData(in: folder) }
+                return final
+            } catch let resend as ResendParts {
+                rounds += 1
+                if rounds > 4 { throw ClaudeError.api(resend.message) }
+                await progress(0, resend.code == "reupload" ? "Пакет повредился при загрузке — отправляем ещё раз…" : "Досылаем недостающие части…")
+                if resend.code != "reupload" { try await Task.sleep(for: .seconds(3)) }
+                let fresh = try await status(remote.id)
+                if fresh.status == "failed" {
+                    state.status = "failed"
+                    state.message = fresh.message
+                    HouseScanStore.save(state, in: folder)
+                    throw ClaudeError.api(fresh.message ?? resend.message)
+                }
+                if fresh.status != "uploading" {
+                    state.status = fresh.status
+                    state.message = fresh.message
+                    HouseScanStore.save(state, in: folder)
+                    HouseScanStore.removeData(in: folder)
+                    return fresh
+                }
+                remote = fresh
+            }
+        }
+    }
+
+    /// Отправляет части, которых у сервера ещё нет (`remote.received`).
+    private func sendParts(_ remote: Remote, zip: URL, size: Int64, progress: @escaping @MainActor (Double, String) -> Void) async throws {
         let handle = try FileHandle(forReadingFrom: zip)
         defer { try? handle.close() }
         var done = Set(remote.received)
@@ -902,14 +1054,6 @@ struct HouseScanUploader {
             let sent = Double(min(Int64(done.count * remote.partBytes), size))
             await progress(sent / Double(max(size, 1)), "Загружаем \(Self.mb(Int64(sent))) из \(Self.mb(size))")
         }
-        let final = try await call(request("v1/ai/house/scans/\(remote.id)/complete", method: "POST"), body: Data("{}".utf8))
-        state.status = final.status
-        state.message = final.message
-        HouseScanStore.save(state, in: folder)
-        // Пакет целиком на сервере (SHA‑256 сошёлся) — кадры, глубину и архив с iPhone удаляем:
-        // это сотни мегабайт на каждый обмер. Остаётся только запись о скане (state.json).
-        if final.status != "uploading" { HouseScanStore.removeData(in: folder) }
-        return final
     }
 
     static func mb(_ bytes: Int64) -> String { String(format: "%.0f МБ", Double(bytes) / 1_048_576) }
@@ -926,12 +1070,16 @@ struct HouseScanUploader {
 
 /// Проверки перед обходом: место в памяти, нагрев, лидар.
 enum HouseScanPrecheck {
-    static func issues() -> [String] {
+    /// Обход дома (кадры, глубина, архив) — около 1,5 ГБ.
+    static let houseBytes: Int64 = 1_500_000_000
+
+    /// `need` — сколько места нужно этому скану (у дома — 1,5 ГБ, у комнаты — сотни МБ), `purpose` — для чего («для обхода дома»).
+    static func issues(need: Int64 = houseBytes, purpose: String = "для обхода дома") -> [String] {
         var list: [String] = []
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        if let free = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < 1_500_000_000 {
-            list.append("Мало места в памяти iPhone (\(free / 1_000_000_000) ГБ) — для обхода нужно около 1,5 ГБ.")
+        if let free = HouseScanStore.freeBytes(), free < need {
+            let freeText = ByteCountFormatter.string(fromByteCount: max(0, free), countStyle: .file)
+            let needText = ByteCountFormatter.string(fromByteCount: need, countStyle: .file)
+            list.append(String(format: "Мало места в памяти iPhone: свободно %@, %@ нужно около %@.".tr, freeText, purpose.tr, needText))
         }
         switch ProcessInfo.processInfo.thermalState {
         case .serious, .critical: list.append("iPhone перегрет — дайте ему остыть несколько минут, иначе кадры будут реже.")

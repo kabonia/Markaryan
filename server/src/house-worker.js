@@ -21,10 +21,18 @@ export function init(api) {
 }
 
 export const enabled = () => process.env.HOUSE_WORKER !== 'off' && fs.existsSync(PYTHON());
+/** Принимать (и продавать) новые сканы: есть обработчик или явно разрешено копить их до его подключения. */
+export const accepting = () => enabled() || process.env.HOUSE_SCANS_WITHOUT_WORKER === '1';
 
 export function enqueue(id) {
   if (!queue.includes(id) && running !== id) queue.push(id);
   setImmediate(next);
+}
+
+/** Скан удалён до обработки — убрать из очереди. */
+export function dequeue(id) {
+  const index = queue.indexOf(id);
+  if (index >= 0) queue.splice(index, 1);
 }
 
 export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);

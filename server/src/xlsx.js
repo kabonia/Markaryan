@@ -3,7 +3,13 @@
 import zlib from 'node:zlib';
 import { ApiError } from './util.js';
 
+// Пределы против «бомб»: один лист после распаковки — не больше 24 МБ, вся книга — не больше 64 МБ, колонок — как в Excel.
+const MAX_PART = 24 * 1024 * 1024;
+const MAX_TOTAL = 64 * 1024 * 1024;
+const MAX_COLUMN = 16_383; // XFD
+
 function unzip(buffer) {
+  let inflated = 0;
   let end = buffer.length - 22;
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end -= 1;
   if (end < 0) throw new ApiError(400, 'Файл Excel повреждён или это не .xlsx.');
@@ -19,9 +25,25 @@ function unzip(buffer) {
     const comment = buffer.readUInt16LE(p + 32);
     const local = buffer.readUInt32LE(p + 42);
     const name = buffer.toString('utf8', p + 46, p + 46 + nameLength);
+    if (local + 30 > buffer.length) break;
     const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
     const raw = buffer.subarray(start, start + size);
-    files.set(name, () => (method === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8'));
+    let cached;
+    files.set(name, () => {
+      if (cached !== undefined) return cached;
+      let data;
+      try {
+        data = method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: MAX_PART }) : raw;
+      } catch (error) {
+        if (error?.code === 'ERR_BUFFER_TOO_LARGE' || error instanceof RangeError) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
+        throw new ApiError(400, 'Файл Excel повреждён или это не .xlsx.');
+      }
+      if (data.length > MAX_PART) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
+      inflated += data.length;
+      if (inflated > MAX_TOTAL) throw new ApiError(413, 'Файл Excel слишком большой: разделите его на несколько.');
+      cached = data.toString('utf8');
+      return cached;
+    });
     p += 46 + nameLength + extra + comment;
   }
   return files;
@@ -56,6 +78,8 @@ export function xlsxToText(base64, maxChars = 120_000) {
         else if (type === 'inlineStr') value = texts(body);
         else if (v !== undefined) value = decode(v);
         const index = ref ? column(ref) : cells.length;
+        // Колонка дальше XFD — испорченный или подложный файл: такую ячейку пропускаем (иначе массив на сотни миллионов).
+        if (!(index >= 0 && index <= MAX_COLUMN)) continue;
         cells[index] = value.replace(/\s+/g, ' ').trim();
       }
       const line = Array.from(cells, (x) => x ?? '').join('\t').replace(/\t+$/, '');

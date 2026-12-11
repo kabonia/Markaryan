@@ -286,6 +286,17 @@ struct ReceiptScanView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var added = false
+    /// Сумма к записи: ИИ мог ошибиться в цифре — человек правит её до добавления.
+    @State private var totalText = ""
+    /// Последняя запись — для «Отменить»: статья, сумма, создана ли статья заново, запись дневника.
+    @State private var last: (itemID: String, amount: Double, created: Bool, diary: UUID?)?
+
+    private var amount: Double? {
+        let clean = totalText.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }
+        guard let value = Double(clean), value > 0, value < 100_000_000 else { return nil }
+        return value
+    }
 
     private var stepIndex: Int {
         if photo == nil { return 0 }
@@ -337,7 +348,16 @@ struct ReceiptScanView: View {
     private func resultCard(_ r: ReceiptReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
-            Text(CalculationEngine.money(r.total)).font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField("Сумма", text: $totalText).keyboardType(.decimalPad)
+                    .font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
+                    .disabled(added)
+                Text(CalculationEngine.currencySymbol).font(.title2.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            if amount == nil { Text("Впишите сумму с чека").font(.caption).foregroundStyle(Theme.danger) }
+            else if let amount, abs(amount - r.total) >= 0.5 {
+                Text("ИИ прочитал \(CalculationEngine.money(r.total)) — записываем вашу сумму").font(.caption).foregroundStyle(Theme.muted)
+            }
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
                 HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
@@ -345,22 +365,52 @@ struct ReceiptScanView: View {
                 ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
             }
             .pickerStyle(.menu)
+            .disabled(added)
             if added {
                 Label("Добавлено в «\(category)» · \(store.projectDisplayName)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
-                Button("Готово") { dismiss() }.frame(maxWidth: .infinity)
+                HStack {
+                    Button("Отменить", role: .destructive) { undo() }
+                    Spacer()
+                    Button("Готово") { dismiss() }
+                }
             } else {
                 PrimaryButton(title: "Добавить в «Потрачено»", icon: "plus.circle") { add(r) }
+                    .disabled(amount == nil)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
     private func add(_ r: ReceiptReading) {
-        if let i = store.budgetItems.firstIndex(where: { $0.title == category }) { store.budgetItems[i].actual += r.total.rounded() }
-        else { var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: category.isEmpty ? "Отделка" : category); item.actual = r.total.rounded(); store.budgetItems.append(item) }
-        store.addDiary("Чек \(r.store ?? ""): \(CalculationEngine.money(r.total)) → «\(category)»")
+        guard let amount, !added else { return }
+        let sum = amount.rounded()
+        let itemID: String, created: Bool
+        if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
+            store.budgetItems[i].actual += sum
+            itemID = store.budgetItems[i].id; created = false
+        } else {
+            var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: category.isEmpty ? "Отделка" : category)
+            item.actual = sum
+            store.budgetItems.append(item)
+            itemID = item.id; created = true
+        }
+        store.addDiary("Чек \(r.store ?? ""): \(CalculationEngine.money(sum)) → «\(category)»")
+        last = (itemID, sum, created, store.diary.first?.id)
         added = true
         Haptics.success()
+    }
+
+    /// Отменить запись чека: сумма уходит из статьи (новая пустая статья удаляется), запись дневника — тоже.
+    private func undo() {
+        guard let last else { return }
+        if let i = store.budgetItems.firstIndex(where: { $0.id == last.itemID }) {
+            store.budgetItems[i].actual = max(0, store.budgetItems[i].actual - last.amount)
+            if last.created, store.budgetItems[i].actual == 0, store.budgetItems[i].planned == 0 { store.budgetItems.remove(at: i) }
+        }
+        if let diary = last.diary { store.diary.removeAll { $0.id == diary } }
+        self.last = nil
+        added = false
+        Haptics.tap()
     }
 
     private func read() async {
@@ -380,6 +430,7 @@ struct ReceiptScanView: View {
             let r = try JSONDecoder().decode(ReceiptReading.self, from: data)
             guard r.total > 0 else { error = "Не нашли итог на чеке — снимите ровнее, чтобы была видна сумма."; return }
             reading = r
+            totalText = r.total.rounded() == r.total ? String(Int(r.total)) : String(format: "%.2f", r.total)
             category = store.budgetItems.first { $0.title == r.category }?.title ?? store.budgetItems.first?.title ?? "Отделка"
             Haptics.success()
         } catch {

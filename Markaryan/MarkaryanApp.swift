@@ -4,14 +4,15 @@ import Combine
 
 @main struct MarkaryanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var store = AppStore()
+    @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
         if !AppLanguage.isRussian {
             ParcelRules.locale = .current; RoomMaterials.locale = .current
             CalculationEngine.locale = .current
-            CalculationEngine.currencySymbol = Locale.current.currencySymbol ?? "$"
+            // Цены в приложении — рубли (рынок городов России), без пересчёта: подпись «$» или «€» к ним вводила в заблуждение.
+            CalculationEngine.currencySymbol = "₽"
         }
         Self.applyAppearance()
     }
@@ -70,7 +71,9 @@ import Combine
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
-                store.flush()
+                // «Неактивно» (шторка, баннер, переключатель приложений) — запись в фоне, без подтормаживания;
+                // уход в фон — дождаться записи: данные уже на диске, когда iOS остановит приложение.
+                store.flush(wait: phase == .background)
                 // Быстрые действия на значке приложения (долгое нажатие) — на языке приложения.
                 QuickActions.install()
             }

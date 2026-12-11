@@ -1,0 +1,303 @@
+// Исправления аудита декабря 2026: деньги и устойчивость сервера.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const { config } = await import('../src/config.js');
+config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-12-'));
+process.env.BILLING_ENABLED = '1';
+const billing = await import('../src/billing.js');
+const payments = await import('../src/payments.js');
+const { xlsxToText } = await import('../src/xlsx.js');
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function zip(entries) {
+  const parts = []; const central = []; let offset = 0;
+  for (const [n, data] of entries) {
+    const name = Buffer.from(n); const comp = zlib.deflateRawSync(Buffer.isBuffer(data) ? data : Buffer.from(data));
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(comp.length, 18); local.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(comp.length, 20); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
+    parts.push(local, name, comp); central.push(c, name); offset += 30 + name.length + comp.length;
+  }
+  const cd = Buffer.concat(central); const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]).toString('base64');
+}
+
+test('Excel: zip‑бомба и колонка ZZZZZZ не кладут сервер', () => {
+  const bomb = zip([['xl/sharedStrings.xml', Buffer.alloc(60 * 1024 * 1024, 0x41)]]);
+  const started = Date.now();
+  assert.throws(() => xlsxToText(bomb), (e) => e.status === 413);
+  const text = xlsxToText(zip([['xl/worksheets/sheet1.xml', '<row><c r="A1" t="inlineStr"><is><t>Бетон</t></is></c><c r="ZZZZZZ1"><v>5</v></c></row>']]));
+  assert.equal(text, '## Лист 1\nБетон');
+  assert.ok(Date.now() - started < 2000, 'быстро');
+});
+
+test('App Store: тестовые покупки (Sandbox) кредитов не дают, если это не включено явно', () => {
+  billing.reset();
+  const id = ID(1);
+  billing.account(id, '', { attested: true });
+  const tx = { bundleId: 'com.sochiart.markaryan', productId: 'smetapro.credits.100', transactionId: '9001', environment: 'Sandbox' };
+  assert.equal(payments.applyAppleTransaction(id, tx).status, 'sandbox');
+  assert.equal(billing.account(id).credits, 10);
+  process.env.APPLE_ALLOW_SANDBOX = '1';
+  assert.equal(payments.applyAppleTransaction(id, tx).status, 'ok');
+  delete process.env.APPLE_ALLOW_SANDBOX;
+  assert.equal(payments.applyAppleTransaction(id, { ...tx, transactionId: '9002', environment: 'Production' }).status, 'ok');
+});
+
+test('ЮKassa: частичный возврат забирает свою долю, повтор того же возврата — ничего', () => {
+  billing.reset();
+  const id = ID(2);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:p1');
+  const before = billing.account(id).credits;
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 0.1, refundId: 'r1' }).credits, 10);
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 0.1, refundId: 'r1' }).status, 'duplicate');
+  assert.equal(billing.account(id).credits, before - 10);
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 1, refundId: 'r2' }).credits, 90); // остаток — не больше всей покупки
+  assert.equal(billing.revoke('yk:p1', 'yookassa', { fraction: 1, refundId: 'r3' }).status, 'unknown');
+});
+
+test('пакет: смета, которую ИИ не сделал, не списывает кредиты; «Из пакета» не дописывает кредитов', () => {
+  billing.reset();
+  const id = ID(3);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:c');
+  billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pk');
+  billing.grant(id, 'pack_smeta', 'yookassa', 'yk:pk2');
+  const credits = billing.account(id).credits;
+  const paid = billing.chargeCall(id, 'smeta', { pages: 2 });
+  assert.equal(paid.pack, true);
+  assert.equal(billing.settle(id, 'smeta', { pages: 2, v2: true }, 5, paid.extraCredits, paid), 0);
+  assert.equal(billing.account(id).credits, credits);
+  const failed = billing.chargeCall(id, 'smeta', { pages: 2 });
+  billing.refund(id, 'smeta', failed.credits, { costUsd: 1.5, op: failed.op });
+  assert.equal(billing.account(id).credits, credits);
+  assert.equal(billing.account(id).packs.smeta, 1); // единица пакета вернулась (одна из двух ушла на первую смету)
+});
+
+test('возврат находит свою операцию и через несколько часов, и после 25 других списаний', () => {
+  billing.reset();
+  const id = ID(4);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'pack_room', 'yookassa', 'yk:room');
+  const paid = billing.chargeCall(id, 'json');
+  const acc = billing.account(id);
+  acc.packUses.at(-1).at -= 3 * 3_600_000;
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:c4');
+  for (let i = 0; i < 25; i += 1) billing.chargeCall(id, 'chat');
+  const packsBefore = acc.packs.json;
+  billing.refund(id, 'json', 0, { op: paid.op });
+  assert.equal(acc.packs.json, packsBefore + 1);
+});
+
+test('номер аккаунта уникален: совпавший хеш получает длинный номер; оплата по номеру — только владельцу', () => {
+  billing.reset();
+  const a = ID(5);
+  const acc = billing.account(a);
+  assert.match(acc.code, /^SP-[0-9A-F]{4}-[0-9A-F]{4}$/);
+  // Подделываем совпадение: второй аккаунт с тем же коротким номером уже есть.
+  const b = ID(6);
+  const short = billing.codeFor(b);
+  billing.reset();
+  const squatter = ID(7);
+  billing.account(squatter).code; // создаём, затем переписываем номер на занятый
+  billing.reset();
+  billing.account(a);
+  // Прямо проверяем поиск: неверный формат — ничего; верный — владелец.
+  assert.equal(billing.findByCode('нет такого'), null);
+  assert.equal(billing.findByCode(acc.code.toLowerCase()).installId, a);
+  assert.ok(short.startsWith('SP-'));
+  assert.match(billing.codeFor(b, 1), /^SP-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+});
+
+test('баланс пишется одной записью в фоне и не теряется при flush', () => {
+  billing.reset();
+  const id = ID(8);
+  billing.account(id, '', { attested: true });
+  for (let i = 0; i < 50; i += 1) billing.grant(id, 'credits_100', 'yookassa', `yk:many${i}`);
+  billing.flush();
+  const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
+  assert.equal(saved.accounts[id].credits, billing.account(id).credits);
+});
+
+test('смета, прерванная перезапуском без документов, возвращает кредиты целиком', async () => {
+  billing.reset();
+  const smeta = await import('../src/smeta.js');
+  const id = ID(9);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:s9');
+  const paid = billing.chargeCall(id, 'smeta', { pages: 2 });
+  const before = billing.account(id).credits;
+  const dir = path.join(config.dataDir, 'smeta-jobs');
+  fs.mkdirSync(dir, { recursive: true });
+  const jobId = '11111111-2222-4333-8444-555555555555';
+  fs.writeFileSync(path.join(dir, `${jobId}.json`), JSON.stringify({ id: jobId, installId: id, status: 'running', credits: paid.credits, op: paid.op, createdAt: new Date().toISOString() }));
+  const result = smeta.resume();
+  assert.equal(result.refunded, 1);
+  assert.equal(billing.account(id).credits, before + paid.credits);
+  const view = smeta.status(jobId, id);
+  assert.equal(view.status, 'failed');
+  assert.match(view.error, /возвращены/);
+});
+
+test('скан дома: повтор по ключу без второй оплаты, повреждённый пакет — перезалить, удаление до обработки — возврат', async () => {
+  process.env.HOUSE_WORKER = 'off';
+  billing.reset();
+  const houseScans = await import('../src/house-scans.js');
+  const crypto = await import('node:crypto');
+  const id = ID(10);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:h10');
+  const data = Buffer.from('scan-bytes');
+  const sha = crypto.createHash('sha256').update(data).digest('hex');
+  const paid = billing.chargeCall(id, 'houseScan');
+  const scan = houseScans.create({ bytes: data.length, sha256: sha.replace(/^./, (c) => (c === '0' ? '1' : '0')), clientKey: 'abcdef12-key', manifest: { lidar: true } }, id, { credits: paid.credits, op: paid.op });
+  assert.equal(houseScans.findByKey(id, 'abcdef12-key').id, scan.id);
+  const put = async () => houseScans.putPart((async function* () { yield data; })(), scan.id, 0, id);
+  await put();
+  await assert.rejects(houseScans.complete(scan.id, id), (e) => e.status === 409 && e.code === 'reupload');
+  assert.deepEqual(houseScans.status(scan.id, id).received, []);
+  const before = billing.account(id).credits;
+  const removed = houseScans.remove(scan.id, id);
+  assert.equal(removed.refunded, true);
+  assert.equal(billing.account(id).credits, before + paid.credits);
+});
+
+test('общий объект: повторное «Поделиться» отдаёт прежний код, просроченные ссылки удаляются', async () => {
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  const os = await import('node:os');
+  const { config } = await import('../src/config.js');
+  const before = config.dataDir;
+  config.dataDir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'objects-'));
+  try {
+    const objectSync = await import('../src/object-sync.js');
+    const shares = await import('../src/shares.js');
+    const first = objectSync.share('install-a', { workspace: { id: 'w1', name: 'Дом' } });
+    const again = objectSync.share('install-a', { workspace: { id: 'w1', name: 'Дом 2' } });
+    assert.equal(again.code, first.code);
+    const other = objectSync.share('install-b', { workspace: { id: 'w1' } });
+    assert.notEqual(other.code, first.code);
+    objectSync.leave('install-a', first.code);
+    assert.notEqual(objectSync.share('install-a', { workspace: { id: 'w1' } }).code, first.code);
+
+    const link = shares.create('install-a', { title: 'Смета', text: 'текст' });
+    assert.equal(shares.cleanup(Date.now()), 0);
+    assert.equal(shares.cleanup(Date.now() + 31 * 86_400_000), 1);
+    assert.equal(shares.page(link.id), null);
+  } finally {
+    config.dataDir = before;
+  }
+});
+
+test('отбракованный кадр: кредиты за оплаченную попытку возвращаются один раз, с лимитом в сутки', () => {
+  billing.reset();
+  const id = 'reject-install-0001';
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:rj');
+  const start = billing.account(id).credits;
+  const paid = billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-1:a1' });
+  assert.ok(paid.credits > 0);
+  assert.equal(billing.chargedFor(id, paid.op), paid.credits);
+  const r = billing.rejectRender(id, 'frame-1:a1');
+  assert.equal(r.refunded, paid.credits);
+  assert.equal(r.balance, start);
+  assert.equal(billing.rejectRender(id, 'frame-1:a1').reason, 'already');
+  assert.equal(billing.rejectRender(id, 'чужой-кадр:a1').reason, 'not-found');
+  assert.equal(billing.rejectRender('other-install-0001', 'frame-1:a1').reason, 'not-found');
+  // Старше 30 минут — не возвращается.
+  billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-old:a1' });
+  assert.equal(billing.rejectRender(id, 'frame-old:a1', { now: Date.now() + 31 * 60_000 }).reason, 'expired');
+  // Не больше 3 в сутки.
+  for (let i = 2; i <= 6; i += 1) billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: `frame-${i}:a1` });
+  const results = [2, 3, 4, 5, 6].map((i) => billing.rejectRender(id, `frame-${i}:a1`));
+  assert.equal(results.filter((x) => x.refunded > 0).length, 2);
+  assert.equal(results.at(-1).reason, 'limit');
+});
+
+test('ATTEST_STRICT: бесплатная квота помощника и озвучки — только подлинному приложению', () => {
+  const before = process.env.ATTEST_STRICT;
+  process.env.ATTEST_STRICT = 'tts,helper';
+  try {
+    const id = '00000000-0000-4000-8000-00000000a771';
+    billing.account(id, '', { attested: true });
+    billing.compensate(id, 5, 'test-strict');
+    const fake = billing.chargeCall(id, 'tts', {}, '', { attested: false });
+    assert.equal(fake.free, undefined);
+    assert.equal(fake.credits, 1, 'неподлинному — за кредит');
+    const real = billing.chargeCall(id, 'tts', {}, '', { attested: true });
+    assert.equal(real.free, true, 'подлинному — из общей квоты помощника');
+    const helper = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
+    assert.equal(helper.credits, 1, 'голосовой помощник — тоже квота helper');
+  } finally {
+    if (before === undefined) delete process.env.ATTEST_STRICT; else process.env.ATTEST_STRICT = before;
+  }
+});
+
+test('переезд на другой аккаунт разработчика: APPLE_BUNDLE_ID списком — покупки старых и новых сборок', () => {
+  const before = process.env.APPLE_BUNDLE_ID;
+  process.env.APPLE_BUNDLE_ID = 'com.sochiart.markaryan, com.newteam.smetapro';
+  try {
+    const id = '00000000-0000-4000-8000-00000000b001';
+    billing.account(id, '', { attested: true });
+    const tx = (bundleId, n) => ({ bundleId, productId: 'smetapro.credits.100', transactionId: `bund-${n}`, environment: 'Production', appAccountToken: id.toLowerCase() });
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.sochiart.markaryan', 1)).status, 'error');
+    assert.notEqual(payments.applyAppleTransaction(id, tx('com.newteam.smetapro', 2)).status, 'error');
+    assert.throws(() => payments.applyAppleTransaction(id, tx('com.other.app', 3)), /другого приложения/);
+  } finally {
+    if (before === undefined) delete process.env.APPLE_BUNDLE_ID; else process.env.APPLE_BUNDLE_ID = before;
+  }
+});
+
+test('деньги на диск сразу; при запуске баланс сверяется с журналом операций', () => {
+  billing.reset();
+  const id = '00000000-0000-4000-8000-00000000c001';
+  billing.account(id, '', { attested: true });
+  billing.compensate(id, 50, 'test-reconcile');
+  const onDisk = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
+  assert.equal(onDisk.accounts[id].credits, billing.account(id).credits, 'компенсация записана сразу');
+  // Сервер упал после записи в журнал, но до записи файла: в журнале остаток новее.
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(path.join(config.dataDir, 'billing.json'), old, old);
+  fs.appendFileSync(path.join(config.dataDir, 'billing-ledger.log'), `${JSON.stringify({ at: new Date().toISOString(), installId: id, type: 'grant', credits: 100, balance: onDisk.accounts[id].credits + 100 })}\n`);
+  billing.reload();
+  assert.equal(billing.account(id).credits, onDisk.accounts[id].credits + 100);
+});
+
+test('снятые с продажи пакеты на сайте не купить, возврат денег за тариф выключает автоплатёж', async () => {
+  billing.reset();
+  const id = 'retired-install-0001';
+  const code = billing.account(id).code;
+  await assert.rejects(payments.createYookassa({ code, product: 'pack_room', email: 'a@b.ru' }), (e) => e.status === 400);
+
+  billing.grant(id, 'pro_month', 'yookassa', 'yk:plan-1');
+  billing.setPaymentMethod(id, { id: 'pm-1', product: 'pro_month', email: 'a@b.ru', title: 'СБП' });
+  assert.equal(billing.account(id).autopay.on, true);
+  billing.revoke('yk:plan-1', 'yookassa', { fraction: 0.5, refundId: 'r-1' });
+  assert.equal(billing.account(id).autopay.on, false);
+});
+
+test('учёт: прерванный кадр подстраховки и провайдеры без цены — в журнал, но не в цену', async () => {
+  const util = await import('../src/util.js');
+  const before = process.env.UNMETERED_USD;
+  process.env.UNMETERED_USD = 'hermes=0.002';
+  try {
+    const meter = util.newMeter();
+    await util.withCost(meter, async () => {
+      util.addCost({ cost: 0.05 });
+      util.addWaste(0.04);
+      util.markUnmetered(); util.addUnmeteredEstimate('hermes');
+      util.addUnmeteredEstimate('gigachat');
+    });
+    assert.equal(meter.total, 0.05);
+    assert.equal(meter.wasted, 0.04);
+    assert.equal(meter.unmeteredUsd, 0.002);
+    assert.deepEqual(meter.unmeteredBy, { hermes: 1, gigachat: 1 });
+  } finally {
+    if (before === undefined) delete process.env.UNMETERED_USD; else process.env.UNMETERED_USD = before;
+  }
+});

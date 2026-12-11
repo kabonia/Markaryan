@@ -5,9 +5,19 @@
 // или LiDAR), и точка конька переносится в метры. Без размеров масштаб берётся по двери (стандарт ≈ 2,05 м) —
 // ниже точность. У каждого размера метка: measured (дан замер) / photo (геометрия по фото) / assumption.
 import { config } from './config.js';
+import { capToBudget } from './providers/openrouter.js';
 import { ApiError, request, readJSON, parseLooseJSON, outOfFunds, languageNote, addCost } from './util.js';
 
 const MODEL = () => process.env.HOUSE_ROOF_MODEL || 'google/gemini-4-hydrogen';
+/**
+ * Модель — только из списка сервера: приложение может попросить одну из них, но не любую (раньше любая строка с «/»
+ * уходила в OpenRouter — дорогая модель за цену дешёвой). HOUSE_ROOF_MODELS — через запятую; по умолчанию одна MODEL().
+ */
+export function roofModel(asked) {
+  const allowed = String(process.env.HOUSE_ROOF_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+  if (!allowed.includes(MODEL())) allowed.unshift(MODEL());
+  return typeof asked === 'string' && allowed.includes(asked) ? asked : MODEL();
+}
 const DOOR_HEIGHT = 2.05; // м, типичная входная дверь — масштаб «предположение», когда размеров нет
 
 const POINT = { type: 'array', items: { type: 'number' }, description: '[x, y] в долях 0..1000 от ширины и высоты фото; [] если точка не видна' };
@@ -258,16 +268,20 @@ export async function analyze(body, { meter } = {}) {
     content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${p}` } });
   });
   const payload = {
-    model: typeof body?.model === 'string' && body.model.includes('/') ? body.model : MODEL(),
+    model: roofModel(body?.model),
     messages: [{ role: 'system', content: `${SYSTEM}\n\nОтветь ТОЛЬКО одним JSON‑объектом по схеме.` }, { role: 'user', content }],
     max_tokens: 12_000,
     response_format: { type: 'json_object' },
     reasoning: { effort: body?.effort === 'high' ? 'high' : 'medium', exclude: true },
+    // Запрет хранить и учить на запросе — как у остальных запросов (OPENROUTER_DATA_COLLECTION=deny).
+    ...(config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {}),
     usage: { include: true },
   };
   // Схема — текстом: строгий json_schema у части маршрутов Gemini режет вложенные массивы.
   payload.messages[0].content += `\nСхема:\n${JSON.stringify(SCHEMA)}`;
   payload.messages[0].content += languageNote(body?.language);
+  // Потолок расхода, как у остальных вызовов: длина ответа — в пределах бюджета вызова; не помещается — отказ до вызова.
+  capToBudget(payload, { minOut: 2_000 });
   const response = await request(`${config.openrouter.base}/chat/completions`, {
     method: 'POST', headers: { Authorization: `Bearer ${config.openrouter.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   }, 240_000);

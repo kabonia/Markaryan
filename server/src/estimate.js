@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, hasHermesJson } from './config.js';
 import * as hermes from './providers/hermes.js';
-import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered } from './util.js';
+import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered, addUnmeteredEstimate } from './util.js';
 import { PRICE_SEARCH_USD } from './pricing.js';
 import { normalizePlace } from './market.js';
 
@@ -15,8 +15,36 @@ const BATCH = 5;
 let ask = (city, items, opts) => askModel(city, items, opts);
 export function setAsk(fn) { ask = fn || ((city, items, opts) => askModel(city, items, opts)); }
 const cacheFile = () => path.join(config.dataDir, 'estimate-cache.json');
-const readCache = () => { try { return JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); } catch { return {}; } };
-const writeCache = (cache) => { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(cacheFile(), JSON.stringify(cache)); };
+/**
+ * Кэш цен — один объект в памяти на весь сервер (раньше файл разбирался дважды на каждый запрос, а параллельные
+ * запросы затирали находки друг друга). На диск — в фоне, атомарно (tmp + rename), без записей старше 7 дней.
+ */
+let cacheMemo = null;
+let cacheDir = null;
+let cacheTimer = null;
+const readCache = () => {
+  if (cacheMemo && cacheDir === config.dataDir) return cacheMemo;
+  cacheDir = config.dataDir;
+  try { cacheMemo = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); } catch { cacheMemo = {}; }
+  return cacheMemo;
+};
+const writeCache = () => {
+  if (cacheTimer) return;
+  const file = cacheFile();
+  cacheTimer = setTimeout(() => {
+    cacheTimer = null;
+    const cutoff = Date.now() - CACHE_DAYS * 86_400_000;
+    for (const [k, entry] of Object.entries(cacheMemo || {})) if (!(entry?.at > cutoff)) delete cacheMemo[k];
+    const data = JSON.stringify(cacheMemo || {});
+    fs.promises.mkdir(path.dirname(file), { recursive: true })
+      .then(() => fs.promises.writeFile(`${file}.tmp`, data))
+      .then(() => fs.promises.rename(`${file}.tmp`, file))
+      .catch((error) => console.warn('[estimate] кэш цен не сохранился:', error.message));
+  }, 1000);
+  cacheTimer.unref?.();
+};
+/** Для тестов: забыть кэш в памяти. */
+export function resetCache() { cacheMemo = null; cacheDir = null; if (cacheTimer) { clearTimeout(cacheTimer); cacheTimer = null; } }
 const key = (city, item) => `${normalizePlace(city)}|${String(item.name).toLowerCase().trim()}|${String(item.unit || '').toLowerCase()}`;
 
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
@@ -42,7 +70,7 @@ async function orAlive() {
           const probe = await fetch(`${config.openrouter.base}/chat/completions`, {
             method: 'POST',
             headers: { ...auth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: config.openrouter.helperModels[0], messages: [{ role: 'user', content: '.' }], max_tokens: 1 }),
+            body: JSON.stringify({ model: config.openrouter.helperModels[0], messages: [{ role: 'user', content: '.' }], max_tokens: 1, ...noTraining() }),
             signal: AbortSignal.timeout(30_000),
           });
           live = probe.ok;
@@ -68,6 +96,9 @@ export function sanitize(row) {
     example: clean(row.example, 140), kind: row.kind === 'work' ? 'work' : 'material', sources };
 }
 
+/** OPENROUTER_DATA_COLLECTION=deny: только провайдеры, которые не хранят запросы и не учатся на них. */
+const noTraining = () => (config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {});
+
 async function askModel(city, items, opts = {}) {
   const { apiKey, base, helperModels } = config.openrouter;
   // «quality» (estimates from documents): a strong model and more sources per line.
@@ -92,7 +123,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
   const system = useHermes ? knowledgeSystem : webSystem;
   // Hermes (профиль smeta-json): цены из знания рынка; при сбое — OpenRouter (веб, если живой).
   if (useHermes) {
-    markUnmetered();
+    markUnmetered(); addUnmeteredEstimate('hermes');
     try {
       const result = await hermes.json({ system, messages: [{ role: 'user', text: list }], maxTokens: 8_000, timeoutMs: 420_000 });
       const items = Array.isArray(result) ? result : result?.items;
@@ -105,7 +136,9 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: list }],
-      max_tokens: opts.maxTokens || 6000, plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
+      // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
+      // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
+      max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, ...noTraining(), plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
   }, 240_000);
   const body = await readJSON(response);
   addCost(body?.usage);
@@ -120,7 +153,7 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
 /** Сколько позиций придётся искать (нет свежей цены в кэше или есть уточнение) — по ним считается цена задачи. */
 export function missingCount(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
-  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40)
+  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, Math.min(Number(body?.maxItems) || 40, 200))
     .map((it) => ({ name: clean(it?.name, 200), unit: clean(it?.unit, 20), hint: clean(it?.hint, 300) })).filter((it) => it.name);
   const cache = readCache();
   const fresh = (entry) => entry && Date.now() - entry.at < CACHE_DAYS * 86_400_000;
@@ -129,7 +162,7 @@ export function missingCount(body, opts = {}) {
 
 export async function priceEstimate(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
-  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, body?.maxItems || 40).map((it) => ({
+  const items = (Array.isArray(body?.items) ? body.items : []).slice(0, Math.min(Number(body?.maxItems) || 40, 200)).map((it) => ({
     name: clean(it?.name, 200), amount: clean(it?.amount, 60), unit: clean(it?.unit, 20), quantity: num(it?.quantity), kind: it?.kind === 'work' ? 'work' : 'material',
     hint: clean(it?.hint, 300),
   })).filter((it) => it.name);
@@ -179,7 +212,7 @@ export async function priceEstimate(body, opts = {}) {
     const pair = useHermes ? 1 : Math.min(Math.max(Number(opts.retryBatch) || 1, 1), 4);
     for (let i = 0; i < retry.length; i += pair) again.push(retry.slice(i, i + pair));
     (await mapLimit(again, useHermes ? 1 : 8, tryAsk)).forEach((found, i) => keep(again[i], found));
-    if (priced) writeCache(cache);
+    if (priced) writeCache();
     // What was found stays in the cache (a rerun does not pay for it again); the estimate itself stops, no empty lines.
     const broke = errors.find(isOutOfFunds);
     if (broke) throw broke;

@@ -839,7 +839,7 @@ struct VoiceCommandCard: View {
     }
 
     /// Объект без фото (они остаются в телефоне) — в JSON для сервера. Из команды — только те, кого отметили
-    /// «Видно участникам объекта», и без личных заметок.
+    /// «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
     private static func payload(_ w: ProjectWorkspace) throws -> Any {
         var copy = w
         copy.projectPhotos = []
@@ -859,6 +859,23 @@ struct VoiceCommandCard: View {
                 shared.note = nil
                 return shared
             }
+        }
+        // Задачи: имя и контакты исполнителя уходят, только если это общий участник команды (или его нет в команде —
+        // тогда имя, но без телефона и Telegram).
+        let team = w.team ?? []
+        func digits(_ s: String?) -> String { String((s ?? "").filter(\.isNumber).suffix(10)) }
+        func handle(_ s: String?) -> String { (s ?? "").lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" } }
+        let sharedPhones = Set(team.filter(\.shared).map { digits($0.phone) }.filter { !$0.isEmpty })
+        let sharedHandles = Set(team.filter(\.shared).map { handle($0.telegram) }.filter { !$0.isEmpty })
+        let sharedNames = Set(team.filter(\.shared).map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
+        let privateNames = Set(team.filter { !$0.shared }.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
+        copy.tasks = copy.tasks.map { task in
+            var t = task
+            if !sharedPhones.contains(digits(t.assigneePhone)) { t.assigneePhone = nil }
+            if !sharedHandles.contains(handle(t.assigneeTelegram)) { t.assigneeTelegram = nil }
+            let name = t.assignee.trimmingCharacters(in: .whitespaces).lowercased()
+            if privateNames.contains(name) && !sharedNames.contains(name) { t.assignee = "" }
+            return t
         }
         return try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy))
     }
@@ -914,6 +931,12 @@ struct VoiceCommandCard: View {
         guard let code = code(id) else { return }
         _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
         remember(id, code: nil, version: 0)
+    }
+
+    /// Объект удалён на iPhone: закрыть доступ на сервере (владелец — объект удаляется, участник — выходит из него).
+    /// Код берётся заранее: настройки объекта к этому времени уже стёрты.
+    static func leave(code: String) async {
+        _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
     }
 }
 

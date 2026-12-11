@@ -11,7 +11,7 @@ import SwiftUI
 @MainActor enum SmetaIntentStore {
     /// Живое хранилище приложения. Если Siri подняла приложение в фоне и экранов ещё нет — AppStore читает
     /// сохранённое с диска; всё, что меняем, сразу пишем на диск (`within` → `flush`).
-    static func store() -> AppStore { HelperCenter.shared.store ?? AppStore() }
+    static func store() -> AppStore { HelperCenter.shared.store ?? AppStore.main() }
 
     static var language: SiriLanguage { SiriLanguage(code: AppLanguage.code) }
     static var symbol: String { CalculationEngine.currencySymbol }

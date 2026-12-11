@@ -19,7 +19,7 @@ const form = (fields) => {
   return f;
 };
 
-test('строка без объёма отброшена — номера строк и цены совпадают с позицией', () => {
+test('строка без объёма отброшена — номера строк и цены совпадают с позицией', async () => {
   const created = tenders.create(OWNER, {
     title: 'Ванная', city: 'Сочи',
     lines: [
@@ -39,7 +39,7 @@ test('строка без объёма отброшена — номера ст�
   assert.match(page, /name="p0"/);
   assert.match(page, /name="p1"/);
   assert.doesNotMatch(page, /name="p3"/);
-  const result = tenders.bid(created.id, form({ name: 'Бригада Юг', phone: '8 918 123-45-67', p0: '1500', p1: '1700' }), '10.0.0.1');
+  const result = await tenders.bid(created.id, form({ name: 'Бригада Юг', phone: '8 918 123-45-67', p0: '1500', p1: '1700' }), '10.0.0.1');
   assert.equal(result.total, 1500 * 4 + 1700 * 20);
   const bid = tenders.get(OWNER, created.id).bids[0];
   assert.deepEqual(bid.prices, [1500, 1700]);
@@ -56,7 +56,7 @@ test('больше 80 строк — уходят первые 80 с объём�
   assert.equal(t.lines[79].i, 79);
 });
 
-test('телефон: 8…, +7…, 9… без кода — один подрядчик; короткий номер не принимается', () => {
+test('телефон: 8…, +7…, 9… без кода — один подрядчик; короткий номер не принимается', async () => {
   assert.equal(tenders.phoneDigits('918 123-45-67'), '79181234567');
   assert.equal(tenders.phoneDigits('+7 (918) 123-45-67'), '79181234567');
   assert.equal(tenders.phoneDigits('89181234567'), '79181234567');
@@ -64,48 +64,101 @@ test('телефон: 8…, +7…, 9… без кода — один подря�
   assert.equal(tenders.contractorId('+7 918 123 45 67'), id);
   assert.equal(tenders.contractorId('8-918-123-45-67'), id);
   const created = tenders.create(OWNER, { title: 'Покраска', lines: [{ name: 'Покраска стен', unit: 'м²', quantity: 30 }] });
-  assert.throws(() => tenders.bid(created.id, form({ name: 'Иван', phone: '12345', p0: '300' }), '10.0.0.2'), /телефон/i);
-  tenders.bid(created.id, form({ name: 'Иван', phone: '918 123-45-67', p0: '300' }), '10.0.0.2');
-  tenders.bid(created.id, form({ name: 'Иван', phone: '+7 918 123-45-67', p0: '280' }), '10.0.0.2');
+  await assert.rejects(() => tenders.bid(created.id, form({ name: 'Иван', phone: '12345', p0: '300' }), '10.0.0.2'), /телефон/i);
+  await tenders.bid(created.id, form({ name: 'Иван', phone: '918 123-45-67', p0: '300' }), '10.0.0.2');
+  await tenders.bid(created.id, form({ name: 'Иван', phone: '+7 918 123-45-67', p0: '280' }), '10.0.0.2');
   const bids = tenders.get(OWNER, created.id).bids;
   assert.equal(bids.length, 1, 'тот же номер обновляет предложение, а не добавляет второе');
   assert.equal(bids[0].phone, '+79181234567');
   assert.equal(bids[0].prices[0], 280);
   // Иностранный номер с «+» принимается как есть.
-  tenders.bid(created.id, form({ name: 'Алесь', phone: '+375 29 123-45-67', p0: '310' }), '10.0.0.2');
+  await tenders.bid(created.id, form({ name: 'Алесь', phone: '+375 29 123-45-67', p0: '310' }), '10.0.0.2');
   assert.equal(tenders.get(OWNER, created.id).bids.find((b) => b.name === 'Алесь').phone, '+375291234567');
 });
 
-test('каталог «Проверено замерами»: только с галочкой, после приёмки, по городу и специальности; без галочки — уходит', () => {
-  const created = tenders.create(OWNER, { title: 'Электрика', city: 'Сочи', lines: [{ name: 'Розетки', unit: 'шт', quantity: 10 }] });
-  const page = tenders.page(created.id);
-  assert.match(page, /name="listed"/);
-  assert.match(page, /Показывать моё имя, телефон и рейтинг по замерам/);
-  assert.match(page, /value="electrician"/);
-  tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
-  tenders.bid(created.id, form({ name: 'Пётр', phone: '+7 900 444-55-66', p0: '450' }), '10.0.0.3');
-  // До приёмки каталог пуст: рейтинга по замерам ещё нет.
-  assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
-  const t = tenders.get(OWNER, created.id);
-  const sergey = t.bids.find((b) => b.name === 'Сергей');
-  assert.deepEqual(sergey.trades, ['electrician', 'plumber']);
-  tenders.choose(OWNER, created.id, sergey.id);
-  tenders.review(OWNER, created.id, { checks: 10, ok: 9, defects: 1 });
-  const list = tenders.directory({ city: 'г. Сочи', trade: 'electrician' }).contractors;
-  assert.equal(list.length, 1);
-  assert.equal(list[0].name, 'Сергей');
-  assert.equal(list[0].phone, '+79001112233');
-  assert.equal(list[0].rating.checks, 10);
-  assert.ok(Math.abs(list[0].rating.share - 0.9) < 1e-9);
-  assert.match(tenders.contractorPage(list[0].id), /В каталоге «Проверено замерами»/);
-  assert.equal(tenders.directory({ city: 'Сочи', trade: 'tiler' }).contractors.length, 0);
-  assert.equal(tenders.directory({ city: 'Краснодар' }).contractors.length, 0);
-  // Пётр не давал согласия — его нет, даже с приёмкой.
-  assert.ok(!tenders.directory({ city: 'Сочи' }).contractors.some((c) => c.name === 'Пётр'));
-  // Новое предложение без галочки — подрядчик уходит из каталога.
-  const other = tenders.create(OWNER, { title: 'Ещё', city: 'Сочи', lines: [{ name: 'Свет', unit: 'шт', quantity: 2 }] });
-  tenders.bid(other.id, form({ name: 'Сергей', phone: '89001112233', p0: '600' }), '10.0.0.4');
-  assert.equal(tenders.directory({ city: 'Сочи' }).contractors.length, 0);
+test('каталог «Проверено замерами»: галочка + код на номер; приёмки у двух заказчиков, пересчитанные сервером; чужой номер ничего не меняет', async () => {
+  process.env.SMS_PROVIDER = 'log';
+  process.env.TENDER_REVIEW_DAYS = '0';
+  const phoneVerify = await import('../src/phone-verify.js');
+  phoneVerify.reset();
+  const codes = [];
+  const log = console.log;
+  console.log = (line, ...rest) => { const m = /^\[sms\] код для \+\d+: (\d{6})$/.exec(String(line)); if (m) codes.push(m[1]); else log(line, ...rest); };
+  const items = (ok, bad) => [...Array(ok).fill({ kind: 'flatness', deviationMm: 2, toleranceMm: 3 }), ...Array(bad).fill({ kind: 'flatness', deviationMm: 6, toleranceMm: 3 })];
+  try {
+    const created = tenders.create(OWNER, { title: 'Электрика', city: 'Сочи', lines: [{ name: 'Розетки', unit: 'шт', quantity: 10 }] });
+    const page = tenders.page(created.id);
+    assert.match(page, /name="listed"/);
+    assert.match(page, /value="electrician"/);
+    const first = await tenders.bid(created.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '500', listed: '1', trade: ['electrician', 'plumber', 'hacker'] }), '10.0.0.3');
+    assert.ok(first.verify?.id, 'галочка — код на номер');
+    assert.match(tenders.thanks(created.id, first), /Код из SMS/);
+    await tenders.bid(created.id, form({ name: 'Пётр', phone: '+7 900 444-55-66', p0: '450' }), '10.0.0.3');
+    // Неверный код — нет; верный — запись с отметкой согласия.
+    assert.throws(() => tenders.confirmListing(form({ request: first.verify.id, code: '000000' === codes[0] ? '111111' : '000000' })), /Неверный код/);
+    const done = tenders.confirmListing(form({ request: first.verify.id, code: codes.shift() }));
+    assert.equal(done.action, 'list');
+    const sergey = tenders.get(OWNER, created.id).bids.find((b) => b.name === 'Сергей');
+    assert.deepEqual(sergey.trades, ['electrician', 'plumber']);
+    tenders.choose(OWNER, created.id, sergey.id);
+    tenders.review(OWNER, created.id, { items: items(9, 1) });
+    // Одна приёмка (один заказчик) — ещё не каталог.
+    assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
+    // Приёмка у другого заказчика, но только числами (без списка проверок) — сервер её не пересчитал: не каталог.
+    const OTHER = 'tender-owner-second-0001';
+    const second = tenders.create(OTHER, { title: 'Щиток', city: 'Сочи', lines: [{ name: 'Щиток', unit: 'шт', quantity: 1 }] });
+    await tenders.bid(second.id, form({ name: 'Сергей', phone: '+7 900 111-22-33', p0: '5000', listed: '1', trade: ['electrician', 'plumber'] }), '10.0.0.5');
+    tenders.choose(OTHER, second.id, tenders.get(OTHER, second.id).bids[0].id);
+    tenders.review(OTHER, second.id, { checks: 10, ok: 10, defects: 0 });
+    assert.deepEqual(tenders.directory({ city: 'Сочи' }).contractors, []);
+    // Тот же заказчик присылает список проверок — теперь каталог; «в норме» сервер считает сам (присланный ok не нужен).
+    tenders.review(OTHER, second.id, { items: items(8, 2), ok: 10 });
+    const list = tenders.directory({ city: 'г. Сочи', trade: 'electrician' }).contractors;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].name, 'Сергей');
+    assert.equal(list[0].phone, '+79001112233');
+    assert.equal(list[0].rating.checks, 20);
+    assert.ok(Math.abs(list[0].rating.share - 0.85) < 1e-9);
+    // Отзыв не переименовывает подрядчика; предложение с другим именем без кода — тоже.
+    const third = tenders.create(OWNER, { title: 'Ещё', city: 'Сочи', lines: [{ name: 'Свет', unit: 'шт', quantity: 2 }] });
+    await tenders.bid(third.id, form({ name: 'Мошенник', phone: '89001112233', p0: '600', listed: '1', trade: ['electrician'] }), '10.0.0.9');
+    tenders.choose(OWNER, third.id, tenders.get(OWNER, third.id).bids[0].id);
+    tenders.review(OWNER, third.id, { items: items(3, 0) });
+    assert.equal(tenders.directory({ city: 'Сочи' }).contractors[0].name, 'Сергей');
+    // Предложение с этим номером без галочки каталог не трогает (раньше — удаляло конкурента).
+    const fourth = tenders.create(OTHER, { title: 'X', city: 'Сочи', lines: [{ name: 'Свет', unit: 'шт', quantity: 1 }] });
+    await tenders.bid(fourth.id, form({ name: 'Кто-то', phone: '89001112233', p0: '1' }), '10.0.0.10');
+    assert.equal(tenders.directory({ city: 'Сочи' }).contractors.length, 1);
+    // Пётр не давал согласия — его нет.
+    assert.ok(!tenders.directory({ city: 'Сочи' }).contractors.some((c) => c.name === 'Пётр'));
+    // Убрать себя — только по коду на номер записи.
+    await assert.rejects(() => tenders.requestUnlist(list[0].id, form({ phone: '+7 900 444-55-66' }), '10.0.0.11'), /не совпадает/);
+    const un = await tenders.requestUnlist(list[0].id, form({ phone: '+7 900 111-22-33' }), '10.0.0.11');
+    codes.length = 0; // коды отправок «Мошенника» не нужны
+    // Лимит: 3 кода на номер в сутки — третий (после записи и «Мошенника») уже был; новый — 429.
+    await assert.rejects(() => tenders.requestUnlist(list[0].id, form({ phone: '+7 900 111-22-33' }), '10.0.0.12'), /Слишком много/);
+    assert.ok(un.id);
+  } finally {
+    console.log = log;
+    delete process.env.SMS_PROVIDER;
+    delete process.env.TENDER_REVIEW_DAYS;
+  }
+});
+
+test('приёмка — не раньше TENDER_REVIEW_DAYS после выбора; без поставщика SMS запись в каталог не публикуется', async () => {
+  const created = tenders.create(OWNER, { title: 'Плитка', city: 'Тула', lines: [{ name: 'Плитка', unit: 'м²', quantity: 5 }] });
+  const res = await tenders.bid(created.id, form({ name: 'Анна', phone: '+7 901 000-00-01', p0: '900', listed: '1' }), '10.0.1.1');
+  assert.match(res.verify.error, /недоступно/);
+  tenders.choose(OWNER, created.id, tenders.get(OWNER, created.id).bids[0].id);
+  assert.throws(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }), /через 7 дн/);
+  assert.doesNotThrow(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }, Date.now() + 8 * 86_400_000));
+  // Лимиты списка проверок: до 200 пунктов, вид — до 40 символов.
+  const later = Date.now() + 8 * 86_400_000;
+  const item = { kind: 'flatness_wall_tile', deviationMm: 1, toleranceMm: 2 };
+  assert.throws(() => tenders.review(OWNER, created.id, { items: Array(201).fill(item) }, later), /Не больше 200/);
+  assert.throws(() => tenders.review(OWNER, created.id, { items: [...Array(3).fill(item), { ...item, kind: 'x'.repeat(41) }] }, later), /длинный вид/);
+  assert.doesNotThrow(() => tenders.review(OWNER, created.id, { items: Array(200).fill(item) }, later));
+  assert.ok(JSON.stringify({ items: Array(200).fill({ ...item, kind: 'flatness_floor_laminate', deviationMm: -12.5, toleranceMm: 10 }) }).length < 16 * 1024);
 });
 
 test('сервер: каталог по ключу установки, публикация вакансий только владельцу, шаблоны магазинов', async (t) => {

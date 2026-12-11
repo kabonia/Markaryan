@@ -65745,6 +65745,29 @@
         }
       }
     },
+    "Приёмку можно отправить через %lld дн. после выбора подрядчика — когда работы сделаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can submit the final inspection %lld days after choosing the contractor — once the work is done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrá enviar la recepción de obra %lld días después de elegir al contratista, cuando el trabajo esté terminado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选定承包商 %lld 天后（工程完工时）才能提交验收。"
+          }
+        }
+      }
+    },
     "Приёмка без приёмщика": {
       "extractionState": "manual",
       "localizations": {
@@ -76924,6 +76947,52 @@
         }
       }
     },
+    "6 дизайн‑концепций, 20 фотореалистичных кадров, цены рынка на 100 позиций, 1 смета по документам до 260 позиций, 5 разборов фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 design concepts, 20 photorealistic renders, market prices for 100 items, 1 estimate from documents (up to 260 items), 5 photo analyses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 conceptos de diseño, 20 imágenes fotorrealistas, precios de mercado para 100 partidas, 1 presupuesto a partir de documentos (hasta 260 partidas), 5 análisis de fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 个设计方案、20 张照片级渲染图、100 项市场价格、1 份按项目文件编制的预算（最多 260 项）、5 次照片分析"
+          }
+        }
+      }
+    },
+    "1 смета по документам до 420 позиций, цены рынка на 40 позиций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 estimate from documents (up to 420 items), market prices for 40 items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 presupuesto a partir de documentos (hasta 420 partidas), precios de mercado para 40 partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 份按项目文件编制的预算（最多 420 项）、40 项市场价格"
+          }
+        }
+      }
+    },
     "Смета по документам (АР, КР, ТЗ)": {
       "extractionState": "manual",
       "localizations": {
@@ -78159,19 +78228,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take photo"
+            "value": "Capture"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tomar foto"
+            "value": "Capturar"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拍照"
+            "value": "拍摄"
           }
         }
       }
@@ -119764,6 +119833,29 @@
         }
       }
     },
+    "Фото 360° готовы — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photos are ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos 360° están listas: salga a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片已就绪，去走走吧"
+          }
+        }
+      }
+    },
     "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
       "extractionState": "manual",
       "localizations": {
@@ -129328,6 +129420,29 @@
         }
       }
     },
+    "Фото 360° улицы готово — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° street photo is ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto 360° de la calle está lista: salga a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景 360° 照片已就绪，去走走吧"
+          }
+        }
+      }
+    },
     "Улица сохранена: в следующий раз она откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
       "extractionState": "manual",
       "localizations": {
@@ -129788,6 +129903,29 @@
         }
       }
     },
+    "«Фото 360° комнат» — комнаты в фотокачестве; на улице «Фото 360° улицы» рисует фасад, террасу и двор. «3D‑модель / Фото 360°» — переключить вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“360° room photos” shows the rooms in photo quality; outside, “360° street photo” renders the facade, terrace and yard. “3D model / 360° photo” switches the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Fotos 360° de habitaciones» muestra las habitaciones con calidad fotográfica; fuera, «Foto 360° de la calle» dibuja la fachada, la terraza y el patio. «Modelo 3D / Foto 360°» cambia la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“房间 360° 照片”以照片级画质呈现房间；在室外，“街景 360° 照片”会渲染外立面、露台和院子。“3D 模型 / 360° 照片”用于切换视图。"
+          }
+        }
+      }
+    },
     "«Снять» — кино‑прогулка, фото 4K этого вида и видео прогулки для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия.": {
       "extractionState": "manual",
       "localizations": {
@@ -129807,6 +129945,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "“拍摄”提供电影漫游、此视角的 4K 照片，以及用于社交媒体和房源的漫游视频。在 3D 中行走免费；由 AI 渲染的内容会在点按前显示价格。"
+          }
+        }
+      }
+    },
+    "«Снять» — видеоролик прогулки, фото 4K этого вида и видео для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Capture” gives you a walk video, a 4K photo of this view and videos for social media and listings. Walking in 3D is free; for anything AI renders, the price is shown before you tap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Capturar» ofrece el vídeo del paseo, una foto 4K de esta vista y vídeos para redes y anuncios. Caminar en 3D es gratis; lo que dibuja la IA muestra el precio antes de tocar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“拍摄”提供漫游视频、此视角的 4K 照片，以及用于社交媒体和房源的视频。在 3D 中行走免费；由 AI 渲染的内容会在点按前显示价格。"
           }
         }
       }
@@ -134779,6 +134940,29 @@
         }
       }
     },
+    "Видеоролик прогулки: %lld кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video: %lld frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo: %lld fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频：%lld 帧"
+          }
+        }
+      }
+    },
     "Кино‑прогулка: %lld кадров — %lld кредитов": {
       "extractionState": "manual",
       "localizations": {
@@ -134798,6 +134982,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游：%lld 帧 — %lld 积分"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки: %lld кадров — %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video: %lld frames — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo: %lld fotogramas — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频：%lld 帧 — %lld 积分"
           }
         }
       }
@@ -134867,6 +135074,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍摄已停止。画面已保存——“拍摄 → 电影漫游”可免费生成视频。"
+          }
+        }
+      }
+    },
+    "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» соберёт видео бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shooting stopped. The frames are saved — “Capture → Walk video” will put the video together for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación detenida. Los fotogramas están guardados: «Capturar → Vídeo del paseo» montará el vídeo gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄已停止。画面已保存——“拍摄 → 漫游视频”可免费合成视频。"
           }
         }
       }
@@ -165806,6 +166036,29 @@
         }
       }
     },
+    "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photos saved: next time they open instantly and for free. Gold rings on the floor move you between points."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° guardadas: la próxima vez se abrirán al instante y gratis. Los anillos dorados del suelo te llevan de un punto a otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片已保存：下次立即免费打开。地面上的金色圆环用于在拍摄点之间移动。"
+          }
+        }
+      }
+    },
     "ИИ · %lld точек 360° · %lld кредитов": {
       "extractionState": "manual",
       "localizations": {
@@ -165940,6 +166193,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游画面已保存，但视频未能生成——“拍摄 → 电影漫游”将免费拍摄。"
+          }
+        }
+      }
+    },
+    "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video frames are saved, but the video failed — “Capture → Walk video” will put it together for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas del vídeo están guardados, pero el vídeo falló: «Capturar → Vídeo del paseo» lo montará gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频画面已保存，但视频未能生成——“拍摄 → 漫游视频”将免费合成。"
           }
         }
       }
@@ -166772,6 +167048,29 @@
         }
       }
     },
+    "Фото 360° уже рисуются — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photos are already being rendered — see the progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos 360° ya se están generando: consulta el progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片正在生成——可在任务栏查看进度。"
+          }
+        }
+      }
+    },
     "Кино‑прогулка уже снимается — ход на плашке задач.": {
       "extractionState": "manual",
       "localizations": {
@@ -166791,6 +167090,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游已在拍摄中——可在任务栏查看进度。"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки уже снимается — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walk video is already being made — see its progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo del paseo ya se está creando: consulta su progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频已在制作中——可在任务栏查看进度。"
           }
         }
       }
@@ -212768,6 +213090,2145 @@
           "stringUnit": {
             "state": "translated",
             "value": "俯视 · %@"
+          }
+        }
+      }
+    },
+    "Сделать видеоролик": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear el vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作视频"
+          }
+        }
+      }
+    },
+    "Готовое видео пролёта по квартире с дизайном — показать семье, клиенту, выложить в Reels. ИИ рисует ракурсы в фотокачестве, iPhone собирает ролик с движением камеры. Ходить в нём нельзя — это фильм. 2–3 минуты, можно свернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ready fly-through video of the designed flat — to show family or a client, post to Reels. AI draws photoreal views, the iPhone assembles a clip with camera motion. You cannot walk in it — it is a film. 2–3 minutes, you can minimise."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo listo del recorrido por el piso con el diseño, para la familia, un cliente o Reels. La IA dibuja vistas fotorrealistas y el iPhone monta el clip con movimiento de cámara. No se puede caminar: es una película. 2–3 minutos, puede minimizar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的公寓漫游成片——给家人、客户看或发 Reels。AI 绘制照片级视角，iPhone 合成带镜头运动的视频。不能在其中行走——这是影片。2–3 分钟，可最小化。"
+          }
+        }
+      }
+    },
+    "Сделать фото 360° комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make 360° photos of rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear fotos 360° de las habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作房间 360° 照片"
+          }
+        }
+      }
+    },
+    "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин (точки рисуются по очереди), можно свернуть. Оплата один раз: потом открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal walk: in every room AI draws a 360° view from capture points exactly over your 3D model. You stand at a point, look around and walk with the joystick from point to point. Takes about %lld min (points are drawn one by one), you can minimise. Paid once: afterwards it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo fotorrealista: en cada habitación la IA dibuja una vista 360° desde puntos de captura según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto. Unos %lld min (los puntos se dibujan uno tras otro), puede minimizar. Se paga una vez: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级漫游：AI 严格按您的 3D 模型在每个房间的拍摄点绘制 360° 视图。站在点上环顾，用摇杆在点之间移动。约 %lld 分钟（逐点绘制），可最小化。一次付费，之后免费打开。"
+          }
+        }
+      }
+    },
+    "Сделать фото 360° улицы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make 360° photos of the street"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear fotos 360° de la calle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作街景 360° 照片"
+          }
+        }
+      }
+    },
+    "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI will draw the facade, terrace and yard in photo quality from points around the house, and the view from the windows will match. Walk around the house with the joystick from point to point. Takes about %lld min, you can minimise. Paid once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibujará la fachada, la terraza y el patio con calidad de foto desde puntos alrededor de la casa, y la vista desde las ventanas será igual. Camine alrededor con el joystick de punto en punto. Unos %lld min, puede minimizar. Se paga una vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会从房屋周围的点以照片质量绘制外立面、露台和院子，窗外景色也随之一致。用摇杆绕房屋在点之间移动。约 %lld 分钟，可最小化。一次付费。"
+          }
+        }
+      }
+    },
+    "Фото 360°: тяните по экрану — осмотреться. Джойстик — идти от точки к точке (держите — идёте дальше), золотые кольца — куда можно перейти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photo: drag the screen to look around. Joystick — walk from point to point (hold it to keep going); gold rings show where you can go."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360°: arrastre la pantalla para mirar. Joystick: caminar de punto en punto (manténgalo para seguir); los anillos dorados indican adónde ir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片：拖动屏幕环顾。摇杆——在点之间行走（按住持续前进），金色圆环表示可去的位置。"
+          }
+        }
+      }
+    },
+    "Как гулять?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to walk?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo pasear?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何漫游？"
+          }
+        }
+      }
+    },
+    "Фото 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片"
+          }
+        }
+      }
+    },
+    "Фото 360° улицы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° street photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360° de la calle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景 360° 照片"
+          }
+        }
+      }
+    },
+    "Фото 360° комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° room photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° de habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间 360° 照片"
+          }
+        }
+      }
+    },
+    "Видеоролик — для показа и соцсетей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video — to show and share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo: para mostrar y redes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频——用于展示和社交"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频"
+          }
+        }
+      }
+    },
+    "Фото 360° здесь уже готово — открываю. Переключатель «3D‑модель / Фото 360°» справа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photo here is already ready — opening it. The “3D model / 360° photo” switch is on the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto 360° ya está lista, la abro. El interruptor «Modelo 3D / Foto 360°» está a la derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的 360° 照片已就绪——正在打开。右侧有“3D 模型 / 360° 照片”切换。"
+          }
+        }
+      }
+    },
+    "Бесплатно · сразу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free · instant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · al instante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 · 即刻"
+          }
+        }
+      }
+    },
+    "Ваша квартира в 3D с дизайном. Ходите джойстиком куда угодно, тяните по экрану — смотрите вокруг. Вид — как в игре, не фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your flat in 3D with the design. Walk anywhere with the joystick, drag the screen to look around. It looks like a game, not a photo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su piso en 3D con el diseño. Camine adonde quiera con el joystick, arrastre la pantalla para mirar. Parece un juego, no una foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的 3D 公寓。用摇杆随意行走，拖动屏幕环顾。画面像游戏，不是照片。"
+          }
+        }
+      }
+    },
+    "Улица: ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Street: "
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calle: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景："
+          }
+        }
+      }
+    },
+    "Фотореалистичный вид в точках съёмки: ИИ рисует каждую комнату (и улицу) по вашей 3D‑модели. Стоите в точке, смотрите вокруг, джойстиком идёте от точки к точке; держите джойстик — идёте дальше. Около %lld мин, один раз — потом бесплатно. Переключатель «3D‑модель / Фото 360°» справа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal view at capture points: AI draws every room (and the street) over your 3D model. Stand at a point, look around, walk with the joystick from point to point; hold it to keep going. About %lld min, once — then free. The “3D model / 360° photo” switch is on the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista fotorrealista en puntos de captura: la IA dibuja cada habitación (y la calle) según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto; manténgalo para seguir. Unos %lld min, una vez; luego gratis. El interruptor «Modelo 3D / Foto 360°» está a la derecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄点的照片级视图：AI 按您的 3D 模型绘制每个房间（及街景）。站在点上环顾，用摇杆在点之间行走；按住持续前进。约 %lld 分钟，一次付费，之后免费。右侧有“3D 模型 / 360° 照片”切换。"
+          }
+        }
+      }
+    },
+    "Готовое видео пролёта по квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–3 минуты. В меню «Снять».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ready fly-through video of the designed flat — to show family or a client, post to Reels. It is a film: you cannot walk in it. 2–3 minutes. In the “Capture” menu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo listo del recorrido con el diseño, para la familia, un cliente o Reels. Es una película: no se puede caminar. 2–3 minutos. En el menú «Capturar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带设计的公寓漫游成片——给家人、客户看或发 Reels。这是影片，不能行走。2–3 分钟。在“拍摄”菜单中。"
+          }
+        }
+      }
+    },
+    "Как гулять": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何漫游"
+          }
+        }
+      }
+    },
+    "Приложение было закрыто во время работы. Откройте тот же экран — если результата нет, запустите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app was closed while the job was running. Open the same screen again — if there is no result, run it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app se cerró mientras se procesaba la tarea. Abre la misma pantalla de nuevo; si no hay resultado, vuelve a ejecutarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务进行时应用被关闭。请重新打开同一界面——如果没有结果，请再运行一次。"
+          }
+        }
+      }
+    },
+    "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a test purchase (TestFlight): no money was charged, so no credits are added."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una compra de prueba (TestFlight): no se cobró dinero, por eso no se añaden créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是测试购买（TestFlight）：未扣款，因此不会增加点数。"
+          }
+        }
+      }
+    },
+    "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This purchase belongs to another SmetaPro account. Contact support and we will move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta compra está vinculada a otra cuenta de SmetaPro. Escribe a soporte y la transferiremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此购买绑定在另一个 SmetaPro 账户。请联系客服，我们会为您转移。"
+          }
+        }
+      }
+    },
+    "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment went through, but the server has not answered yet. Credits will be added automatically once you are back online — no need to repeat anything."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El pago se realizó, pero el servidor aún no responde. Los créditos se añadirán automáticamente en cuanto haya conexión; no hace falta repetir nada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款已完成，但服务器尚未响应。恢复网络后点数会自动到账——无需重复操作。"
+          }
+        }
+      }
+    },
+    "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no subscriptions or purchases to restore. Purchased credits are kept on the server and are already in your balance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suscripciones ni compras que restaurar. Los créditos comprados se guardan en el servidor y ya están en tu saldo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可恢复的订阅或购买。已购点数保存在服务器上，已计入余额。"
+          }
+        }
+      }
+    },
+    "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not answer — try restoring again when you are online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no respondió: intenta restaurar de nuevo cuando haya conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器未响应——请在网络恢复后再次尝试恢复。"
+          }
+        }
+      }
+    },
+    "Подписка оформлена на другой аккаунт СметаПро (например, на старом iPhone). Напишите в поддержку — перенесём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The subscription belongs to another SmetaPro account (for example, on your old iPhone). Contact support and we will move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La suscripción está a nombre de otra cuenta de SmetaPro (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅属于另一个 SmetaPro 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
+          }
+        }
+      }
+    },
+    "Цена за ед., ₽": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit price, ₽"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio por unidad, ₽"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单价，₽"
+          }
+        }
+      }
+    },
+    "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera access. Allow the camera for the app in iPhone Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a la cámara. Permite la cámara para la app en Ajustes del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问相机。请在 iPhone 设置中允许本应用使用相机。"
+          }
+        }
+      }
+    },
+    "Сервер не смог принять скан. Снимите дом ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not accept the scan. Please scan the house again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no pudo aceptar el escaneo. Escanea la casa de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器无法接收扫描。请重新扫描房屋。"
+          }
+        }
+      }
+    },
+    "Пакет повредился при загрузке — отправляем ещё раз…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The package was damaged during upload — sending it again…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El paquete se dañó durante la subida: lo enviamos de nuevo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传时数据包损坏——正在重新发送…"
+          }
+        }
+      }
+    },
+    "Досылаем недостающие части…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the missing parts…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando las partes que faltan…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在补发缺失的部分…"
+          }
+        }
+      }
+    },
+    "для обхода дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the house walk-around"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para recorrer la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于绕房扫描"
+          }
+        }
+      }
+    },
+    "Мало места в памяти iPhone: свободно %@, %@ нужно около %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low iPhone storage: %@ free, %@ needs about %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en el iPhone: libre %@, %@ necesita unos %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间不足：可用 %@，%@ 约需 %@。"
+          }
+        }
+      }
+    },
+    "Пополнить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recargar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充值"
+          }
+        }
+      }
+    },
+    "Баланс загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading balance…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando saldo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载余额…"
+          }
+        }
+      }
+    },
+    "Смета платная — баланс загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate is paid — loading balance…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto es de pago: cargando saldo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算为付费功能——正在加载余额…"
+          }
+        }
+      }
+    },
+    "Нет ответа от сервера. Проверьте интернет и нажмите «Запустить» ещё раз — второй раз не спишем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer from the server. Check your internet and tap “Start” again — you will not be charged twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin respuesta del servidor. Revisa internet y pulsa «Iniciar» de nuevo: no cobraremos dos veces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器无响应。请检查网络并再次点按“开始”——不会重复扣费。"
+          }
+        }
+      }
+    },
+    "Вернуться": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Снятые кадры не потеряны. Перезапустите камеру и продолжайте обход или выйдите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured frames are not lost. Restart the camera and continue the walk-around, or exit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas capturados no se pierden. Reinicia la cámara y continúa el recorrido, o sal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拍摄的画面不会丢失。请重启相机继续绕行扫描，或退出。"
+          }
+        }
+      }
+    },
+    "Перезапустить камеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciar cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启相机"
+          }
+        }
+      }
+    },
+    "Выйти": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出"
+          }
+        }
+      }
+    },
+    "Мало места в памяти iPhone. Освободите хотя бы 0,5 ГБ (лучше 1,5 ГБ), иначе обход оборвётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low iPhone storage. Free up at least 0.5 GB (1.5 GB is better), or the walk-around will stop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en el iPhone. Libera al menos 0,5 GB (mejor 1,5 GB) o el recorrido se interrumpirá."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间不足。请至少释放 0.5 GB（最好 1.5 GB），否则扫描会中断。"
+          }
+        }
+      }
+    },
+    "Нет доступа к камере — без неё обход не снять. Разрешите камеру для приложения в Настройках iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera access — the walk-around cannot be captured without it. Allow the camera for the app in iPhone Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a la cámara no se puede hacer el recorrido. Permite la cámara para la app en Ajustes del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问相机——没有相机无法进行绕房扫描。请在 iPhone 设置中允许本应用使用相机。"
+          }
+        }
+      }
+    },
+    "Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro, начиная с iPhone 12 Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 3D house survey needs an iPhone with LiDAR (Pro models from iPhone 12 Pro). On this iPhone you can enter the house dimensions manually in “House estimate”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para medir la casa en 3D se necesita un iPhone con LiDAR (modelos Pro desde el iPhone 12 Pro). En este iPhone puedes introducir las medidas a mano en «Presupuesto de la casa»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋 3D 测量需要带 LiDAR 的 iPhone（iPhone 12 Pro 起的 Pro 机型）。在此 iPhone 上，可在“房屋预算”中手动输入房屋尺寸。"
+          }
+        }
+      }
+    },
+    "Запись на паузе: камера была прервана. Продолжим, когда камера снова найдёт дом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording paused: the camera was interrupted. We will continue when the camera finds the house again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación en pausa: la cámara se interrumpió. Continuaremos cuando la cámara vuelva a encontrar la casa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制已暂停：相机被中断。相机重新找到房屋后将继续。"
+          }
+        }
+      }
+    },
+    "Память iPhone почти заполнена — запись на паузе. Нажмите «Готово» или освободите место.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone storage is almost full — recording paused. Tap “Done” or free up space."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El almacenamiento del iPhone está casi lleno: grabación en pausa. Pulsa «Listo» o libera espacio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间快满了——录制已暂停。请点按“完成”或释放空间。"
+          }
+        }
+      }
+    },
+    "Камера AR остановилась: %@. Нажмите «Продолжить» или закройте скан.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AR camera stopped: %@. Tap “Continue” or close the scan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara AR se detuvo: %@. Pulsa «Continuar» o cierra el escaneo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 相机已停止：%@。请点按“继续”或关闭扫描。"
+          }
+        }
+      }
+    },
+    "Отменить и выйти": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel and exit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar y salir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消并退出"
+          }
+        }
+      }
+    },
+    "Закрыть скан? Снятое не сохранится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the scan? What you captured will not be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar el escaneo? Lo capturado no se guardará."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭扫描？已拍摄的内容不会保存。"
+          }
+        }
+      }
+    },
+    "Пересчитать по свежим ценам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recalculate with fresh prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recalcular con precios actuales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按最新价格重新计算"
+          }
+        }
+      }
+    },
+    "Доставка, резерв и НДС по смете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery, contingency and VAT from the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrega, reserva e IVA del presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算中的运费、预备金和增值税"
+          }
+        }
+      }
+    },
+    "Камера AR остановилась: %@. Закройте съёмку и откройте снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AR camera stopped: %@. Close the capture and open it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara AR se detuvo: %@. Cierra la captura y ábrela de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 相机已停止：%@。请关闭拍摄后重新打开。"
+          }
+        }
+      }
+    },
+    "Прервать съёмку? Снятые кадры пропадут.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop capturing? Captured frames will be lost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Detener la captura? Se perderán los fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止拍摄？已拍摄的画面将丢失。"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить новую модель. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the new model. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el nuevo modelo. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存新模型。请重试。"
+          }
+        }
+      }
+    },
+    "Собрать ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a generar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新生成"
+          }
+        }
+      }
+    },
+    "Закрыть и удалить кадры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and delete frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar y borrar fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并删除画面"
+          }
+        }
+      }
+    },
+    "Модель вышла плохой — соберите её заново по тем же кадрам, без новой съёмки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model came out poorly — rebuild it from the same frames, no new capture needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo salió mal: vuelve a generarlo con los mismos fotogramas, sin nueva captura."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型效果不佳——可用相同画面重新生成，无需重新拍摄。"
+          }
+        }
+      }
+    },
+    "Номер — следующий по порядку за год; можно вписать свой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The number is the next one for the year; you can type your own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El número es el siguiente del año; puedes escribir el tuyo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编号为本年度的下一个序号；也可自行填写。"
+          }
+        }
+      }
+    },
+    "В смете: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the estimate: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el presupuesto: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算中：%@"
+          }
+        }
+      }
+    },
+    "Телефон заказчика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teléfono del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户电话"
+          }
+        }
+      }
+    },
+    "Эл. почта заказчика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client email"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correo del cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户邮箱"
+          }
+        }
+      }
+    },
+    "Заказчик из прошлых КП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client from previous proposals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliente de propuestas anteriores"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以往报价单中的客户"
+          }
+        }
+      }
+    },
+    "Заказчик сохраняется вместе с КП на этом iPhone — в следующий раз его не нужно вводить заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The client is saved with the proposal on this iPhone — next time you will not need to enter them again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cliente se guarda con la propuesta en este iPhone: la próxima vez no tendrás que introducirlo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户信息随报价单保存在此 iPhone 上——下次无需重新输入。"
+          }
+        }
+      }
+    },
+    "Позиции и цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partidas y precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目与价格"
+          }
+        }
+      }
+    },
+    "Как в смете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As in the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como en el presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与预算一致"
+          }
+        }
+      }
+    },
+    "Исправлено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editadas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已修改：%lld"
+          }
+        }
+      }
+    },
+    "Наценка, %": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markup, %"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margen, %"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加价，%"
+          }
+        }
+      }
+    },
+    "Без цены: %lld — в КП «—» и пометка «цена не указана — уточняется»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No price: %lld — shown as “—” in the proposal with the note “price not set — to be confirmed”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin precio: %lld — en la propuesta «—» y la nota «precio no indicado — por confirmar»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无价格：%lld——报价单中显示“—”并注明“价格未定——待确认”"
+          }
+        }
+      }
+    },
+    "Сбросить правки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset edits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer cambios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置修改"
+          }
+        }
+      }
+    },
+    "Правки — только для этого КП, смета не меняется. Наценка — на все цены, кроме введённых вручную; со знаком минус — скидка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edits apply only to this proposal; the estimate does not change. Markup applies to all prices except ones you typed; a minus sign means a discount."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los cambios son solo para esta propuesta; el presupuesto no cambia. El margen se aplica a todos los precios salvo los introducidos a mano; con signo menos es un descuento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改仅适用于此报价单，预算不变。加价适用于除手动输入外的所有价格；负数表示折扣。"
+          }
+        }
+      }
+    },
+    "НДС": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAT"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IVA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增值税"
+          }
+        }
+      }
+    },
+    "НДС сверху (22 %, УСН 5 % или 7 %) пересчитывает итог КП. «Без НДС», «Самозанятый» и «в том числе» сумму не меняют. Смета при этом не меняется.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAT on top (22 %, simplified tax 5 % or 7 %) recalculates the proposal total. “No VAT”, “Self-employed” and “VAT included” do not change the amount. The estimate itself does not change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El IVA añadido (22 %, régimen simplificado 5 % o 7 %) recalcula el total de la propuesta. «Sin IVA», «Autónomo» e «IVA incluido» no cambian el importe. El presupuesto no cambia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另加增值税（22%，简易税制 5% 或 7%）会重新计算报价单总额。“不含增值税”“个体自雇”和“含税”不改变金额。预算本身不变。"
+          }
+        }
+      }
+    },
+    "Выданные КП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issued proposals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Propuestas emitidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已出具的报价单"
+          }
+        }
+      }
+    },
+    "Готовлю PDF…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing PDF…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando PDF…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成 PDF…"
+          }
+        }
+      }
+    },
+    "Работа %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工 %@"
+          }
+        }
+      }
+    },
+    "Работа: цена не указана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor: price not set"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra: precio no indicado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工：价格未定"
+          }
+        }
+      }
+    },
+    "материалы %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materials %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "materiales %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料 %@"
+          }
+        }
+      }
+    },
+    "своя цена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "own price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precio propio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定价格"
+          }
+        }
+      }
+    },
+    "Закрыть скан? Текущая комната не сохранится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the scan? The current room will not be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar el escaneo? La habitación actual no se guardará."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭扫描？当前房间不会保存。"
+          }
+        }
+      }
+    },
+    "Мелкие детали (короба, балки, плинтусы, трубы) ИИ разбирает по кадрам камеры — это платно: до 5 разборов на комнату, «Переснять» — заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small details (boxes, beams, baseboards, pipes) are recognized by AI from camera frames — this is paid: up to 5 analyses per room, “Retake” starts again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los detalles pequeños (cajeados, vigas, zócalos, tuberías) los analiza la IA a partir de los fotogramas: es de pago, hasta 5 análisis por habitación; «Repetir» empieza de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小细节（包管、横梁、踢脚线、管道）由 AI 根据相机画面识别——此功能付费：每个房间最多 5 次识别，“重拍”将重新计算。"
+          }
+        }
+      }
+    },
+    "Один разбор:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One analysis:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un análisis:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单次识别："
+          }
+        }
+      }
+    },
+    "для скана комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the room scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para escanear la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于房间扫描"
+          }
+        }
+      }
+    },
+    "Смета дома считает до 40 × 30 м — расчёт идёт по 40 × 30. Для большего здания — «Смета по документам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house estimate covers up to 40 × 30 m — it is calculated as 40 × 30. For a larger building, use “Estimate from documents”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto de la casa llega hasta 40 × 30 m: se calcula como 40 × 30. Para un edificio mayor, usa «Presupuesto por documentos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋预算最大支持 40 × 30 米——将按 40 × 30 计算。更大的建筑请使用“按文件做预算”。"
+          }
+        }
+      }
+    },
+    "Не удалось запустить. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动。请重试。"
+          }
+        }
+      }
+    },
+    "Расчёт покрывает ваш пакет смет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your estimates pack covers this calculation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu paquete de presupuestos cubre este cálculo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的预算套餐可覆盖本次计算。"
+          }
+        }
+      }
+    },
+    "Из пакета смет и ещё около %lld кредитов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From your estimates pack plus about %lld credits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Del paquete de presupuestos y unos %lld créditos más."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从预算套餐扣除，另需约 %lld 点数。"
+          }
+        }
+      }
+    },
+    "Позиций: %lld. Около %lld кредитов, не больше %lld — итог по факту, лишнее вернётся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items: %lld. About %lld credits, no more than %lld — the final amount is based on actual use; any excess is returned."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partidas: %lld. Unos %lld créditos, no más de %lld: el total es según el uso real y el exceso se devuelve."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目：%lld。约 %lld 点数，最多 %lld——按实际结算，多扣部分将退回。"
+          }
+        }
+      }
+    },
+    "Впишите сумму с чека": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the receipt total"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce el total del recibo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入收据总额"
+          }
+        }
+      }
+    },
+    "ИИ прочитал %@ — записываем вашу сумму": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI read %@ — we'll record your amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA leyó %@: registraremos tu importe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 识别为 %@ — 将记录您输入的金额"
+          }
+        }
+      }
+    },
+    "Разобрать мелкие детали ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detect small details with AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectar detalles pequeños con IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 AI 识别小细节"
+          }
+        }
+      }
+    },
+    "Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boxing, beams, skirting, pipes — from camera frames. This is paid: up to 5 analyses per room, “Retake” starts over. When off, LiDAR finds the details, you can add the rest by hand, and no credits are spent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cajeados, vigas, zócalos, tuberías: a partir de los fotogramas de la cámara. Es de pago: hasta 5 análisis por habitación; «Repetir» empieza de nuevo. Desactivado: el LiDAR encuentra los detalles, el resto se añade a mano y no se gastan créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管、梁、踢脚线、管道——根据相机画面识别。此功能收费：每个房间最多 5 次分析，“重拍”会重新开始。关闭时由激光雷达识别细节，其余可手动添加，不消耗积分。"
+          }
+        }
+      }
+    },
+    "Распознать одно фото:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize one photo:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconocer una foto:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别一张照片："
           }
         }
       }

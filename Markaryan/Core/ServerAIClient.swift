@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SwiftUI
 import StoreKit
 
 /// Common interface of the AI the app talks to: the app's AI server (release) or Claude directly (owner's debug builds).
@@ -55,13 +56,36 @@ enum AIServerConfig {
         return raw
     }
 
-    /// Random id of this installation (kept in the Keychain): the server counts daily limits by it.
+    /// Random id of this installation (kept in the Keychain): the server keeps credits, plan and estimates by it.
+    /// Stored as «portable», so it moves to a new iPhone with an encrypted backup or Quick Start.
     static var installID: String {
-        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 { return saved }
+        if let saved = KeychainStore.read("ai-install-id"), saved.count >= 16 {
+            // Older builds saved it as «this device only» — re-save once so a device change keeps the account.
+            let migrated = "install-id-portable"
+            if !UserDefaults.standard.bool(forKey: migrated) {
+                if KeychainStore.save(saved, account: "ai-install-id", portable: true) {
+                    UserDefaults.standard.set(true, forKey: migrated)
+                } else {
+                    KeychainStore.save(saved, account: "ai-install-id")
+                }
+            }
+            if InstallIDBackup.read() != saved { InstallIDBackup.write(saved) }
+            return saved
+        }
+        // Связка ключей привязана к команде разработчика: после переноса приложения в другую команду она пуста,
+        // а копия в файле приложения осталась — тот же номер, тот же баланс и покупки на сервере.
+        if let copy = InstallIDBackup.read() {
+            KeychainStore.save(copy, account: "ai-install-id", portable: true)
+            UserDefaults.standard.set(true, forKey: "install-id-portable")
+            return copy
+        }
         let id = UUID().uuidString
-        KeychainStore.save(id, account: "ai-install-id")
+        KeychainStore.save(id, account: "ai-install-id", portable: true)
+        UserDefaults.standard.set(true, forKey: "install-id-portable")
+        InstallIDBackup.write(id)
         return id
     }
+
 
     /// Запрос к серверу приложения: одинаковые для всех экранов заголовки — установка, язык ответа, токен приложения.
     static func request(_ base: URL, _ path: String, method: String = "GET", timeout: TimeInterval = 60,
@@ -147,6 +171,18 @@ struct RenderedImage {
     let image: UIImage
     let engine: String
     let title: String
+    /// Фактически списано этим запросом (после сверки по факту); 0 — бесплатно, из кэша или из пакета; nil — старый сервер.
+    var chargedCredits: Int? = nil
+    /// Остаток кредитов после запроса; nil — оплата выключена или старый сервер.
+    var balance: Int? = nil
+
+    /// Чек из ответа сервера; остаток сразу показывается в «Тарифах и балансе» без отдельного запроса.
+    static func receipt(_ json: [String: Any]) -> (charged: Int?, balance: Int?) {
+        let charged = (json["chargedCredits"] as? NSNumber)?.intValue
+        let balance = (json["balance"] as? NSNumber)?.intValue
+        if let balance { Task { @MainActor in BillingCenter.shared.setBalance(balance) } }
+        return (charged, balance)
+    }
 }
 
 /// What the server can do right now (and how much of today's limit is left).
@@ -164,9 +200,11 @@ struct AICapabilities: Decodable {
     var renderModels: [ImageEngine] = []
     /// Версия рецептов рендера на сервере (0 — сервер не знает рецептов: просьба уходит готовым текстом).
     var recipe = 0
+    /// Аварийный выключатель сервера: вид функции → включена ли (нет вида — включена).
+    var features: [String: Bool] = [:]
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -179,7 +217,43 @@ struct AICapabilities: Decodable {
         designModels = (try? c.decode([AIModelInfo].self, forKey: .designModels)) ?? []
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
+        features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
     }
+}
+
+/// Какие ИИ-функции сервер сейчас выключил (аварийный выключатель). Виды — как на сервере: chat, design,
+/// priceEstimate, assistant, tts, scanDetails, material, roof, imageEdit, image, smeta, houseScan.
+/// Обновляется из /v1/ai/capabilities и сразу — по ответу 503 с полем `disabled`.
+/// Кнопке: `.aiFeature("imageEdit")` — пока функция выключена, кнопки нет.
+@MainActor final class AIFeatures: ObservableObject {
+    static let shared = AIFeatures()
+    @Published private(set) var off: Set<String> = []
+
+    func isEnabled(_ kind: String) -> Bool { !off.contains(kind) && !off.contains("all") }
+
+    func update(_ features: [String: Bool]) {
+        let now = Set(features.filter { !$0.value }.map(\.key))
+        if now != off { off = now }
+    }
+
+    /// Сервер ответил «временно выключена» — прячем сразу, не дожидаясь следующей проверки возможностей.
+    func markOff(_ kind: String) {
+        guard !off.contains(kind) else { return }
+        off.insert(kind)
+    }
+}
+
+private struct AIFeatureGate: ViewModifier {
+    let kind: String
+    @ObservedObject private var features = AIFeatures.shared
+    func body(content: Content) -> some View {
+        if features.isEnabled(kind) { content }
+    }
+}
+
+extension View {
+    /// Прячет кнопку или раздел, пока сервер держит эту ИИ-функцию выключенной.
+    func aiFeature(_ kind: String) -> some View { modifier(AIFeatureGate(kind: kind)) }
 }
 
 /// Client of the app's AI server (GigaChat / YandexGPT behind it, keys only on the server).
@@ -217,8 +291,10 @@ struct ServerAIClient: AIEngine {
     }
 
     /// Market prices with sources for every material and work of a design project (the server searches the web).
-    func priceEstimate(city: String, items: [MarketEstimateRequestItem]) async throws -> MarketEstimate {
-        let json = try await post("v1/ai/price-estimate", ["city": city, "items": items.map(\.dictionary)], timeout: 280)
+    func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
+        var body: [String: Any] = ["city": city, "items": items.map(\.dictionary)]
+        if let requestKey { body["requestKey"] = requestKey }
+        let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
@@ -316,7 +392,13 @@ struct ServerAIClient: AIEngine {
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        let json = try await post("v1/ai/chat", body)
+        body["requestKey"] = UUID().uuidString
+        let json: [String: Any]
+        do {
+            json = try await post("v1/ai/chat", body)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            json = try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+        }
         guard let text = json["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClaudeError.emptyAnswer }
         return text
     }
@@ -329,6 +411,8 @@ struct ServerAIClient: AIEngine {
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
+        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
+        body["requestKey"] = UUID().uuidString
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
@@ -374,7 +458,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// 360°‑панорама по эскизу 21:9 («Живой рендер 360°»): эскиз уходит целиком (3072 px), ответ — 21:9 в 4K.
@@ -394,7 +480,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout)
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? "auto"
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Ответ сервера об ошибке закреплённого движка: HTTP 400, текст ошибки про движок (engine/model) или сбой
@@ -455,7 +543,9 @@ struct ServerAIClient: AIEngine {
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id)
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
     }
 
     /// Предел фактов сцены на сервере (`MAX_FACTS` в render-rules.js).
@@ -745,5 +835,26 @@ enum RenderRetry {
         guard let url = error as? URLError, url.code != .cancelled else { return error is CancellationError ? .cancelled : .server }
         // Обрыв, пока приложение свёрнуто, — не неудачная попытка: вернёмся и повторим.
         return UIApplication.shared.applicationState == .active ? .transport : .lostInBackground
+    }
+}
+
+/// Копия номера установки в файле приложения (Application Support/install-id): переживает перенос приложения
+/// в другую команду разработчика, когда связка ключей становится пустой. Баланс хранится на сервере — копия его не удвоит.
+enum InstallIDBackup {
+    private static var file: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return dir.appendingPathComponent("install-id")
+    }
+
+    static func read() -> String? {
+        guard let file, let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.count >= 16 && id.count <= 64 ? id : nil
+    }
+
+    static func write(_ id: String) {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(id.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }

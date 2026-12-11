@@ -15,7 +15,7 @@ const billing = await import('../src/billing.js');
 const payments = await import('../src/payments.js');
 const ID = (n) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 const ledger = () => path.join(config.dataDir, 'billing-ledger.log');
-const DEV_ENV = ['DEV_GIFT', 'DEV_GIFT_CREDITS', 'DEV_GIFT_REF', 'DEV_INSTALL_IDS', 'DEV_GIFT_MAX', 'DEV_GIFT_PER_IP'];
+const DEV_ENV = ['DEV_GIFT', 'DEV_GIFT_CREDITS', 'DEV_GIFT_REF', 'DEV_INSTALL_IDS', 'DEV_GIFT_MAX', 'DEV_GIFT_PER_IP', 'DEV_GIFT_TESTFLIGHT_CREDITS'];
 const fresh = (env = {}) => {
   billing.reset();
   fs.rmSync(ledger(), { force: true });
@@ -82,11 +82,11 @@ test('TestFlight (DEV_GIFT=on): подписанная AppTransaction среды
   fresh({ DEV_GIFT: 'on' });
   const proof = proofOf();
   assert.deepEqual(proof, { channel: 'testflight', id: 'at:705000000000001' });
-  assert.equal(billing.devGift(ID(3), { proof }), 1000);
+  assert.equal(billing.devGift(ID(3), { proof }), 100);
   assert.equal(billing.devGift(ID(3), { proof }), 0);
   // Та же AppTransaction с другой установки (новый номер, новая сессия) — не даём: один Apple ID — один подарок за раздачу.
   assert.equal(billing.devGift(ID(4), { proof }), 0);
-  assert.equal(billing.devGift(ID(4), { proof: proofOf({ appTransactionId: '705000000000002' }) }), 1000);
+  assert.equal(billing.devGift(ID(4), { proof: proofOf({ appTransactionId: '705000000000002' }) }), 100);
   // Без appTransactionId — по дате первой установки на Apple ID.
   assert.deepEqual(proofOf({ appTransactionId: undefined }), { channel: 'testflight', id: 'at:1764000000000' });
   // App Store (Production), Xcode, чужое приложение, подпись не от Apple, мусор — нет доказательства.
@@ -102,19 +102,20 @@ test('TestFlight (DEV_GIFT=on): подписанная AppTransaction среды
   assert.equal(billing.account(ID(5)).devGifts, undefined);
 });
 
-test('по умолчанию (DEV_GIFT не задан) — список и TestFlight; list — только список; лимиты на адрес и на раздачу', () => {
+test('по умолчанию (DEV_GIFT не задан) — только список; TestFlight (on) — не больше 100; list — только список; лимиты на адрес и на раздачу', () => {
   fresh();
-  assert.equal(billing.devGiftMode(), 'on');
+  assert.equal(billing.devGiftMode(), 'list');
+  assert.equal(billing.devGift(ID(10), { proof: proofOf() }), 0, 'по умолчанию TestFlight без списка — ничего');
   process.env.DEV_GIFT = 'list';
   assert.equal(billing.devGift(ID(10), { proof: proofOf() }), 0);
   process.env.DEV_GIFT = 'on';
   process.env.DEV_GIFT_PER_IP = '2';
   process.env.DEV_GIFT_MAX = '3';
   const tx = (n) => proofOf({ appTransactionId: String(800 + n) });
-  assert.equal(billing.devGift(ID(11), { proof: tx(11), ip: '1.1.1.1' }), 1000);
-  assert.equal(billing.devGift(ID(12), { proof: tx(12), ip: '1.1.1.1' }), 1000);
+  assert.equal(billing.devGift(ID(11), { proof: tx(11), ip: '1.1.1.1' }), 100);
+  assert.equal(billing.devGift(ID(12), { proof: tx(12), ip: '1.1.1.1' }), 100);
   assert.equal(billing.devGift(ID(13), { proof: tx(13), ip: '1.1.1.1' }), 0, 'не больше DEV_GIFT_PER_IP с адреса');
-  assert.equal(billing.devGift(ID(13), { proof: tx(13), ip: '2.2.2.2' }), 1000);
+  assert.equal(billing.devGift(ID(13), { proof: tx(13), ip: '2.2.2.2' }), 100);
   assert.equal(billing.devGift(ID(14), { proof: tx(14), ip: '3.3.3.3' }), 0, 'не больше DEV_GIFT_MAX на раздачу');
   // Список — без лимитов.
   process.env.DEV_INSTALL_IDS = ID(15);
@@ -125,12 +126,12 @@ test('новая метка раздачи DEV_GIFT_REF — ещё раз; су�
   fresh({ DEV_INSTALL_IDS: ID(7), DEV_GIFT: 'on' });
   const proof = proofOf();
   assert.equal(billing.devGift(ID(7)), 1000);
-  assert.equal(billing.devGift(ID(8), { proof }), 1000);
+  assert.equal(billing.devGift(ID(8), { proof }), 100);
   process.env.DEV_GIFT_REF = 'dev-300-2';
   process.env.DEV_GIFT_CREDITS = '300';
   assert.equal(billing.devGift(ID(7)), 300);
   assert.equal(billing.devGift(ID(7)), 0);
-  assert.equal(billing.devGift(ID(8), { proof }), 300, 'новая раздача — та же AppTransaction снова');
+  assert.equal(billing.devGift(ID(8), { proof }), 100, 'новая раздача — та же AppTransaction снова');
   assert.deepEqual(billing.account(ID(7)).devGifts, ['testers-1000-2026-12', 'dev-300-2']);
   // Выключатель.
   process.env.DEV_GIFT_REF = 'dev-500-3';
@@ -143,6 +144,7 @@ test('новая метка раздачи DEV_GIFT_REF — ещё раз; су�
   assert.equal(billing.devGift(ID(8), { proof }), 0);
   assert.equal(billing.devGift(ID(7)), 300);
   // Записано в аккаунте — переживает перезапуск (читаем файл заново).
+  billing.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
   assert.deepEqual(saved.accounts[ID(7)].devGifts, ['testers-1000-2026-12', 'dev-300-2', 'dev-500-3']);
   assert.equal(saved.devGift['testers-1000-2026-12'].ids['at:705000000000001'], ID(8));

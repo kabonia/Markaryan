@@ -21,7 +21,7 @@ export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY };
  * Чья бесплатная квота дня: голосовой помощник (assistant) — это тот же помощник, только голосом и с действиями в
  * приложении, поэтому он тратит общую с помощником квоту (BILLING_HELPER_FREE в день на всё вместе), а не свою.
  */
-export const FREE_POOL = { assistant: 'helper' };
+export const FREE_POOL = { assistant: 'helper', tts: 'helper' };
 const freeKind = (kind) => FREE_POOL[kind] ?? kind;
 /**
  * Подарочные кредиты — только подлинному приложению на настоящем iPhone (App Attest: скриптом их не набрать), не больше
@@ -62,12 +62,13 @@ export const creditsFor = (usd) => Math.max(0, Math.ceil((Number(usd) || 0) * RU
  * Credits per use. Правило владельца (01.12): наценка +150 % на функции и +100 % на смету по документам; в пакетах
  * дешевле. Кредит ≈ 10 ₽ чистыми (сайт; App Store при комиссии 15 % — так же, цены в $ выровнены).
  * Наценка = чистая выручка / средняя себестоимость − 1. Себестоимость — средняя по data/costs.log за 7 дней, где вызовов
- * много (кадр 7,4 ₽, разбор фото 9,6 ₽, цены по рынку ≈ 27 ₽ за лист), иначе — расчёт docs/audit/ECONOMICS-2026-11.md.
+ * много (кадр 7,4 ₽, разбор фото 9,6 ₽, цены по рынку ≈ 27 ₽ за лист), иначе — расчёт во внутреннем отчёте по экономике (в репозиторий не кладётся).
  * Меньше 1 кредита цену не поставить, поэтому дешёвые функции — с наценкой выше. Худший случай (самая дорогая модель,
  * длинный ответ) может быть дороже цены — смотрите `node scripts/cost-report.mjs 7` и поднимайте цену, если средняя растёт.
  */
 export const PRICES = {
   helper: 1,          // помощник после HELPER_FREE_PER_DAY бесплатных (0,05 ₽; меньше 1 кредита нельзя)
+  tts: 1,             // озвучка ответа: в общей бесплатной квоте помощника, дальше 1 кредит (готовая фраза из кеша — бесплатно)
   assistant: 1,       // голосовой помощник: как помощник (общая бесплатная квота дня, потом 1 кредит; ≈ 0,1–0,5 ₽)
   chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (1 кредит — уже +67 %, ниже правила)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
@@ -130,10 +131,10 @@ export const PRODUCTS = [
 export const PACKS = [
   { id: 'pack_renovation', title: 'Ремонт квартиры', titleEn: 'Apartment renovation', rub: 1790, usd: 22.99, apple: 'smetapro.v2.pack.renovation', appleOld: ['smetapro.pack.renovation'],
     grants: { json: 6, imageEdit: 20, priceEstimateItem: 100, smeta: 1, smetaPage: 4, vision: 5 },
-    includes: '6 дизайн‑концепций, 20 фотореалистичных кадров, цены рынка на 100 позиций, 1 смета по документам до 6 листов, 5 разборов фото' },
+    includes: '6 дизайн‑концепций, 20 фотореалистичных кадров, цены рынка на 100 позиций, 1 смета по документам до 260 позиций, 5 разборов фото' },
   { id: 'pack_smeta', title: 'Смета по проекту', titleEn: 'Project estimate', rub: 990, usd: 13.99, apple: 'smetapro.v2.pack.smeta', appleOld: ['smetapro.pack.smeta'],
     grants: { smeta: 1, smetaPage: 8, priceEstimateItem: 40 },
-    includes: '1 смета по документам до 10 листов, цены рынка на 40 позиций' },
+    includes: '1 смета по документам до 420 позиций, цены рынка на 40 позиций' },
 ];
 /**
  * Сняты с продажи 01.12: у купивших остаются единицы, покупка, которую App Store пришлёт позже, тоже засчитается,
@@ -171,24 +172,127 @@ function load() {
   if (state) return state;
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = { accounts: {}, refs: {}, welcome: {} }; }
   state.accounts ||= {}; state.refs ||= {}; state.welcome ||= {}; state.revenue ||= {}; state.devGift ||= {};
+  reconcile(state);
   return state;
 }
+/**
+ * При запуске: баланс из billing.json сверяется с журналом операций. Если записи журнала новее файла (сервер упал
+ * до записи файла), баланс берётся из журнала — последняя запись с остатком по каждой установке. Читается хвост журнала.
+ */
+function reconcile(s) {
+  let since = 0;
+  try { since = fs.statSync(file()).mtimeMs; } catch { /* файла нет — сверять не с чем, кроме журнала */ }
+  let text = '';
+  try {
+    const fd = fs.openSync(ledgerFile(), 'r');
+    try {
+      const size = fs.fstatSync(fd).size, tail = Math.min(size, 8 * 1024 * 1024);
+      const buf = Buffer.alloc(tail);
+      fs.readSync(fd, buf, 0, tail, size - tail);
+      text = buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+  } catch { return; }
+  const latest = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    let e; try { e = JSON.parse(line); } catch { continue; }
+    if (!e?.installId || !Number.isFinite(e.balance) || !(Date.parse(e.at) > since)) continue;
+    latest.set(e.installId, e.balance);
+  }
+  let fixed = 0;
+  for (const [installId, balance] of latest) {
+    const acc = s.accounts[installId];
+    if (acc && acc.credits !== balance) { acc.credits = balance; fixed += 1; }
+  }
+  if (fixed) console.warn(`[billing] при запуске баланс ${fixed} аккаунтов восстановлен по журналу операций`);
+}
+// Запись баланса: изменения одного такта (и соседних, в пределах SAVE_DELAY_MS) пишутся одной записью, в фоне, атомарно
+// (tmp + rename). Раньше весь файл синхронно переписывался 2–3 раза на каждый вызов ИИ и держал все запросы.
+// Журнал операций (billing-ledger.log) по‑прежнему дописывается сразу — по нему восстанавливается любая операция.
+const SAVE_DELAY_MS = 200;
+let saveTimer = null;
+let saving = null;
+let dirtyAgain = false;
+let saveTarget = null;
 function save() {
+  saveTarget = file();
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; writeSoon(); }, SAVE_DELAY_MS);
+  saveTimer.unref?.();
+}
+function writeSoon() {
+  if (!state || !saveTarget) return;
+  if (saving) { dirtyAgain = true; return; }
+  const target = saveTarget;
+  const tmp = `${target}.${process.pid}.tmp`;
+  const data = JSON.stringify(state);
+  saving = fs.promises.mkdir(path.dirname(target), { recursive: true })
+    .then(() => fs.promises.writeFile(tmp, data))
+    .then(() => fs.promises.rename(tmp, target))
+    .catch((error) => console.error('[billing] save', error.message))
+    .finally(() => { saving = null; if (dirtyAgain) { dirtyAgain = false; writeSoon(); } });
+}
+/** Записать баланс немедленно и синхронно (остановка сервера, тесты). */
+export function flush() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (!state) return;
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state));
-  fs.renameSync(`${file()}.tmp`, file());
+  const tmp = `${file()}.${process.pid}.sync.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, file());
+}
+process.once('exit', () => { try { flush(); } catch { /* диск недоступен — журнал операций цел */ } });
+/**
+ * Деньги (покупка, возврат денег, компенсация, подарок, ежемесячное начисление) — на диск сразу, а не через 200 мс:
+ * сбой между зачислением и записью не должен терять оплаченное. Фоновая запись, начатая раньше со старым состоянием,
+ * после этого пишет ещё раз — свежее.
+ */
+function saveNow() {
+  try {
+    flush();
+    if (saving) dirtyAgain = true;
+  } catch (error) {
+    console.error('[billing] save now', error.message);
+    save();
+  }
 }
 function log(entry) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
+/** For tests: забыть состояние в памяти — следующий вызов читает billing.json и журнал заново. */
+export function reload() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } state = null; codeIndex = null; }
 /** For tests. */
-export function reset() { state = { accounts: {}, refs: {}, welcome: {}, revenue: {}, devGift: {} }; }
+export function reset() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveTarget = null;
+  state = { accounts: {}, refs: {}, welcome: {}, revenue: {}, devGift: {} }; codeIndex = null;
+}
 
 /** Account number the person types on the payment page: SP‑XXXX‑XXXX (no personal data). */
-export function codeFor(installId) {
+export function codeFor(installId, extra = 0) {
   const h = crypto.createHash('sha256').update(`smetapro:${installId}`).digest('hex').toUpperCase().replace(/[^0-9A-F]/g, '');
-  return `SP-${h.slice(0, 4)}-${h.slice(4, 8)}`;
+  // Номер уже занят другим аккаунтом (8 знаков — 4 млрд вариантов, совпадения у сотен тысяч аккаунтов неизбежны) —
+  // длиннее на 4 знака: SP‑XXXX‑XXXX‑XXXX. Так оплата по номеру никогда не уйдёт другому человеку, и номер из списка
+  // разработчиков нельзя «подобрать» новой установкой с тем же хешем.
+  return extra ? `SP-${h.slice(0, 4)}-${h.slice(4, 8)}-${h.slice(8, 8 + 4 * extra)}` : `SP-${h.slice(0, 4)}-${h.slice(4, 8)}`;
+}
+/** Номер аккаунта → установка; строится при первом поиске, дальше поддерживается при создании аккаунтов. */
+let codeIndex = null;
+function codes() {
+  if (codeIndex) return codeIndex;
+  codeIndex = new Map();
+  for (const [id, acc] of Object.entries(load().accounts)) if (acc?.code && !codeIndex.has(acc.code)) codeIndex.set(acc.code, id);
+  return codeIndex;
+}
+function uniqueCode(installId) {
+  const index = codes();
+  for (let extra = 0; extra < 6; extra += 1) {
+    const code = codeFor(installId, extra);
+    const owner = index.get(code);
+    if (!owner || owner === installId) return code;
+  }
+  return `SP-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
 }
 
 /** Счётчики суток на всех: выданные подарки и бесплатные вызовы. */
@@ -232,7 +336,9 @@ export function account(installId, ip = '', { attested = false } = {}) {
   const s = load();
   let changed = false;
   if (!s.accounts[installId]) {
-    s.accounts[installId] = { code: codeFor(installId), credits: 0, createdAt: new Date().toISOString(), welcomePending: WELCOME_CREDITS > 0, netRub: 0, costRub: 0, freeRub: 0 };
+    const code = uniqueCode(installId);
+    codes().set(code, installId);
+    s.accounts[installId] = { code, credits: 0, createdAt: new Date().toISOString(), welcomePending: WELCOME_CREDITS > 0, netRub: 0, costRub: 0, freeRub: 0 };
     changed = true;
   }
   const acc = s.accounts[installId];
@@ -248,10 +354,11 @@ export function account(installId, ip = '', { attested = false } = {}) {
 const overdrawn = (acc) => (acc.costRub || 0) > (acc.netRub || 0) + (acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + 100;
 
 export function findByCode(code) {
-  const wanted = String(code || '').toUpperCase().replace(/\s/g, '');
+  const wanted = String(code || '').toUpperCase().replace(/\s/g, '').replace(/[‐-―]/g, '-');
+  if (!/^SP-[0-9A-F-]{8,40}$/.test(wanted)) return null;
   const s = load();
-  const id = Object.keys(s.accounts).find((k) => s.accounts[k].code === wanted);
-  return id ? { installId: id, account: s.accounts[id] } : null;
+  const id = codes().get(wanted);
+  return id && s.accounts[id] ? { installId: id, account: s.accounts[id] } : null;
 }
 
 // ---------- spending ----------
@@ -261,6 +368,9 @@ export function findByCode(code) {
  * Возвращает {credits — списано кредитов, free, pack, budgetUsd — сколько можно потратить на ИИ в этом вызове,
  * extraCredits — сколько кредитов можно дописать после вызова, если ответ вышел дороже цены}.
  */
+/** Виды, у которых бесплатное — только подлинному приложению (ATTEST_STRICT через запятую; tenders проверяет index.js). */
+export const attestStrict = () => new Set(String(process.env.ATTEST_STRICT || '').split(',').map((k) => k.trim()).filter(Boolean));
+
 export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title } = {}) {
   const base = Math.max(1, price(kind, units));
   // Цена со скидкой до потолка (кадр по рецепту — не дороже цены на кнопке): бюджет расхода на ИИ — по цене без потолка.
@@ -278,7 +388,10 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     throw new ApiError(402, 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
   }
   const pool = freeKind(kind);
-  if (FREE_PER_DAY[pool]) {
+  // ATTEST_STRICT=tts,helper,…: бесплатная квота этих видов — только подлинному приложению (App Attest); иначе — за кредиты.
+  const strict = attestStrict();
+  const freeAllowed = attested || !(strict.has(pool) || strict.has(kind) || strict.has('all'));
+  if (FREE_PER_DAY[pool] && freeAllowed) {
     // Бесплатная квота на сегодня (помощник, «Улучшить до 4K», примерка) — пока не кончился и общий лимит суток.
     const date = new Date().toISOString().slice(0, 10);
     if (acc.freeDay !== date) { acc.freeDay = date; acc.freeUsed = {}; }
@@ -299,7 +412,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
     if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
-    remember(acc, { kind, used: fromPack.used, op, ref });
+    remember(acc, { kind, used: fromPack.used, op, ref, charged: amount });
     acc.credits -= amount;
     log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
@@ -307,7 +420,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
       throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
     }
     acc.credits -= amount;
-    remember(acc, { kind, used: {}, op, ref });
+    remember(acc, { kind, used: {}, op, ref, charged: amount });
     log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
   }
   save();
@@ -363,9 +476,15 @@ export function charge(installId, kind, units = {}, ip = '', options = {}) {
 }
 
 /** Последние списания (для возврата именно того, чем платили: пакет, кредиты или бесплатная квота). */
+// Хранятся до 200 последних и не старше 7 дней: долгие задания (смета на 100 листов, скан дома в очереди) и десятки
+// вопросов помощнику между списанием и сбоем больше не мешают вернуть именно то, чем платили.
+const USES_KEEP = 200;
+const USE_MAX_AGE_MS = 7 * 86_400_000;
 function remember(acc, use) {
-  (acc.packUses ||= []).push({ ...use, at: Date.now() });
-  if (acc.packUses.length > 20) acc.packUses.shift();
+  const now = Date.now();
+  acc.packUses = (acc.packUses || []).filter((u) => now - u.at < USE_MAX_AGE_MS);
+  acc.packUses.push({ ...use, at: now });
+  if (acc.packUses.length > USES_KEEP) acc.packUses.splice(0, acc.packUses.length - USES_KEEP);
 }
 
 /**
@@ -375,6 +494,9 @@ function remember(acc, use) {
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
   const change = settleCredits(installId, kind, units, costUsd, extraCredits, paid);
+  // Сколько в итоге списано за операцию (с доплатой или сверкой) — для «фактически списано» и возврата за брак.
+  const use = paid?.op ? load().accounts[installId]?.packUses?.find((u) => u.op === paid.op) : null;
+  if (use && change) { use.charged = Math.max(0, (use.charged || 0) + change); save(); }
   // Готово: операция в истории — «Готово» (без этой отметки она «идёт», пока не выйдет её время).
   if (paid?.op && (paid.credits > 0 || paid.pack)) log({ installId, type: 'done', kind, ...opFields(paid) });
   return change;
@@ -382,6 +504,8 @@ export function settle(installId, kind, units, costUsd, extraCredits = 0, paid =
 
 function settleCredits(installId, kind, units, costUsd, extraCredits, paid) {
   // Цена по размеру задачи: итог — по факту, с постоянной наценкой (вышло дешевле оценки — разница назад).
+  // Оплачено пакетом: на экране было «Из пакета» — сверх показанной доплаты ничего не дописываем.
+  if (paid?.pack) return 0;
   if (units?.v2 && paid && !paid.free && !paid.pack && paid.credits > 0) return trueUp(installId, kind, costUsd, paid.credits, extraCredits, { refund: !paid.unmetered, ...opFields(paid) });
   if (!(costUsd > 0) || !(extraCredits > 0)) return 0;
   const acc = load().accounts[installId];
@@ -403,19 +527,27 @@ function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true
   const tag = opFields({ op, ref });
   const acc = load().accounts[installId];
   if (!acc || !Number.isFinite(Number(costUsd))) return 0;
-  const target = pricing.creditsForUsd(kind, costUsd);
+  // Дробная часть кредита копится между вызовами (acc.carry — уже переплачено, 0…1): кадр за 1,52 кредита стоит то 2,
+  // то 1, а 90 граней 360° — ровно себестоимость × (1 + наценка), а не каждый кадр с округлением вверх.
+  const exact = pricing.exactCreditsForUsd(kind, costUsd);
+  const carry = refund ? Math.min(0.999, Math.max(0, Number(acc.carry) || 0)) : 0;
+  const target = Math.max(exact > 0 ? 1 : 0, Math.ceil(exact - carry - 1e-6));
+  // Переплата этого вызова (итог − точная цена) копится, только если она есть на самом деле (доплату ограничил потолок — нет).
+  const remember = (final) => { if (refund) acc.carry = Math.round(Math.min(0.999, Math.max(0, carry + final - exact)) * 10_000) / 10_000; };
   const costRub = Math.round((Number(costUsd) || 0) * RUB_PER_USD_COST * 100) / 100;
   // Отвечал провайдер без цены в ответе (Hermes и др.) — счётчик неполный: не возвращаем, остаётся оценка.
   if (target < charged && !refund) return 0;
   if (target < charged) {
     const back = charged - target;
+    remember(target);
     acc.credits += back;
     log({ installId, type: 'trueup', kind, credits: back, costRub, balance: acc.credits, ...tag });
     save();
     return -back;
   }
   const extra = Math.min(target - charged, extraCredits, Math.max(0, acc.credits));
-  if (!(extra > 0)) return 0;
+  remember(charged + Math.max(0, extra));
+  if (!(extra > 0)) { save(); return 0; }
   acc.credits -= extra;
   log({ installId, type: 'extra', kind, credits: -extra, costRub, balance: acc.credits, ...tag });
   save();
@@ -433,12 +565,24 @@ export function spent(installId, costUsd, { free = false } = {}) {
 }
 
 /** Сколько единиц пакета покроет вызов: {used: {вид: n}, credits: остаток кредитами} или null — пакета нет. */
+const packPositions = (name, fallback) => Math.max(1, Math.floor(Number(process.env[name] ?? fallback) || fallback));
 function usePack(acc, kind, units = {}) {
   const packs = acc.packs || {};
   if (kind === 'smeta') {
     if (!(packs.smeta > 0)) return null;
     // Цена по позициям (новые сборки, units.sheets): листы пакета — только листы с объёмами (титул, содержание, общие
     // данные не считаются), текст — каждые 6 000 знаков; листы сверх пакета — их долей цены этой сметы.
+    // Новые сборки присылают число позиций: пакет покрывает позиции, а не листы — на 10 «плотных» листах бывает
+    // тысяча позиций, и цена ИИ растёт с ними. Смета пакета — PACK_SMETA_POSITIONS позиций (100), каждая единица
+    // «листов» — ещё PACK_SMETA_PAGE_POSITIONS (40); сверх — их долей цены этой сметы.
+    if (units?.v2 && Number.isFinite(units.positions) && units.positions > 0) {
+      const positions = Math.round(units.positions);
+      const base = packPositions('PACK_SMETA_POSITIONS', 100), per = packPositions('PACK_SMETA_PAGE_POSITIONS', 40);
+      const need = Math.ceil(Math.max(0, positions - base) / per);
+      const pages = Math.min(need, packs.smetaPage || 0);
+      const uncovered = Math.max(0, positions - base - pages * per);
+      return { used: pages ? { smeta: 1, smetaPage: pages } : { smeta: 1 }, credits: uncovered ? Math.ceil((price(kind, units) * uncovered) / positions) : 0 };
+    }
     const counted = units?.v2 && Number.isFinite(units.sheets);
     const sheets = counted ? Math.max(1, Math.min(Math.round(units.sheets), SMETA_MAX_PAGES))
       : Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
@@ -487,8 +631,11 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   // Именно та операция (по номеру или ссылке на результат); не нашлась — последняя такого вида, как раньше.
   let index = op ? uses.findIndex((u) => u.op === op && u.kind === kind) : -1;
   if (index < 0 && cleanRef(ref)) index = uses.findLastIndex((u) => u.ref === ref && u.kind === kind);
+  // Нашли по номеру операции или ссылке — возвращаем, сколько бы ни шло задание (до 7 дней хранения).
+  const exact = index >= 0;
   if (index < 0) index = uses.map((u) => u.kind).lastIndexOf(kind);
-  const [last] = index >= 0 && Date.now() - uses[index].at < 3_600_000 ? uses.splice(index, 1) : [];
+  const fresh = index >= 0 && (exact ? Date.now() - uses[index].at < USE_MAX_AGE_MS : Date.now() - uses[index].at < 3_600_000);
+  const [last] = fresh ? uses.splice(index, 1) : [];
   const tag = opFields({ op: op ?? last?.op, ref: cleanRef(ref) ?? last?.ref });
   if (last && Object.keys(last.used || {}).length) {
     for (const [k, n] of Object.entries(last.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
@@ -498,20 +645,71 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   if (last?.free && acc.freeUsed?.[freeKind(kind)] > 0) acc.freeUsed[freeKind(kind)] -= 1;
   const keep = last?.free ? 0 : creditsFor(costUsd);
   const back = Math.max(0, (amount || 0) - keep);
-  // Платили пакетом, а ИИ успел потратить больше, чем стоили кредиты вызова, — разница кредитами, если они есть.
-  const more = keep > (amount || 0) ? Math.min(keep - (amount || 0), Math.max(0, acc.credits)) : 0;
+  // Платили пакетом и ИИ не справился — расход сбоя наш: с баланса за несостоявшуюся работу ничего не берём.
+  const more = 0;
   acc.credits += back - more;
   if (back || more || amount || last?.free) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits, ...tag });
   save();
   return back;
 }
 
+/** Сколько кредитов фактически списано за операцию (после сверки по факту); null — операция не найдена. */
+export function chargedFor(installId, op) {
+  if (!enabled() || !op) return null;
+  const use = load().accounts[installId]?.packUses?.find((u) => u.op === op);
+  return use ? (use.charged || 0) : null;
+}
+
+/** Остаток кредитов установки (без создания аккаунта); null — оплата выключена или аккаунта нет. */
+export function balanceOf(installId) {
+  if (!enabled()) return null;
+  const acc = load().accounts[installId];
+  return acc ? acc.credits : null;
+}
+
+const REJECT_MAX_AGE_MS = 30 * 60_000;
+const REJECTS_PER_DAY = () => Math.max(0, Number(process.env.RENDER_REJECTS_PER_DAY ?? 3) || 0);
+/**
+ * Кадр отбракован приложением (ИИ исказил геометрию, все попытки не прошли проверку, человек получил точный 3D‑кадр):
+ * кредиты за оплаченную попытку с ключом `ref` возвращаются целиком (пакет — единицами пакета). Только своя операция,
+ * не старше 30 минут, один раз, не больше RENDER_REJECTS_PER_DAY (3) возвратов в сутки на установку.
+ * Ответ: {refunded, balance, reason?} — reason: 'not-found' | 'already' | 'expired' | 'limit' | 'free'.
+ */
+export function rejectRender(installId, ref, { kind = 'imageEdit', now = Date.now() } = {}) {
+  ref = cleanRef(ref);
+  if (!enabled()) return { refunded: 0, balance: null, reason: 'free' };
+  const acc = load().accounts[installId];
+  const use = ref ? acc?.packUses?.findLast((u) => u.ref === ref && u.kind === kind) : null;
+  if (!acc || !use) return { refunded: 0, balance: acc?.credits ?? null, reason: 'not-found' };
+  if (use.rejected) return { refunded: 0, balance: acc.credits, reason: 'already' };
+  if (now - use.at > REJECT_MAX_AGE_MS) return { refunded: 0, balance: acc.credits, reason: 'expired' };
+  if (use.free || (!(use.charged > 0) && !Object.keys(use.used || {}).length)) return { refunded: 0, balance: acc.credits, reason: 'free' };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (acc.rejectDay !== day) { acc.rejectDay = day; acc.rejectCount = 0; }
+  if (acc.rejectCount >= REJECTS_PER_DAY()) return { refunded: 0, balance: acc.credits, reason: 'limit' };
+  acc.rejectCount += 1;
+  use.rejected = true;
+  const tag = opFields(use);
+  if (Object.keys(use.used || {}).length) {
+    for (const [k, n] of Object.entries(use.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
+    log({ installId, type: 'pack-refund', kind, used: use.used, balance: acc.credits, reason: 'rejected', ...tag });
+  }
+  const back = Math.max(0, use.charged || 0);
+  acc.credits += back;
+  log({ installId, type: 'refund', kind, credits: back, kept: 0, balance: acc.credits, reason: 'rejected', ...tag });
+  save();
+  return { refunded: back, balance: acc.credits };
+}
+
 // ---------- buying ----------
 
-/** Сколько чистыми приносит покупка, ₽: App Store — за вычетом комиссии Apple и налога, сайт — эквайринга и налога. */
+/**
+ * Сколько чистыми приносит покупка, ₽: App Store — за вычетом комиссии Apple, сайт — эквайринга; налог УСН 6% —
+ * со всей суммы покупки (доход — то, что заплатил покупатель), а не с остатка после комиссии.
+ */
 export function netRub(p, source) {
-  if (source === 'appstore') return round2((p.usd || 0) * RUB_PER_USD_INCOME * (1 - APPLE_COMMISSION) * (1 - TAX));
-  if (source === 'yookassa') return round2((p.rub || 0) * (1 - YOOKASSA_FEE) * (1 - TAX));
+  if (source === 'appstore') { const gross = (p.usd || 0) * RUB_PER_USD_INCOME; return round2(gross * (1 - APPLE_COMMISSION) - gross * TAX); }
+  if (source === 'yookassa') { const gross = p.rub || 0; return round2(gross * (1 - YOOKASSA_FEE) - gross * TAX); }
   return 0;
 }
 
@@ -550,7 +748,7 @@ export function grant(installId, productId, source, ref, { until, trial = false 
   }
   s.refs[ref] = { installId, product: p.id, source, at: new Date().toISOString(), credits, net, trial: trial || undefined };
   log({ installId, type: trial ? 'trial' : 'grant', product: p.id, source, ref, credits, net, balance: acc.credits });
-  save();
+  saveNow();
   return { duplicate: false, account: acc };
 }
 
@@ -559,24 +757,32 @@ export function grant(installId, productId, source, ref, { until, trial = false 
  * подписки), единицы пакетов, подписку, — даже в минус. `fraction` — часть (переход на подписку выше: Apple вернул
  * неиспользованную часть старой).
  */
-export function revoke(ref, source, { fraction = 1 } = {}) {
+export function revoke(ref, source, { fraction = 1, refundId } = {}) {
   const s = load();
   const entry = s.refs[ref];
   if (!entry || entry.revoked) return { status: 'unknown' };
+  // Частичные возвраты одной оплаты (ЮKassa): каждый — по своему номеру один раз, вместе — не больше всей покупки.
+  entry.refunds ||= {};
+  if (refundId && entry.refunds[refundId] !== undefined) return { status: 'duplicate' };
+  const before = Object.values(entry.refunds).reduce((t, x) => t + x, 0);
+  const share = Math.min(1 - before, Math.max(0, Number(fraction) || 0));
+  if (refundId) entry.refunds[refundId] = share;
+  const whole = before + share >= 1 - 1e-9;
+  if (whole) entry.revoked = new Date().toISOString();
   const acc = s.accounts[entry.installId];
   const p = product(entry.product);
-  const share = Math.min(1, Math.max(0, Number(fraction) || 0));
-  entry.revoked = new Date().toISOString();
   let taken = 0;
-  if (acc && p) {
+  if (acc && p && share > 0) {
     taken = Math.round((entry.credits ?? p.credits) * share);
     acc.credits -= taken;
     acc.netRub = round2((acc.netRub || 0) - (entry.net || 0) * share);
     if (p.grants && acc.packs) for (const [kind, count] of Object.entries(p.grants)) acc.packs[kind] = Math.max(0, (acc.packs[kind] || 0) - Math.round(count * share));
-    if (p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
-    log({ installId: entry.installId, type: share < 1 ? 'prorate' : 'revoke', ref, source, credits: -taken, balance: acc.credits });
+    if (whole && p.plan && acc.plan?.product === p.id && (!acc.plan.ref || acc.plan.ref === ref)) { acc.plan.until = new Date().toISOString(); acc.plan.monthly = undefined; }
+    // Деньги за тариф вернули (целиком или частично) — автоплатёж выключается: иначе продление спишет снова на следующий день.
+    if (p.plan && acc.autopay?.on) { acc.autopay.on = false; acc.autopay.offReason = 'refund'; }
+    log({ installId: entry.installId, type: whole && before === 0 ? 'revoke' : 'prorate', ref, source, credits: -taken, balance: acc.credits, ...(refundId ? { refundId } : {}) });
   }
-  save();
+  saveNow();
   return { status: 'revoked', credits: taken };
 }
 
@@ -593,7 +799,7 @@ export function monthlyTopUp(installId) {
   // Ежемесячные кредиты — часть той же покупки: при возврате денег их тоже заберём.
   if (acc.plan.ref && s.refs[acc.plan.ref]) s.refs[acc.plan.ref].credits = (s.refs[acc.plan.ref].credits || 0) + m.credits;
   log({ installId, type: 'monthly', credits: m.credits, balance: acc.credits });
-  save();
+  saveNow();
 }
 
 export function setPaymentMethod(installId, method) {
@@ -628,7 +834,7 @@ export function history(installId, limit = 5) {
 
 /** Названия функций в истории (приложение показывает свои переводы по `kind`, это — запасной вариант). */
 export const KIND_TITLES = {
-  helper: 'Помощник', assistant: 'Голосовой помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
+  helper: 'Помощник', assistant: 'Голосовой помощник', tts: 'Озвучка', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
   imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
   houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
   enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
@@ -737,7 +943,7 @@ export function groupOperations(entries, { now = Date.now() } = {}) {
 }
 
 /** Помощник и голосовой помощник — каждый одной строкой за день (десятки вопросов не прячут рендеры и сметы). */
-const MERGED_DAILY = new Set(['helper', 'assistant']);
+const MERGED_DAILY = new Set(['helper', 'assistant', 'tts']);
 function mergeHelper(rows) {
   const out = [], days = new Map();
   for (const row of rows) {
@@ -809,7 +1015,7 @@ export function compensate(installId, credits, ref) {
   acc.credits += n;
   acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + n * CREDIT_FLOOR_RUB);
   log({ installId, type: 'support', credits: n, ref, balance: acc.credits });
-  save();
+  saveNow();
   return n;
 }
 
@@ -829,15 +1035,16 @@ export function compensate(installId, credits, ref) {
  */
 export const devGiftMode = () => {
   const mode = String(process.env.DEV_GIFT || '').trim().toLowerCase();
-  // По умолчанию — список и TestFlight (по подписанной Apple AppTransaction, с лимитами): «всем разработчикам» без ручной работы.
-  return mode === 'off' || mode === 'list' ? mode : 'on';
+  // По умолчанию — только список (DEV_INSTALL_IDS). on — ещё и любая сборка TestFlight, но ей не больше
+  // DEV_GIFT_TESTFLIGHT_CREDITS (100): TestFlight открыт по публичной ссылке, 1000 кредитов каждому — утечка денег.
+  return mode === 'off' || mode === 'on' ? mode : 'list';
 };
 const devList = () => new Set(String(process.env.DEV_INSTALL_IDS || '').split(',').map((id) => id.trim().toUpperCase()).filter(Boolean));
 const envInt = (name, fallback, max) => Math.max(0, Math.min(max, Math.floor(Number(process.env[name] ?? fallback) || 0)));
 export function devGift(installId, { proof = null, ip = '' } = {}) {
   const mode = devGiftMode();
   if (mode === 'off' || !installId) return 0;
-  const n = envInt('DEV_GIFT_CREDITS', 1000, 5000);
+  let n = envInt('DEV_GIFT_CREDITS', 1000, 5000);
   const ref = String(process.env.DEV_GIFT_REF || 'testers-1000-2026-12').trim() || 'testers-1000-2026-12';
   if (!n) return 0;
   const s = load();
@@ -857,11 +1064,13 @@ export function devGift(installId, { proof = null, ip = '' } = {}) {
     round.count += 1;
     if (ip) round.ips[ip] = (round.ips[ip] || 0) + 1;
   }
+  if (tester) n = Math.min(n, envInt('DEV_GIFT_TESTFLIGHT_CREDITS', 100, 5000));
+  if (!n) return 0;
   (acc.devGifts ||= []).push(ref);
   acc.credits += n;
   acc.freeRub = round2((acc.freeRub ?? WELCOME_CREDITS * CREDIT_FLOOR_RUB) + n * CREDIT_FLOOR_RUB);
   log({ installId, type: 'dev', credits: n, ref, channel: listed ? 'list' : 'testflight', ...(tester ? { proof: tester.id, ip } : {}), balance: acc.credits });
-  save();
+  saveNow();
   return n;
 }
 

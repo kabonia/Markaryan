@@ -25,7 +25,10 @@ CgYIKoZIzj0EAwMDaAAwZQIwQgFGnByvsiVbpTKwSga0kP0e8EeDS4+sQmTvb7vn
 53O5+FRXgeLhpJ06ysC5PrOyAjEAp5U4xDgEgllF7En3VcE3iexZZtKeYnpqtijV
 oyFraWVIyd/dganmrduC1bmTBGwD
 -----END CERTIFICATE-----`;
-const APP_ID = () => process.env.APP_ATTEST_APP_ID || 'QFKA6588C4.com.sochiart.markaryan';
+// Team ID + bundle ID. Через запятую — несколько (переезд на другой аккаунт разработчика: старые и новые сборки).
+const APP_ID = () => String(process.env.APP_ATTEST_APP_ID || 'QFKA6588C4.com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
+/** Хэш приложения из authData совпадает с одним из разрешённых (appId — строка или список). */
+const sameApp = (hash, appId) => [].concat(appId).some((id) => hash.equals(sha256(Buffer.from(id))));
 const NONCE_OID = Buffer.from([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x63, 0x64, 0x08, 0x02]); // 1.2.840.113635.100.8.2
 const SESSION_DAYS = 7;
 const CHALLENGE_MS = 5 * 60_000;
@@ -124,7 +127,7 @@ export function verifyAttestation({ keyId, attestation, challenge }, { root = AP
   const key = Buffer.from(String(keyId || ''), 'base64');
   const spki = leaf.publicKey.export({ type: 'spki', format: 'der' });
   if (key.length !== 32 || !sha256(spki.subarray(spki.length - 65)).equals(key)) throw fail('не тот ключ');
-  if (!authData.subarray(0, 32).equals(sha256(Buffer.from(appId)))) throw fail('другое приложение');
+  if (!sameApp(authData.subarray(0, 32), appId)) throw fail('другое приложение');
   if (authData.readUInt32BE(33) !== 0) throw fail('ключ уже использовался');
   const aaguid = authData.subarray(37, 53).toString('latin1');
   const env = aaguid === 'appattestdevelop' ? 'development' : aaguid === 'appattest\0\0\0\0\0\0\0' ? 'production' : null;
@@ -142,7 +145,7 @@ export function verifyAssertion({ assertion, challenge }, stored, { appId = APP_
   if (!Buffer.isBuffer(signature) || !Buffer.isBuffer(authData) || authData.length < 37) throw fail('нет подписи');
   const nonce = sha256(Buffer.concat([authData, sha256(Buffer.from(String(challenge), 'base64'))]));
   if (!crypto.verify('sha256', nonce, stored.publicKey, signature)) throw fail('подпись не сошлась');
-  if (!authData.subarray(0, 32).equals(sha256(Buffer.from(appId)))) throw fail('другое приложение');
+  if (!sameApp(authData.subarray(0, 32), appId)) throw fail('другое приложение');
   const counter = authData.readUInt32BE(33);
   if (counter <= (stored.counter || 0)) throw fail('повтор');
   return counter;
@@ -160,7 +163,9 @@ function load() {
 }
 function persist() {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(state), { mode: 0o600 });
+  // Атомарно: обрыв посреди записи не оставит обрезанный файл ключей (все установки пришлось бы проверять заново).
+  fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state), { mode: 0o600 });
+  fs.renameSync(`${file()}.tmp`, file());
 }
 export function reset() { state = { keys: {}, stats: {} }; challenges.clear(); }
 
