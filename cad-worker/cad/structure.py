@@ -81,6 +81,11 @@ def clean(spec):
         s["rise"] = 0.0
     if s["shape"] == "vault" and not (0.05 <= s["rise"] <= s["span"] / 2):
         raise StructureError("подъём свода должен быть от 5 см до половины пролёта")
+    # Вырожденные навесы — правило общее с сервером (server/src/cad.js), проверки дословно те же.
+    if s["shape"] in ("gable", "shed") and not (s["rise"] >= 0.1):
+        raise StructureError("подъём ската — не меньше 10 см")
+    if not (s["trussDepth"] <= s["height"] - 0.5):
+        raise StructureError("высота фермы должна быть меньше высоты стоек хотя бы на 0,5 м")
     if not (2 <= s["panels"] <= 60) or s["panels"] % 2:
         raise StructureError("число панелей фермы — чётное, от 2 до 60")
     if not (1 <= s["purlinEvery"] <= s["panels"]):

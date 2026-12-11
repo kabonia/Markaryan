@@ -70,6 +70,55 @@ enum CADWalls {
                 walls.append(Wall(start: origin + u * run.lo, end: origin + u * run.hi, height: height, thickness: thickness, shared: rooms.count > 1))
             }
         }
+        return joinEnds(walls)
+    }
+
+    /// Концы стен дотягиваются до оси соседней непараллельной стены (только удлинение, не больше 0,5 м): в углах оси
+    /// сходятся в одну точку — обработчик делает стык «на ус» без дыры t × t; перегородка доходит до оси наружной
+    /// стены — обработчик подрезает её по грани (Т-стык).
+    static func joinEnds(_ input: [Wall]) -> [Wall] {
+        var walls = input
+        for index in walls.indices {
+            for atEnd in [false, true] {
+                let wall = walls[index]
+                let point = atEnd ? wall.end : wall.start
+                let other = atEnd ? wall.start : wall.end
+                let axis = point - other
+                guard axis.length > 0.05 else { continue }
+                let outward = axis * (1 / axis.length)
+                var best: (point: PlanPoint, gain: Double)?
+                for j in walls.indices where j != index {
+                    let w = walls[j]
+                    let d = w.end - w.start
+                    guard d.length > 0.05 else { continue }
+                    let du = d * (1 / d.length)
+                    let denominator = outward.cross(du)
+                    guard abs(denominator) > 0.25 else { continue }          // почти параллельны — не стыкуем
+                    // Пересечение прямых: point + outward * gain = w.start + du * along.
+                    let gain = (w.start - point).cross(du) / denominator
+                    let along = (w.start - point).cross(outward) / denominator
+                    let reach = w.thickness / 2 + 0.05
+                    guard gain > 1e-6, gain <= 0.5, along >= -reach, along <= d.length + reach else { continue }
+                    if best == nil || gain < best!.gain { best = (point + outward * gain, gain) }
+                }
+                if let best {
+                    // Не продлеваем туда, где на той же линии уже стоит параллельная стена (ступенька между комнатами).
+                    let side = PlanPoint(x: -outward.y, y: outward.x)
+                    let blocked = walls.indices.contains { k in
+                        guard k != index else { return false }
+                        let w = walls[k]
+                        let d = w.end - w.start
+                        guard d.length > 0.05, abs(outward.cross(d)) / d.length < 0.05,
+                              abs((w.start - point).dot(side)) < sharedGap else { return false }
+                        let a = (w.start - point).dot(outward), b = (w.end - point).dot(outward)
+                        return min(max(a, b), best.gain) - max(min(a, b), 0) > 0.01
+                    }
+                    if !blocked {
+                        if atEnd { walls[index].end = best.point } else { walls[index].start = best.point }
+                    }
+                }
+            }
+        }
         return walls
     }
 }

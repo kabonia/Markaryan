@@ -46,10 +46,22 @@ near(max(sharedPart[0].start.x, sharedPart[0].end.x), 4, "shared to x=4")
 // Ни один кусок не потерян: по линии y≈3.1 вместе 0…6.
 let onLine = partial.filter { abs($0.start.y - $0.end.y) < 1e-9 && abs($0.start.y - 3.1) < 0.2 }
 let covered = onLine.reduce(0.0) { $0 + abs($1.end.x - $1.start.x) }
-near(covered, 6, "the whole line 0…6 is covered", 0.01)
+check(covered >= 6 - 0.01 && covered <= 6.2, "the whole line 0…6 is covered: \(covered)")
 
 // Отдельная комната: 4 стены, все наружные, толщина стандартная.
 let single = CADWalls.merge(box(0, 0, 0, 5, 4), standard: 0.15)
 check(single.count == 4 && single.allSatisfy { !$0.shared && abs($0.thickness - 0.15) < 1e-9 }, "single room")
+
+// Углы сходятся: у одной комнаты концы осей стен совпадают попарно во внешних углах осей (±0,075), без дыры t × t.
+let ends = single.flatMap { [$0.start, $0.end] }
+for corner in [p(-0.075, -0.075), p(5.075, -0.075), p(5.075, 4.075), p(-0.075, 4.075)] {
+    check(ends.filter { $0.distance(to: corner) < 1e-6 }.count == 2, "corner \(corner) shared by two walls")
+}
+// Т-стык: общая стена двух комнат доходит до оси наружной стены (y = −0,075), а наружная стена не укорачивается.
+let partition = walls.first(where: \.shared)!
+near(min(partition.start.y, partition.end.y), -0.075, "partition reaches the exterior axis")
+let topWall = walls.first { !$0.shared && abs($0.start.y - $0.end.y) < 1e-9 && $0.start.y < 0 && min($0.start.x, $0.end.x) < 1 }!
+near(min(topWall.start.x, topWall.end.x), -0.075, "top wall of A starts at the outer corner")
+near(max(topWall.start.x, topWall.end.x), 4.1, "top wall of A runs to the partition axis and meets B's top wall there")
 
 print("CAD walls tests passed: \(passed)")
