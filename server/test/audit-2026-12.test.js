@@ -608,6 +608,35 @@ test('помощник: вопрос с фото — обычной цепочк
   assert.ok(calls[0].startsWith('http://hermes.test/'), calls[0]);
 });
 
+test('смета: кусок без текста (лист картинкой) при HERMES_JSON_* — не в Hermes, а моделям, которые видят картинки; текстовый кусок — Hermes', async (t) => {
+  const { config } = await import('../src/config.js');
+  const ai = await import('../src/ai.js');
+  const saved = { fetch: globalThis.fetch, hermesJson: { ...config.hermesJson }, openrouter: { ...config.openrouter }, providers: config.providers };
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ model: 'm', choices: [{ finish_reason: 'stop', message: { content: '{"items":[]}' } }], usage: { cost: 0.0001 } }), { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = saved.fetch; Object.assign(config.hermesJson, saved.hermesJson); Object.assign(config.openrouter, saved.openrouter); config.providers = saved.providers; });
+  Object.assign(config.hermesJson, { apiKey: 'hermes-json-test', base: 'http://hermes-json.test/v1' });
+  Object.assign(config.openrouter, { apiKey: 'or-test', base: 'http://openrouter.test/api/v1', models: ['openai/gpt-test'] });
+  config.providers = ['openrouter'];
+  const schema = { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } }, required: ['items'] };
+  const ask = (messages) => ai.smetaJson({ system: 'Ведомость объёмов работ.', schema, name: 'vor', maxTokens: 2_000, messages });
+
+  // Лист чертежа без текстового слоя уходит только картинкой: Hermes его не видит — сразу обычная цепочка.
+  assert.deepEqual(await ask([{ role: 'user', text: 'Лист 3.', image: 'AAAA' }]), { items: [] });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.startsWith('http://openrouter.test/'), calls[0].url);
+  assert.ok(JSON.stringify(calls[0].body.messages).includes('data:image/jpeg;base64,AAAA'), 'картинка дошла до модели, которая её видит');
+
+  // Текстовый кусок — как раньше: Hermes первым.
+  calls.length = 0;
+  assert.deepEqual(await ask([{ role: 'user', text: 'Штукатурка стен — 40 м²' }]), { items: [] });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.startsWith('http://hermes-json.test/'), calls[0].url);
+});
+
 test('учёт: смета пакета и сбой с полным возвратом — за счёт сервера, кредиты — не больше бюджета; озвучка за кредиты — платная', async (t) => {
   billing.reset();
   const smeta = await import('../src/smeta.js');

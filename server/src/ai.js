@@ -59,9 +59,13 @@ export const json = (params) => withFallback((api, name) => {
   if (params.meta) params.meta.provider = name;
   return api.json(params);
 }, { needsVision: params.messages.some((m) => m.image) });
-/** Смета по документам и цены: Hermes (профиль smeta-json) первым, при сбое — обычная цепочка. */
+/**
+ * Смета по документам и цены: Hermes (профиль smeta-json) первым, при сбое — обычная цепочка. Запрос с картинками (лист
+ * чертежа без текстового слоя, сортировка листов) — только моделям, которые видят картинки: Hermes их не видит, но ответил
+ * бы правильным по форме JSON с выдуманными позициями, и запасная цепочка не включилась бы.
+ */
 export const smetaJson = (params) =>
-  hasHermesJson()
+  hasHermesJson() && !params.messages.some((m) => m.image)
     ? withFallback((api, name) => {
         if (params.meta) params.meta.provider = name;
         // Модель, выбранная в приложении, относится к OpenRouter: Hermes отвечает своей моделью.
