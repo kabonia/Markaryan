@@ -222,13 +222,28 @@ enum AppAppearance {
 /// Напоминания о задачах объекта: накануне срока в 9:00 (или в день срока, если накануне уже прошло).
 enum TaskReminders {
     private static var pending: DispatchWorkItem?
+    /// Последний список задач со сроком — чтобы поставить напоминания сразу после «Разрешить».
+    private static var last: [ProjectTask] = []
 
     /// Пересобирает напоминания по открытым задачам со сроком; частые правки склеиваются в один проход.
     static func sync(_ tasks: [ProjectTask]) {
         pending?.cancel()
+        last = tasks
         let work = DispatchWorkItem { schedule(tasks) }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    /// Человек сам поставил срок задаче: тут и спросить разрешение (один раз). После ответа напоминания пересоберутся.
+    static func askIfNeeded() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                DispatchQueue.main.async { sync(last) }
+            }
+        }
     }
 
     private static func schedule(_ tasks: [ProjectTask]) {
@@ -237,8 +252,10 @@ enum TaskReminders {
         center.getPendingNotificationRequests { requests in
             center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter { $0.hasPrefix("task-") })
             guard !open.isEmpty else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                guard granted else { return }
+            // Без вопроса: разрешения ещё не спрашивали — молча пропускаем (спросим, когда человек сам поставит срок).
+            center.getNotificationSettings { settings in
+                let status = settings.authorizationStatus
+                guard status == .authorized || status == .provisional || status == .ephemeral else { return }
                 let calendar = Calendar.current
                 let now = Date()
                 for task in open.prefix(40) {

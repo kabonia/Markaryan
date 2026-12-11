@@ -141,7 +141,20 @@ extension SmetaProBackup {
     @Published var milestones: [ProjectMilestone] = ProjectMilestone.defaults { didSet { scheduleSave(milestones, key: "milestones"); persistActiveWorkspace() } }
     @Published var budgetItems: [ProjectBudgetItem] = ProjectBudgetItem.defaults { didSet { scheduleSave(budgetItems, key: "budgetItems"); persistActiveWorkspace() } }
     @Published var projectPhotos: [ProjectPhoto] = [] { didSet { scheduleSave(projectPhotos, key: "projectPhotos"); persistActiveWorkspace() } }
-    @Published var projectTasks: [ProjectTask] = [] { didSet { scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace(); syncReminders() } }
+    @Published var projectTasks: [ProjectTask] = [] {
+        didSet {
+            scheduleSave(projectTasks, key: "projectTasks"); persistActiveWorkspace()
+            // Разрешение на уведомления спрашиваем, только когда человек сам поставил или поменял срок задачи,
+            // а не при запуске (раньше системный вопрос всплывал поверх «Проекта» через 1,5 с без объяснения).
+            if !isRestoringWorkspace {
+                let before = Dictionary(oldValue.map { ($0.id, $0.dueDate) }, uniquingKeysWith: { first, _ in first })
+                if projectTasks.contains(where: { $0.dueDate != nil && $0.status != .done && before[$0.id] != .some($0.dueDate) }) {
+                    TaskReminders.askIfNeeded()
+                }
+            }
+            syncReminders()
+        }
+    }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
     @Published var floorPlans: [FloorPlan] = [] {
         didSet {
