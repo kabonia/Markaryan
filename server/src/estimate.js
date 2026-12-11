@@ -133,7 +133,9 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: list }],
-      max_tokens: opts.maxTokens || 6000, plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
+      // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
+      // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
+      max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
   }, 240_000);
   const body = await readJSON(response);
   addCost(body?.usage);
