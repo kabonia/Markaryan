@@ -1996,7 +1996,7 @@ final class StudioPlanModel: ObservableObject {
         let label = textSize(text, .wallFocus)
         let caption = CGRect(x: (minX + maxX) / 2 - label.width / 2 - 8, y: maxY + 19 - label.height / 2 - 3,
                              width: label.width + 16, height: label.height + 6)
-        guard max(maxX - minX, maxY - minY) >= 36 else { return (corners, radius, caption, nil) }
+        guard max(maxX - minX, maxY - minY) >= 36 else { return (corners: corners, radius: radius, caption: caption, rotate: nil) }
         // Ручка поворота — в строке подписи размера, сбоку от предмета: от его края не ближе 40 pt, от подписи — 24 pt.
         // Так её круг касания (22 pt) не задевает ни угловые ручки (до 20 pt от угла), ни подпись (касание 44 pt),
         // а меню под предметом (на 42 pt ниже него) её не закрывает. Справа не помещается (край экрана, рельс) — слева.
@@ -2006,7 +2006,7 @@ final class StudioPlanModel: ObservableObject {
             let left = min(caption.minX - 24, minX - 40)
             if left - 13 >= insets.leading { rotate.x = left }
         }
-        return (corners, radius, caption, rotate)
+        return (corners: corners, radius: radius, caption: caption, rotate: rotate)
     }
 
     private func tapOpenings(_ screen: CGPoint, host: StudioPlanCanvas) {
@@ -2253,7 +2253,8 @@ final class StudioPlanModel: ObservableObject {
 
     /// Угловая ручка: противоположный угол стоит; шаг — сетка 10 см, при крупном масштабе 1 см, иначе 5 см;
     /// 3 см…12 м, как в полях листа «Размер». «Пропорции: Держать» — все размеры одним множителем.
-    /// Привязка к стенам: край, подошедший к стене, встаёт к ней вплотную; к соседям — по их краям.
+    /// Привязка к стенам: край, подошедший к стене, встаёт к ней вплотную (этот размер шагом не округляется);
+    /// к соседям — по их краям.
     private func resizeItem(room: Int, item: Int, corner: (Double, Double), original: DesignFurniture, screen: CGPoint, host: StudioPlanCanvas) {
         let rect = original.footprint
         let fixed = rect.center + rect.axisX * (-corner.0 * rect.width / 2) + rect.axisY * (-corner.1 * rect.depth / 2)
@@ -2261,17 +2262,21 @@ final class StudioPlanModel: ObservableObject {
         let step = host.snapGrid ? StudioPrefs.gridStep : (transform.scale > 120 ? 0.01 : 0.05)
         var lines: [(PlanPoint, PlanPoint)] = []
         let tolerance = Double(8 / transform.scale)
+        // Какая сторона прижата к стене: её размер берётся как есть — округление шагом сдвинуло бы край
+        // от стены или в стену на полшага (до 5 см с сеткой).
+        var flush = (width: false, depth: false)
         // Подвижный угол к стенам, параллельным сторонам предмета.
         if host.snapWalls {
             for side in PlanWalls.numbered(source[room].plan) {
                 let normal = side.normal
-                for (axis, sign) in [(rect.axisX, corner.0), (rect.axisY, corner.1)] where abs(abs(normal.dot(axis)) - 1) < 0.02 {
+                for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] where abs(abs(normal.dot(axis)) - 1) < 0.02 {
                     // Насколько угол «не доходит» до стены вдоль этой оси (стена — со стороны движения).
                     let toward = axis * sign
                     guard normal.dot(toward) < 0 else { continue }
                     let gap = (target - side.start).dot(normal) - LayoutRules.wallGap
                     if abs(gap) < tolerance, PlanMath.distance(target, toSegment: side.start, side.end) < 0.6 {
                         target = target - normal * gap
+                        if isWidth { flush.width = true } else { flush.depth = true }
                     }
                 }
             }
@@ -2279,18 +2284,24 @@ final class StudioPlanModel: ObservableObject {
         let d = target - fixed
         func clamp(_ v: Double) -> Double { min(12, max(0.03, v)) }
         func snap(_ v: Double) -> Double { clamp((v / step).rounded() * step) }
-        var width = snap(abs(d.dot(rect.axisX))), depth = snap(abs(d.dot(rect.axisY)))
+        let rawWidth = abs(d.dot(rect.axisX)), rawDepth = abs(d.dot(rect.axisY))
+        var width = flush.width ? clamp(rawWidth) : snap(rawWidth)
+        var depth = flush.depth ? clamp(rawDepth) : snap(rawDepth)
         var value = original
         if host.keepsProportions, original.width > 0, original.depth > 0 {
             let k = max(width / original.width, depth / original.depth)
             let factor = min(12 / max(original.width, original.depth), max(0.03 / min(original.width, original.depth), k))
+            // Пропорции важнее стены: прижатой остаётся только та сторона, что и задаёт множитель.
+            if abs(original.width * factor - width) > 0.0005 { flush.width = false }
+            if abs(original.depth * factor - depth) > 0.0005 { flush.depth = false }
             width = original.width * factor; depth = original.depth * factor
             value.height = original.estimatedHeight * factor
         }
         // Соседи: край предмета встаёт по краю соседа, если близко (направляющая показывает, к кому).
+        // Край, уже прижатый к стене, остаётся у стены.
         if host.snapObjects, !host.keepsProportions {
             let others = source[room].furniture.enumerated().filter { $0.offset != item }.map(\.element)
-            for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] {
+            for (axis, sign, isWidth) in [(rect.axisX, corner.0, true), (rect.axisY, corner.1, false)] where !(isWidth ? flush.width : flush.depth) {
                 let edge = fixed + axis * (sign * (isWidth ? width : depth))
                 search: for other in others {
                     let o = other.footprint
@@ -2311,7 +2322,8 @@ final class StudioPlanModel: ObservableObject {
         value.width = width; value.depth = depth
         value.x = center.x; value.y = center.y
         value.wall = original.wall
-        let engaged = !lines.isEmpty
+        // Щелчок — и когда край встал к соседу, и когда прижался к стене.
+        let engaged = !lines.isEmpty || flush.width || flush.depth
         if engaged && !snapEngaged { Haptics.tap() }
         snapEngaged = engaged
         let r = source[room]
