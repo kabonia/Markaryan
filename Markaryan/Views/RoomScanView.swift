@@ -201,6 +201,11 @@ struct RoomScanView: View {
                         Text("Разобрать мелкие детали ИИ").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.accent)
+                    // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
+                    .onChange(of: aiDetails) { _, on in
+                        guard on, !AIConsent.shared.isGranted else { return }
+                        Task { if !(await AIConsent.require(.photo)) { aiDetails = false } }
+                    }
                     Text("Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
@@ -1488,7 +1493,8 @@ extension RoomScanLive {
     func tick(_ frame: ARFrame) {
         guard active else { return }
         ticks += 1
-        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey) {
+        // Без согласия на ИИ кадры во время скана не уходят (окно посреди скана мешает); остаток спросит после скана.
+        if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey), AIConsent.shared.isGranted {
             photos.consider(keyframes, snapshot: snapshot) { [weak self] found in
                 guard let self else { return }
                 Task { @MainActor in self.apply(photo: found) }
