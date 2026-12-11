@@ -5,7 +5,8 @@ import Foundation
 // у пола, холодная ниже горячей; у смесителя горячая слева, холодная справа (если стоять лицом к прибору).
 // Канализация — общая труба вдоль стен к стояку, приборы сливают в неё сверху: от стояка до унитаза Ø110, дальше Ø50,
 // уклон по диаметру (СП 30.13330.2020, п. 17.3). Не хватает высоты — подиум (предупреждение с высотой подъёма).
-// Трубы у пола обходят дверь с другой стороны комнаты. Стояк в квартире не переносится: это общее имущество дома.
+// Трубы у пола обходят дверь (и окно до пола) с другой стороны комнаты. Стояк в квартире — общее имущество дома:
+// перенос — переустройство с согласованием.
 
 /// Прибор с подводкой воды или канализации — из предмета дизайна.
 struct MEPFixture: Equatable {
@@ -49,9 +50,12 @@ enum MEPPlumbing {
         case "sink":
             return room == .kitchen ? (.kitchenSink, 0.55, 0.55, 0.45, 50) : (.washbasin, 0.55, 0.55, 0.55, 50)
         case "kitchen":
-            // Остров без мойки и шкафы без мойки (верхние, пенал) воды не требуют.
+            // Без воды — модуль, названный так с первого слова: остров, верхние шкафы, пенал, колонна, плита.
+            // «Гарнитур с верхними шкафами» и «кухня с колонной техники» — гарнитур с мойкой.
             if has("мойк", "sink") { return (.kitchenSink, 0.55, 0.55, 0.45, 50) }
-            if has("остров", "island", "верхн", "навесн", "пенал", "колонн", "шкаф") { return nil }
+            let modules = ["кухонный остров", "остров", "island", "kitchen island", "верхн", "навесн", "пенал", "колонн", "шкаф",
+                           "плит", "варочн", "духов", "stove", "oven", "cooktop"]
+            if modules.contains(where: { n.hasPrefix($0) }) { return nil }
             return (.kitchenSink, 0.55, 0.55, 0.45, 50)
         case "bathtub":
             return (.bathtub, 0.8, 0.8, 0.1, 50)
@@ -70,8 +74,12 @@ enum MEPPlumbing {
         }
     }
 
-    /// Приборы комнаты. `toward` — стояк: к нему сдвигаются мойка в длинном гарнитуре и слив длинной ванны.
-    static func fixtures(_ furniture: [DesignFurniture], room: RoomKind?, toward riser: PlanPoint? = nil) -> [MEPFixture] {
+    /// Приборы комнаты. Мойка в длинном гарнитуре и слив длинной ванны — у торца ближе к стояку: по длине трубы
+    /// (`cost` — длина трубы до точки) или, без неё, по прямой до стояка `toward`.
+    static func fixtures(_ furniture: [DesignFurniture], room: RoomKind?, toward riser: PlanPoint? = nil,
+                         cost: ((PlanPoint) -> Double)? = nil) -> [MEPFixture] {
+        var distance = cost
+        if distance == nil, let riser { distance = { $0.distance(to: riser) } }
         var out: [MEPFixture] = []
         var units: [DesignFurniture] = []
         for item in furniture {
@@ -81,8 +89,8 @@ enum MEPPlumbing {
             let rect = item.footprint
             let back = rect.center - rect.axisY * (item.depth / 2)
             var drain = back
-            if s.kind == .bathtub, item.width >= 1.2, let riser {
-                drain = nearer(back, along: rect.axisX, by: item.width / 2 - 0.2, to: riser)
+            if s.kind == .bathtub, item.width >= 1.2, let distance {
+                drain = nearer(back, along: rect.axisX, by: item.width / 2 - 0.2, cost: distance)
             }
             out.append(MEPFixture(kind: s.kind, name: item.name, water: back, drainPoint: drain, front: rect.axisY,
                                   cold: s.cold, hot: s.hot, drain: s.drain, drainDiameter: s.diameter))
@@ -95,26 +103,28 @@ enum MEPPlumbing {
             let rect = unit.footprint
             var back = rect.center - rect.axisY * (unit.depth / 2)
             // В длинном гарнитуре мойку ставят ближе к стояку: 0,4 м от торца (середина шкафа под мойку).
-            if unit.width > 1.2, let riser { back = nearer(back, along: rect.axisX, by: unit.width / 2 - 0.4, to: riser) }
+            if unit.width > 1.2, let distance { back = nearer(back, along: rect.axisX, by: unit.width / 2 - 0.4, cost: distance) }
             out.append(MEPFixture(kind: .kitchenSink, name: sinkTitle, water: back, drainPoint: back, front: rect.axisY,
                                   cold: s.cold, hot: s.hot, drain: s.drain, drainDiameter: s.diameter))
         }
         return out
     }
 
-    private static func nearer(_ p: PlanPoint, along axis: PlanPoint, by offset: Double, to target: PlanPoint) -> PlanPoint {
+    private static func nearer(_ p: PlanPoint, along axis: PlanPoint, by offset: Double, cost: (PlanPoint) -> Double) -> PlanPoint {
         let a = p + axis * offset, b = p - axis * offset
-        return a.distance(to: target) <= b.distance(to: target) ? a : b
+        return cost(a) <= cost(b) ? a : b
+    }
+
+    /// Стояки канализации плана: деталь «стояк» с центром — не газ, не вода и не отопление.
+    static func sewerRisers(_ plan: FloorPlan) -> [PlanFeature] {
+        plan.features.filter { $0.kind == .riser && $0.center != nil && !isGas($0.title) && !isWater($0.title) && !isHeating($0.title) }
     }
 
     /// Стояк канализации: деталь плана «стояк» (не газ, не отопление и не вода), ближайшая к унитазу (или к раковине, мойке).
     /// Нет — допущение: угол комнаты ближе всего к этому прибору, не у двери («уточните»).
     static func riser(for plan: FloorPlan, fixtures: [MEPFixture]) -> (point: PlanPoint, assumed: Bool, feature: UUID?) {
         let anchor = (fixtures.first { $0.kind == .toilet } ?? fixtures.first { [.washbasin, .kitchenSink].contains($0.kind) } ?? fixtures.first)?.drainPoint
-        let risers = plan.features.filter { f in
-            guard f.kind == .riser, f.center != nil else { return false }
-            return !isGas(f.title) && !isWater(f.title) && !isHeating(f.title)
-        }
+        let risers = sewerRisers(plan)
         let target = anchor ?? plan.outline.first ?? PlanPoint(x: 0, y: 0)
         if let best = risers.min(by: { $0.center!.distance(to: target) < $1.center!.distance(to: target) }), let center = best.center {
             return (center, false, best.id)
@@ -124,13 +134,17 @@ enum MEPPlumbing {
         return (corner, true, nil)
     }
 
-    /// Стояки воды (деталь «ХВС», «ГВС», «вода»), ближайший к стояку канализации; нет — коллектор у стояка канализации.
-    static func waterRiser(_ plan: FloorPlan, near point: PlanPoint) -> PlanPoint? {
-        plan.features
-            .filter { ($0.kind == .riser || $0.kind == .pipe) && $0.center != nil && isWater($0.title) && !isGas($0.title) }
-            .compactMap(\.center)
-            .min { $0.distance(to: point) < $1.distance(to: point) }
+    /// Стояк воды для коллектора: холодной — «ХВС» («вода»), горячей — «ГВС», ближайший к стояку канализации; своего нет —
+    /// другой стояк воды, нет и его — nil (коллектор у стояка канализации).
+    static func waterRiser(_ plan: FloorPlan, near point: PlanPoint, hot: Bool = false) -> PlanPoint? {
+        let water = plan.features.filter { ($0.kind == .riser || $0.kind == .pipe) && $0.center != nil
+            && isWater($0.title) && !isGas($0.title) && !isHeating($0.title) }
+        let own = water.filter { isHot($0.title) == hot }
+        return (own.isEmpty ? water : own).compactMap(\.center).min { $0.distance(to: point) < $1.distance(to: point) }
     }
+
+    /// Горячая вода: «ГВС», «горячая».
+    static func isHot(_ title: String?) -> Bool { contains(title, ["гвс", "горяч", "hot"]) }
 
     static func isGas(_ title: String?) -> Bool { contains(title, ["газ", "gas"]) }
     static func isHeating(_ title: String?) -> Bool { contains(title, ["отоплен", "радиатор", "heating"]) }
@@ -148,9 +162,11 @@ enum MEPPlumbing {
     static func floorPath(from: PlanPoint, to: PlanPoint, plan: FloorPlan) -> (path: [PlanPoint], forward: Bool) {
         let paths = MEPGeometry.wallPaths(from: from, to: to, outline: plan.outline)
         guard paths.count == 2 else { return (paths.first ?? [from, to], true) }
+        // Препятствия у пола: двери и окна с подоконником ниже труб (французское окно).
+        let openings = plan.doors + plan.windows.filter { ($0.elevation ?? 0.85) < MEPNorms.hotBand + 0.05 }
         func blocked(_ path: [PlanPoint]) -> Bool {
             zip(path, path.dropFirst()).contains { a, b in
-                plan.doors.contains { MEPGeometry.crosses(a, b, $0.start, $0.end) || MEPChecks.alongDoor(a, b, $0) }
+                openings.contains { MEPGeometry.crosses(a, b, $0.start, $0.end) || MEPChecks.alongDoor(a, b, $0) }
             }
         }
         let forward = paths[0], backward = paths[1]
@@ -171,12 +187,23 @@ enum MEPPlumbing {
         let first = fixtures(furniture, room: roomKind)
         guard outline.count >= 3, !first.isEmpty else { return MEPPlan() }
         let found = riser(for: plan, fixtures: first)
-        let riserPoint = custom ?? found.point
-        let all = fixtures(furniture, room: roomKind, toward: riserPoint)
+        // Свой стояк в сечении отмеченного или у стены напротив него — это он же: берём отмеченный, без замечаний.
+        let stacks = sewerRisers(plan)
+        let snapped = custom.flatMap { c in
+            stacks.first { f in
+                let reach = (f.width ?? 0.11) / 2 + 0.1
+                return c.distance(to: f.center!) <= reach || c.distance(to: MEPGeometry.project(f.center!, on: outline).point) <= reach
+            }?.center
+        }
+        let riserPoint = snapped ?? custom ?? found.point
+        let sewerStart = MEPGeometry.project(riserPoint, on: outline).point
+        let all = fixtures(furniture, room: roomKind, toward: riserPoint, cost: {
+            MEPGeometry.length(floorPath(from: sewerStart, to: MEPGeometry.project($0, on: outline).point, plan: plan).path)
+        })
         let inlet = customInlet ?? MEPNorms.riserInlet
         let strict = kind != .house
-        let sewerStart = MEPGeometry.project(riserPoint, on: outline).point
-        let waterStart = MEPGeometry.project(waterRiser(plan, near: riserPoint) ?? riserPoint, on: outline).point
+        let coldStart = MEPGeometry.project(waterRiser(plan, near: riserPoint) ?? riserPoint, on: outline).point
+        let hotStart = MEPGeometry.project(waterRiser(plan, near: riserPoint, hot: true) ?? riserPoint, on: outline).point
         var result = MEPPlan()
 
         if custom == nil && found.assumed {
@@ -192,14 +219,13 @@ enum MEPPlumbing {
                                                     message: "Это квартира или частный дом? Пока считаем квартирой: стояки — общее имущество, их не переносим.",
                                                     at: MEPNode(sewerStart, z: 0)))
         }
-        if let custom, let original = found.feature.flatMap({ id in plan.features.first { $0.id == id }?.center }),
-           custom.distance(to: original) > 0.05 {
+        if let custom, snapped == nil, let distance = stacks.compactMap(\.center).map({ custom.distance(to: $0) }).min() {
             result.issues.append(strict
                 ? MEPIssue(severity: .error, code: "riserMoved",
-                           message: "Стояк — общее имущество дома: перенос только по согласованию с управляющей компанией (ЖК РФ, ст. 36; ПП РФ № 491).",
-                           system: .sewer, at: MEPNode(custom, z: 0), value: custom.distance(to: original))
+                           message: "Стояк — общее имущество дома: перенос — это переустройство, нужны согласие собственников и согласование переустройства (ЖК РФ, ст. 26, 36, 40; ПП РФ № 491, п. 5).",
+                           system: .sewer, at: MEPNode(custom, z: 0), value: distance)
                 : MEPIssue(severity: .note, code: "riserMoved", message: "Стояк перенесён — проверьте уклоны и оставьте доступ к ревизии.",
-                           system: .sewer, at: MEPNode(custom, z: 0), value: custom.distance(to: original)))
+                           system: .sewer, at: MEPNode(custom, z: 0), value: distance))
         }
 
         // Канализация: приборы одного направления от стояка сливают в общую трубу вдоль стен.
@@ -244,7 +270,7 @@ enum MEPPlumbing {
                 }
                 if drain.fixture.kind == .kitchenSink && drain.s > MEPNorms.sinkReach {
                     result.issues.append(MEPIssue(severity: .note, code: "sinkFar",
-                                                  message: "Мойка дальше 3 м от стояка: нужен подиум или насос — лучше ближе (практика).",
+                                                  message: "Мойка дальше 3 м от стояка: длинная труба Ø50 чаще засоряется — лучше ближе (практика).",
                                                   system: .sewer, at: outlet, value: drain.s))
                 }
             }
@@ -254,12 +280,14 @@ enum MEPPlumbing {
         for (index, fixture) in all.enumerated() {
             let left = PlanPoint(x: -fixture.front.y, y: fixture.front.x)
             let pair = fixture.cold != nil && fixture.hot != nil
+            // Один вывод воды почти на высоте слива (стиральная машина, напольный унитаз) — на 15 см правее слива.
+            let aside = !pair && fixture.cold.flatMap { c in fixture.drain.map { abs(c - $0) < 0.3 } } == true
             for (system, height, side) in [(MEPSystem.coldWater, fixture.cold, -1.0), (.hotWater, fixture.hot, 1.0)] {
                 guard let height else { continue }
-                let shift = pair ? side * MEPNorms.outletSpacing / 2 : 0
+                let shift = pair ? side * MEPNorms.outletSpacing / 2 : aside ? -MEPNorms.outletSpacing : 0
                 let point = MEPGeometry.project(fixture.water + left * shift, on: outline).point
                 let band = system == .coldWater ? MEPNorms.coldBand : MEPNorms.hotBand
-                var nodes = floorPath(from: waterStart, to: point, plan: plan).path.map { MEPNode($0, z: band) }
+                var nodes = floorPath(from: system == .coldWater ? coldStart : hotStart, to: point, plan: plan).path.map { MEPNode($0, z: band) }
                 nodes.append(MEPNode(point, z: height))
                 result.runs.append(MEPRun(id: "\(system == .coldWater ? "cold" : "hot")-\(index + 1)", system: system, size: "Ø20",
                                           nodes: MEPGeometry.dedupe(nodes), target: fixture.name, diameter: 20))
@@ -275,7 +303,7 @@ enum MEPPlumbing {
             for item in furniture where item.model == "towel" && !["электр", "electric"].contains(where: { item.name.lowercased().contains($0) }) {
                 let back = item.footprint.center - item.footprint.axisY * (item.depth / 2)
                 result.issues.append(MEPIssue(severity: .note, code: "towelRiser",
-                                              message: "Водяной полотенцесушитель — на стояке ГВС: перенос только по согласованию с управляющей компанией. Электрический — без этих ограничений.",
+                                              message: "Водяной полотенцесушитель — на стояке ГВС: перенос — переустройство, только с согласованием (ЖК РФ, ст. 26). Электрический — без этих ограничений.",
                                               system: .hotWater, at: MEPNode(back, z: 0.9)))
             }
         }

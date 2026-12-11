@@ -3,21 +3,23 @@ import Foundation
 // MARK: - Проверки «как правильно» для трасс. Работают и для трасс, которые человек поправил руками в слое.
 
 enum MEPChecks {
-    /// Трубы и стояки плана (детали `.pipe`, `.riser` с центром): газ — `.pipe` с названием «Газ».
+    /// Трубы и стояки плана (детали `.pipe`, `.riser` с центром): газ — с «газ» в названии (труба «Газ», газовый стояк);
+    /// горячие — ГВС, отопление, полотенцесушитель.
     struct Pipe: Equatable {
         let center: PlanPoint
         let radius: Double
         let gas: Bool
+        let hot: Bool
         let title: String
     }
 
     static func pipes(_ plan: FloorPlan) -> [Pipe] {
         plan.features.compactMap { f -> Pipe? in
             guard f.kind == .pipe || f.kind == .riser, let center = f.center else { return nil }
-            let title = (f.title ?? "").lowercased()
-            let gas = f.kind == .pipe && (title.contains("газ") || title.contains("gas"))
             let size = f.width ?? f.depth ?? (f.kind == .riser ? 0.11 : 0.05)
-            return Pipe(center: center, radius: size / 2, gas: gas, title: f.title ?? (f.kind == .riser ? "Стояк" : "Труба"))
+            let hot = MEPPlumbing.isHot(f.title) || MEPPlumbing.isHeating(f.title) || (f.title ?? "").lowercased().contains("полотенц")
+            return Pipe(center: center, radius: size / 2, gas: MEPPlumbing.isGas(f.title), hot: hot,
+                        title: f.title ?? (f.kind == .riser ? "Стояк" : "Труба"))
         }
     }
 
@@ -67,7 +69,9 @@ enum MEPChecks {
                 // Трубы и стояки плана вертикальные: спуск кабеля идёт вдоль них, горизонтальная трасса — пересекает.
                 for pipe in pipes {
                     let gap = MEPGeometry.distance(pipe.center, toSegment: a.plan, b.plan) - pipe.radius - MEPNorms.cableRadius
-                    if let issue = clearance(gap: gap, parallel: vertical, gas: pipe.gas, system: run.system, at: a) { issues.append(issue) }
+                    let at = vertical ? a : MEPNode(MEPGeometry.closest(pipe.center, onSegment: a.plan, b.plan), z: a.z)
+                    if let issue = clearance(gap: gap, parallel: vertical, gas: pipe.gas, system: run.system, at: at) { issues.append(issue) }
+                    if pipe.hot && gap < MEPNorms.crossingProtection { issues.append(heat(run.system, at: at)) }
                 }
             }
         }
@@ -82,8 +86,9 @@ enum MEPChecks {
         return dedupe(issues)
     }
 
-    /// Кабель у трубы (ПУЭ, пп. 2.1.56–2.1.57): вдоль — не ближе 0,1 м (газ — 0,4 м), при пересечении — 50 мм (газ — 100 мм);
-    /// ближе 250 мм при пересечении — защита кабеля на 250 мм в обе стороны.
+    /// Кабель у трубы (ПУЭ, пп. 2.1.56–2.1.57; это раздел открытых электропроводок, скрытую проводку проверяем по аналогии):
+    /// вдоль — не ближе 0,1 м (газ — 0,4 м), при пересечении — 50 мм (газ — 100 мм); ближе 250 мм при пересечении — защита
+    /// кабеля на 250 мм в обе стороны.
     static func clearance(gap: Double, parallel: Bool, gas: Bool, system: MEPSystem, at: MEPNode) -> MEPIssue? {
         if parallel {
             if gas && gap < MEPNorms.gasClearance {
@@ -106,6 +111,12 @@ enum MEPChecks {
         return nil
     }
 
+    /// Кабель рядом с горячей трубой (ГВС, отопление) — с защитой от нагрева.
+    static func heat(_ system: MEPSystem, at: MEPNode) -> MEPIssue {
+        MEPIssue(severity: .note, code: "cableHeat", message: "Рядом горячая труба: кабель — с защитой от нагрева (ПУЭ, пп. 2.1.56–2.1.57).",
+                 system: system, at: at)
+    }
+
     /// Кабели рядом с трубами воды и канализации — по расстоянию между отрезками в пространстве. На отрезок кабеля —
     /// по одному замечанию каждого вида, в самом близком месте; защита кабеля не дублирует «пересекает ближе 5 см».
     static func cables(_ cables: [MEPRun], pipes: [MEPRun]) -> [MEPIssue] {
@@ -124,20 +135,17 @@ enum MEPChecks {
                         guard gap < MEPNorms.crossingProtection else { continue }
                         let parallel = MEPGeometry.parallel(a, b, p, q)
                         if let issue = clearance(gap: gap, parallel: parallel, gas: false, system: cable.system, at: near.at) { keep(issue, gap) }
-                        if pipe.system == .hotWater {
-                            keep(MEPIssue(severity: .note, code: "cableHeat", message: "Рядом горячая труба: кабель — с защитой от нагрева (ПУЭ, п. 2.1.56).",
-                                          system: cable.system, at: near.at), gap)
-                        }
+                        if pipe.system == .hotWater { keep(heat(cable.system, at: near.at), gap) }
                     }
                 }
                 if closest["pipeCrossing"] != nil { closest["cableProtection"] = nil }
-                issues += closest.values.map(\.issue)
+                issues += closest.keys.sorted().compactMap { closest[$0]?.issue }
             }
         }
         return dedupe(issues)
     }
 
-    /// Вода и канализация: сток не идёт вверх, уклон не меньше нормы, трубы у пола — не через дверной проём.
+    /// Вода и канализация: сток не идёт вверх, уклон не меньше нормы, трубы у пола — не через дверной проём (в стяжке — можно).
     static func plumbing(_ runs: [MEPRun], plan: FloorPlan) -> [MEPIssue] {
         var issues: [MEPIssue] = []
         for run in runs where run.system.layer != .electric {
@@ -156,11 +164,13 @@ enum MEPChecks {
                     }
                 }
                 guard span > 1e-6 else { continue }
+                let radius = Double(run.diameter ?? 20) / 2000
                 for door in plan.doors where min(a.z, b.z) < door.height + (door.elevation ?? 0) {
-                    if MEPGeometry.crosses(a.plan, b.plan, door.start, door.end) || alongDoor(a.plan, b.plan, door) {
-                        issues.append(MEPIssue(severity: .warning, code: "pipeDoor", message: "Труба проходит через дверной проём — только в полу (в стяжке) или в обход.",
-                                               system: run.system, at: a))
-                    }
+                    guard let t = doorSpot(a.plan, b.plan, door) else { continue }
+                    let z = a.z + (b.z - a.z) * t
+                    if z + radius <= 1e-6 { continue }
+                    issues.append(MEPIssue(severity: .warning, code: "pipeDoor", message: "Труба проходит через дверной проём — только в полу (в стяжке) или в обход.",
+                                           system: run.system, at: MEPNode(a.plan + (b.plan - a.plan) * t, z: z)))
                 }
             }
         }
@@ -169,20 +179,25 @@ enum MEPChecks {
 
     /// Мокрые зоны над жилыми комнатами (ПП РФ № 47, п. 24; СП 54.13330.2022, пп. 7.20–7.21 и примечание к п. 7.20).
     /// Комнаты одной квартиры или дома на разных уровнях сравниваются по плану; что под комнатой у соседей — по отметке
-    /// человека (`below`: id комнаты → что под ней). В частном доме нормы этого не запрещают — только подсказка.
-    /// Ответ: id верхней комнаты → замечания (место — в её координатах).
+    /// человека (`below`: id комнаты → что под ней). В частном доме — подсказка (ориентир — ПП РФ № 47, п. 24);
+    /// уровни нежилого помещения не сравниваются: эти нормы — для жилья. Ответ: id верхней комнаты → замечания
+    /// (место — в её координатах).
     static func wetZones(_ plans: [FloorPlan], kind: ProjectKind?, below: [UUID: RoomKind] = [:]) -> [UUID: [MEPIssue]] {
         var out: [UUID: [MEPIssue]] = [:]
         let house = kind == .house
-        func check(_ upper: FloorPlan, over lower: RoomKind, sameHome: Bool, at: PlanPoint?) {
-            let living: Set<RoomKind> = [.living, .bedroom, .kids, .office]
+        let living: Set<RoomKind> = [.living, .bedroom, .kids, .office]
+        /// `room` — комната снизу на другом уровне той же квартиры; nil — отметка человека (весь пол комнаты).
+        func check(_ upper: FloorPlan, over lower: RoomKind, sameHome: Bool, room: FloorPlan?) {
             let wet = isWet(upper), kitchen = !wet && isKitchen(upper)
-            let washer = !wet && !kitchen && (upper.proposals.last?.furniture ?? []).contains { $0.model == "washer" }
+            let items = upper.proposals.last?.furniture ?? []
+            let laundry = isLaundry(upper)
+            let washer = !wet && !kitchen && (laundry || items.contains { $0.model == "washer" })
             var found: [(code: String, message: String)] = []
             if wet && living.contains(lower) {
                 found.append(("wetOverLiving", "Санузел над жилой комнатой — запрещено (ПП РФ № 47, п. 24; СП 54.13330.2022, п. 7.20)."))
             }
-            if wet && lower == .kitchen && !sameHome {
+            // Санузел над своей кухней в доме допустим, как в двухуровневой квартире.
+            if wet && lower == .kitchen && !sameHome && !house {
                 found.append(("wetOverKitchen", "Санузел над кухней — запрещено, кроме двухуровневых квартир (СП 54.13330.2022, п. 7.20)."))
             }
             if kitchen && living.contains(lower) {
@@ -191,28 +206,49 @@ enum MEPChecks {
             if washer && living.contains(lower) {
                 found.append(("washerOverLiving", "Стиральная машина над жилой комнатой — запрещено (СП 54.13330.2022, примечание к п. 7.20)."))
             }
+            guard !found.isEmpty else { return }
+            // Где источник: санузел, постирочная и кухня — вся комната; стиральная машина в другой комнате и кухня
+            // в кухне‑гостиной — места самих предметов.
+            var spots: [PlanPoint] = []
+            if washer && !laundry { spots = items.filter { $0.model == "washer" }.map(\.footprint.center) }
+            if kitchen && roomKind(upper) != .kitchen {
+                spots = items.filter { RoomKind.isKitchenItem(model: $0.model, name: $0.name) }.map(\.footprint.center)
+            }
+            var at = spots.first
+            if let room {
+                if spots.isEmpty {
+                    let shared = overlap(upper, room)
+                    guard shared.area > 0.3, let center = shared.center else { return }
+                    at = center
+                } else {
+                    let pa = upper.placement ?? .identity, pb = room.placement ?? .identity
+                    let outline = room.outline.map(pb.apply)
+                    guard let hit = spots.first(where: { PlanMath.contains(outline, pa.apply($0)) }) else { return }
+                    at = hit
+                }
+            }
             for item in found {
                 out[upper.id, default: []].append(house
                     ? MEPIssue(severity: .note, code: item.code,
-                               message: "Мокрая зона над жилой комнатой: в частном доме это не запрещено, но нужны надёжная гидро- и шумоизоляция.",
+                               message: "Мокрая зона над жилой комнатой: в частном доме это нежелательно (ориентир — ПП РФ № 47, п. 24), нужна надёжная гидро- и шумоизоляция.",
                                system: .sewer, at: at.map { MEPNode($0, z: 0) })
                     : MEPIssue(severity: .error, code: item.code, message: item.message, system: .sewer, at: at.map { MEPNode($0, z: 0) }))
             }
         }
-        // Что под комнатой отметил человек (соседи снизу): весь пол комнаты, без геометрии.
+        // Что под комнатой отметил человек (соседи снизу): весь пол комнаты.
         for plan in plans {
-            if let lower = below[plan.id] { check(plan, over: lower, sameHome: false, at: nil) }
+            if let lower = below[plan.id] { check(plan, over: lower, sameHome: false, room: nil) }
         }
-        // Уровни одной квартиры или дома: где комнаты перекрываются в плане больше 0,3 м².
-        for apartment in Apartment.group(plans) where apartment.levels.count > 1 {
-            for upper in apartment.rooms {
-                let level = upper.level ?? 0
-                guard let lowerLevel = apartment.levels.filter({ $0 < level }).max() else { continue }
-                for lower in apartment.rooms where (lower.level ?? 0) == lowerLevel {
-                    guard let lowerKind = roomKind(lower) else { continue }
-                    let shared = overlap(upper, lower)
-                    guard shared.area > 0.3, let center = shared.center else { continue }
-                    check(upper, over: lowerKind, sameHome: true, at: center)
+        // Уровни одной квартиры или дома: общая часть комнат в плане больше 0,3 м² или предмет над комнатой снизу.
+        if kind != .premises {
+            for apartment in Apartment.group(plans) where apartment.levels.count > 1 {
+                for upper in apartment.rooms {
+                    let level = upper.level ?? 0
+                    guard let lowerLevel = apartment.levels.filter({ $0 < level }).max() else { continue }
+                    for lower in apartment.rooms where (lower.level ?? 0) == lowerLevel {
+                        guard let lowerKind = roomKind(lower) else { continue }
+                        check(upper, over: lowerKind, sameHome: true, room: lower)
+                    }
                 }
             }
         }
@@ -226,11 +262,13 @@ enum MEPChecks {
             ?? RoomKind.fromScan(plan)
     }
 
-    /// Санузел, ванная, душевая, постирочная.
-    static func isWet(_ plan: FloorPlan) -> Bool {
+    /// Санузел, ванная, душевая (постирочная — нет: для неё правило о стиральной машине).
+    static func isWet(_ plan: FloorPlan) -> Bool { !isLaundry(plan) && roomKind(plan) == .bathroom }
+
+    /// Постирочная, прачечная.
+    static func isLaundry(_ plan: FloorPlan) -> Bool {
         let name = plan.name.lowercased()
-        if ["постироч", "laundry"].contains(where: { name.contains($0) }) { return true }
-        return roomKind(plan) == .bathroom
+        return ["постироч", "прачечн", "laundry"].contains { name.contains($0) }
     }
 
     /// Кухня или кухня‑гостиная (студия с кухней).
@@ -244,8 +282,9 @@ enum MEPChecks {
         }
     }
 
-    /// Площадь перекрытия двух комнат в плане квартиры (сетка 0,2 м) и середина общего места — в координатах `a`.
-    static func overlap(_ a: FloorPlan, _ b: FloorPlan, step: Double = 0.2) -> (area: Double, center: PlanPoint?) {
+    /// Площадь перекрытия двух комнат в плане квартиры (сетка 5 см) и точка общего места ближе всего к его середине —
+    /// в координатах `a` (так точка всегда внутри обеих комнат).
+    static func overlap(_ a: FloorPlan, _ b: FloorPlan, step: Double = 0.05) -> (area: Double, center: PlanPoint?) {
         let pa = a.placement ?? .identity, pb = b.placement ?? .identity
         let outerA = a.outline.map(pa.apply), outerB = b.outline.map(pb.apply)
         guard outerA.count >= 3, outerB.count >= 3 else { return (0, nil) }
@@ -263,7 +302,8 @@ enum MEPChecks {
         }
         guard !hits.isEmpty else { return (0, nil) }
         let mean = hits.reduce(PlanPoint(x: 0, y: 0), +) * (1 / Double(hits.count))
-        return (Double(hits.count) * step * step, pa.unapply(mean))
+        let center = hits.min { $0.distance(to: mean) < $1.distance(to: mean) } ?? mean
+        return (Double(hits.count) * step * step, pa.unapply(center))
     }
 
     /// Отрезок идёт по линии двери (по той же стене) и перекрывает проём хотя бы на 2 см.
@@ -276,6 +316,22 @@ enum MEPChecks {
         guard offLine(a) < 0.05, offLine(b) < 0.05 else { return false }
         let ta = (a - door.start).dot(d) / len, tb = (b - door.start).dot(d) / len
         return min(max(ta, tb), len) - max(min(ta, tb), 0) > 0.02
+    }
+
+    /// Где отрезок a→b встречает дверной проём (доля пути от a): пересечение с проёмом или середина участка вдоль него;
+    /// nil — не встречает.
+    static func doorSpot(_ a: PlanPoint, _ b: PlanPoint, _ door: PlanSegment) -> Double? {
+        let ab = b - a, d = door.end - door.start
+        if MEPGeometry.crosses(a, b, door.start, door.end) {
+            let den = ab.x * d.y - ab.y * d.x
+            guard abs(den) > 1e-12 else { return 0.5 }
+            let w = door.start - a
+            return min(max((w.x * d.y - w.y * d.x) / den, 0), 1)
+        }
+        guard alongDoor(a, b, door) else { return nil }
+        let len2 = max(ab.dot(ab), 1e-12)
+        let s0 = (door.start - a).dot(ab) / len2, s1 = (door.end - a).dot(ab) / len2
+        return (max(min(s0, s1), 0) + min(max(s0, s1), 1)) / 2
     }
 
     /// Одно и то же замечание в одном месте — один раз.

@@ -229572,7 +229572,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cuadro se ha colocado junto a la puerta de entrada. Compruebe dónde está realmente."
+            "value": "El cuadro se ha colocado junto a la puerta de entrada. Comprueba dónde está realmente."
           }
         },
         "zh-Hans": {
@@ -229738,48 +229738,25 @@
         }
       }
     },
-    "Стояки и краны на ответвлениях от них — общее имущество дома: их не переносят без согласования (ЖК РФ, ст. 36; ПП РФ № 491, п. 5).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Risers and the shut-off valves on their branches are common property of the building: they are not moved without approval (Russian Housing Code, Art. 36; Government Decree No. 491, Item 5)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los montantes y las llaves de sus derivaciones son propiedad común del edificio: no se trasladan sin autorización (Código de Vivienda de Rusia, art. 36; Decreto del Gobierno n.º 491, p. 5)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立管及其支管上的阀门属于楼宇共有财产：未经批准不得移动（俄罗斯《住房法典》第 36 条；俄罗斯政府第 491 号决议第 5 项）。"
-          }
-        }
-      }
-    },
     "Высоты выводов типовые — уточните по паспорту прибора.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Outlet heights are typical. Check them against the fixture’s manual."
+            "value": "Rough-in heights are typical. Check them against the fixture’s manual."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las alturas de las tomas son típicas: compruébelas en el manual del aparato."
+            "value": "Las alturas de las tomas y desagües son típicas: compruébalas en el manual del aparato."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "出水口高度为典型值，请按器具说明书核对。"
+            "value": "预留接口高度为典型值，请按器具说明书核对。"
           }
         }
       }
@@ -229796,7 +229773,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La bajante se colocó en la esquina más cercana: compruebe dónde está realmente."
+            "value": "La bajante se colocó en la esquina más cercana: comprueba dónde está realmente."
           }
         },
         "zh-Hans": {
@@ -229819,7 +229796,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La altura de la conexión a la bajante es un valor típico: mídala en obra."
+            "value": "La altura de la conexión a la bajante es un valor típico: mídela en obra."
           }
         },
         "zh-Hans": {
@@ -229853,29 +229830,6 @@
         }
       }
     },
-    "Стояк — общее имущество дома: перенос только по согласованию с управляющей компанией (ЖК РФ, ст. 36; ПП РФ № 491).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The stack is common property of the building: it may only be moved with the management company’s approval (Russian Housing Code, Art. 36; Government Decree No. 491)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La bajante es propiedad común del edificio: solo puede trasladarse con autorización de la administración (Código de Vivienda de Rusia, art. 36; Decreto del Gobierno n.º 491)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立管属于楼宇共有财产：只有经物业管理公司同意才能移动（俄罗斯《住房法典》第 36 条；俄罗斯政府第 491 号决议）。"
-          }
-        }
-      }
-    },
     "Стояк перенесён — проверьте уклоны и оставьте доступ к ревизии.": {
       "extractionState": "manual",
       "localizations": {
@@ -229888,7 +229842,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La bajante se ha trasladado: compruebe las pendientes y deje acceso al registro."
+            "value": "La bajante se ha trasladado: comprueba las pendientes y deja acceso al registro."
           }
         },
         "zh-Hans": {
@@ -229911,36 +229865,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay altura suficiente para la pendiente: eleve el aparato sobre un podio o acérquelo a la bajante."
+            "value": "No hay altura suficiente para la pendiente: eleva el aparato sobre una tarima o acércalo a la bajante."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "高度不足以形成坡度：请将器具垫高（做台座）或移近立管。"
-          }
-        }
-      }
-    },
-    "Мойка дальше 3 м от стояка: нужен подиум или насос — лучше ближе (практика).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The sink is more than 3 m (10 ft) from the stack: it needs a platform or a pump, so closer is better (common practice)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El fregadero está a más de 3 m de la bajante: necesita un podio o una bomba; mejor más cerca (práctica habitual)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "水槽距立管超过 3 米：需要垫高或加装排水泵，最好靠近一些（行业惯例）。"
           }
         }
       }
@@ -229957,7 +229888,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El aparato no está junto a una pared: sus tuberías irán por el suelo. Compruébelo en obra."
+            "value": "El aparato no está junto a una pared: sus tuberías irán por el suelo. Compruébalo en obra."
           }
         },
         "zh-Hans": {
@@ -229968,42 +229899,19 @@
         }
       }
     },
-    "Водяной полотенцесушитель — на стояке ГВС: перенос только по согласованию с управляющей компанией. Электрический — без этих ограничений.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A hydronic towel warmer sits on the hot-water riser: it may only be moved with the management company’s approval. An electric one has no such limits."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El toallero de agua está en el montante de agua caliente: solo puede trasladarse con autorización de la administración. Uno eléctrico no tiene estas limitaciones."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "水暖毛巾架接在热水立管上：只有经物业管理公司同意才能移动。电热毛巾架不受此限制。"
-          }
-        }
-      }
-    },
     "Газовую трубу не переносим и не зашиваем глухо: работы с газом — только газовая служба (ПП РФ № 410).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The gas pipe is not moved or sealed in: gas work is for the gas utility only (Government Decree No. 410)."
+            "value": "The gas pipe is not moved or boxed in without access: gas work is for the gas utility only (Russian Government Decree No. 410)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La tubería de gas no se traslada ni se cierra herméticamente: los trabajos de gas, solo la compañía de gas (Decreto del Gobierno n.º 410)."
+            "value": "La tubería de gas no se traslada ni se encajona sin registro: los trabajos de gas, solo la compañía de gas (Decreto del Gobierno de Rusia n.º 410)."
           }
         },
         "zh-Hans": {
@@ -230026,7 +229934,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cable va junto a una tubería de gas a menos de 40 cm. Mueva el trazado (norma rusa PUE, 2.1.57)."
+            "value": "El cable va junto a una tubería de gas a menos de 40 cm. Mueve el trazado (norma rusa PUE, 2.1.57)."
           }
         },
         "zh-Hans": {
@@ -230049,7 +229957,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cable va junto a una tubería a menos de 10 cm. Sepárelos (norma rusa PUE, 2.1.57)."
+            "value": "El cable va junto a una tubería a menos de 10 cm. Sepáralos (norma rusa PUE, 2.1.57)."
           }
         },
         "zh-Hans": {
@@ -230072,7 +229980,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cable cruza una tubería de gas a menos de 10 cm. Mueva el trazado (norma rusa PUE, 2.1.56)."
+            "value": "El cable cruza una tubería de gas a menos de 10 cm. Mueve el trazado (norma rusa PUE, 2.1.56)."
           }
         },
         "zh-Hans": {
@@ -230095,7 +230003,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cable cruza una tubería a menos de 5 cm. Sepárelos (norma rusa PUE, 2.1.56)."
+            "value": "El cable cruza una tubería a menos de 5 cm. Sepáralos (norma rusa PUE, 2.1.56)."
           }
         },
         "zh-Hans": {
@@ -230118,36 +230026,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El cable está a menos de 25 cm de una tubería: protéjalo 25 cm a cada lado (norma rusa PUE, 2.1.56)."
+            "value": "El cable está a menos de 25 cm de una tubería: protégelo 25 cm a cada lado (norma rusa PUE, 2.1.56)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "电缆距管道不足 25 厘米：请在两侧各 25 厘米范围内加以保护（俄罗斯规范 PUE 第 2.1.56 条）。"
-          }
-        }
-      }
-    },
-    "Рядом горячая труба: кабель — с защитой от нагрева (ПУЭ, п. 2.1.56).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A hot pipe is nearby: protect the cable from heat (Russian code PUE, 2.1.56)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hay una tubería caliente cerca: proteja el cable del calor (norma rusa PUE, 2.1.56)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "附近有热水管：电缆须采取防热保护（俄罗斯规范 PUE 第 2.1.56 条）。"
           }
         }
       }
@@ -230210,7 +230095,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La tubería pasa por el vano de la puerta: llévela por el suelo (en el recrecido) o rodeando."
+            "value": "La tubería pasa por el vano de la puerta: llévala por el suelo (en el recrecido) o rodeando."
           }
         },
         "zh-Hans": {
@@ -230227,13 +230112,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A bathroom above a habitable room is not allowed (Government Decree No. 47, Item 24; Russian code SP 54.13330.2022, 7.20)."
+            "value": "A bathroom above a habitable room is not allowed (Russian Government Decree No. 47, Item 24; Russian code SP 54.13330.2022, 7.20)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un baño sobre una estancia habitable no está permitido (Decreto del Gobierno n.º 47, p. 24; norma rusa SP 54.13330.2022, 7.20)."
+            "value": "Un baño sobre una estancia habitable no está permitido (Decreto del Gobierno de Rusia n.º 47, apdo. 24; norma rusa SP 54.13330.2022, 7.20)."
           }
         },
         "zh-Hans": {
@@ -230273,13 +230158,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A kitchen above a habitable room is not allowed (Government Decree No. 47, Item 24; Russian code SP 54.13330.2022, 7.21)."
+            "value": "A kitchen above a habitable room is not allowed (Russian Government Decree No. 47, Item 24; Russian code SP 54.13330.2022, 7.21)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una cocina sobre una estancia habitable no está permitida (Decreto del Gobierno n.º 47, p. 24; norma rusa SP 54.13330.2022, 7.21)."
+            "value": "Una cocina sobre una estancia habitable no está permitida (Decreto del Gobierno de Rusia n.º 47, apdo. 24; norma rusa SP 54.13330.2022, 7.21)."
           }
         },
         "zh-Hans": {
@@ -230313,25 +230198,140 @@
         }
       }
     },
-    "Мокрая зона над жилой комнатой: в частном доме это не запрещено, но нужны надёжная гидро- и шумоизоляция.": {
+    "Стояки, ответвления от них до первого крана и сам этот кран — общее имущество дома: их не переносят без согласования (ЖК РФ, ст. 36; ПП РФ № 491, п. 5).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A wet area above a habitable room: not prohibited in a private house, but it needs reliable waterproofing and soundproofing."
+            "value": "Risers, their branches up to the first shut-off valve and that valve are common property of the building: they are not moved without approval (Russian Housing Code, Art. 36; Russian Government Decree No. 491, Item 5)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zona húmeda sobre una estancia habitable: en una casa particular no está prohibido, pero requiere buena impermeabilización e insonorización."
+            "value": "Los montantes, sus derivaciones hasta la primera llave de corte y esa llave son propiedad común del edificio: no se trasladan sin autorización (Código de Vivienda de Rusia, art. 36; Decreto del Gobierno de Rusia n.º 491, apdo. 5)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "居室上方有用水区域：独栋住宅中并不禁止，但需要可靠的防水和隔音。"
+            "value": "立管、从立管到第一个截止阀的支管以及该阀门属于楼宇共有财产：未经批准不得移动（俄罗斯《住房法典》第 36 条；俄罗斯政府第 491 号决议第 5 项）。"
+          }
+        }
+      }
+    },
+    "Стояк — общее имущество дома: перенос — это переустройство, нужны согласие собственников и согласование переустройства (ЖК РФ, ст. 26, 36, 40; ПП РФ № 491, п. 5).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stack is common property of the building: moving it is a building-services alteration that needs the owners’ consent and official approval (Russian Housing Code, Arts. 26, 36, 40; Russian Government Decree No. 491, Item 5)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bajante es propiedad común del edificio: trasladarla es una reforma de las instalaciones que requiere el consentimiento de los propietarios y la aprobación oficial (Código de Vivienda de Rusia, arts. 26, 36 y 40; Decreto del Gobierno de Rusia n.º 491, apdo. 5)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立管属于楼宇共有财产：移动立管属于设备改造，须经业主同意并获主管部门批准（俄罗斯《住房法典》第 26、36、40 条；俄罗斯政府第 491 号决议第 5 项）。"
+          }
+        }
+      }
+    },
+    "Мойка дальше 3 м от стояка: длинная труба Ø50 чаще засоряется — лучше ближе (практика).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sink is more than 3 m from the stack: a long Ø50 drain clogs more often, so closer is better (common practice)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El fregadero está a más de 3 m de la bajante: un desagüe largo de Ø50 se atasca más a menudo; mejor más cerca (práctica habitual)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水槽距立管超过 3 米：较长的 Ø50 排水管更容易堵塞，最好靠近一些（行业惯例）。"
+          }
+        }
+      }
+    },
+    "Водяной полотенцесушитель — на стояке ГВС: перенос — переустройство, только с согласованием (ЖК РФ, ст. 26). Электрический — без этих ограничений.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A hydronic towel warmer sits on the hot-water riser: moving it is a building-services alteration and needs approval (Russian Housing Code, Art. 26). An electric one has no such limits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El toallero de agua está en el montante de agua caliente: trasladarlo es una reforma de las instalaciones y requiere aprobación (Código de Vivienda de Rusia, art. 26). Uno eléctrico no tiene estas limitaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水暖毛巾架接在热水立管上：移动它属于设备改造，须经批准（俄罗斯《住房法典》第 26 条）。电热毛巾架不受此限制。"
+          }
+        }
+      }
+    },
+    "Рядом горячая труба: кабель — с защитой от нагрева (ПУЭ, пп. 2.1.56–2.1.57).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A hot pipe is nearby: protect the cable from heat (Russian code PUE, 2.1.56–2.1.57)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay una tubería caliente cerca: protege el cable del calor (norma rusa PUE, 2.1.56–2.1.57)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附近有热水管：电缆须采取防热保护（俄罗斯规范 PUE 第 2.1.56–2.1.57 条）。"
+          }
+        }
+      }
+    },
+    "Мокрая зона над жилой комнатой: в частном доме это нежелательно (ориентир — ПП РФ № 47, п. 24), нужна надёжная гидро- и шумоизоляция.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A wet area above a habitable room: in a private house this is not advisable (guideline: Russian Government Decree No. 47, Item 24), and it needs reliable waterproofing and soundproofing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona húmeda sobre una estancia habitable: en una casa particular no es recomendable (referencia: Decreto del Gobierno de Rusia n.º 47, apdo. 24) y requiere buena impermeabilización e insonorización."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "居室上方有用水区域：在独栋住宅中不建议这样做（参考：俄罗斯政府第 47 号决议第 24 项），并需要可靠的防水和隔音。"
           }
         }
       }

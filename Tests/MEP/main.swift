@@ -166,7 +166,7 @@ check(basinHot.at.x < basinCold.at.x, "Hot on the left facing the top wall: hot 
 near(basinCold.at.x - basinHot.at.x, MEPNorms.outletSpacing, "Outlets 150 mm apart")
 check(wet.lengthBySize["Ø20"]! > 0 && wet.runs.filter { $0.system != .sewer }.allSatisfy { $0.diameter == 20 }, "Water in Ø20")
 // Стиралка у правой стены: путь по верхней стене, не через дверь.
-check(same(cold.first { $0.target == washer.name }!.nodes, [MEPNode(0.08, 0, 0.3), MEPNode(2, 0, 0.3), MEPNode(2, 0.8, 0.3), MEPNode(2, 0.8, 0.6)]), "Washer cold avoids the door side")
+check(same(cold.first { $0.target == washer.name }!.nodes, [MEPNode(0.08, 0, 0.3), MEPNode(2, 0, 0.3), MEPNode(2, 0.95, 0.3), MEPNode(2, 0.95, 0.6)]), "Washer cold avoids the door side, 15 cm off the drain")
 // Раковина у левой стены, смотрит вправо: горячая слева — ниже на плане (к югу).
 let leftBasin = DesignFurniture(name: "Раковина", kind: "sink", x: 0.265, y: 1.0, width: 0.6, depth: 0.47, rotation: -90)
 let side = MEPPlumbing.routes(plan: bath, furniture: [leftBasin], room: .bathroom, kind: .apartment).outlets
@@ -177,7 +177,7 @@ var doorSide = room(2, 2, doors: [bathDoor])
 doorSide.features = [PlanFeature(kind: .riser, title: "Стояк", center: pt(0.1, 1.95), width: 0.11)]
 let roundabout = MEPPlumbing.routes(plan: doorSide, furniture: [DesignFurniture(name: "Стиральная машина", kind: "washer", x: 1.67, y: 1.5, width: 0.6, depth: 0.6, rotation: 90)], room: .bathroom, kind: .apartment)
 check(!roundabout.issues.contains { $0.code == "pipeDoor" }, "No pipe through the doorway: \(roundabout.issues.map(\.code))")
-near(length(roundabout.runs.first { $0.system == .coldWater }!.nodes.dropLast().map(\.plan)), 0.1 + 2 + 2 + 1.5, "Round the room the long way")
+near(length(roundabout.runs.first { $0.system == .coldWater }!.nodes.dropLast().map(\.plan)), 0.1 + 2 + 2 + 1.65, "Round the room the long way")
 // Две двери — обойти нельзя: предупреждение.
 let twoDoors = room(2, 2, doors: [bathDoor, PlanSegment(kind: .door, start: pt(0, 0.6), end: pt(0, 1.4), height: 2.0)])
 var blocked = twoDoors
@@ -286,6 +286,53 @@ var hallway = single
 hallway.name = "Коридор"
 hallway.proposals = []
 check(MEPChecks.wetZones([hallway], kind: .apartment, below: [hallway.id: .living])[hallway.id] == nil, "Dry room over a living room is fine")
+
+// MARK: Поправки после проверки этапа 2.
+check(spec("kitchen", "Кухня с колонной техники")?.kind == .kitchenSink && spec("kitchen", "Кухонный гарнитур с верхними шкафами")?.kind == .kitchenSink, "A unit with columns or upper cabinets has the sink")
+check(spec("kitchen", "Плита") == nil && spec("kitchen", "Шкаф-пенал") == nil && spec("kitchen", "Kitchen island") == nil, "Stove, tall cabinet, island: no water")
+let longTub = DesignFurniture(name: "Ванна", kind: "bathtub", x: 1.0, y: 0.35, width: 1.7, depth: 0.7, rotation: 0)
+near(MEPPlumbing.routes(plan: bath, furniture: [longTub], room: .bathroom, kind: .apartment).outlets.first { $0.system == .sewer }!.at.x, 1.0 - 0.65, "Tub drain at the end nearer the riser")
+check(!MEPPlumbing.routes(plan: bath, furniture: [wc, basin], room: .bathroom, kind: .apartment, riser: pt(0.08, 0)).issues.contains { $0.code == "riserMoved" }, "The riser's own wall point is not a move")
+var risers4 = room(2, 2, doors: [bathDoor])
+risers4.features = [PlanFeature(kind: .riser, title: "Стояк", center: pt(1.92, 0.08), width: 0.11),
+                    PlanFeature(kind: .riser, title: "Стояк водяного отопления", center: pt(1.6, 0.06), width: 0.04),
+                    PlanFeature(kind: .riser, title: "Стояк ХВС", center: pt(0.3, 0.06), width: 0.04),
+                    PlanFeature(kind: .riser, title: "Стояк ГВС", center: pt(0.6, 0.06), width: 0.04)]
+let split = MEPPlumbing.routes(plan: risers4, furniture: [basin], room: .bathroom, kind: .apartment).runs
+check(same([split.first { $0.system == .coldWater }!.nodes[0], split.first { $0.system == .hotWater }!.nodes[0]], [MEPNode(0.3, 0, 0.3), MEPNode(0.6, 0, 0.4)]), "Cold from the cold riser, hot from the hot one, not from heating")
+// Окно до пола — препятствие, как дверь; под подоконником трубы идут коротким путём.
+let washerRight = DesignFurniture(name: "Стиральная машина", kind: "washer", x: 1.67, y: 1.5, width: 0.6, depth: 0.6, rotation: 90)
+func coldLength(_ window: Double) -> Double {
+    var r = room(2, 2, doors: [PlanSegment(kind: .window, start: bathDoor.start, end: bathDoor.end, height: 2.0, elevation: window)])
+    r.features = doorSide.features
+    return length(MEPPlumbing.routes(plan: r, furniture: [washerRight], room: .bathroom, kind: .apartment).runs.first { $0.system == .coldWater }!.nodes.dropLast().map(\.plan))
+}
+near(coldLength(0), 0.1 + 2 + 2 + 1.65, "Round a floor-length window")
+check(coldLength(0.85) < 3, "Under a window sill: the short way")
+// Газовый стояк — тоже газ; у стояка ГВС — защита кабеля от нагрева; замечание — там, где кабель у трубы.
+var gasRiser = room(2, 2)
+gasRiser.features = [PlanFeature(kind: .riser, title: "Газовый стояк", center: pt(1, 0.05), width: 0.04)]
+check(MEPChecks.electric([drop], plan: gasRiser, furniture: [], points: []).contains { $0.code == "gasClearance" && $0.severity == .error }, "Cable drop along a gas riser")
+var gasBath = bath
+gasBath.features.append(PlanFeature(kind: .riser, title: "Газовый стояк", center: pt(1.9, 1.5), width: 0.04))
+check(MEPRoom.plan(plan: gasBath, electric: nil, furniture: [wc], room: .bathroom, kind: .apartment).issues.contains { $0.code == "gasUntouched" }, "Gas riser: hands off")
+var hotRiser = room(2, 2)
+hotRiser.features = [PlanFeature(kind: .riser, title: "Стояк ГВС", center: pt(1, 0.1), width: 0.04)]
+check(MEPChecks.electric([drop], plan: hotRiser, furniture: [], points: []).contains { $0.code == "cableHeat" }, "Cable by a hot-water riser: heat note")
+let wallCable = MEPRun(id: "w", system: .power, size: "3×2,5", nodes: [MEPNode(0.2, 0, 2.6), MEPNode(1.8, 0, 2.6)], target: "Розетка")
+check(MEPChecks.electric([wallCable], plan: hotRiser, furniture: [], points: []).contains { $0.code == "cableProtection" && abs($0.at!.x - 1) < 1e-9 }, "Marked where the cable passes the pipe")
+check(same(Array(MEPElectric.route(from: MEPNode(1.6, -0.3, 2.55), to: socket, outline: outline, zone: 2.55, ceiling: 2.7).prefix(2)), [MEPNode(1.6, -0.3, 2.55), MEPNode(1.6, 0, 2.55)]), "From a switch outside the door: to the wall first")
+// Труба в стяжке под дверью — можно; над полом — замечание у проёма.
+check(pipeIssues([MEPNode(2, 2, -0.05), MEPNode(1.0, 2, -0.08)]).isEmpty, "In the screed under the doorway")
+near(MEPChecks.plumbing([MEPRun(id: "x", system: .sewer, size: "Ø50", nodes: [MEPNode(1.0, 2, 0.15), MEPNode(2, 2, 0.12)], target: "test", diameter: 50)], plan: bath)
+    .first { $0.code == "pipeDoor" }!.at!.x, 1.55, "Door issue marked mid-doorway")
+// Нежилое помещение — нормы для жилья не сравниваем; постирочная — правило о стиральной машине; в доме над своей кухней — можно.
+check(MEPChecks.wetZones([bedroom, bathUp], kind: .premises)[bathUp.id] == nil, "Premises: no housing rules between levels")
+let laundryOverKitchen = storey("Постирочная", 1, 4.5, 0.5, 2, 2), laundryOverBed = storey("Постирочная", 1, 1, 0.5, 2, 2)
+check(MEPChecks.wetZones([kitchenBelow, laundryOverKitchen], kind: .apartment)[laundryOverKitchen.id] == nil, "Laundry over a kitchen is fine")
+check(MEPChecks.wetZones([bedroom, laundryOverBed], kind: .apartment)[laundryOverBed.id]?.map(\.code) == ["washerOverLiving"], "Laundry over a bedroom: washer rule")
+check(MEPChecks.wetZones([bathOverKitchen], kind: .house, below: [bathOverKitchen.id: .kitchen])[bathOverKitchen.id] == nil, "House: bathroom over a kitchen is fine")
+check(MEPChecks.wetZones([bedroom, bathUp], kind: .house)[bathUp.id]?.first?.message.contains("нежелательно") == true, "House note does not claim it is allowed")
 
 // MARK: Настоящие комнаты из дизайна: ванная, санузел, кухня — без ошибок, всё доходит до выводов.
 let bathPlan = room(2.6, 2.4, doors: [PlanSegment(kind: .door, start: pt(1.7, 2.4), end: pt(2.45, 2.4), height: 2.0)])
