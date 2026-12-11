@@ -3171,7 +3171,7 @@ struct WalkthroughView: View {
         Button { Haptics.tap(); action() } label: {
             // Одной строкой: «Авто‑прогулка» переносилась как «Авто‑про‑ / гулка».
             Label(text.tr, systemImage: icon).font(.subheadline.weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(1).fixedSize()   // не обрезать: «Авто‑прог…» было непонятно
                 .foregroundStyle(filled ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
