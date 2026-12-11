@@ -84,12 +84,14 @@ const num = (v) => { const x = Number(String(v ?? '').replace(/\s/g, '').replace
 const str = (v, n = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const round = (x, unit = '') => {
   if (!x) return 0;
-  if (/^(шт|компл|комплект|место|точк|упак|мешок|рулон|лист|т\.|ед|рейс)/i.test(unit)) return Math.ceil(x - 1e-9);
+  // Штучное — вверх до целого. Тонны («т», «т.», «тн») — дробные: 0,32 т арматуры — это 0,32 т, а не тонна.
+  if (/^(шт|компл|комплект|место|точк|упак|мешок|рулон|лист|ед|рейс)/i.test(unit)) return Math.ceil(x - 1e-9);
   return x >= 100 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
 };
 /** Four decimals: small fractions of a ton or of a pack per work must not vanish before they are summed. */
 const fine = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x * 10_000) / 10_000 : 0);
-const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${String(unit).toLowerCase().replace(/\s/g, '')}`;
+// Единица в ключе — в одном написании (unitKey): «т» и «т.», «м2» и «м²» одного материала — одна строка закупки.
+const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${unitKey(unit)}`;
 /** One spelling per unit: «м2», «кв.м» → «м²»; «п.м.», «пог. м» → «м.п.»; «тн» → «т». */
 export function unitKey(unit) {
   const u = String(unit ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, '');
@@ -166,9 +168,10 @@ export function totals(sections, options = {}, extra = null) {
   const make = (field) => {
     const b = base(field);
     const pct = !extra || options.deliveryMode === 'percent' ? (options.deliveryPct ?? 4) : 0;
-    const delivery = (extra ? extra.delivery[field] : 0) + b.materials * pct / 100;
     const materialsRetail = b.materials;
     const materials = mode === 'vat_on_top' ? materialsRetail / (1 + rate / 100) : materialsRetail;
+    // Доставка процентом — от стоимости материалов без НДС, если НДС начисляется сверху (иначе НДС брался дважды).
+    const delivery = (extra ? extra.delivery[field] : 0) + materials * pct / 100;
     const direct = b.works + materials + b.machines + delivery;
     const contingency = direct * (options.contingencyPct ?? 5) / 100;
     const subtotal = direct + contingency;

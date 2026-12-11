@@ -174,10 +174,15 @@ export const freeRedraws = () => String(process.env.FREE_REDRAWS || 'on').toLowe
 const FREE_REDRAWS_PER_DAY = () => Math.max(0, Number(process.env.FREE_REDRAWS_PER_DAY ?? 120) || 0);
 const redrawDays = new Map();
 /** Перерисовка за счёт сервера: ключ «…:a2»/«…:a3», первая попытка этого кадра готова (в кэше 3 часа), лимит суток. */
-function freeRedraw(installId, key) {
+function freeRedraw(installId, key, units) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
   const match = /^(.+):a([23])$/.exec(key);
-  if (!match || !cachedRender(installId, `${match[1]}:a1`)) return false;
+  const first = match ? cachedRender(installId, `${match[1]}:a1`) : null;
+  if (!first) return false;
+  // Перерисовка — того же кадра, а не новый дорогой кадр бесплатно: не дороже оплаченной первой попытки
+  // (движок и разрешение — те же или дешевле).
+  const paidCredits = Number(first.paidCredits);
+  if (Number.isFinite(paidCredits) && Number(units?.credits) > paidCredits) return false;
   const day = new Date().toISOString().slice(0, 10);
   const used = redrawDays.get(installId);
   const count = used?.day === day ? used.count : 0;
@@ -401,7 +406,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/house/estimate') {
     const body = await readBody(req);
     const lat = Number.parseFloat(body?.lat), lon = Number.parseFloat(body?.lon);
-    house.noteDemand(body?.city, lat, lon);
+    house.noteDemand(body?.city, lat, lon, crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16));
     return send(res, 200, house.estimate(body, { lat, lon }));
   }
   // Солнечные панели по скатам дома из 3D‑обмера: PVGIS, бесплатно.
@@ -409,7 +414,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/metal/estimate') {
     const body = await readBody(req);
     const lat = Number.parseFloat(body?.lat), lon = Number.parseFloat(body?.lon);
-    house.noteDemand(body?.city, lat, lon);
+    house.noteDemand(body?.city, lat, lon, crypto.createHash('sha256').update(clientIP(req)).digest('hex').slice(0, 16));
     return send(res, 200, metal.estimate(body, { lat, lon }));
   }
   if (url.pathname.startsWith('/v1/partners') || url.pathname.startsWith('/v1/admin/partners')) return handlePartners(req, res, url);
@@ -536,7 +541,7 @@ async function handle(req, res) {
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title')));
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
-  if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024)));
+  if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000)));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Совместный доступ к объекту по коду.
@@ -668,10 +673,15 @@ async function handle(req, res) {
     if (req.method === 'POST' && !id) {
       // 3D‑обмер платный (когда оплата включена): кредиты списываются при создании, при неудачной обработке — возврат.
       const input = await readBody(req, 256 * 1024);
+      // Повтор после обрыва связи (тот же ключ приложения) — тот же скан, без второй оплаты.
+      const again = houseScans.findByKey(installId, input?.clientKey);
+      if (again) return send(res, 200, again);
+      // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
+      if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
       let scan;
-      try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack) }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
+      try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack), op: charged.op }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
       billing.link(installId, charged.op, scan.id);
       return send(res, 200, scan);
     }
@@ -735,10 +745,13 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/v1/ai/price-estimate') {
+    // Не больше 40 позиций за запрос — столько и оплачено (maxItems из запроса приложения не берётся: иначе тысячи
+    // позиций шли по цене сорока).
+    const request = { ...body, maxItems: 40 };
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
     // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
-    const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(body) }, { items });
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(body)));
+    const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(request) }, { items });
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(request)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -857,10 +870,12 @@ async function handle(req, res) {
     const kind = recipe ? 'imageEditRecipe' : 'imageEdit';
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
-      const { image, engine } = recipe && units?.v2 && freeRedraw(installId, body.requestKey)
+      const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units);
+      const { image, engine } = free
         ? await redrawCall(installId, units, draw)
         : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, draw);
-      return { image, engine: engine.id, title: engine.title };
+      // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
+      return { image, engine: engine.id, title: engine.title, ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
     });
     return send(res, 200, answer);
   }

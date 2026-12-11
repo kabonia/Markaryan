@@ -656,22 +656,62 @@ export function build({ works, logistics, order, city, region = '', lat, lon, op
   };
 }
 
-/** Cities people estimate houses in: the weekly collection prices them first (demand decides, not a fixed list). */
-export function noteDemand(city, lat, lon) {
-  const name = String(city || '').trim().slice(0, 60);
-  if (!name) return;
-  try {
-    const file = path.join(config.dataDir, 'house-demand.json');
-    let list = {};
-    try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first time */ }
-    const k = normalizePlace(name);
-    const item = list[k] || { city: name, count: 0 };
-    item.count += 1; item.lastAt = new Date().toISOString();
-    if (Number.isFinite(lat) && Number.isFinite(lon)) { item.lat = Math.round(lat * 100) / 100; item.lon = Math.round(lon * 100) / 100; }
-    list[k] = item;
-    fs.mkdirSync(config.dataDir, { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(list, null, 2)); fs.renameSync(`${file}.tmp`, file);
-  } catch (error) { console.error('house-demand:', error.message); }
+/**
+ * Cities people estimate houses in: the weekly collection prices them first (demand decides, not a fixed list).
+ * Счётчик — разные люди, а не запросы: один адрес даёт городу не больше одного голоса в сутки (иначе один скрипт
+ * поднимал выдуманные города наверх и съедал недельный бюджет сбора цен). Городов — не больше 3 000 (редкие уходят).
+ * Координаты — грубо, до 0,1° (≈10 км): только чтобы найти магазины рядом. Файл пишется в фоне, не на каждый запрос.
+ */
+const DEMAND_MAX = 3000;
+let demand = null;
+let demandSeen = { day: '', keys: new Set() };
+let demandTimer = null;
+const demandFile = () => path.join(config.dataDir, 'house-demand.json');
+function demandList() {
+  if (demand) return demand;
+  try { demand = JSON.parse(fs.readFileSync(demandFile(), 'utf8')); } catch { demand = {}; }
+  return demand;
+}
+function saveDemandSoon() {
+  if (demandTimer) return;
+  demandTimer = setTimeout(() => {
+    demandTimer = null;
+    const data = JSON.stringify(demand, null, 1);
+    const file = demandFile();
+    fs.promises.mkdir(config.dataDir, { recursive: true })
+      .then(() => fs.promises.writeFile(`${file}.tmp`, data))
+      .then(() => fs.promises.rename(`${file}.tmp`, file))
+      .catch((error) => console.error('house-demand:', error.message));
+  }, 2000);
+  demandTimer.unref?.();
+}
+export function noteDemand(city, lat, lon, client = '') {
+  const name = String(city || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (!name || !/^[\p{L}][\p{L}\p{N} .,'’()-]*$/u.test(name)) return;
+  const day = new Date().toISOString().slice(0, 10);
+  if (demandSeen.day !== day) demandSeen = { day, keys: new Set() };
+  const k = normalizePlace(name);
+  const vote = `${client}|${k}`;
+  if (client && demandSeen.keys.has(vote)) return;
+  if (client) demandSeen.keys.add(vote);
+  const list = demandList();
+  if (!list[k] && Object.keys(list).length >= DEMAND_MAX) {
+    // Место для нового города: уходит самый редкий и давний.
+    const [weakest] = Object.entries(list).sort((a, b) => (a[1].count - b[1].count) || String(a[1].lastAt).localeCompare(String(b[1].lastAt)))[0] || [];
+    if (weakest) delete list[weakest];
+  }
+  const item = list[k] || { city: name, count: 0 };
+  item.count += 1; item.lastAt = new Date().toISOString();
+  if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { item.lat = Math.round(lat * 10) / 10; item.lon = Math.round(lon * 10) / 10; }
+  list[k] = item;
+  saveDemandSoon();
+}
+/** Для тестов и остановки: записать спрос сразу. */
+export function flushDemand() {
+  if (!demand) return;
+  if (demandTimer) { clearTimeout(demandTimer); demandTimer = null; }
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(demandFile(), JSON.stringify(demand, null, 1));
 }
 
 export { CATALOG };

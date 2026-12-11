@@ -144,3 +144,26 @@ test('смета, прерванная перезапуском без доку�
   assert.equal(view.status, 'failed');
   assert.match(view.error, /возвращены/);
 });
+
+test('скан дома: повтор по ключу без второй оплаты, повреждённый пакет — перезалить, удаление до обработки — возврат', async () => {
+  process.env.HOUSE_WORKER = 'off';
+  billing.reset();
+  const houseScans = await import('../src/house-scans.js');
+  const crypto = await import('node:crypto');
+  const id = ID(10);
+  billing.account(id, '', { attested: true });
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:h10');
+  const data = Buffer.from('scan-bytes');
+  const sha = crypto.createHash('sha256').update(data).digest('hex');
+  const paid = billing.chargeCall(id, 'houseScan');
+  const scan = houseScans.create({ bytes: data.length, sha256: sha.replace(/^./, (c) => (c === '0' ? '1' : '0')), clientKey: 'abcdef12-key', manifest: { lidar: true } }, id, { credits: paid.credits, op: paid.op });
+  assert.equal(houseScans.findByKey(id, 'abcdef12-key').id, scan.id);
+  const put = async () => houseScans.putPart((async function* () { yield data; })(), scan.id, 0, id);
+  await put();
+  await assert.rejects(houseScans.complete(scan.id, id), (e) => e.status === 409 && e.code === 'reupload');
+  assert.deepEqual(houseScans.status(scan.id, id).received, []);
+  const before = billing.account(id).credits;
+  const removed = houseScans.remove(scan.id, id);
+  assert.equal(removed.refunded, true);
+  assert.equal(billing.account(id).credits, before + paid.credits);
+});

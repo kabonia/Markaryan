@@ -27,6 +27,12 @@ export function enqueue(id) {
   setImmediate(next);
 }
 
+/** Скан удалён до обработки — убрать из очереди. */
+export function dequeue(id) {
+  const index = queue.indexOf(id);
+  if (index >= 0) queue.splice(index, 1);
+}
+
 export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);
 
 function update(id, patch) {
