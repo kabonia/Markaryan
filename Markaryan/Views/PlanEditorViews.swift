@@ -869,12 +869,12 @@ struct FurnitureEditorView: View {
                 // рендеров он не попадает (иначе при следующем открытии выглядел бы обычным готовым рендером).
                 if !result.fallback { StudioRenders.save(result.image, proposal: proposalID, fov: sketch.fov) }
                 if result.fallback {
-                    notice = GeometryLockedRender.fallbackNote
+                    notice = result.fallbackMessage()
                     Haptics.warning()
                 } else {
                     Haptics.success()
                 }
-                LiveProgress.shared.finish(liveID, stage: result.fallback ? GeometryLockedRender.fallbackNote.tr : "Рендер готов".tr, action: "Смотреть".tr)
+                LiveProgress.shared.finish(liveID, stage: result.fallback ? result.fallbackMessage(" · ") : "Рендер готов".tr, action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
