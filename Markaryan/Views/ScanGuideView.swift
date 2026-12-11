@@ -109,7 +109,8 @@ struct ScanGuideView<Extras: View>: View {
     // MARK: Картинка
 
     private var illustration: some View {
-        ScanGuideIllustration(hasLiDAR: hasLiDAR, showColumn: kind == .room) { showVideo = true }
+        // Видеоурок — про скан комнаты; у 3D‑модели свои шаги ниже, ролик про комнату им противоречил.
+        ScanGuideIllustration(hasLiDAR: hasLiDAR, showColumn: kind == .room, onVideo: kind == .room ? { showVideo = true } : nil)
             .frame(height: compact ? 240 : 320)
             .softCard(radius: 30, raised: true)
     }
@@ -220,7 +221,7 @@ struct ScanGuideHelpSheet: View {
 struct ScanGuideIllustration: View {
     var hasLiDAR = true
     var showColumn = true
-    var onVideo: () -> Void
+    var onVideo: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let length = 4.6   // вдоль x (правая стена)
@@ -415,17 +416,19 @@ struct ScanGuideIllustration: View {
             }
             Spacer()
             HStack {
-                Button { Haptics.tap(); onVideo() } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
-                            .frame(width: 30, height: 30).background(Theme.ink, in: Circle())
-                        Text("Видеоурок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let onVideo {
+                    Button { Haptics.tap(); onVideo() } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 30, height: 30).background(Theme.ink, in: Circle())
+                            Text("Видеоурок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
+                        .glassSurface(in: Capsule(), interactive: true)
                     }
-                    .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
-                    .glassSurface(in: Capsule(), interactive: true)
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel("Видеоурок")
                 }
-                .buttonStyle(.pressScale)
-                .accessibilityLabel("Видеоурок")
                 Spacer()
             }
         }

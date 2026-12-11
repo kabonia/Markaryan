@@ -342,6 +342,7 @@ private enum AssistantText {
         for dash in ["‑", "–", "—", "-", "‐", "_", "/"] { s = s.replacingOccurrences(of: dash, with: " ") }
         s = s.replacingOccurrences(of: "°", with: " градусов ").replacingOccurrences(of: "%", with: " процентов ")
             .replacingOccurrences(of: "₽", with: " руб ").replacingOccurrences(of: "’", with: "'")
+        s = AssistantNumber.ungroup(s)
         s = re(s, #"(\d)[,](\d)"#, "$1.$2")
         s = re(s, #"(\d)\s*[xх×\*]\s*(\d)"#, "$1 на $2")
         s = re(s, #"(\d)([^\d\s.,])"#, "$1 $2")
@@ -2329,5 +2330,63 @@ private enum AssistantTitles {
         case .listDetails(let room):
             return en ? "Room details\(inRoom(room, en: en))" : "Детали помещения\(inRoom(room, en: en))"
         }
+    }
+}
+
+
+// MARK: - Числа, как их пишут люди и распознавание речи
+
+/// «1 500», «2,5» и «0.5» — дробь; «1.500.000» и «1,500,000» — тысячи; «1,234.5» и «1.234,5» — последний знак дробный;
+/// «20,000» — двадцать тысяч (одна запятая, ровно три цифры после неё, целая часть 1–999 без нуля впереди) —
+/// так пишет английское и китайское распознавание речи; русская дробь пишется «2,5» или «0,125».
+enum AssistantNumber {
+    /// Первое число в строке («2.5 м», «бюджет 20,000») или nil.
+    static func parse(_ raw: String) -> Double? {
+        let text = raw.replacingOccurrences(of: "−", with: "-")
+        guard let regex = try? NSRegularExpression(pattern: #"-?\d[\d.,'\x{00A0}\x{202F} ]*"#),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range, in: text) else { return nil }
+        var s = String(text[range]).filter { !" '\u{00a0}\u{202f}".contains($0) }
+        while let last = s.last, last == "." || last == "," { s.removeLast() }
+        let commas = s.filter { $0 == "," }.count
+        let dots = s.filter { $0 == "." }.count
+        if commas > 0, dots > 0 {
+            if let comma = s.lastIndex(of: ","), let dot = s.lastIndex(of: "."), comma > dot {
+                s = s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            } else {
+                s = s.replacingOccurrences(of: ",", with: "")
+            }
+        } else if commas > 1 {
+            s = s.replacingOccurrences(of: ",", with: "")
+        } else if dots > 1 {
+            s = s.replacingOccurrences(of: ".", with: "")
+        } else if commas == 1 {
+            s = isGrouped(s, separator: ",") ? s.replacingOccurrences(of: ",", with: "") : s.replacingOccurrences(of: ",", with: ".")
+        }
+        guard let value = Double(s), value.isFinite else { return nil }
+        return value
+    }
+
+    /// «20,000» и «1,500,000» → «20000», «1500000»; «1.500.000» → «1500000»; дроби («2,5», «0,125», «2.5») — как были.
+    static func ungroup(_ text: String) -> String {
+        var out = text
+        for (pattern, separator) in [(#"(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,]|\.\d)"#, ","),
+                                     (#"(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3}){2,}(?![\d.]|,\d)"#, ".")] {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let matches = regex.matches(in: out, range: NSRange(out.startIndex..., in: out)).reversed()
+            for match in matches {
+                guard let range = Range(match.range, in: out) else { continue }
+                out.replaceSubrange(range, with: out[range].replacingOccurrences(of: separator, with: ""))
+            }
+        }
+        return out
+    }
+
+    private static func isGrouped(_ s: String, separator: Character) -> Bool {
+        let parts = s.split(separator: separator, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+        let whole = parts[0].hasPrefix("-") ? parts[0].dropFirst() : parts[0][...]
+        return parts[1].count == 3 && parts[1].allSatisfy(\.isNumber) && (1...3).contains(whole.count)
+            && whole.allSatisfy(\.isNumber) && whole.first != "0"
     }
 }

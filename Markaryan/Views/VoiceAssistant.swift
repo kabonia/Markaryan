@@ -8,10 +8,13 @@ import Network
 //
 // Одно касание шара — и помощник слушает. Разговор идёт по кругу, как с человеком:
 // слушает → думает → отвечает голосом и одновременно делает (открывает функции, двигает мебель, считает) →
-// снова слушает (если ждёт ответа или включено «Слушать дальше после ответа»). 7 секунд тишины или «спасибо, всё» —
-// панель сворачивается. Пока помощник говорит, его можно перебить голосом или касанием шара.
-// Понимает фразу сервер (AssistantClient.ask): видит экран, историю разговора и память о человеке и возвращает,
-// что сказать и какие действия выполнить. Нет связи — разбирают правила на устройстве (AssistantParser).
+// снова слушает (если ждёт ответа или включено «Слушать дальше после ответа»). Разговор держится, пока панель открыта;
+// «спасибо, всё», крестик или 3 минуты без обращений к помощнику — панель сворачивается, микрофон выключается.
+// Пока помощник говорит, его можно перебить голосом или касанием шара. Шумно — можно написать (клавиатура в панели).
+// Понимает фразу сервер (AssistantClient.ask): видит экран, сводку проектов, историю разговора и память о человеке и
+// возвращает, что сказать и какие действия выполнить. Фраза не к помощнику (люди говорят между собой, телевизор) —
+// он молчит. Действие «узнать» (что стоит в комнате) или неудача — второй круг: помощник докладывает итог своими словами.
+// Нет связи — разбирают правила на устройстве (AssistantParser); кончились кредиты — так и говорит.
 // Панель разговора и плавающий шар — Views/AssistantOverlay.swift (своё окно поверх всех экранов и листов).
 
 @MainActor final class VoiceAssistantModel: ObservableObject {
@@ -31,12 +34,16 @@ import Network
     /// Что мешает слушать (нет разрешения, микрофон занят) — показывается и говорится вслух.
     @Published private(set) var problem: String?
     @Published private(set) var needsSettings = false
+    /// Кончились кредиты — в панели кнопка «Пополнить баланс».
+    @Published private(set) var needsTopUp = false
     /// Последний ответ — правилами на устройстве (сервер недоступен).
     @Published private(set) var offline = false
     /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
     @Published private(set) var heardSomething = false
     /// Панель разговора открыта.
     @Published private(set) var panelOpen = false
+    /// Человек пишет, а не говорит (шумно, рядом люди): микрофон выключен, ответ — голосом и текстом.
+    @Published private(set) var typing = false
 
     /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
     nonisolated static let continuousKey = "assistant.continuous"
@@ -59,7 +66,8 @@ import Network
     private var lastLoudAt = Date.distantPast
     /// Сказанное до перезапуска распознавания (оно само обрывается примерно через минуту): длинная фраза не теряется.
     private var carried = ""
-    /// Когда человек последний раз что‑то сказал: разговор держится, пока панель открыта (после 10 минут тишины — пауза).
+    /// Когда человек последний раз обращался к помощнику: разговор держится, пока панель открыта; 3 минуты без обращений
+    /// (тишина или люди говорят между собой) — микрофон выключается.
     private var lastSpokeAt = Date()
     private var ambient = 0.2
     private var watchdog: Task<Void, Never>?
@@ -78,6 +86,22 @@ import Network
     private let pathMonitor = NWPathMonitor()
     /// Снимки экрана: образец без микрофона.
     private var sampleMode = false
+    /// Помощник задал вопрос: короткое «да» или «нет» — ответ ему, а не шум.
+    private var awaitingReply = false
+    /// Подряд быстрых сбоев распознавания (нет сети, диктовка выключена): пауза перед новым растёт, после пяти — объясняем.
+    private var quickFailures = 0
+    /// «Секунду…» уже звучит — ответ дождётся конца короткой фразы.
+    private var fillerSpeaking = false
+    /// Перезапуски микрофона после смены наушников и маршрута звука — не больше трёх за 10 секунд.
+    private var engineRestarts: [Date] = []
+    /// Подряд фраз не к помощнику (люди говорят между собой): после трёх микрофон отдыхает.
+    private var ignoredInARow = 0
+    /// Перебивать голосом можно: есть эхоподавление или звук в наушниках (иначе помощник «перебьёт» сам себя).
+    private var bargeInAllowed = false
+    /// Панель открыта, но её не видно (камера, системное окно) — невидимо не слушаем.
+    private var panelIsHidden = false
+    /// Сколько разговор держит микрофон без обращений к помощнику (тишина, посторонняя речь).
+    static let idleLimit: TimeInterval = 180
 
     private init() {
         bus.studioDone.receive(on: DispatchQueue.main).sink { [weak self] outcome in
@@ -110,6 +134,10 @@ import Network
             guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
             MainActor.assumeIsolated { self?.endConversation() }
         })
+        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
+        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
+        })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.engineRunning = false
@@ -136,12 +164,103 @@ import Network
             offline = false
             heardSomething = false
             transcript = ""
+            awaitingReply = false
+            quickFailures = 0
         }
+        ignoredInARow = 0
+        needsTopUp = false
         if !bus.assistantOpen { bus.assistantOpen = true }
+        typing = false
         lastSpokeAt = Date()
         turn += 1
         voice.stop()
         Task { await beginListening() }
+    }
+
+    // MARK: Написать вместо голоса
+
+    /// Клавиатура в панели: микрофон и речь — стоп, панель ждёт текст.
+    func startTyping() {
+        guard !sampleMode else { return }
+        Haptics.tap()
+        collapseTask?.cancel()
+        turn += 1
+        listenID += 1
+        stopRecognition()
+        voice.stop()
+        stopAudio()
+        problem = nil
+        needsSettings = false
+        needsTopUp = false
+        phase = .idle
+        typing = true
+        lastSpokeAt = Date()
+    }
+
+    /// Снова голосом (кнопка микрофона в панели).
+    func stopTyping() {
+        guard typing else { return }
+        listen()
+    }
+
+    /// Написанная фраза — как сказанная: помощник отвечает голосом и текстом и делает дело.
+    func send(typed text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !sampleMode, panelOpen else { return }
+        collapseTask?.cancel()
+        turn += 1
+        listenID += 1
+        stopRecognition()
+        voice.stop()
+        typing = true
+        problem = nil
+        needsSettings = false
+        needsTopUp = false
+        heardSomething = true
+        transcript = String(clean.prefix(AssistantLimits.text))
+        lastSpokeAt = Date()
+        phase = .thinking
+        let said = transcript
+        Task { await handle(said, typed: true) }
+    }
+
+    /// Siri: просьбе нужен экран (студия, скан, функция) — приложение открылось, помощник продолжает здесь: говорит
+    /// ответ и делает, дальше — обычный разговор голосом. Ответ сервера уже есть: второй раз не спрашиваем.
+    func continueFromSiri(said: String, reply: AssistantReply, request: AssistantRequest) {
+        guard !sampleMode else { return }
+        collapseTask?.cancel()
+        if !panelOpen {
+            panelOpen = true
+            if Date().timeIntervalSince(lastActivity) > 15 * 60 { history.removeAll() }
+            outcome = nil
+            usedStudio = false
+            offline = false
+            awaitingReply = false
+            quickFailures = 0
+        }
+        if !bus.assistantOpen { bus.assistantOpen = true }
+        typing = false
+        ignoredInARow = 0
+        needsTopUp = false
+        problem = nil
+        needsSettings = false
+        heardSomething = true
+        transcript = String(said.prefix(AssistantLimits.text))
+        turn += 1
+        listenID += 1
+        stopRecognition()
+        voice.stop()
+        lastSpokeAt = Date()
+        lastActivity = Date()
+        phase = .thinking
+        let myTurn = turn
+        Task {
+            // Приложение могло только запуститься: дать экранам и хранилищу появиться.
+            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
+            try? await Task.sleep(for: .milliseconds(400))
+            guard turn == myTurn, panelOpen else { return }
+            await perform(reply, said: said, request: request, turn: myTurn)
+        }
     }
 
     /// Касание шара в панели или на экране.
@@ -170,10 +289,23 @@ import Network
         stopAudio()
         phase = .idle
         panelOpen = false
+        typing = false
+        awaitingReply = false
+        fillerSpeaking = false
+        ignoredInARow = 0
         if bus.assistantOpen { bus.assistantOpen = false }
         transcript = ""
         problem = nil
         needsSettings = false
+        needsTopUp = false
+    }
+
+    /// Панель спрятана (экран камеры, системное окно) или снова видна. Спрятана — микрофон не держим: слушает — разговор
+    /// заканчивается сразу, говорит или думает — когда договорит (afterTurn).
+    func panelHidden(_ hidden: Bool) {
+        panelIsHidden = hidden
+        guard hidden, panelOpen else { return }
+        if phase == .listening || phase == .idle { endConversation() }
     }
 
     /// «Забыть всё» в настройках: нить разговора тоже.
@@ -189,7 +321,9 @@ import Network
         stopRecognition()
         problem = nil
         needsSettings = false
-        guard await ensurePermissions(), turn == myTurn, panelOpen else { return }
+        needsTopUp = false
+        guard !panelIsHidden else { endConversation(); return }
+        guard await ensurePermissions(), turn == myTurn, panelOpen, !typing else { return }
         guard let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) else {
             await explain("Распознавание речи на этом языке недоступно.", settings: false, turn: myTurn)
             return
@@ -241,11 +375,11 @@ import Network
     private func recognized(_ text: String?, final isFinal: Bool, failed: Bool, serial: Int) {
         guard serial == recognitionSerial, phase == .listening else { return }
         if let text, !text.isEmpty {
+            quickFailures = 0
             let full = carried.isEmpty ? text : carried + " " + text
             if full != transcript {
                 transcript = full
                 lastChangeAt = Date()
-                lastSpokeAt = Date()
                 heardSomething = true
             }
         }
@@ -255,20 +389,49 @@ import Network
         let stillTalking = !said.isEmpty && Date().timeIntervalSince(lastChangeAt) < Self.endPause(for: said)
         if !said.isEmpty && !stillTalking {
             finishUtterance()
-        } else {
-            carried = said
-            restartRecognition()
+            return
         }
+        carried = said
+        // Распознавание падает сразу (нет связи с сервисом Apple, диктовка выключена) — не крутим его без остановки:
+        // пауза растёт (0,4 → 0,8 → 1,6 → 3,2 с), после пяти сбоев подряд помощник объясняет, что случилось.
+        guard failed, said.isEmpty, Date().timeIntervalSince(listenStartedAt) < 1.5 else {
+            restartRecognition()
+            return
+        }
+        quickFailures += 1
+        guard quickFailures < 5 else {
+            quickFailures = 0
+            let myTurn = turn
+            let text = online ? "Не получается распознать речь — сервис распознавания не отвечает. Попробуйте через минуту или напишите мне: кнопка с клавиатурой вверху."
+                              : "Нет интернета — без него я плохо слышу. Проверьте связь или напишите мне: кнопка с клавиатурой вверху."
+            Task { await explain(text, settings: false, turn: myTurn) }
+            return
+        }
+        restartRecognition(after: 0.4 * pow(2, Double(quickFailures - 1)))
     }
 
-    /// Новое распознавание без остановки микрофона — тихо слушаем дальше.
-    private func restartRecognition() {
+    /// Новое распознавание без остановки микрофона — тихо слушаем дальше (после сбоя — с паузой).
+    private func restartRecognition(after delay: Double = 0) {
         guard let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) else { return }
         tap.setRequest(nil)
         request?.endAudio()
         recognition?.cancel()
         listenStartedAt = Date()
-        startRecognition(recognizer, onDevice: !online && recognizer.supportsOnDeviceRecognition)
+        guard delay > 0 else {
+            startRecognition(recognizer, onDevice: !online && recognizer.supportsOnDeviceRecognition)
+            return
+        }
+        // Пока пауза — старые ответы распознавания не принимаем.
+        recognitionSerial += 1
+        request = nil
+        recognition = nil
+        let id = listenID
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, self.listenID == id, self.phase == .listening, self.request == nil else { return }
+            self.listenStartedAt = Date()
+            self.startRecognition(recognizer, onDevice: !self.online && recognizer.supportsOnDeviceRecognition)
+        }
     }
 
     /// Конец фразы: пауза после последнего слова (дольше, если фраза оборвалась на «и», «в», «потом»). Молчание разговор не заканчивает.
@@ -289,13 +452,17 @@ import Network
         let quiet = now.timeIntervalSince(lastLoudAt)
         let waited = now.timeIntervalSince(listenStartedAt)
         if said.isEmpty {
-            // Молчание не обрывает разговор: панель открыта — слушаем, пока человек сам не закроет её или не уйдёт
-            // в функцию. Распознавание живёт около минуты — перезапускаем заранее. 10 минут тишины — пауза (микрофон выкл.).
-            if now.timeIntervalSince(lastSpokeAt) > 600 { endConversation(); return }
-            if waited > 50 && quiet > 1.0 { restartRecognition() }
+            // Молчание не обрывает разговор сразу: панель открыта — слушаем. Распознавание живёт около минуты —
+            // перезапускаем заранее. 3 минуты без обращений к помощнику — микрофон выключается, панель сворачивается.
+            if now.timeIntervalSince(lastSpokeAt) > Self.idleLimit {
+                Haptics.selection()
+                endConversation()
+                return
+            }
+            if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
             return
         }
-        if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 { carried = said; restartRecognition(); return }
+        if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 && request != nil { carried = said; restartRecognition(); return }
         let pause = Self.endPause(for: said)
         let sinceChange = now.timeIntervalSince(lastChangeAt)
         if (sinceChange >= pause && quiet >= 0.45) || sinceChange >= pause + 1.3 { finishUtterance() }
@@ -447,7 +614,7 @@ import Network
             bus.assistantLevel = level
             let threshold = max(0.38, ambient + 0.15)
             if level > threshold { lastLoudAt = Date() } else { ambient = ambient * 0.96 + level * 0.04 }
-        case .speaking where voice.isSpeaking:
+        case .speaking where voice.isSpeaking && bargeInAllowed:
             bargeInCheck(level)
         default:
             break
@@ -481,79 +648,208 @@ import Network
 
     // MARK: Думать и отвечать
 
-    private func handle(_ text: String) async {
+    private func handle(_ text: String, typed: Bool = false) async {
         let myTurn = turn
         lastActivity = Date()
         if Self.isGoodbye(text) {
+            lastSpokeAt = Date()
             await goodbye(turn: myTurn)
+            return
+        }
+        // «Угу», «ну», «так», обрывок в одну букву — не просьба: молча слушаем дальше и не тратим кредиты.
+        // На вопрос помощника короткое «да» или «нет» — ответ, его отправляем.
+        if !typed, AssistantSpeech.isNoise(text, expectingReply: awaitingReply) {
+            keepListening(turn: myTurn)
             return
         }
         phase = .thinking
         offline = false
         outcome = nil
-        let request = makeRequest(text)
-        // Сервер думает дольше обычного — короткое «секунду», как сказал бы человек.
+        let request = makeRequest(text, typed: typed)
+        // Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт.
         let filler = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3.2))
             guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking else { return }
+            self.fillerSpeaking = true
             await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
+            self.fillerSpeaking = false
         }
         do {
             let reply = try await AssistantClient.ask(request)
             filler.cancel()
-            await filler.value
             guard turn == myTurn else { return }
-            await perform(reply, said: text, turn: myTurn)
+            if !reply.addressed, reply.actions.isEmpty {
+                // Говорили не с помощником (между собой, по телефону, телевизор) — он молчит и слушает дальше.
+                ignoredInARow += 1
+                await letFillerFinish(turn: myTurn)
+                keepListening(turn: myTurn)
+                return
+            }
+            ignoredInARow = 0
+            lastSpokeAt = Date()
+            await letFillerFinish(turn: myTurn)
+            guard turn == myTurn else { return }
+            await perform(reply, said: text, request: request, turn: myTurn)
         } catch {
             filler.cancel()
-            await filler.value
             guard turn == myTurn else { return }
-            await fallback(text, turn: myTurn)
+            lastSpokeAt = Date()
+            await letFillerFinish(turn: myTurn)
+            guard turn == myTurn else { return }
+            // Кончились кредиты или дневной лимит — это не «нет связи»: простые команды выполним сами и скажем как есть.
+            await fallback(text, refusal: Self.refusal(error), turn: myTurn)
         }
     }
 
     private static let fillers = ["Секунду…", "Так, сейчас посмотрю.", "Минутку."]
 
-    private func perform(_ reply: AssistantReply, said: String, turn myTurn: Int) async {
+    /// «Секунду…» уже звучит — дать ей договорить (не дольше 1,5 с), потом ответ.
+    private func letFillerFinish(turn myTurn: Int) async {
+        let deadline = Date().addingTimeInterval(1.5)
+        while fillerSpeaking, voice.isSpeaking, turn == myTurn, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        fillerSpeaking = false
+    }
+
+    /// Фраза была не к помощнику или это шум — слушаем дальше молча. Три таких подряд — люди говорят между собой:
+    /// микрофон выключается, панель скоро свернётся (коснуться шара — снова слушает).
+    private func keepListening(turn myTurn: Int) {
+        guard turn == myTurn, panelOpen else { return }
+        transcript = ""
+        if typing {
+            phase = .idle
+            return
+        }
+        guard ignoredInARow < 3 else {
+            ignoredInARow = 0
+            stopRecognition()
+            phase = .idle
+            stopAudio()
+            scheduleCollapse(after: 8)
+            return
+        }
+        Task { await beginListening() }
+    }
+
+    /// 402 (кончились кредиты) и 429 (дневной лимит, слишком часто) — понятный текст сервера.
+    static func refusal(_ error: Error) -> (status: Int, message: String)? {
+        guard case .server(let status, let message)? = error as? AssistantClientError, status == 402 || status == 429 else { return nil }
+        return (status, message)
+    }
+
+    private func perform(_ reply: AssistantReply, said: String, request: AssistantRequest, turn myTurn: Int) async {
         AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
         remember(user: said, assistant: reply.say)
         beginSpeaking()
         let words = reply.say
-        let speech = Task { await self.voice.say(words, emotion: reply.emotion) }
-        var failures: [String] = []
-        var ends = false
-        if !reply.actions.isEmpty {
-            working = true
-            for action in reply.actions {
-                switch await run(action) {
-                case .done(let result):
-                    if let result { outcome = result }
-                case .failed(let message):
-                    failures.append(message)
-                case .ended:
-                    ends = true
-                }
-                if ends { break }
-            }
-            working = false
-            if failures.isEmpty { Haptics.success() } else { Haptics.warning() }
-        }
+        let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
+        let (results, ends) = await runActions(reply.actions)
         await speech.value
         guard turn == myTurn, panelOpen else { return }
         if ends {
             endConversation()
             return
         }
-        if let failure = failures.first {
-            await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure)), emotion: "sorry")
+        // «Узнать» (что стоит в комнате, какие размеры) или что‑то не вышло — второй круг: помощник говорит итог
+        // своими словами («В спальне кровать, шкаф и комод», «Ковра там нет — может, в гостиной?»).
+        let asked = reply.actions.contains { AssistantToolCatalog.isQuery($0.name, in: request.tools) }
+        if reply.reportsResults, !results.isEmpty, asked || results.contains(where: { !$0.ok }) {
+            await report(results, spoken: words, said: said, request: request, turn: myTurn)
+            return
+        }
+        if let failure = results.first(where: { !$0.ok }) {
+            await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+            guard turn == myTurn else { return }
+        } else if words.isEmpty {
+            await voice.say("Готово.".tr, emotion: "good")
             guard turn == myTurn else { return }
         }
         afterTurn(expectReply: reply.expectReply, turn: myTurn)
     }
 
+    /// Выполнить действия по порядку: итог каждого — для подписи, «Отменить» и второго круга.
+    private func runActions(_ actions: [AssistantAction]) async -> (results: [AssistantResult], ends: Bool) {
+        guard !actions.isEmpty else { return ([], false) }
+        working = true
+        var results: [AssistantResult] = []
+        var ends = false
+        for action in actions {
+            switch await run(action) {
+            case .done(let result):
+                if let result { outcome = result }
+                let text = [result?.title, result?.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+                results.append(AssistantResult(name: action.name, ok: true, text: text))
+            case .failed(let message):
+                results.append(AssistantResult(name: action.name, ok: false, text: message))
+            case .ended:
+                ends = true
+            }
+            if ends { break }
+        }
+        working = false
+        if results.allSatisfy(\.ok) { Haptics.success() } else { Haptics.warning() }
+        return (results, ends)
+    }
+
+    /// Второй круг: что вышло с действиями — помощник докладывает итог по‑человечески. Новых кругов из него не бывает.
+    private func report(_ results: [AssistantResult], spoken: String, said: String, request: AssistantRequest, turn myTurn: Int) async {
+        var next = request
+        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
+        next.results = AssistantLimits.results(results)
+        next.spoken = spoken
+        next.requestKey = request.requestKey.map { $0 + ":2" }
+        phase = .thinking
+        do {
+            let reply = try await AssistantClient.ask(next)
+            guard turn == myTurn, panelOpen else { return }
+            AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
+            appendAssistant(reply.say)
+            beginSpeaking()
+            let words = reply.say
+            let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
+            let (more, ends) = await runActions(reply.actions)
+            await speech.value
+            guard turn == myTurn, panelOpen else { return }
+            if ends {
+                endConversation()
+                return
+            }
+            if let failure = more.first(where: { !$0.ok }) {
+                await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+                guard turn == myTurn else { return }
+            }
+            afterTurn(expectReply: reply.expectReply, turn: myTurn)
+        } catch {
+            guard turn == myTurn, panelOpen else { return }
+            // Второй круг не удался — итог по делу: что не вышло или что узнали.
+            let failed = results.first { !$0.ok }
+            let words = failed.map { String(format: "Не всё получилось: %@.".tr, Self.lowerFirst($0.text)) }
+                ?? AssistantLimits.clip(results.map(\.text).filter { !$0.isEmpty }.joined(separator: ". "), 400)
+            beginSpeaking()
+            if !words.isEmpty {
+                appendAssistant(words)
+                await voice.say(words, emotion: failed == nil ? "neutral" : "sorry")
+            }
+            guard turn == myTurn else { return }
+            afterTurn(expectReply: false, turn: myTurn)
+        }
+    }
+
     /// Ответ — и что дальше: ждёт ответа или «слушать дальше» — снова слушает; иначе панель скоро свернётся.
+    /// Человек пишет — ждём следующую фразу, микрофон не включаем.
     private func afterTurn(expectReply: Bool, turn myTurn: Int) {
         guard turn == myTurn, panelOpen else { return }
+        if panelIsHidden {
+            endConversation()
+            return
+        }
+        awaitingReply = expectReply
+        lastSpokeAt = Date()
+        if typing {
+            phase = .idle
+            return
+        }
         if expectReply || Self.continuous {
             Task { await beginListening() }
         } else {
@@ -568,11 +864,44 @@ import Network
         speechStartedAt = Date()
         echoFloor = 0
         loudSince = nil
+        // Без эхоподавления динамик слышен в микрофоне — перебивать голосом можно только в наушниках.
+        bargeInAllowed = !typing && engineRunning && (voiceProcessing || Self.headphonesConnected())
+    }
+
+    private static func headphonesConnected() -> Bool {
+        let ports: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { ports.contains($0.portType) }
+    }
+
+    /// Сменился маршрут звука (наушники, AirPods, машина): движок останавливается сам — поднимаем его заново,
+    /// не чаще трёх раз за 10 секунд (иначе — объясняем). Начатая фраза не теряется: уходит помощнику как есть.
+    private func engineConfigurationChanged() {
+        guard engineRunning, !engine.isRunning else { return }
+        engineRunning = false
+        bargeInAllowed = false
+        guard panelOpen, !typing, phase == .listening else { return }
+        let now = Date()
+        engineRestarts = engineRestarts.filter { now.timeIntervalSince($0) < 10 } + [now]
+        let myTurn = turn
+        guard engineRestarts.count <= 3 else {
+            Task { await explain("Микрофон то появляется, то пропадает. Проверьте наушники и коснитесь шара ещё раз.", settings: false, turn: myTurn) }
+            return
+        }
+        if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Task { await beginListening() }
+        } else {
+            finishUtterance()
+        }
     }
 
     private func remember(user: String, assistant: String) {
         history.append(AssistantTurn(role: "user", text: user))
-        if !assistant.isEmpty { history.append(AssistantTurn(role: "assistant", text: assistant)) }
+        appendAssistant(assistant)
+    }
+
+    /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
+    private func appendAssistant(_ text: String) {
+        if !text.isEmpty { history.append(AssistantTurn(role: "assistant", text: text)) }
         if history.count > 24 { history.removeFirst(history.count - 24) }
         lastActivity = Date()
     }
@@ -604,7 +933,7 @@ import Network
 
     // MARK: Запрос к серверу
 
-    private func makeRequest(_ text: String) -> AssistantRequest {
+    private func makeRequest(_ text: String, typed: Bool) -> AssistantRequest {
         let context = context()
         let top = AssistantScreens.shared.top
         let screen: AssistantScreenInfo
@@ -624,8 +953,11 @@ import Network
         let turns = history.suffix(12).map { AssistantTurn(role: $0.role, text: String($0.text.prefix(500))) }
         let memory = AssistantMemory.shared
         let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
+        // Написанное — всегда к помощнику: «посторонняя речь» только для голоса.
+        let capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
         return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
-                                tools: tools, persona: persona, language: HumanVoice.languageCode)
+                                tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
+                                capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
     }
 
     private static func clip(_ text: String, _ limit: Int) -> String {
@@ -857,8 +1189,9 @@ import Network
 
     // MARK: Без сервера: правила на устройстве
 
-    private func fallback(_ text: String, turn myTurn: Int) async {
-        offline = true
+    /// Сервер не ответил (нет связи) или отказал (кредиты, лимит): простые команды разбираем правилами на устройстве.
+    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, turn myTurn: Int) async {
+        offline = refusal == nil
         let plan = AssistantParser.parse(text, context: context())
         let steps = plan.steps.filter {
             switch $0.command {
@@ -869,6 +1202,10 @@ import Network
         }
         remember(user: text, assistant: "")
         guard !steps.isEmpty, plan.confidence >= 0.5 else {
+            if let refusal {
+                await refuse(refusal, turn: myTurn)
+                return
+            }
             beginSpeaking()
             await voice.sayOnDevice("Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr,
                                     emotion: "sorry")
@@ -907,6 +1244,36 @@ import Network
         guard turn == myTurn else { return }
         if ends { endConversation(); return }
         afterTurn(expectReply: false, turn: myTurn)
+    }
+
+    /// Кредиты кончились или лимит на сегодня: говорим как есть, в панели — текст и кнопка «Пополнить баланс».
+    private func refuse(_ refusal: (status: Int, message: String), turn myTurn: Int) async {
+        let credits = refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
+        let words = credits
+            ? "Кредиты на балансе закончились, а без них я понимаю только простые команды — например, «открой смету». Пополнить баланс можно кнопкой ниже.".tr
+            : refusal.message + " " + "Простые команды — например, «открой смету» — понимаю и так.".tr
+        problem = refusal.message
+        needsTopUp = credits
+        beginSpeaking()
+        Haptics.warning()
+        await voice.sayOnDevice(words, emotion: "sorry")
+        guard turn == myTurn, panelOpen else { return }
+        awaitingReply = false
+        lastSpokeAt = Date()
+        phase = .idle
+        // Пишет — панель не сворачиваем посреди фразы.
+        guard !typing else { return }
+        stopAudio()
+        scheduleCollapse(after: credits ? 20 : 12)
+    }
+
+    /// «Пополнить баланс»: «Тарифы и баланс» листом поверх приложения (в окне помощника касания уходили бы мимо).
+    func openBilling() {
+        Haptics.tap()
+        endConversation()
+        guard let top = AssistantOverlay.shared.appTopController() else { return }
+        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent))
+        top.present(sheet, animated: true)
     }
 
     // MARK: Кнопки панели
@@ -991,6 +1358,120 @@ import Network
         voice.showSample((running ? "Ставлю диван у окна в гостиной и открываю 3D." : "Готово: диван у окна в гостиной.").tr)
     }
     #endif
+}
+
+// MARK: - Сводка проектов для помощника
+//
+// С каждой фразой помощник получает краткую сводку открытого объекта: на «сколько я уже потратил», «что у меня
+// по задачам», «какая площадь спальни» он отвечает по данным человека, с любого экрана. Без адреса, имён и телефонов.
+
+@MainActor enum AssistantKnowledge {
+    static func snapshot(_ store: AppStore) -> String {
+        var lines: [String] = []
+        let money = CalculationEngine.money
+        let passport = store.passport
+
+        var facts: [String] = []
+        if let kind = passport.kind { facts.append(kind.title.lowercased()) }
+        if let city = store.projectCityOrNil { facts.append("город \(city)") }
+        let area = passport.area.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !area.isEmpty { facts.append("площадь \(area)" + (area.allSatisfy { $0.isNumber || $0 == "." || $0 == "," } ? " м²" : "")) }
+        if let floor = passport.floor, passport.kind?.inBuilding == true { facts.append("этаж \(floor)") }
+        let stage = passport.stage.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !stage.isEmpty { facts.append("стадия «\(stage)»") }
+        lines.append("Открытый объект: «\(store.projectDisplayName)»" + (facts.isEmpty ? "" : " — " + facts.joined(separator: ", ")))
+        let others = store.projectWorkspaces.filter { $0.id != store.activeProjectID }.map { name($0.passport.name) }
+        if !others.isEmpty {
+            lines.append("Другие объекты: " + others.prefix(8).map { "«\($0)»" }.joined(separator: ", ") + (others.count > 8 ? " и ещё \(others.count - 8)" : ""))
+        }
+
+        // Бюджет: мой бюджет, план по статьям, потрачено; что вышло за план.
+        let limit = store.budgetLimit(for: store.activeProjectID)
+        let planned = store.budgetPlanned
+        let actual = store.budgetActual
+        var budget: [String] = []
+        if limit > 0 { budget.append("мой бюджет \(money(limit))") }
+        if planned > 0 { budget.append("по плану \(money(planned))") }
+        budget.append("потрачено \(money(actual))")
+        if limit > 0 { budget.append(actual > limit ? "перерасход \(money(actual - limit))" : "осталось \(money(limit - actual))") }
+        lines.append("Бюджет: " + budget.joined(separator: ", "))
+        let items = store.budgetItems.filter { $0.included && ($0.planned > 0 || $0.actual > 0) }
+        for item in items.prefix(12) {
+            var line = "- \(item.title): план \(money(item.planned)), потрачено \(money(item.actual))"
+            if item.planned > 0, item.actual > item.planned { line += " (больше плана на \(money(item.actual - item.planned)))" }
+            lines.append(line)
+        }
+
+        // Задачи: открытые со сроками (просроченные — отмечены), сколько сделано.
+        let open = store.projectTasks.filter { $0.status != .done }
+        let done = store.projectTasks.count - open.count
+        if !store.projectTasks.isEmpty {
+            lines.append("Задачи: открыто \(open.count), сделано \(done)")
+            let today = Calendar.current.startOfDay(for: Date())
+            let sorted = open.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+            for task in sorted.prefix(8) {
+                var notes = [task.status == .inProgress ? "в работе" : "к выполнению"]
+                if let due = task.dueDate {
+                    notes.append("срок \(due.formatted(.dateTime.day().month(.abbreviated)))")
+                    if due < today { notes.append("просрочена") }
+                }
+                lines.append("- \(clip(task.title, 80)) (\(notes.joined(separator: ", ")))")
+            }
+        }
+
+        // Этапы.
+        if !store.milestones.isEmpty {
+            let completed = store.milestones.filter(\.completed).count
+            var line = "Этапы: пройдено \(completed) из \(store.milestones.count)"
+            if let next = store.milestones.first(where: { !$0.completed }) { line += ", следующий — «\(next.title)»" }
+            lines.append(line)
+        }
+
+        // Планы и комнаты с площадями.
+        if !store.floorPlans.isEmpty {
+            let rooms = store.floorPlans.prefix(12).map { plan in
+                plan.area > 0.5 ? "\(name(plan.name)) \(plan.area.formatted(.number.precision(.fractionLength(0...1)))) м²" : name(plan.name)
+            }
+            lines.append("Планы и комнаты (\(store.floorPlans.count)): " + rooms.joined(separator: ", "))
+        }
+
+        // Последние расчёты.
+        let calculations = store.calculations.sorted { $0.date > $1.date }.prefix(5)
+        if !calculations.isEmpty {
+            lines.append("Последние расчёты: " + calculations.map { calc in
+                let object = calc.object.trimmingCharacters(in: .whitespacesAndNewlines)
+                return calc.kind.title + (object.isEmpty ? "" : " — \(clip(object, 40))") + " (\(calc.date.formatted(.dateTime.day().month(.abbreviated))))"
+            }.joined(separator: "; "))
+        }
+
+        // Дневник: последняя запись.
+        if let entry = store.diary.max(by: { $0.date < $1.date }) {
+            lines.append("Последняя запись в дневнике (\(entry.date.formatted(.dateTime.day().month(.abbreviated)))): \(clip(entry.text, 160))")
+        }
+
+        // Команда — только роли (имена и телефоны остаются в приложении).
+        if !store.projectTeam.isEmpty {
+            var counts: [String: Int] = [:]
+            var order: [String] = []
+            for member in store.projectTeam {
+                let role = (ContactRole(rawValue: member.role)?.title ?? member.role).lowercased()
+                if counts[role] == nil { order.append(role) }
+                counts[role, default: 0] += 1
+            }
+            lines.append("Команда: " + order.map { counts[$0, default: 0] > 1 ? "\($0) ×\(counts[$0, default: 0])" : $0 }.joined(separator: ", "))
+        }
+        return AssistantLimits.clip(lines.joined(separator: "\n"), AssistantLimits.app)
+    }
+
+    private static func name(_ text: String) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clip(clean.isEmpty ? "Без названия" : clean, 40)
+    }
+
+    private static func clip(_ text: String, _ limit: Int) -> String {
+        let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return flat.count > limit ? String(flat.prefix(limit - 1)) + "…" : flat
+    }
 }
 
 // MARK: - Микрофон на аудиопотоке: буферы — распознаванию, громкость — шару и перебиванию

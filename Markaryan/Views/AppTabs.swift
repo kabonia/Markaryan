@@ -980,6 +980,8 @@ struct ProfileTabView: View {
     @State private var versionTaps = 0
     @State private var showOnboarding = false
     @State private var pickRegion = false
+    /// «Подсказки снова появятся» — подтверждение после «Показать подсказки заново».
+    @State private var hintsReset = false
 
     private var syncNote: String {
         var note = "Цены синхронизируются с сервером"
@@ -1017,6 +1019,11 @@ struct ProfileTabView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $pickRegion) { RegionPickerView() }
         .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
+        .alert("Подсказки снова появятся", isPresented: $hintsReset) {
+            Button("Хорошо", role: .cancel) {}
+        } message: {
+            Text("Памятки к функциям, подсказки студий, скана и голосового помощника покажутся, как в первый раз.")
+        }
         .onChange(of: imperial) { _, value in Units.imperial = value; Haptics.selection() }
     }
 
@@ -1215,6 +1222,9 @@ struct ProfileTabView: View {
             Menu {
                 Button { HelperCenter.shared.startTour() } label: { Label("Экскурсия: что где находится — за минуту", systemImage: "map") }
                 Button { showOnboarding = true } label: { Label("Знакомство: что умеет приложение", systemImage: "sparkles") }
+                Button { FeatureIntro.resetAll(); Haptics.success(); hintsReset = true } label: {
+                    Label("Показать подсказки заново", systemImage: "lightbulb")
+                }
             } label: {
                 ProfileRow(icon: "map.fill", palette: .amber, title: "Как пользоваться", value: nil)
             }
