@@ -117,21 +117,3 @@ export function leave(installId, code) {
   write(code, entry);
   return { ok: true };
 }
-
-/** Удаление аккаунта: свои общие объекты — удалить, в чужих — выйти из участников. */
-export function forgetInstall(installId) {
-  if (!fs.existsSync(dir())) return 0;
-  let n = 0;
-  for (const f of fs.readdirSync(dir())) {
-    if (!/^[A-Z0-9]{8}\.json$/.test(f)) continue;
-    const code = f.slice(0, 8);
-    let entry; try { entry = JSON.parse(fs.readFileSync(file(code), 'utf8')); } catch { continue; }
-    if (entry.owner === installId) { fs.rmSync(file(code), { force: true }); forget(code); n += 1; continue; }
-    if (Array.isArray(entry.members) && entry.members.includes(installId)) {
-      entry.members = entry.members.filter((m) => m !== installId);
-      if (entry.updatedBy === installId) entry.updatedBy = 'deleted';
-      fs.writeFileSync(file(code), JSON.stringify(entry)); n += 1;
-    }
-  }
-  return n;
-}

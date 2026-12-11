@@ -49755,6 +49755,29 @@
         }
       }
     },
+    "Номер аккаунта — для обращений в поддержку. Баланс и подписка обновляются здесь автоматически.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account number is for support requests. Your balance and subscription update here automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El número de cuenta sirve para las consultas al soporte. El saldo y la suscripción se actualizan aquí automáticamente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户编号用于联系客服。余额和订阅会在此自动更新。"
+          }
+        }
+      }
+    },
     "Номер обращения — %lld. Менеджер ответит здесь, в «Поддержке».": {
       "localizations": {
         "en": {
@@ -214907,144 +214930,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "订阅自动续费已关闭。"
-          }
-        }
-      }
-    },
-    "Номер аккаунта — для обращений в поддержку. Баланс и подписка обновляются здесь автоматически.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your account number is for support requests. Your balance and subscription update here automatically."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El número de cuenta sirve para las consultas al soporte. El saldo y la suscripción se actualizan aquí automáticamente."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户编号用于联系客服。余额和订阅会在此自动更新。"
-          }
-        }
-      }
-    },
-    "Удалить аккаунт и данные": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete account and data"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminar cuenta y datos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除账户和数据"
-          }
-        }
-      }
-    },
-    "Аккаунт и данные на сервере удалены.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your account and server data have been deleted."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La cuenta y los datos del servidor se han eliminado."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户和服务器上的数据已删除。"
-          }
-        }
-      }
-    },
-    "Удалить аккаунт и данные?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete account and data?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar la cuenta y los datos?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除账户和数据？"
-          }
-        }
-      }
-    },
-    "С сервера удалятся баланс кредитов и пакеты, обращения в поддержку, тендеры, сканы, сметы и общие объекты. Вернуть их будет нельзя. Подписку App Store отмените в настройках Apple ID — удаление аккаунта её не отменяет. Объекты на этом iPhone останутся.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your credit balance and packs, support requests, tenders, scans, estimates and shared projects will be deleted from the server. They cannot be restored. Cancel an App Store subscription in your Apple ID settings — deleting the account does not cancel it. Projects on this iPhone will stay."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se eliminarán del servidor el saldo de créditos y los paquetes, las consultas al soporte, las licitaciones, los escaneos, los presupuestos y los proyectos compartidos. No se podrán recuperar. Cancela la suscripción de App Store en los ajustes de tu Apple ID: eliminar la cuenta no la cancela. Los proyectos de este iPhone se conservarán."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器上的点数余额和套餐、客服工单、招标、扫描、预算和共享项目将被删除，且无法恢复。请在 Apple ID 设置中取消 App Store 订阅——删除账户不会取消订阅。此 iPhone 上的项目将保留。"
-          }
-        }
-      }
-    },
-    "Не удалось удалить аккаунт — проверьте связь и попробуйте ещё раз.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't delete the account — check your connection and try again."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo eliminar la cuenta: comprueba la conexión e inténtalo de nuevo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法删除账户——请检查网络后重试。"
           }
         }
       }

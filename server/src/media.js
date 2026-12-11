@@ -259,18 +259,3 @@ export function sweep() {
 
 /** Для тестов: дождаться, пока очередь опустеет. */
 export async function idle() { while (running || queue.length) await new Promise((r) => setTimeout(r, 5)); }
-
-/** Удаление аккаунта: задания установки и их файлы (идущее сейчас — обезличивается, файлы уберёт уборка). */
-export function forget(installId) {
-  if (!fs.existsSync(root())) return 0;
-  let n = 0;
-  for (const id of fs.readdirSync(root())) {
-    const job = load(id);
-    if (!job || job.installId !== installId) continue;
-    if (running === id) { job.installId = 'deleted'; save(job); continue; }
-    const at = queue.indexOf(id);
-    if (at >= 0) queue.splice(at, 1);
-    fs.rmSync(dir(id), { recursive: true, force: true }); n += 1;
-  }
-  return n;
-}

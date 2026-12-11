@@ -19,13 +19,6 @@ enum AppIntegrity {
         return f
     }()
 
-    /// После удаления аккаунта: ключ и сессия старой установки больше не нужны — при следующей проверке будет новый ключ.
-    static func forget() {
-        KeychainStore.delete(keyAccount)
-        KeychainStore.delete(sessionAccount)
-        UserDefaults.standard.removeObject(forKey: expiryKey)
-    }
-
     /// Действующая сессия для заголовка запросов.
     static var session: String? {
         guard UserDefaults.standard.double(forKey: expiryKey) > Date().timeIntervalSince1970 else { return nil }

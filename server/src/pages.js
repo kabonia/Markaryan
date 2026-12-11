@@ -34,7 +34,7 @@ button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:12p
 const PRIVACY = {
   ru: {
     title: 'Политика конфиденциальности СметаПро',
-    updated: 'Действует с 11 декабря 2026 г.',
+    updated: 'Действует с 8 декабря 2026 г.',
     sections: [
       ['Коротко', 'Ваши проекты, сметы, сканы, фото и 3D‑модели хранятся на вашем iPhone. На сервер уходит только то, что нужно для функции, которую вы сами запустили (вопрос ИИ, фотореалистичная картинка, смета по документам, обмер дома). Мы не продаём данные и не показываем рекламу.'],
       ['Что остаётся только на iPhone', 'Расчёты, сметы, объекты, планы комнат, сканы, фото‑дневник, 3D‑модели и их правка. Примерка отделки, кино‑прогулка и правка 3D‑моделей считаются на самом iPhone — фото для них никуда не отправляются. Удаление приложения удаляет эти данные.'],
@@ -50,7 +50,7 @@ const PRIVACY = {
       ['Технические события', 'Анонимные события (открытие экранов, ошибки) помогают исправлять проблемы и не содержат личных данных. Подлинность приложения проверяет Apple (App Attest), ключ хранится на iPhone.'],
       ['Оплата', 'Покупки — через Apple (App Store) или ЮKassa на сайте. Данные карты мы не получаем: сервер хранит только номер установки, кредиты и чеки покупок.'],
       ['Поддержка', 'Сообщения и фото, которые вы отправляете в поддержку, хранятся на нашем сервере и их видит менеджер, чтобы помочь вам. В Telegram менеджеру приходит только уведомление с номером обращения и названием экрана. Обращения хранятся, пока нужны для ответа.'],
-      ['Удаление данных', 'В приложении: Профиль → Тарифы и баланс → «Удалить аккаунт и данные». С сервера сразу удаляются баланс и пакеты, обращения в поддержку, тендеры, сканы, сметы, общие объекты и ссылки на модели. Записи о покупках (сумма, дата, чек) хранятся обезличенно, как требует закон о бухучёте. Без приложения — напишите на странице поддержки, удалим так же.'],
+      ['Удаление данных', 'Напишите в поддержку (в приложении: Профиль → Поддержка, или на странице поддержки) — удалим баланс, обращения и всё, что сервер хранит по вашей установке.'],
       ['Дети', 'Приложение не предназначено для детей младше 13 лет, и мы сознательно не собираем их данные.'],
       ['Изменения', 'Если политика изменится, новая версия появится на этой странице с новой датой.'],
     ],
@@ -58,7 +58,7 @@ const PRIVACY = {
   },
   en: {
     title: 'SmetaPro (Estimate 3D) Privacy Policy',
-    updated: 'Effective December 11, 2026.',
+    updated: 'Effective December 8, 2026.',
     sections: [
       ['In short', 'Your projects, estimates, scans, photos and 3D models stay on your iPhone. Only what a feature you start needs is sent to the server (an AI question, a photoreal image, an estimate from documents, a house measurement). We do not sell data and show no ads.'],
       ['What stays on your iPhone', 'Calculations, estimates, projects, room plans, scans, the photo diary, 3D models and their edits. Finish try-on, the cinematic walkthrough and 3D model editing run on the iPhone itself — their photos are never uploaded. Deleting the app deletes this data.'],
@@ -74,7 +74,7 @@ const PRIVACY = {
       ['Technical events', 'Anonymous events (screens opened, errors) help us fix problems and contain no personal data. App authenticity is verified by Apple (App Attest); the key stays on the iPhone.'],
       ['Payments', 'Purchases go through Apple (App Store) or YooKassa on our website. We never receive card details: the server keeps only the installation number, credits and purchase receipts.'],
       ['Support', 'Messages and photos you send to support are stored on our server and seen by our support manager to help you. The manager gets only a Telegram notice with the request number and the screen name. Requests are kept as long as needed to answer them.'],
-      ['Deleting your data', 'In the app: Profile → Plans and balance → «Delete account and data». The server immediately deletes your balance and packs, support requests, tenders, scans, estimates, shared projects and model links. Purchase records (amount, date, receipt) are kept without your installation number, as accounting law requires. Without the app, write to us on the support page and we will delete it the same way.'],
+      ['Deleting your data', 'Contact support (in the app: Profile → Support, or on the support page) and we will delete your balance, requests and everything the server keeps for your installation.'],
       ['Children', 'The app is not directed to children under 13, and we do not knowingly collect their data.'],
       ['Changes', 'If this policy changes, the new version will appear on this page with a new date.'],
     ],

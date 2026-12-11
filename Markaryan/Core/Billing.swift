@@ -168,25 +168,6 @@ final class BillingCenter: ObservableObject {
         else { message = "Покупки восстановлены.".tr }
     }
 
-    /// Удалить аккаунт и все данные на сервере (App Store 5.1.1(v)). После удаления — новый номер установки и пустой баланс.
-    /// true — сервер подтвердил удаление.
-    func deleteAccount() async -> Bool {
-        guard let base = AIServerConfig.marketURL else { return false }
-        var req = AIServerConfig.request(base, "v1/account", method: "DELETE", timeout: 60)
-        req.httpBody = nil
-        guard let answer = try? await URLSession.shared.data(for: req), (answer.1 as? HTTPURLResponse)?.statusCode == 200 else {
-            message = "Не удалось удалить аккаунт — проверьте связь и попробуйте ещё раз.".tr
-            return false
-        }
-        AIServerConfig.resetInstallID()
-        AppIntegrity.forget()
-        me = nil
-        message = nil
-        await AppIntegrity.refreshIfNeeded()
-        await refresh()
-        return true
-    }
-
     func setAutopay(_ on: Bool) async {
         guard let base = AIServerConfig.marketURL else { return }
         var req = request(base, "v1/billing/autopay")
@@ -310,8 +291,6 @@ final class BillingCenter: ObservableObject {
 struct BillingView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @State private var copied = false
-    @State private var confirmDelete = false
-    @State private var deleted = false
     /// Выбранное предложение App Store: карточки выбирают, большая кнопка покупает.
     @State private var selectedProductID: String?
 
@@ -336,7 +315,7 @@ struct BillingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 balance
-                // Номер аккаунта — всегда (для поддержки и входа на другом устройстве), в любой стране.
+                // Номер аккаунта — всегда (для обращений в поддержку), в любой стране.
                 if billing.me != nil { accountCard }
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
@@ -462,24 +441,8 @@ struct BillingView: View {
                     Text("Автопродление подписки выключено.").font(.caption).foregroundStyle(Theme.muted)
                 }
             }
-            // App Store 5.1.1(v): удалить аккаунт и данные можно прямо в приложении.
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Label("Удалить аккаунт и данные", systemImage: "trash").font(.subheadline.weight(.semibold))
-            }
-            .padding(.top, 4)
-            if deleted {
-                Text("Аккаунт и данные на сервере удалены.").font(.caption).foregroundStyle(Theme.muted)
-            }
         }
         .padding(18).panelCard(20)
-        .confirmationDialog("Удалить аккаунт и данные?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить навсегда", role: .destructive) {
-                Task { if await billing.deleteAccount() { deleted = true; Haptics.success() } }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("С сервера удалятся баланс кредитов и пакеты, обращения в поддержку, тендеры, сканы, сметы и общие объекты. Вернуть их будет нельзя. Подписку App Store отмените в настройках Apple ID — удаление аккаунта её не отменяет. Объекты на этом iPhone останутся.")
-        }
     }
 
     /// USA and the rest: App Store purchases (Apple Pay or the card of the Apple ID).

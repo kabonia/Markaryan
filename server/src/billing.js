@@ -1121,30 +1121,3 @@ export function me(installId, { ip = '', attested = false, devProof = null } = {
     ...(gift ? { devGift: gift } : {}),
   };
 }
-
-/**
- * Удаление аккаунта: баланс, пакеты, тариф и автоплатёж установки удаляются; в журнале операций номер установки
- * заменяется обезличенным (`deleted-…`). Записи о покупках (сумма, дата, чек) остаются обезличенными — их хранить
- * требует закон о бухучёте; по ним аккаунт не восстановить.
- */
-export function forget(installId) {
-  const s = load();
-  const alias = `deleted-${crypto.createHash('sha256').update(`deleted:${installId}`).digest('hex').slice(0, 16)}`;
-  const had = Boolean(s.accounts[installId]);
-  delete s.accounts[installId];
-  codeIndex = null;
-  for (const entry of Object.values(s.refs)) if (entry.installId === installId) entry.installId = alias;
-  // Подарок TestFlight: отметка «эта AppTransaction уже получила подарок» остаётся (иначе удаление = новый подарок), без номера.
-  for (const round of Object.values(s.devGift || {})) for (const [k, v] of Object.entries(round.ids || {})) if (v === installId) round.ids[k] = alias;
-  saveNow();
-  try {
-    const text = fs.readFileSync(ledgerFile(), 'utf8');
-    const needle = JSON.stringify(installId);
-    if (text.includes(needle)) {
-      fs.writeFileSync(`${ledgerFile()}.tmp`, text.split(needle).join(JSON.stringify(alias)));
-      fs.renameSync(`${ledgerFile()}.tmp`, ledgerFile());
-    }
-  } catch { /* журнала нет */ }
-  log({ installId: alias, type: 'erase' });
-  return had;
-}
