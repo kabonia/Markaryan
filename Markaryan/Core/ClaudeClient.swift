@@ -120,8 +120,18 @@ enum AIErrorText {
             if AppLanguage.isRussian || translated != message || !message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) {
                 return translated
             }
+            if let withNumber = numbered(message) { return withNumber }
         }
         return generic(status)
+    }
+
+    /// Ответ сервера с одним числом («…через 5 дн. …»): в каталоге он лежит шаблоном «…через %lld дн. …».
+    private static func numbered(_ message: String) -> String? {
+        guard let range = message.range(of: #"\d+"#, options: .regularExpression), let number = Int(message[range]),
+              message[range.upperBound...].range(of: #"\d"#, options: .regularExpression) == nil else { return nil }
+        let key = message.replacingCharacters(in: range, with: "%lld")
+        let format = key.tr
+        return format != key ? String(format: format, number) : nil
     }
 
     static func generic(_ status: Int) -> String {

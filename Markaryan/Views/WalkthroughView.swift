@@ -2474,9 +2474,9 @@ struct WalkthroughView: View {
         let value = "\n" + "Оплата один раз: видео сохранится — смотреть, выгружать в 4K и отправлять клиенту бесплатно.".tr
         // Уже нарисованные в прошлый раз кадры оплачены — платятся только недостающие (это считает цена конвейера).
         guard let credits = CineWalkPipeline.price(map: model.map), BillingCenter.shared.me?.enabled == true else {
-            return String(format: "Кино‑прогулка: %lld кадров".tr, count) + value
+            return String(format: "Видеоролик прогулки: %lld кадров".tr, count) + value
         }
-        return String(format: "Кино‑прогулка: %lld кадров — %lld кредитов".tr, count, credits) + value
+        return String(format: "Видеоролик прогулки: %lld кадров — %lld кредитов".tr, count, credits) + value
     }
 
     /// Кино‑прогулка: готовое видео — сразу смотреть; есть только кадры — iPhone снимает видео (бесплатно);
@@ -2501,7 +2501,7 @@ struct WalkthroughView: View {
         cine.cancel()
         cineTask?.cancel()
         cineTask = nil
-        note = "Съёмка остановлена. Кадры сохранены — «Снять → Кино‑прогулка» снимет видео бесплатно.".tr
+        note = "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» соберёт видео бесплатно.".tr
     }
 
     /// Кадры → iPhone снимает кино‑прогулку; не вышло — показываем хотя бы кадры.
@@ -2556,7 +2556,7 @@ struct WalkthroughView: View {
         let liveID = "walk-\(key)"
         // Съёмка этой карты уже идёт (экран закрыли и открыли снова) — второй запуск оплатил бы те же кадры ещё раз.
         guard !TaskCenter.shared.running.contains(where: { $0.id == liveID }) else {
-            note = "Кино‑прогулка уже снимается — ход на плашке задач."
+            note = "Видеоролик прогулки уже снимается — ход на плашке задач."
             return
         }
         // Кадры и видео снимаются обычной 3D‑камерой прогулки.
@@ -2604,7 +2604,7 @@ struct WalkthroughView: View {
                 cineCover = CineCover(video: video, track: result.track, frames: result.frames)
             } else {
                 LiveProgress.shared.finish(liveID, stage: "Кадры готовы — видео снимем в следующий раз".tr, action: "Открыть".tr)
-                note = "Кадры кино‑прогулки сохранены, видео не получилось — «Снять → Кино‑прогулка» снимет его бесплатно."
+                note = "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно."
                 if !result.frames.isEmpty { photoTour = PhotoTourCover(frames: result.frames) }
             }
         } catch is CancellationError {
@@ -2941,9 +2941,9 @@ struct WalkthroughView: View {
     }
 
     private var live360Price: String { prices.rooms }
-    private var live360Question: String { "Живой рендер 360°".tr + " · " + live360Price }
+    private var live360Question: String { "Фото 360° комнат".tr + " · " + live360Price }
     private var streetPrice: String { prices.street }
-    private var streetQuestion: String { "Рендер улицы 360°".tr + " · " + streetPrice }
+    private var streetQuestion: String { "Фото 360° улицы".tr + " · " + streetPrice }
 
     /// Пересчитать цены (после открытия, рендера и съёмки).
     private func refreshPrices() {
@@ -2960,7 +2960,7 @@ struct WalkthroughView: View {
         // раз и снял бы «Стоп», нажатый для первого. Показываем ход того.
         if let other = live360IDs.first(where: { id in TaskCenter.shared.running.contains { $0.id == id } }) {
             live360TaskID = other
-            note = "Рендер 360° уже идёт — ход на плашке задач."
+            note = "Фото 360° уже рисуются — ход на плашке задач."
             return
         }
         model.stopTour()
@@ -2984,7 +2984,7 @@ struct WalkthroughView: View {
         live360TaskID = liveID
         live360Progress = (0, total)
         defer { live360Progress = nil }
-        let title = (streetOnly ? "Улица в 360°" : "Живой рендер 360°").tr
+        let title = (streetOnly ? "Фото 360° улицы" : "Фото 360° комнат").tr
         // Точка — около полутора минут (шесть граней параллельно, проверка и склейка).
         let perPoint = 100.0
         LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",
@@ -3112,8 +3112,8 @@ struct WalkthroughView: View {
         if done == total {
             Haptics.success()
             store.registerMeaningfulAction()
-            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Улица в 360° готова — гуляйте" : "Рендер 360° готов — гуляйте").tr, action: "Гулять".tr)
-            note = "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. Золотые кольца на полу — переходы между точками."
+            LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готово — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
+            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
         } else {
             let text = String(format: "Готово %lld из %lld точек 360°. Нажмите кнопку рендера ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.

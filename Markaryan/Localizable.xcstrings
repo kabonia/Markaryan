@@ -65745,6 +65745,29 @@
         }
       }
     },
+    "Приёмку можно отправить через %lld дн. после выбора подрядчика — когда работы сделаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can submit the final inspection %lld days after choosing the contractor — once the work is done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrá enviar la recepción de obra %lld días después de elegir al contratista, cuando el trabajo esté terminado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选定承包商 %lld 天后（工程完工时）才能提交验收。"
+          }
+        }
+      }
+    },
     "Приёмка без приёмщика": {
       "extractionState": "manual",
       "localizations": {
@@ -76924,6 +76947,52 @@
         }
       }
     },
+    "6 дизайн‑концепций, 20 фотореалистичных кадров, цены рынка на 100 позиций, 1 смета по документам до 260 позиций, 5 разборов фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 design concepts, 20 photorealistic renders, market prices for 100 items, 1 estimate from documents (up to 260 items), 5 photo analyses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 conceptos de diseño, 20 imágenes fotorrealistas, precios de mercado para 100 partidas, 1 presupuesto a partir de documentos (hasta 260 partidas), 5 análisis de fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 个设计方案、20 张照片级渲染图、100 项市场价格、1 份按项目文件编制的预算（最多 260 项）、5 次照片分析"
+          }
+        }
+      }
+    },
+    "1 смета по документам до 420 позиций, цены рынка на 40 позиций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 estimate from documents (up to 420 items), market prices for 40 items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 presupuesto a partir de documentos (hasta 420 partidas), precios de mercado para 40 partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 份按项目文件编制的预算（最多 420 项）、40 项市场价格"
+          }
+        }
+      }
+    },
     "Смета по документам (АР, КР, ТЗ)": {
       "extractionState": "manual",
       "localizations": {
@@ -78159,19 +78228,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take photo"
+            "value": "Capture"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tomar foto"
+            "value": "Capturar"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拍照"
+            "value": "拍摄"
           }
         }
       }
@@ -119764,6 +119833,29 @@
         }
       }
     },
+    "Фото 360° готовы — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photos are ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos 360° están listas: salga a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片已就绪，去走走吧"
+          }
+        }
+      }
+    },
     "Живой рендер 360° сохранён: в следующий раз он откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
       "extractionState": "manual",
       "localizations": {
@@ -129328,6 +129420,29 @@
         }
       }
     },
+    "Фото 360° улицы готово — гуляйте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° street photo is ready — take a walk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto 360° de la calle está lista: salga a pasear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街景 360° 照片已就绪，去走走吧"
+          }
+        }
+      }
+    },
     "Улица сохранена: в следующий раз она откроется сразу и бесплатно. «3D / Рендер 360°» — переключить вид.": {
       "extractionState": "manual",
       "localizations": {
@@ -129788,6 +129903,29 @@
         }
       }
     },
+    "«Фото 360° комнат» — комнаты в фотокачестве; на улице «Фото 360° улицы» рисует фасад, террасу и двор. «3D‑модель / Фото 360°» — переключить вид.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“360° room photos” shows the rooms in photo quality; outside, “360° street photo” renders the facade, terrace and yard. “3D model / 360° photo” switches the view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Fotos 360° de habitaciones» muestra las habitaciones con calidad fotográfica; fuera, «Foto 360° de la calle» dibuja la fachada, la terraza y el patio. «Modelo 3D / Foto 360°» cambia la vista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“房间 360° 照片”以照片级画质呈现房间；在室外，“街景 360° 照片”会渲染外立面、露台和院子。“3D 模型 / 360° 照片”用于切换视图。"
+          }
+        }
+      }
+    },
     "«Снять» — кино‑прогулка, фото 4K этого вида и видео прогулки для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия.": {
       "extractionState": "manual",
       "localizations": {
@@ -129807,6 +129945,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "“拍摄”提供电影漫游、此视角的 4K 照片，以及用于社交媒体和房源的漫游视频。在 3D 中行走免费；由 AI 渲染的内容会在点按前显示价格。"
+          }
+        }
+      }
+    },
+    "«Снять» — видеоролик прогулки, фото 4K этого вида и видео для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Capture” gives you a walk video, a 4K photo of this view and videos for social media and listings. Walking in 3D is free; for anything AI renders, the price is shown before you tap."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Capturar» ofrece el vídeo del paseo, una foto 4K de esta vista y vídeos para redes y anuncios. Caminar en 3D es gratis; lo que dibuja la IA muestra el precio antes de tocar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“拍摄”提供漫游视频、此视角的 4K 照片，以及用于社交媒体和房源的视频。在 3D 中行走免费；由 AI 渲染的内容会在点按前显示价格。"
           }
         }
       }
@@ -134779,6 +134940,29 @@
         }
       }
     },
+    "Видеоролик прогулки: %lld кадров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video: %lld frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo: %lld fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频：%lld 帧"
+          }
+        }
+      }
+    },
     "Кино‑прогулка: %lld кадров — %lld кредитов": {
       "extractionState": "manual",
       "localizations": {
@@ -134798,6 +134982,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游：%lld 帧 — %lld 积分"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки: %lld кадров — %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk video: %lld frames — %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo del paseo: %lld fotogramas — %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频：%lld 帧 — %lld 积分"
           }
         }
       }
@@ -134867,6 +135074,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍摄已停止。画面已保存——“拍摄 → 电影漫游”可免费生成视频。"
+          }
+        }
+      }
+    },
+    "Съёмка остановлена. Кадры сохранены — «Снять → Видеоролик прогулки» соберёт видео бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shooting stopped. The frames are saved — “Capture → Walk video” will put the video together for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación detenida. Los fotogramas están guardados: «Capturar → Vídeo del paseo» montará el vídeo gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄已停止。画面已保存——“拍摄 → 漫游视频”可免费合成视频。"
           }
         }
       }
@@ -165806,6 +166036,29 @@
         }
       }
     },
+    "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photos saved: next time they open instantly and for free. Gold rings on the floor move you between points."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° guardadas: la próxima vez se abrirán al instante y gratis. Los anillos dorados del suelo te llevan de un punto a otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片已保存：下次立即免费打开。地面上的金色圆环用于在拍摄点之间移动。"
+          }
+        }
+      }
+    },
     "ИИ · %lld точек 360° · %lld кредитов": {
       "extractionState": "manual",
       "localizations": {
@@ -165940,6 +166193,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游画面已保存，但视频未能生成——“拍摄 → 电影漫游”将免费拍摄。"
+          }
+        }
+      }
+    },
+    "Кадры видеоролика сохранены, видео не получилось — «Снять → Видеоролик прогулки» соберёт его бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video frames are saved, but the video failed — “Capture → Walk video” will put it together for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los fotogramas del vídeo están guardados, pero el vídeo falló: «Capturar → Vídeo del paseo» lo montará gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频画面已保存，但视频未能生成——“拍摄 → 漫游视频”将免费合成。"
           }
         }
       }
@@ -166772,6 +167048,29 @@
         }
       }
     },
+    "Фото 360° уже рисуются — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 360° photos are already being rendered — see the progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos 360° ya se están generando: consulta el progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片正在生成——可在任务栏查看进度。"
+          }
+        }
+      }
+    },
     "Кино‑прогулка уже снимается — ход на плашке задач.": {
       "extractionState": "manual",
       "localizations": {
@@ -166791,6 +167090,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电影漫游已在拍摄中——可在任务栏查看进度。"
+          }
+        }
+      }
+    },
+    "Видеоролик прогулки уже снимается — ход на плашке задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walk video is already being made — see its progress in the task bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo del paseo ya se está creando: consulta su progreso en la barra de tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游视频已在制作中——可在任务栏查看进度。"
           }
         }
       }
@@ -214618,19 +214940,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Small details (boxes, beams, baseboards, pipes) are recognized by AI from camera frames — this is paid: up to 5 analyses per room, “Rescan” starts again."
+            "value": "Small details (boxes, beams, baseboards, pipes) are recognized by AI from camera frames — this is paid: up to 5 analyses per room, “Retake” starts again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los detalles pequeños (cajeados, vigas, zócalos, tuberías) los analiza la IA a partir de los fotogramas: es de pago, hasta 5 análisis por habitación; «Volver a escanear» empieza de nuevo."
+            "value": "Los detalles pequeños (cajeados, vigas, zócalos, tuberías) los analiza la IA a partir de los fotogramas: es de pago, hasta 5 análisis por habitación; «Repetir» empieza de nuevo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "小细节（包管、横梁、踢脚线、管道）由 AI 根据相机画面识别——此功能付费：每个房间最多 5 次识别，“重新扫描”将重新计算。"
+            "value": "小细节（包管、横梁、踢脚线、管道）由 AI 根据相机画面识别——此功能付费：每个房间最多 5 次识别，“重拍”将重新计算。"
           }
         }
       }
@@ -214871,19 +215193,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Boxing, beams, skirting, pipes — from camera frames. This is paid: up to 5 analyses per room, “Rescan” starts over. When off, LiDAR finds the details, you can add the rest by hand, and no credits are spent."
+            "value": "Boxing, beams, skirting, pipes — from camera frames. This is paid: up to 5 analyses per room, “Retake” starts over. When off, LiDAR finds the details, you can add the rest by hand, and no credits are spent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cajeados, vigas, zócalos, tuberías: a partir de los fotogramas de la cámara. Es de pago: hasta 5 análisis por habitación; «Repetir escaneo» empieza de nuevo. Desactivado: el LiDAR encuentra los detalles, el resto se añade a mano y no se gastan créditos."
+            "value": "Cajeados, vigas, zócalos, tuberías: a partir de los fotogramas de la cámara. Es de pago: hasta 5 análisis por habitación; «Repetir» empieza de nuevo. Desactivado: el LiDAR encuentra los detalles, el resto se añade a mano y no se gastan créditos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "包管、梁、踢脚线、管道——根据相机画面识别。此功能收费：每个房间最多 5 次分析，“重新扫描”会重新开始。关闭时由激光雷达识别细节，其余可手动添加，不消耗积分。"
+            "value": "包管、梁、踢脚线、管道——根据相机画面识别。此功能收费：每个房间最多 5 次分析，“重拍”会重新开始。关闭时由激光雷达识别细节，其余可手动添加，不消耗积分。"
           }
         }
       }
