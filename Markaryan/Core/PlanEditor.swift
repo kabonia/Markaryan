@@ -720,7 +720,9 @@ extension PlanEditor {
             f.wall = map(feature.wall)
             return f
         }
-        plan.survey = edited.survey?.renumbered { map($0) }
+        // Замеры убранной стены — тоже убрать: иначе её номер останется и у следующей стены (две «стены 2»).
+        let gone = Set(before.compactMap { after[$0.value] == nil ? $0.key : nil })
+        plan.survey = edited.survey?.removingWalls(gone).renumbered { map($0) }
         plan.proposals = edited.proposals.map { proposal in
             var p = proposal
             p.furniture = proposal.furniture.map { furniture in

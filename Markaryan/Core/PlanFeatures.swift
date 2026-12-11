@@ -1091,7 +1091,7 @@ struct RoomSurvey: Codable, Equatable {
     /// Стена по номеру (`PlanWalls.numbered`).
     struct Wall: Codable, Equatable {
         var number: Int
-        /// Завал: на сколько верх стены отходит от низа на всю измеренную высоту, м («+» — верх наклонён в комнату).
+        /// Завал: на сколько верх стены отходит от низа на всю измеренную высоту `height`, м («+» — верх наклонён в комнату).
         var plumb: Double
         /// Высота, на которой мерили завал, м.
         var height: Double
@@ -1169,19 +1169,40 @@ struct RoomSurvey: Codable, Equatable {
 }
 
 extension RoomSurvey {
-    /// Номера стен по-новому (`map`: старый номер → новый; nil — оставить), у углов — тоже.
+    /// Номера стен по-новому (`map`: старый номер → новый; nil — оставить), у углов — тоже. Номер стены — один:
+    /// если две стены получили один номер (их слили в одну), остаётся перенумерованная, из равных — лучше увиденная;
+    /// угол между ними (теперь внутри одной стены) убирается.
     func renumbered(_ map: (Int) -> Int?) -> RoomSurvey {
         var out = self
-        out.walls = walls.map { wall in
+        var kept: [Int: (wall: Wall, mapped: Bool)] = [:]
+        for wall in walls {
             var w = wall
-            w.number = map(wall.number) ?? wall.number
-            return w
-        }.sorted { $0.number < $1.number }
-        out.corners = corners.map { corner in
+            let new = map(wall.number), mapped = new != nil
+            w.number = new ?? wall.number
+            if let old = kept[w.number] {
+                let better = mapped != old.mapped ? mapped : w.coverage > old.wall.coverage
+                guard better else { continue }
+            }
+            kept[w.number] = (w, mapped)
+        }
+        out.walls = kept.values.map(\.wall).sorted { $0.number < $1.number }
+        var pairs = Set<[Int]>()
+        out.corners = corners.compactMap { corner in
             var c = corner
             c.walls = corner.walls.map { map($0) ?? $0 }.sorted()
+            guard Set(c.walls).count == c.walls.count, pairs.insert(c.walls).inserted else { return nil }
             return c
         }
+        return out
+    }
+
+    /// Без стен `numbers` (их убрали с плана) и без углов при них — до перенумерации, чтобы номер убранной стены
+    /// не остался вторым у следующей.
+    func removingWalls(_ numbers: Set<Int>) -> RoomSurvey {
+        guard !numbers.isEmpty else { return self }
+        var out = self
+        out.walls.removeAll { numbers.contains($0.number) }
+        out.corners.removeAll { !numbers.isDisjoint(with: $0.walls) }
         return out
     }
 
@@ -1239,7 +1260,8 @@ extension RoomSurvey {
     func plasterLayer(minimum: Double, walls numbers: Set<Int>? = nil) -> Double? {
         let list = walls.filter { numbers?.contains($0.number) ?? true }
         guard !list.isEmpty else { return nil }
-        let weights = list.map { max(0.05, $0.coverage) * max(0.5, $0.height) }
+        // Площадь видимых клеток карты: короткая кривая стенка (короб шахты, щека эркера) не задаёт слой всей комнате.
+        let weights = list.map { w in w.grid.map { Double($0.known.count) * $0.cell * $0.cell } ?? max(0.05, w.coverage) * max(0.5, w.height) }
         let total = weights.reduce(0, +)
         let mean = zip(list, weights).reduce(0) { $0 + $1.0.fillMean * $1.1 } / max(1e-9, total)
         return mean + minimum
@@ -1273,11 +1295,14 @@ extension RoomSurvey {
         if let height {
             out.append(Line(id: "height", title: FeatureText.tr("Высота"), value: FeatureText.m(height) + " " + FeatureText.tr("м"), detail: nil, grade: .good))
         }
+        // Низкую стену (под скатом, перегородку) мерили не до потолка — завал с высотой, на которую мерили.
+        let roomHeight = height ?? walls.map(\.height).max() ?? 0
         for wall in walls {
             let lean = wall.plumb >= 0 ? "верх в комнату" : "верх от комнаты"
-            let plumb = abs(wall.plumb) >= 0.003
-                ? FeatureText.fill("завал %@", millimetres(wall.plumb)) + " (" + FeatureText.tr(lean) + ")"
-                : FeatureText.tr("вертикальна")
+            let size = wall.height < roomHeight - 0.3
+                ? FeatureText.fill("завал %@ на высоту %@", millimetres(wall.plumb), FeatureText.m(wall.height) + " " + FeatureText.tr("м"))
+                : FeatureText.fill("завал %@", millimetres(wall.plumb))
+            let plumb = abs(wall.plumb) >= 0.003 ? size + " (" + FeatureText.tr(lean) + ")" : FeatureText.tr("вертикальна")
             let detail = [FeatureText.fill("неровности %@", millimetres(wall.range)),
                           FeatureText.fill("просвет под 2‑м правилом %@", millimetres(wall.flatness)),
                           FeatureText.fill("до ровной стены в среднем %@", millimetres(wall.fillMean))].joined(separator: ", ")

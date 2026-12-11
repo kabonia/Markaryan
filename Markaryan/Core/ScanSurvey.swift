@@ -4,8 +4,8 @@ import Foundation
 // После поиска деталей (`FeatureScan.run`) тот же разбор сетки меряет сами поверхности: пол, потолок и каждую стену
 // клетками 20 × 20 см (средняя высота или отступ точек клетки — шум лидара сглаживается до нескольких миллиметров),
 // без коробов, ступеней, балок, скатов, проёмов, предметов скана и узкой полосы у стыков (сетка там скругляет угол).
-// По клеткам: плоскость (уклон пола и потолка, завал стены), перепад, просвет под 2‑метровым правилом (правило ложится
-// на самые выступающие места — верхняя огибающая), слой до ровной поверхности через самый выступающий горб — то, что
+// По клеткам: плоскость (уклон пола и потолка, завал стены), перепад, просвет под 2‑метровым правилом (и у впадин, и у
+// горбов — правило на огибающей), слой до ровной поверхности через самый выступающий горб — то, что
 // нужно для стяжки, наливного пола и штукатурки по маякам. Углы между стенами — по их настоящим поверхностям.
 // Только Foundation — проверяется тестом (Tests/Scan).
 
@@ -144,7 +144,7 @@ extension FeatureScan {
             guard side.length >= 0.6 else { continue }
             let columns = max(1, Int((side.length / cell).rounded(.up))), rows = max(1, Int((top / cell).rounded(.up)))
             let openings = (side.doors + side.windows).map { opening -> (Double, Double, Double, Double) in
-                let bottom = opening.segment.elevation ?? 0
+                let bottom = opening.segment.elevation ?? (opening.segment.kind == .window ? 0.85 : 0)
                 return (opening.from - 0.08, opening.to + 0.08, bottom - 0.08, bottom + opening.segment.height + 0.08)
             }
             let blocks = bodies.filter { $0.feature.wall == side.number }.map { $0.rect.grown(by: 0.05) }
@@ -187,7 +187,11 @@ extension FeatureScan {
             let openingArea = (side.doors + side.windows).reduce(0) { $0 + ($1.to - $1.from) * $1.segment.height }
             let covered = bodies.filter { $0.feature.wall == side.number }.reduce(0) { $0 + $1.rect.width * min(top, $1.feature.height ?? top) }
             let free = max(0.3, side.length * top - openingArea - covered)
-            let result = RoomSurvey.Wall(number: side.number, plumb: full.by * ceilingSpan, height: ceilingSpan,
+            // Завал — на высоту, где стену видели: низкая стена (под скатом мансарды, перегородка) — не до потолка.
+            // Видна до полосы под потолком (верхние клетки бывают пустыми) — на всю высоту.
+            let seenTop = Double((rowsSeen.max() ?? 0) + 1) * cell
+            let reach = seenTop >= ceilingSpan - 0.1 - 2 * cell ? ceilingSpan : max(cell, seenTop)
+            let result = RoomSurvey.Wall(number: side.number, plumb: full.by * reach, height: reach,
                                          range: max(0, Self.at(residual, 0.99) - Self.at(residual, 0.01)),
                                          flatness: Self.straightedge(into, columns: columns, rows: rows, cell: cell),
                                          fillMean: fills.reduce(0, +) / Double(max(1, fills.count)),
@@ -288,9 +292,10 @@ extension FeatureScan {
         return (my - b * mx, b)
     }
 
-    /// Наибольший просвет под 2‑метровым правилом по строкам и столбцам карты «в комнату»: правило ложится на самые
-    /// выступающие места (верхняя огибающая точек окна), просвет — от правила до поверхности. Окно — 2 м (или вся
-    /// длина, если короче), в окне хотя бы 4 видимые клетки на 70 % его длины.
+    /// Наибольший просвет под 2‑метровым правилом по строкам и столбцам карты «в комнату»: на впадине правило ложится
+    /// на края (верхняя огибающая точек окна), просвет — посередине; на горбе (провис потолка, бочка стены) правило
+    /// качается на вершине, просвет — у концов (та же огибающая перевёрнутого профиля). Окно — 2 м (или вся длина,
+    /// если короче), в окне хотя бы 4 видимые клетки на 70 % его длины.
     static func straightedge(_ grid: [Double?], columns: Int, rows: Int, cell: Double) -> Double {
         var worst = 0.0
         func run(_ line: [Double?]) {
@@ -302,7 +307,7 @@ extension FeatureScan {
                 var xs: [Double] = [], ys: [Double] = []
                 for k in start..<end { if let v = line[k] { xs.append(Double(k)); ys.append(v) } }
                 if xs.count >= 4, let first = xs.first, let last = xs.last, last - first >= 0.7 * Double(end - start - 1) {
-                    worst = max(worst, gapUnderHull(xs, ys))
+                    worst = max(worst, gapUnderHull(xs, ys), gapUnderHull(xs, ys.map { -$0 }))
                 }
                 if end >= line.count { break }
                 start += 1

@@ -64,6 +64,21 @@ enum PlanFeatureText {
             }
             return parts.joined(separator: " · ")
         }
+        if f.kind == .slopedCeiling {
+            // Скат: ширина вдоль нижнего края, уклон и высота нижнего края от пола (как в Core `sizeText`).
+            if let w = f.width { parts.append(size(w)) }
+            if let angle = f.slopeAngle { parts.append(String(format: "уклон %@°".tr, "\(Int(angle.rounded()))")) }
+            if let b = f.bottom, b.isFinite, b > 0 { parts.append(String(format: "низ %@".tr, size(b))) }
+            return parts.joined(separator: " · ")
+        }
+        let sunken = f.kind == .step && (f.bottom ?? 0) < -0.005
+        let levels = f.kind == .threshold && (f.note ?? "").hasPrefix("за проёмом пол")
+        if sunken || levels, let h = f.height {
+            // Утопленная зона пола и перепад уровней в проёме (по лидару): не «высота» — так читается как подъём.
+            if let w = f.width, let d = f.depth { parts.append(pair(w, d)) } else if let w = f.width ?? f.length { parts.append(cm(w)) }
+            parts.append(sunken ? String(format: "ниже пола на %@".tr, size(h)) : String(format: "перепад %@".tr, size(h)))
+            return parts.joined(separator: " · ")
+        }
         if spec.mark == .round {
             if let w = f.width { parts.append("⌀ " + cm(w)) }
             if let h = f.height ?? f.length { parts.append(String(format: "высота %@".tr, size(h))) }
@@ -729,7 +744,6 @@ struct RoomSurveySection: View {
                     HStack(spacing: 8) {
                         ForEach(available) { map in
                             GlassChip(map.title, selected: map.id == current.id) {
-                                Haptics.selection()
                                 surface = map.id
                                 cell = nil
                             }
@@ -786,7 +800,7 @@ struct RoomSurveySection: View {
     }
 }
 
-/// Карта отклонений клетками: «+» (выступает в комнату) — красным, «−» — синим, ноль — светло‑серым; невидимые
+/// Карта отклонений клетками: «+» (выступает в комнату) — красным, «−» — синим, ноль — светлой подложкой; невидимые
 /// клетки пустые. У стены строка 0 — внизу (у пола). Клетки с просветом 1 pt.
 struct SurveyHeatMap: View {
     struct Cell: Equatable { var i: Int; var j: Int }
@@ -795,9 +809,10 @@ struct SurveyHeatMap: View {
     let wall: Bool
     @Binding var picked: Cell?
 
-    static let low = Color(red: 0x25 / 255, green: 0x7D / 255, blue: 0xE0 / 255)     // #257DE0
-    static let middle = Color(red: 0xEF / 255, green: 0xEF / 255, blue: 0xEF / 255)  // #EFEFEF
-    static let high = Color(red: 0xEC / 255, green: 0x46 / 255, blue: 0x47 / 255)    // #EC4647
+    /// Цвета темы: синее — впадина, нейтральная подложка — ноль, красное — выступ (пара проверена на дальтонизм).
+    static let low = Theme.sky
+    static let middle = Theme.panelRaised
+    static let high = Theme.danger
 
     /// Шкала, мм: наибольшее отклонение (без 2 % крайних), не меньше 3 мм.
     static func scale(_ grid: RoomSurvey.Grid) -> Int {
@@ -807,12 +822,10 @@ struct SurveyHeatMap: View {
         return max(3, Int((top * 1000).rounded(.up)))
     }
 
-    static func color(_ t: Double) -> Color {
-        let t = min(1, max(-1, t))
-        let pole: (Double, Double, Double) = t >= 0 ? (0xEC, 0x46, 0x47) : (0x25, 0x7D, 0xE0)
-        let base = (0xEF as Double, 0xEF as Double, 0xEF as Double), k = abs(t)
-        return Color(red: (base.0 + (pole.0 - base.0) * k) / 255, green: (base.1 + (pole.1 - base.1) * k) / 255,
-                     blue: (base.2 + (pole.2 - base.2) * k) / 255)
+    /// Полюс и его доля для отклонения `t` (−1…1, доля шкалы): клетка — подложка `middle`, сверху полюс с этой прозрачностью.
+    static func tint(_ t: Double) -> (pole: Color, amount: Double) {
+        let t = t.isFinite ? min(1, max(-1, t)) : 0
+        return (t >= 0 ? high : low, abs(t))
     }
 
     var body: some View {
@@ -827,7 +840,9 @@ struct SurveyHeatMap: View {
                         guard let value = grid.value(i, j) else { continue }
                         let y = wall ? CGFloat(rows - 1 - j) * side : CGFloat(j) * side
                         let rect = CGRect(x: CGFloat(i) * side + 0.5, y: y + 0.5, width: side - 1, height: side - 1)
-                        context.fill(Path(roundedRect: rect, cornerRadius: min(2, side / 5)), with: .color(Self.color(value / scale)))
+                        let shape = Path(roundedRect: rect, cornerRadius: min(2, side / 5)), tint = Self.tint(value / scale)
+                        context.fill(shape, with: .color(Self.middle))
+                        if tint.amount > 0 { context.fill(shape, with: .color(tint.pole.opacity(tint.amount))) }
                         if picked == Cell(i: i, j: j) {
                             context.stroke(Path(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: min(2, side / 5)), with: .color(Theme.ink),
                                            lineWidth: 1.5)

@@ -1381,5 +1381,85 @@ do {
           "openings: walls even and plumb — \(survey?.walls.map { ($0.number, $0.range, $0.plumb) } ?? [])")
 }
 
+// Геометрия помещения 8: мансарда — колено 1,2 м завалено верхом в комнату на 10 мм. Завал — на высоту колена, не
+// пересчитан на 2,7 м до потолка; полные стены — на всю высоту.
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    let roofLine = { (y: Double) -> Double in min(2.7, 1.2 + y) }
+    mesh.shell(5, 4, 2.7) { surface, p in
+        switch surface {
+        case "top": return true
+        case "left", "right": return p.z > roofLine(p.y)
+        case "ceiling": return p.y < 1.5
+        default: return false
+        }
+    }
+    mesh.warped(v3(0, 0, 0), v3(5, 0, 0), v3(0, 0, 1.2), normal: v3(0, 1, 0)) { 0.01 * $0.z / 1.2 }
+    let n = 1 / 2.0.squareRoot()
+    mesh.quad(v3(0, 0.01, 1.2), v3(5, 0, 0), v3(0, 1.5, 1.5), normal: v3(0, n, -n))
+    let survey = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0).survey
+    let kneeNumber = wallNumberAt(plan, 2.5, 0)
+    if let knee = survey?.walls.first(where: { $0.number == kneeNumber }) {
+        near(knee.plumb, 0.01, 0.003, "knee wall: lean over its own height")
+        near(knee.height, 1.2, 0.21, "knee wall: measured height")
+        check(RoomSurvey.grade(wall: knee) == .fair, "knee wall: 10 mm is noticeable, not severe — \(knee.plumb)")
+        let line = survey?.lines().first { $0.id == "wall\(kneeNumber ?? 0)" }
+        check(line?.value.contains("на высоту") == true, "knee wall: the line says over what height — \(line?.value ?? "")")
+    } else { check(false, "knee wall: measured") }
+    let full = survey?.walls.filter { $0.number != kneeNumber } ?? []
+    check(!full.isEmpty && full.allSatisfy { abs($0.height - 2.7) < 0.03 }, "attic: full-height walls over the room height — \(full.map(\.height))")
+    check(survey?.lines().filter { $0.value.contains("на высоту") }.count == 1, "attic: only the knee wall line names its height")
+}
+
+// Геометрия помещения 9: потолок провис посередине на 15 мм, левая стена — «бочка» в комнату на 12 мм, правая —
+// вогнута на 12 мм. Правило 2 м видит и впадину, и горб (на горбе правило качается — просвет у концов).
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, _ in surface == "ceiling" || surface == "left" || surface == "right" }
+    func dome(_ u: Double, _ v: Double) -> Double { max(0, 1 - u * u) * max(0, 1 - v * v) }
+    mesh.warped(v3(0, 0, 2.7), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, -1)) { 0.015 * dome(($0.x - 2) / 2, ($0.y - 1.5) / 1.5) }
+    mesh.warped(v3(0, 0, 0), v3(0, 3, 0), v3(0, 0, 2.7), normal: v3(1, 0, 0)) { 0.012 * dome(($0.y - 1.5) / 1.5, ($0.z - 1.35) / 1.35) }
+    mesh.warped(v3(4, 0, 0), v3(0, 3, 0), v3(0, 0, 2.7), normal: v3(-1, 0, 0)) { -0.012 * dome(($0.y - 1.5) / 1.5, ($0.z - 1.35) / 1.35) }
+    let survey = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0).survey
+    if let ceiling = survey?.ceiling {
+        check(ceiling.flatness >= 0.004, "sagging ceiling: gap under the straightedge — \(ceiling.flatness)")
+    } else { check(false, "sagging ceiling: measured") }
+    let barrel = survey?.walls.first { $0.number == wallNumberAt(plan, 0, 1.5) }
+    let hollow = survey?.walls.first { $0.number == wallNumberAt(plan, 4, 1.5) }
+    check((barrel?.flatness ?? 0) >= 0.004, "barrel wall: gap under the straightedge — \(barrel?.flatness ?? -1)")
+    check((hollow?.flatness ?? 0) >= 0.004, "hollow wall: gap under the straightedge — \(hollow?.flatness ?? -1)")
+    check(abs((barrel?.flatness ?? 0) - (hollow?.flatness ?? 9)) < 0.003, "barrel and hollow walls: the same gap — \(barrel?.flatness ?? -1), \(hollow?.flatness ?? -1)")
+    let flat = survey?.walls.filter { $0.number != barrel?.number && $0.number != hollow?.number } ?? []
+    check(!flat.isEmpty && flat.allSatisfy { $0.flatness <= 0.002 }, "flat walls stay flat — \(flat.map(\.flatness))")
+    // Прямо по сетке: горб 5 мм на одной клетке и выпуклая дуга — просвет как у впадины той же глубины.
+    let bump: [Double?] = [0, 0, 0, 0, 0, 0.005, 0, 0, 0, 0, 0]
+    near(FeatureScan.straightedge(bump, columns: 11, rows: 1, cell: 0.2), 0.005, 1e-9, "straightedge: a single bump")
+    let arc: [Double?] = (0...10).map { 0.008 * (1 - pow((Double($0) - 5) / 5, 2)) }
+    let pit: [Double?] = arc.map { $0.map { -$0 } }
+    near(FeatureScan.straightedge(arc, columns: 11, rows: 1, cell: 0.2), 0.008, 1e-9, "straightedge: a convex arc rocks on its top")
+    near(FeatureScan.straightedge(pit, columns: 11, rows: 1, cell: 0.2), 0.008, 1e-9, "straightedge: a hollow of the same depth")
+}
+
+// Средний слой штукатурки — по видимой площади стен: две короткие кривые стенки короба (0,7 м) не задают слой всей комнате.
+do {
+    func grid(_ cells: Int) -> RoomSurvey.Grid {
+        RoomSurvey.Grid(x0: 0, y0: 0, cell: 0.2, columns: cells, rows: 13, mm: [Int16](repeating: 0, count: cells * 13))
+    }
+    func wall(_ number: Int, length: Double, fill: Double) -> RoomSurvey.Wall {
+        RoomSurvey.Wall(number: number, plumb: 0, height: 2.7, range: 0, flatness: 0, fillMean: fill, fillMax: 2 * fill, coverage: 0.9,
+                        grid: grid(Int((length / 0.2).rounded())))
+    }
+    var survey = RoomSurvey()
+    survey.walls = [wall(1, length: 5, fill: 0.003), wall(2, length: 4, fill: 0.003), wall(3, length: 4.3, fill: 0.003),
+                    wall(4, length: 0.8, fill: 0.022), wall(5, length: 0.8, fill: 0.022), wall(6, length: 3.4, fill: 0.003)]
+    let layer = survey.plasterLayer(minimum: 0) ?? 0
+    near(layer, (0.003 * 16.7 + 0.022 * 1.6) / 18.3, 0.0003, "plaster layer: weighted by the visible area of each wall")
+    check(layer < 0.006, "plaster layer: short crooked box walls do not set the whole room — \(layer)")
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

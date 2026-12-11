@@ -2699,7 +2699,8 @@ enum PlanFeatureNodes {
             return (0..<4).map { k -> Part in
                 let a = c[k], b = c[(k + 1) % 4], toCentre = rect.center - (a + b) * 0.5
                 let n = toCentre * (0.015 / max(1e-6, toCentre.length))
-                return .prism([a - n, b - n, b + n, a + n], bottom: 0, top: 0.004, surface: .metal, name: "threshold")
+                // 8 мм: сцена не строит призмы ниже 5 мм (как у порога — `max(hi, 0.008)`).
+                return .prism([a - n, b - n, b + n, a + n], bottom: 0, top: 0.008, surface: .metal, name: "threshold")
             }
         }
         let full = span(f, plan: plan, ceiling: ceiling)

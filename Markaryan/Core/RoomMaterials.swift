@@ -80,7 +80,6 @@ struct RoomWorks: Codable, Equatable {
     }
 }
 
-/// Что снять с пола. Неизвестное значение из новой версии читается как «ничего» (RoomWorks не теряется).
 /// Толщины черновых слоёв по геометрии помещения со скана (`RoomSurvey`), мм: штукатурка — средний слой до ровной
 /// вертикальной стены + 5 мм по маяку (шаг 5 мм), стяжка — средний слой до горизонтали + 30 мм (шаг 5 мм), наливной
 /// пол — до горизонтали + 3 мм (шаг 1 мм). Где поверхность не видна — nil.
@@ -108,13 +107,15 @@ struct SurveyLayers: Equatable {
 
 extension RoomWorks {
     /// Толщины слоёв — по скану (включённые работы не меняются, только их толщина).
-    mutating func fit(to layers: SurveyLayers) {
-        if let mm = layers.plasterMM { plasterThicknessMM = mm }
-        if let mm = layers.screedMM { screedThicknessMM = mm }
-        if let mm = layers.selfLevelingMM { selfLevelingMM = mm }
+    /// `onlyEnabled` — только у включённых работ: толщину выключенной (может быть задана вручную) не трогать.
+    mutating func fit(to layers: SurveyLayers, onlyEnabled: Bool = false) {
+        if plaster || !onlyEnabled, let mm = layers.plasterMM { plasterThicknessMM = mm }
+        if screed || !onlyEnabled, let mm = layers.screedMM { screedThicknessMM = mm }
+        if selfLeveling || !onlyEnabled, let mm = layers.selfLevelingMM { selfLevelingMM = mm }
     }
 }
 
+/// Что снять с пола. Неизвестное значение из новой версии читается как «ничего» (RoomWorks не теряется).
 enum DemolitionFloor: String, Codable, CaseIterable, Identifiable {
     case keep = "none", laminate, tile, screed
     var id: String { rawValue }

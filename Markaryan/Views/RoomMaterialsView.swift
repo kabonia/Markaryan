@@ -299,12 +299,13 @@ struct RoomMaterialsView: View {
                     if works.selfLeveling && !works.screed && layers.needsScreed {
                         Label("Перепад пола больше 30 мм — под наливной пол нужна стяжка.", systemImage: "exclamationmark.triangle")
                             .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Theme.danger)
                     }
-                    let fitted: RoomWorks = { var w = works; w.fit(to: layers); return w }()
+                    // Только включённые работы: кнопка меняет то, что видно в подсказке выше.
+                    let fitted: RoomWorks = { var w = works; w.fit(to: layers, onlyEnabled: true); return w }()
                     if fitted != works {
                         Button("Взять толщины со скана") {
-                            withAnimation(.snappy) { works.fit(to: layers) }
+                            withAnimation(.snappy) { works.fit(to: layers, onlyEnabled: true) }
                         }
                         .font(.subheadline.weight(.semibold))
                     }

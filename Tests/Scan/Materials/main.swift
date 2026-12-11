@@ -261,6 +261,57 @@ do {
     near(plan.airVolume, 30 * 2.64, 1e-9, "air volume: measured height")
     plan.ceilingHeight = 2.4
     near(plan.airVolume, 30 * 2.4, 1e-9, "air volume: height changed by hand wins over the scan")
+    // Кнопка «Взять толщины со скана» — только у включённых работ: толщину выключенной (задана вручную) не трогает.
+    var some = RoomWorks()
+    some.plaster = true
+    some.selfLevelingMM = 5
+    some.screedThicknessMM = 50
+    some.fit(to: layers, onlyEnabled: true)
+    check(some.plasterThicknessMM == 15 && some.selfLevelingMM == 5 && some.screedThicknessMM == 50,
+          "survey layers: only enabled works take the thicknesses — \(some.plasterThicknessMM) \(some.selfLevelingMM) \(some.screedThicknessMM)")
+}
+
+// Номера стен в замерах после правки плана: у каждой стены — один номер, замеры убранной стены уходят вместе с ней.
+do {
+    let room = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var plan = FloorPlan(name: "r", source: .lidar, segments: room.indices.map {
+        PlanSegment(kind: .wall, start: room[$0], end: room[($0 + 1) % 4], height: 2.7)
+    }, objects: [], floorPolygon: room, ceilingHeight: 2.7, modelFilename: nil)
+    let sides = PlanWalls.numbered(plan)
+    var survey = RoomSurvey()
+    survey.walls = sides.map { side in
+        RoomSurvey.Wall(number: side.number, plumb: 0.001 * Double(side.number), height: 2.7, range: 0.004, flatness: 0.002,
+                        fillMean: 0.002, fillMax: 0.004, coverage: 0.8, grid: nil,
+                        middle: side.point(side.length / 2, offset: 0), facing: atan2(side.normal.y, side.normal.x))
+    }
+    survey.corners = sides.map { side in
+        let next = side.number % sides.count + 1
+        return RoomSurvey.Corner(walls: [side.number, next].sorted(), point: side.end, angle: 90)
+    }
+    plan.survey = survey
+    let edited = try! PlanEditor.removeWall(plan, number: 2)
+    let walls = edited.survey?.walls ?? []
+    check(walls.map(\.number) == [1, 2, 3], "survey after removing wall 2: walls 1, 2, 3 — \(walls.map(\.number))")
+    check(walls.map(\.plumb) == [0.001, 0.003, 0.004], "survey after removing wall 2: walls 3 and 4 became 2 and 3 — \(walls.map(\.plumb))")
+    let corners = edited.survey?.corners.map(\.walls) ?? []
+    check(corners.count == 2 && corners.allSatisfy { $0.allSatisfy { (1...3).contains($0) } },
+          "survey after removing wall 2: its two corners are gone — \(corners)")
+    let ids = edited.survey?.lines().map(\.id) ?? []
+    check(Set(ids).count == ids.count && ids.contains("wall2") && !ids.contains("wall4"), "survey after removing wall 2: unique line ids — \(ids)")
+    // Две стены слили в одну (чистка контура): остаётся лучше увиденная, угол между ними — внутри стены, его нет.
+    var merged = RoomSurvey()
+    merged.walls = [RoomSurvey.Wall(number: 1, plumb: 0.001, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.4, grid: nil),
+                    RoomSurvey.Wall(number: 2, plumb: 0.002, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.9, grid: nil),
+                    RoomSurvey.Wall(number: 3, plumb: 0.003, height: 2.7, range: 0, flatness: 0, fillMean: 0, fillMax: 0, coverage: 0.7, grid: nil)]
+    merged.corners = [RoomSurvey.Corner(walls: [1, 2], point: pt(2, 0), angle: 179), RoomSurvey.Corner(walls: [2, 3], point: pt(4, 0), angle: 90)]
+    let joined = merged.renumbered { [1: 1, 2: 1, 3: 2][$0] }
+    check(joined.walls.map(\.number) == [1, 2] && joined.walls.first?.plumb == 0.002,
+          "survey merge: one wall 1 (the better seen one), wall 3 → 2 — \(joined.walls.map { ($0.number, $0.plumb) })")
+    check(joined.corners.map(\.walls) == [[1, 2]], "survey merge: the 179° corner inside the merged wall is gone — \(joined.corners.map(\.walls))")
+    // Перенумерованная стена важнее той, что осталась со старым номером.
+    let moved = merged.renumbered { $0 == 1 ? 2 : nil }
+    check(moved.walls.map(\.number) == [2, 3] && moved.walls.first?.plumb == 0.001,
+          "survey renumber: the moved wall wins over the stale one — \(moved.walls.map { ($0.number, $0.plumb) })")
 }
 
 print(failures == 0 ? "Scan detail materials tests passed: \(passed)" : "Scan detail materials tests: \(failures) problems")

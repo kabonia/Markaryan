@@ -216336,6 +216336,29 @@
           }
         }
       }
+    },
+    "завал %@ на высоту %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "out of plumb %@ over a height of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desplome %@ en una altura de %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垂直偏差 %@（高度 %@ 内）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
