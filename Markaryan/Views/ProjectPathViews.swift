@@ -517,7 +517,9 @@ struct HomeStepCard: View {
 
 // MARK: - Все функции
 
-/// Все функции — списком по шагам проекта: превью, что это, зачем; нажатие — открыть, ▶ — посмотреть вживую.
+/// «Что умеет приложение» — все функции: «Лучшее» с настоящими результатами, затем по шагам проекта и «Инструменты»,
+/// у каждой — цена в кредитах или «бесплатно» (`FeatureCatalogContent`). Нажатие — открыть, ▶ — посмотреть вживую.
+/// `only` — функции одного шага (лист «Списком» в ленте шага витрины).
 struct AllFeaturesView: View {
     var only: ShowcaseStep? = nil
     /// Выбор из витрины (лист «Списком»): что делать решает витрина. Без них — открывает сам.
@@ -527,29 +529,10 @@ struct AllFeaturesView: View {
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
 
-    private var steps: [ShowcaseStep] { only.map { [$0] } ?? ShowcaseStep.allCases }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(String(format: "%lld функций — по шагам проекта. Нажмите, чтобы открыть; ▶ — посмотреть вживую.".tr,
-                            only?.items.count ?? ShowcaseItem.all.count))
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                ForEach(steps) { step in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 10) {
-                            Text("\(step.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Color.white)
-                                .frame(width: 34, height: 34)
-                                .background(IconPalette.cycle(step.number).gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                .shadow(color: IconPalette.cycle(step.number).deep.opacity(0.3), radius: 6, y: 3)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)).font(.headline).foregroundStyle(Theme.ink)
-                                Text(step.lead.tr).font(.caption).foregroundStyle(Theme.muted)
-                            }
-                        }
-                        ForEach(step.items) { item in row(item) }
-                    }
-                }
+                FeatureCatalogContent(only: only, onOpen: { openItem($0) }, onWatch: { watchItem($0) })
                 if only == nil { tariffs }
             }
             .padding(20)
@@ -566,42 +549,16 @@ struct AllFeaturesView: View {
         .modifier(FeatureLauncher(open: $open, watch: $watch))
     }
 
-    private func row(_ item: ShowcaseItem) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                Haptics.tap()
-                if let onOpen { onOpen(item) } else { open = item }
-            } label: {
-                HStack(spacing: 12) {
-                    ShowcaseThumb(name: item.poster)
-                        .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-                            if let tag = item.tag {
-                                TileBadge(tag.tr.uppercased())
-                            }
-                        }
-                        TileCaption(item.why, tint: IconPalette.cycle(item.step.number).ink, style: .row)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 3))
-            Button {
-                Haptics.tap()
-                if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }
-            } label: {
-                Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                    .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
-            }
-            .buttonStyle(PremiumPressStyle())
-            .accessibilityLabel(String(format: "Посмотреть вживую: %@".tr, item.name.tr))
-        }
-        .padding(12)
-        .panelCard(Theme.Radius.card)
+    /// Открыть функцию: выбор из витрины решает витрина, иначе — тот же пульт, что на главной.
+    private func openItem(_ item: ShowcaseItem) {
+        Haptics.tap()
+        if let onOpen { onOpen(item) } else { open = item }
+    }
+
+    /// ▶ — посмотреть вживую: в витрине — перейти к карточке функции, иначе — открыть ленту её шага с этой функции.
+    private func watchItem(_ item: ShowcaseItem) {
+        Haptics.tap()
+        if let onWatch { onWatch(item) } else { watch = ShowcaseStart(item: item.id, step: item.step) }
     }
 
     private var tariffs: some View {
