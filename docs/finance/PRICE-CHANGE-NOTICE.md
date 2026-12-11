@@ -24,7 +24,6 @@
 
 **Новое**
 - Кадр «Про‑качество» — 9 кредитов: самый детальный движок для презентации заказчику.
-- Дизайн‑концепция на модели Claude Opus — 14 кредитов, по выбору.
 
 **Дороже**
 - Вопрос ИИ — 3 кредита (было 2).
@@ -54,7 +53,6 @@ We have recalculated prices based on the real cost of AI and GPU processing, so 
 
 **New**
 - “Pro quality” frame — 9 credits: the most detailed engine, for client presentations.
-- Design concept on Claude Opus — 14 credits, optional.
 
 **Higher**
 - AI question — 3 credits (was 2).
