@@ -24,7 +24,9 @@ async function setup(workerScript) {
 
 const OK = `const [, , , , plan, out, , formats] = process.argv; const fs = require('fs'); fs.mkdirSync(out, {recursive: true});
 process.stderr.write('STAGE 0.5 Пишем\\n'); for (const f of formats.split(',')) fs.writeFileSync(out + '/model.' + f, 'ISO-10303-21;');
-fs.writeFileSync(out + '/result.json', JSON.stringify({ cpuSeconds: 1.2, walls: 5 }));`;
+fs.writeFileSync(out + '/result.json', JSON.stringify({ cpuSeconds: 1.2, walls: 5 }));
+if (JSON.parse(fs.readFileSync(plan, 'utf8')).type === 'canopy') { fs.writeFileSync(out + '/cutting.csv', 'Марка;Деталь');
+  fs.writeFileSync(out + '/cutting.json', JSON.stringify({ kg: 461.8, frames: 4, totals: [{ profile: '40x40x2', meters: 52, kg: 124, bars: 9, layout: [[6000]] }] })); }`;
 
 test('cad: plan check — version, walls, sizes', async () => {
   const cad = await setup();
@@ -68,7 +70,7 @@ test('cad: a failed export refunds once and is cleaned up after N days', async (
   assert.throws(() => cad.status(job.id, 'inst-1'), /не найдена/);
 });
 
-test('cad: routes — quote is free, job is charged once, refused when the price rose above the shown one', async () => {
+test('cad: routes — quote is free, job is charged once, refused when the price rose above the shown one', async (t) => {
   const cad = await setup(OK);
   const http = await import('node:http');
   const { readBody, send } = await import('../src/util.js').then((u) => ({ readBody: u.readBody, send: u.send }));
@@ -84,6 +86,7 @@ test('cad: routes — quote is free, job is charged once, refused when the price
     try { if (!(await cad.route(req, res, new URL(req.url, 'http://x'), ctx))) ctx.send(res, 404, {}); } catch (e) { ctx.send(res, e.status || 500, { error: e.message }); }
   });
   await new Promise((r) => server.listen(0, r));
+  t.after(() => server.close()); // упавшая проверка не должна держать сервер (и весь прогон) открытым
   const base = `http://127.0.0.1:${server.address().port}/v1/ai/cad`;
   const post = (p, body) => fetch(base + p, { method: 'POST', body: JSON.stringify(body) });
   const quote = await (await post('/quote', { plan })).json();
@@ -99,5 +102,27 @@ test('cad: routes — quote is free, job is charged once, refused when the price
   const tooCheap = await post('/jobs', { plan, formats: ['ifc'], maxCredits: -1 });
   assert.equal(tooCheap.status, 409);
   assert.deepEqual(charges, ['cadExport']);
-  server.close();
+});
+
+test('cad: canopy — checked before charging, billed as cadTruss, gives IFC + STEP + cutting list', async () => {
+  const cad = await setup(OK);
+  const canopy = JSON.parse(fs.readFileSync(new URL('../../cad-worker/tests/structures/vault_canopy.json', import.meta.url), 'utf8'));
+  const s = cad.inspect(canopy);
+  assert.equal(s.type, 'canopy');
+  assert.equal(s.frames, 4);
+  assert.equal(cad.billingKind(s), 'cadTruss');
+  assert.equal(cad.billingKind(cad.inspect(plan)), 'cadExport');
+  assert.throws(() => cad.inspect({ ...canopy, shape: 'dome' }), /форма/);
+  assert.throws(() => cad.inspect({ ...canopy, panels: 7 }), /чётным/);
+  assert.throws(() => cad.inspect({ ...canopy, rise: 5 }), /Подъём/);
+  assert.throws(() => cad.inspect({ ...canopy, profiles: { post: 'abc' } }), /Профиль/);
+  const job = cad.create({ plan: canopy, formats: ['ifc'], title: 'Навес' }, 'inst-c', { credits: 20 });
+  assert.deepEqual(job.formats, ['ifc', 'step', 'csv']);
+  await cad.idle();
+  const done = cad.status(job.id, 'inst-c');
+  assert.equal(done.status, 'ready', done.message);
+  assert.deepEqual(done.files, ['ifc', 'step', 'csv']);
+  assert.equal(done.cutting.kg, 461.8);
+  assert.equal(done.cutting.totals[0].layout, undefined);
+  assert.equal(cad.filePath(job.id, 'inst-c', 'csv').name, 'Навес.csv');
 });

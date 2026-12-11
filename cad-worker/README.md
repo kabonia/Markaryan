@@ -29,6 +29,23 @@ FreeCAD: **26.3** + IfcOpenShell **0.9.0post1** (conda-forge), версия за
 
 `offset` — расстояние от начала стены до середины проёма. `rotation` — градусы по часовой.
 
+## Навесы и фермы: structure.json, версия 1
+
+Тот же запуск (`python -m cad.run structure.json out/`), признак — `"type": "canopy"`. Формы — как в SurfaceShapes
+(«Новые функции»): `vault` (свод: пролёт, подъём, длина), `gable` (двускатный), `shed` (односкатный), `flat` (плоский).
+
+```
+{ "version": 1, "type": "canopy", "name": "…", "shape": "vault",
+  "span": 6, "length": 9, "height": 2.5, "rise": 1.2, "frameSpacing": 3, "trussDepth": 0.3, "panels": 8, "purlinEvery": 1, "stock": 6,
+  "profiles": { "post": "80x80x3", "chord": "40x40x2", "web": "25x25x2", "purlin": "40x20x2" } }
+```
+
+Результат: `model.ifc` (IfcColumn / IfcMember / IfcBeam с параметрическим сечением IfcRectangleHollowProfileDef, длиной и массой —
+пишется прямо через IfcOpenShell), `model.step` (тела FreeCAD), `cutting.json` и `cutting.csv` (раскрой: марка, профиль, длина, штук,
+гнутые пояса свода; итоги по профилям — метры, кг, хлысты, отход; пропил 3 мм). Геометрия и раскрой — `cad/structure.py`, чистый Python.
+
+Замер (1 ядро): навесы 55–486 стержней — 0,9–2,5 с CPU, пик 160–235 МБ, файлы 0,8–7 МБ.
+
 ## Установка на сервер
 
 `sudo bash cad-worker/install.sh` из корня репозитория: FreeCAD ставится в `/opt/smetapro-cad/env`, код — в `/opt/smetapro-cad/cad`, затем проверка на образце.

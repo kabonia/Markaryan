@@ -12,7 +12,14 @@ import * as billing from './billing.js';
 import { record } from './costs.js';
 
 export const PLAN_VERSIONS = [1];
-export const FORMATS = { ifc: { file: 'model.ifc', type: 'application/x-step' }, step: { file: 'model.step', type: 'application/step' } };
+export const FORMATS = {
+  ifc: { file: 'model.ifc', type: 'application/x-step' },
+  step: { file: 'model.step', type: 'application/step' },
+  csv: { file: 'cutting.csv', type: 'text/csv; charset=utf-8' }, // раскрой навеса/фермы
+};
+export const CANOPY_SHAPES = ['vault', 'gable', 'shed', 'flat'];
+/** Вид оплаты и строки costs.log: экспорт плана — cadExport, навес/ферма с раскроем — cadTruss (цены — «Финдир»). */
+export const billingKind = (summary) => (summary?.type === 'canopy' ? 'cadTruss' : 'cadExport');
 const ID = /^[0-9a-f-]{36}$/;
 const DAY = 86_400_000;
 
@@ -41,9 +48,31 @@ function load(id, installId) {
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n) && Math.abs(n) < 10_000);
 const positive = (n, max = 1000) => Number.isFinite(n) && n > 0 && n <= max;
 
+/** Навес/ферма (structure.json v1, cad-worker/cad/structure.py): та же проверка пределов, что в обработчике, — до списания. */
+function inspectCanopy(spec) {
+  if (spec.version !== 1) throw new ApiError(400, 'Версия описания навеса не поддерживается — обновите приложение.');
+  if (!CANOPY_SHAPES.includes(spec.shape)) throw new ApiError(400, 'Такая форма навеса пока не поддерживается.');
+  const range = (key, def, low, high) => {
+    const v = spec[key] === undefined ? def : Number(spec[key]);
+    if (!(v >= low && v <= high)) throw new ApiError(400, `Размер «${key}» вне пределов ${low}–${high}.`);
+    return v;
+  };
+  const span = range('span', 6, 1, 30), length = range('length', 9, 1, 100), rise = range('rise', 1, 0, 8);
+  range('height', 2.5, 1.8, 12); range('frameSpacing', 3, 0.5, 12); range('trussDepth', 0.3, 0.1, 3); range('stock', 6, 1, 12.5);
+  const panels = range('panels', 8, 2, 60);
+  if (panels % 2) throw new ApiError(400, 'Число панелей фермы должно быть чётным.');
+  if (spec.shape === 'vault' && !(rise >= 0.05 && rise <= span / 2)) throw new ApiError(400, 'Подъём свода — от 5 см до половины пролёта.');
+  for (const text of Object.values(spec.profiles || {})) {
+    if (!/^\d+([.,]\d+)?[xх]\d+([.,]\d+)?[xх]\d+([.,]\d+)?$/i.test(String(text))) throw new ApiError(400, `Профиль «${String(text).slice(0, 20)}» не читается.`);
+  }
+  const frames = Math.ceil(length / Number(spec.frameSpacing ?? 3) - 1e-9) + 1;
+  return { type: 'canopy', shape: spec.shape, span, length, frames, area: Math.round(span * length * 10) / 10 };
+}
+
 /** Проверка плана до списания: версия, размеры, числа. Возвращает сводку (для цены и журнала). */
 export function inspect(plan) {
   if (!plan || typeof plan !== 'object') throw new ApiError(400, 'Нет плана.');
+  if (plan.type === 'canopy') return inspectCanopy(plan);
   if (!PLAN_VERSIONS.includes(plan.version)) throw new ApiError(400, 'Версия плана не поддерживается — обновите приложение.');
   if (Buffer.byteLength(JSON.stringify(plan)) > LIMITS.bytes) throw new ApiError(400, 'План слишком большой.');
   const levels = Array.isArray(plan.levels) ? plan.levels : [];
@@ -81,21 +110,32 @@ const view = (meta) => ({
   summary: meta.summary, createdAt: meta.createdAt, readyAt: meta.readyAt ?? null,
   queuePosition: meta.status === 'queued' ? position(meta.id) : null,
   files: meta.status === 'ready' ? meta.formats.filter((f) => fs.existsSync(path.join(dir(meta.id), 'out', FORMATS[f].file))) : [],
+  // Навес: итоги раскроя (по профилям — метры, кг, хлысты) для экрана; полный раскрой — файл csv.
+  cutting: meta.status === 'ready' && meta.summary?.type === 'canopy' ? cuttingTotals(meta.id) : undefined,
   expiresAt: meta.readyAt ? new Date(Date.parse(meta.readyAt) + KEEP_DAYS() * DAY).toISOString() : null,
 });
 
-/** Новая задача: { plan, formats: ['ifc','step'] }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же. */
+function cuttingTotals(id) {
+  try {
+    const cut = JSON.parse(fs.readFileSync(path.join(dir(id), 'out', 'cutting.json'), 'utf8'));
+    return { kg: cut.kg, frames: cut.frames, totals: cut.totals.map(({ layout, ...t }) => t) };
+  } catch { return null; }
+}
+
+/** Новая задача: { plan, formats: ['ifc','step'] }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же.
+ *  Навес/ферма — всегда IFC + STEP + раскрой (csv): так его и оценил «Финдир» (одна цена за всё). */
 export function create(body, installId, { credits = 0, op = null } = {}) {
-  const formats = [...new Set(Array.isArray(body?.formats) ? body.formats : ['ifc'])].filter((f) => FORMATS[f]);
-  if (!formats.length) throw new ApiError(400, 'Выберите формат: IFC или STEP.');
   const summary = inspect(body?.plan);
+  const formats = summary.type === 'canopy' ? ['ifc', 'step', 'csv']
+    : [...new Set(Array.isArray(body?.formats) ? body.formats : ['ifc'])].filter((f) => f === 'ifc' || f === 'step');
+  if (!formats.length) throw new ApiError(400, 'Выберите формат: IFC или STEP.');
   const active = ids().map(tryLoad).filter((m) => m && m.installId === installId && ['queued', 'processing'].includes(m.status)).length;
   if (active >= ACTIVE_MAX()) throw new ApiError(429, 'Уже идут несколько экспортов — дождитесь их.');
   const id = crypto.randomUUID();
   fs.mkdirSync(dir(id), { recursive: true });
   fs.writeFileSync(path.join(dir(id), 'plan.json'), JSON.stringify(body.plan));
   const meta = {
-    id, installId, status: 'queued', formats, summary, credits, op,
+    id, installId, status: 'queued', formats, summary, credits, op, billingKind: billingKind(summary),
     title: typeof body?.title === 'string' ? body.title.slice(0, 120) : null,
     message: enabled() ? 'В очереди' : 'Экспорт подключается — файл появится, когда обработчик заработает.',
     createdAt: new Date().toISOString(),
@@ -176,7 +216,7 @@ function update(id, patch) {
 
 /** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10. */
 export function command(planFile, out, formats) {
-  const py = [PYTHON(), '-m', 'cad.run', planFile, out, '--formats', formats.join(',')];
+  const py = [PYTHON(), '-m', 'cad.run', planFile, out, '--formats', formats.filter((f) => f !== 'csv').join(',')];
   const useSystemd = process.getuid?.() === 0 && fs.existsSync('/usr/bin/systemd-run') && process.env.CAD_WORKER_SYSTEMD !== 'off';
   if (useSystemd) {
     return ['/usr/bin/systemd-run', ['--scope', '--quiet', '-p', `MemoryMax=${MEMORY_MAX()}`, '-p', 'MemorySwapMax=0', '-p', 'CPUQuota=100%',
@@ -251,23 +291,23 @@ export const BILLING_KIND = 'cadExport';
 function costLine(meta, ok) {
   const cpuSec = meta.result?.cpuSeconds ?? meta.seconds ?? 0;
   // usd — для недельного отчёта (finance-report.mjs): ядро‑секунда VPS ≈ 0,0005 ₽, курс 90 ₽/$.
-  record({ kind: BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: (cpuSec * 0.0005) / 90,
+  record({ kind: meta.billingKind || BILLING_KIND, ok, cpuSec, peakMb: meta.result?.peakMemoryMB ?? null, usd: (cpuSec * 0.0005) / 90,
     credits: ok ? meta.credits || 0 : 0, calls: 0, seconds: meta.seconds, ref: meta.id });
 }
 /** Цена в кредитах: billing.PRICES.cadExport (ставит «Анализ» по расчёту «Финдира»); до этого — 0 (бесплатно). */
-export const priceFor = (summary) => billing.price(BILLING_KIND, { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
+export const priceFor = (summary) => billing.price(billingKind(summary), { rooms: summary?.rooms || 0, levels: summary?.levels || 1 });
 
 /** Один раз при старте сервера: возврат кредитов при сбое (refund из index.js), учёт CPU, очередь после перезапуска. */
 export function start({ refund }) {
   setHooks({
-    refund: (meta) => refund('cad', meta.installId, '', meta.credits || 0, 0, BILLING_KIND, { op: meta.op, ref: meta.id }),
+    refund: (meta) => refund('cad', meta.installId, '', meta.credits || 0, 0, meta.billingKind || BILLING_KIND, { op: meta.op, ref: meta.id }),
     done: (meta, ok) => costLine(meta, ok),
   });
   resume();
   setInterval(() => cleanup(), 6 * 3600_000).unref();
 }
 
-const CAD_PATH = /^\/v1\/ai\/cad\/(quote|jobs)(?:\/([0-9a-f-]{36}))?(?:\/model\.(ifc|step))?$/;
+const CAD_PATH = /^\/v1\/ai\/cad\/(quote|jobs)(?:\/([0-9a-f-]{36}))?(?:\/(?:model|cutting)\.(ifc|step|csv))?$/;
 
 /**
  * POST quote {plan, formats} → {credits, summary} — цена до оплаты, без списания.
@@ -292,10 +332,11 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
     const credits = priceFor(summary);
     // Правило для всех платных функций: списываем не больше цены, которую человек видел.
     if (Number.isFinite(body?.maxCredits) && credits > body.maxCredits) throw new ApiError(409, 'Цена изменилась — проверьте её ещё раз.');
-    const paid = consume('cad', installId, ip, { rooms: summary.rooms, levels: summary.levels }, BILLING_KIND, attested);
+    const kind = billingKind(summary);
+    const paid = consume('cad', installId, ip, { rooms: summary.rooms, levels: summary.levels }, kind, attested);
     let job;
     try { job = create(body, installId, { credits: paid.credits, op: paid.op }); } catch (error) {
-      refund('cad', installId, ip, paid.credits, 0, BILLING_KIND, paid); markRefunded(error, paid); throw error;
+      refund('cad', installId, ip, paid.credits, 0, kind, paid); markRefunded(error, paid); throw error;
     }
     billing.link(installId, paid.op, job.id, { title: typeof body?.title === 'string' ? body.title : undefined });
     send(res, 200, job);
@@ -305,7 +346,7 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   if (req.method === 'GET' && id && !format) { send(res, 200, status(id, installId)); return true; }
   if (req.method === 'DELETE' && id && !format) { send(res, 200, remove(id, installId)); return true; }
   if (req.method === 'GET' && id && format) {
-    const file = filePath(id, installId, format);
+    const file = filePath(id, installId, format); // повторное скачивание за 7 дней — бесплатно (без списания)
     res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': fs.statSync(file.file).size, 'Cache-Control': 'private, max-age=86400',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}` });
     fs.createReadStream(file.file).pipe(res);

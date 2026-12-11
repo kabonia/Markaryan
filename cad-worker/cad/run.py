@@ -151,20 +151,67 @@ def add_space_quantities(path, doc):
     model.write(path)
 
 
+def build_structure(spec):
+    """Навес/ферма: стержни из cad.structure → тела FreeCAD (труба: сечение с отверстием, выдавленное вдоль стержня) для STEP.
+    IFC для навеса пишет cad.ifc_members (параметрические профили) — см. export()."""
+    import FreeCAD as App
+    import Part
+    from cad import structure
+
+    s, rods = structure.members(spec)
+    doc = App.newDocument("structure")
+    names = {"post": "Стойка", "chord": "Пояс", "web": "Решётка", "purlin": "Прогон"}
+    sections = {}
+
+    def section(b, h, t):
+        key = (b, h, t)
+        if key not in sections:
+            def rect(w, d):
+                return Part.makePolygon([App.Vector(0, y * MM, z * MM) for y, z in
+                                         ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2), (-w / 2, -d / 2))])
+            sections[key] = Part.makeFace([rect(b, h), rect(b - 2 * t, h - 2 * t)], "Part::FaceMakerCheese")
+        return sections[key]
+
+    stage(0.2, "Строим стержни")
+    count = 0
+    for rod in rods:
+        b, h, t = structure.profile_size(rod["profile"])
+        a, z = App.Vector(*[c * MM for c in rod["a"]]), App.Vector(*[c * MM for c in rod["b"]])
+        length = (z - a).Length
+        if length < 1:
+            continue
+        shape = section(b, h, t).extrude(App.Vector(length, 0, 0))
+        shape.Placement = App.Placement(a, App.Rotation(App.Vector(1, 0, 0), z - a))
+        obj = doc.addObject("Part::Feature", "Rod")
+        obj.Label = f'{names[rod["role"]]} {rod["profile"]}'
+        obj.Shape = shape
+        count += 1
+    return doc, {"spec": spec, "name": s["name"]}, {"members": count, "shape": s["shape"]}
+
+
 def export(doc, site, out, formats):
     files = {}
-    if "ifc" in formats:
+    if "ifc" in formats and isinstance(site, dict):
+        stage(0.75, "Записываем IFC")
+        from cad import ifc_members
+        path = os.path.join(out, "model.ifc")
+        ifc_members.write(path, site["spec"], site["name"])
+        files["ifc"] = os.path.getsize(path)
+    elif "ifc" in formats:
         stage(0.75, "Записываем IFC")
         from importers import exportIFC
         path = os.path.join(out, "model.ifc")
         exportIFC.export([site], path)
-        add_space_quantities(path, doc)
+        if any(hasattr(o, "Proxy_room") for o in doc.Objects):
+            add_space_quantities(path, doc)
         files["ifc"] = os.path.getsize(path)
     if "step" in formats:
         stage(0.9, "Записываем STEP")
         import Import
         # Только BIM-объекты (у них есть IfcType): исходные формы перекрытий/мебели не дублируются.
         solids = [o for o in doc.Objects if hasattr(o, "IfcType") and hasattr(o, "Shape") and not o.Shape.isNull() and o.Shape.Solids]
+        if isinstance(site, dict):  # навес: все стержни — обычные тела Part
+            solids = [o for o in doc.Objects if o.TypeId == "Part::Feature" and o.Shape.Solids]
         path = os.path.join(out, "model.step")
         Import.export(solids, path)
         files["step"] = os.path.getsize(path)
@@ -184,12 +231,26 @@ def main(argv=None):
         plan = json.load(open(args.plan, encoding="utf-8"))
     except Exception:
         fail("план не читается")
-    if plan.get("version") not in PLAN_VERSIONS:
+    canopy = plan.get("type") == "canopy"
+    if not canopy and plan.get("version") not in PLAN_VERSIONS:
         fail("версия плана не поддерживается")
+    cut = None
+    if canopy:
+        from cad import structure
+        try:
+            cut = structure.cutting_list(plan)
+        except structure.StructureError as error:
+            fail(str(error))
     stage(0.05, "Запускаем FreeCAD")
     try:
-        doc, site, stats = build(plan)
+        doc, site, stats = build_structure(plan) if canopy else build(plan)
         stats["files"] = export(doc, site, args.out, formats)
+        if cut:
+            with open(os.path.join(args.out, "cutting.json"), "w", encoding="utf-8") as fh:
+                json.dump(cut, fh, ensure_ascii=False)
+            with open(os.path.join(args.out, "cutting.csv"), "w", encoding="utf-8-sig") as fh:
+                fh.write(structure.cutting_csv(cut))
+            stats["kg"] = cut["kg"]
     except SystemExit:
         raise
     except Exception as error:  # noqa: BLE001 — причина уходит в журнал сервера
