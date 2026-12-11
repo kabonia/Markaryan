@@ -134,3 +134,6 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
+# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
+"$OUT/markaryan-smeta-tests"

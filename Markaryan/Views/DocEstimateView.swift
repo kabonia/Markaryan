@@ -214,6 +214,8 @@ struct DocEstimateNewView: View {
                     }
                     .padding(12).softCard(radius: 18)
                     .transition(.move(edge: .leading).combined(with: .opacity))
+                    // Что это за документ, как его читать, что в нём пропустить и где ловушки — без сети.
+                    DocReadingCard(doc: $doc).padding(.top, -8)
                 }
                 HStack(spacing: 10) {
                     Button { importing = true } label: { SecondaryActionLabel(title: "PDF / Excel", icon: "doc.badge.plus") }
@@ -221,6 +223,10 @@ struct DocEstimateNewView: View {
                 }
                 .buttonStyle(PremiumPressStyle())
                 if pages > 0 { Text("Листов: \(pages) из \(DocAttachment.maxPages). Укажите тип каждого документа — АР, КР, ТЗ или смета: агенты читают их по‑разному.").font(.caption).foregroundStyle(Theme.muted) }
+                NavigationLink { DocDecoderView() } label: {
+                    Label("Расшифровать текст документа и сокращения", systemImage: "character.book.closed").font(.subheadline.weight(.semibold))
+                }
+                .tint(Theme.accent)
 
                 SectionHeader("Список работ").padding(.top, 6)
                 TextEditor(text: $text)
@@ -540,6 +546,14 @@ struct DocEstimateResultView: View {
     @State private var appeared = false
     @State private var exportFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Кто что покупает, договор и поставки этой сметы (Documents/doc-estimates/smeta/<id>.json).
+    @StateObject private var workspace: SmetaWorkspaceModel
+
+    init(result: DocEstimateResult, saveID: String? = nil) {
+        self.result = result
+        self.saveID = saveID
+        _workspace = StateObject(wrappedValue: SmetaWorkspaceModel(id: saveID))
+    }
 
     private var t: DocTotals { result.totals.typical }
 
@@ -551,7 +565,9 @@ struct DocEstimateResultView: View {
                 if let saveID {
                     SaveToObjectButton(kind: .docEstimate, id: saveID, title: result.title, subtitle: CalculationEngine.money(t.total))
                 }
-                if let audit = result.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty { auditCard(audit) }
+                let checks = workspace.checks(result)
+                if let audit = result.audit, !audit.verdict.isEmpty || !audit.issues.isEmpty || !checks.isEmpty { auditCard(audit, checks: checks) }
+                else if !checks.isEmpty { auditCard(nil, checks: checks) }
                 PillSegmented(selection: $tab, segments: [PillSegment("Смета", value: 0, icon: "list.bullet.rectangle"),
                                                           PillSegment("Закупка", value: 1, icon: "cart"),
                                                           PillSegment("Откуда цифры", value: 2, icon: "ruler")], style: .neutral)
@@ -568,6 +584,10 @@ struct DocEstimateResultView: View {
                 DocCrewCard(result: result)
                 SectionHeader("Что дальше").padding(.top, 6)
                 EstimateToObjectButtons(result: result)
+                NavigationLink { ContractRiskView(result: result, model: workspace) } label: {
+                    SecondaryActionLabel(title: "График и риски", icon: "calendar.badge.exclamationmark")
+                }
+                .buttonStyle(PremiumPressStyle())
                 moreActions
             }
             .padding(20)
@@ -771,22 +791,30 @@ struct DocEstimateResultView: View {
         return text + " " + "Пришлю объёмы по каждой работе.".tr
     }
 
-    private func auditCard(_ audit: DocEstimateResult.Audit) -> some View {
+    /// Проверка сметы: вывод аудитора сервера и правила сметчика без сети — в одной карточке, одним стилем.
+    private func auditCard(_ audit: DocEstimateResult.Audit?, checks: [EstimateCheck]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 GradientIconTile("checkmark.shield.fill", palette: .green, size: 40)
-                Text("Проверка аудитором").font(.cardTitle).foregroundStyle(Theme.ink)
+                Text("Проверка сметы").font(.cardTitle).foregroundStyle(Theme.ink)
             }
-            if !audit.verdict.isEmpty { Text(audit.verdict.tr).font(.subheadline).foregroundStyle(Theme.ink) }
-            ForEach(audit.issues, id: \.self) { issue in
-                Label(issue.text.tr, systemImage: issue.severity == "critical" ? "exclamationmark.octagon.fill" : issue.severity == "warning" ? "exclamationmark.triangle.fill" : "info.circle")
-                    .font(.caption).foregroundStyle(issue.severity == "critical" ? Theme.danger : Theme.ink)
+            if let audit {
+                if !audit.verdict.isEmpty { Text(audit.verdict.tr).font(.subheadline).foregroundStyle(Theme.ink) }
+                ForEach(audit.issues, id: \.self) { issue in SmetaIssueRow(severity: issue.severity, text: issue.text.tr) }
             }
-            if audit.added > 0 { Text("Добавлено проверкой работ: \(audit.added) — отмечены в смете.").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
-            if let checked = audit.pricesChecked, checked > 0 { Text("Ценовой аудитор проверил \(checked) цен, исправлено: \(audit.pricesFixed ?? 0).").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
+            if !checks.isEmpty {
+                Text("Правила сметчика").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(.top, 2)
+                SmetaChecksList(checks: checks)
+            }
+            if let audit { auditFooter(audit) }
             if let unpriced = result.unpriced, unpriced > 0 { Text("Без рыночной цены: \(unpriced) позиций — уточните у поставщиков.").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    @ViewBuilder private func auditFooter(_ audit: DocEstimateResult.Audit) -> some View {
+            if audit.added > 0 { Text("Добавлено проверкой работ: \(audit.added) — отмечены в смете.").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
+            if let checked = audit.pricesChecked, checked > 0 { Text("Ценовой аудитор проверил \(checked) цен, исправлено: \(audit.pricesFixed ?? 0).").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
     }
 
     private var sectionsList: some View {
@@ -858,6 +886,18 @@ struct DocEstimateResultView: View {
     private var purchaseList: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Все материалы объекта, сложенные по работам, с нормами и отходами; техника и рейсы доставки.").font(.caption).foregroundStyle(Theme.muted)
+            if !result.materials.isEmpty {
+                // Кто покупает каждую позицию и почему; три итога; список покупок заказчику.
+                SupplyPanel(result: result, model: workspace)
+            } else {
+                purchaseRows
+            }
+        }
+    }
+
+    /// Прежний список (нет материалов — только техника и доставка).
+    private var purchaseRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array((result.materials + result.machines).enumerated()), id: \.element.id) { index, item in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top, spacing: 12) {
