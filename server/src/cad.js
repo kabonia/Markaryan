@@ -200,6 +200,15 @@ let onDone = null;    // (meta) => void — запись себестоимос�
 
 export const setHooks = ({ refund, done } = {}) => { onFailure = refund || null; onDone = done || null; };
 export const enabled = () => process.env.CAD_WORKER !== 'off' && fs.existsSync(PYTHON());
+/** Принимать задачи: есть обработчик FreeCAD (или явно разрешено копить очередь без него — CAD_JOBS_WITHOUT_WORKER=1). */
+export const accepting = () => enabled() || process.env.CAD_JOBS_WITHOUT_WORKER === '1';
+/** Для features в ответе возможностей (как houseScan): без обработчика экспорт, чертёж и навесы не продаются. */
+export const featureFlags = () => (accepting() ? {} : { cadExport: false, cadDrawing: false, cadTruss: false });
+function requireWorker() {
+  if (!accepting()) {
+    throw Object.assign(new ApiError(503, 'Экспорт IFC/STEP сейчас недоступен — попробуйте позже.'), { code: 'feature_disabled', disabled: 'cadExport' });
+  }
+}
 export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);
 
 export function enqueue(id) {
@@ -320,6 +329,7 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   if (!m) return false;
   const [, what, id, format] = m;
   if (what === 'quote' && req.method === 'POST') {
+    requireWorker();
     const body = await readBody(req, LIMITS.bytes + 64 * 1024);
     const summary = inspect(body?.plan);
     send(res, 200, { credits: priceFor(summary), summary, formats: Object.keys(FORMATS) });
@@ -327,6 +337,7 @@ export async function route(req, res, url, { installId, ip, attested, consume, r
   }
   if (what !== 'jobs') { send(res, 404, { error: 'Не найдено' }); return true; }
   if (req.method === 'POST' && !id) {
+    requireWorker(); // до чтения тела и до списания: без обработчика ничего не берём
     const body = await readBody(req, LIMITS.bytes + 64 * 1024);
     const summary = inspect(body?.plan);
     const credits = priceFor(summary);

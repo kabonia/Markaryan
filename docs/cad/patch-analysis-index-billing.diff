@@ -1,5 +1,5 @@
 diff --git a/server/src/billing.js b/server/src/billing.js
-index d90a4e9..5d3c1bb 100644
+index 7b3c504..ed72d36 100644
 --- a/server/src/billing.js
 +++ b/server/src/billing.js
 @@ -87,6 +87,8 @@ export const PRICES = {
@@ -11,7 +11,7 @@ index d90a4e9..5d3c1bb 100644
  };
  /**
   * Потолок расхода для единиц пакета: пакеты собраны 01.12, когда кадр стоил 2 кредита, и их выручки на кредит хватает
-@@ -631,7 +633,7 @@ export const KIND_TITLES = {
+@@ -757,7 +759,7 @@ export const KIND_TITLES = {
    helper: 'Помощник', assistant: 'Голосовой помощник', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
    imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
    houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
@@ -20,7 +20,7 @@ index d90a4e9..5d3c1bb 100644
  };
  /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
  const SUBJECT_TITLES = { live360: 'Рендер 360°', walk: 'Кадр прогулки', house: 'Кадр дома' };
-@@ -640,7 +642,7 @@ export const subjectOf = (ref) => {
+@@ -766,7 +768,7 @@ export const subjectOf = (ref) => {
    return SUBJECT_TITLES[prefix] ? prefix : undefined;
  };
  /** Сколько операция может идти: дольше без отметки «готово» и без возврата — считаем выполненной. */
@@ -30,10 +30,10 @@ index d90a4e9..5d3c1bb 100644
  const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
  const TOPUP_TYPES = new Set(['welcome', 'grant', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate']);
 diff --git a/server/src/index.js b/server/src/index.js
-index 2ad5e61..cdd19fc 100644
+index 219d799..6ab4a1f 100644
 --- a/server/src/index.js
 +++ b/server/src/index.js
-@@ -38,6 +38,7 @@ import { xlsxToText } from './xlsx.js';
+@@ -39,6 +39,7 @@ import { xlsxToText } from './xlsx.js';
  import * as materials from './materials.js';
  import * as roof from './roof.js';
  import * as houseScans from './house-scans.js';
@@ -41,7 +41,16 @@ index 2ad5e61..cdd19fc 100644
  import { metered } from './costs.js';
  import * as assistant from './assistant.js';
  import * as tts from './tts.js';
-@@ -646,6 +647,8 @@ async function handle(req, res) {
+@@ -697,6 +698,8 @@ async function handle(req, res) {
+       recipe: 1,
+       // Голосовой помощник с действиями, живая озвучка его ответов, детали отделки по кадрам скана.
+       assistant: providers.length > 0, tts: tts.available(), scanDetails: providers.length > 0,
++      // Pro-экспорт IFC/STEP и навесы с раскроем: только когда на сервере есть обработчик FreeCAD.
++      cadExport: cad.accepting(),
+     });
+   }
+   // «Смета по документам»: create a job (drawings as page pictures — a bigger body), follow it, long-poll for the end.
+@@ -746,6 +749,8 @@ async function handle(req, res) {
      if (smetaPath[1] && smetaPath[2] === '/wait') return send(res, 200, smetaView(await smeta.wait(smetaPath[1], installId), installId));
      return send(res, 404, { error: 'Не найдено' });
    }
@@ -50,11 +59,11 @@ index 2ad5e61..cdd19fc 100644
    // «Дом снаружи»: пакет скана частями (PUT …/parts/N — сырые байты), затем …/complete; GET — статус обработки.
    const scanPath = url.pathname.match(/^\/v1\/ai\/house\/scans(?:\/([0-9a-f-]{36}))?(?:\/(parts\/(\d+)|complete|model\.obj))?$/);
    if (scanPath) {
-@@ -1101,6 +1104,7 @@ server.headersTimeout = 60_000;
+@@ -1230,6 +1235,7 @@ server.headersTimeout = 60_000;
  server.listen(config.port, config.host, () => console.log(`АртСтрой server on ${config.host}:${config.port}, AI: ${ai.activeProviders().join(', ') || 'нет ключей'}; pictures: ${imageEngines().map((e) => e.title).join(', ') || 'нет'}; hh.ru: ${hh.hhEnabled() ? 'настроен' : 'нет'}; Avito: ${avito.avitoEnabled() ? 'настроен' : 'нет'}`));
  // «Дом снаружи»: вернуть в очередь сканы, прерванные перезапуском; уборка старых пакетов раз в 6 часов.
  houseScans.resume();
 +cad.start({ refund });
+ // Сметы, которые считались во время перезапуска: продолжить; нельзя — вернуть кредиты.
+ try { const r = smeta.resume(); if (r.resumed || r.refunded) console.log(`[smeta] после перезапуска: продолжено ${r.resumed}, возвращено ${r.refunded}`); } catch (error) { console.error('[smeta] resume', error.message); }
  support.startPolling();
- // Сборки на видеокарте: после перезапуска — продолжить; при сбое — вернуть кредиты.
- photo3d.onFailure((job) => refund('photo3d', job.installId, job.ip || '', job.paid || 0, 0, undefined, { ref: job.id }));

@@ -126,3 +126,30 @@ test('cad: canopy — checked before charging, billed as cadTruss, gives IFC + S
   assert.equal(done.cutting.totals[0].layout, undefined);
   assert.equal(cad.filePath(job.id, 'inst-c', 'csv').name, 'Навес.csv');
 });
+
+test('cad: without the FreeCAD worker — features off, POST answers 503 before charging', async (t) => {
+  const cad = await setup(); // обработчика нет
+  delete process.env.CAD_JOBS_WITHOUT_WORKER;
+  assert.equal(cad.accepting(), false);
+  assert.deepEqual(cad.featureFlags(), { cadExport: false, cadDrawing: false, cadTruss: false });
+  const http = await import('node:http');
+  const charges = [];
+  const send = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+  const ctx = { installId: 'i', ip: '1', attested: true, consume: () => { charges.push(1); return { credits: 15 }; }, refund: () => {}, markRefunded: () => {}, send,
+    readBody: async (req) => { let s = ''; for await (const c of req) s += c; return JSON.parse(s); } };
+  const server = http.createServer(async (req, res) => {
+    try { await cad.route(req, res, new URL(req.url, 'http://x'), ctx); } catch (e) { send(res, e.status || 500, { error: e.message, code: e.code }); }
+  });
+  await new Promise((r) => server.listen(0, r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/v1/ai/cad`;
+  for (const p of ['/quote', '/jobs']) {
+    const r = await fetch(base + p, { method: 'POST', body: JSON.stringify({ plan }) });
+    assert.equal(r.status, 503);
+    assert.equal((await r.json()).code, 'feature_disabled');
+  }
+  assert.deepEqual(charges, []);
+  process.env.CAD_JOBS_WITHOUT_WORKER = '1';
+  assert.deepEqual(cad.featureFlags(), {});
+  delete process.env.CAD_JOBS_WITHOUT_WORKER;
+});
