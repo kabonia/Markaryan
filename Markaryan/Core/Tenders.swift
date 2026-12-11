@@ -214,10 +214,14 @@ struct TenderLineDraft {
         } catch { self.error = error.localizedDescription; return false }
     }
 
-    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int) async -> TenderRating? {
+    /// `items` — проверки числами (kind, deviationMm, toleranceMm) или «defect»: по ним сервер сам считает «в норме»,
+    /// и только такая приёмка идёт в открытый каталог. Пусто — как раньше, одними итогами.
+    func review(_ tender: Tender, checks: Int, ok: Int, defects: Int, items: [[String: Any]] = []) async -> TenderRating? {
         error = nil
         do {
-            let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: ["checks": checks, "ok": ok, "defects": defects])
+            var body: [String: Any] = ["checks": checks, "ok": ok, "defects": defects]
+            if !items.isEmpty { body["items"] = items }
+            let data = try await request("v1/tenders/\(tender.id)/review", method: "POST", body: body)
             struct Answer: Decodable { var rating: TenderRating? }
             _ = await load(tender.id)
             return try? JSONDecoder().decode(Answer.self, from: data).rating

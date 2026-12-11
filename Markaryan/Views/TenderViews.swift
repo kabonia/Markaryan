@@ -223,6 +223,8 @@ struct TenderDetailView: View {
     @State private var byLines = false
     @State private var confirm: TenderBid?
     @State private var reviewed: TenderRating?
+    /// Согласие заказчика показать итог приёмки в рейтинге подрядчика — до отправки.
+    @State private var reviewConsent = false
     /// Тендера нет на сервере (удалён или открыт на другом устройстве) — два ответа «не найден» подряд.
     @State private var notFound = false
     @State private var notice: String?
@@ -454,12 +456,33 @@ struct TenderDetailView: View {
             NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                 .buttonStyle(PremiumPressStyle())
             if checks.total >= 3 {
+                // Что уйдёт наружу — видно до отправки; без галочки заказчика не отправляем.
+                let items = acceptanceItems(t)
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            Text(reviewLine(item)).font(.caption).monospacedDigit().foregroundStyle(Theme.ink)
+                        }
+                        Text("Уходят только числа: вид проверки, отклонение и допуск в мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.")
+                            .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 6)
+                } label: {
+                    Text(String(format: "Что уйдёт: %lld пунктов".tr, min(items.count, AcceptanceItem.maxPerRequest))).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                }
+                .tint(Theme.accent)
+                Toggle(isOn: $reviewConsent) {
+                    Text(String(format: "Согласен(на) показать итог приёмки в рейтинге «%@»".tr, winner.name)).font(.caption).foregroundStyle(Theme.ink)
+                }
+                .tint(Theme.accent)
                 Button {
-                    Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects); if reviewed != nil { Haptics.success() } }
+                    let payload = AcceptanceMeasure.payload(items)
+                    Task { reviewed = await center.review(t, checks: checks.total, ok: checks.ok, defects: checks.defects, items: payload); if reviewed != nil { Haptics.success() } }
                 } label: {
                     SecondaryActionLabel(title: "Отправить итог в рейтинг: \(checks.ok) из \(checks.total) в норме", icon: "star.fill")
                 }
                 .buttonStyle(PremiumPressStyle())
+                .disabled(!reviewConsent)
             } else {
                 Text("Нужно хотя бы 3 проверки в «Приёмке» этого объекта.").font(.caption2).foregroundStyle(Theme.muted)
             }
@@ -470,10 +493,24 @@ struct TenderDetailView: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
-    private func acceptanceCounts(_ t: Tender) -> (total: Int, ok: Int, defects: Int) {
+    private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] {
         let key = "acceptance.\(center.object(of: t)?.uuidString ?? (store.inObject ? store.activeProjectID?.uuidString ?? "loose" : "loose"))"
-        let list = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
+        return UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
+    }
+
+    private func acceptanceCounts(_ t: Tender) -> (total: Int, ok: Int, defects: Int) {
+        let list = acceptanceChecks(t)
         return (list.count, list.filter { $0.ok || $0.fixed }.count, list.filter { !$0.ok }.count)
+    }
+
+    /// Проверки числами для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
+    private func acceptanceItems(_ t: Tender) -> [AcceptanceItem] { acceptanceChecks(t).compactMap(\.item) }
+
+    private func reviewLine(_ item: AcceptanceItem) -> String {
+        guard item.kind != AcceptanceItem.defectKind, let dev = item.deviationMm, let tol = item.toleranceMm else { return "• " + "Замечание по фото".tr }
+        let kind = AcceptanceMeasureKind(rawValue: item.kind)
+        let per = kind?.perMeter ?? false
+        return "• " + (kind?.title.tr ?? item.kind) + ": " + AcceptanceUnits.text(dev, perMeter: per) + " / " + AcceptanceUnits.text(tol, perMeter: per)
     }
 
     private func choose(_ b: TenderBid, _ t: Tender) async {

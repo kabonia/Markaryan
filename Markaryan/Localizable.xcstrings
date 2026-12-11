@@ -214335,6 +214335,930 @@
           }
         }
       }
+    },
+    "Отклонение %@ · допуск %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation %@ · tolerance %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación %@ · tolerancia %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏差 %@ · 允差 %@"
+          }
+        }
+      }
+    },
+    "Замер: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured with: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medido con: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量工具：%@"
+          }
+        }
+      }
+    },
+    "мм/м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mm/m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mm/m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毫米/米"
+          }
+        }
+      }
+    },
+    "Лидар: горб %@, яма %@, площадь %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: bump %@, dip %@, area %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: bulto %@, hundimiento %@, área %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激光雷达：凸起 %@，凹陷 %@，面积 %@"
+          }
+        }
+      }
+    },
+    "Лидар iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone LiDAR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR del iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 激光雷达"
+          }
+        }
+      }
+    },
+    "Замер рейкой или уровнем": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure with a straightedge or level"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir con regla o nivel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用靠尺或水平仪测量"
+          }
+        }
+      }
+    },
+    "Отклонение в мм против допуска СП: ровность, вертикаль, швы плитки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation in mm vs. the SP tolerance: flatness, plumb, tile joints"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación en mm frente a la tolerancia SP: planitud, verticalidad, juntas de azulejo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以毫米计的偏差与 SP 允差对比：平整度、垂直度、瓷砖缝"
+          }
+        }
+      }
+    },
+    "Что меряем": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What we measure"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué medimos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量项目"
+          }
+        }
+      }
+    },
+    "Отклонение на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每米偏差"
+          }
+        }
+      }
+    },
+    "Отклонение (просвет)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviation (gap)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desviación (holgura)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏差（间隙）"
+          }
+        }
+      }
+    },
+    "Допуск": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tolerance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tolerancia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允差"
+          }
+        }
+      }
+    },
+    "Больше допуска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exceeds tolerance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supera la tolerancia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超出允差"
+          }
+        }
+      }
+    },
+    "Введите число, например 2,5": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a number, e.g. 2.5"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduzca un número, p. ej. 2,5"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入数字，例如 2.5"
+          }
+        }
+      }
+    },
+    "Чем мерить: %@. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure with: %@. %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medir con: %@. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量工具：%@。%@"
+          }
+        }
+      }
+    },
+    "Замер вручную": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual measurement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medición manual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动测量"
+          }
+        }
+      }
+    },
+    "Уходят только числа: вид проверки, отклонение и допуск в мм. Без фото, адресов, имён и комнат. Исправленные замечания и старые замеры без чисел не отправляются.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only numbers are sent: check type, deviation and tolerance in mm. No photos, addresses, names or rooms. Fixed defects and old measurements without numbers are not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se envían números: tipo de comprobación, desviación y tolerancia en mm. Sin fotos, direcciones, nombres ni habitaciones. No se envían defectos corregidos ni mediciones antiguas sin números."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只发送数字：检查类型、偏差和允差（毫米）。不含照片、地址、姓名和房间。已整改的问题和没有数字的旧测量不会发送。"
+          }
+        }
+      }
+    },
+    "Что уйдёт: %lld пунктов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What will be sent: %lld items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué se enviará: %lld puntos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将发送：%lld 项"
+          }
+        }
+      }
+    },
+    "Согласен(на) показать итог приёмки в рейтинге «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree to show the acceptance result in the rating of “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acepto mostrar el resultado de la recepción en la calificación de «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我同意在“%@”的评分中显示验收结果"
+          }
+        }
+      }
+    },
+    "Замечание по фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defect from photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defecto en foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片中的问题"
+          }
+        }
+      }
+    },
+    "Ровность стены под покраску / обои": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall flatness for paint / wallpaper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud de pared para pintura / papel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙面平整度（刷漆/壁纸）"
+          }
+        }
+      }
+    },
+    "Ровность стены под плитку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall flatness for tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud de pared para azulejo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙面平整度（贴砖）"
+          }
+        }
+      }
+    },
+    "Ровность пола под ламинат, паркет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor flatness for laminate, parquet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud del suelo para laminado, parqué"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地面平整度（强化地板、实木地板）"
+          }
+        }
+      }
+    },
+    "Ровность пола под плитку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor flatness for tile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud del suelo para baldosa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地面平整度（铺砖）"
+          }
+        }
+      }
+    },
+    "Ровность потолка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling flatness"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud del techo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天花板平整度"
+          }
+        }
+      }
+    },
+    "Вертикаль стены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall plumb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verticalidad de la pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙面垂直度"
+          }
+        }
+      }
+    },
+    "Горизонталь пола": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor level"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivel del suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地面水平度"
+          }
+        }
+      }
+    },
+    "Горизонталь потолка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling level"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivel del techo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天花板水平度"
+          }
+        }
+      }
+    },
+    "Ширина шва плитки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile joint width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho de junta de azulejo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖缝宽"
+          }
+        }
+      }
+    },
+    "Уступ между плитками": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lippage between tiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desnivel entre azulejos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖间高低差"
+          }
+        }
+      }
+    },
+    "уровень или лазерный нивелир": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a spirit level or laser level"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nivel de burbuja o nivel láser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水平仪或激光水平仪"
+          }
+        }
+      }
+    },
+    "щуп или штангенциркуль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a feeler gauge or caliper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "galga o calibre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塞尺或卡尺"
+          }
+        }
+      }
+    },
+    "линейка и щуп": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a ruler and feeler gauge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "regla y galga"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直尺和塞尺"
+          }
+        }
+      }
+    },
+    "2‑метровое правило и щуп": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a 2 m straightedge and feeler gauge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "regla de 2 m y galga"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 米靠尺和塞尺"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм на 2 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.5 — high-quality plaster: unevenness up to 2 mm per 2 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.5 — enlucido de alta calidad: irregularidades hasta 2 mm en 2 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.5 — 高级抹灰：每 2 米不平整度不超过 2 毫米"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм на 2 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.5 — unevenness up to 2 mm per 2 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.5 — irregularidades hasta 2 mm en 2 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.5 — 每 2 米不平整度不超过 2 毫米"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.5 — отклонение от вертикали до 1 мм на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.5 — out of plumb up to 1 mm per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.5 — desviación de la vertical hasta 1 mm por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.5 — 垂直偏差每米不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 8.5 — отклонение от горизонтали до 0,2 % (2 мм на 1 м)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 8.5 — out of level up to 0.2% (2 mm per 1 m)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 8.5 — desviación de la horizontal hasta 0,2 % (2 mm por 1 m)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 8.5 — 水平偏差不超过 0.2%（每米 2 毫米）"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.5 — отклонение от горизонтали до 1 мм на 1 м": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.5 — out of level up to 1 mm per 1 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.5 — desviación de la horizontal hasta 1 mm por 1 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.5 — 水平偏差每米不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.6 — отклонение ширины шва ±0,5 мм": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.6 — joint width deviation ±0.5 mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.6 — desviación del ancho de junta ±0,5 mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.6 — 缝宽偏差 ±0.5 毫米"
+          }
+        }
+      }
+    },
+    "СП 71.13330.2017, табл. 7.6 — уступ между смежными плитками до 1 мм": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, Table 7.6 — lippage between adjacent tiles up to 1 mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017, tabla 7.6 — desnivel entre azulejos contiguos hasta 1 mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 71.13330.2017，表 7.6 — 相邻瓷砖高低差不超过 1 毫米"
+          }
+        }
+      }
+    },
+    "в норме": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "within tolerance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dentro de tolerancia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合格"
+          }
+        }
+      }
+    },
+    "отклонение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deviation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desviación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏差"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

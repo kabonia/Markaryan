@@ -1,0 +1,175 @@
+import Foundation
+
+// MARK: - Приёмка в мм: вид проверки, допуск по СП 71.13330.2017, отклонение, ввод и вид чисел в мм или дюймах.
+// Чистый Foundation (Tests/Acceptance). «В норме» на сервере каталога считается так же: |отклонение| ≤ допуск.
+// Наружу (в рейтинг подрядчика) уходят только числа: kind, deviationMm, toleranceMm — без фото, адресов и имён.
+
+/// Что меряли. rawValue — `kind` для сервера (до 40 знаков).
+enum AcceptanceMeasureKind: String, CaseIterable, Codable, Identifiable {
+    case flatnessWallPaint = "flatness_wall_paint"
+    case flatnessWallTile = "flatness_wall_tile"
+    case flatnessFloorLaminate = "flatness_floor_laminate"
+    case flatnessFloorTile = "flatness_floor_tile"
+    case flatnessCeiling = "flatness_ceiling"
+    case verticalWall = "vertical_wall"
+    case slopeFloor = "slope_floor"
+    case horizontalCeiling = "horizontal_ceiling"
+    case tileJoint = "tile_joint"
+    case tileLippage = "tile_lippage"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .flatnessWallPaint: return "Ровность стены под покраску / обои"
+        case .flatnessWallTile: return "Ровность стены под плитку"
+        case .flatnessFloorLaminate: return "Ровность пола под ламинат, паркет"
+        case .flatnessFloorTile: return "Ровность пола под плитку"
+        case .flatnessCeiling: return "Ровность потолка"
+        case .verticalWall: return "Вертикаль стены"
+        case .slopeFloor: return "Горизонталь пола"
+        case .horizontalCeiling: return "Горизонталь потолка"
+        case .tileJoint: return "Ширина шва плитки"
+        case .tileLippage: return "Уступ между плитками"
+        }
+    }
+
+    /// Допуск, мм (для вертикали и горизонтали — мм на 1 м).
+    var toleranceMm: Double {
+        switch self {
+        case .flatnessWallPaint, .flatnessFloorLaminate, .flatnessCeiling: return 2
+        case .flatnessWallTile: return 3
+        case .flatnessFloorTile: return 4
+        case .verticalWall, .horizontalCeiling: return 1
+        case .slopeFloor: return 2
+        case .tileJoint: return 0.5
+        case .tileLippage: return 1
+        }
+    }
+
+    /// Отклонение считается на 1 м длины (вертикаль, горизонталь), а не просветом.
+    var perMeter: Bool { self == .verticalWall || self == .slopeFloor || self == .horizontalCeiling }
+
+    /// Чем мерить вручную.
+    var tool: String {
+        switch self {
+        case .verticalWall, .slopeFloor, .horizontalCeiling: return "уровень или лазерный нивелир"
+        case .tileJoint: return "щуп или штангенциркуль"
+        case .tileLippage: return "линейка и щуп"
+        default: return "2‑метровое правило и щуп"
+        }
+    }
+
+    var norm: String {
+        switch self {
+        case .flatnessWallPaint: return "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм на 2 м"
+        case .flatnessWallTile: return "СП 71.13330.2017, табл. 7.4/7.5 — основание под плитку: неровности до 3 мм на 2 м"
+        case .flatnessFloorLaminate: return "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 2 мм (ламинат, паркет, линолеум)"
+        case .flatnessFloorTile: return "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 4 мм (плитка)"
+        case .flatnessCeiling: return "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм на 2 м"
+        case .verticalWall: return "СП 71.13330.2017, табл. 7.5 — отклонение от вертикали до 1 мм на 1 м"
+        case .slopeFloor: return "СП 71.13330.2017, табл. 8.5 — отклонение от горизонтали до 0,2 % (2 мм на 1 м)"
+        case .horizontalCeiling: return "СП 71.13330.2017, табл. 7.5 — отклонение от горизонтали до 1 мм на 1 м"
+        case .tileJoint: return "СП 71.13330.2017, табл. 7.6 — отклонение ширины шва ±0,5 мм"
+        case .tileLippage: return "СП 71.13330.2017, табл. 7.6 — уступ между смежными плитками до 1 мм"
+        }
+    }
+
+    /// Ровность по поверхности замера лидаром (rawValue `SurfaceKind`).
+    static func flatness(surface: String) -> AcceptanceMeasureKind? {
+        switch surface {
+        case "wallPaint": return .flatnessWallPaint
+        case "wallTile": return .flatnessWallTile
+        case "floorLaminate": return .flatnessFloorLaminate
+        case "floorTile": return .flatnessFloorTile
+        case "ceiling": return .flatnessCeiling
+        default: return nil
+        }
+    }
+
+    /// Вертикаль или горизонталь для той же поверхности.
+    static func slope(surface: String) -> AcceptanceMeasureKind? {
+        switch surface {
+        case "wallPaint", "wallTile": return .verticalWall
+        case "floorLaminate", "floorTile": return .slopeFloor
+        case "ceiling": return .horizontalCeiling
+        default: return nil
+        }
+    }
+}
+
+/// Пункт для сервера: замер с отклонением и допуском или замечание (`kind == "defect"`).
+struct AcceptanceItem: Equatable {
+    var kind: String
+    var deviationMm: Double?
+    var toleranceMm: Double?
+
+    static let defectKind = "defect"
+    /// Не больше пунктов за один запрос (лимит тела /review).
+    static let maxPerRequest = 200
+
+    /// Как решает сервер: замечание — не в норме; замер — |отклонение| ≤ допуск; иначе пункт не считается.
+    var ok: Bool? {
+        if kind == Self.defectKind { return false }
+        guard let deviationMm, let toleranceMm, toleranceMm > 0, deviationMm.isFinite else { return nil }
+        return AcceptanceMeasure.ok(deviationMm: deviationMm, toleranceMm: toleranceMm)
+    }
+
+    /// Тело для JSON: числа до 0,1 мм (до 0,01 для допусков меньше 1 мм).
+    var json: [String: Any] {
+        var out: [String: Any] = ["kind": String(kind.prefix(40))]
+        if let deviationMm { out["deviationMm"] = AcceptanceMeasure.round(deviationMm) }
+        if let toleranceMm { out["toleranceMm"] = AcceptanceMeasure.round(toleranceMm) }
+        return out
+    }
+}
+
+enum AcceptanceMeasure {
+    static let mmPerInch = 25.4
+    static let mmPerFootPerMmPerMeter = 0.3048   // мм/м → мм/фут
+
+    static func ok(deviationMm: Double, toleranceMm: Double) -> Bool { abs(deviationMm) <= toleranceMm + 1e-9 }
+
+    static func round(_ mm: Double) -> Double {
+        let step = abs(mm) < 1 ? 100.0 : 10.0
+        return (mm * step).rounded() / step
+    }
+
+    /// Пункты для отправки: только те, что сервер посчитает, не больше лимита.
+    static func payload(_ items: [AcceptanceItem]) -> [[String: Any]] {
+        items.filter { $0.ok != nil }.prefix(AcceptanceItem.maxPerRequest).map(\.json)
+    }
+
+    // MARK: Вид чисел и ввод
+
+    /// «2,5 мм», «1 мм/м» или «0.10″», «0.01″/ft». Разделитель и группировка — по языку, как у Units.length.
+    static func format(mm: Double, perMeter: Bool = false, imperial: Bool, locale: Locale,
+                       mmLabel: String = "мм", perMeterLabel: String = "мм/м") -> String {
+        if imperial {
+            let inches = (perMeter ? mm * mmPerFootPerMmPerMeter : mm) / mmPerInch
+            return number(inches, digits: 2, locale: locale) + "″" + (perMeter ? "/ft" : "")
+        }
+        let digits = mm == mm.rounded() ? 0 : (abs(mm) < 1 ? 2 : 1)
+        return number(mm, digits: digits, locale: locale) + " " + (perMeter ? perMeterLabel : mmLabel)
+    }
+
+    /// Ввод человека («2,5», «0.1», «-3») в мм; в дюймах — если включены футы.
+    static func parse(_ text: String, perMeter: Bool = false, imperial: Bool) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "″", with: "").replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: " ", with: "")
+        guard let value = Double(cleaned), value.isFinite, abs(value) < 10_000 else { return nil }
+        guard imperial else { return value }
+        let mm = value * mmPerInch
+        return perMeter ? mm / mmPerFootPerMmPerMeter : mm
+    }
+
+    static func number(_ value: Double, digits: Int, locale: Locale) -> String {
+        let f = NumberFormatter()
+        f.locale = locale
+        f.minimumFractionDigits = digits
+        f.maximumFractionDigits = digits
+        return f.string(from: NSNumber(value: value)) ?? String(value)
+    }
+}
