@@ -1531,6 +1531,7 @@ struct CalculatorView: View {
                         Text(field.unit.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }.padding(16).fieldSurface(16, focused: focusedField == field.id)
                     if field.id == "labor", let guide = laborGuide { laborGuideRow(guide) }
+                    if field.id == "area" { SurfaceShapeButton { update(field.id, $0) } }
                 }
             }
             if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger).accessibilityLabel("Ошибка: \(error)") }
