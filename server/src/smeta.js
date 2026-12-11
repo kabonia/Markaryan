@@ -29,6 +29,7 @@ import { xlsxToText } from './xlsx.js';
 import * as billing from './billing.js';
 import * as pricing from './pricing.js';
 import { record } from './costs.js';
+import { mask } from './pii.js';
 
 const AI_TIMEOUT = 420_000;
 const MAX_PAGES = 100;
@@ -52,7 +53,7 @@ const TRIAGE_MODEL = env.SMETA_TRIAGE_MODEL || 'anthropic/claude-haiku-5.5';
 const TRIAGE_PAGES = int(env.SMETA_TRIAGE_PAGES, 4, 1, 8);
 const EFFORT = env.SMETA_EFFORT || 'medium';
 const MERGE_MODEL = env.SMETA_MERGE_MODEL || 'anthropic/claude-opus-5.5';
-const CHECK_MODEL = env.SMETA_CHECK_MODEL || 'anthropic/claude-sonnet-5.5';
+const CHECK_MODEL = env.SMETA_CHECK_MODEL || 'google/gemini-4-neon';
 /** Without drawings (tables, Excel, lists) there is nothing to recalculate from dimensions: the patch is made by a mid model. */
 const MERGE_TEXT_MODEL = env.SMETA_MERGE_TEXT_MODEL || CHECK_MODEL;
 const NORMS_DAYS = int(env.SMETA_NORMS_DAYS, 60, 0, 365);
@@ -1114,16 +1115,17 @@ export function cleanInput(body) {
     name: str(d?.name, 120) || 'Документ',
     kind: DOC_KINDS[d?.kind] ? d.kind : 'other',
     // Excel (.xlsx) comes as the file itself: every sheet becomes text with tab-separated cells.
-    text: typeof d?.xlsx === 'string' && d.xlsx.length > 100 ? xlsxToText(d.xlsx) : String(d?.text ?? '').slice(0, 120_000),
+    text: mask(typeof d?.xlsx === 'string' && d.xlsx.length > 100 ? xlsxToText(d.xlsx) : String(d?.text ?? '').slice(0, 120_000)),
     pages: (Array.isArray(d?.pages) ? d.pages : []).filter((p) => typeof p?.image === 'string' && p.image.length > 100).filter(() => (pages += 1) <= MAX_PAGES)
-      .map((p) => ({ image: p.image, text: String(p?.text ?? '').slice(0, 12_000) })),
+      .map((p) => ({ image: p.image, text: mask(String(p?.text ?? '').slice(0, 12_000)) })),
   })).filter((d) => d.pages.length || d.text.trim());
-  const text = String(body?.text ?? '').slice(0, 60_000).trim();
+  // Телефоны, почта, паспорт и счета из документов к ИИ не уходят и на сервере не хранятся (pii.js).
+  const text = mask(String(body?.text ?? '').slice(0, 60_000).trim());
   if (!docs.length && !text) throw new ApiError(400, 'Добавьте документы или перечень работ.');
   const o = body?.options || {};
   const pct = (v, d, max) => (Number.isFinite(Number(v)) ? Math.min(Math.max(Number(v), 0), max) : d);
   return {
-    title: str(body?.title, 120), city: str(body?.city, 60) || 'Москва', docs, text,
+    title: mask(str(body?.title, 120)), city: str(body?.city, 60) || 'Москва', docs, text,
     // Delivery: trips counted from the purchase (default), or — if the user chose it — a percent of materials instead.
     options: { ...taxOptions(o), deliveryMode: o.deliveryMode === 'percent' ? 'percent' : 'lines', deliveryPct: o.deliveryMode === 'percent' ? pct(o.deliveryPct, 4, 20) : 0, contingencyPct: pct(o.contingencyPct, 5, 30) },
   };
@@ -1167,31 +1169,41 @@ const usd = (x) => Math.round(x * 10_000) / 10_000;
 /** Runs a job; every AI answer inside is counted (job.cost, $ by stage — for the owner, not shown in the app). */
 export async function run(job, input) {
   // Потолок расхода сметы — сколько чистыми принесли её кредиты (+ запас с баланса, доплачивается по факту).
-  const meter = newMeter(Number.isFinite(job.budgetUsd) ? job.budgetUsd : Infinity);
+  // После перезапуска сервера смета продолжает с остатком бюджета, а не с новым полным (job.spentUsd — уже потрачено).
+  const spent = Math.max(0, Number(job.spentUsd) || 0);
+  const limited = Number.isFinite(job.budgetUsd);
+  const meter = newMeter(limited ? Math.max(0, job.budgetUsd - spent) : Infinity);
+  meter.spent = spent;
+  meter.ceiling = limited ? Math.max(0, job.budgetUsd * WIDEN_MAX - spent) : Infinity;
   try {
     await withCost(meter, () => runJob(job, input, meter));
   } finally {
     // Документы больше не нужны: смета готова или окончательно не удалась (до этого они переживают перезапуск сервера).
     dropInput(job.id);
-    job.cost = { usd: usd(meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
+    job.spentUsd = usd(spent + meter.total);
+    job.cost = { usd: usd(spent + meter.total), calls: meter.calls, stages: Object.fromEntries(Object.entries(meter.stages).map(([k, v]) => [k, usd(v)])) };
     save(job);
     console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
     // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.
     const q = job.quote;
+    // В журнал — всё потраченное сметой: запуск, оборванный перезапуском сервера, сюда не доходил.
     record({ kind: 'smeta', usd: job.cost.usd, calls: meter.calls, credits: job.credits || 0, ok: job.status === 'done', estimated: Boolean(meter.estimated), ...(meter.widened ? { widened: meter.widened } : {}),
       ...(q ? { est: q.usd, quote: q.credits, positions: q.positions, pages: q.usefulPages, skipped: q.skippedPages } : {}),
       ...(job.result ? { works: job.result.sections.reduce((t, s) => t + s.items.length, 0) } : {}) });
   }
 }
 
+/** Во сколько раз бюджет ИИ сметы может вырасти под фактическое число работ — за всё время сметы, с перезапусками. */
+const WIDEN_MAX = Math.max(1, Number(process.env.SMETA_WIDEN_MAX) || 1.5);
 /**
  * Работ вышло больше, чем насчитала оценка (плотные листы): смета не обрывается на полпути без цен — бюджет ИИ растёт
- * под фактическое число работ, перерасход — за счёт сервера (человек платит не больше потолка), не больше двойного бюджета.
+ * под фактическое число работ, перерасход — за счёт сервера (человек платит не больше потолка), не больше WIDEN_MAX
+ * исходного бюджета (meter.ceiling — с учётом потраченного до перезапуска).
  */
 function widenBudget(meter, works) {
   if (!Number.isFinite(meter.budget)) return;
   const rest = pricing.SMETA_USD.base + works * pricing.SMETA_USD.position;
-  const want = Math.min(meter.total + rest * 1.2, meter.budget * 2);
+  const want = Math.min(meter.total + rest * 1.2, meter.ceiling ?? meter.budget * WIDEN_MAX);
   if (want > meter.budget) { meter.widened = usd((meter.widened || 0) + want - meter.budget); meter.budget = want; }
 }
 
@@ -1200,7 +1212,13 @@ async function runJob(job, input, meter) {
   const timings = {};
   let current = null, since = Date.now();
   const lap = () => { if (current) timings[current] = (timings[current] || 0) + Math.round((Date.now() - since) / 1000); since = Date.now(); };
-  const stage = (name, title, progress = 0) => { lap(); current = name; meter.stage = name; update(job, { stage: name, stageTitle: title, progress }); };
+  const stage = (name, title, progress = 0) => {
+    lap(); current = name; meter.stage = name;
+    // Потраченное — на диск на каждом этапе: после перезапуска сервера бюджет продолжается, а не начинается заново.
+    job.spentUsd = usd((meter.spent || 0) + meter.total);
+    update(job, { stage: name, stageTitle: title, progress });
+    save(job);
+  };
   const key = inputKey(input);
   try {
     const saved = loadStages(key);

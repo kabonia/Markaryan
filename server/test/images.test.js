@@ -354,6 +354,13 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:1:a3' });
   assert.equal(r.status, 200);
   assert.equal((await me()).credits, before, 'geometry redraws of a paid frame are free');
+  // Другой исходный кадр под ключом перерисовки — это новый кадр, он платный.
+  r = await postPaid({ ...big, image: `${reference}AAAA`, engine: 'auto', requestKey: 'walk:fix:3:a1' });
+  before = (await me()).credits;
+  r = await postPaid({ ...big, image: `${reference}BBBB`, engine: 'auto', requestKey: 'walk:fix:3:a2' });
+  assert.equal(r.status, 200);
+  assert.ok((await me()).credits < before, 'a different frame is not a free redraw');
+  before = (await me()).credits;
   // Без оплаченной первой попытки «…:a2» — обычный платный кадр (подделанный ключ не даёт бесплатных кадров).
   r = await postPaid({ ...big, engine: 'auto', requestKey: 'walk:fix:2:a2' });
   assert.equal(r.status, 200);
