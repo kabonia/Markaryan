@@ -1229,6 +1229,12 @@ final class StudioPlanModel: ObservableObject {
         if let opening = pickedOpening, openingSpec(opening) == nil { pickedOpening = nil }
         if let column = pickedColumn, self.column(column) == nil { pickedColumn = nil }
         let levelChanged = syncedRevision == Int.min || rooms.map(\.id) != oldIDs
+        // Комнаты сменились под пальцем (этаж, «Отменить» или удаление комнаты голосом, пока шёл жест): жест держит
+        // номер прежней комнаты — отменяем его, иначе следующее движение взяло бы чужую комнату или вышло за список.
+        if levelChanged, !drag.isIdle {
+            drag = .none
+            dragItem = nil; planPreview = nil; guides = []; gapLines = []; angle = nil; invalid = false
+        }
         oldIDs = rooms.map(\.id)
         syncedRevision = revision
         cacheToken &+= 1
