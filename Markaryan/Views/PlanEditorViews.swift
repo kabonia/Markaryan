@@ -296,20 +296,24 @@ struct FurnitureEditorView: View {
         switch mode {
         case .model:
             // Касание выбирает предмет, палец на выбранном двигает его по полу, два пальца — поворот; иначе — камера.
-            DuoSceneView(plan: plan, proposal: shown, selected: selected,
-                         onPick: { index in selected = index },
-                         onMove: { index, point, ended in
-                             guard furniture.indices.contains(index) else { return }
-                             if !duoMoving { history.append(furniture); duoMoving = true }
-                             furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
-                             if ended { duoMoving = false; recheck(plan) }
-                         },
-                         onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
-                         measuring: measuring, measure: measurePoints,
-                         onMeasure: { point in
-                             Haptics.tap()
-                             if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
-                         })
+            // Пока 3D не нарисовало первый кадр (при первом открытии собираются шейдеры) — «Строим 3D…», а не пустое место.
+            SceneFirstFrameGate { ready in
+                DuoSceneView(plan: plan, proposal: shown, selected: selected,
+                             onPick: { index in selected = index },
+                             onMove: { index, point, ended in
+                                 guard furniture.indices.contains(index) else { return }
+                                 if !duoMoving { history.append(furniture); duoMoving = true }
+                                 furniture[index] = FurnitureEditor.move(furniture[index], to: point, walls: walls, snap: snap)
+                                 if ended { duoMoving = false; recheck(plan) }
+                             },
+                             onRotate: { index, degrees, ended in rotate(index, by: degrees, ended: ended, plan: plan) },
+                             measuring: measuring, measure: measurePoints,
+                             onMeasure: { point in
+                                 Haptics.tap()
+                                 if measurePoints.count >= 2 { measurePoints = [point] } else { measurePoints.append(point) }
+                             },
+                             onFirstFrame: ready)
+            }
         case .plan:
             GeometryReader { geo in
                 let viewport = PlanViewport(plan: plan, width: Double(geo.size.width), height: Double(geo.size.height), margin: FloorPlanCanvas.margin(compact: false))

@@ -527,19 +527,27 @@ function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true
   const tag = opFields({ op, ref });
   const acc = load().accounts[installId];
   if (!acc || !Number.isFinite(Number(costUsd))) return 0;
-  const target = pricing.creditsForUsd(kind, costUsd);
+  // Дробная часть кредита копится между вызовами (acc.carry — уже переплачено, 0…1): кадр за 1,52 кредита стоит то 2,
+  // то 1, а 90 граней 360° — ровно себестоимость × (1 + наценка), а не каждый кадр с округлением вверх.
+  const exact = pricing.exactCreditsForUsd(kind, costUsd);
+  const carry = refund ? Math.min(0.999, Math.max(0, Number(acc.carry) || 0)) : 0;
+  const target = Math.max(exact > 0 ? 1 : 0, Math.ceil(exact - carry - 1e-6));
+  // Переплата этого вызова (итог − точная цена) копится, только если она есть на самом деле (доплату ограничил потолок — нет).
+  const remember = (final) => { if (refund) acc.carry = Math.round(Math.min(0.999, Math.max(0, carry + final - exact)) * 10_000) / 10_000; };
   const costRub = Math.round((Number(costUsd) || 0) * RUB_PER_USD_COST * 100) / 100;
   // Отвечал провайдер без цены в ответе (Hermes и др.) — счётчик неполный: не возвращаем, остаётся оценка.
   if (target < charged && !refund) return 0;
   if (target < charged) {
     const back = charged - target;
+    remember(target);
     acc.credits += back;
     log({ installId, type: 'trueup', kind, credits: back, costRub, balance: acc.credits, ...tag });
     save();
     return -back;
   }
   const extra = Math.min(target - charged, extraCredits, Math.max(0, acc.credits));
-  if (!(extra > 0)) return 0;
+  remember(charged + Math.max(0, extra));
+  if (!(extra > 0)) { save(); return 0; }
   acc.credits -= extra;
   log({ installId, type: 'extra', kind, credits: -extra, costRub, balance: acc.credits, ...tag });
   save();
