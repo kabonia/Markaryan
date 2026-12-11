@@ -246,7 +246,7 @@ const frameHashOf = (image) => crypto.createHash('sha256').update(String(image |
 function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
   // Платные функции аккаунта остановлены (расход больше оплаты, лимит тестовых покупок) — и перерисовок за наш счёт нет.
-  if (billing.isOverdrawn(installId)) return false;
+  if (billing.isOverdrawn(installId, redrawRub(units))) return false;
   // ATTEST_STRICT=…,redraw — перерисовки за счёт сервера только подлинному приложению.
   if (!attested && billing.attestStrict().has('redraw')) return false;
   const base = userRedrawBase(key);
@@ -268,10 +268,18 @@ function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
 const paidByOf = (paid) => (paid?.pack ? 'pack' : paid?.credits > 0 ? 'credits' : 'free');
 /** Ответ на перерисовку по просьбе человека, на которую права уже нет: ничего не списываем (приложение обещало бесплатно). */
 export const USER_REDRAW_REFUSED = 'Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке.';
+/** Бюджет перерисовки за счёт сервера, ₽ — как у кадра. */
+const redrawRub = (units) => Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1) * billing.CREDIT_FLOOR_RUB;
 /** Перерисовка за счёт сервера: без списания, расход ИИ — в бесплатные расходы установки, бюджет — как у кадра. */
 async function redrawCall(installId, units, fn) {
-  const credits = Math.max(1, Number(units?.budgetCredits ?? units?.credits) || 1);
-  return metered('imageEdit', 0, fn, { budgetUsd: (credits * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST, installId, free: true, units, paidBy: 'redraw' });
+  const budgetUsd = redrawRub(units) / billing.RUB_PER_USD_COST;
+  // Тестовые покупки: бюджет идущей перерисовки — в резерве, параллельные перерисовки не проходят мимо лимита.
+  const held = billing.holdFree(installId, 'imageEdit', budgetUsd);
+  try {
+    return await metered('imageEdit', 0, fn, { budgetUsd, installId, free: true, units, paidBy: 'redraw' });
+  } finally {
+    if (held) billing.release(installId, { op: held });
+  }
 }
 /** Кредиты за кадр движком `id` (как в списке движков, «провайдер:модель» или модель) в этом разрешении. */
 export function frameCredits(id, resolution) {
@@ -1064,7 +1072,7 @@ async function handle(req, res) {
       // молча: приложение показало «бесплатно», новую цену человек увидит на кнопке «Рендер HD».
       // Платные функции остановлены (расход больше оплаты, лимит тестовых покупок) — эта причина, а не «уже использована».
       if (!free && billing.enabled() && isUserRedraw(body.requestKey)) {
-        const stopped = billing.overdrawnText(installId);
+        const stopped = billing.overdrawnText(installId, redrawRub(units));
         throw stopped ? new ApiError(402, stopped) : new ApiError(409, USER_REDRAW_REFUSED);
       }
       const receipt = {};

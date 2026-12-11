@@ -523,6 +523,8 @@ def fix_submit(app):
     with_version = [sid for sid, kinds in drafts if any(k.startswith("appStoreVersion:") for k in kinds)]
     rid = with_version[0] if with_version else (drafts[0][0] if drafts else api("POST", "v1/reviewSubmissions", {"data": {
         "type": "reviewSubmissions", "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"])
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
+    attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
     if not with_version:
         try:
             api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
@@ -585,6 +587,45 @@ def pending_version(list_url, create_url, create_type, rel_name, rel_type, owner
     return created["id"], f"новая v{created['attributes'].get('version')} {created['attributes'].get('state')} (была {state})"
 
 
+def review_notes(app, vid=None):
+    """Заметки для проверяющего — только о показанных покупках: у версии (vid) и у уже созданных покупок (их заметку
+    прежний запуск мог написать о тарифах, которые сервер теперь скрывает)."""
+    text = review_note()
+    if vid:
+        current = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
+        attrs = {"demoAccountRequired": False, "notes": text}
+        if current and current.get("data"):
+            api("PATCH", f"v1/appStoreReviewDetails/{current['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current["data"]["id"], "attributes": attrs}})
+        else:
+            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
+                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
+    for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+        if (p["attributes"].get("reviewNote") or "") != text:
+            attempt(f"Заметка {p['attributes']['productId']}", lambda p=p: api("PATCH", f"v2/inAppPurchases/{p['id']}", {"data": {
+                "type": "inAppPurchases", "id": p["id"], "attributes": {"reviewNote": text}}}))
+
+
+def drop_hidden_items(app, rid):
+    """Черновик проверки мог собрать прошлый запуск: версии скрытых на сервере покупок и подписок (и группу подписок, если
+    ни одна подписка не показана) — убрать из него."""
+    hidden = hidden_products()
+    if not hidden: return
+    versions = set()
+    for x in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):
+        if x["attributes"]["productId"] in hidden:
+            versions |= {v["id"] for v in get_all(f"v2/inAppPurchases/{x['id']}/versions?limit=50")}
+    subs = sub_ids(app)
+    for pid, sid in subs.items():
+        if pid in hidden: versions |= {v["id"] for v in get_all(f"v1/subscriptions/{sid}/versions?limit=50")}
+    shown_subs = any(pid not in hidden for pid in subs)
+    for it in get_all(f"v1/reviewSubmissions/{rid}/items?limit=50"):
+        for k, val in (it.get("relationships") or {}).items():
+            ref = val.get("data") if isinstance(val, dict) else None
+            if isinstance(ref, dict) and (ref.get("id") in versions or (k == "subscriptionGroupVersion" and not shown_subs)):
+                attempt(f"Убрать из отправки {k}", lambda it=it: api("DELETE", f"v1/reviewSubmissionItems/{it['id']}"))
+                note("Отправка", f"скрытое на сервере убрано из {rid[:8]}: {k}")
+
+
 def add_item(rid, rel_name, rel_type, item_id):
     try:
         api("POST", "v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
@@ -613,6 +654,8 @@ def submit_versions(app):
             "attributes": {"platform": "IOS"}, "relationships": {"app": rel("apps", app)}}})["data"]["id"]
         err = add_item(rid, "appStoreVersion", "appStoreVersions", vid)
         if err: note("Черновик", f"версия: {err}", "error"); return
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
+    attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
     errors, done = [], []
     hidden = hidden_products()
     if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
@@ -661,7 +704,10 @@ def resubmit_unresolved(app):
         note("Повторная отправка", "нет отправок с вопросами проверки — обычная отправка")
         submit_versions(app)
         return
+    versions = get_all(f"v1/apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}")
+    attempt("Сведения для проверки", lambda: review_notes(app, versions[0]["id"] if versions else None))
     for r in pending:
+        attempt("Скрытое в отправке", lambda r=r: drop_hidden_items(app, r["id"]))
         try:
             api("PATCH", f"v1/reviewSubmissions/{r['id']}", {"data": {"type": "reviewSubmissions", "id": r["id"], "attributes": {"submitted": True}}})
             note("Повторная отправка", f"отправка {r['id'][:8]} снова на проверке")
@@ -718,15 +764,7 @@ def replace_build(app):
     attempt("Сборка", lambda: api("PATCH", f"v1/appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": newest["id"]}}))
     attempt("Шифрование", lambda: api("PATCH", f"v1/builds/{newest['id']}", {"data": {"type": "builds", "id": newest["id"],
                                                                                     "attributes": {"usesNonExemptEncryption": False}}}))
-    def review_details():
-        current_detail = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
-        attrs = {"demoAccountRequired": False, "notes": review_note()}
-        if current_detail and current_detail.get("data"):
-            api("PATCH", f"v1/appStoreReviewDetails/{current_detail['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current_detail["data"]["id"], "attributes": attrs}})
-        else:
-            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
-                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
-    attempt("Сведения для проверки", review_details)
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
     eula(vid)
     resubmit_unresolved(app)
 
@@ -763,15 +801,7 @@ def submit(app):
         attempt("Шифрование", lambda: api("PATCH", f"v1/builds/{builds[0]['id']}", {"data": {"type": "builds", "id": builds[0]["id"],
                                                                                         "attributes": {"usesNonExemptEncryption": False}}}))
     # Сведения для проверки: без входа, где покупки.
-    def review_details():
-        current = api("GET", f"v1/appStoreVersions/{vid}/appStoreReviewDetail", ok_missing=True)
-        attrs = {"demoAccountRequired": False, "notes": review_note()}
-        if current and current.get("data"):
-            api("PATCH", f"v1/appStoreReviewDetails/{current['data']['id']}", {"data": {"type": "appStoreReviewDetails", "id": current["data"]["id"], "attributes": attrs}})
-        else:
-            api("POST", "v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
-                                                              "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
-    attempt("Сведения для проверки", review_details)
+    attempt("Сведения для проверки", lambda: review_notes(app, vid))
     attempt("Выпуск", lambda: api("PATCH", f"v1/appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
                                                                                    "attributes": {"releaseType": "MANUAL"}}}))
     def review():
@@ -784,6 +814,7 @@ def submit(app):
                 "reviewSubmission": rel("reviewSubmissions", rid), "appStoreVersion": rel("appStoreVersions", vid)}}})
         except Exception as e:
             if "already" not in str(e).lower(): note("Версия в проверку", str(e), "warning")
+        attempt("Скрытое в отправке", lambda: drop_hidden_items(app, rid))
         # Первые покупки и подписки — к той же отправке, когда версия уже в ней; скрытые на сервере — нет.
         hidden = hidden_products()
         if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
@@ -892,8 +923,10 @@ def main():
         terr = territories()
         setup_app_price(app)
         setup_iaps(app, terr)
+        attempt("Заметки покупок", lambda: review_notes(app))
         setup_subs(app, terr)
     if "iaps" in mode:
+        attempt("Заметки покупок", lambda: review_notes(app))
         hidden = hidden_products()
         if hidden: note("Скрытые покупки", "не отправляем: " + ", ".join(sorted(hidden)))
         for p in get_all(f"v1/apps/{app}/inAppPurchasesV2?limit=200"):

@@ -172,7 +172,7 @@ else {
   const g = report.gifts.credits;
   console.log(`Подарено кредитов: ${Object.entries(g).map(([t, n]) => `${GIFT_TYPES[t]} ${n}`).join(', ')} — себестоимость ≈ ${f(report.gifts.costRubEstimate)} ₽ (если их потратят).`);
   const sb = report.sandbox;
-  if (sb.purchases) console.log(`Тестовые покупки App Store: ${sb.purchases} на ${sb.installs} установках, кредитов ${sb.credits}; запас на ИИ ${f(sb.allowanceRub)} ₽, расход ИИ таких установок ${f(sb.costRub)} ₽ (в таблице выше их нет).`);
+  if (sb.purchases || sb.costRub) console.log(`Тестовые покупки App Store: за период ${sb.purchases} на ${sb.installs} установках, кредитов ${sb.credits}; запас на ИИ ${f(sb.allowanceRub)} ₽, расход ИИ установок только с тестовыми покупками ${f(sb.costRub)} ₽ (в таблице выше его нет).`);
   console.log(`Итого: себестоимость ${f(report.total.costRub)} ₽, выручка ${f(report.total.revenueRub)} ₽, × ${f(report.total.multiple)}; с постоянными (${f(report.total.fixedRub)} ₽) — × ${f(report.total.multipleWithFixed)}.`);
   if (report.alerts.length) console.log(`⚠ Ниже ${target}×: ${report.alerts.join(', ')}.`);
 }

@@ -372,12 +372,17 @@ const overdrawn = (acc) => used(acc) > allowance(acc);
 /** Чем объяснить остановку: у аккаунта только с тестовыми покупками — лимитом тестовых покупок, а не возвратом денег. */
 const limitText = (acc) => (acc.sandbox && !(acc.netRub > 0) ? SANDBOX_LIMIT_TEXT
   : 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
-/** Остановлены ли платные функции (перерисовки за счёт сервера тоже не даём): текст причины или null. */
-export function overdrawnText(installId) {
+/**
+ * Остановлены ли платные функции (перерисовки за счёт сервера тоже не даём): текст причины или null. `rub` — бюджет
+ * вызова за наш счёт: у аккаунта с тестовыми покупками он вместе с резервом идущих вызовов не выходит за лимит.
+ */
+export function overdrawnText(installId, rub = 0) {
   const acc = enabled() ? load().accounts[installId] : null;
-  return acc && overdrawn(acc) ? limitText(acc) : null;
+  if (!acc) return null;
+  const extra = acc.sandbox ? heldRub(installId) + (Number(rub) || 0) : 0;
+  return used(acc) + extra > allowance(acc) ? limitText(acc) : null;
 }
-export const isOverdrawn = (installId) => overdrawnText(installId) !== null;
+export const isOverdrawn = (installId, rub = 0) => overdrawnText(installId, rub) !== null;
 
 export function findByCode(code) {
   const wanted = String(code || '').toUpperCase().replace(/\s/g, '').replace(/[‐-―]/g, '-');
@@ -674,7 +679,8 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   const fresh = index >= 0 && (exact ? Date.now() - uses[index].at < USE_MAX_AGE_MS : Date.now() - uses[index].at < 3_600_000);
   const [last] = fresh ? uses.splice(index, 1) : [];
   const tag = opFields({ op: op ?? last?.op, ref: cleanRef(ref) ?? last?.ref });
-  release(installId, { op: op ?? last?.op, ref: cleanRef(ref) });
+  // Резерв снимается только по номеру своей операции: ссылку присылает приложение, по ней — не чужие резервы.
+  release(installId, { op: op ?? last?.op });
   if (last && Object.keys(last.used || {}).length) {
     for (const [k, n] of Object.entries(last.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
     log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits, ...tag });
@@ -922,26 +928,40 @@ function heldRub(installId, now = Date.now()) {
   if (!mine.size) holds.delete(installId);
   return sum;
 }
-const SMETA_WIDEN = () => Math.max(1, Number(process.env.SMETA_WIDEN_MAX) || 1.5);
+/** Долгие задания (смета, видеокарта) резервируют бюджет до конца (settle, refund, конец задания); срок — только страховка. */
+const LONG_HOLD_MS = 3 * 3_600_000;
+const LONG_HOLDS = new Set(['smeta', 'photo3d', 'walk', 'enhance', 'finish']);
 /**
- * Платный вызов аккаунта с тестовыми покупками App Store: зарезервировать его бюджет (у сметы — с расширением) или 402,
- * если с ним расход превысит лимит. Настоящих покупателей не касается. Вызывать сразу после chargeCall (при 402 —
- * вернуть списанное).
+ * Платный вызов аккаунта с тестовыми покупками App Store: зарезервировать его бюджет (оплаченный: расширение сметы сверх
+ * него — наш расход, его видит used() после конца) или 402, если с ним расход превысит лимит. Настоящих покупателей не
+ * касается. Вызывать сразу после chargeCall (при 402 — вернуть списанное).
  */
 export function hold(installId, kind, paid) {
   if (!enabled() || !paid?.op || paid.free || !(paid.credits > 0 || paid.pack)) return;
   const acc = load().accounts[installId];
   if (!acc?.sandbox) return;
-  const rub = (Number(paid.budgetUsd) || 0) * RUB_PER_USD_COST * (kind === 'smeta' ? SMETA_WIDEN() : 1);
+  const rub = (Number(paid.budgetUsd) || 0) * RUB_PER_USD_COST;
   if (used(acc) + heldRub(installId) + rub > allowance(acc)) throw new ApiError(402, limitText(acc));
   if (!holds.has(installId)) holds.set(installId, new Map());
-  holds.get(installId).set(paid.op, { rub, ref: paid.ref, until: Date.now() + runningMs(kind) });
+  holds.get(installId).set(paid.op, { rub, kind, ref: paid.ref, until: Date.now() + (LONG_HOLDS.has(kind) ? LONG_HOLD_MS : runningMs(kind)) });
 }
-/** Вызов закончен — снять резерв его бюджета (по номеру операции или ссылке на результат). */
-export function release(installId, { op, ref } = {}) {
+/** Вызов за наш счёт (перерисовка) у аккаунта с тестовыми покупками: его бюджет — в резерве, пока он идёт. Ключ резерва или null. */
+export function holdFree(installId, kind, budgetUsd) {
+  const acc = enabled() ? load().accounts[installId] : null;
+  if (!acc?.sandbox) return null;
+  const op = `free-${crypto.randomUUID()}`;
+  if (!holds.has(installId)) holds.set(installId, new Map());
+  holds.get(installId).set(op, { rub: (Number(budgetUsd) || 0) * RUB_PER_USD_COST, kind, until: Date.now() + runningMs(kind) });
+  return op;
+}
+/**
+ * Вызов закончен — снять резерв его бюджета: по номеру операции или (задания видеокарты, у них номер задания) по ссылке
+ * вместе с видом. Ссылку присылает приложение — одной ссылки мало: чужой вызов с той же ссылкой резерв не снимает.
+ */
+export function release(installId, { op, ref, kind } = {}) {
   const mine = holds.get(installId);
-  if (!mine || (!op && !ref)) return;
-  for (const [key, h] of mine) if ((op && key === op) || (ref && h.ref === ref)) mine.delete(key);
+  if (!mine || (!op && !(ref && kind))) return;
+  for (const [key, h] of mine) if ((op && key === op) || (ref && kind && h.ref === ref && h.kind === kind)) mine.delete(key);
   if (!mine.size) holds.delete(installId);
 }
 
