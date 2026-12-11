@@ -12017,29 +12017,6 @@
         }
       }
     },
-    "Ваши фразы распознаёт iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your iPhone recognizes your phrases. Our server sends the text of the phrase, the last few turns, a description of the open screen and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone (and in its iCloud backup, if that is on); our server does not keep it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El iPhone reconoce tus frases. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone (y en su copia de seguridad de iCloud, si está activada); nuestro servidor no lo guarda."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的话由 iPhone 识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上（如果开启了 iCloud 备份，也会包含在备份中）；我们的服务器不会保存。"
-          }
-        }
-      }
-    },
     "Введите высоту числом, например 2,7.": {
       "extractionState": "manual",
       "localizations": {
@@ -71491,6 +71468,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "鞑靼斯坦共和国"
+          }
+        }
+      }
+    },
+    "Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone (и в его резервной копии iCloud, если она включена); наш сервер её не сохраняет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech is recognized by Apple’s speech service: when you are online, audio may be sent to Apple’s servers; offline, the iPhone recognizes it itself. Our server sends the text of the phrase, the last few turns, a description of the open screen and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone (and in its iCloud backup, if that is on); our server does not keep it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reconocimiento de voz lo hace el servicio de Apple: con conexión, el audio puede enviarse a los servidores de Apple; sin conexión, lo reconoce el propio iPhone. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone (y en su copia de seguridad de iCloud, si está activada); nuestro servidor no lo guarda."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音由 Apple 的语音识别服务识别：联网时，音频可能会发送到 Apple 的服务器；未联网时由 iPhone 本机识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上（如果开启了 iCloud 备份，也会包含在备份中）；我们的服务器不会保存。"
           }
         }
       }
