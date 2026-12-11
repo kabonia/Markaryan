@@ -340,6 +340,10 @@
 		AA1000000000000000000D23 /* Markaryan/Core/AIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D23 /* Markaryan/Core/AIModels.swift */; };
 		BED89B0B916E9CA1B5B3BC84 /* Markaryan/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 287A87EF29FDDB1211210671 /* Markaryan/PrivacyInfo.xcprivacy */; };
 		D2A9B8C7E6F50123456789AB /* Markaryan/Views/AppTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */; };
+		485F2070C95C31EFB0C48C66 /* Markaryan/Views/HubStubs163.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDD1BB174C3295CD0FE30103 /* Markaryan/Views/HubStubs163.swift */; };
+		21C27A2A71F08E3757075FB7 /* Markaryan/Views/LiveHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732513F045B5BCDB5138D400 /* Markaryan/Views/LiveHomeView.swift */; };
+		A4CA678D3DEB026C8811353D /* Markaryan/Views/LiveHomeParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18AEA6763BD686F1A650651D /* Markaryan/Views/LiveHomeParts.swift */; };
+		97456AAC3E6E748D6789F841 /* Markaryan/Views/AppChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F508B19019C05086643C0CF /* Markaryan/Views/AppChrome.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -675,6 +679,10 @@
 		C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AppTabs.swift; sourceTree = "<group>"; };
+		BDD1BB174C3295CD0FE30103 /* Markaryan/Views/HubStubs163.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HubStubs163.swift; sourceTree = "<group>"; };
+		732513F045B5BCDB5138D400 /* Markaryan/Views/LiveHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHomeView.swift; sourceTree = "<group>"; };
+		18AEA6763BD686F1A650651D /* Markaryan/Views/LiveHomeParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHomeParts.swift; sourceTree = "<group>"; };
+		3F508B19019C05086643C0CF /* Markaryan/Views/AppChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AppChrome.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -973,6 +981,10 @@
 				C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */,
 				C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */,
 				E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */,
+				BDD1BB174C3295CD0FE30103 /* Markaryan/Views/HubStubs163.swift */,
+				732513F045B5BCDB5138D400 /* Markaryan/Views/LiveHomeView.swift */,
+				18AEA6763BD686F1A650651D /* Markaryan/Views/LiveHomeParts.swift */,
+				3F508B19019C05086643C0CF /* Markaryan/Views/AppChrome.swift */,
 				D67512BC6A8D96BD001C0498 /* Markaryan/Assets.xcassets */,
 				C4F27FA4314E84B8B0EBF906 /* Markaryan/FinishSwatches/texture-walnut.jpg */,
 				C429DB7FFD7FF92EA7A97665 /* Markaryan/FinishSwatches/texture-tile-white.jpg */,
@@ -1309,6 +1321,10 @@
 				C171BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift in Sources */,
 				A1B2C3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift in Sources */,
 				D2A9B8C7E6F50123456789AB /* Markaryan/Views/AppTabs.swift in Sources */,
+				485F2070C95C31EFB0C48C66 /* Markaryan/Views/HubStubs163.swift in Sources */,
+				21C27A2A71F08E3757075FB7 /* Markaryan/Views/LiveHomeView.swift in Sources */,
+				A4CA678D3DEB026C8811353D /* Markaryan/Views/LiveHomeParts.swift in Sources */,
+				97456AAC3E6E748D6789F841 /* Markaryan/Views/AppChrome.swift in Sources */,
 				AA10000000000000000000B1 /* Markaryan/Core/Brand.swift in Sources */,
 				AA10000000000000000000B2 /* Markaryan/Core/SiteWeather.swift in Sources */,
 				AA10000000000000000000F1 /* Markaryan/Core/UserRegion.swift in Sources */,

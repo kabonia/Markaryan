@@ -28,8 +28,8 @@ enum Brand {
 
 // MARK: - Theme
 
-/// Две темы. «День» — светлая, как была: страница #F4F5F9, белые карточки, изумруд #0E8F6E. «Вечер» — тёмная: страница
-/// #0F1115, карточки чуть светлее, светлый текст, изумруд светлее (4.5:1 на тёмных карточках).
+/// Две темы. «День» — светлая, как была: страница #F4F5F9, белые карточки, изумруд #0E8F6E. «Вечер» — тёмная, по макету
+/// «Живой дом»: страница #0A0E13, карточки #161D26, светлый текст #F3F5F8, изумруд светлее (4.5:1 на тёмных карточках).
 /// Токены — динамические цвета UIKit: каждый экран на `Theme` переключается сам по `colorScheme` окружения. Тему выбирает
 /// `AppearanceCenter` (Views/AppChrome.swift). Всё, что уходит в файлы, картинки и 3D (PDF, КП, чертежи, подписи и
 /// материалы сцен, ImageRenderer), берёт неизменные цвета `Theme.Day` или рисуется с `.environment(\.colorScheme, .light)`.
@@ -89,17 +89,17 @@ enum Theme {
 
     /// «Вечер» в UIKit: тёмная страница, карточки светлее страницы, светлые чернила, изумруд и статусы светлее.
     private enum EveningUI {
-        static let background = UIColor(red: 0.059, green: 0.067, blue: 0.082, alpha: 1)     // #0F1115
-        static let panel = UIColor(red: 0.094, green: 0.106, blue: 0.129, alpha: 1)          // #181B21
-        static let panelRaised = UIColor(red: 0.133, green: 0.149, blue: 0.180, alpha: 1)    // #22262E
+        static let background = UIColor(red: 0.039, green: 0.055, blue: 0.075, alpha: 1)     // #0A0E13
+        static let panel = UIColor(red: 0.086, green: 0.114, blue: 0.149, alpha: 1)          // #161D26
+        static let panelRaised = UIColor(red: 0.106, green: 0.137, blue: 0.176, alpha: 1)    // #1B232D
         static let stroke = UIColor(white: 1, alpha: 0.10)
         static let hairline = UIColor(white: 1, alpha: 0.07)
-        static let ink = UIColor(red: 0.925, green: 0.933, blue: 0.949, alpha: 1)            // #ECEEF2
-        static let accent = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)         // #1FA67F — 5.6:1 на #181B21
+        static let ink = UIColor(red: 0.953, green: 0.961, blue: 0.973, alpha: 1)            // #F3F5F8
+        static let accent = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)         // #1FA67F — 5.5:1 на #161D26
         static let accentDeep = UIColor(red: 0.075, green: 0.522, blue: 0.400, alpha: 1)     // #138566
         static let orangeSoft = UIColor(red: 0.173, green: 0.780, blue: 0.604, alpha: 1)     // #2CC79A
         static let accentTint = UIColor(red: 0.075, green: 0.165, blue: 0.141, alpha: 1)     // #132A24
-        static let muted = UIColor(red: 0.608, green: 0.631, blue: 0.671, alpha: 1)          // #9BA1AB
+        static let muted = UIColor(red: 0.541, green: 0.580, blue: 0.639, alpha: 1)          // #8A94A3
         static let success = UIColor(red: 0.122, green: 0.702, blue: 0.369, alpha: 1)        // #1FB35E
         static let danger = UIColor(red: 0.949, green: 0.353, blue: 0.373, alpha: 1)         // #F25A5F
         static let warning = UIColor(red: 0.878, green: 0.627, blue: 0.188, alpha: 1)        // #E0A030
@@ -107,7 +107,7 @@ enum Theme {
         static let sage = UIColor(red: 0.490, green: 0.745, blue: 0.345, alpha: 1)           // #7DBE58
         static let assistant = UIColor(red: 0.584, green: 0.502, blue: 1.000, alpha: 1)      // #9580FF
         static let assistantTint = UIColor(red: 0.133, green: 0.114, blue: 0.231, alpha: 1)  // #221D3B
-        static let inkSecondary = UIColor(red: 0.765, green: 0.780, blue: 0.812, alpha: 1)   // #C3C7CF
+        static let inkSecondary = UIColor(red: 0.655, green: 0.690, blue: 0.741, alpha: 1)   // #A7B0BD
         static let tabInactive = UIColor(red: 0.545, green: 0.565, blue: 0.600, alpha: 1)    // #8B9099
         static let faint = UIColor(red: 0.431, green: 0.451, blue: 0.490, alpha: 1)          // #6E737D
         static let segmentLabel = UIColor(red: 0.663, green: 0.682, blue: 0.718, alpha: 1)   // #A9AEB7

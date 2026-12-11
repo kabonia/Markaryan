@@ -222,8 +222,8 @@ struct FloatingTabBar: View {
     /// Можно показать подсказку над строкой помощника (RootView: не во время экскурсии).
     var allowsHint = true
 
-    /// Вкладки панели по порядку — номера `store.tab`: Дом, Работы, Деньги.
-    static let tabOrder = [0, 3, 1]
+    /// Вкладки панели по порядку — номера `store.tab`: Дом, Студия, Работы, Деньги.
+    static let tabOrder = [0, 2, 3, 1]
 
     /// От верха стекла до строки помощника.
     static let capsuleTop: CGFloat = 8
@@ -310,6 +310,7 @@ struct FloatingTabBar: View {
                 .frame(height: Self.capsuleHeight)
             HStack(spacing: 0) {
                 tab(0, "Дом", "house.fill")
+                tab(2, "Студия", "paintbrush.pointed.fill")
                 tab(3, "Работы", "hammer.fill")
                 tab(1, "Деньги", "rublesign.circle.fill")
             }
