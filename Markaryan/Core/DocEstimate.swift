@@ -358,11 +358,14 @@ struct DocAttachment: Identifiable {
         var item = DocAttachment(name: name, kind: kind ?? DocKind.guess(name))
         for index in 0..<min(document.pageCount, max(0, pageBudget)) {
             guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            let scale = min(2000 / max(bounds.width, bounds.height), 3)
-            let image = page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
-            if index == 0 { item.preview = page.thumbnail(of: CGSize(width: 160, height: 160), for: .mediaBox) }
-            if let jpeg = image.jpegData(compressionQuality: 0.6) { item.pages.append(DocPage(image: jpeg, text: page.string ?? "")) }
+            // Лист за листом: картинка страницы освобождается сразу после JPEG, а не копится до конца документа.
+            autoreleasepool {
+                let bounds = page.bounds(for: .mediaBox)
+                let scale = min(2000 / max(bounds.width, bounds.height), 3)
+                let image = page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
+                if index == 0 { item.preview = page.thumbnail(of: CGSize(width: 160, height: 160), for: .mediaBox) }
+                if let jpeg = image.jpegData(compressionQuality: 0.6) { item.pages.append(DocPage(image: jpeg, text: page.string ?? "")) }
+            }
         }
         return item.pages.isEmpty ? nil : item
     }
@@ -371,7 +374,10 @@ struct DocAttachment: Identifiable {
         let longSide = max(image.size.width, image.size.height)
         let scale = min(1, 2200 / max(longSide, 1))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        // Масштаб 1: лист 2200 px — это 2200 px, а не ×3 экрана (иначе ~130 МБ на одно фото).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.65) else { return nil }
         return DocAttachment(name: name, kind: kind, pages: [DocPage(image: jpeg, text: "")], preview: resized)
     }
@@ -410,11 +416,25 @@ final class DocEstimateCenter: ObservableObject {
         var date: Date
     }
 
+    /// «Запустить» отправлен, а ответа нет (обрыв связи): сервер мог уже списать и запустить смету. Номер задания
+    /// помним, пока не узнаем, что с ним, — смета не теряется, а повтор «Запустить» с тем же номером сервер не списывает.
+    struct PendingStart: Codable, Hashable {
+        var id: String
+        var title: String
+        var options: DocEstimateResult.Options
+        var sentAt: Date
+    }
+
     @Published private(set) var running: [Running] = []
     @Published private(set) var saved: [Saved] = []
     private var followers: [String: Task<Void, Never>] = [:]
+    private var pendingStarts: [PendingStart] = []
+    private var recovering = false
+    /// «Запустить», ответ на который ещё идёт: их не проверяем, чтобы не забыть номер раньше ответа.
+    private var starting: Set<String> = []
 
     private static let runningKey = "doc-estimate-running"
+    private static let pendingKey = "doc-estimate-pending-start"
     private static var folder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("doc-estimates", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -423,6 +443,7 @@ final class DocEstimateCenter: ObservableObject {
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.runningKey), let list = try? JSONDecoder().decode([Running].self, from: data) { running = list }
+        if let data = UserDefaults.standard.data(forKey: Self.pendingKey), let list = try? JSONDecoder().decode([PendingStart].self, from: data) { pendingStarts = list }
         if let data = try? Data(contentsOf: Self.folder.appendingPathComponent("index.json")), let list = try? JSONDecoder().decode([Saved].self, from: data) { saved = list }
     }
 
@@ -435,6 +456,49 @@ final class DocEstimateCenter: ObservableObject {
             TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
             follow(job.id)
         }
+        recoverStarts()
+    }
+
+    /// Ответ на «Запустить» потерялся: спрашиваем сервер по номеру. Смета считается или готова — следим за ней;
+    /// не запущена — забываем (ничего не списано); сервер её не знает — тоже забываем; нет связи — спросим в следующий раз.
+    private func recoverStarts() {
+        guard !recovering, !pendingStarts.isEmpty, let base = AIServerConfig.marketURL else { return }
+        let list = pendingStarts.filter { !starting.contains($0.id) }
+        guard !list.isEmpty else { return }
+        recovering = true
+        Task { [weak self] in
+            for item in list {
+                do {
+                    let (data, response) = try await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(item.id)", timeout: 20))
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    if code == 404 || code == 410 { self?.forgetStart(item.id); continue }
+                    let status = try Self.decode(data, response)
+                    self?.forgetStart(item.id)
+                    if status.status != "quote" && status.status != "quoted" {
+                        self?.begin(item.id, title: item.title, options: item.options)
+                    }
+                } catch {
+                    // Нет связи или сервер недоступен — номер остаётся, спросим при следующем открытии.
+                }
+            }
+            self?.recovering = false
+        }
+    }
+
+    private func rememberStart(_ id: String, title: String, options: DocEstimateResult.Options) {
+        pendingStarts.removeAll { $0.id == id }
+        pendingStarts.append(PendingStart(id: id, title: title, options: options, sentAt: Date()))
+        persistPending()
+    }
+
+    private func forgetStart(_ id: String) {
+        guard pendingStarts.contains(where: { $0.id == id }) else { return }
+        pendingStarts.removeAll { $0.id == id }
+        persistPending()
+    }
+
+    private func persistPending() {
+        if let data = try? JSONEncoder().encode(pendingStarts) { UserDefaults.standard.set(data, forKey: Self.pendingKey) }
     }
 
     func result(_ id: String) -> DocEstimateResult? {
@@ -486,9 +550,27 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     /// «Запустить»: сервер списывает оценку (итог — по факту, не больше потолка) и считает смету по уже отсортированным листам.
+    /// Номер задания запоминаем до запроса: если ответ потеряется, смета найдётся по номеру (`recoverStarts`), а повтор
+    /// «Запустить» с тем же номером сервер второй раз не списывает — он просто вернёт состояние уже запущенной сметы.
     func confirm(_ id: String, title: String, options: DocEstimateResult.Options) async throws {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
-        let status = try await Self.send(base, "v1/ai/smeta/\(id)/start", body: [:], timeout: 60)
+        rememberStart(id, title: title, options: options)
+        starting.insert(id)
+        defer { starting.remove(id) }
+        var request = Self.request(base, "v1/ai/smeta/\(id)/start", timeout: 60)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("{}".utf8)
+        // Обрыв связи — ошибка уходит наверх, номер остаётся в памяти.
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Сервер отказал (не хватает кредитов, оценка устарела, не найдена) — смета не запущена, номер не нужен.
+        // 5xx — ответ мог потеряться по дороге: номер помним, повтор безопасен.
+        if (400...499).contains(code) { forgetStart(id) }
+        // Как обрыв связи: экран оставляет оценку, повтор «Запустить» — с тем же номером.
+        if code >= 500 { throw URLError(.badServerResponse) }
+        let status = try Self.decode(data, response)
+        forgetStart(id)
         if status.status == "failed" { throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)) }
         begin(status.id, title: title, options: options)
     }
@@ -541,21 +623,32 @@ final class DocEstimateCenter: ObservableObject {
                 }
             }
             // …and the end through the background session: iOS keeps the request while the app is minimised.
-            var attempts = 0
-            while !Task.isCancelled, attempts < 30 {
-                attempts += 1
+            // Пока смета считается — следим (сервер отвечает раз в ~4 мин). Сбои связи и сервера — с паузой 5 с → 1 мин;
+            // после 30 мин сбоев подряд перестаём, но без ошибки: смета остаётся в «Считается», и слежение продолжится,
+            // когда приложение снова откроют (`resumeAll`).
+            var failingSince: Date? = nil
+            var pause: Double = 5
+            while !Task.isCancelled {
                 var wait = Self.request(base, "v1/ai/smeta/\(id)/wait", timeout: 300)
                 wait.httpMethod = "POST"
                 wait.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 wait.httpBody = Data("{}".utf8)
                 do {
                     let (data, response) = try await BackgroundAI.shared.send(wait, title: "Смета по документам")
+                    // Сервер не знает эту смету (удалена, устарела) — дальше ждать нечего.
+                    if response.statusCode == 404 || response.statusCode == 410 {
+                        await self?.fail(id, AIErrorText.server(data, status: response.statusCode)); break
+                    }
                     let status = try Self.decode(data, response)
+                    failingSince = nil; pause = 5
                     await self?.apply(status)
                     if status.status != "running" { break }
                 } catch {
-                    if let error = error as? DocEstimateError, case .server = error { await self?.fail(id, error.localizedDescription); break }
-                    try? await Task.sleep(for: .seconds(5))
+                    let since = failingSince ?? Date()
+                    failingSince = since
+                    if Date().timeIntervalSince(since) > 30 * 60 { break }
+                    try? await Task.sleep(for: .seconds(pause))
+                    pause = min(pause * 2, 60)
                 }
             }
             progress.cancel()
@@ -634,7 +727,8 @@ final class DocEstimateCenter: ObservableObject {
     nonisolated private static func decode(_ data: Data, _ response: URLResponse) throws -> DocJobStatus {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(code) else {
-            throw DocEstimateError.server(AIErrorText.server(data, status: code))
+            let text = AIErrorText.server(data, status: code)
+            throw code == 402 ? DocEstimateError.credits(text) : DocEstimateError.server(text)
         }
         return try JSONDecoder().decode(DocJobStatus.self, from: data)
     }
@@ -643,12 +737,16 @@ final class DocEstimateCenter: ObservableObject {
 enum DocEstimateError: LocalizedError {
     case noServer
     case server(String)
+    /// 402 — не хватает кредитов: ничего не списано, рядом с ошибкой — «Пополнить».
+    case credits(String)
     var errorDescription: String? {
         switch self {
         case .noServer: "Смета по документам считается на сервере приложения — он не подключён в этой сборке."
-        case .server(let message): message
+        case .server(let message), .credits(let message): message
         }
     }
+
+    var needsTopUp: Bool { if case .credits = self { return true } else { return false } }
 }
 
 // MARK: - Таблица для Excel: один писатель на всё приложение
