@@ -129,22 +129,24 @@ test('тендер: смета → предложения подрядчиков
   assert.match(t.page(made.id), /Монтаж металлочерепицы/);
   assert.doesNotMatch(t.page(made.id), /450/); // рынок подрядчику не показываем
   const form = (o) => new URLSearchParams(o);
-  const a = t.bid(made.id, form({ name: 'Бригада А', phone: '8 (918) 000-11-22', p0: '500', p1: '800', days: '14' }), '1.1.1.1');
+  const a = await t.bid(made.id, form({ name: 'Бригада А', phone: '8 (918) 000-11-22', p0: '500', p1: '800', days: '14' }), '1.1.1.1');
   assert.equal(a.total, 120 * 500 + 22 * 800);
-  t.bid(made.id, form({ name: 'Бригада Б', phone: '+7 918 000-33-44', p0: '430' }), '1.1.1.2');
+  await t.bid(made.id, form({ name: 'Бригада Б', phone: '+7 918 000-33-44', p0: '430' }), '1.1.1.2');
   // Тот же телефон (8… и +7…) — обновляет предложение, а не добавляет второе.
-  t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800' }), '1.1.1.1');
+  await t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800' }), '1.1.1.1');
   let view = t.get(OWNER, made.id);
   assert.equal(view.bids.length, 2);
   assert.equal(view.bids.find((b) => b.name === 'Бригада А').total, 120 * 480 + 22 * 800);
-  assert.throws(() => t.bid(made.id, form({ name: 'X', phone: '123', p0: '1' }), '1.1.1.3'), (e) => e.status === 400);
+  await assert.rejects(() => t.bid(made.id, form({ name: 'X', phone: '123', p0: '1' }), '1.1.1.3'), (e) => e.status === 400);
   assert.throws(() => t.get('00000000-0000-4000-8000-0000000000a2', made.id), (e) => e.status === 404);
   assert.throws(() => t.review(OWNER, made.id, { checks: 5, ok: 5 }), (e) => e.status === 400); // победитель не выбран
   const winner = view.bids.find((b) => b.name === 'Бригада А');
   view = t.choose(OWNER, made.id, winner.id);
   assert.equal(view.winner, winner.id);
-  assert.throws(() => t.bid(made.id, form({ name: 'В', phone: '+79180005566', p0: '1', p1: '1' }), '1.1.1.4'), (e) => e.status === 409);
-  const r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 });
+  await assert.rejects(() => t.bid(made.id, form({ name: 'В', phone: '+79180005566', p0: '1', p1: '1' }), '1.1.1.4'), (e) => e.status === 409);
+  // Приёмка — не раньше чем через TENDER_REVIEW_DAYS (7) дней после выбора подрядчика.
+  assert.throws(() => t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }), (e) => e.status === 409);
+  const r = t.review(OWNER, made.id, { checks: 12, ok: 11, defects: 1 }, Date.now() + 8 * 86_400_000);
   assert.equal(r.rating.checks, 12); assert.equal(r.rating.ok, 11);
   assert.match(t.contractorPage(winner.contractorId), /92 % проверок в норме/);
   assert.equal(t.list(OWNER).tenders.length, 1);

@@ -549,9 +549,17 @@ async function handle(req, res) {
   if (tenderPath && (req.method === 'GET' || req.method === 'POST')) {
     try {
       if (req.method === 'GET') return html(res, tenders.page(tenderPath[1]));
-      const result = tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
+      const result = await tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
       return html(res, tenders.thanks(tenderPath[1], result));
     } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
+  }
+  // Код из SMS для каталога «Проверено замерами» (запись или удаление) и запрос кода на удаление со страницы рейтинга.
+  if (req.method === 'POST' && url.pathname === '/verify') {
+    try { return html(res, tenders.confirmedPage(tenders.confirmListing(await readForm(req)))); } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
+  }
+  const unlistPath = /^\/c\/([A-Za-z0-9_-]{12})\/unlist$/.exec(url.pathname);
+  if (req.method === 'POST' && unlistPath) {
+    try { return html(res, tenders.unlistPage(unlistPath[1], await tenders.requestUnlist(unlistPath[1], await readForm(req), clientIP(req)))); } catch (error) { return html(res, tenders.errorPage(error instanceof ApiError ? error.message : 'Ошибка — попробуйте ещё раз.')); }
   }
   const contractorPath = /^\/c\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (req.method === 'GET' && contractorPath) {
@@ -640,6 +648,10 @@ async function handle(req, res) {
   if (objectPath?.[2] && req.method === 'POST') return send(res, 200, objectSync.leave(installId, objectPath[1]));
   if (url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
   // Тендеры заказчика.
+  // Создать тендер и отправить приёмку в рейтинг — только подлинному приложению (App Attest): скриптом рейтинг не накрутить.
+  if (req.method === 'POST' && /^\/v1\/tenders(?:\/[A-Za-z0-9_-]{12}\/review)?$/.test(url.pathname) && !verified && attest.mode() !== 'off') {
+    return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
+  }
   if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024)));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review))?$/.exec(url.pathname);

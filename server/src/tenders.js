@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import { normalizePlace } from './market.js';
+import * as phoneVerify from './phone-verify.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
@@ -58,7 +59,8 @@ function ratingOf(c) {
 const MIN_CATALOG_CUSTOMERS = 2;
 /** Сколько разных заказчиков приняли работу подрядчика (старые отзывы без отметки — по одному на тендер). */
 function distinctCustomers(c) {
-  return new Set((c?.reviews || []).map((r) => r.by || `tender:${r.tender}`)).size;
+  // Только приёмки, которые сервер пересчитал сам (списком проверок), — присланным итогом каталог не накрутить.
+  return new Set((c?.reviews || []).filter((r) => r.counted).map((r) => r.by || `tender:${r.tender}`)).size;
 }
 
 /** Рейтинг по замерам: доля проверок в норме по всем приёмкам подрядчика. */
@@ -117,34 +119,66 @@ export function choose(installId, id, bidId) {
   const t = readTender(id);
   if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
   if (!t.bids.some((b) => b.id === bidId)) throw new ApiError(400, 'Нет такого предложения.');
+  if (t.winner !== bidId) t.chosenAt = new Date().toISOString();
   t.winner = bidId; t.closed = true;
   writeTender(t);
   return ownerView(t);
 }
 
-/** Итог приёмки лидаром → в рейтинг выбранного подрядчика (один раз на тендер, можно обновить). */
-export function review(installId, id, body) {
+/** Не раньше скольких дней после выбора подрядчика принимается приёмка (рейтинг не накрутить «приёмкой» в тот же день). */
+const reviewDays = () => Math.max(0, Number(process.env.TENDER_REVIEW_DAYS ?? 7) || 0);
+
+/**
+ * Проверки приёмки: если приложение прислало их списком (`items`: отклонение и допуск в мм или «замечание»), «в норме»
+ * сервер считает сам — присланному итогу не верим. Старые сборки присылают только числа: такая приёмка в рейтинг идёт,
+ * но в открытый каталог — нет (`counted: false`).
+ */
+function countChecks(body) {
+  const items = Array.isArray(body?.items) ? body.items.slice(0, 500) : null;
+  if (items?.length) {
+    let ok = 0, defects = 0;
+    for (const it of items) {
+      const dev = Number(it?.deviationMm), tol = Number(it?.toleranceMm);
+      const good = it?.kind === 'defect' ? false : Number.isFinite(dev) && Number.isFinite(tol) && tol > 0 ? Math.abs(dev) <= tol : null;
+      if (good === null) continue;
+      if (good) ok += 1; else if (it?.kind === 'defect') defects += 1;
+    }
+    const checks = items.filter((it) => it?.kind === 'defect' || (Number.isFinite(Number(it?.deviationMm)) && Number(it?.toleranceMm) > 0)).length;
+    return { checks, ok, defects, counted: true };
+  }
+  const checks = Math.max(0, Math.min(500, Math.round(Number(body?.checks) || 0)));
+  const ok = Math.max(0, Math.min(checks, Math.round(Number(body?.ok) || 0)));
+  return { checks, ok, defects: Math.max(0, Math.round(Number(body?.defects) || 0)), counted: false };
+}
+
+/**
+ * Итог приёмки лидаром → в рейтинг выбранного подрядчика (один раз на тендер, можно обновить). Только из подлинного
+ * приложения (проверяет index.js) и не раньше TENDER_REVIEW_DAYS дней после выбора подрядчика.
+ */
+export function review(installId, id, body, now = Date.now()) {
   const t = readTender(id);
   if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
   const bid = t.bids.find((b) => b.id === t.winner);
   if (!bid) throw new ApiError(400, 'Сначала выберите подрядчика.');
-  const checks = Math.max(0, Math.min(500, Math.round(Number(body?.checks) || 0)));
-  const ok = Math.max(0, Math.min(checks, Math.round(Number(body?.ok) || 0)));
+  const chosen = Date.parse(t.chosenAt || t.createdAt);
+  const wait = reviewDays() * 86_400_000 - (now - chosen);
+  if (wait > 0) throw new ApiError(409, `Приёмку можно отправить через ${Math.ceil(wait / 86_400_000)} дн. после выбора подрядчика — когда работы сделаны.`);
+  const { checks, ok, defects, counted } = countChecks(body);
   if (checks < 3) throw new ApiError(400, 'Нужно хотя бы 3 проверки приёмки.');
   const all = contractors();
+  // Имя и компания — только при первой записи (из предложения); отзыв их не меняет: имя каталога меняется с кодом.
   const c = all[bid.contractorId] ||= { name: bid.name, company: bid.company, reviews: [] };
-  c.name = bid.name; c.company = bid.company;
   // Один заказчик — одна приёмка этого подрядчика в рейтинге (раньше рейтинг накручивался своими тендерами).
   const by = crypto.createHash('sha256').update(`tender-owner:${installId}`).digest('hex').slice(0, 16);
   c.reviews = c.reviews.filter((r) => r.tender !== t.id && r.by !== by);
-  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects: Math.max(0, Math.round(Number(body?.defects) || 0)), at: new Date().toISOString() });
+  c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, at: new Date(now).toISOString() });
   saveContractors(all);
   return { rating: rating(bid.contractorId), contractorUrl: `${base()}/c/${bid.contractorId}` };
 }
 
 // ---------- страница подрядчика (браузер, без приложения) ----------
 
-export function bid(id, form, ip) {
+export async function bid(id, form, ip) {
   const t = readTender(id);
   if (t.closed) throw new ApiError(409, 'Тендер закрыт — заказчик уже выбрал подрядчика.');
   const now = Date.now();
@@ -177,18 +211,48 @@ export function bid(id, form, ip) {
   t.bids.push(entry);
   writeTender(t);
   recent.push(now); recentBids.set(ip, recent);
-  // Каталог «Проверено замерами»: только с явной галочки согласия (152‑ФЗ). Без галочки — подрядчик из каталога уходит.
+  // Каталог «Проверено замерами»: только с галочки согласия И кодом на этот номер (152‑ФЗ: согласие владельца номера,
+  // а не того, кто заполнил форму). Предложение без галочки каталог не трогает — чужой номер никого из него не убирает.
   const listed = ['1', 'on', 'yes'].includes(String(form.get('listed') || ''));
-  const all = contractors();
+  let verify = null;
   if (listed) {
-    const c = all[cid] ||= { name, company: entry.company, reviews: [] };
-    c.listed = { at: c.listed?.at || new Date().toISOString(), city: t.city, trades, name, company: entry.company, phone: entry.phone };
-    saveContractors(all);
-  } else if (all[cid]?.listed) {
-    delete all[cid].listed;
-    saveContractors(all);
+    const wanted = { city: t.city, trades, name, company: entry.company, phone: entry.phone };
+    const current = contractors()[cid]?.listed;
+    const same = current?.verified && ['city', 'name', 'company', 'phone'].every((k) => (current[k] || '') === (wanted[k] || ''))
+      && JSON.stringify(current.trades || []) === JSON.stringify(trades);
+    if (!same) {
+      const purpose = { action: 'list', cid, listing: wanted, tender: t.id };
+      try { verify = { id: await phoneVerify.send(phone, ip, purpose), phone: entry.phone }; } catch (error) { verify = { error: error.message }; }
+    }
   }
-  return { total: entry.total, missing: entry.missing, listed };
+    return { total: entry.total, missing: entry.missing, listed, verify };
+}
+
+/** Код из SMS → запись в каталог (или её удаление). Согласие хранится с временем и отметкой подтверждения. */
+export function confirmListing(form) {
+  const { phone, purpose } = phoneVerify.confirm(form.get('request'), form.get('code'));
+  if (!purpose?.cid || contractorId(phone) !== purpose.cid) throw new ApiError(400, 'Код не подходит к этому номеру.');
+  const all = contractors();
+  const at = new Date().toISOString();
+  if (purpose.action === 'unlist') {
+    if (all[purpose.cid]) { delete all[purpose.cid].listed; all[purpose.cid].unlistedAt = at; saveContractors(all); }
+    return { action: 'unlist', cid: purpose.cid };
+  }
+  const c = all[purpose.cid] ||= { name: purpose.listing.name, company: purpose.listing.company, reviews: [] };
+  c.listed = { ...purpose.listing, at: c.listed?.at || at, verified: true, consent: { at, phone: purpose.listing.phone, by: 'sms' } };
+  // Имя подрядчика меняется только так — с кодом на его номер.
+  c.name = purpose.listing.name; c.company = purpose.listing.company;
+  saveContractors(all);
+  return { action: 'list', cid: purpose.cid };
+}
+
+/** «Убрать меня из каталога»: код на номер этой записи; без кода запись никто не уберёт и не изменит. */
+export async function requestUnlist(cid, form, ip) {
+  const c = contractors()[cid];
+  if (!c?.listed) throw new ApiError(404, 'Этого подрядчика нет в каталоге.');
+  const phone = phoneDigits(form.get('phone'));
+  if (!phone || contractorId(phone) !== cid) throw new ApiError(400, 'Номер не совпадает с номером в каталоге.');
+  return { id: await phoneVerify.send(phone, ip, { action: 'unlist', cid }), phone: `+${phone}` };
 }
 
 // ---------- каталог «Проверено замерами» (для приложения заказчика) ----------
@@ -214,7 +278,7 @@ export function directory({ city, trade, installId } = {}) {
   for (const [cid, c] of Object.entries(contractors())) {
     const l = c?.listed;
     const r = ratingOf(c);
-    if (!l || !r || normalizePlace(l.city) !== want) continue;
+    if (!l?.verified || !r || normalizePlace(l.city) !== want) continue;
     // В открытый каталог (с телефоном) — только после приёмок у двух разных заказчиков: чужой номер, вписанный
     // в предложение, или рейтинг от своих же тендеров туда не попадают (152‑ФЗ).
     if (distinctCustomers(c) < MIN_CATALOG_CUSTOMERS) continue;
@@ -256,7 +320,7 @@ ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : '
 <label>Комментарий: что входит, что нет</label><textarea name="comment" rows="3"></textarea></div>
 <div class="card"><label>Мои специальности</label><div class="trades">${TRADES.map(([k, title]) => `<label class="chip"><input type="checkbox" name="trade" value="${k}">${esc(title)}</label>`).join('')}</div>
 <label class="check" style="margin-top:14px"><input type="checkbox" name="listed" value="1"><span>Показывать моё имя, телефон и рейтинг по замерам другим заказчикам СметаПро в моём городе</span></label>
-<p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. Показываем только после первой приёмки. Убрать себя — отправьте любое предложение без этой галочки.</p>
+<p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. На этот номер придёт код — запись появится только после его ввода. Показываем после приёмок у двух разных заказчиков. Убрать себя — на вашей странице рейтинга, тоже по коду.</p>
 <button ${t.closed ? 'disabled' : ''}>Отправить предложение</button></div></form>
 <p class="muted">Подготовлено в приложении СметаПро.</p></main>
 <script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>
@@ -268,7 +332,25 @@ export function thanks(id, result) {
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Спасибо</title>${style}</head>
 <body><header><small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h1>${esc(t.title)}</h1></header><main><div class="card"><p class="ok">Готово — заказчик видит ваше предложение.</p>
 <p>Итого: <span class="total">${money(result.total)}</span></p>${result.missing ? `<p class="muted">Без цены строк: ${result.missing}.</p>` : ''}
-<p class="muted">Чтобы изменить цену — отправьте форму ещё раз с тем же телефоном.</p><p><a href="/t/${t.id}">← к смете</a></p></div></main></body></html>`;
+<p class="muted">Чтобы изменить цену — отправьте форму ещё раз с тем же телефоном.</p><p><a href="/t/${t.id}">← к смете</a></p></div>
+${result.verify?.id ? codeForm(result.verify, 'Запись в каталог «Проверено замерами»') : result.verify?.error ? `<div class="card muted">Каталог: ${esc(result.verify.error)}</div>` : ''}</main></body></html>`;
+}
+
+/** Форма ввода кода из SMS. */
+export function codeForm(verify, what) {
+  return `<form class="card" method="post" action="/verify"><b>${esc(what)}</b><p class="muted">Мы отправили код на ${esc(verify.phone)}. Введите его — без кода запись не изменится.</p>
+<input type="hidden" name="request" value="${esc(verify.id)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Код из SMS" required><button>Подтвердить</button></form>`;
+}
+
+export function confirmedPage(result) {
+  const text = result.action === 'unlist' ? 'Вы убраны из каталога «Проверено замерами».' : 'Номер подтверждён — запись в каталоге «Проверено замерами» сохранена. Её увидят заказчики после приёмок у двух разных заказчиков.';
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Готово</title>${style}</head>
+<body><header><small>СМЕТАПРО</small><h1>Готово</h1></header><main><div class="card"><p class="ok">${esc(text)}</p><p><a href="/c/${esc(result.cid)}">Страница рейтинга</a></p></div></main></body></html>`;
+}
+
+export function unlistPage(cid, verify) {
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Убрать из каталога</title>${style}</head>
+<body><header><small>СМЕТАПРО</small><h1>Убрать из каталога</h1></header><main>${codeForm(verify, 'Удаление из каталога')}<p><a href="/c/${esc(cid)}">← назад</a></p></main></body></html>`;
 }
 
 export function errorPage(message) {
@@ -280,13 +362,14 @@ export function contractorPage(cid) {
   if (!/^[A-Za-z0-9_-]{12}$/.test(String(cid))) throw new ApiError(404, 'Не найдено.');
   const c = contractors()[cid];
   const r = rating(cid);
-  if (!c || !r) throw new ApiError(404, 'У подрядчика ещё нет приёмок.');
-  const share = r.share == null ? '—' : `${Math.round(r.share * 100)} %`;
-  const listed = c.listed ? `<div class="card muted">В каталоге «Проверено замерами» с ${esc(String(c.listed.at || '').slice(0, 10))}${c.listed.city ? ` · ${esc(c.listed.city)}` : ''}. Чтобы убрать себя из каталога, отправьте любое предложение в тендере без галочки «Показывать моё имя…».</div>` : '';
+  if (!c || (!r && !c.listed)) throw new ApiError(404, 'У подрядчика ещё нет приёмок.');
+  const share = r?.share == null ? '—' : `${Math.round(r.share * 100)} %`;
+  const listed = c.listed ? `<div class="card muted">В каталоге «Проверено замерами» с ${esc(String(c.listed.at || '').slice(0, 10))}${c.listed.city ? ` · ${esc(c.listed.city)}` : ''}. </div>
+<form class="card" method="post" action="/c/${esc(cid)}/unlist"><b>Это вы? Убрать себя из каталога</b><p class="muted">Введите номер из записи — придёт код.</p><input name="phone" inputmode="tel" required><button>Получить код</button></form>` : '';
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.name)} — рейтинг по замерам</title>${style}</head>
 <body><header><small>РЕЙТИНГ ПО ЗАМЕРАМ</small><h1>${esc(c.name)}</h1><div>${esc(c.company || '')}</div></header><main>
-<div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
+<div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r ? `${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}` : 'Приёмок пока нет'}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
 ${listed}
-${c.reviews.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
+${(c.reviews || []).slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
 <p class="muted">Подготовлено в приложении СметаПро.</p></main></body></html>`;
 }
