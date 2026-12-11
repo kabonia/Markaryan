@@ -9,6 +9,8 @@ struct SurfaceShapeButton: View {
     let onPick: (String) -> Void
     @State private var open = false
 
+    init(onPick: @escaping (String) -> Void) { self.onPick = onPick }
+
     var body: some View {
         Button { open = true } label: {
             Label("По форме: арка, свод, купол, контур…", systemImage: "skew")
@@ -30,6 +32,8 @@ struct SurfaceShapeSheet: View {
     @State private var pointsText = "0 0; 6 0; 6 4; 3 6; 0 4"
     @State private var useProjection = false
     @FocusState private var focused: String?
+
+    init(onUse: @escaping (String) -> Void) { self.onUse = onUse }
 
     private var measure: Result<SurfaceMeasure, Error> {
         var numbers: [String: Double] = [:]
@@ -55,7 +59,8 @@ struct SurfaceShapeSheet: View {
                     }
                     ParamCard(kind.title, icon: kind.icon, palette: .teal) {
                         Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
-                        SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers)
+                        SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
+                                              points: kind == .polygon ? (SurfaceGeometry.parsePoints(pointsText) ?? []) : [])
                             .frame(height: 120).frame(maxWidth: .infinity)
                         if kind == .polygon {
                             Text("Точки контура по порядку обхода, метры: «x y; x y; …»").font(.caption).foregroundStyle(Theme.muted)
@@ -130,6 +135,8 @@ struct SurfaceProfilePreview: View {
     let kind: SurfaceShapeKind
     let measure: SurfaceMeasure?
     let values: [String: Double]
+    /// Точки контура (для «Контур по точкам»).
+    var points: [(x: Double, y: Double)] = []
 
     var body: some View {
         Canvas { context, size in
@@ -142,64 +149,76 @@ struct SurfaceProfilePreview: View {
 
     private func v(_ id: String, _ fallback: Double) -> Double { values[id].flatMap { $0 > 0 ? $0 : nil } ?? fallback }
 
-    private func profile(in r: CGRect) -> Path {
+    private func profile(in rect: CGRect) -> Path {
+        // Всё в Double, в точки — в конце: так не смешиваются CGFloat и Double.
+        let left = Double(rect.minX), top = Double(rect.minY), width = Double(rect.width), height = Double(rect.height)
+        let midX = left + width / 2, midY = top + height / 2, bottom = top + height
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
         var path = Path()
         switch kind {
         case .vault, .semicircleVault, .segment, .dome:
             // Дуга по хорде и подъёму, вписанная в рамку с сохранением пропорций.
             let chord = kind == .dome ? v("diameter", 4) : v("span", 4)
             let rise = kind == .semicircleVault ? chord / 2 : v("rise", 1)
-            let scale = min(r.width / chord, r.height / rise)
+            let scale = min(width / chord, height / rise)
             let w = chord * scale, h = rise * scale
-            let left = CGPoint(x: r.midX - w / 2, y: r.maxY), right = CGPoint(x: r.midX + w / 2, y: r.maxY)
             let radius = ArcMath.radius(chord: w, rise: h)
-            let center = CGPoint(x: r.midX, y: r.maxY - h + radius)
             let half = ArcMath.angle(chord: w, rise: h) / 2
-            path.move(to: left)
-            path.addArc(center: center, radius: radius, startAngle: .radians(-.pi / 2 - half), endAngle: .radians(-.pi / 2 + half), clockwise: false)
-            path.addLine(to: right)
+            path.move(to: pt(midX - w / 2, bottom))
+            path.addArc(center: pt(midX, bottom - h + radius), radius: CGFloat(radius),
+                        startAngle: .radians(-Double.pi / 2 - half), endAngle: .radians(-Double.pi / 2 + half), clockwise: false)
+            path.addLine(to: pt(midX + w / 2, bottom))
             path.closeSubpath()
         case .cone, .triangle, .hipRoof:
             let base = kind == .triangle ? v("base", 6) : (kind == .cone ? v("diameter", 4) : v("length", 6))
             let h = kind == .triangle ? v("height", 2) : v("rise", 1.5)
-            let scale = min(r.width / base, r.height / h)
-            path.move(to: CGPoint(x: r.midX - base * scale / 2, y: r.maxY))
-            path.addLine(to: CGPoint(x: r.midX, y: r.maxY - h * scale))
-            path.addLine(to: CGPoint(x: r.midX + base * scale / 2, y: r.maxY))
+            let scale = min(width / base, height / h)
+            path.move(to: pt(midX - base * scale / 2, bottom))
+            path.addLine(to: pt(midX, bottom - h * scale))
+            path.addLine(to: pt(midX + base * scale / 2, bottom))
             path.closeSubpath()
         case .wave:
             let span = v("span", 6), amp = v("amplitude", 0.5), waves = v("waves", 2)
-            let scale = min(r.width / span, r.height / max(amp, span / 6))
+            let scale = min(width / span, height / max(amp, span / 6))
             let w = span * scale, a = amp * scale / 2
             for i in 0...120 {
                 let x = Double(i) / 120 * w
-                let p = CGPoint(x: r.midX - w / 2 + x, y: r.midY - a * sin(2 * .pi * waves * x / w))
+                let p = pt(midX - w / 2 + x, midY - a * sin(2 * Double.pi * waves * x / w))
                 if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
         case .trapezoid:
-            let bottom = v("bottom", 6), top = v("top", 3), h = v("height", 2)
-            let scale = min(r.width / max(bottom, top), r.height / h)
-            path.move(to: CGPoint(x: r.midX - bottom * scale / 2, y: r.maxY))
-            path.addLine(to: CGPoint(x: r.midX - top * scale / 2, y: r.maxY - h * scale))
-            path.addLine(to: CGPoint(x: r.midX + top * scale / 2, y: r.maxY - h * scale))
-            path.addLine(to: CGPoint(x: r.midX + bottom * scale / 2, y: r.maxY))
+            let lower = v("bottom", 6), upper = v("top", 3), h = v("height", 2)
+            let scale = min(width / max(lower, upper), height / h)
+            path.move(to: pt(midX - lower * scale / 2, bottom))
+            path.addLine(to: pt(midX - upper * scale / 2, bottom - h * scale))
+            path.addLine(to: pt(midX + upper * scale / 2, bottom - h * scale))
+            path.addLine(to: pt(midX + lower * scale / 2, bottom))
             path.closeSubpath()
         case .rectangle:
             let a = v("length", 5), b = v("width", 3)
-            let scale = min(r.width / a, r.height / b)
-            path.addRect(CGRect(x: r.midX - a * scale / 2, y: r.midY - b * scale / 2, width: a * scale, height: b * scale))
+            let scale = min(width / a, height / b)
+            path.addRect(CGRect(x: midX - a * scale / 2, y: midY - b * scale / 2, width: a * scale, height: b * scale))
         case .circle, .sector:
-            let side = min(r.width, r.height)
-            let c = CGPoint(x: r.midX, y: r.midY)
-            if kind == .circle { path.addEllipse(in: CGRect(x: c.x - side / 2, y: c.y - side / 2, width: side, height: side)) }
+            let side = min(width, height)
+            if kind == .circle { path.addEllipse(in: CGRect(x: midX - side / 2, y: midY - side / 2, width: side, height: side)) }
             else {
-                path.move(to: c)
-                path.addArc(center: c, radius: side / 2, startAngle: .degrees(-90), endAngle: .degrees(-90 + v("angle", 90)), clockwise: false)
+                path.move(to: pt(midX, midY))
+                path.addArc(center: pt(midX, midY), radius: CGFloat(side / 2), startAngle: .degrees(-90), endAngle: .degrees(-90 + v("angle", 90)), clockwise: false)
                 path.closeSubpath()
             }
         case .polygon:
-            path.addRect(CGRect(x: r.midX - 20, y: r.midY - 20, width: 40, height: 40))
+            // Контур по введённым точкам (ось y — вверх), вписанный в рамку.
+            guard points.count >= 2, let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
+                  let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { break }
+            let scale = min(width / max(maxX - minX, 0.01), height / max(maxY - minY, 0.01))
+            let offsetX = midX - (maxX - minX) * scale / 2, offsetY = midY + (maxY - minY) * scale / 2
+            for (i, p) in points.enumerated() {
+                let q = pt(offsetX + (p.x - minX) * scale, offsetY - (p.y - minY) * scale)
+                if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
+            }
+            path.closeSubpath()
         }
         return path
     }
+
 }
