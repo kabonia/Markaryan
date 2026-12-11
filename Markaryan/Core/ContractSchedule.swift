@@ -30,26 +30,32 @@ enum SmetaStage: String, Codable, CaseIterable, Identifiable {
         if let s = match(n) { return s }
         return match(SmetaMatch.normalize(section)) ?? .finish
     }
+    /// Демонтаж, разборка, отбивка: такие работы не сохнут.
+    private static let removal = "демонтаж|разборк|снятие|сбивк|отбивк|срубк|вскрыт"
     private static func match(_ n: String) -> SmetaStage? {
         // Порядок важен: мусор и доставка — раньше всего; явная отделка (плитка, обои, покраска) — раньше сантехники
-        // («плитка в ванной» — отделка); черновые — раньше инженерии («гидроизоляция в санузле»); «водопровод» — сантехника, не электрика.
+        // («плитка в ванной» — отделка); черновые — раньше инженерии («гидроизоляция в санузле»); электрика, окна и двери,
+        // потолок и облицовка — раньше сантехники («розетки в ванной», «дверь в ванную»): «ванна» и «душ» там — только приборы.
+        // «Провод» — с начала слова: «водопровод», «трубопровод» — сантехника, не электрика.
         let rules: [(SmetaStage, String)] = [
-            (.demolition, "демонтаж|разборк|снятие|сбивк|вскрыт"),
-            (.logistics, "мусор|вывоз|погрузк|подъ[её]м материал|доставк|уборк|контейнер"),
+            (.demolition, removal),
+            (.logistics, "мусор|вывоз|погрузк|подъ[её]м материал|доставк|уборк|клининг|контейнер"),
             (.finish, "плитк|керамогранит|мозаик|ламинат|паркет|линолеум|кварцвинил|обо[иея]|окраск|покраск|шпакл|шпатл|затирк"),
             (.rough, "штукатур|стяжк|наливн|гидроизол|перегородк|^кладк|кирпичн\\S* кладк|блочн\\S* кладк|выравниван|маяк|утеплен|звукоизол|гкл|гипсокартон|каркас"),
-            (.plumbing, "сантех|водопровод|канализац|трубопровод|полипропилен|металлопласт|смесител|унитаз|ванн|раковин|инсталляц|бойлер|водонагрев|счетчик[а-я]* вод|коллектор|радиатор|отоплен|полотенцесуш|душ"),
-            (.electrical, "электр|кабел|провод|розетк|выключател|светильник|(^|[^а-я])щит|автомат|(^|[^а-я])узо([^а-я]|$)|штроб|подрозетник|освещен"),
-            (.windowsDoors, "окн|подоконник|откос|двер|наличник|доборн"),
+            (.electrical, "электр|кабел|(^|[^а-я])провод|розет|выключател|светильник|(^|[^а-я])щит|автомат|(^|[^а-я])узо([^а-я]|$)|штроб|подрозетник|освещен"),
+            (.windowsDoors, "окн|окон([^а-я]|$)|оконн|подоконник|откос|двер|наличник|доборн"),
+            (.finish, "потол|облицов|плинтус"),
+            (.plumbing, "сантех|водопровод|водоснабж|хвс|гвс|канализац|трубопровод|полипропилен|металлопласт|смесител|унитаз|ванн[аыеу]?([^а-я]|$)|раковин|инсталляц|бойлер|водонагрев|счетчик[а-я]* вод|коллектор|радиатор|отоплен|полотенцесуш|(^|[^а-я])душ"),
             (.furniture, "мебел|кухн|шкаф|техник|гардероб"),
-            (.finish, "плинтус|потол|облицов|грунт|декоратив|молдинг")
+            (.finish, "грунт|декоратив|молдинг")
         ]
         return rules.first { SmetaMatch.has(n, $0.1) }?.0
     }
 
-    /// Ожидание высыхания после работы, календарных дней (как WorkSchedule.dryingDays).
+    /// Ожидание высыхания после работы, календарных дней (как WorkSchedule.dryingDays). Демонтаж не сохнет: «Демонтаж стяжки» — 0.
     static func dryingDays(name: String) -> Int {
         let n = SmetaMatch.normalize(name)
+        if SmetaMatch.has(n, removal) { return 0 }
         if SmetaMatch.has(n, "наливн|самовыравн") { return 5 }
         if SmetaMatch.has(n, "стяжк") { return SmetaMatch.has(n, "полусух") ? 10 : (SmetaMatch.has(n, "цпс|цементн|мокр|песчан") ? 28 : 10) }
         if SmetaMatch.has(n, "штукатур") { return SmetaMatch.has(n, "цемент") ? 10 : 6 }
@@ -101,11 +107,21 @@ struct Delivery: Codable, Identifiable, Equatable {
     var eta: Date?
     var status: Status = .planned
 
-    func expected(today: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+    /// Обещанная дата: указанная или «заказали + срок поставки»; nil — не заказано и даты нет.
+    func promised(calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
         if let eta { return calendar.startOfDay(for: eta) }
-        if status == .delivered { return calendar.startOfDay(for: today) }
-        let from = calendar.startOfDay(for: orderedOn ?? today)
+        guard let orderedOn else { return nil }
+        let from = calendar.startOfDay(for: orderedOn)
         return calendar.date(byAdding: .day, value: max(0, leadDays), to: from) ?? from
+    }
+
+    func expected(today: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+        let now = calendar.startOfDay(for: today)
+        // Привезли — уже на объекте: этап не ждёт обещанной даты.
+        if status == .delivered { return min(eta.map { calendar.startOfDay(for: $0) } ?? now, now) }
+        // Не привезли — раньше сегодня не приедет, даже если обещанная дата прошла.
+        let date = promised(calendar: calendar) ?? calendar.date(byAdding: .day, value: max(0, leadDays), to: now) ?? now
+        return max(date, now)
     }
 
     /// Поставки по закупке: оборудование и чистовые материалы, самые дорогие первыми.
@@ -115,8 +131,21 @@ struct Delivery: Codable, Identifiable, Equatable {
             .prefix(limit)
             .map { line in
                 Delivery(id: line.input.key, name: line.input.name, party: line.party == .client ? .client : .contractor,
-                         stage: SmetaStage.of(name: line.input.name), leadDays: line.category == .equipment ? 14 : 10)
+                         stage: Delivery.stage(forSupply: line.input.name), leadDays: line.category == .equipment ? 14 : 10)
             }
+    }
+
+    /// Этап, который ждёт поставку: смесители, унитазы, розетки, светильники ставят на отделке, а не на разводке.
+    /// Инсталляция, бойлер, водонагреватель, коллектор, радиатор и ванна («ванна со смесителем») — к разводке.
+    static func stage(forSupply name: String) -> SmetaStage {
+        let stage = SmetaStage.of(name: name)
+        guard stage == .plumbing || stage == .electrical else { return stage }
+        let n = SmetaMatch.normalize(name)
+        let fixture = n.range(of: "смесител|унитаз|раковин|мойк|полотенцесуш|душев(ая|ой) (кабин|стойк|систем)|розетк|выключател|рамк|светильник|люстр|(^|[^а-я])бра([^а-я]|$)",
+                              options: [.regularExpression, .caseInsensitive])
+        guard let fixture, !SmetaMatch.has(n, "инсталляц|бойлер|водонагрев|коллектор|радиатор") else { return stage }
+        if let bath = n.range(of: "ванн"), bath.lowerBound < fixture.lowerBound { return stage }
+        return .finish
     }
 }
 
@@ -171,12 +200,15 @@ struct ContractRisk: Equatable {
 
 enum ContractSchedule {
     /// Работы → бригадо-дни по этапам: стоимость работ ÷ день мастера; ожидание — по самой долгой сушке этапа.
+    /// Доставка, вывоз, подъём и аренда техники — не дни бригады (как log.* в WorkSchedule); уборка — работа.
     static func load(_ works: [ScheduleWork], dayRate: Double) -> [SmetaStage: (days: Double, wait: Int)] {
         var out: [SmetaStage: (days: Double, wait: Int)] = [:]
         for w in works {
             let stage = SmetaStage.of(name: w.name, section: w.section)
             var item = out[stage] ?? (days: 0, wait: 0)
-            item.days += max(0, w.sum) / max(1, dayRate)
+            if stage != .logistics || SmetaMatch.has(SmetaMatch.normalize(w.name), "уборк|клининг") {
+                item.days += max(0, w.sum) / max(1, dayRate)
+            }
             item.wait = max(item.wait, SmetaStage.dryingDays(name: w.name))
             out[stage] = item
         }
@@ -189,8 +221,13 @@ enum ContractSchedule {
                      calendar: Calendar = Calendar(identifier: .gregorian)) -> SmetaSchedule {
         let crew = max(1, terms.crewSize)
         func isWorkday(_ date: Date) -> Bool {
-            let weekday = calendar.component(.weekday, from: date)
-            return weekday != 1 && (terms.workSaturdays || weekday != 7)
+            let c = calendar.dateComponents([.weekday, .month, .day], from: date)   // 1 — воскресенье, 7 — суббота
+            if c.weekday == 1 || (c.weekday == 7 && !terms.workSaturdays) { return false }
+            // Нерабочие праздники РФ (ст. 112 ТК РФ), как в ProposalSchedule.isHoliday: 1–8 января, 23 февраля, 8 марта, 1 и 9 мая, 12 июня, 4 ноября.
+            switch (c.month ?? 0, c.day ?? 0) {
+            case (1, 1...8), (2, 23), (3, 8), (5, 1), (5, 9), (6, 12), (11, 4): return false
+            default: return true
+            }
         }
         func firstWorkday(from date: Date) -> Date {
             var d = calendar.startOfDay(for: date)

@@ -24,8 +24,14 @@ enum EstimateChecks {
     static func run(works: [EstimateCheckWork], materials: [SupplyLine]) -> [EstimateCheck] {
         guard !works.isEmpty || !materials.isEmpty else { return [] }
         var out: [EstimateCheck] = []
-        let allNames = (works.map(\.name) + materials.map(\.input.name)).map(SmetaMatch.normalize)
-        func has(_ pattern: String) -> Bool { allNames.contains { SmetaMatch.has($0, pattern) } }
+        let workNames = works.map { SmetaMatch.normalize($0.name) }
+        let allNames = workNames + materials.map { SmetaMatch.normalize($0.input.name) }
+        // Сопутствующие работы ищем по тому, что делают, а не убирают: «Демонтаж плитки» не требует затирки,
+        // «Снятие обоев» — грунта. Демонтаж и вывоз мусора — по всем названиям (`any`).
+        let removal = "демонтаж|снятие|разборк|сбивк|отбивк|вывоз"
+        let builtNames = workNames.filter { !SmetaMatch.has($0, removal) } + materials.map { SmetaMatch.normalize($0.input.name) }
+        func has(_ pattern: String) -> Bool { builtNames.contains { SmetaMatch.has($0, pattern) } }
+        func any(_ pattern: String) -> Bool { allNames.contains { SmetaMatch.has($0, pattern) } }
         func key(_ s: String) -> String { SmetaMatch.normalize(s).replacingOccurrences(of: "[^а-яa-z0-9]", with: "", options: .regularExpression) }
 
         // Дубли: та же работа, единица и раздел.
@@ -45,7 +51,9 @@ enum EstimateChecks {
             if SmetaMatch.has(n, "кабел|провод|плинтус|гофр|штроб") && SmetaMatch.has(w.unit, "м2|м²|м3|м³") {
                 out.append(EstimateCheck(severity: .warning, text: SmetaText("«%@»: единица %@, обычно — м", w.name, w.unit), hint: nil))
             }
+            // Трубы, радиаторы, откосы, примыкания, плинтус и карнизы считают в м или шт — это верно.
             if SmetaMatch.has(n, "плитк|керамогранит|ламинат|штукатур|шпакл|окраск|покраск|стяжк|обо[ие]|облицов|гидроизол")
+                && !SmetaMatch.has(n, "труб|радиатор|откос|примыкан|плинтус|карниз|галтел|молдинг")
                 && SmetaMatch.has(w.unit, "^(м|шт)\\.?$") {
                 out.append(EstimateCheck(severity: .warning, text: SmetaText("«%@»: единица «%@», площадные работы считают в м²", w.name, w.unit), hint: nil))
             }
@@ -66,16 +74,17 @@ enum EstimateChecks {
         func need(_ condition: Bool, _ severity: EstimateCheck.Severity, _ text: String, _ hint: String) {
             if condition { out.append(EstimateCheck(severity: severity, text: SmetaText(text), hint: SmetaText(hint))) }
         }
-        let wet = (works.map(\.section) + works.map(\.name)).contains { SmetaMatch.has(SmetaMatch.normalize($0), "санузел|ванн|душ|с/у|туалет|кухн") }
+        // Мокрая зона: санузел в любом падеже («в санузле»), ванная, душ. Кухня — нет: фартук не требует гидроизоляции.
+        let wet = (works.map(\.section) + works.map(\.name)).contains { SmetaMatch.has(SmetaMatch.normalize($0), "санузл|санузел|ванн|душ|с/у|туалет") }
         let anyWork = !works.isEmpty
         need(has("штукатур|шпакл|окраск|покраск|обо[иея]") && !has("грунт"), .warning, "Нет грунтования",
              "Перед штукатуркой, шпаклёвкой и покраской основание грунтуют.")
         need(has("плитк|керамогранит") && wet && !has("гидроизол"), .critical, "Нет гидроизоляции в мокрой зоне",
              "Без гидроизоляции под плиткой в санузле — риск протечки к соседям.")
-        need(has("плитк|керамогранит|облицов") && !has("затирк"), .warning, "Нет затирки швов",
+        need(has("плитк|керамогранит|мозаик") && !has("затирк"), .warning, "Нет затирки швов",
              "Затирку покупают отдельно; цвет часто выбирает заказчик.")
         need(has("ламинат|паркет|кварцвинил") && !has("подложк"), .warning, "Нет подложки под напольное покрытие", "")
-        need(anyWork && !has("мусор"), has("демонтаж|разборк") ? .critical : .warning, "Нет вывоза мусора",
+        need(anyWork && !any("мусор|отход|контейнер|вывоз"), any("демонтаж|разборк") ? .critical : .warning, "Нет вывоза мусора",
              "Демонтаж и отделка дают мусор: погрузка, вывоз, контейнер.")
         need(has("окраск|покраск") && !has("шпакл|шпатл"), .warning, "Покраска без шпаклёвки",
              "Под покраску стены шпаклюют в 2 слоя со шлифовкой.")
