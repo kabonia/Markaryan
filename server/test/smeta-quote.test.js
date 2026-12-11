@@ -284,9 +284,9 @@ test('billing: «Запустить» charges the quote; by fact — extra only 
   assert.equal(again.credits + billing.settle(id, 'smeta', units, 0.3, again.extraCredits, again), pricing.creditsForUsd('smeta', 0.3));
 });
 
-test('packs: «до 10 листов» counts only sheets with volumes; sheets beyond the pack — their share of this estimate', () => {
+test('packs: покрывают позиции, а не листы; позиции сверх пакета — их долей цены этой сметы', () => {
   const quote = { v2: true, credits: 47, cap: 62, pages: 5, sheets: 5, positions: 75 };
-  // 20 sheets, 5 with volumes: by sheets it would be 8 pack sheets + 10 × 8 credits; by content — the pack covers it.
+  // 75 позиций — в смету пакета (100), единицы «листов» не тратятся.
   const a = ID(4);
   billing.account(a, '', { attested: true });
   billing.grant(a, 'pack_smeta', 'yookassa', 'yk:smeta-useful-1');
@@ -295,15 +295,23 @@ test('packs: «до 10 листов» counts only sheets with volumes; sheets be
   assert.equal(paid.credits, 0);
   assert.equal(paid.pack, true);
   assert.equal(billing.account(a).packs.smeta, 0);
-  assert.equal(billing.account(a).packs.smetaPage, 8 - 3);
-  // 12 sheets with volumes: the pack covers 10, the other 2 — 2/12 of this estimate's price.
+  assert.equal(billing.account(a).packs.smetaPage, 8);
+  // 600 позиций на тех же листах: пакет покрывает 100 + 8 × 40 = 420, остальные 180 — 180/600 цены сметы.
   const b = ID(5);
   billing.account(b, '', { attested: true });
   billing.grant(b, 'pack_smeta', 'yookassa', 'yk:smeta-useful-2');
   billing.compensate(b, 100, 'test-topup');
-  const big = { ...quote, pages: 12, sheets: 12 };
-  assert.deepEqual(billing.packQuote(b, 'smeta', big), { credits: Math.ceil((47 * 2) / 12) });
-  assert.equal(billing.chargeCall(b, 'smeta', big).credits, Math.ceil((47 * 2) / 12));
+  const big = { ...quote, credits: 300, cap: 400, positions: 600 };
+  assert.deepEqual(billing.packQuote(b, 'smeta', big), { credits: Math.ceil((300 * 180) / 600) });
+  assert.equal(billing.chargeCall(b, 'smeta', big).credits, Math.ceil((300 * 180) / 600));
+  assert.equal(billing.account(b).packs.smetaPage, 0);
+  // Без позиций — прежнее правило по листам с объёмами: 12 листов, пакет покрывает 10, ещё 2 — 2/12 цены.
+  const d = ID(7);
+  billing.account(d, '', { attested: true });
+  billing.grant(d, 'pack_smeta', 'yookassa', 'yk:smeta-useful-4');
+  billing.compensate(d, 100, 'test-topup');
+  const sheets = { v2: true, credits: 47, cap: 62, pages: 12, sheets: 12 };
+  assert.equal(billing.chargeCall(d, 'smeta', sheets).credits, Math.ceil((47 * 2) / 12));
   // Old apps (pages only) keep the old pack rule.
   const c = ID(6);
   billing.account(c, '', { attested: true });

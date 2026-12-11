@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, hasOpenRouter, hasYandex } from './config.js';
-import { ApiError, markUnmetered } from './util.js';
+import { ApiError, markUnmetered, addUnmeteredEstimate } from './util.js';
 import * as openrouter from './providers/openrouter.js';
 import * as yandex from './providers/yandex.js';
 
@@ -128,7 +128,7 @@ export function pruneCache({ maxBytes = config.tts.cacheMaxMB * 1024 * 1024, max
 
 const PROVIDERS = {
   openrouter: { ready: () => hasOpenRouter() && config.openrouter.ttsModels.length > 0, speak: speakOpenRouter },
-  yandex: { ready: hasYandex, speak: (input, options) => { markUnmetered(); return yandex.speech({ ...input, ...options }); } },
+  yandex: { ready: hasYandex, speak: (input, options) => { markUnmetered(); addUnmeteredEstimate('yandexTts'); return yandex.speech({ ...input, ...options }); } },
 };
 
 /** Какие провайдеры озвучки сейчас настроены (по порядку TTS_PROVIDERS). */

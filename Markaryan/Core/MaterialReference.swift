@@ -154,8 +154,9 @@ enum MaterialRecognizer {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание по фото работает через сервер приложения.") }
         guard let jpeg = source.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": "Студия комнаты: поставить предмет или отделку", "room": room,
+                                                                       "requestKey": UUID().uuidString])
+        let (data, response) = try await Self.load(request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Не удалось распознать фото.")
@@ -170,12 +171,22 @@ enum MaterialRecognizer {
                          tileWidthCM: number(tile, "width", 30), tileHeightCM: number(tile, "height", 30))
     }
 
+    /// Запрос с ключом повтора: оборвалась связь — один повтор с тем же телом (сервер не спишет второй раз).
+    private static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await URLSession.shared.data(for: request)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            return try await URLSession.shared.data(for: request)
+        }
+    }
+
     static func identify(_ item: MaterialReference, screen: String, room: String) async throws -> MaterialReference {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Распознавание материалов работает через сервер приложения.") }
         guard let jpeg = item.jpeg else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         var request = AIServerConfig.request(base, "v1/ai/material-identify", method: "POST", timeout: 120)
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["image": jpeg.base64EncodedString(), "screen": screen, "room": room, "fileName": item.fileName, "text": item.fileText,
+                                                                       "requestKey": UUID().uuidString])
+        let (data, response) = try await Self.load(request)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Не удалось распознать материал.")
@@ -232,6 +243,13 @@ struct MaterialReferencesSection: View {
                     Button { importing = true } label: { chip("Файл", "doc") }
                 }
                 .buttonStyle(PremiumPressStyle())
+                // ИИ узнаёт материал сразу после добавления — цена видна до того, как фото выбрано.
+                if BillingCenter.shared.credits(for: "vision") != nil {
+                    HStack(spacing: 6) {
+                        Text("Распознать одно фото:").font(.caption).foregroundStyle(Theme.muted)
+                        PaidNote(kind: "vision")
+                    }
+                }
             }
         }
         .padding(16).panelCard(20)
