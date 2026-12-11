@@ -102,11 +102,11 @@ struct StudioModeToggle: View {
     }
 }
 
-/// Итог сметы под «₽» на рельсе: «940», «184 т», «1,2 млн».
+/// Итог сметы под «₽» на рельсе: «940», «184 т», «1,2 млн» (в английском — «1.2M»: разделитель — как у чисел приложения).
 enum StudioRailMoney {
     static func compact(_ value: Double) -> String {
         guard value.isFinite, value >= 1 else { return "" }
-        if value >= 1_000_000 { return String(format: "%@ млн".tr, ProStudioController.metres(value / 1_000_000, digits: 1)) }
+        if value >= 1_000_000 { return String(format: "%@ млн".tr, StudioNumber.decimal(value / 1_000_000, digits: 1)) }
         if value >= 1000 { return String(format: "%lld т".tr, Int((value / 1000).rounded())) }
         return String(Int(value.rounded()))
     }
