@@ -1,0 +1,242 @@
+// Pro-экспорт «IFC (BIM)» и «STEP»: план из приложения (plan.json, контракт v1) → FreeCAD без экрана → готовый файл.
+// Тяжёлое считает отдельный CPU-обработчик cad-worker (python -m cad.run plan.json out/) — по одной задаче за раз,
+// с потолком памяти и процессорного времени. Сервер только хранит задачу, ставит в очередь и отдаёт файл.
+// ИИ здесь нет. Схема — как у «Дома снаружи» (house-scans.js / house-worker.js): create → статус → файл, уборка через N дней.
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+import { ApiError } from './util.js';
+
+export const PLAN_VERSIONS = [1];
+export const FORMATS = { ifc: { file: 'model.ifc', type: 'application/x-step' }, step: { file: 'model.step', type: 'application/step' } };
+const ID = /^[0-9a-f-]{36}$/;
+const DAY = 86_400_000;
+
+const KEEP_DAYS = () => Number(process.env.CAD_KEEP_DAYS || 7);
+const PYTHON = () => process.env.CAD_WORKER_PYTHON || '/opt/freecad/squashfs-root/usr/bin/python';
+const WORKER_DIR = () => process.env.CAD_WORKER_DIR || '/opt/smetapro-cad';
+const MEMORY_MAX = () => process.env.CAD_WORKER_MEMORY || '1500M';
+const CPU_SECONDS = () => Number(process.env.CAD_WORKER_CPU_SEC || 120);
+const TIMEOUT_MS = () => Number(process.env.CAD_WORKER_TIMEOUT_SEC || 180) * 1000;
+const ACTIVE_MAX = () => Number(process.env.CAD_ACTIVE_MAX || 3);
+const LIMITS = { bytes: 2 * 1024 * 1024, levels: 10, rooms: 200, walls: 2000, openings: 1000, furniture: 3000 };
+
+const root = () => path.join(config.dataDir, 'cad-jobs');
+const dir = (id) => path.join(root(), id);
+const metaPath = (id) => path.join(dir(id), 'job.json');
+const tryLoad = (id) => { try { return JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); } catch { return null; } };
+const save = (meta) => { fs.writeFileSync(`${metaPath(meta.id)}.tmp`, JSON.stringify(meta, null, 1)); fs.renameSync(`${metaPath(meta.id)}.tmp`, metaPath(meta.id)); };
+const ids = () => { try { return fs.readdirSync(root()).filter((id) => ID.test(id)); } catch { return []; } };
+
+function load(id, installId) {
+  const meta = ID.test(id) ? tryLoad(id) : null;
+  if (!meta || meta.installId !== installId) throw new ApiError(404, 'Задача не найдена.');
+  return meta;
+}
+
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n) && Math.abs(n) < 10_000);
+const positive = (n, max = 1000) => Number.isFinite(n) && n > 0 && n <= max;
+
+/** Проверка плана до списания: версия, размеры, числа. Возвращает сводку (для цены и журнала). */
+export function inspect(plan) {
+  if (!plan || typeof plan !== 'object') throw new ApiError(400, 'Нет плана.');
+  if (!PLAN_VERSIONS.includes(plan.version)) throw new ApiError(400, 'Версия плана не поддерживается — обновите приложение.');
+  if (Buffer.byteLength(JSON.stringify(plan)) > LIMITS.bytes) throw new ApiError(400, 'План слишком большой.');
+  const levels = Array.isArray(plan.levels) ? plan.levels : [];
+  if (!levels.length || levels.length > LIMITS.levels) throw new ApiError(400, `В плане должно быть от 1 до ${LIMITS.levels} этажей.`);
+  const sum = { levels: levels.length, rooms: 0, walls: 0, openings: 0, furniture: 0, area: 0 };
+  for (const level of levels) {
+    const rooms = level.rooms || [], walls = level.walls || [], openings = level.openings || [], furniture = level.furniture || [];
+    for (const r of rooms) {
+      if (!Array.isArray(r.polygon) || r.polygon.length < 3 || !r.polygon.every(isPoint)) throw new ApiError(400, 'Неверный контур помещения.');
+      let a = 0;
+      r.polygon.forEach((p, i) => { const q = r.polygon[(i + 1) % r.polygon.length]; a += p[0] * q[1] - q[0] * p[1]; });
+      sum.area += Math.abs(a) / 2;
+    }
+    for (const w of walls) {
+      if (!isPoint(w.start) || !isPoint(w.end) || !positive(w.thickness, 3) || !positive(w.height, 30)) throw new ApiError(400, 'Неверная стена в плане.');
+    }
+    for (const o of openings) {
+      if (!Number.isInteger(o.wall) || !walls[o.wall] || !positive(o.width, 30) || !positive(o.height, 30)) throw new ApiError(400, 'Неверный проём в плане.');
+    }
+    for (const f of furniture) {
+      if (!isPoint(f.center) || !positive(f.width, 50) || !positive(f.depth, 50)) throw new ApiError(400, 'Неверный предмет в плане.');
+    }
+    sum.rooms += rooms.length; sum.walls += walls.length; sum.openings += openings.length; sum.furniture += furniture.length;
+  }
+  for (const key of ['rooms', 'walls', 'openings', 'furniture']) {
+    if (sum[key] > LIMITS[key]) throw new ApiError(400, 'План слишком большой для экспорта.');
+  }
+  if (!sum.walls) throw new ApiError(400, 'В плане нет стен.');
+  sum.area = Math.round(sum.area * 10) / 10;
+  return sum;
+}
+
+const view = (meta) => ({
+  id: meta.id, status: meta.status, formats: meta.formats, progress: meta.progress ?? null, message: meta.message ?? null,
+  summary: meta.summary, createdAt: meta.createdAt, readyAt: meta.readyAt ?? null,
+  queuePosition: meta.status === 'queued' ? position(meta.id) : null,
+  files: meta.status === 'ready' ? meta.formats.filter((f) => fs.existsSync(path.join(dir(meta.id), 'out', FORMATS[f].file))) : [],
+  expiresAt: meta.readyAt ? new Date(Date.parse(meta.readyAt) + KEEP_DAYS() * DAY).toISOString() : null,
+});
+
+/** Новая задача: { plan, formats: ['ifc','step'] }. Кредиты списывает вызывающий (index.js) до create; при ошибке — возврат там же. */
+export function create(body, installId, { credits = 0, op = null } = {}) {
+  const formats = [...new Set(Array.isArray(body?.formats) ? body.formats : ['ifc'])].filter((f) => FORMATS[f]);
+  if (!formats.length) throw new ApiError(400, 'Выберите формат: IFC или STEP.');
+  const summary = inspect(body?.plan);
+  const active = ids().map(tryLoad).filter((m) => m && m.installId === installId && ['queued', 'processing'].includes(m.status)).length;
+  if (active >= ACTIVE_MAX()) throw new ApiError(429, 'Уже идут несколько экспортов — дождитесь их.');
+  const id = crypto.randomUUID();
+  fs.mkdirSync(dir(id), { recursive: true });
+  fs.writeFileSync(path.join(dir(id), 'plan.json'), JSON.stringify(body.plan));
+  const meta = {
+    id, installId, status: 'queued', formats, summary, credits, op,
+    title: typeof body?.title === 'string' ? body.title.slice(0, 120) : null,
+    message: enabled() ? 'В очереди' : 'Экспорт подключается — файл появится, когда обработчик заработает.',
+    createdAt: new Date().toISOString(),
+  };
+  save(meta);
+  if (enabled()) enqueue(id);
+  return view(meta);
+}
+
+export const status = (id, installId) => view(load(id, installId));
+
+export function list(installId) {
+  const jobs = ids().map(tryLoad).filter((m) => m && m.installId === installId)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 50).map(view);
+  return { jobs };
+}
+
+/** Путь к готовому файлу (ifc|step) — для выдачи приложению. */
+export function filePath(id, installId, format) {
+  const meta = load(id, installId);
+  const spec = FORMATS[format];
+  const file = spec && path.join(dir(id), 'out', spec.file);
+  if (meta.status !== 'ready' || !spec || !fs.existsSync(file)) throw new ApiError(404, 'Файл ещё не готов.');
+  return { file, type: spec.type, name: `${(meta.title || 'model').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'model'}.${format}` };
+}
+
+export function remove(id, installId) {
+  const meta = load(id, installId);
+  if (meta.status === 'processing') throw new ApiError(409, 'Экспорт идёт — удалите его через минуту.');
+  fs.rmSync(dir(id), { recursive: true, force: true });
+  return { id, deleted: true };
+}
+
+/** Уборка: готовые и неудачные — через CAD_KEEP_DAYS (7) дней. */
+export function cleanup(now = Date.now()) {
+  for (const id of ids()) {
+    const meta = tryLoad(id);
+    const age = now - Date.parse(meta?.readyAt || meta?.finishedAt || meta?.createdAt || 0);
+    if (!meta || (['ready', 'failed'].includes(meta.status) && age > KEEP_DAYS() * DAY)) fs.rmSync(dir(id), { recursive: true, force: true });
+  }
+}
+
+/** После перезапуска сервера — вернуть в очередь ждавшие и прерванные задачи. */
+export function resume() {
+  if (!enabled()) return;
+  for (const id of ids()) {
+    const meta = tryLoad(id);
+    if (meta && ['queued', 'processing'].includes(meta.status)) {
+      if (meta.status === 'processing') { meta.status = 'queued'; save(meta); }
+      enqueue(id);
+    }
+  }
+}
+
+// MARK: очередь и обработчик
+
+const queue = [];
+let running = null;
+let onFailure = null; // (meta) => void — возврат кредитов; ставит index.js через setRefund, чтобы не тянуть billing сюда
+let onDone = null;    // (meta) => void — запись себестоимости (costs.record)
+
+export const setHooks = ({ refund, done } = {}) => { onFailure = refund || null; onDone = done || null; };
+export const enabled = () => process.env.CAD_WORKER !== 'off' && fs.existsSync(PYTHON());
+export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);
+
+export function enqueue(id) {
+  if (!queue.includes(id) && running !== id) queue.push(id);
+  setImmediate(next);
+}
+
+function update(id, patch) {
+  const meta = tryLoad(id);
+  if (!meta) return null;
+  Object.assign(meta, patch);
+  save(meta);
+  return meta;
+}
+
+/** Команда: systemd-run с MemoryMax и CPUQuota (если есть), иначе prlimit на CPU-время; nice 10. */
+export function command(planFile, out, formats) {
+  const py = [PYTHON(), '-m', 'cad.run', planFile, out, '--formats', formats.join(',')];
+  const useSystemd = process.getuid?.() === 0 && fs.existsSync('/usr/bin/systemd-run') && process.env.CAD_WORKER_SYSTEMD !== 'off';
+  if (useSystemd) {
+    return ['/usr/bin/systemd-run', ['--scope', '--quiet', '-p', `MemoryMax=${MEMORY_MAX()}`, '-p', 'MemorySwapMax=0', '-p', 'CPUQuota=100%',
+      'prlimit', `--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]];
+  }
+  return fs.existsSync('/usr/bin/prlimit') ? ['/usr/bin/prlimit', [`--cpu=${CPU_SECONDS()}`, 'nice', '-n', '10', ...py]] : ['nice', ['-n', '10', ...py]];
+}
+
+function next() {
+  if (running || queue.length === 0) return;
+  const id = queue.shift();
+  const meta = tryLoad(id);
+  if (!meta || meta.status !== 'queued') return setImmediate(next);
+  running = id;
+  const out = path.join(dir(id), 'out');
+  fs.rmSync(out, { recursive: true, force: true });
+  const started = Date.now();
+  update(id, { status: 'processing', progress: 0.05, message: 'Собираем модель', startedAt: new Date().toISOString() });
+  const [bin, args] = command(path.join(dir(id), 'plan.json'), out, meta.formats);
+  const child = spawn(bin, args, { cwd: WORKER_DIR(), env: { ...process.env, PYTHONUNBUFFERED: '1', OMP_NUM_THREADS: '1', QT_QPA_PLATFORM: 'offscreen' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let failure = '';
+  let tail = '';
+  child.stderr.on('data', (chunk) => {
+    tail = (tail + chunk.toString()).slice(-4000);
+    for (const line of chunk.toString().split('\n')) {
+      const stage = line.match(/^STAGE ([0-9.]+) (.+)$/);
+      if (stage) update(id, { progress: Number(stage[1]), message: stage[2] });
+      const fail = line.match(/^FAIL (.+)$/);
+      if (fail) failure = fail[1].slice(0, 200);
+    }
+  });
+  const timer = setTimeout(() => { failure = 'экспорт занял слишком долго'; child.kill('SIGKILL'); }, TIMEOUT_MS());
+  let finished = false;
+  const finish = (code, signal) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    let result = null;
+    try { result = JSON.parse(fs.readFileSync(path.join(out, 'result.json'), 'utf8')); } catch { /* нет результата */ }
+    const files = meta.formats.every((f) => fs.existsSync(path.join(out, FORMATS[f].file)));
+    if (code === 0 && result && files) {
+      const done = update(id, { status: 'ready', progress: 1, message: 'Файл готов', result, readyAt: new Date().toISOString(), seconds });
+      try { onDone?.(done); } catch { /* учёт не ломает выдачу */ }
+      console.log(`[cad] ${id} готов за ${seconds} с (CPU ${result.cpuSeconds} с): ${meta.formats.join('+')}`);
+    } else {
+      const reason = failure || (signal === 'SIGXCPU' || code === 152 ? 'превышен лимит процессорного времени' : code === 137 || signal === 'SIGKILL' ? 'не хватило памяти сервера' : 'ошибка обработки');
+      const failed = update(id, { status: 'failed', progress: null, message: `Не удалось собрать файл: ${reason}. Кредиты возвращены.`, finishedAt: new Date().toISOString(), seconds });
+      if (failed && !failed.refunded) {
+        try { onFailure?.(failed); } catch (error) { console.warn(`[cad] ${id}: возврат не прошёл: ${error.message}`); }
+        update(id, { refunded: true });
+      }
+      console.warn(`[cad] ${id}: код ${code} ${signal || ''}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
+    }
+    running = null;
+    setImmediate(next);
+  };
+  child.on('close', finish);
+  child.on('error', (error) => { failure = `обработчик не запустился (${error.code || error.message})`; finish(-1); });
+}
+
+/** Для тестов: дождаться, пока очередь опустеет. */
+export async function idle() {
+  while (running || queue.length) await new Promise((r) => setTimeout(r, 20));
+}

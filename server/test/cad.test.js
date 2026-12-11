@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const plan = JSON.parse(fs.readFileSync(new URL('../../cad-worker/tests/plans/two_rooms.json', import.meta.url), 'utf8'));
+
+async function setup(workerScript) {
+  const { config } = await import('../src/config.js');
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cadw-'));
+  if (workerScript) {
+    // Поддельный «python»: node-скрипт, который пишет результат, как настоящий cad.run.
+    const fake = path.join(work, 'python');
+    fs.writeFileSync(fake, `#!/usr/bin/env node\n${workerScript}`);
+    fs.chmodSync(fake, 0o755);
+    process.env.CAD_WORKER_PYTHON = fake;
+  } else process.env.CAD_WORKER_PYTHON = path.join(work, 'missing');
+  process.env.CAD_WORKER_DIR = work;
+  process.env.CAD_WORKER_SYSTEMD = 'off';
+  return import('../src/cad.js');
+}
+
+const OK = `const [, , , , plan, out, , formats] = process.argv; const fs = require('fs'); fs.mkdirSync(out, {recursive: true});
+process.stderr.write('STAGE 0.5 Пишем\\n'); for (const f of formats.split(',')) fs.writeFileSync(out + '/model.' + f, 'ISO-10303-21;');
+fs.writeFileSync(out + '/result.json', JSON.stringify({ cpuSeconds: 1.2, walls: 5 }));`;
+
+test('cad: plan check — version, walls, sizes', async () => {
+  const cad = await setup();
+  const s = cad.inspect(plan);
+  assert.equal(s.walls, 5);
+  assert.equal(s.rooms, 2);
+  assert.equal(s.area, 34);
+  assert.throws(() => cad.inspect({ ...plan, version: 2 }), /Версия/);
+  assert.throws(() => cad.inspect({ version: 1, levels: [{ walls: [], rooms: [] }] }), /нет стен/);
+  const broken = structuredClone(plan);
+  broken.levels[0].openings[0].wall = 42;
+  assert.throws(() => cad.inspect(broken), /проём/);
+});
+
+test('cad: job runs through the worker, file is served only to its owner', async () => {
+  const cad = await setup(OK);
+  assert.ok(cad.enabled());
+  const job = cad.create({ plan, formats: ['ifc', 'step'], title: 'Квартира' }, 'inst-1', { credits: 3 });
+  assert.equal(job.status, 'queued');
+  await cad.idle();
+  const done = cad.status(job.id, 'inst-1');
+  assert.equal(done.status, 'ready', done.message);
+  assert.deepEqual(done.files, ['ifc', 'step']);
+  const file = cad.filePath(job.id, 'inst-1', 'ifc');
+  assert.equal(file.name, 'Квартира.ifc');
+  assert.throws(() => cad.status(job.id, 'inst-2'), /не найдена/);
+  assert.throws(() => cad.filePath(job.id, 'inst-1', 'dwg'), /не готов/);
+});
+
+test('cad: a failed export refunds once and is cleaned up after N days', async () => {
+  const cad = await setup(`process.stderr.write('FAIL модель не собралась\\n'); process.exit(2);`);
+  const refunds = [];
+  cad.setHooks({ refund: (meta) => refunds.push(meta.credits) });
+  const job = cad.create({ plan, formats: ['ifc'] }, 'inst-1', { credits: 4 });
+  await cad.idle();
+  const failed = cad.status(job.id, 'inst-1');
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.message, /модель не собралась/);
+  assert.deepEqual(refunds, [4]);
+  cad.cleanup(Date.now() + 8 * 86_400_000);
+  assert.throws(() => cad.status(job.id, 'inst-1'), /не найдена/);
+});
