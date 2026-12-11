@@ -203159,25 +203159,25 @@
         }
       }
     },
-    "Речь распознаёт служба распознавания Apple (без интернета — сам iPhone), а текст фразы обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Вместе с фразой уходит краткая сводка открытого объекта: бюджет, задачи, этапы и комнаты — без адреса, имён и телефонов. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
+    "Речь распознаёт служба распознавания Apple (без интернета — сам iPhone). Текст фразы, краткая сводка открытого объекта (бюджет, задачи, этапы и комнаты — без адреса, имён и телефонов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ-сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится только на этом телефоне.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech is recognized by Apple's speech recognition service (offline, by the iPhone itself), and our AI server processes the text only to understand your request. A short summary of the open project goes with each request: budget, tasks, stages and rooms — without the address, names or phone numbers. The assistant's voice is synthesized. What it remembers about you is stored only on this phone."
+            "value": "Speech is recognized by Apple’s speech recognition service (offline, by the iPhone itself). Our server sends the text of the phrase, a short summary of the open project (budget, tasks, stages and rooms — without the address, names or phone numbers) and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored only on this phone."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La voz la reconoce el servicio de reconocimiento de Apple (sin internet, el propio iPhone) y nuestro servidor de IA procesa el texto solo para entender lo que pides. Con cada petición se envía un breve resumen del proyecto abierto: presupuesto, tareas, etapas y habitaciones, sin dirección, nombres ni teléfonos. La voz del asistente es sintetizada. Lo que recuerda de ti se guarda solo en este teléfono."
+            "value": "La voz la reconoce el servicio de reconocimiento de Apple (sin internet, el propio iPhone). Nuestro servidor envía el texto de la frase, un breve resumen del proyecto abierto (presupuesto, tareas, etapas y habitaciones, sin dirección, nombres ni teléfonos) y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda solo en este teléfono."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "语音由 Apple 语音识别服务识别（无网络时由 iPhone 本机识别），我们的 AI 服务器处理文字只为理解你的请求。每次请求会附带当前项目的简短摘要：预算、任务、阶段和房间——不含地址、姓名和电话。助手的声音为语音合成。助手对你的记忆只保存在这部手机上。"
+            "value": "语音由 Apple 语音识别服务识别（无网络时由 iPhone 本机识别）。我们的服务器会把这句话的文字、当前项目的简短摘要（预算、任务、阶段和房间——不含地址、姓名和电话）以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。关于你的记忆只保存在这部手机上。"
           }
         }
       }
@@ -206973,29 +206973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以说什么"
-          }
-        }
-      }
-    },
-    "Ваши фразы распознаёт iPhone и обрабатывает наш сервер с ИИ — только чтобы понять просьбу. Голос помощника — синтез речи. Память о вас хранится только на этом телефоне.": {
-      "extractionState": "stale",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your phrases are recognized by iPhone and processed by our AI server — only to understand the request. The assistant's voice is synthesized speech. What it remembers about you is stored only on this phone."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El iPhone reconoce tus frases y nuestro servidor con IA las procesa, solo para entender la petición. La voz del asistente es síntesis de voz. Lo que recuerda de ti se guarda solo en este teléfono."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的话由 iPhone 识别，并由我们的 AI 服务器处理——仅用于理解请求。助手的声音是语音合成。关于你的记忆只保存在这部手机上。"
           }
         }
       }
