@@ -277,6 +277,15 @@ async function keyedRender(installId, key, draw) {
   try { return await job; } finally { renderInflight.delete(id); }
 }
 
+/** Ответ рендера с чеком: из кэша — 0 списано; остаток кредитов после запроса (если оплата включена). */
+function renderReceipt(installId, answer) {
+  const out = { ...answer };
+  if (out.cached) out.chargedCredits = 0;
+  const balance = billing.balanceOf(installId);
+  if (balance !== null) out.balance = balance;
+  return out;
+}
+
 /** Знаков в переписке и фото — для оценки токенов запроса. */
 function textSize(system, messages, extraChars = 0) {
   let chars = String(system || '').length + extraChars, images = 0;
@@ -340,7 +349,7 @@ async function paidCall(call, fn) {
     throw error;
   }
 }
-async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref }, fn) {
+async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref, receipt }, fn) {
   const bk = billingKind ?? kind;
   const paid = consume(kind, installId, ip, units, bk, attested, ref);
   const track = {};
@@ -349,6 +358,8 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units });
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
+    // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
+    if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
@@ -894,13 +905,29 @@ async function handle(req, res) {
     const answer = await keyedRender(installId, body.requestKey, async () => {
       const draw = () => renderWithFallback(engines, params);
       const free = recipe && units?.v2 && freeRedraw(installId, body.requestKey, units);
+      const receipt = {};
       const { image, engine } = free
         ? await redrawCall(installId, units, draw)
-        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey }, draw);
+        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, receipt }, draw);
       // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
-      return { image, engine: engine.id, title: engine.title, ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
+      // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
+      return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
+        ...(free ? {} : { paidCredits: Number(units?.credits) || 0 }) };
     });
-    return send(res, 200, answer);
+    // Повтор из кэша (тот же ключ) ничего не списывает; остаток — после этого запроса.
+    return send(res, 200, renderReceipt(installId, answer));
+  }
+
+  // Приложение отбраковало кадр (геометрия не прошла проверку ни в одной попытке, показан точный 3D‑кадр):
+  // кредиты за оплаченную попытку «…:a1» возвращаются. См. billing.rejectRender — ограничения.
+  if (url.pathname === '/v1/ai/render/reject') {
+    const key = typeof body.requestKey === 'string' ? body.requestKey : '';
+    if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа кадра.');
+    // Возвращаем за первую (оплаченную) попытку кадра, даже если приложение прислало ключ перерисовки.
+    const paidKey = key.replace(/:a[23]$/, ':a1');
+    const result = billing.rejectRender(installId, paidKey);
+    if (result.refunded > 0) console.log('[render-reject]', String(body.reason || 'geometry').slice(0, 40), result.refunded);
+    return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
   }
 
   if (url.pathname === '/v1/ai/image') {

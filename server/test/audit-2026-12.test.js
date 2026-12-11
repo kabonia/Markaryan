@@ -194,3 +194,27 @@ test('общий объект: повторное «Поделиться» от�
     config.dataDir = before;
   }
 });
+
+test('отбракованный кадр: кредиты за оплаченную попытку возвращаются один раз, с лимитом в сутки', () => {
+  billing.reset();
+  const id = 'reject-install-0001';
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:rj');
+  const start = billing.account(id).credits;
+  const paid = billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-1:a1' });
+  assert.ok(paid.credits > 0);
+  assert.equal(billing.chargedFor(id, paid.op), paid.credits);
+  const r = billing.rejectRender(id, 'frame-1:a1');
+  assert.equal(r.refunded, paid.credits);
+  assert.equal(r.balance, start);
+  assert.equal(billing.rejectRender(id, 'frame-1:a1').reason, 'already');
+  assert.equal(billing.rejectRender(id, 'чужой-кадр:a1').reason, 'not-found');
+  assert.equal(billing.rejectRender('other-install-0001', 'frame-1:a1').reason, 'not-found');
+  // Старше 30 минут — не возвращается.
+  billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-old:a1' });
+  assert.equal(billing.rejectRender(id, 'frame-old:a1', { now: Date.now() + 31 * 60_000 }).reason, 'expired');
+  // Не больше 5 в сутки.
+  for (let i = 2; i <= 6; i += 1) billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: `frame-${i}:a1` });
+  const results = [2, 3, 4, 5, 6].map((i) => billing.rejectRender(id, `frame-${i}:a1`));
+  assert.equal(results.filter((x) => x.refunded > 0).length, 4);
+  assert.equal(results.at(-1).reason, 'limit');
+});

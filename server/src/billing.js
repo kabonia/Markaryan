@@ -357,7 +357,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
     if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
-    remember(acc, { kind, used: fromPack.used, op, ref });
+    remember(acc, { kind, used: fromPack.used, op, ref, charged: amount });
     acc.credits -= amount;
     log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
@@ -365,7 +365,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
       throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
     }
     acc.credits -= amount;
-    remember(acc, { kind, used: {}, op, ref });
+    remember(acc, { kind, used: {}, op, ref, charged: amount });
     log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
   }
   save();
@@ -439,6 +439,9 @@ function remember(acc, use) {
 export function settle(installId, kind, units, costUsd, extraCredits = 0, paid = null) {
   if (!enabled()) return 0;
   const change = settleCredits(installId, kind, units, costUsd, extraCredits, paid);
+  // Сколько в итоге списано за операцию (с доплатой или сверкой) — для «фактически списано» и возврата за брак.
+  const use = paid?.op ? load().accounts[installId]?.packUses?.find((u) => u.op === paid.op) : null;
+  if (use && change) { use.charged = Math.max(0, (use.charged || 0) + change); save(); }
   // Готово: операция в истории — «Готово» (без этой отметки она «идёт», пока не выйдет её время).
   if (paid?.op && (paid.credits > 0 || paid.pack)) log({ installId, type: 'done', kind, ...opFields(paid) });
   return change;
@@ -573,6 +576,54 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   if (back || more || amount || last?.free) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits, ...tag });
   save();
   return back;
+}
+
+/** Сколько кредитов фактически списано за операцию (после сверки по факту); null — операция не найдена. */
+export function chargedFor(installId, op) {
+  if (!enabled() || !op) return null;
+  const use = load().accounts[installId]?.packUses?.find((u) => u.op === op);
+  return use ? (use.charged || 0) : null;
+}
+
+/** Остаток кредитов установки (без создания аккаунта); null — оплата выключена или аккаунта нет. */
+export function balanceOf(installId) {
+  if (!enabled()) return null;
+  const acc = load().accounts[installId];
+  return acc ? acc.credits : null;
+}
+
+const REJECT_MAX_AGE_MS = 30 * 60_000;
+const REJECTS_PER_DAY = () => Math.max(0, Number(process.env.RENDER_REJECTS_PER_DAY ?? 5) || 0);
+/**
+ * Кадр отбракован приложением (ИИ исказил геометрию, все попытки не прошли проверку, человек получил точный 3D‑кадр):
+ * кредиты за оплаченную попытку с ключом `ref` возвращаются целиком (пакет — единицами пакета). Только своя операция,
+ * не старше 30 минут, один раз, не больше RENDER_REJECTS_PER_DAY (5) возвратов в сутки на установку.
+ * Ответ: {refunded, balance, reason?} — reason: 'not-found' | 'already' | 'expired' | 'limit' | 'free'.
+ */
+export function rejectRender(installId, ref, { kind = 'imageEdit', now = Date.now() } = {}) {
+  ref = cleanRef(ref);
+  if (!enabled()) return { refunded: 0, balance: null, reason: 'free' };
+  const acc = load().accounts[installId];
+  const use = ref ? acc?.packUses?.findLast((u) => u.ref === ref && u.kind === kind) : null;
+  if (!acc || !use) return { refunded: 0, balance: acc?.credits ?? null, reason: 'not-found' };
+  if (use.rejected) return { refunded: 0, balance: acc.credits, reason: 'already' };
+  if (now - use.at > REJECT_MAX_AGE_MS) return { refunded: 0, balance: acc.credits, reason: 'expired' };
+  if (use.free || (!(use.charged > 0) && !Object.keys(use.used || {}).length)) return { refunded: 0, balance: acc.credits, reason: 'free' };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (acc.rejectDay !== day) { acc.rejectDay = day; acc.rejectCount = 0; }
+  if (acc.rejectCount >= REJECTS_PER_DAY()) return { refunded: 0, balance: acc.credits, reason: 'limit' };
+  acc.rejectCount += 1;
+  use.rejected = true;
+  const tag = opFields(use);
+  if (Object.keys(use.used || {}).length) {
+    for (const [k, n] of Object.entries(use.used)) acc.packs[k] = (acc.packs[k] || 0) + n;
+    log({ installId, type: 'pack-refund', kind, used: use.used, balance: acc.credits, reason: 'rejected', ...tag });
+  }
+  const back = Math.max(0, use.charged || 0);
+  acc.credits += back;
+  log({ installId, type: 'refund', kind, credits: back, kept: 0, balance: acc.credits, reason: 'rejected', ...tag });
+  save();
+  return { refunded: back, balance: acc.credits };
 }
 
 // ---------- buying ----------
