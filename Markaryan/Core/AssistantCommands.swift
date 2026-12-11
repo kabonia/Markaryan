@@ -345,7 +345,8 @@ extension AssistantRules {
         for command in result.commands {
             let removal: Bool
             switch command {
-            case .studio(.deleteSelected): removal = true
+            // «Удали комнату», «удали гостиную» — удаление комнаты плана (студия): тоже удаление.
+            case .studio(.deleteSelected), .studio(.deleteRoom): removal = true
             case .studio(.removeItem) where !deleting && state.lastVerb == "remove":
                 continue   // «Убери диван и стол»: глагол сказан в прошлой части.
             case .studio(.removeItem), .studio(.removeWall), .studio(.removeOpening):
@@ -2685,8 +2686,10 @@ extension AssistantRules {
             if w.has(["разверн", "expand"]) || w.phrase("на весь экран") || w.phrase("во весь экран") || w.phrase("full screen") { return "sheet-full" }
         }
         // Смета этого проекта — не вкладка приложения; «смета по чертежам», «проверь смету» — функции витрины.
-        if w.has(["смет", "estimate", "quote"]), !w.has(["документ", "pdf", "чертеж", "провер", "подрядчик", "переплат", "типов", "площад", "примерн",
-                                                         "ключ", "check", "contractor", "drawing"]) {
+        // «Заложи окно в смету» — просьба посчитать, а не открыть смету: разберёт помощник.
+        if w.has(["смет", "estimate", "quote"]), !w.t.contains(where: fillWords.contains),
+           !w.has(["документ", "pdf", "чертеж", "провер", "подрядчик", "переплат", "типов", "площад", "примерн",
+                   "ключ", "check", "contractor", "drawing"]) {
             return "estimate"
         }
         // «Настройки», «вид и привязки», «открой привязки» — лист «Вид и привязки», а не профиль.
