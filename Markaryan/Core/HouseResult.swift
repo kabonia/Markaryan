@@ -116,6 +116,9 @@ struct HouseResult: Codable, Equatable {
     struct Geo: Codable, Equatable {
         /// Углы дома [широта, долгота] — предварительно (GPS ±5–15 м, компас ±5–10°).
         var footprintLatLon: [[Double]]?
+        /// Точка старта скана; accuracy ≥ 1000 м — место округлено (скан без участка), на карту дом не ставим.
+        var location: Location?
+        struct Location: Codable, Equatable { var accuracy: Double? }
     }
 
     struct Warning: Codable, Equatable { var code: String?; var text: String? }
@@ -253,7 +256,8 @@ struct HouseResult: Codable, Equatable {
 
     /// Дом как постройка на участке (местная система участка) — для проверки отступов.
     func siteBuilding(parcel: CadastralParcel) -> SiteBuilding? {
-        guard let corners = geo?.footprintLatLon, corners.count >= 3, !parcel.isEmpty else { return nil }
+        guard let corners = geo?.footprintLatLon, corners.count >= 3, !parcel.isEmpty,
+              (geo?.location?.accuracy ?? 0) < 500 else { return nil }
         return SiteBuilding(name: "Дом", kind: .house, footprint: GeoMath.local(corners, origin: parcel.centroid))
     }
 }
