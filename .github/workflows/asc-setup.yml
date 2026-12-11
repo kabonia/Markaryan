@@ -21,4 +21,7 @@ jobs:
           BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
           # Адрес сервера для уведомлений App Store (продления, возвраты денег) — из того же секрета, что и в сборке.
           AI_SERVER_PLIST: ${{ secrets.SMETAPRO_SERVER_PLIST || secrets.AI_SERVER_PLIST }}
+          # Покупки, скрытые на сервере (как BILLING_HIDDEN в .env сервера), на проверку не отправляются. Переменная
+          # репозитория не создана — значение по умолчанию из server/src/billing.js; «none» — ничего не скрыто.
+          BILLING_HIDDEN: ${{ vars.BILLING_HIDDEN }}
         run: python3 tools/asc_setup.py $(grep -E '^(setup|iaps|report|fixgroup|clean|submit|subtexts|iaptexts|trial|notify|resubmit|fixsubmit|submitv|replace|unresolved)$' .github/asc-setup.request | tr '\n' ' ')

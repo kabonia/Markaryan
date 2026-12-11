@@ -223260,29 +223260,6 @@
         }
       }
     },
-    "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на этом устройстве исчерпан.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is a test purchase: no money was charged. The test purchase limit on this device has been reached."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es una compra de prueba: no se cobró dinero. Se alcanzó el límite de compras de prueba en este dispositivo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这是测试购买：未扣款。此设备的测试购买次数已达上限。"
-          }
-        }
-      }
-    },
     "Автопродление подписки выключено.": {
       "extractionState": "manual",
       "localizations": {
@@ -233218,6 +233195,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "可从 %@ 起发送结果：服务器不会在选定承包商后立即接受验收，而是在完工后接受。"
+          }
+        }
+      }
+    },
+    "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a test purchase: no money was charged. Today's test purchase limit has been reached."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una compra de prueba: no se cobró dinero. Se alcanzó el límite de compras de prueba de hoy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是测试购买：未扣款。今日测试购买次数已达上限。"
+          }
+        }
+      }
+    },
+    "Лимит функций ИИ по тестовым покупкам App Store исчерпан: деньги за них не списываются, поэтому расход ограничен. Новая тестовая покупка добавит лимит (не больше дневного).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI limit for App Store test purchases has been reached: no money is charged for them, so usage is limited. A new test purchase adds to the limit (up to the daily maximum)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se alcanzó el límite de IA para compras de prueba de App Store: no se cobra dinero por ellas, por eso el uso es limitado. Una nueva compra de prueba amplía el límite (hasta el máximo diario)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 测试购买的 AI 额度已用完：测试购买不扣款，因此用量有限。新的测试购买会增加额度（不超过每日上限）。"
           }
         }
       }

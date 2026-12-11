@@ -245,6 +245,8 @@ const frameHashOf = (image) => crypto.createHash('sha256').update(String(image |
  */
 function freeRedraw(installId, key, units, { frame, attested = true } = {}) {
   if (!freeRedraws() || !billing.enabled() || typeof key !== 'string') return false;
+  // Платные функции аккаунта остановлены (расход больше оплаты, лимит тестовых покупок) — и перерисовок за наш счёт нет.
+  if (billing.isOverdrawn(installId)) return false;
   // ATTEST_STRICT=…,redraw — перерисовки за счёт сервера только подлинному приложению.
   if (!attested && billing.attestStrict().has('redraw')) return false;
   const base = userRedrawBase(key);
@@ -390,6 +392,8 @@ function consume(kind, installId, ip, units, billingKind, attested = false, ref 
   const free = !(paid.credits > 0 || paid.pack);
   try {
     if (free) limitConsume(kind, installId, ip); else limitConsumePaid(installId);
+    // Тестовые покупки App Store: бюджет вызова — в резерв до его конца (402, если лимит не позволяет).
+    billing.hold(installId, bk, paid);
   } catch (error) {
     billing.refund(installId, bk, paid.credits, { costUsd: 0, op: paid.op });
     throw error;
@@ -441,7 +445,8 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   // в журнал расходов (overspend) и учитывается в ценах.
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
-    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход наш, а не против выручки аккаунта.
+    const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !(paid.credits > 0)), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
     // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
     const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
@@ -673,7 +678,12 @@ async function handle(req, res) {
     const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
     return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
-  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') return send(res, 200, { ...payments.appleSync(installId, await readBody(req, 1024 * 1024)), me: billing.me(installId, { ip, attested, ...devGiftOptions() }) });
+  if (req.method === 'POST' && url.pathname === '/v1/billing/apple') {
+    const synced = payments.appleSync(installId, await readBody(req, 1024 * 1024));
+    // Тот же баланс, что и /v1/billing/me (с таблицей цен): приложение заменяет им свой — цены не откатываются к старым.
+    const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
+    return send(res, 200, { ...synced, me: pricingV2(req) ? { ...me, pricing: pricingTable() } : me });
+  }
   // Из приложения автосписание можно только выключить (App Store 3.1.1): включают его при оплате на сайте.
   if (req.method === 'POST' && url.pathname === '/v1/billing/autopay') {
     const body = await readBody(req, 4096);
@@ -894,7 +904,7 @@ async function handle(req, res) {
     const track = {};
     try {
       await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, paidBy: paidByOf(paid) });
+        { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !started && !(paid.credits > 0)), track, units, op: paid.op, paidBy: paidByOf(paid) });
       billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
@@ -964,12 +974,16 @@ async function handle(req, res) {
     // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
     let paid = null;
     try {
+      // Новая фраза за кредиты — платный расход (защита от перерасхода видит и озвучку); из квоты дня и сбой (возврат
+      // целиком) — бесплатный.
       const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
-        { installId, free: true, paidBy: () => paidByOf(paid) });
+        { installId, free: (ok) => !ok || !(paid?.credits > 0), paidBy: () => paidByOf(paid) });
       return sendAudio(res, result);
     } catch (error) {
       if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
       throw error;
+    } finally {
+      if (paid) billing.release(installId, { op: paid.op });
     }
   }
 

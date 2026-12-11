@@ -83,5 +83,5 @@ export async function json({ system, messages, schema, name = 'result', maxToken
   return parseLooseJSON(content);
 }
 
-/** Фото в Hermes не направляем: с картинками цепочка идёт дальше (helper с фото не роутится). */
-export const supportsVision = () => true;
+/** Фото в Hermes не направляем: вопрос помощника с фото идёт обычной цепочкой (ai.chat), и в цепочке Hermes их не берёт. */
+export const supportsVision = () => false;

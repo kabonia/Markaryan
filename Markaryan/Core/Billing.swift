@@ -143,7 +143,7 @@ final class BillingCenter: ObservableObject {
                     Haptics.success()
                 case .sandbox:
                     await transaction.finish()
-                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на этом устройстве исчерпан.".tr
+                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
                 case .otherAccount:
                     message = "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.".tr
                 case .notDelivered:
