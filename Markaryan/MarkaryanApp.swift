@@ -11,7 +11,8 @@ import Combine
         if !AppLanguage.isRussian {
             ParcelRules.locale = .current; RoomMaterials.locale = .current
             CalculationEngine.locale = .current
-            CalculationEngine.currencySymbol = Locale.current.currencySymbol ?? "$"
+            // Цены в приложении — рубли (рынок городов России), без пересчёта: подпись «$» или «€» к ним вводила в заблуждение.
+            CalculationEngine.currencySymbol = "₽"
         }
         Self.applyAppearance()
     }

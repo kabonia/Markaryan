@@ -501,6 +501,11 @@ final class DocEstimateCenter: ObservableObject {
         if let data = try? JSONEncoder().encode(pendingStarts) { UserDefaults.standard.set(data, forKey: Self.pendingKey) }
     }
 
+    /// Есть ли готовая смета — без чтения и разбора JSON (для списков, которые проверяют это на каждой перерисовке).
+    func hasResult(_ id: String) -> Bool {
+        saved.contains { $0.id == id } || FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("\(id).json").path)
+    }
+
     func result(_ id: String) -> DocEstimateResult? {
         guard let data = try? Data(contentsOf: Self.folder.appendingPathComponent("\(id).json")) else { return nil }
         return try? JSONDecoder().decode(DocEstimateResult.self, from: data)

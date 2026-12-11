@@ -374,7 +374,7 @@ struct ProposalExportSheet: View {
             await MainActor.run {
                 generating = false
                 guard let url else { failed = true; return }
-                issued(r, details: d)
+                issued(r, details: d, pdf: url)
                 Haptics.success()
                 shareFile = SharedFile(url: url)
             }
@@ -393,10 +393,11 @@ struct ProposalExportSheet: View {
     }
 
     /// КП выдано: номер по порядку сдвигается, КП и заказчик — в журнал.
-    private func issued(_ r: DocEstimateResult, details d: ProposalDetails) {
+    private func issued(_ r: DocEstimateResult, details d: ProposalDetails, pdf: URL) {
         let number = d.number.trimmingCharacters(in: .whitespacesAndNewlines)
         ProposalNumbering.commit(number)
-        history.add(ProposalRecord(number: number, estimateTitle: result.title, customer: d.customer, total: r.totals.typical.total))
+        history.add(ProposalRecord(number: number, estimateTitle: result.title, customer: d.customer, total: r.totals.typical.total,
+                                   pdfFile: ProposalRecord.keepPDF(pdf, number: number)))
     }
 }
 
@@ -530,7 +531,14 @@ struct ProposalHistoryView: View {
                     if !record.customer.isEmpty {
                         Text(record.customer.summary).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                     }
-                    Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(Theme.muted)
+                    HStack {
+                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(Theme.muted)
+                        Spacer()
+                        if let url = record.pdfURL {
+                            ShareLink(item: url) { Label("PDF", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
+                                .buttonStyle(.borderless).tint(Theme.accent)
+                        }
+                    }
                 }
                 .padding(.vertical, 2)
             }

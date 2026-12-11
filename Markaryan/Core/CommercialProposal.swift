@@ -195,9 +195,38 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
     var estimateTitle = ""
     var customer = ProposalCustomer()
     var total: Double = 0
+    /// Копия выданного PDF (имя файла в Application Support/Proposals) — отправить ещё раз из «Выданных КП».
+    var pdfFile: String? = nil
 
-    init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double) {
+    init(number: String, date: Date = Date(), estimateTitle: String, customer: ProposalCustomer, total: Double, pdfFile: String? = nil) {
         self.number = number; self.date = date; self.estimateTitle = estimateTitle; self.customer = customer; self.total = total
+        self.pdfFile = pdfFile
+    }
+
+    static var folder: URL {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Proposals", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// PDF этого КП, если копия на месте.
+    var pdfURL: URL? {
+        guard let pdfFile else { return nil }
+        let url = Self.folder.appendingPathComponent(pdfFile)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Сохранить копию PDF (из временной папки, которую iOS чистит); имя — номер КП.
+    static func keepPDF(_ source: URL, number: String) -> String? {
+        let safe = String(number.map { "/\\:*?\"<>|".contains($0) ? "-" : $0 }.prefix(60))
+        let name = "\(safe.isEmpty ? "КП" : safe) \(UUID().uuidString.prefix(6)).pdf"
+        let target = folder.appendingPathComponent(name)
+        do {
+            try FileManager.default.copyItem(at: source, to: target)
+            return name
+        } catch {
+            return nil
+        }
     }
 
     // Every field is optional when reading: a later version may add fields without losing what was saved.
@@ -209,6 +238,7 @@ struct ProposalRecord: Codable, Hashable, Identifiable {
         estimateTitle = (try? c.decodeIfPresent(String.self, forKey: .estimateTitle)) ?? ""
         customer = (try? c.decodeIfPresent(ProposalCustomer.self, forKey: .customer)) ?? ProposalCustomer()
         total = (try? c.decodeIfPresent(Double.self, forKey: .total)) ?? 0
+        pdfFile = try? c.decodeIfPresent(String.self, forKey: .pdfFile)
     }
 }
 
@@ -247,6 +277,8 @@ final class ProposalHistoryStore: ObservableObject {
 
     /// КП сформировано: запись с тем же номером заменяется, новая — первой.
     func add(_ record: ProposalRecord) {
+        // Тот же номер выдан заново — старая копия PDF больше не нужна.
+        for old in records where old.number == record.number { if let url = old.pdfURL { try? FileManager.default.removeItem(at: url) } }
         var list = records.filter { $0.number != record.number }
         list.insert(record, at: 0)
         if list.count > Self.limit { list = Array(list.prefix(Self.limit)) }
@@ -255,6 +287,7 @@ final class ProposalHistoryStore: ObservableObject {
 
     func remove(atOffsets offsets: IndexSet) {
         var list = records
+        for index in offsets where list.indices.contains(index) { if let url = list[index].pdfURL { try? FileManager.default.removeItem(at: url) } }
         list.remove(atOffsets: offsets)
         records = list
     }
