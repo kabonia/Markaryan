@@ -48,6 +48,8 @@ struct Tender: Codable, Identifiable, Hashable {
     var winner: String?
     /// Когда выбран подрядчик (если сервер присылает); иначе — дата, запомненная в телефоне при выборе.
     var chosenAt: String?
+    /// С какого момента сервер примет приёмку — новые серверы присылают сами, со своим сроком ожидания.
+    var reviewFrom: String?
     var lines: [TenderLine]
     var bids: [TenderBid]
 
@@ -238,17 +240,19 @@ struct TenderLineDraft {
         } catch { self.error = error.localizedDescription; return nil }
     }
 
-    /// Сервер принимает приёмку не раньше чем через 7 дней после выбора подрядчика.
+    /// Сколько ждёт сервер после выбора подрядчика, если не прислал срок сам (`reviewFrom`): 7 суток.
     static let reviewDays = 7
 
-    /// С какого дня можно отправить приёмку: дата выбора подрядчика (сервер или телефон) + 7 дней; nil — не знаем.
+    /// С какого момента можно отправить приёмку: срок от сервера, иначе дата выбора подрядчика (сервер или телефон)
+    /// + 7 × 24 ч — сервер считает часами, а не календарными днями; nil — не знаем.
     func reviewOpens(_ tender: Tender) -> Date? {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let server = tender.chosenAt.flatMap { iso.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        func date(_ text: String?) -> Date? { text.flatMap { iso.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } }
+        if let from = date(tender.reviewFrom) { return from }
         let local = UserDefaults.standard.object(forKey: "tenderChosen.\(tender.id)") as? Date
-        guard let chosen = server ?? local else { return nil }
-        return Calendar.current.date(byAdding: .day, value: Self.reviewDays, to: chosen)
+        guard let chosen = date(tender.chosenAt) ?? local else { return nil }
+        return chosen.addingTimeInterval(TimeInterval(Self.reviewDays) * 86_400)
     }
 
     func object(of tender: Tender) -> UUID? { UserDefaults.standard.string(forKey: "tenderObject.\(tender.id)").flatMap(UUID.init(uuidString:)) }
