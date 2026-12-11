@@ -1296,5 +1296,90 @@ do {
     near(plan.airVolume, 4 * 3 * 2.7 - 0.2025 + 0.06, 1e-6, "air volume: box taken, niche added")
 }
 
+// Геометрия помещения 4: тот же скан в повёрнутой и сдвинутой системе скана — те же цифры в координатах плана.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, _ in surface == "floor" || surface == "left" }
+    mesh.warped(v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0), normal: v3(0, 0, 1)) { 0.003 * $0.x }
+    mesh.warped(v3(0, 0, 0), v3(0, 3, 0), v3(0, 0, 2.7), normal: v3(1, 0, 0)) { 0.02 * $0.z / 2.7 }
+    let straight = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0).survey
+    plan.placement = PlanPlacement(x: 2.5, y: -1.0, rotation: 0.6)
+    let placed = ScanFeatureFinder.analyze(chunks: [mesh.chunk(placement: plan.placement, floorY: -1.4)], plan: plan, floorY: -1.4).survey
+    near(placed?.floor?.slope ?? 0, straight?.floor?.slope ?? 1, 0.0004, "placed survey: floor slope")
+    near(cos((placed?.floor?.direction ?? 0) - (straight?.floor?.direction ?? 1)), 1, 0.01, "placed survey: slope direction in the plan frame")
+    let leftNumber = wallNumberAt(plan, 0, 1.5)
+    near(placed?.walls.first { $0.number == leftNumber }?.plumb ?? 0, 0.02, 0.004, "placed survey: left wall lean")
+    near(placed?.height ?? 0, straight?.height ?? 1, 0.01, "placed survey: height")
+    if let a = placed?.floor?.grid, let b = straight?.floor?.grid {
+        check(a.columns == b.columns && a.rows == b.rows, "placed survey: same floor map \(a.columns)×\(a.rows) vs \(b.columns)×\(b.rows)")
+        near(a.center(0, 0).distance(to: b.center(0, 0)), 0, 0.05, "placed survey: same map origin on the plan")
+    } else { check(false, "placed survey: floor maps") }
+}
+
+// Геометрия помещения 5: потолок не виден — ни потолка, ни высоты; пол и стены измерены.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, _ in surface == "ceiling" }
+    let survey = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0).survey
+    check(survey != nil && survey?.ceiling == nil && survey?.height == nil, "no ceiling: ceiling and height unknown")
+    check(survey?.floor != nil && survey?.walls.count == 4, "no ceiling: floor and four walls measured")
+    check(!(survey?.lines().contains { $0.id == "ceiling" || $0.id == "height" } ?? true), "no ceiling: no ceiling lines")
+}
+
+// Геометрия помещения 6: колонна посреди комнаты — не горб пола и не провис потолка; кладовка 1 × 0,9 м и пустой план — без падений.
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    var plan = room(outline, walls(outline))
+    plan.columns = [PlanColumn(center: pt(2.5, 2), width: 0.4, depth: 0.4)]
+    var mesh = TestMesh()
+    mesh.shell(5, 4, 2.7) { surface, p in (surface == "floor" || surface == "ceiling") && abs(p.x - 2.5) < 0.2 && abs(p.y - 2) < 0.2 }
+    mesh.block(2.3, 1.8, 2.7, 2.2, 0, 2.7, ["-x", "+x", "-y", "+y"])
+    let survey = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plan, floorY: 0).survey
+    check((survey?.floor?.range ?? 1) < 0.006 && (survey?.ceiling?.range ?? 1) < 0.006,
+          "column: floor and ceiling even — \(survey?.floor?.range ?? -1), \(survey?.ceiling?.range ?? -1)")
+    check(survey.map { $0.walls.allSatisfy { $0.range < 0.008 } && $0.corners.allSatisfy { RoomSurvey.grade(corner: $0) == .good } } ?? false,
+          "column: walls even, corners square")
+    let closet = [pt(0, 0), pt(1, 0), pt(1, 0.9), pt(0, 0.9)]
+    var small = TestMesh()
+    small.shell(1, 0.9, 2.5) { _, _ in false }
+    check(ScanFeatureFinder.analyze(chunks: [small.chunk()], plan: room(closet, walls(closet)), floorY: 0).survey != nil, "closet: measured")
+    let empty = ScanFeatureFinder.analyze(chunks: [TestMesh().chunk()], plan: room(closet, []), floorY: 0)
+    check(empty.features.isEmpty && empty.survey == nil, "empty plan and mesh: nothing found, nothing measured")
+}
+
+// Геометрия помещения 7: дверь, окно с откосами и стол — стены с проёмами ровные и вертикальные, стол не горб пола.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    entry.elevation = 0
+    var window = PlanSegment(kind: .window, start: pt(1.5, 0), end: pt(2.7, 0), height: 1.4)
+    window.elevation = 0.9
+    let table = PlanObject(name: "Стол", center: pt(2.6, 1.6), width: 1.2, depth: 0.8, rotation: 0, height: 0.75)
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "top": return within(p.x, 1.5, 2.7) && within(p.z, 0.9, 2.3)
+        case "floor": return within(p.x, 2.0, 3.2) && within(p.y, 1.2, 2.0)
+        default: return false
+        }
+    }
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0, 1.4), normal: v3(0, 1, 0))
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, 1))
+    mesh.quad(v3(1.5, -0.2, 2.3), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, -1))
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(1, 0, 0))
+    mesh.quad(v3(2.7, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(-1, 0, 0))
+    mesh.block(2.0, 1.2, 3.2, 2.0, 0, 0.75, ["-x", "+x", "-y", "+y", "+h"])
+    let plain = room(outline, walls(outline) + [entry, window], objects: [table])
+    let survey = ScanFeatureFinder.analyze(chunks: [mesh.chunk()], plan: plain, floorY: 0).survey
+    check((survey?.floor?.range ?? 1) < 0.006, "openings: floor even — \(survey?.floor?.range ?? -1)")
+    check(survey.map { $0.walls.count == 4 && $0.walls.allSatisfy { $0.range < 0.008 && abs($0.plumb) < 0.004 } } ?? false,
+          "openings: walls even and plumb — \(survey?.walls.map { ($0.number, $0.range, $0.plumb) } ?? [])")
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }
