@@ -479,7 +479,8 @@ struct PhotoCountView: View {
     @MainActor private func share() {
         var urls: [URL] = []
         for (index, part) in session.parts.enumerated() {
-            let renderer = ImageRenderer(content: MarkedPhoto(image: part.image, points: part.points, onTap: nil).frame(width: 1200, height: 1200 * part.image.size.height / max(1, part.image.size.width)))
+            let renderer = ImageRenderer(content: MarkedPhoto(image: part.image, points: part.points, onTap: nil).frame(width: 1200, height: 1200 * part.image.size.height / max(1, part.image.size.width))
+                .environment(\.colorScheme, .light))
             renderer.scale = 1
             guard let image = renderer.uiImage, let data = BrandGraphics.watermarked(image).jpegData(compressionQuality: 0.85) else { continue }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("Счёт-часть\(index + 1)-\(part.points.count)шт-\(Int(Date().timeIntervalSince1970)).jpg")
