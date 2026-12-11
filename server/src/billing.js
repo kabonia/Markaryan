@@ -533,7 +533,14 @@ function trueUp(installId, kind, costUsd, charged, extraCredits, { refund = true
   const carry = refund ? Math.min(0.999, Math.max(0, Number(acc.carry) || 0)) : 0;
   const target = Math.max(exact > 0 ? 1 : 0, Math.ceil(exact - carry - 1e-6));
   // Переплата этого вызова (итог − точная цена) копится, только если она есть на самом деле (доплату ограничил потолок — нет).
-  const remember = (final) => { if (refund) acc.carry = Math.round(Math.min(0.999, Math.max(0, carry + final - exact)) * 10_000) / 10_000; };
+  // Сдвиг дроби запоминается в списании операции: при возврате за брак (rejectRender) он откатывается вместе с кредитами.
+  const remember = (final) => {
+    if (!refund) return;
+    const before = Number(acc.carry) || 0;
+    acc.carry = Math.round(Math.min(0.999, Math.max(0, carry + final - exact)) * 10_000) / 10_000;
+    const use = op ? acc.packUses?.findLast((u) => u.op === op) : null;
+    if (use) use.carryDelta = Math.round(((use.carryDelta || 0) + acc.carry - before) * 10_000) / 10_000;
+  };
   const costRub = Math.round((Number(costUsd) || 0) * RUB_PER_USD_COST * 100) / 100;
   // Отвечал провайдер без цены в ответе (Hermes и др.) — счётчик неполный: не возвращаем, остаётся оценка.
   if (target < charged && !refund) return 0;
@@ -660,6 +667,11 @@ export function chargedFor(installId, op) {
   return use ? (use.charged || 0) : null;
 }
 
+/** Уже переплаченная дробь кредита установки (0…1), засчитывается в следующую операцию (trueUp). */
+export function carryOf(installId) {
+  return Math.min(0.999, Math.max(0, Number(load().accounts[installId]?.carry) || 0));
+}
+
 /** Остаток кредитов установки (без создания аккаунта); null — оплата выключена или аккаунта нет. */
 export function balanceOf(installId) {
   if (!enabled()) return null;
@@ -696,6 +708,8 @@ export function rejectRender(installId, ref, { kind = 'imageEdit', now = Date.no
   }
   const back = Math.max(0, use.charged || 0);
   acc.credits += back;
+  // Дробь, накопленная этой операцией, тоже возвращается в прежнее состояние (иначе следующая операция дешевле/дороже).
+  if (use.carryDelta) acc.carry = Math.round(Math.min(0.999, Math.max(0, (Number(acc.carry) || 0) - use.carryDelta)) * 10_000) / 10_000;
   log({ installId, type: 'refund', kind, credits: back, kept: 0, balance: acc.credits, reason: 'rejected', ...tag });
   save();
   return { refunded: back, balance: acc.credits };

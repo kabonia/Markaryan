@@ -67,6 +67,7 @@ const packRubPerListCredit = packList > 0 ? packNet / packList
 const kinds = {};
 const K = (kind) => (kinds[kind] ||= { calls: 0, paidCalls: 0, zeroCalls: 0, failed: 0, usd: 0, paidUsd: 0, zeroUsd: 0, ratios: [], credits: 0, packUses: 0, packListCredits: 0, refunds: 0 });
 for (const r of costs) {
+  if (r.kind === 'overspend') continue; // справочная строка: себестоимость этого вызова уже в его собственной строке
   const k = K(r.kind || 'unknown');
   // Плюс расход за счёт сервера вне цены: прерванные кадры подстраховки, оценка провайдеров без цены.
   const usd = (Number(r.usd) || 0) + (Number(r.wasted) || 0) + (Number(r.unmeteredUsd) || 0);

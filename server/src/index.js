@@ -434,10 +434,14 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
   try {
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: paid.free, track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
+    // Дробь кредита, уже переплаченная раньше (acc.carry), засчитывается в эту операцию — её тоже учитываем.
+    const carryBefore = billing.carryOf(installId);
     billing.settle(installId, bk, units, track.usd, extraCredits, { ...paid, unmetered: track.unmetered });
     const charged = billing.chargedFor(installId, paid.op) ?? paid.credits;
-    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.creditsForUsd(bk, track.usd) : 0;
-    if (fair > charged) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), usd: Number(track.usd.toFixed(5)), charged, fair, uncovered: fair - charged });
+    const fair = billing.enabled() && !paid.free && !paid.pack && track.usd > 0 ? pricing.exactCreditsForUsd(bk, track.usd) : 0;
+    const uncovered = Math.round((fair - carryBefore - charged) * 100) / 100;
+    // Строка учёта, не расход: себестоимость вызова уже в его строке (поле usd здесь — справочно, отчёт её не суммирует).
+    if (uncovered > 0.01) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), callUsd: Number(track.usd.toFixed(5)), charged, fair: Math.round(fair * 100) / 100, uncovered });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
     if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     return result;

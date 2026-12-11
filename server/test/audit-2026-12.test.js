@@ -310,3 +310,18 @@ test('учёт: прерванный кадр подстраховки и про
     if (before === undefined) delete process.env.UNMETERED_USD; else process.env.UNMETERED_USD = before;
   }
 });
+
+test('возврат за брак кадра откатывает и накопленную дробь кредита; carryOf видит её', async () => {
+  const pricing = await import('../src/pricing.js');
+  billing.reset();
+  const id = 'reject-carry-0001';
+  billing.grant(id, 'credits_100', 'yookassa', 'yk:rc');
+  // Цена 1,4 кредита: списано 2 (вверх), 0,6 переплачено и копится.
+  const usd = 1.4 / pricing.exactCreditsForUsd('imageEdit', 1);
+  const paid = billing.chargeCall(id, 'imageEdit', { v2: true, credits: 4 }, '', { ref: 'frame-c:a1' });
+  billing.settle(id, 'imageEdit', { v2: true, credits: 4 }, usd, 0, paid);
+  assert.equal(billing.chargedFor(id, paid.op), 2);
+  assert.ok(Math.abs(billing.carryOf(id) - 0.6) < 0.01);
+  billing.rejectRender(id, 'frame-c:a1');
+  assert.equal(billing.carryOf(id), 0);
+});
