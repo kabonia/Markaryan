@@ -23,6 +23,7 @@ import * as house from './house.js';
 import * as metal from './metal.js';
 import * as reports from './reports.js';
 import * as support from './support.js';
+import * as consent from './consent.js';
 import * as shares from './shares.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
@@ -589,6 +590,12 @@ async function handle(req, res) {
   }
   // Публичные страницы для App Store: политика конфиденциальности и поддержка (форма → менеджеру в Telegram).
   if (req.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) return html(res, pages.privacy(pages.language(req, url)));
+  if (url.pathname === '/support/admin' || url.pathname.startsWith('/support/admin/')) {
+    const form = req.method === 'POST' ? await readForm(req, 16 * 1024) : null;
+    const answer = await support.admin(req, url.pathname, clientIP(req), form);
+    res.writeHead(answer.status, answer.headers);
+    return res.end(answer.body);
+  }
   if (url.pathname === '/support' || url.pathname === '/support/') {
     const lang = pages.language(req, url);
     if (req.method === 'GET') return html(res, pages.support(lang));
@@ -610,11 +617,14 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media')) return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = String(req.headers['x-install-id'] || '');
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
   const ip = clientIP(req);
+  // Согласие в приложении: пока только счётчик (consent.js).
+  if (req.method === 'POST' && url.pathname === '/v1/consent') return send(res, 200, consent.record(installId, await readBody(req, 4 * 1024)));
+  if (url.pathname === '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   // Запрос подлинного приложения (сессия App Attest) — только таким установкам подарочные кредиты.
   const verified = attest.validSession(installId, req.headers['x-app-session']);
   const attested = attest.mode() === 'off' || verified;

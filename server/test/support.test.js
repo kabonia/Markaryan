@@ -10,6 +10,7 @@ process.env.BILLING_ENABLED = '1';
 process.env.TELEGRAM_BOT_TOKEN = 'test-token';
 process.env.TELEGRAM_CHAT_ID = '42';
 process.env.SUPPORT_POLL = 'off';
+process.env.SUPPORT_TELEGRAM = 'full';
 const billing = await import('../src/billing.js');
 const support = await import('../src/support.js');
 const ID = '00000000-0000-4000-8000-000000000077';
@@ -151,4 +152,43 @@ test('тендер: смета → предложения подрядчиков
   assert.match(t.contractorPage(winner.contractorId), /92 % проверок в норме/);
   assert.equal(t.list(OWNER).tenders.length, 1);
   assert.equal(t.get(OWNER, made.id).bids.find((b) => b.id === winner.id).rating.objects, 1);
+});
+
+test('по умолчанию в Telegram — только номер обращения и экран; текст и фото — на странице менеджера', async () => {
+  billing.reset(); support.reset();
+  delete process.env.SUPPORT_TELEGRAM;
+  process.env.SUPPORT_ADMIN_KEY = 'admin-key-for-tests-1';
+  try {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+    const ticket = await support.create(ID, { topic: 'broken', screen: 'Обмер', text: 'Мой телефон 89161234567, не работает', photo: jpeg, contact: 'me@example.com' });
+    const note = sent.at(-1);
+    assert.match(note.url, /sendMessage/);
+    assert.equal(note.body.text.split('\n')[0], `🆘 Обращение №${ticket.number} · экран «Обмер»`);
+    assert.doesNotMatch(note.body.text, /89161234567|example\.com|баланс|не работает/);
+    await support.reply(ID, ticket.id, { text: 'ещё подробности' });
+    assert.equal(sent.at(-1).body.text, `💬 Обращение №${ticket.number}: новое сообщение`);
+
+    const req = (password) => ({ headers: { authorization: 'Basic ' + Buffer.from(`m:${password}`).toString('base64') } });
+    assert.equal((await support.admin(req('wrong'), '/support/admin', '1.1.1.1')).status, 401);
+    const list = await support.admin(req('admin-key-for-tests-1'), '/support/admin', '1.1.1.2');
+    assert.equal(list.status, 200);
+    assert.match(list.body, new RegExp(`№${ticket.number}`));
+    const page = await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2');
+    assert.match(page.body, /89161234567/);
+    const img = /src="(\/support\/admin\/\d+\/photo\/[^"]+)"/.exec(page.body)[1];
+    const photo = await support.admin(req('admin-key-for-tests-1'), img, '1.1.1.2');
+    assert.equal(photo.headers['Content-Type'], 'image/jpeg');
+
+    // Ответ со страницы: без верного токена не уходит.
+    const token = /name="token" value="([0-9a-f]+)"/.exec(page.body)[1];
+    await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2', new URLSearchParams({ token: 'x', text: 'чужое' }));
+    assert.equal(support.list(ID).tickets[0].messages.at(-1).text, 'ещё подробности');
+    await support.admin(req('admin-key-for-tests-1'), `/support/admin/${ticket.number}`, '1.1.1.2', new URLSearchParams({ token, text: 'Починили' }));
+    const [mine] = support.list(ID).tickets;
+    assert.equal(mine.messages.at(-1).text, 'Починили');
+    assert.equal(mine.status, 'answered');
+  } finally {
+    process.env.SUPPORT_TELEGRAM = 'full';
+    delete process.env.SUPPORT_ADMIN_KEY;
+  }
 });
