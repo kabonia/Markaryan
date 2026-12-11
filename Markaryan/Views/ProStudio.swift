@@ -547,7 +547,7 @@ extension ProStudioView {
         let railTop: CGFloat = safeInsets.top + 4
         let railBottom: CGFloat = railTop + StudioChromeMetrics.railHeight(railCount) + 16 + StudioChromeMetrics.button
         return StudioPlanCanvas(rooms: studio.rooms, revision: studio.revision, focus: studio.focus, selection: studio.selection,
-                                tool: $studio.planTool, openingTemplate: studio.openingTemplate, layers: studio.layers,
+                                tool: $studio.planTool, openingTemplate: $studio.openingTemplate, layers: studio.layers,
                                 flagged: studio.flagged, insets: planInsets, cardBottom: planCardBottom, selectionBottom: planSelectionBottom,
                                 fitToken: fitToken, actions: planActions, isActive: on, landing: studio.landing,
                                 railBottom: railBottom, sheetBottom: planSheetBottom, roomFocusToken: studio.roomFocusToken)
@@ -584,6 +584,8 @@ extension ProStudioView {
         actions.openSize = { openObjectSheet(.size) }
         // Второе касание подписи комнаты или удержание на комнате — меню комнаты у пальца.
         actions.roomMenu = { room, point in openRoomMenu(room, at: point) }
+        // Вторая сторона общей двери из листа «Тип и цена» — тем же шагом «Отменить», что и первая.
+        actions.replaceTwin = { room, plan in studio.replaceTwinPlan(room: room, with: plan) }
         return actions
     }
 
@@ -882,6 +884,7 @@ extension ProStudioView {
                     if studio.rooms.isEmpty, !studio.twinIsSample || isDemo { houseOnlyBanner }
                     if studio.mode == .outside, studio.twinIsSample, !isDemo { sampleBanner }
                     if studio.brush { brushCapsule }
+                    if studio.mode == .inside, studio.tool == .measure, !studio.rooms.isEmpty { measureCapsule }
                 }
             }
             .padding(.leading, leftPanelOpen ? leftPanelWidth + 4 : 0)
@@ -963,6 +966,32 @@ extension ProStudioView {
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
         .glassSurface(in: Capsule())
+    }
+
+    /// Рулетка в 3D: что меряем, итог или подсказка; «×» — снова «Выбор». Видна при любом входе («Ещё», голос, чип в
+    /// «Свет и ракурс»): пока рулетка включена, касания уходят ей, и без плашки выйти было нечем.
+    private var measureCapsule: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "ruler").foregroundStyle(Theme.accent)
+            Text(measureCapsuleText).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+            Button { Haptics.tap(); studio.tool = .select } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+        .glassSurface(in: Capsule())
+    }
+
+    private var measureCapsuleText: String {
+        if let value = studio.measureText { return "Рулетка".tr + ": " + value }
+        switch studio.measureKind {
+        case .length: return (studio.measure.isEmpty ? "Рулетка: коснитесь первой точки" : "Коснитесь второй точки").tr
+        case .area: return "Коснитесь пола комнаты — покажем её площадь".tr
+        case .height: return "Коснитесь пола — покажем высоту потолка в этом месте".tr
+        }
     }
 
     private var brushText: String {
@@ -1667,6 +1696,8 @@ extension ProStudioView {
             studio.planTool = .measure
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            // Дом снаружи: касание этажа открывает разрез, рулетке там нечего мерить — сначала внутрь.
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
             studio.tool = .measure
         }
     }
@@ -2624,6 +2655,7 @@ extension ProStudioView {
             studio.planTool = .measure
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
             studio.measureLongestWall()
         }
         reply(String(format: "Самая длинная стена — %@ м".tr, ProStudioController.metres(longest)), detail: room.plan.name.tr)

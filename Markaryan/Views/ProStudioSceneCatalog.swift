@@ -107,9 +107,11 @@ extension ProStudioController {
     /// Куда ляжет предмет, брошенный в точку экрана 3D: на то, что видно под пальцем (пол, предмет; стена — на 5 см
     /// в комнату), иначе на пол под пальцем. Комната и точка в координатах квартиры; nil — мимо комнат.
     func catalogDropTarget(at point: CGPoint) -> (room: Int, point: PlanPoint)? {
-        guard mode == .inside, let view else { return nil }
+        // Снаружи дома комнат под пальцем не видно — ставить некуда.
+        guard mode == .inside, !(wholeHouse && housePreset == .outside), let view else { return nil }
         var candidates: [PlanPoint] = []
-        let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
+        // Только комнаты этажа: прозрачные верхние этажи «Весь дом» иначе сдвигали бы точку к камере.
+        let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true, .rootNode: roomsNode])
         if let hit = hits.first(where: { !Self.isMark($0.node) }) {
             let p = hit.worldCoordinates, n = hit.worldNormal
             // У стены точка лежит на её лице — чуть в комнату, иначе она «в стене», а не в комнате.
@@ -472,7 +474,9 @@ extension ProStudioController {
 extension ProStudioSceneView.Coordinator: UIDropInteractionDelegate {
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
         MainActor.assumeIsolated { () -> Bool in
-            studio.mode == .inside && session.localDragSession != nil && session.canLoadObjects(ofClass: NSString.self)
+            // Снаружи дома сброс не принимаем: и плитку каталога, и свою 3D‑модель ставить некуда.
+            let houseOutside: Bool = studio.wholeHouse && studio.housePreset == .outside
+            return studio.mode == .inside && !houseOutside && session.localDragSession != nil && session.canLoadObjects(ofClass: NSString.self)
         }
     }
 

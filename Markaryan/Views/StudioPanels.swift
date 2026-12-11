@@ -1114,6 +1114,9 @@ struct StudioEstimatePanel: View {
             OpeningsListView(plans: studio.rooms.map(\.plan), onSave: { plan in
                 guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
                 studio.replacePlan(room: index, with: plan)
+            }, onTwin: { plan in
+                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
+                studio.replaceTwinPlan(room: index, with: plan)
             })
         }
         .onAppear { if isObject { recompute() } }
@@ -1890,6 +1893,9 @@ struct StudioOpeningsEstimateCard: View {
             OpeningsListView(plans: studio.rooms.map(\.plan), onSave: { plan in
                 guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
                 studio.replacePlan(room: index, with: plan)
+            }, onTwin: { plan in
+                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
+                studio.replaceTwinPlan(room: index, with: plan)
             })
         }
     }

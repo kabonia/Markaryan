@@ -70,6 +70,8 @@ struct StudioPlanActions {
     /// Меню комнаты: повторное касание подписи текущей комнаты или долгое нажатие на пол комнаты.
     /// Точка — где показать меню, в глобальных координатах.
     var roomMenu: (@MainActor (_ room: Int, _ point: CGPoint) -> Void)? = nil
+    /// Вторая сторона общей двери (лист «Тип и цена»): тот же шаг «Отменить», что и первая; nil — как `replacePlan`.
+    var replaceTwin: (@MainActor (_ room: Int, _ plan: FloorPlan) -> Void)? = nil
 }
 
 /// «Вид плана»: пастель по типу комнаты (как в макете — план читается и при вписанном виде) или текстуры выбранного пола.
@@ -93,7 +95,9 @@ struct StudioPlanCanvas: View {
     let focus: Int
     let selection: ProStudioController.Selection?
     @Binding var tool: StudioPlanTool
-    let openingTemplate: PlanEditor.OpeningSpec
+    /// Шаблон нового проёма из студии; вид («Окно / Дверь / Проём») карточка меняет прямо в нём, плитка каталога —
+    /// заменяет целиком (так выбор в карточке не перебивает потом плитку).
+    @Binding var openingTemplate: PlanEditor.OpeningSpec
     let layers: StudioLayers
     let flagged: [Int: Set<Int>]
     let insets: EdgeInsets
@@ -132,7 +136,7 @@ struct StudioPlanCanvas: View {
          focus: Int,                                  // текущая комната
          selection: ProStudioController.Selection?,   // выбранный предмет (общий с 3D)
          tool: Binding<StudioPlanTool>,
-         openingTemplate: PlanEditor.OpeningSpec,     // вид и размеры нового проёма (wall и from не важны)
+         openingTemplate: Binding<PlanEditor.OpeningSpec>,   // вид и размеры нового проёма (wall и from не важны)
          layers: StudioLayers,
          flagged: [Int: Set<Int>] = [:],              // комната → номера предметов с замечаниями LayoutCheck
          insets: EdgeInsets,                          // занятые хромом края экрана (холст во весь экран)
@@ -146,7 +150,7 @@ struct StudioPlanCanvas: View {
          sheetBottom: CGFloat = 0,                    // поднятый лист вкладок снизу: «сюда встанет» не прячется под ним
          roomFocusToken: Int = 0) {                   // +1 — приблизить текущую комнату
         self.rooms = rooms; self.revision = revision; self.focus = focus; self.selection = selection; self._tool = tool
-        self.openingTemplate = openingTemplate; self.layers = layers; self.flagged = flagged; self.insets = insets
+        self._openingTemplate = openingTemplate; self.layers = layers; self.flagged = flagged; self.insets = insets
         self.cardBottom = cardBottom; self.selectionBottom = selectionBottom
         self.fitToken = fitToken; self.actions = actions; self.isActive = isActive
         self.landing = landing; self.railBottom = railBottom; self.sheetBottom = sheetBottom; self.roomFocusToken = roomFocusToken
@@ -173,6 +177,7 @@ struct StudioPlanCanvas: View {
             frameFocusRoom(settle: old == token)
         }
         .modifier(StudioPlanFollow(canvas: self, model: model, cardHeight: cardHeight))
+        .modifier(StudioPlanFollowPicks(canvas: self, model: model, cardHeight: cardHeight))
         .modifier(StudioPlanDialogs(canvas: self, model: model, showCeiling: $showCeiling, ceilingText: $ceilingText,
                                     wallToRemove: $wallToRemove, openingForm: $openingForm))
     }
@@ -346,17 +351,20 @@ struct StudioPlanCanvas: View {
         }
     }
 
-    /// Шаблон нового проёма: из студии, но вид можно сменить прямо в карточке.
-    var effectiveTemplate: PlanEditor.OpeningSpec {
-        guard let newKind = model.newKind, newKind != openingTemplate.kind else { return openingTemplate }
-        switch newKind {
-        case .window: return .window(wall: 0, from: 0)
-        case .door: return .door(wall: 0, from: 0)
+    /// Шаблон нового проёма (вид, размеры и тип — из плитки каталога или из карточки).
+    var effectiveTemplate: PlanEditor.OpeningSpec { openingTemplate }
+
+    /// Вид сменили в карточке: обычный проём этого вида вместо шаблона плитки. Следующая плитка снова задаёт всё сама.
+    func setNewKind(_ kind: PlanSegment.Kind) {
+        guard kind != openingTemplate.kind else { return }
+        switch kind {
+        case .window: openingTemplate = .window(wall: 0, from: 0)
+        case .door: openingTemplate = .door(wall: 0, from: 0)
         default:
             var spec = PlanEditor.OpeningSpec.door(wall: 0, from: 0)
-            spec.kind = newKind
+            spec.kind = kind
             spec.width = 1.2
-            return spec
+            openingTemplate = spec
         }
     }
 
@@ -471,6 +479,20 @@ private struct StudioPlanFollow: ViewModifier {
             .onChange(of: canvas.landing) { _, _ in canvas.sheetMoved() }
             .onChange(of: canvas.sheetBottom, initial: true) { _, _ in canvas.sheetMoved() }
             .onChange(of: cardHeight) { _, height in canvas.revealTool(cardHeight: height) }
+    }
+}
+
+/// Выбранное окно, дверь или колонна — над карточкой инструмента (она растёт, когда что‑то выбрано), как стена.
+/// Отдельно от `StudioPlanFollow`: длинная цепочка `onChange` дольше проверяется компилятором.
+private struct StudioPlanFollowPicks: ViewModifier {
+    let canvas: StudioPlanCanvas
+    @ObservedObject var model: StudioPlanModel
+    let cardHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.pickedOpening) { _, _ in canvas.revealTool(cardHeight: cardHeight) }
+            .onChange(of: model.pickedColumn) { _, _ in canvas.revealTool(cardHeight: cardHeight) }
     }
 }
 
@@ -704,7 +726,12 @@ private struct StudioWallsCard: View {
     /// «Добавить стену»: перегородка поперёк комнаты посередине (её потом тянут или удаляют как любую стену).
     private func addWallChip(_ room: Int) -> some View {
         GlassChip("Добавить стену", icon: "plus.rectangle") {
-            canvas.edit(room, notice: "Стена добавлена посередине комнаты".tr) { try PlanEditor.partition($0, axis: nil, at: 0.5).plan }
+            guard model.source.indices.contains(room) else { return }
+            // Посередине дверь или окно — стена встаёт рядом (как в листе комнат и голосом), а не отказом.
+            let shift = (try? PlanEditor.partitionClear(model.source[room].plan, axis: nil, at: 0.5))?.shift ?? 0
+            let notice = abs(shift) > 0.001 ? "Стена добавлена рядом с серединой: посередине мешала дверь или окно".tr
+                : "Стена добавлена посередине комнаты".tr
+            canvas.edit(room, notice: notice) { try PlanEditor.partitionClear($0, axis: nil, at: 0.5).plan }
         }
     }
 
@@ -751,18 +778,28 @@ private struct StudioOpeningsCard: View {
             // Лист пишет план один раз, по «Готово», — это один шаг «Отменить» в студии.
             OpeningTypeSheet(plan: Binding(get: { plan(target.room) ?? target.snapshot },
                                            set: { edited in canvas.edit(target.room, notice: "Тип и цена сохранены.".tr) { _ in edited } }),
-                             segmentID: target.id)
+                             segmentID: target.id, onTwin: { other in writeTwin(other) })
         }
         .sheet(isPresented: $showList) {
             OpeningsListView(plans: model.source.map(\.plan), onSave: { edited in
                 guard let room = model.source.firstIndex(where: { $0.plan.id == edited.id }) else { return }
                 canvas.edit(room, notice: "Тип и цена сохранены.".tr) { _ in edited }
-            })
+            }, onTwin: { other in writeTwin(other) })
         }
     }
 
     private func plan(_ room: Int) -> FloorPlan? {
         model.source.indices.contains(room) ? model.source[room].plan : nil
+    }
+
+    /// Вторая сторона общей двери — через студию тем же шагом «Отменить» (иначе студия держала бы старую дверь
+    /// и при следующей правке той комнаты записала бы её поверх). Комнаты нет в студии — в хранилище, как раньше.
+    private func writeTwin(_ other: FloorPlan) {
+        if let room = model.source.firstIndex(where: { $0.plan.id == other.id }) {
+            if let twin = canvas.actions.replaceTwin { twin(room, other) } else { canvas.actions.replacePlan(room, other) }
+        } else if store.floorPlans.contains(where: { $0.id == other.id }) {
+            store.savePlan(other)
+        }
     }
 
     /// «ПВХ · 1‑кам. · Г+П/О · ≈ 40 500 ₽» или «Тип не выбран»; у проёма без двери — nil.
@@ -852,7 +889,7 @@ private struct StudioOpeningsCard: View {
     @ViewBuilder private var empty: some View {
         let kind = canvas.effectiveTemplate.kind
         studioCardTitle(kind == .window ? "Коснитесь стены — поставим окно".tr : (kind == .door ? "Коснитесь стены — поставим дверь".tr : "Коснитесь стены — поставим проём".tr))
-        PillSegmented(selection: Binding(get: { kind == .door || kind == .window ? kind : .opening }, set: { model.newKind = $0 }),
+        PillSegmented(selection: Binding(get: { kind == .door || kind == .window ? kind : .opening }, set: { canvas.setNewKind($0) }),
                       segments: kindSegments(), style: .neutral)
         let existing = model.openings(in: canvas.focusRoom)
         if !existing.isEmpty {
@@ -1148,12 +1185,15 @@ final class StudioPlanModel: ObservableObject {
     @Published private(set) var gapLines: [(from: PlanPoint, to: PlanPoint, length: Double)] = []
     @Published private(set) var angle: Double?
     @Published private(set) var invalid = false
-    @Published var pickedWall: StudioWallPick?
+    @Published var pickedWall: StudioWallPick? {
+        didSet { pickedWallID = pickedWall.flatMap { side($0)?.segment.id } }
+    }
+    /// Отрезок выбранной стены: номера сдвигаются, когда стену убрали (или комнату выше по списку), — выбор не должен
+    /// перескочить на соседнюю стену.
+    private var pickedWallID: UUID?
     @Published var pickedOpening: StudioOpeningPick?
     @Published var pickedColumn: StudioColumnPick?
     @Published var measure: [PlanPoint] = []
-    /// Вид нового проёма, выбранный в карточке (nil — как в шаблоне студии).
-    @Published var newKind: PlanSegment.Kind?
     /// Поле «Длина стены N»: открывается касанием размера стены (в «Выборе» и в «Стенах») и «Длина…».
     @Published var showLength = false
     @Published var lengthText = ""
@@ -1185,7 +1225,7 @@ final class StudioPlanModel: ObservableObject {
         }
         // Свежие данные: живые превью больше не нужны.
         if drag.isIdle { dragItem = nil; planPreview = nil; guides = []; gapLines = []; angle = nil; invalid = false }
-        if let wall = pickedWall, side(wall) == nil { pickedWall = nil }
+        if let wall = pickedWall, side(wall)?.segment.id != pickedWallID || side(wall) == nil { pickedWall = nil }
         if let opening = pickedOpening, openingSpec(opening) == nil { pickedOpening = nil }
         if let column = pickedColumn, self.column(column) == nil { pickedColumn = nil }
         let levelChanged = syncedRevision == Int.min || rooms.map(\.id) != oldIDs
@@ -1396,10 +1436,19 @@ final class StudioPlanModel: ObservableObject {
         return shift < -1 ? shift : 0
     }
 
-    /// Точки, которые не должны прятаться под листом или карточкой: выбранная стена, иначе вся комната.
+    /// Точки, которые не должны прятаться под листом или карточкой: выбранная стена, окно или дверь, колонна,
+    /// иначе вся комната.
     private func toolPoints(room: Int) -> [PlanPoint] {
         if let pick = pickedWall, let side = side(pick), source.indices.contains(pick.room) {
             return [source[pick.room].toApartment(side.start), source[pick.room].toApartment(side.end)]
+        }
+        if let pick = pickedOpening, source.indices.contains(pick.room),
+           let segment = currentPlan(pick.room).segments.first(where: { $0.id == pick.id }) {
+            return [source[pick.room].toApartment(segment.start), source[pick.room].toApartment(segment.end)]
+        }
+        if let pick = pickedColumn, source.indices.contains(pick.room), let column = column(pick) {
+            let room = source[pick.room]
+            return column.footprint.map { room.toApartment($0) }
         }
         return placed.indices.contains(room) ? placed[room].outline : []
     }
@@ -2471,11 +2520,13 @@ final class StudioPlanModel: ObservableObject {
             guard let value = dragItem else { return false }
             host.actions.replaceFurniture(value.ref.room, value.ref.item, value.value)
             return true
-        case let .wall(room, number, _, _):
+        case let .wall(room, number, original, _):
             guard let preview = planPreview, preview.room == room else { return false }
             host.actions.replacePlan(room, preview.plan)
-            if let side = PlanWalls.numbered(preview.plan).first(where: { $0.number == number }) {
-                host.actions.notify(String(format: "Стена %lld — %@".tr, number, host.planPrefs.length(side.length)))
+            // Длину меняет предыдущая стена (тянутая уходит параллельно себе) — её новый размер и показываем.
+            let changed = StudioPlanMath.wallDrag(plan: original, wall: number, by: PlanPoint(x: 0, y: 0))?.previous ?? number
+            if let side = PlanWalls.numbered(preview.plan).first(where: { $0.number == changed }) {
+                host.actions.notify(String(format: "Стена %lld — %@".tr, changed, host.planPrefs.length(side.length)))
             }
             return true
         case .opening, .column:
@@ -3222,6 +3273,8 @@ struct StudioPlanTouchView: UIViewRepresentable {
         var twoFinger: [UIGestureRecognizer] = []
         weak var onePan: UIPanGestureRecognizer?
         private var pressStart = CGPoint.zero
+        /// Удержание сдвинулось дальше 4 pt — дальше каждое движение идёт в правку.
+        private var pressMoved = false
 
         init(model: StudioPlanModel) { self.model = model }
 
@@ -3264,9 +3317,17 @@ struct StudioPlanTouchView: UIViewRepresentable {
             switch g.state {
             case .began:
                 pressStart = point
+                pressMoved = false
                 model.beginDrag(at: point, longPress: true)
             case .changed:
-                model.changeDrag(at: point, translation: CGPoint(x: point.x - pressStart.x, y: point.y - pressStart.y))
+                let t = CGPoint(x: point.x - pressStart.x, y: point.y - pressStart.y)
+                // Палец просто держат: дрожь в доли точки не двигает предмет, стену или проём (иначе — привязка
+                // к стене, округление длины и шаг «Отменить» без правки).
+                if !pressMoved {
+                    guard hypot(t.x, t.y) >= 4 else { return }
+                    pressMoved = true
+                }
+                model.changeDrag(at: point, translation: t)
             case .ended: model.endDrag()
             case .cancelled, .failed: model.endDrag(cancelled: true)
             default: break

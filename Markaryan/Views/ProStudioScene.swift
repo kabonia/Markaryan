@@ -302,6 +302,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// и после команды — давать ли «Отменить» в ответе.
     private(set) var editCount = 0
     private var batching = false
+    /// Правка внутри `batch` правда что‑то поменяла (`commit` вернул true).
+    private var batchChanged = false
     private var dragging = false
     private var rotationBase: Double?
     /// Угол пальцев (градусы), на котором поворот вышел из мёртвой зоны; nil — пальцы ещё в ней (щипок не крутит предмет).
@@ -504,7 +506,15 @@ final class ProStudioController: NSObject, ObservableObject {
         let wanted = eyeLevelWanted()
         guard wanted != eyeLevelInside else { return }
         eyeLevelInside = wanted
-        if !wanted { hideInteriorTops() }
+        if !wanted {
+            // Камеру подняли от двери сами (ползунок, щипок, вращение): комната двери — снова в разрезе, как все,
+            // а не закрытая коробка со стенами и потолком; чип «От двери» гаснет.
+            if eyeRoom != nil {
+                eyeRoom = nil
+                if cameraPreset == .door { cameraPreset = nil }
+            }
+            hideInteriorTops()
+        }
         syncInterior()
     }
 
@@ -1777,6 +1787,8 @@ final class ProStudioController: NSObject, ObservableObject {
         rooms[room].plan.proposals[index].furniture.append(placed)
         focus = room
         commit(room)
+        // Как у других способов добавить: новый предмет выбран в «Выборе», его сразу можно вести (с рулеткой — нельзя).
+        tool = .select
         selection = Selection(room: room, item: rooms[room].furniture.count - 1)
         dropAnimation(room: room, item: rooms[room].furniture.count - 1)
     }
@@ -2008,12 +2020,30 @@ final class ProStudioController: NSObject, ObservableObject {
         canRedo = false
     }
 
-    /// Несколько правок — один шаг «Отменить» («Все комнаты» в отделке).
+    /// Вторая сторона общей двери (лист «Тип и цена»): тот же шаг «Отменить», что и первая сторона — снимок до её
+    /// правки уже в истории. Сохраняется, как любая правка.
+    func replaceTwinPlan(room: Int, with plan: FloorPlan) {
+        let outer = batching
+        batching = true
+        defer { batching = outer }
+        replacePlan(room: room, with: plan)
+    }
+
+    /// Несколько правок — один шаг «Отменить» («Все комнаты» в отделке). Ни одна комната не поменялась (тот же
+    /// материал везде) — шага нет и «Вернуть» на месте, как у одной комнаты.
     func batch(_ body: () -> Void) {
+        let before = (undo: history, redo: redoStack, edits: editCount)
         pushHistory()
         batching = true
+        batchChanged = false
         body()
         batching = false
+        guard !batchChanged else { return }
+        history = before.undo
+        redoStack = before.redo
+        editCount = before.edits
+        canUndo = !history.isEmpty
+        canRedo = !redoStack.isEmpty
     }
 
     /// Шаг «Отменить», который может оказаться пустым: жест над предметом (вести, крутить, тянуть за угол) или выбор
@@ -2049,6 +2079,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let saved = plans.first { $0.id == rooms[room].id }
         let changed = saved.map { !Self.sameContent(rooms[room].plan, $0) } ?? true
         if changed {
+            batchChanged = true
             if let index = rooms[room].proposalIndex { rooms[room].plan.proposals[index].editedAt = Date() }
         } else if let saved {
             // Те же данные — и отметки правки прежние (пустая правка стен ставит свою отметку плану).
@@ -2207,7 +2238,9 @@ final class ProStudioController: NSObject, ObservableObject {
         guard let view else { return }
         switch measureKind {
         case .length:
-            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
+            // Только комнаты этажа: верхние этажи «Весь дом» — прозрачные призраки, но луч они ловят первыми,
+            // и точка повисла бы на них, а длина вышла бы короче.
+            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true, .rootNode: roomsNode])
             guard let hit = hits.first(where: { !Self.isMark($0.node) }) else { return }
             let p = SIMD3<Float>(hit.worldCoordinates)
             measure = measure.count >= 2 ? [p] : measure + [p]
