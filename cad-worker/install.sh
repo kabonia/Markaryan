@@ -4,7 +4,7 @@
 #   sudo bash cad-worker/install.sh
 # Сервер находит обработчик по пути по умолчанию (CAD_WORKER_PYTHON=/opt/smetapro-cad/env/bin/python), выключается CAD_WORKER=off.
 set -euo pipefail
-FREECAD_VERSION=26.3
+FREECAD_VERSION=2026.09.16  # пакет conda-forge по дате; сам FreeCAD сообщает версию 26.3.0
 IFCOPENSHELL_VERSION=0.9.0post1
 DIR=/opt/smetapro-cad
 MM=$DIR/micromamba

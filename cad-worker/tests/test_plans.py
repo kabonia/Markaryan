@@ -37,3 +37,23 @@ def test_rejects_unknown_version(tmp_path):
                           cwd=HERE.parent, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 2
     assert "FAIL версия плана" in proc.stderr
+
+
+def test_openings_sit_inside_their_walls_and_cut_holes():
+    plan = HERE / "plans" / "two_rooms.json"
+    proc = subprocess.run([sys.executable, "-I", str(HERE / "opening_probe.py"), str(plan)],
+                          capture_output=True, text=True, timeout=300)
+    if "No module named 'FreeCAD'" in proc.stderr:
+        pytest.skip("нет FreeCAD")
+    line = next(l for l in proc.stdout.splitlines() if l.startswith("PROBE "))
+    parts = json.loads(line[6:])
+    walls = [p for p in parts if p["kind"] == "Wall"]
+    openings = [p for p in parts if p["kind"] != "Wall"]
+    assert len(openings) == 4
+    for o in openings:
+        ox0, ox1, oy0, oy1, _, _ = o["box"]
+        # Проём целиком в габарите какой-то стены (в пределах 1 мм).
+        assert any(w["box"][0] - 1 <= ox0 and ox1 <= w["box"][1] + 1 and w["box"][2] - 1 <= oy0 and oy1 <= w["box"][3] + 1 for w in walls), o
+    # Фасадная стена 8,5 × 0,2 × 2,7 м с двумя окнами 1,4 и 1,2 × 1,5 м: объём меньше на проёмы.
+    facade = max(walls, key=lambda w: w["box"][1] - w["box"][0])
+    assert abs(facade["volume"] / 1e9 - (8.5 * 0.2 * 2.7 - (1.4 + 1.2) * 1.5 * 0.2)) < 0.02

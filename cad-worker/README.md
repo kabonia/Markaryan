@@ -10,7 +10,7 @@ python -m cad.run plan.json out/ --formats ifc,step
 stderr: `STAGE <0..1> <текст>` — прогресс, `FAIL <причина>` — ошибка (код выхода 2).
 `out/result.json`: число стен, проёмов, помещений, перекрытий, мебели, площадь, `cpuSeconds`, `peakMemoryMB`, версия FreeCAD.
 
-FreeCAD: **26.3** + IfcOpenShell **0.9.0post1** (conda-forge), версия зафиксирована в Dockerfile.
+FreeCAD **26.3.0** (пакет conda-forge `freecad=2026.09.16`) + IfcOpenShell **0.9.0post1** (conda-forge), версия зафиксирована в Dockerfile.
 
 ## Контракт plan.json, версия 1
 
