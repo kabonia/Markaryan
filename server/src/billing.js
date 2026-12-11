@@ -320,6 +320,9 @@ export function findByCode(code) {
  * Возвращает {credits — списано кредитов, free, pack, budgetUsd — сколько можно потратить на ИИ в этом вызове,
  * extraCredits — сколько кредитов можно дописать после вызова, если ответ вышел дороже цены}.
  */
+/** Виды, у которых бесплатное — только подлинному приложению (ATTEST_STRICT через запятую; tenders проверяет index.js). */
+export const attestStrict = () => new Set(String(process.env.ATTEST_STRICT || '').split(',').map((k) => k.trim()).filter(Boolean));
+
 export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title } = {}) {
   const base = Math.max(1, price(kind, units));
   // Цена со скидкой до потолка (кадр по рецепту — не дороже цены на кнопке): бюджет расхода на ИИ — по цене без потолка.
@@ -337,7 +340,10 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     throw new ApiError(402, 'Функции ИИ для этого аккаунта приостановлены: расходы превысили оплату (например, после возврата денег за покупку). Напишите в поддержку — разберёмся.');
   }
   const pool = freeKind(kind);
-  if (FREE_PER_DAY[pool]) {
+  // ATTEST_STRICT=tts,helper,…: бесплатная квота этих видов — только подлинному приложению (App Attest); иначе — за кредиты.
+  const strict = attestStrict();
+  const freeAllowed = attested || !(strict.has(pool) || strict.has(kind) || strict.has('all'));
+  if (FREE_PER_DAY[pool] && freeAllowed) {
     // Бесплатная квота на сегодня (помощник, «Улучшить до 4K», примерка) — пока не кончился и общий лимит суток.
     const date = new Date().toISOString().slice(0, 10);
     if (acc.freeDay !== date) { acc.freeDay = date; acc.freeUsed = {}; }
