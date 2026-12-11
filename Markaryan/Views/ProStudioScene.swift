@@ -304,6 +304,9 @@ final class ProStudioController: NSObject, ObservableObject {
     private var batching = false
     /// Правка внутри `batch` правда что‑то поменяла (`commit` вернул true).
     private var batchChanged = false
+    /// Шаг «Отменить», который только что сделала `replacePlan` (первая сторона общей двери). Вторая сторона
+    /// присоединяется к нему, только если он сделан этой же правкой; иначе у неё свой шаг (и «Вернуть» сбрасывается).
+    private var replaceStep: Int?
     private var dragging = false
     private var rotationBase: Double?
     /// Угол пальцев (градусы), на котором поворот вышел из мёртвой зоны; nil — пальцы ещё в ней (щипок не крутит предмет).
@@ -1600,10 +1603,17 @@ final class ProStudioController: NSObject, ObservableObject {
 
     /// План комнаты после правки стен, проёмов или колонн на 2D‑холсте.
     func replacePlan(room: Int, with plan: FloorPlan) {
-        guard rooms.indices.contains(room) else { return }
+        // Номер комнаты мог устареть (сменили этаж или убрали комнату, пока шёл жест или был открыт лист): пишем
+        // в комнату с этим планом, а не в чужую по старому номеру; её нет на этаже — не пишем ничего.
+        var room = room
+        if !(rooms.indices.contains(room) && rooms[room].id == plan.id) {
+            guard let found = rooms.firstIndex(where: { $0.id == plan.id }) else { return }
+            room = found
+        }
         // Тот же план (стену вернули на место, форму закрыли без правок) — ни шага «Отменить», ни сохранения.
-        guard !Self.sameContent(plan, rooms[room].plan) else { return }
+        guard !Self.sameContent(plan, rooms[room].plan) else { replaceStep = nil; return }
         pushHistory()
+        replaceStep = editCount
         let chosen = rooms[room].proposalID
         var updated = plan
         updated.editedAt = Date()
@@ -1620,6 +1630,7 @@ final class ProStudioController: NSObject, ObservableObject {
         guard levels.contains(newLevel), newLevel != level || rooms.isEmpty else { return }
         // Сначала снять выбор: начатая за угол правка размера сохраняется (и уходит в проект) до снимка планов этажа.
         selection = nil
+        replaceStep = nil
         for index in rooms.indices { syncPlan(index) }
         // Концепция, выбранная у комнаты, переживает смену этажа: вернулись на этаж — та же, а не последняя.
         for room in rooms { if let id = room.proposalID { proposalChoices[room.id] = id } }
@@ -2015,6 +2026,36 @@ final class ProStudioController: NSObject, ObservableObject {
         }
     }
 
+    /// Концепция ИИ‑дизайнера пришла, когда открыт другой этаж. Этаж сам не переключаем: под пальцем мог идти жест,
+    /// мог быть открыт лист этого этажа. Концепция ложится в план комнаты и сразу сохраняется; на её этаже она будет
+    /// выбрана, а «Отменить» там её не уберёт (она есть и в отложенных снимках того этажа).
+    /// Возвращает номер этажа для подписи («Этаж 2»); nil — комнаты больше нет.
+    func storeDesign(_ proposal: DesignProposal, room id: UUID) -> Int? {
+        guard let index = plans.firstIndex(where: { $0.id == id }) else { return nil }
+        if !plans[index].proposals.contains(where: { $0.id == proposal.id }) { plans[index].proposals.append(proposal) }
+        plans[index].editedAt = Date()
+        proposalChoices[id] = proposal.id
+        let floor = plans[index].level ?? 0
+        if var parked = parkedHistory[floor] {
+            parked.undo = parked.undo.map { Self.adding(proposal, room: id, to: $0) }
+            parked.redo = parked.redo.map { Self.adding(proposal, room: id, to: $0) }
+            parkedHistory[floor] = parked
+        }
+        if houseStage.isBuilt { houseStage.dirty.insert(floor) }
+        onSave?(plans[index])
+        return (levels.firstIndex(of: floor) ?? 0) + 1
+    }
+
+    /// Снимок этажа, где у комнаты `id` есть концепция `proposal` (если её там ещё не было).
+    private static func adding(_ proposal: DesignProposal, room id: UUID, to snapshot: [StudioRoom]) -> [StudioRoom] {
+        snapshot.map { room in
+            guard room.id == id, !room.plan.proposals.contains(where: { $0.id == proposal.id }) else { return room }
+            var copy = room
+            copy.plan.proposals.append(proposal)
+            return copy
+        }
+    }
+
     /// Новая концепция ИИ‑дизайнера для комнаты: план с ней, концепция выбрана — один шаг «Отменить», сохранение.
     func applyDesign(room: Int, plan: FloorPlan, proposal: UUID) {
         guard rooms.indices.contains(room), rooms[room].id == plan.id, plan.proposals.contains(where: { $0.id == proposal }) else { return }
@@ -2030,6 +2071,7 @@ final class ProStudioController: NSObject, ObservableObject {
 
     func pushHistory() {
         guard !batching else { return }
+        replaceStep = nil
         editStreak = nil
         gestureStacks = nil
         editCount += 1
@@ -2043,9 +2085,11 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Вторая сторона общей двери (лист «Тип и цена»): тот же шаг «Отменить», что и первая сторона — снимок до её
     /// правки уже в истории. Сохраняется, как любая правка.
     func replaceTwinPlan(room: Int, with plan: FloorPlan) {
+        // Первая сторона не менялась (или её шаг уже не последний) — у второй свой шаг.
+        guard replaceStep == editCount else { replacePlan(room: room, with: plan); replaceStep = nil; return }
         let outer = batching
         batching = true
-        defer { batching = outer }
+        defer { batching = outer; replaceStep = nil }
         replacePlan(room: room, with: plan)
     }
 
@@ -2157,6 +2201,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     private func restore(_ snapshot: [StudioRoom]) {
+        replaceStep = nil
         editStreak = nil
         gestureStacks = nil
         resizing = nil

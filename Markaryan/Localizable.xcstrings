@@ -22038,6 +22038,29 @@
         }
       }
     },
+    "Дизайн для «%@» готов — откройте этаж %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The design for “%@” is ready — open floor %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diseño para «%@» está listo: abra la planta %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的设计已完成，请打开第 %lld 层"
+          }
+        }
+      }
+    },
     "Дизайн ещё не создан": {
       "localizations": {
         "en": {

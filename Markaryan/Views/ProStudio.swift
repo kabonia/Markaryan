@@ -1908,16 +1908,21 @@ extension ProStudioView {
             }
             do {
                 let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
-                // За минуту могли уйти на другой этаж — вернуться на этаж комнаты: дизайн оплачен и не должен пропасть.
-                if !studio.rooms.contains(where: { $0.id == plan.id }), let home = studio.plans.first(where: { $0.id == plan.id }) {
-                    setLevel(home.level ?? 0)
-                }
-                // За минуту комнату могли править — концепция ложится на её текущий план; удалили — сказать, а не молчать.
+                // За минуту могли уйти на другой этаж. Этаж сам не переключаем (под пальцем мог идти жест или быть
+                // открыт лист): дизайн оплачен — он сохраняется в комнате и будет выбран на её этаже.
+                // Комнату удалили — сказать, а не молчать.
                 guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else {
-                    studio.toast = "Комнату удалили — дизайн не применён".tr
-                    Haptics.warning()
+                    let name = studio.plans.first(where: { $0.id == plan.id })?.name ?? plan.name
+                    if let floor = studio.storeDesign(result, room: plan.id) {
+                        Haptics.success()
+                        studio.toast = String(format: "Дизайн для «%@» готов — откройте этаж %lld".tr, name.tr, floor)
+                    } else {
+                        Haptics.warning()
+                        studio.toast = "Комнату удалили — дизайн не применён".tr
+                    }
                     return
                 }
+                // За минуту комнату могли править — концепция ложится на её текущий план.
                 var updated = studio.rooms[index].plan
                 updated.proposals.append(result)
                 withAnimation(modeAnimation) {
