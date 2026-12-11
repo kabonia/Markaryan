@@ -267,7 +267,7 @@ extension AppStore {
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
         guard let claude = designEngine else { throw ClaudeError.noKey }
         func ask(_ text: String) async throws -> DesignProposal {
-            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designSystem, turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
+            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
             var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
             // Which model made it: the one that answered, or the picked one when the engine does not say.
             proposal.designModel = answer.model

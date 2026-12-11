@@ -53,7 +53,7 @@ const TRIAGE_MODEL = env.SMETA_TRIAGE_MODEL || 'anthropic/claude-haiku-5.5';
 const TRIAGE_PAGES = int(env.SMETA_TRIAGE_PAGES, 4, 1, 8);
 const EFFORT = env.SMETA_EFFORT || 'medium';
 const MERGE_MODEL = env.SMETA_MERGE_MODEL || 'anthropic/claude-opus-5.5';
-const CHECK_MODEL = env.SMETA_CHECK_MODEL || 'anthropic/claude-sonnet-5.5';
+const CHECK_MODEL = env.SMETA_CHECK_MODEL || 'google/gemini-4-neon';
 /** Without drawings (tables, Excel, lists) there is nothing to recalculate from dimensions: the patch is made by a mid model. */
 const MERGE_TEXT_MODEL = env.SMETA_MERGE_TEXT_MODEL || CHECK_MODEL;
 const NORMS_DAYS = int(env.SMETA_NORMS_DAYS, 60, 0, 365);
