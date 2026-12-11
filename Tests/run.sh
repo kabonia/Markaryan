@@ -12,6 +12,9 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/ma
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
 "$OUT/markaryan-surface-tests"
+# Обмер формы камерой: дуга по пятам и точкам, купол и круг по краю, шатёр, контур в любой плоскости, площадь по сетке лидара.
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" "$CORE/SurfaceCapture.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" "$CORE/LidarMesher.swift" Tests/SurfaceCapture/main.swift -o "$OUT/markaryan-surface-capture-tests"
+"$OUT/markaryan-surface-capture-tests"
 
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"

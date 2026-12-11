@@ -1,8 +1,42 @@
 import SwiftUI
+import ARKit
 
 // MARK: - «По форме»: площадь не прямоугольной или кривой поверхности для поля «Площадь» любого калькулятора.
 // Одна точка встраивания — `SurfaceShapeButton`: кнопка под полем площади открывает лист, выбранная площадь
 // возвращается в поле. Расчёт — Core/SurfaceShapes.swift; этот экран можно переделать под новый дизайн, не трогая его.
+
+/// Единственная точка встраивания в калькулятор: под полем «Площадь» — «По форме», у калькулятора свода под пролётом —
+/// «Измерить камерой» (заполняет пролёт, подъём и длину). Для остальных полей ничего не показывает.
+struct SurfaceShapeEntry: View {
+    let kind: CalculationKind
+    let fieldID: String
+    /// Записать значение в поле калькулятора: id поля и текст числа (метры, м²).
+    let write: (String, String) -> Void
+    @State private var camera = false
+
+    init(kind: CalculationKind, fieldID: String, write: @escaping (String, String) -> Void) {
+        self.kind = kind; self.fieldID = fieldID; self.write = write
+    }
+
+    var body: some View {
+        if fieldID == "area" {
+            SurfaceShapeButton { write("area", $0) }
+        } else if kind == .archRoof && fieldID == "span" && ARWorldTrackingConfiguration.isSupported {
+            Button { camera = true } label: {
+                Label("Измерить арку камерой", systemImage: "viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            .buttonStyle(.plain)
+            .fullScreenCover(isPresented: $camera) {
+                SurfaceCaptureView(kind: .vault) { outcome in
+                    guard case .shape(let result) = outcome else { return }
+                    for id in ["span", "rise", "length"] {
+                        if let value = result.values[id] { write(id, CalculationEngine.format((value * 100).rounded() / 100)) }
+                    }
+                }
+            }
+        }
+    }
+}
 
 struct SurfaceShapeButton: View {
     /// Подставить площадь (м², текстом в формате калькулятора) в поле.
@@ -32,6 +66,11 @@ struct SurfaceShapeSheet: View {
     @State private var pointsText = "0 0; 6 0; 6 4; 3 6; 0 4"
     @State private var useProjection = false
     @FocusState private var focused: String?
+    @State private var camera = false
+    /// Предупреждение обмера камерой (точки разбросаны, не полукруг…).
+    @State private var captureNote: String?
+    /// Площадь по сетке лидара — показывается вместо расчёта по размерам, пока их не поменяли.
+    @State private var meshArea: Double?
 
     init(onUse: @escaping (String) -> Void) { self.onUse = onUse }
 
@@ -76,6 +115,11 @@ struct SurfaceShapeSheet: View {
                     }
                     ParamCard(kind.title, icon: kind.icon, palette: .teal) {
                         Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                        if SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported {
+                            Button { camera = true } label: { SecondaryActionLabel(title: "Измерить камерой", icon: "viewfinder") }
+                                .buttonStyle(PremiumPressStyle())
+                        }
+                        if let captureNote { Label(captureNote.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
                         SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
                                               points: kind == .polygon ? (pointsInMeters ?? []) : [])
                             .frame(height: 120).frame(maxWidth: .infinity)
@@ -98,10 +142,48 @@ struct SurfaceShapeSheet: View {
             .navigationTitle(Text("Площадь по форме"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
+            .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }
+            .onChange(of: pointsText) { _, _ in meshArea = nil }
+        }
+    }
+
+    /// Итог обмера камерой → форма и поля листа (в футах, если так выбрано в профиле).
+    private func apply(_ outcome: SurfaceCaptureOutcome) {
+        switch outcome {
+        case .meshArea(let area):
+            meshArea = area
+            captureNote = nil
+        case .shape(let result):
+            kind = result.kind
+            var filled: [String: String] = [:]
+            for param in result.kind.params {
+                guard let meters = result.values[param.id] else { continue }
+                let value = isLength(param) && imperial ? meters / Self.foot : meters
+                filled[param.id] = CalculationEngine.format((value * 100).rounded() / 100)
+            }
+            texts = filled
+            if result.kind == .polygon { pointsText = SurfaceCapture.pointsText(result.points, feet: imperial) }
+            // Подсказку ставим после полей: их onChange её сбросил бы.
+            DispatchQueue.main.async { captureNote = result.warning; meshArea = nil }
         }
     }
 
     @ViewBuilder private var resultCard: some View {
+        if let meshArea {
+            ParamCard("По 3D‑сетке лидара", icon: "cube.transparent", palette: .green) {
+                row("Площадь поверхности", Units.area(meshArea, digits: 2))
+                Text("Реальная поверхность внутри отмеченного контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
+                PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
+                    onUse(CalculationEngine.format((meshArea * 100).rounded() / 100))
+                }
+            }
+        } else {
+            shapeResult
+        }
+    }
+
+    @ViewBuilder private var shapeResult: some View {
         switch measure {
         case .failure(let error):
             Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
@@ -143,7 +225,7 @@ struct SurfaceShapeSheet: View {
     }
 
     private var kindBinding: Binding<String> {
-        Binding(get: { kind.rawValue }, set: { kind = SurfaceShapeKind(rawValue: $0) ?? kind; useProjection = false })
+        Binding(get: { kind.rawValue }, set: { kind = SurfaceShapeKind(rawValue: $0) ?? kind; useProjection = false; meshArea = nil; captureNote = nil })
     }
 
     private func textBinding(_ param: SurfaceParam) -> Binding<String> {
