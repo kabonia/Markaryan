@@ -177,6 +177,8 @@ enum ScreenshotRoute {
             CIRenderPassesCheck()
         } else if route == "frames:cine2" {
             CICine2Check()
+        } else if route == "frames:roomstudio" {
+            CIRoomStudioDiag()
         } else if route == "frames:modelimport" {
             CIModelImportCheck()
         } else if route == "modelimport" {

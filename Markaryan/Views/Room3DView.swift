@@ -1776,7 +1776,7 @@ enum Room3DBuilder {
             camera.look(at: SCNVector3(Float(centerX), 0, Float(centerZ)))
         } else {
             camera.camera?.fieldOfView = 50
-            let size = Float(max(b.maxX - b.minX, b.maxY - b.minY, 2))
+            let size = Float(max(b.maxX - b.minX, b.maxY - b.minY, Double(wallHeight) * 1.5, 2))
             camera.position = SCNVector3(Float(centerX) + size * 0.55, size * 1.05, Float(centerZ) + size * 0.95)
             camera.look(at: SCNVector3(Float(centerX), 0, Float(centerZ)))
         }

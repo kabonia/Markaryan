@@ -642,4 +642,135 @@ struct CIGLBCheck: View {
         camera.removeFromParentNode()
     }
 }
+/// frames:roomstudio — почему 3D «Студии комнаты» пустое на демо‑«Холле»: время сборки сцены и кадр (с тайм‑аутом) по вариантам.
+struct CIRoomStudioDiag: View {
+    @State private var text = "Студия комнаты: проверяем…"
+    @State private var live: (FloorPlan, DesignProposal)?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let live {
+                DuoSceneView(plan: live.0, proposal: live.1, selected: nil, onPick: { _ in }, onMove: { _, _, _ in })
+                    .frame(height: 300)
+            }
+            CICheck.ReportText(text: text)
+        }
+        .task { await run() }
+    }
+
+    @MainActor private func run() async {
+        var report: [String] = []
+        // Журнал первых кадров живого 3D (запуски маршрута furniture до этой проверки: RU — холодный, EN — тёплый).
+        let ffURL = CICheck.folder.appendingPathComponent("ff-log.txt")
+        report.append("— журнал первых кадров до проверки —")
+        report.append((try? String(contentsOf: ffURL, encoding: .utf8)) ?? "(журнала нет)")
+        report.append("— проверка —")
+        let rooms = DemoContent.apartment().rooms
+        guard let hall = rooms.first(where: { !$0.proposals.isEmpty }), let proposal = hall.proposals.first else {
+            CICheck.finish("roomstudio", report: "нет комнаты с концепцией"); return
+        }
+        live = (hall, proposal)
+        report.append("комната: \(hall.name); мебель: " + proposal.furniture.map { "\($0.name) [\($0.kind)]" }.joined(separator: ", "))
+        var variants: [(String, FloorPlan, DesignProposal)] = []
+        if let other = rooms.first(where: { $0.id != hall.id && !$0.proposals.isEmpty }), let op = other.proposals.first {
+            variants.append(("control", other, op))
+        }
+        var empty = proposal; empty.furniture = []
+        variants.append(("hall-empty", hall, empty))
+        var noStairs = proposal; noStairs.furniture.removeAll { $0.kind == "stairs" }
+        variants.append(("hall-no-stairs", hall, noStairs))
+        variants.append(("hall-full", hall, proposal))
+        for (index, item) in proposal.furniture.enumerated() {
+            var one = proposal; one.furniture = [item]
+            variants.append(("hall-only-\(index)", hall, one))
+        }
+        for (name, plan, p) in variants {
+            let t0 = Date()
+            let scene = Room3DBuilder.scene(plan: plan, proposal: p, mode: .top)
+            let build = Date().timeIntervalSince(t0)
+            var nodes = 0, bad = 0
+            scene.rootNode.enumerateHierarchy { node, _ in
+                nodes += 1
+                let w = node.simdWorldPosition
+                if !(w.x.isFinite && w.y.isFinite && w.z.isFinite) { bad += 1 }
+            }
+            let t1 = Date()
+            let image = await Self.snapshot(scene, timeout: 20)
+            let took = Date().timeIntervalSince(t1)
+            if let image { CICheck.save(image, "roomstudio-\(name)") }
+            report.append("\(name) (\(p.furniture.map(\.name).joined(separator: ", "))): сборка \(String(format: "%.2f", build)) с, узлов \(nodes), не‑конечных позиций \(bad); кадр: " + (image == nil ? "НЕТ (тайм‑аут 20 с)" : String(format: "%.2f с", took)))
+            text = report.joined(separator: "\n")
+        }
+        // Все комнаты демо‑дома (оба этажа): сцена «сверху», кадр и «не пустой ли он».
+        report.append("— все комнаты демо‑дома —")
+        for (index, room) in DemoContent.villa().rooms.enumerated() {
+            let p = room.proposals.first ?? empty // без концепции — отделка холла, без мебели
+            let t0 = Date()
+            let scene = Room3DBuilder.scene(plan: room, proposal: p, mode: .top)
+            let build = Date().timeIntervalSince(t0)
+            var nodes = 0, bad = 0
+            scene.rootNode.enumerateHierarchy { node, _ in
+                nodes += 1
+                let w = node.simdWorldPosition
+                if !(w.x.isFinite && w.y.isFinite && w.z.isFinite) { bad += 1 }
+            }
+            let t1 = Date()
+            let image = await Self.snapshot(scene, timeout: 20)
+            let took = Date().timeIntervalSince(t1)
+            var verdict = "НЕТ КАДРА (тайм‑аут 20 с)"
+            if let image {
+                CICheck.save(image, "roomstudio-room-\(index)")
+                let st = Self.stats(image)
+                verdict = String(format: "кадр %.2f с, цветов %d, разброс яркости %.1f", took, st.unique, st.spread) + (st.spread < 3 ? " → ПУСТО" : " → ok")
+            }
+            report.append("\(index). \(room.name) (этаж \(room.level ?? 0), \(p.furniture.count) предм.): сборка \(String(format: "%.2f", build)) с, узлов \(nodes), не‑конечных \(bad); \(verdict)")
+            text = report.joined(separator: "\n")
+        }
+        try? await Task.sleep(for: .seconds(4))
+        report.append("— журнал первых кадров после проверки —")
+        report.append((try? String(contentsOf: ffURL, encoding: .utf8)) ?? "(журнала нет)")
+        CICheck.finish("roomstudio", report: report.joined(separator: "\n"))
+    }
+
+    /// Сколько разных цветов и какой разброс яркости в кадре (уменьшенном до 64 × 48): пустой кадр — один цвет.
+    static func stats(_ image: UIImage) -> (unique: Int, spread: Double) {
+        guard let cg = image.cgImage else { return (0, 0) }
+        let w = 64, h = 48
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        var colors = Set<UInt32>()
+        var luma: [Double] = []
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+            colors.insert(UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b))
+            luma.append(0.299 * Double(r) + 0.587 * Double(g) + 0.114 * Double(b))
+        }
+        let mean = luma.reduce(0, +) / Double(max(1, luma.count))
+        let spread = (luma.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(max(1, luma.count))).squareRoot()
+        return (colors.count, spread)
+    }
+
+    /// Кадр сцены в отдельном потоке; nil — не уложился в тайм‑аут (поток мог зависнуть).
+    static func snapshot(_ scene: SCNScene, timeout: Double) async -> UIImage? {
+        await withCheckedContinuation { (c: CheckedContinuation<UIImage?, Never>) in
+            let lock = NSLock()
+            var done = false
+            let finish: (UIImage?) -> Void = { image in
+                lock.lock(); defer { lock.unlock() }
+                if !done { done = true; c.resume(returning: image) }
+            }
+            Thread {
+                let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+                renderer.scene = scene
+                renderer.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: false)
+                finish(renderer.snapshot(atTime: 0, with: CGSize(width: 600, height: 450), antialiasingMode: .none))
+            }.start()
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { finish(nil) }
+        }
+    }
+}
 #endif
