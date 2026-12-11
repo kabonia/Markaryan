@@ -12,6 +12,7 @@ jobs:
         ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
       run: "python3 - <<'PY' || true\n# Состояние версий, сборок, покупок и подписок — заметками запуска (видно без входа в GitHub). Ключи не выводятся.\nimport base64, json, os, subprocess, time, urllib.request\n\
         def b64(b): return base64.urlsafe_b64encode(b).rstrip(b\"=\")\nkey = os.environ[\"ASC_KEY_P8\"].replace(\"\\r\", \"\")\nif \"BEGIN\" not in key:\n    try: key = base64.b64decode(\"\".join(key.split())).decode()\n\
         \    except Exception: pass\nif \"\\\\n\" in key and key.count(\"\\n\") < 2: key = key.replace(\"\\\\n\", \"\\n\")\npath = os.path.join(os.environ[\"RUNNER_TEMP\"], \"asc-report.p8\")\nopen(path,\
@@ -21,7 +22,7 @@ jobs:
         \ & 0x7F)\ndef number(i):\n    n = der[i + 1]\n    return der[i + 2:i + 2 + n].lstrip(b\"\\0\").rjust(32, b\"\\0\"), i + 2 + n\nr, i = number(i); s, _ = number(i)\ntoken = (msg + b\".\" + b64(r\
         \ + s)).decode()\ndef api(url):\n    url = url.replace(\"[\", \"%5B\").replace(\"]\", \"%5D\")\n    req = urllib.request.Request(\"https://api.appstoreconnect.apple.com/\" + url, headers={\"Authorization\"\
         : \"Bearer \" + token})\n    try:\n        return json.load(urllib.request.urlopen(req, timeout=30))\n    except Exception as e:\n        print(f\"::warning::App Store Connect: {url.split('?')[0]}\
-        \ — {e}\")\n        return {}\napps = api(\"v1/apps?filter[bundleId]=com.sochiart.markaryan\").get(\"data\") or []\nif not apps: raise SystemExit(0)\napp = apps[0][\"id\"]\nversions = api(f\"v1/apps/{app}/appStoreVersions?limit=5&fields[appStoreVersions]=versionString,appStoreState,appVersionState\"\
+        \ — {e}\")\n        return {}\napps = api(\"v1/apps?filter[bundleId]=\" + os.environ.get(\"BUNDLE_ID\", \"com.sochiart.markaryan\")).get(\"data\") or []\nif not apps: raise SystemExit(0)\napp = apps[0][\"id\"]\nversions = api(f\"v1/apps/{app}/appStoreVersions?limit=5&fields[appStoreVersions]=versionString,appStoreState,appVersionState\"\
         ).get(\"data\") or []\nprint(\"::notice title=Версии::\" + \"; \".join(f\"{v['attributes']['versionString']} — {v['attributes'].get('appVersionState') or v['attributes'].get('appStoreState')}\"\
         \ for v in versions))\nbuilds = api(f\"v1/builds?filter[app]={app}&sort=-uploadedDate&limit=5&fields[builds]=version,processingState,uploadedDate\").get(\"data\") or []\nprint(\"::notice title=Последние\
         \ сборки::\" + \"; \".join(f\"{b['attributes']['version']} — {b['attributes'].get('processingState')}\" for b in builds))\niaps = api(f\"v1/apps/{app}/inAppPurchasesV2?limit=50&fields[inAppPurchases]=productId,state\"\

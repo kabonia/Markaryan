@@ -7,6 +7,10 @@ name: TestFlight — сборка и загрузка
 #     Xcode сам создаёт сертификаты и профили в облаке Apple);
 #   ASC_KEY_P8 — текст файла AuthKey_….p8 целиком (можно в base64);
 #   AI_SERVER_PLIST — текст настоящего Markaryan/AIServer.plist целиком (можно в base64).
+# Аккаунт разработчика — переменные репозитория (Settings → Secrets and variables → Actions → Variables):
+#   TEAM_ID — Team ID команды (10 знаков, developer.apple.com → Membership); по умолчанию QFKA6588C4;
+#   BUNDLE_ID — bundle ID приложения в App Store Connect; по умолчанию com.sochiart.markaryan.
+#   Виджет Live Activity получает BUNDLE_ID + «.LiveActivity». Порядок переезда — docs/appstore/new-developer-account.md.
 # Значения ключей в журнал не выводятся.
 
 on:
@@ -34,7 +38,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       AI_SERVER_PLIST: ${{ secrets.SMETAPRO_SERVER_PLIST || secrets.AI_SERVER_PLIST }}
-      BUNDLE_ID: com.sochiart.markaryan
+      BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
+      TEAM_ID: ${{ vars.TEAM_ID || 'QFKA6588C4' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +57,15 @@ jobs:
             echo "::error::Не заданы секреты репозитория:$missing (Settings → Secrets and variables → Actions → Repository secrets)."
             exit 1
           fi
+          if ! [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::Переменная TEAM_ID — Team ID из 10 заглавных букв и цифр (developer.apple.com → Membership)."
+            exit 1
+          fi
+          if ! [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
+            echo "::error::Переменная BUNDLE_ID — вида com.company.app."
+            exit 1
+          fi
+          echo "Команда $TEAM_ID, приложение $BUNDLE_ID"
 
       # Секрет SMETAPRO_SERVER_PLIST (сервер СметаПро), если задан, важнее старого AI_SERVER_PLIST.
       - name: Настоящий AIServer.plist из секрета
@@ -145,7 +159,7 @@ jobs:
             cp "$RUNNER_TEMP/asc/answer.json" "$RUNNER_TEMP/asc/bundles.json"
             api "apps?limit=200&fields%5Bapps%5D=bundleId" >/dev/null
             python3 - "$RUNNER_TEMP/asc/bundles.json" "$RUNNER_TEMP/asc/answer.json" <<'PY'
-          import json, re, sys
+          import json, os, re, sys
           def data(path):
               try:
                   return json.load(open(path)).get("data") or []
@@ -154,11 +168,12 @@ jobs:
           bundles, apps = data(sys.argv[1]), data(sys.argv[2])
           teams = {b["attributes"].get("seedId") for b in bundles if b.get("attributes")}
           ours = lambda s: re.search(r"sochiart|markaryan", s or "", re.I)
-          print("Команда ключа — QFKA6588C4:", "да" if "QFKA6588C4" in teams else ("нет" if teams else "не удалось узнать"))
+          team = os.environ["TEAM_ID"]
+          print(f"Команда ключа — {team}:", "да" if team in teams else ("нет" if teams else "не удалось узнать"))
           print("Приложений в команде ключа:", len(apps), "; идентификаторов:", len(bundles))
           print("Похожие на АртСтрой:", ", ".join(sorted({a["attributes"]["bundleId"] for a in apps if ours(a["attributes"].get("bundleId"))} | {b["attributes"]["identifier"] for b in bundles if ours(b["attributes"].get("identifier"))})) or "нет")
           PY
-            echo "::error::Ключ рабочий, но в его команде нет приложения $BUNDLE_ID. Похоже, ключ создан в другой команде (аккаунте разработчика), а проект подписывается командой QFKA6588C4."
+            echo "::error::Ключ рабочий, но в его команде нет приложения $BUNDLE_ID. Похоже, ключ создан в другой команде (аккаунте разработчика), а проект подписывается командой $TEAM_ID (переменная TEAM_ID)."
             exit 1
           fi
           echo "Приложение в App Store Connect: $app ($BUNDLE_ID) — найдено"
@@ -213,6 +228,8 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KID" \
             -authenticationKeyIssuerID "$ASC_ISS" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            MARKARYAN_BUNDLE_ID="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             ${MARKETING_VERSION_OVERRIDE:+MARKETING_VERSION=$MARKETING_VERSION_OVERRIDE} \
             archive 2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -60 || {
@@ -230,13 +247,14 @@ jobs:
           <plist version="1.0"><dict>
           <key>method</key><string>app-store-connect</string>
           <key>destination</key><string>DESTINATION</string>
-          <key>teamID</key><string>QFKA6588C4</string>
+          <key>teamID</key><string>TEAMID</string>
           <key>signingStyle</key><string>automatic</string>
           <key>uploadSymbols</key><true/>
           <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
           sed -i '' "s/DESTINATION/$([ "${{ github.event.inputs.mode }}" = ipa ] && echo export || echo upload)/" "$RUNNER_TEMP/ExportOptions.plist"
+          sed -i '' "s/TEAMID/$TEAM_ID/" "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Markaryan.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
