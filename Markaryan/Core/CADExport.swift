@@ -91,7 +91,9 @@ enum CADExport {
         let best = walls.indices.min { PlanMath.distance(point, toSegment: walls[$0].start, walls[$0].end) < PlanMath.distance(point, toSegment: walls[$1].start, walls[$1].end) }
         guard let index = best, PlanMath.distance(point, toSegment: walls[index].start, walls[index].end) < walls[index].thickness / 2 + 0.15 else { return nil }
         let axis = walls[index].end - walls[index].start
-        return (wall: index, offset: (point - walls[index].start).dot(axis * (1 / axis.length)))
+        // Сервер не принимает проём за пределами стены — проекцию у самого угла прижимаем к стене.
+        let offset = (point - walls[index].start).dot(axis * (1 / axis.length))
+        return (wall: index, offset: min(max(offset, 0), axis.length))
     }
 
     // MARK: сервер: цена → задача → файлы
