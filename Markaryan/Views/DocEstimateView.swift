@@ -106,7 +106,15 @@ struct DocEstimateProgressCard: View {
             }
             if let error = job.error {
                 Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
-                Button("Убрать") { center.delete(job.id) }.font(.subheadline.weight(.semibold))
+                HStack(spacing: 18) {
+                    // Документы остаются только на сервере: «Повторить» — новая смета с тем же названием (прошлые этапы
+                    // сервер узнаёт по документам и не считает заново).
+                    NavigationLink { DocEstimateNewView(initialTitle: job.title == "Смета" ? "" : job.title) } label: {
+                        Label("Повторить", systemImage: "arrow.clockwise")
+                    }
+                    Button("Убрать") { center.delete(job.id) }
+                }
+                .font(.subheadline.weight(.semibold)).tint(Theme.accent)
             } else {
                 // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
                 let stageKey = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
@@ -152,7 +160,15 @@ struct DocEstimateNewView: View {
     /// Оценка перед запуском и номер задания, которое ждёт «Запустить».
     @State private var quote: DocEstimateQuote?
     @State private var quoteID: String?
+    /// «Запустить» ответил 402: оценка остаётся, рядом с ошибкой — «Пополнить».
+    @State private var needsTopUp = false
+    @State private var showBilling = false
     @ObservedObject private var billing = BillingCenter.shared
+
+    /// `initialTitle` — «Повторить» упавшую смету: то же название, документы — заново.
+    init(initialTitle: String = "") {
+        _title = State(initialValue: initialTitle)
+    }
 
     private var pages: Int { docs.reduce(0) { $0 + $1.pages.count } }
     private var canStart: Bool { !busy && (!docs.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).count > 10) }
@@ -231,7 +247,15 @@ struct DocEstimateNewView: View {
                 }
                 .font(.subheadline).tint(Theme.accent).padding(14).softCard(radius: 18)
 
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                if let error {
+                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
+                    if needsTopUp {
+                        Button { showBilling = true } label: {
+                            Label("Пополнить", systemImage: "plus.circle.fill").font(.subheadline.weight(.bold))
+                        }
+                        .tint(Theme.accent)
+                    }
+                }
                 if counting {
                     HStack(spacing: 10) { ProgressView(); Text(billing.smetaByContent ? "Считаем позиции…" : "Готовим и отправляем документы…").font(.subheadline).foregroundStyle(Theme.muted) }
                         .frame(maxWidth: .infinity).padding(16)
@@ -258,7 +282,11 @@ struct DocEstimateNewView: View {
         }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
         // Оценка — для этих документов и настроек: что‑то поменяли — посчитать заново.
-        .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil }
+        .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
+        // Пополнили — оценка на месте, можно снова «Запустить».
+        .sheet(isPresented: $showBilling, onDismiss: { Task { await billing.refresh() } }) { NavigationStack { BillingView() } }
+        // Баланс ещё не загружен (нет сети при запуске) — пробуем снова: цена не должна выглядеть бесплатной.
+        .task { if billing.me == nil { await billing.refresh() } }
     }
 
     /// Всё, от чего зависит оценка на сервере (документы, текст, город и настройки сметы).
@@ -287,7 +315,11 @@ struct DocEstimateNewView: View {
                 Text("Объёмы и нормы уже посчитаны в прошлый раз — осталось посчитать цены.").font(.caption).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if billing.me?.enabled == true {
+            // Баланс не загружен — цену всё равно показываем: сервер её спишет.
+            if billing.me?.enabled != false {
+                if billing.me == nil {
+                    Text("Баланс загружается…").font(.caption).foregroundStyle(Theme.muted)
+                }
                 if let extra = q.packCredits {
                     HStack(spacing: 6) {
                         Text("Из пакета").font(.caption).foregroundStyle(Theme.muted)
@@ -343,9 +375,12 @@ struct DocEstimateNewView: View {
     /// Старый — сама смета, доплата за листы сверх двух и сколько ждать.
     private var priceNote: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if billing.smetaByContent {
+            if billing.smetaByContent || billing.me == nil {
                 Text("Цена — по числу позиций в документах, а не по листам. Перед запуском покажем, сколько позиций нашли и сколько это стоит.")
                     .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                if billing.me == nil {
+                    Text("Смета платная — баланс загружается…").font(.caption).foregroundStyle(Theme.muted)
+                }
             } else {
                 PaidNote(kind: "smeta")
                 if billing.credits(for: "smetaPage") != nil {
@@ -367,6 +402,7 @@ struct DocEstimateNewView: View {
         }
     }
 
+    /// Чтение файлов и отрисовка листов — вне главного потока: большой PDF не замораживает экран.
     private func add(_ urls: [URL]) async {
         busy = true; defer { busy = false }
         for url in urls {
@@ -382,10 +418,18 @@ struct DocEstimateNewView: View {
             } else if ext == "xls" {
                 error = "«\(name)» — старый формат .xls. Сохраните его в Excel как .xlsx и загрузите снова."
             } else if type?.conforms(to: .pdf) == true {
-                if let doc = DocAttachment.fromPDF(url, pageBudget: DocAttachment.maxPages - pages) { docs.append(doc) }
+                let budget = DocAttachment.maxPages - pages
+                let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromPDF(url, pageBudget: budget) }.value
+                if let doc = parsed { docs.append(doc) }
                 else { error = "Не удалось открыть «\(name)» или лимит \(DocAttachment.maxPages) листов исчерпан." }
-            } else if type?.conforms(to: .image) == true, let data = try? Data(contentsOf: url), let image = UIImage(data: data), pages < DocAttachment.maxPages {
-                if let doc = DocAttachment.fromImage(image, name: name, kind: DocKind.guess(name)) { docs.append(doc) }
+            } else if type?.conforms(to: .image) == true, pages < DocAttachment.maxPages {
+                let kind = DocKind.guess(name)
+                let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
+                    guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
+                    return DocAttachment.fromImage(image, name: name, kind: kind)
+                }.value
+                if let doc = parsed { docs.append(doc) }
+                else { error = "Не удалось открыть «\(name)»." }
             } else if ext == "rtf", let rich = try? NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) {
                 let content = rich.string
                 if !content.isEmpty { docs.append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
@@ -402,10 +446,15 @@ struct DocEstimateNewView: View {
         guard !items.isEmpty else { return }
         busy = true; defer { busy = false; photos = [] }
         for (index, item) in items.enumerated() where pages < DocAttachment.maxPages {
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-               let doc = DocAttachment.fromImage(image, name: "Фото листа \(docs.count + 1)", kind: index == 0 ? .ar : (docs.last?.kind ?? .ar)) {
-                docs.append(doc)
-            }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            let name = "Фото листа \(docs.count + 1)"
+            let kind: DocKind = index == 0 ? .ar : (docs.last?.kind ?? .ar)
+            // Уменьшение фото — вне главного потока.
+            let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
+                guard let image = UIImage(data: data) else { return nil }
+                return DocAttachment.fromImage(image, name: name, kind: kind)
+            }.value
+            if let doc = parsed { docs.append(doc) }
         }
     }
 
@@ -418,7 +467,7 @@ struct DocEstimateNewView: View {
     /// «Рассчитать смету»: сервер считает позиции и цену — ничего не списано. Старый сервер оценок не знает и сразу
     /// запускает смету (цена — по листам, как в подписи под кнопкой).
     private func count() async {
-        counting = true; error = nil
+        counting = true; error = nil; needsTopUp = false
         defer { counting = false }
         do {
             let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.projectCity, text: text, docs: docs, options: options)
@@ -440,7 +489,7 @@ struct DocEstimateNewView: View {
     /// «Запустить»: списывается оценка (итог — по факту, не больше потолка), смета считается в фоне.
     private func confirm() async {
         guard let quoteID else { return }
-        busy = true; error = nil
+        busy = true; error = nil; needsTopUp = false
         defer { busy = false }
         do {
             try await DocEstimateCenter.shared.confirm(quoteID, title: title.trimmingCharacters(in: .whitespaces), options: options)
@@ -448,11 +497,21 @@ struct DocEstimateNewView: View {
             Haptics.success()
             Task { await billing.refresh() }
             dismiss()
+        } catch let failure as DocEstimateError {
+            self.error = failure.localizedDescription
+            if failure.needsTopUp {
+                // Не хватает кредитов: ничего не списано, оценка остаётся — пополнить и снова «Запустить».
+                needsTopUp = true
+                Task { await billing.refresh() }
+            } else {
+                // Оценка устарела или сервер её потерял — посчитать заново.
+                quote = nil; self.quoteID = nil
+                HelperCenter.shared.failed(failure, action: "Запустить смету по документам")
+            }
         } catch {
-            self.error = error.localizedDescription
-            // Оценка устарела или сервер её потерял — посчитать заново.
-            quote = nil; self.quoteID = nil
-            HelperCenter.shared.failed(error, action: "Запустить смету по документам")
+            // Ответ не дошёл (обрыв связи): сервер мог уже запустить смету. Номер задания запомнен, оценка остаётся —
+            // повторный «Запустить» второй раз не спишет, а запущенная смета появится в «Считается».
+            self.error = "Нет ответа от сервера. Проверьте интернет и нажмите «Запустить» ещё раз — второй раз не спишем."
         }
     }
 }

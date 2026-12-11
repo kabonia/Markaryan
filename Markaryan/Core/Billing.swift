@@ -67,22 +67,33 @@ final class BillingCenter: ObservableObject {
     @Published private(set) var trialEligible = false
     private var updates: Task<Void, Never>?
 
+    /// Остаток из ответа платного запроса (рендер присылает balance): баланс на экране — без отдельного запроса.
+    func setBalance(_ credits: Int) {
+        guard var current = me, current.credits != credits else { return }
+        current.credits = credits
+        me = current
+    }
+
     /// At launch: listen for renewals and purchases made elsewhere, send what the App Store has, load the balance.
     func start() async {
         if updates == nil {
             updates = Task { [weak self] in
-                for await result in Transaction.updates {
+                for await result in StoreKit.Transaction.updates {
                     if case .verified(let transaction) = result {
-                        await self?.send([result.jwsRepresentation])
-                        await transaction.finish()
+                        // Покупка закрывается, только когда сервер её засчитал: иначе App Store пришлёт её снова.
+                        if await self?.deliver(result) == true { await transaction.finish() }
                     }
                 }
             }
         }
         russia = await Storefront.current?.countryCode == "RUS"
         await refresh()
+        // Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать сейчас.
+        for await result in StoreKit.Transaction.unfinished {
+            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+        }
         var current: [String] = []
-        for await result in Transaction.currentEntitlements { current.append(result.jwsRepresentation) }
+        for await result in StoreKit.Transaction.currentEntitlements { current.append(result.jwsRepresentation) }
         if !current.isEmpty { await send(current) }
     }
 
@@ -111,11 +122,23 @@ final class BillingCenter: ObservableObject {
             if let token = UUID(uuidString: AIServerConfig.installID) { options.insert(.appAccountToken(token)) }
             switch try await product.purchase(options: options) {
             case .success(let result):
-                guard case .verified(let transaction) = result else { message = "Покупка не прошла проверку Apple."; return }
-                await send([result.jwsRepresentation])
-                await transaction.finish()
-                message = "Готово: \(product.displayName)."
-                Haptics.success()
+                guard case .verified(let transaction) = result else { message = "Покупка не прошла проверку Apple.".tr; return }
+                // Деньги списаны Apple — покупку закрываем только после того, как сервер начислил кредиты. Не дошла
+                // (нет связи) — покупка остаётся открытой и досылается сама при следующем запуске; кредиты не теряются.
+                let outcome = await sendOne(result.jwsRepresentation)
+                switch outcome {
+                case .credited:
+                    await transaction.finish()
+                    message = String(format: "Готово: %@.".tr, product.displayName)
+                    Haptics.success()
+                case .sandbox:
+                    await transaction.finish()
+                    message = "Это тестовая покупка (TestFlight): деньги не списаны, поэтому и кредиты не начисляются.".tr
+                case .otherAccount:
+                    message = "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.".tr
+                case .notDelivered:
+                    message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
+                }
             case .pending: message = "Покупка ждёт подтверждения."
             case .userCancelled: break
             @unknown default: break
@@ -127,12 +150,20 @@ final class BillingCenter: ObservableObject {
     }
 
     func restore() async {
+        guard !busy else { return } // второе нажатие во время восстановления — не второе окно входа в Apple ID
         busy = true; defer { busy = false }
+        message = nil
         try? await StoreKit.AppStore.sync()
         var all: [String] = []
-        for await result in Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
-        await send(all)
-        message = all.isEmpty ? "Покупок для восстановления нет." : "Покупки восстановлены."
+        for await result in StoreKit.Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
+        for await result in StoreKit.Transaction.unfinished {
+            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+        }
+        let outcomes = await sendAll(all)
+        if all.isEmpty { message = "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.".tr }
+        else if outcomes.contains(.notDelivered) { message = "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.".tr }
+        else if outcomes.contains(.otherAccount) { message = "Подписка оформлена на другой аккаунт СметаПро (например, на старом iPhone). Напишите в поддержку — перенесём.".tr }
+        else { message = "Покупки восстановлены.".tr }
     }
 
     func setAutopay(_ on: Bool) async {
@@ -143,16 +174,51 @@ final class BillingCenter: ObservableObject {
         if let answer = try? await URLSession.shared.data(for: req) { me = (try? JSONDecoder().decode(BillingMe.self, from: answer.0)) ?? me }
     }
 
-    private func send(_ transactions: [String]) async {
-        guard !transactions.isEmpty, let base = AIServerConfig.marketURL else { return }
+    /// Что сервер сделал с покупкой.
+    enum Delivery: Equatable { case credited, sandbox, otherAccount, notDelivered }
+
+    /// Отправить одну покупку; true — её можно закрывать (сервер её учёл или она тестовая).
+    private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
+        let outcome = await sendOne(result.jwsRepresentation)
+        return outcome == .credited || outcome == .sandbox
+    }
+
+    private func sendOne(_ transaction: String) async -> Delivery {
+        await sendAll([transaction]).first ?? .notDelivered
+    }
+
+    /// Отправляет подписанные покупки; для каждой — что с ней стало. Сеть или сервер не ответили — `.notDelivered`.
+    @discardableResult
+    private func sendAll(_ transactions: [String]) async -> [Delivery] {
+        guard !transactions.isEmpty else { return [] }
+        guard let base = AIServerConfig.marketURL else { return transactions.map { _ in .notDelivered } }
         var req = request(base, "v1/billing/apple")
         req.httpMethod = "POST"
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["transactions": transactions])
-        if let answer = try? await URLSession.shared.data(for: req),
-           let json = try? JSONSerialization.jsonObject(with: answer.0) as? [String: Any], let me = json["me"],
-           let meData = try? JSONSerialization.data(withJSONObject: me) {
+        guard let answer = try? await URLSession.shared.data(for: req),
+              (answer.1 as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: answer.0) as? [String: Any] else {
+            return transactions.map { _ in .notDelivered }
+        }
+        if let me = json["me"], let meData = try? JSONSerialization.data(withJSONObject: me) {
             self.me = (try? JSONDecoder().decode(BillingMe.self, from: meData)) ?? self.me
         }
+        let results = json["results"] as? [[String: Any]] ?? []
+        return transactions.indices.map { index in
+            guard index < results.count else { return .notDelivered }
+            let status = results[index]["status"] as? String ?? ""
+            switch status {
+            case "sandbox": return .sandbox
+            case "error":
+                let text = results[index]["error"] as? String ?? ""
+                return text.contains("другого аккаунта") ? .otherAccount : .notDelivered
+            default: return .credited // ok, duplicate, expired, revoked и т. п. — сервер покупку учёл
+            }
+        }
+    }
+
+    private func send(_ transactions: [String]) async {
+        await sendAll(transactions)
     }
 
     private func request(_ base: URL, _ path: String) -> URLRequest {

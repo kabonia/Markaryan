@@ -22,7 +22,9 @@ test('ссылка на 3D‑модель: модель, снимок, стра�
   shares.reset();
   const made = await shares.create('install-models-0001', request(usdz), 'Куча песка <b>');
   assert.match(made.url, /\/m\/[A-Za-z0-9_-]{12}$/);
-  assert.equal(shares.poster(made.id, jpeg).ok, true);
+  assert.equal(shares.poster(made.id, jpeg, 'install-models-0001').ok, true);
+  // Чужая установка снимок не подменит.
+  assert.throws(() => shares.poster(made.id, jpeg, 'install-someone-else'), /не найдена/);
   const page = shares.page(made.id);
   assert.match(page, /rel="ar"/);
   assert.match(page, /Куча песка &lt;b&gt;/);
@@ -35,7 +37,7 @@ test('не модель и не JPEG — отказ; лимит 10 ссылок 
   shares.reset();
   await assert.rejects(shares.create('install-models-0002', request(Buffer.alloc(500, 1)), 'x'), /не модель/);
   const made = await shares.create('install-models-0002', request(usdz), 'x');
-  assert.throws(() => shares.poster(made.id, Buffer.alloc(500, 1)), /JPEG/);
+  assert.throws(() => shares.poster(made.id, Buffer.alloc(500, 1), 'install-models-0002'), /JPEG/);
   for (let i = 0; i < 9; i++) await shares.create('install-models-0002', request(usdz), 'x');
   await assert.rejects(shares.create('install-models-0002', request(usdz), 'x'), /10 ссылок/);
 });

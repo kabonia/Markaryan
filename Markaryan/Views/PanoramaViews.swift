@@ -100,6 +100,28 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     func resume() { phase = .shooting; steadySince = nil; origin = nil }
     func stop() { view?.session.pause() }
 
+    /// Склейку отменили (выход с экрана «Склеиваем панораму…»): результат не сохраняется.
+    private var cancelled = false
+    func cancelFinish() { cancelled = true; processing = false }
+
+    // Звонок или сворачивание — пауза; сбой камеры — понятный текст вместо чёрного экрана.
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { if self.phase == .shooting { self.pause() } }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        let message: String
+        if let arError = error as? ARError, arError.code == .cameraUnauthorized {
+            message = "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone.".tr
+        } else {
+            message = String(format: "Камера AR остановилась: %@. Закройте съёмку и откройте снова.".tr, error.localizedDescription)
+        }
+        DispatchQueue.main.async {
+            if self.phase == .shooting { self.pause() }
+            self.failed = message
+        }
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !processing else { return }
         let t = frame.camera.transform
@@ -214,12 +236,17 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     func finish(title: String) {
         guard !processing else { return }
         processing = true
+        cancelled = false
         view?.session.pause()
         let stitcher = self.stitcher
         queue.async { [weak self] in
             let image = stitcher.image()
             let item = image.flatMap { PanoramaStore.save($0, title: title) }
             DispatchQueue.main.async {
+                if self?.cancelled == true {
+                    if let item { PanoramaStore.delete(item.id) }
+                    return
+                }
                 self?.processing = false
                 if let item { Haptics.success(); self?.onSaved?(item) } else { self?.failed = "Не получилось склеить панораму — снимите ещё раз.".tr }
             }
@@ -246,6 +273,8 @@ struct PanoramaCaptureView: View {
     /// Для снимков экрана: показать съёмку в разгаре.
     var demo = false
     var onSaved: (PanoramaItem) -> Void
+    /// «Отмена» после снятых кадров — спросить: кадры пропадут.
+    @State private var confirmCancel = false
 
     var body: some View {
         ZStack {
@@ -264,6 +293,9 @@ struct PanoramaCaptureView: View {
                 VStack(spacing: 12) {
                     ProgressView().tint(Theme.mint).controlSize(.large)
                     Text("Склеиваем панораму…").font(.headline).foregroundStyle(.white)
+                    Button("Отменить и выйти") { model.cancelFinish(); model.stop(); dismiss() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10).glassSurface(in: Capsule(), tone: .dark)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
             }
@@ -271,10 +303,17 @@ struct PanoramaCaptureView: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
         .onAppear {
+            // Экран не гаснет посреди съёмки.
+            UIApplication.shared.isIdleTimerDisabled = true
             model.onSaved = { item in onSaved(item); dismiss() }
             #if DEBUG
             if demo { model.showDemo() }
             #endif
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .confirmationDialog("Прервать съёмку? Снятые кадры пропадут.", isPresented: $confirmCancel, titleVisibility: .visible) {
+            Button("Прервать", role: .destructive) { model.stop(); dismiss() }
+            Button("Продолжить съёмку", role: .cancel) {}
         }
     }
 
@@ -321,7 +360,10 @@ struct PanoramaCaptureView: View {
     }
 
     private var cancelButton: some View {
-        Button("Отмена") { model.stop(); dismiss() }.font(.headline).foregroundStyle(Theme.ink)
+        Button("Отмена") {
+            if model.captured > 0 { confirmCancel = true } else { model.stop(); dismiss() }
+        }
+        .font(.headline).foregroundStyle(Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: Capsule())
     }
 

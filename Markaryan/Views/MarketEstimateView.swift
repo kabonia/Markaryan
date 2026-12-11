@@ -311,6 +311,8 @@ struct MarketEstimateView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var budgetDone = false
+    /// Ключ платного запроса: повтор после обрыва связи вернёт тот же ответ без второго списания.
+    @State private var requestKey = UUID().uuidString
 
     private var rows: [MarketEstimateRow] { estimate?.items ?? [] }
     private var total: Double { rows.reduce(0) { $0 + $1.total } }
@@ -365,7 +367,8 @@ struct MarketEstimateView: View {
         .screenBackground()
         .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationBarTitleDisplayMode(.inline)
-        .task { if estimate == nil && !loading { await load() } }
+        // Платный расчёт — только по кнопке; готовая смета этого дизайна открывается сразу, без нового списания.
+        .task { if estimate == nil { estimate = MarketEstimateCache.load(proposal.id) } }
     }
 
     /// «Санузел, 4,2 м²» — заголовок задания мастеру.
@@ -402,6 +405,13 @@ struct MarketEstimateView: View {
                     .shadow(color: Theme.accent.opacity(0.4), radius: 13, x: 0, y: 12)
             }
             .buttonStyle(PremiumPressStyle())
+            // Сохранённая смета не обновляется сама: свежие цены — новым (платным) расчётом, по кнопке.
+            Button { Task { await load() } } label: {
+                Label("Пересчитать по свежим ценам".tr, systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
+            }
+            .disabled(loading)
+            if loading { ProgressView().frame(maxWidth: .infinity) }
+            if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }
     }
 
@@ -425,7 +435,10 @@ struct MarketEstimateView: View {
         loading = true; error = nil
         defer { loading = false }
         do {
-            estimate = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal))
+            let result = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal), requestKey: requestKey)
+            estimate = result
+            MarketEstimateCache.save(result, for: proposal.id)
+            requestKey = UUID().uuidString
             Haptics.success()
         } catch {
             self.error = error.localizedDescription; HelperCenter.shared.failed(error, action: "Посчитать смету по рынку")
@@ -556,5 +569,24 @@ struct MarketEstimateRowCard: View {
             }
             .font(.caption2).monospacedDigit().foregroundStyle(Theme.muted)
         }
+    }
+}
+
+/// Готовые сметы по рынку — по одной на дизайн‑проект, в файлах (оплаченный результат не теряется при закрытии экрана).
+enum MarketEstimateCache {
+    private static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("market-estimates", isDirectory: true)
+    }
+
+    static func load(_ id: UUID) -> MarketEstimate? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(id.uuidString + ".json")) else { return nil }
+        return try? JSONDecoder().decode(MarketEstimate.self, from: data)
+    }
+
+    static func save(_ estimate: MarketEstimate, for id: UUID) {
+        guard let data = try? JSONEncoder().encode(estimate) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: folder.appendingPathComponent(id.uuidString + ".json"), options: [.atomic])
     }
 }

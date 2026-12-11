@@ -2,7 +2,7 @@ name: iOS — тесты и сборка
 
 on:
   push:
-    branches: [main, ux-overhaul, house-exterior, audit-2026-11, ui-audit-2026-11]
+    branches: [main, ux-overhaul, house-exterior, audit-2026-11, ui-audit-2026-11, audit-2026-12]
   pull_request:
 
 # Новый пуш в ту же ветку отменяет устаревшую проверку: быстрее ответ и меньше минут macOS.
