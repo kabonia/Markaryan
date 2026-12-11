@@ -103430,6 +103430,29 @@
         }
       }
     },
+    "нет цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin precio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无价格"
+          }
+        }
+      }
+    },
     "нет демо‑кадров": {
       "extractionState": "manual",
       "localizations": {
@@ -229469,6 +229492,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "可从 %@ 起发送结果：服务器不会在选定承包商后立即接受验收，而是在完工后接受。"
+          }
+        }
+      }
+    },
+    "Договор": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contract"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrato"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合同"
           }
         }
       }
