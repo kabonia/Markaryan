@@ -247,7 +247,7 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     picture
-                        .frame(height: min(470, max(250, geo.size.height - 250)))
+                        .frame(height: min(470, max(250, geo.size.height - 310)))
                         .padding(.horizontal, 4)
                     VStack(alignment: .leading, spacing: 12) {
                         KickerLabel(kicker, icon: icon).appearStagger(index: 1, step: 0.08)

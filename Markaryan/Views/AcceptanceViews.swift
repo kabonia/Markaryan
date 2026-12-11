@@ -316,7 +316,7 @@ struct FlatnessScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = FlatnessCamera()
     @State private var surface: SurfaceKind = .wallPaint
-    @State private var room = "Комната"
+    @State private var room = "Комната".tr
     @State private var measuring = false
     @State private var result: FlatnessResult?
     @State private var failed = false
@@ -483,7 +483,7 @@ struct AcceptanceView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var photo: UIImage?
-    @State private var room = "Комната"
+    @State private var room = "Комната".tr
     @State private var finding = false
     @State private var error: String?
     @State private var act: SharedFile?

@@ -539,7 +539,7 @@ extension SmetaProBackup {
     func objectName(_ id: UUID?) -> String? {
         guard let id, id != Self.looseWorkID else { return nil }
         let name = projectWorkspaces.first { $0.id == id }?.passport.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? "Мой объект" : name
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
     }
 
     /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
@@ -856,7 +856,7 @@ extension SmetaProBackup {
 
     var projectDisplayName: String {
         let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Мой объект" : name
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
     }
     /// Город, который выбрал человек (регион цен); nil — не выбран. Для текста на экране: «Город не выбран» + «Выбрать».
     var projectCityOrNil: String? {

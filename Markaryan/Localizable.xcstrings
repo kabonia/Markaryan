@@ -45810,7 +45810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Circuit description"
+            "value": "Purpose"
           }
         },
         "es": {
@@ -58552,7 +58552,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planned"
+            "value": "Plan"
           }
         },
         "es": {
@@ -159465,7 +159465,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "credits in balance"
+            "value": "credits available"
           }
         },
         "es": {
@@ -179613,7 +179613,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No tenders yet. Start one from an estimate with work quantities using “Collect contractor prices”: in “Estimate from drawings” (the “More” section) or in the house twin’s “Bill of quantities”."
+            "value": "No tenders yet. Start one from an estimate with work quantities using “Collect contractor prices”: in “Estimate from documents” (the “More” section) or in the house twin’s “Bill of quantities”."
           }
         },
         "es": {
@@ -237267,6 +237267,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "合同"
+          }
+        }
+      }
+    },
+    "Фундамент и коробка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foundation and shell"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cimentación y estructura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基础与主体结构"
+          }
+        }
+      }
+    },
+    "Инженерные системы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilities"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机电系统"
+          }
+        }
+      }
+    },
+    "Определено по скану: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected by the scan: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectado por el escaneo: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描识别：%@"
+          }
+        }
+      }
+    },
+    "техника %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "machinery %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "maquinaria %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机械 %@"
           }
         }
       }

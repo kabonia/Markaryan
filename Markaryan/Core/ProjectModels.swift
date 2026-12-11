@@ -172,7 +172,8 @@ struct ProjectWorkspace: Codable, Identifiable {
 
     var displayName: String {
         let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Мой объект" : name
+        // Имя по умолчанию хранится по‑русски — показываем на языке интерфейса.
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
     }
     var progress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)

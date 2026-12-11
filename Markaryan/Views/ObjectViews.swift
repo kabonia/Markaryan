@@ -46,7 +46,7 @@ struct ObjectPickerSheet: View {
                             HStack(spacing: 12) {
                                 GradientIconTile(object.kind.symbolFill, palette: object.id == current ? object.kind.palette : .slate, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(object.passport.name.isEmpty ? "Мой объект" : object.passport.name).foregroundStyle(Theme.ink)
+                                    Text((object.passport.name.isEmpty || object.passport.name == "Мой объект") ? "Мой объект".tr : object.passport.name).foregroundStyle(Theme.ink)
                                     HStack(spacing: 6) {
                                         ObjectKindBadge(kind: object.kind)
                                         if !object.passport.address.isEmpty { Text(object.passport.address).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
@@ -114,7 +114,7 @@ struct ObjectContextChip: View {
             }
             ForEach(store.objects) { object in
                 Button { store.selectProject(object.id) } label: {
-                    Label(object.passport.name.isEmpty ? "Мой объект" : object.passport.name,
+                    Label((object.passport.name.isEmpty || object.passport.name == "Мой объект") ? "Мой объект".tr : object.passport.name,
                           systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
                 }
             }

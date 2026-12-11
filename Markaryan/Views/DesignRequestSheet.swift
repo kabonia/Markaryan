@@ -33,7 +33,7 @@ struct DesignRequestSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("Назначение", icon: "square.split.bottomrightquarter.fill", palette: .blue)
                     if let suggested {
-                        Label("Определено по скану: \(suggested.russianName)" + (reason.map { " — \($0)" } ?? ""), systemImage: "checkmark.seal.fill")
+                        Label(String(format: "Определено по скану: %@".tr, suggested.russianName.tr) + (reason.map { " — \($0.tr)" } ?? ""), systemImage: "checkmark.seal.fill")
                             .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                             .symbolEffect(.bounce, value: suggested.russianName)
                     }
@@ -41,7 +41,7 @@ struct DesignRequestSheet: View {
                     if let chosen {
                         Text(chosen.allowedShort.tr).font(.caption).foregroundStyle(Theme.muted)
                         if let suggested, suggested != chosen {
-                            Label("По скану это \(suggested.russianName), а выбрано «\(purpose)». Проверьте назначение.", systemImage: "exclamationmark.triangle.fill")
+                            Label(String(format: "По скану это %@, а выбрано «%@». Проверьте назначение.".tr, suggested.russianName.tr, purpose.tr), systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption).foregroundStyle(Theme.danger)
                         }
                     }
@@ -269,7 +269,7 @@ struct StyleCard: View {
                 }
             }
             Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(style.tagline).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(style.tagline.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(8)
         .softCard(radius: 20)
@@ -331,7 +331,7 @@ struct FlowChips: View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { Haptics.tap(); selection = item } label: {
-                    Text(item).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
+                    Text(item.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
                         .background {
                             if selection == item { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Theme.panel) }
                         }

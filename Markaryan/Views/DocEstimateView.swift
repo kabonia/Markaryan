@@ -831,7 +831,7 @@ struct DocEstimateResultView: View {
                             GradientIconTile(Self.symbol(for: section.title), palette: IconPalette.cycle(index + 1), size: 50)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(section.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                                Text("работы \(CalculationEngine.money(section.works.typical)) · материалы \(CalculationEngine.money(section.materials.typical))\(section.machines.typical > 0 ? " · техника \(CalculationEngine.money(section.machines.typical))" : "")")
+                                Text("работы \(CalculationEngine.money(section.works.typical)) · материалы \(CalculationEngine.money(section.materials.typical))\(section.machines.typical > 0 ? " · " + String(format: "техника %@".tr, CalculationEngine.money(section.machines.typical)) : "")")
                                     .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                                 GeometryReader { proxy in
                                     ZStack(alignment: .leading) {
@@ -969,7 +969,7 @@ extension DocEstimateResult {
         let typical = DocTotals(works: works, materials: materials, machines: machines, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
         var low = typical; low.total = total * 0.9
         var high = typical; high.total = total * 1.14
-        return DocEstimateResult(title: facts.name, city: "Сочи", createdAt: "2026-12-01",
+        return DocEstimateResult(title: facts.name, city: "Сочи".tr, createdAt: "2026-12-01",
                                  object: .init(name: facts.name, type: "Жилой дом", area: facts.area, floors: 2, summary: nil),
                                  sections: sections, totals: .init(typical: typical, low: low, high: high))
     }
