@@ -52,7 +52,8 @@ import Combine
 
     var body: some Scene {
         WindowGroup {
-            LaunchGateView().environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).preferredColorScheme(.light).environment(\.colorScheme, .light)
+            // Тема — «День», «Вечер» или «Авто» по солнцу в городе проекта (AppearanceCenter, Views/AppChrome.swift).
+            LaunchGateView().environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .aiConsentSheet() // окно согласия на обработку нейросетью (AIConsent)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -94,7 +95,7 @@ import Combine
 }
 
 /// Продолжение экрана запуска: тот же логотип на светлом фоне‑меше, проявляются имя и подпись, изумрудная линейка
-/// «измеряет» загрузку. Тайминг прежний.
+/// «измеряет» загрузку. Тайминг прежний. Всегда «День» — как системный экран запуска перед ним.
 struct SplashView: View {
     let revealed: Bool
     @State private var measured = false
@@ -102,7 +103,7 @@ struct SplashView: View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
             MeshBackground().opacity(revealed ? 1 : 0)
-            RadialGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0)], center: .center, startRadius: 0, endRadius: 230)
+            RadialGradient(colors: [Theme.Day.panel.opacity(0.85), Theme.Day.panel.opacity(0)], center: .center, startRadius: 0, endRadius: 230)
                 .ignoresSafeArea().opacity(revealed ? 1 : 0)
             Image("LaunchLogo").resizable().frame(width: 240, height: 240)
                 .scaleEffect(revealed ? 1.04 : 1)
@@ -114,6 +115,7 @@ struct SplashView: View {
             .offset(y: 190)
             .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
         }
+        .environment(\.colorScheme, .light)
         .onAppear { withAnimation(.easeInOut(duration: 1.1).delay(0.1)) { measured = true } }
     }
 }
@@ -276,9 +278,9 @@ struct InfoNote: View {
     }
 }
 
-/// Корень приложения: вкладки, плавающая панель с шаром помощника, листы и полноэкранные окна поверх всего.
+/// Корень приложения: вкладки, плавающая панель со строкой помощника, листы и полноэкранные окна поверх всего.
 ///
-/// Почему одна TabView и на iPhone: четыре NavigationStack живут всё время (TabView хранит их стек экранов,
+/// Почему одна TabView и на iPhone: стеки NavigationStack всех вкладок живут всё время (TabView хранит их стек экранов,
 /// прокрутку и состояние, как раньше), работают onAppear/onDisappear вкладок (помощник знает экран,
 /// `.hidesFloatingTabBar()` считает экраны), а при смене ширины (iPad, раскладной экран) ничего не пересоздаётся.
 /// На узком экране системная полоса вкладок скрыта — её место занимает FloatingTabBar.
@@ -313,34 +315,34 @@ struct RootView: View {
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
     }
 
-    /// Вкладки: на iPhone — без системной полосы (её заменяет FloatingTabBar); на широком экране (iPad, разложенный
-    /// iPhone Duo) — боковая панель с четырьмя разделами и «Профилем».
+    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 2 «Студия», 4 «Профиль». На iPhone — без системной
+    /// полосы: её заменяет FloatingTabBar (Дом, Студия, Работы, Деньги и строка помощника; Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми пятью.
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
-                Tab("Главная", systemImage: "house.fill", value: 0) { tabStack { HomeView() } }
-                Tab("Смета", systemImage: "doc.text.fill", value: 1) { tabStack { CalculatorsView() } }
-                Tab("Дизайн", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack { FloorPlansView() } }
-                Tab("Проект", systemImage: "folder.fill", value: 3) { tabStack { ProjectsTabView() } }
-                Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack { ProfileTabView() } }
+                Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
+                Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorkHubView() } }
+                Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
+                Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
+                Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { ProfileTabView() } }
                     .badge(support.unread)
             }
             .tabViewStyle(.sidebarAdaptable)
         } else {
             TabView(selection: tabSelection) {
-                tabStack { HomeView() }
-                    .tabItem { Label("Главная", systemImage: "house.fill") }
+                tabStack { LiveHomeView() }
+                    .tabItem { Label("Дом", systemImage: "house.fill") }
                     .tag(0)
-                tabStack { CalculatorsView() }
-                    .tabItem { Label("Смета", systemImage: "doc.text.fill") }
-                    .tag(1)
-                tabStack { FloorPlansView() }
-                    .tabItem { Label("Дизайн", systemImage: "paintbrush.pointed.fill") }
-                    .tag(2)
-                tabStack { ProjectsTabView() }
-                    .tabItem { Label("Проект", systemImage: "folder.fill") }
+                tabStack { WorkHubView() }
+                    .tabItem { Label("Работы", systemImage: "hammer.fill") }
                     .tag(3)
-                tabStack { ProfileTabView() }
+                tabStack { MoneyHubView() }
+                    .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
+                    .tag(1)
+                tabStack(chrome: false) { FloorPlansView() }
+                    .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
+                    .tag(2)
+                tabStack(chrome: false) { ProfileTabView() }
                     .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                     .badge(support.unread)
                     .tag(4)
@@ -349,11 +351,13 @@ struct RootView: View {
     }
 
     /// Стек вкладки. На узком экране системная полоса вкладок скрыта для всего стека, а снизу — отступ под
-    /// плавающую панель (пропадает, когда экран прячет панель или открыта клавиатура).
-    private func tabStack<Content: View>(@ViewBuilder _ root: () -> Content) -> some View {
+    /// плавающую панель (пропадает, когда экран прячет панель или открыта клавиатура). `chrome` — шапка корня:
+    /// аватар профиля слева и баланс справа (TabRootChrome); у Студии своя шапка, у Профиля она не нужна.
+    private func tabStack<Content: View>(chrome: Bool = true, @ViewBuilder _ root: () -> Content) -> some View {
         let content = root()
         return NavigationStack {
             content.toolbar(compact ? .hidden : .automatic, for: .tabBar)
+                .modifier(TabRootChrome(enabled: chrome))
                 // Отступ под панель — безопасной зоной самого стека: достаётся и корню, и всем открытым из него экранам.
                 .background(FloatingTabBarStackInset(enabled: compact).frame(width: 0, height: 0).accessibilityHidden(true))
         }
@@ -366,7 +370,6 @@ struct RootView: View {
         .tint(Theme.accent)
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.light, for: .tabBar)
         .overlay { floatingBar }
         .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
@@ -419,6 +422,8 @@ struct RootView: View {
                 }
             }
         }
+        // «Авто» в оформлении: восход и закат — в точке объекта или в городе проекта.
+        .modifier(AppearancePlaceSync())
         .onAppear {
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
@@ -450,7 +455,7 @@ struct RootView: View {
         }
     }
 
-    /// Плавающая панель вкладок с шаром — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
+    /// Плавающая панель вкладок со строкой помощника — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
             // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
@@ -505,7 +510,7 @@ private struct RegularOrb: View {
     }
 }
 
-/// TaskPill над плавающей панелью и шаром; когда панель спрятана — у нижнего края.
+/// TaskPill над плавающей панелью (выше строки помощника); когда панель спрятана — у нижнего края.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared

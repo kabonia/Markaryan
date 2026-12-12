@@ -103,6 +103,8 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
     let shape: S
     var tone: GlassTone = .light
     var interactive = false
+    /// «Вечер»: светлое стекло становится тёмным — текст на нём (`Theme.ink`) вечером светлый.
+    @Environment(\.colorScheme) private var scheme
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -118,7 +120,7 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
         let base: Glass
         switch tone {
         // Светлое стекло подкрашено белым, чтобы и над тёмной камерой оставаться светлым (тёмный текст читается).
-        case .light: base = Glass.regular.tint(Color.white.opacity(0.35))
+        case .light: base = Glass.regular.tint(Theme.panel.opacity(0.35))
         case .dark: base = Glass.regular.tint(Color.black.opacity(0.35))
         case .photo: base = Glass.regular.tint(Color.black.opacity(0.16))
         }
@@ -131,7 +133,7 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
     private var fallback: some View {
         ZStack {
             shape.fill(.ultraThinMaterial)
-                .environment(\.colorScheme, tone == .light ? .light : .dark)
+                .environment(\.colorScheme, tone == .light ? scheme : .dark)
                 .shadow(color: tone == .light ? Theme.glassShadow : Color.black.opacity(0.12), radius: tone == .light ? 14 : 8, x: 0, y: tone == .light ? 8 : 4)
             shape.fill(tintFill)
             shape.stroke(strokeColor, lineWidth: 1)
@@ -140,7 +142,7 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
 
     private var tintFill: Color {
         switch tone {
-        case .light: return Color.white.opacity(0.38)
+        case .light: return Theme.panel.opacity(scheme == .dark ? 0.5 : 0.38)
         case .dark: return Theme.darkGlass
         case .photo: return Color.white.opacity(0.12)
         }
@@ -292,7 +294,7 @@ struct GradientIconTile: View {
             if selected {
                 ZStack {
                     RoundedRectangle(cornerRadius: radius + 5, style: .continuous).fill(Theme.accent).padding(-5)
-                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous).fill(Color.white).padding(-3)
+                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous).fill(Theme.panel).padding(-3)
                 }
             }
         }
@@ -455,12 +457,15 @@ struct IconTileLabel: View {
 
 extension Theme {
     /// Текст подписей под плашками: темнее `muted` (контраст ≈ 7:1 на белом), но тише `ink` и `inkSecondary`.
-    static let captionInk = Color(red: 0.322, green: 0.337, blue: 0.373)   // #52565F
+    static let captionInk = Theme.adaptive(Color(red: 0.322, green: 0.337, blue: 0.373),   // #52565F
+                                           Color(red: 0.710, green: 0.729, blue: 0.765))   // #B5BAC3 — «Вечер»
 }
 
 extension IconPalette {
-    /// Цвет палитры для текста на белом (ведущее слово подписи): насыщенный, но читаемый.
-    var ink: Color {
+    /// Цвет палитры для текста на карточке (ведущее слово подписи): насыщенный, но читаемый. «Вечер» — светлый цвет палитры.
+    var ink: Color { Theme.adaptive(dayInk, light) }
+
+    private var dayInk: Color {
         switch self {
         case .blue: return Color(red: 0.137, green: 0.357, blue: 0.890)    // #235BE3
         case .orange: return Color(red: 0.820, green: 0.322, blue: 0.055)  // #D1520E
@@ -617,7 +622,7 @@ struct PillSegmented<Value: Hashable>: View {
                 .matchedGeometryEffect(id: "pill", in: namespace)
         case .neutral:
             Capsule()
-                .fill(Color.white)
+                .fill(Theme.segmentThumb)
                 .shadow(color: Color.black.opacity(0.12), radius: 3, x: 0, y: 2)
                 .matchedGeometryEffect(id: "pill", in: namespace)
         }
@@ -827,7 +832,7 @@ struct StatusTag: View {
         switch kind {
         case .accent: return Theme.accent
         case .success: return Theme.success
-        case .warning: return Color(red: 0.722, green: 0.431, blue: 0.000)   // #B86E00 — янтарь, читаемый на белом
+        case .warning: return Theme.warning   // #B86E00 днём — янтарь, читаемый на белом; вечером светлее
         case .danger: return Theme.danger
         case .info: return Theme.sky
         case .neutral: return Theme.muted
@@ -1020,7 +1025,7 @@ struct HeroButton: View {
                 Text(title.tr).lineLimit(1).minimumScaleFactor(minScale)
             }
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(primary ? Theme.ink : Color.white)
+            .foregroundStyle(primary ? Theme.Day.ink : Color.white)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background { buttonBackground }
@@ -1133,7 +1138,7 @@ struct BottomDockBar: View {
                     .overlay {
                         Image(systemName: item.icon).font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.onAccent)
                     }
-                    .background(RoundedRectangle(cornerRadius: 29, style: .continuous).fill(Color.white.opacity(0.9)).padding(-5))
+                    .background(RoundedRectangle(cornerRadius: 29, style: .continuous).fill(Theme.panel.opacity(0.9)).padding(-5))
                     .shadow(color: Theme.accent.opacity(0.45), radius: 13, x: 0, y: 14)
                 Text(item.title.tr)
                     .font(.system(size: 10.5, weight: .heavy))
@@ -1164,7 +1169,7 @@ struct ProfileAvatarButton: View {
         Button { Haptics.tap(); store.tab = 4 } label: {
             Image(systemName: "person.fill")
                 .font(.system(size: size * 0.45, weight: .semibold))
-                .foregroundStyle(Color(red: 0.290, green: 0.306, blue: 0.341))   // #4A4E57
+                .foregroundStyle(Theme.inkSecondary)
                 .frame(width: size, height: size)
                 .glassSurface(in: Circle(), interactive: true)
                 .overlay(alignment: .topTrailing) {
@@ -1175,7 +1180,7 @@ struct ProfileAvatarButton: View {
                             .padding(.horizontal, 5)
                             .frame(minWidth: 18, minHeight: 18)
                             .background(Theme.danger, in: Capsule())
-                            .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+                            .overlay(Capsule().stroke(Theme.panel, lineWidth: 1.5))
                             .offset(x: 5, y: -4)
                             .transition(.scale.combined(with: .opacity))
                     }

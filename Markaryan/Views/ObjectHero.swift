@@ -73,6 +73,7 @@ struct ObjectHeroVisual {
                 .padding(.top, 58).padding(.bottom, 128).padding(.horizontal, 26)
         }
         .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 2
         return renderer.uiImage

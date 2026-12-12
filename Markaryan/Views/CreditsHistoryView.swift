@@ -25,6 +25,12 @@ struct CreditsHistoryView: View {
     /// Для снимков экрана: строки без сервера.
     var demo: [CreditOperation]? = nil
 
+    /// `filter` — с какого фильтра открыть: Профиль → «Что делал ИИ» открывает сразу `.ai`.
+    init(demo: [CreditOperation]? = nil, filter: CreditFilter = .all) {
+        self.demo = demo
+        _filter = State(initialValue: filter)
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {

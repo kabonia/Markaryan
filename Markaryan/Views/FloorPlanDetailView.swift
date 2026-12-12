@@ -844,7 +844,8 @@ struct FloorPlanDetailView: View {
     @MainActor private func planImage(_ plan: FloorPlan, proposal: DesignProposal?, wallNumbers: Bool = false) -> UIImage? {
         let ratio = max(0.7, min(1.6, plan.width / max(0.5, plan.depth)))
         let width: CGFloat = 1200
-        let renderer = ImageRenderer(content: FloorPlanCanvas(plan: plan, proposal: proposal, wallNumbers: wallNumbers).frame(width: width, height: width / ratio))
+        let renderer = ImageRenderer(content: FloorPlanCanvas(plan: plan, proposal: proposal, wallNumbers: wallNumbers).frame(width: width, height: width / ratio)
+            .environment(\.colorScheme, .light))
         renderer.scale = 1
         return renderer.uiImage
     }
