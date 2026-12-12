@@ -678,7 +678,9 @@ struct AppSearchView: View {
     }
 
     var body: some View {
-        Group {
+        // Один и тот же контейнер (не Group): поиск, переходы и пульт не пересоздаются, когда каталог сменяется
+        // найденным — строка поиска не теряет фокус на первой букве.
+        ZStack {
             if needle.isEmpty { catalog } else { results }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
