@@ -62,7 +62,7 @@ struct FloorPlansView: View {
             Button("Сохранить") { renamePlan() }
             Button("Отмена", role: .cancel) { planToRename = nil }
         }
-        .navigationTitle("Дизайн").helperScreen("Дизайн").featureIntro(.design)
+        .navigationTitle("Студия").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
         .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
@@ -72,7 +72,7 @@ struct FloorPlansView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Дизайн").screenTitleStyle()
+                Text("Студия").screenTitleStyle()
                 Text("Планы, 3D‑студия, стиль и рендеры").captionStyle()
             }
             Spacer(minLength: 8)
@@ -460,7 +460,7 @@ private struct PinesExampleCard: View {
                         Text("Студия 2D и 3D на готовом проекте").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "arrow.up.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Image(systemName: "arrow.up.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink)
                         .frame(width: 38, height: 38).background(.white, in: Circle())
                 }
                 .padding(14)

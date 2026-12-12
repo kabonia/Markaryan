@@ -287,6 +287,9 @@ struct ProStudioView: View {
             if text != nil, undoNote != nil, Date().timeIntervalSince(undoShownAt) > 0.6 { hideUndoNote() }
         }
         .modifier(StudioPriceRefresh(studio: studio))
+        // Студия всегда в «Дне», как в 162: 3D‑сцена, холсты и панели рассчитаны на светлую тему.
+        .environment(\.colorScheme, .light)
+        .preferredColorScheme(.light)
     }
 
     private static let stageColor = Color(red: 0.929, green: 0.937, blue: 0.953)
@@ -2114,6 +2117,8 @@ extension ProStudioView {
                     .presentationCornerRadius(28)
                     .presentationDragIndicator(.visible)
                     .presentationBackground(Color.white.opacity(0.94))
+                    .environment(\.colorScheme, .light)
+                    .preferredColorScheme(.light)
             }
             .background(Color.clear.sheet(isPresented: $billingOpen) {
                 NavigationStack {
