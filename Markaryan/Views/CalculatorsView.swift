@@ -5,8 +5,30 @@ import PhotosUI
 import Photos
 
 struct CalculatorsView: View {
-    @EnvironmentObject private var store: AppStore
     @State private var search = ""
+
+    var body: some View {
+        ScrollView {
+            CalculatorsContent(search: search)
+                .padding(20)
+                .readableWidth()
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .screenBackground()
+        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
+        .navigationTitle("Смета").helperScreen("Смета").featureIntro(.calculators)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileAvatarButton(size: 36) } }
+    }
+}
+
+/// Содержимое «Сметы» без своей прокрутки и шапки: экран «Смета» и раздел «Смета» вкладки «Деньги».
+/// Поиск (`search`) ведёт экран, в который вложено содержимое.
+struct CalculatorsContent: View {
+    @EnvironmentObject private var store: AppStore
+    let search: String
+    /// Подпись «Цены: город» прижата к большому заголовку экрана; во вкладке «Деньги» над ней переключатель разделов.
+    var tucksCaption = true
     @State private var openHouse = false
     @State private var openApartment = false
     @State private var openHistory = false
@@ -20,36 +42,26 @@ struct CalculatorsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Пока ищут — только результаты поиска, без крупных карточек.
-                if search.isEmpty {
-                    Text(String(format: "Цены: %@ · материалы, работы и техника".tr, store.projectCity))
-                        .captionStyle()
-                        .padding(.top, -14)
-                    if store.objectKind.inBuilding {
-                        apartmentHero.appearStagger(index: 0)
-                        houseHero.appearStagger(index: 1)
-                    } else {
-                        houseHero.appearStagger(index: 0)
-                        apartmentHero.appearStagger(index: 1)
-                    }
-                    toolsGrid.appearStagger(index: 2)
-                    recentSection
+        VStack(alignment: .leading, spacing: 24) {
+            // Пока ищут — только результаты поиска, без крупных карточек.
+            if search.isEmpty {
+                Text(String(format: "Цены: %@ · материалы, работы и техника".tr, store.projectCity))
+                    .captionStyle()
+                    .padding(.top, tucksCaption ? -14 : 0)
+                if store.objectKind.inBuilding {
+                    apartmentHero.appearStagger(index: 0)
+                    houseHero.appearStagger(index: 1)
+                } else {
+                    houseHero.appearStagger(index: 0)
+                    apartmentHero.appearStagger(index: 1)
                 }
-                calculatorGroups
-                if filtered.isEmpty { ContentUnavailableView.search(text: search) }
-                InfoNote(text: "Объёмы и цены предварительные. Конструкции и нагрузки проверяются по проекту.")
+                toolsGrid.appearStagger(index: 2)
+                recentSection
             }
-            .padding(20)
-            .readableWidth()
+            calculatorGroups
+            if filtered.isEmpty { ContentUnavailableView.search(text: search) }
+            InfoNote(text: "Объёмы и цены предварительные. Конструкции и нагрузки проверяются по проекту.")
         }
-        .scrollDismissesKeyboard(.immediately)
-        .screenBackground()
-        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
-        .navigationTitle("Смета").helperScreen("Смета").featureIntro(.calculators)
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileAvatarButton(size: 36) } }
         .navigationDestination(isPresented: $openHouse) { HouseEstimateParamsView() }
         .navigationDestination(isPresented: $openApartment) { ApartmentEstimateHubView() }
         .navigationDestination(isPresented: $openHistory) { CalculationHistoryView() }

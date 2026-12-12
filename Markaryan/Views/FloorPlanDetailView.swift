@@ -172,8 +172,15 @@ struct FloorPlanDetailView: View {
         }
         .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
         .navigationDestination(isPresented: $showAsBuilt) { if let plan { AsBuiltCheckView(design: plan) } }
-        .fullScreenCover(isPresented: $editPlan) { NavigationStack { PlanEditorView(planID: planID) } }
-        .fullScreenCover(item: $furnitureTarget) { target in NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id, initialMode: target.mode) } }
+        // Редакторы плана и мебели — в «Дне», как студия: холсты рассчитаны на светлую тему.
+        .fullScreenCover(isPresented: $editPlan) {
+            NavigationStack { PlanEditorView(planID: planID) }
+                .environment(\.colorScheme, .light).preferredColorScheme(.light)
+        }
+        .fullScreenCover(item: $furnitureTarget) { target in
+            NavigationStack { FurnitureEditorView(planID: planID, proposalID: target.id, initialMode: target.mode) }
+                .environment(\.colorScheme, .light).preferredColorScheme(.light)
+        }
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(planID: planID, proposalID: proposal?.id) }
         .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
