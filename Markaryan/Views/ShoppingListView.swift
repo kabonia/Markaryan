@@ -60,6 +60,7 @@ struct ShoppingImportPayload {
 
 struct ShoppingListView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
 
     /// Пример (снимки экрана, витрина): не сохраняется и не трогает бюджет.
     private let demo: ShoppingList?
@@ -546,7 +547,11 @@ struct ShoppingListView: View {
             .softCard(radius: 22)
             HStack(spacing: 10) {
                 Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Комнаты", icon: "square.split.bottomrightquarter") }
-                Button { store.tab = 1 } label: { SecondaryActionLabel(title: "Смета", icon: "function") }
+                Button {
+                    // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
+                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: "moneyHub.section")
+                    if store.tab == 1 { dismiss() } else { store.tab = 1 }
+                } label: { SecondaryActionLabel(title: "Смета", icon: "function") }
             }
             .buttonStyle(PremiumPressStyle())
             PrimaryButton(title: "Добавить вручную", icon: "plus") { sheet = .add(code: nil) }

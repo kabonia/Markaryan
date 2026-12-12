@@ -1723,7 +1723,7 @@ import Network
             await clearModals()
             switch tab {
             case .home: store.tab = 0
-            case .estimate: store.tab = 1
+            case .estimate: MoneyHubSection.estimate.open(in: store)
             case .design: store.tab = 2
             case .project: store.tab = 3
             case .profile: store.tab = 4

@@ -573,7 +573,7 @@ enum AssistantToolCatalog {
         return head.hasPrefix("узнать") || head.hasPrefix("назвать")
     }
 
-    static let tabs = "string — home (главная), estimate (смета), design (дизайн), project (объект), profile (профиль)"
+    static let tabs = "string — home (Дом, главная), estimate (Деньги: сметы, траты, покупки, платежи), design (Студия: планы, дизайн, 3D), project (Работы: объект, задачи, график, дневник, команда), profile (профиль)"
     static let room = "string? — комната: часть названия («спальня», «гостиная»); нет — текущая"
     static let itemName = "string — предмет, как его назвал человек: «ковёр», «диван», «большой шкаф»"
     static let itemNameOptional = "string? — предмет, как его назвал человек; нет — выбранный"
@@ -927,8 +927,10 @@ enum AssistantActionMapper {
     static func tab(_ text: String?) -> AssistantTab? {
         guard let text = text?.lowercased() else { return nil }
         if let tab = AssistantTab(rawValue: text) { return tab }
-        let map: [(String, AssistantTab)] = [("глав", .home), ("дом", .home), ("смет", .estimate), ("дизайн", .design), ("объект", .project),
-                                             ("проект", .project), ("профил", .profile), ("настрой", .profile), ("main", .home), ("settings", .profile)]
+        let map: [(String, AssistantTab)] = [("глав", .home), ("дом", .home), ("смет", .estimate), ("деньг", .estimate), ("дизайн", .design),
+                                             ("студи", .design), ("объект", .project), ("проект", .project), ("работ", .project), ("профил", .profile),
+                                             ("настрой", .profile), ("main", .home), ("money", .estimate), ("studio", .design), ("jobs", .project),
+                                             ("works", .project), ("settings", .profile)]
         return map.first { text.hasPrefix($0.0) }?.1
     }
 

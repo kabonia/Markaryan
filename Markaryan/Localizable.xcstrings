@@ -239689,6 +239689,121 @@
           }
         }
       }
+    },
+    "Ваш объект: рендер, цифры и одно дело «Сейчас» — и всё, чтобы начать новый: скан лидаром, размеры по фото, дизайн по фото, шаблон.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your project: render, numbers and one “Now” task — plus everything to start a new one: LiDAR scan, size from photo, design from photo, template."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu proyecto: render, cifras y una tarea «Ahora», y todo para empezar uno nuevo: escaneo LiDAR, medidas por foto, diseño por foto, plantilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的项目：渲染图、数字和一项“现在”任务——以及开始新项目所需的一切：激光雷达扫描、照片测量、照片设计、模板。"
+          }
+        }
+      }
+    },
+    "Сверху — объект (касание — другой или новый), город для цен и «День / Вечер».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the top: your project (tap for another or a new one), the city for prices and “Day / Evening”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba: tu proyecto (toca para otro o uno nuevo), la ciudad de los precios y «Día / Noche»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶部：你的项目（点按切换或新建）、价格城市以及“白天 / 夜晚”。"
+          }
+        }
+      }
+    },
+    "Большая картинка — ваш рендер или 3D‑модель с комнатами; касание открывает 3D‑студию. Пока своего нет — пример «Дом в соснах».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The big picture is your render or 3D model with rooms; tap it to open the 3D studio. Until you have one, it shows the “House in the Pines” example."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La imagen grande es tu render o modelo 3D con las habitaciones; tócala para abrir el estudio 3D. Mientras no tengas uno, verás el ejemplo «Casa entre pinos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大图是你的渲染图或带房间的3D模型；点按可打开3D工作室。还没有自己的项目时，显示示例“松林之家”。"
+          }
+        }
+      }
+    },
+    "Ниже — цифры проекта, «Прогулка», «3D», «Смета» и одно дело «Сейчас»; «Новый проект» — скан, размеры по фото, дизайн по фото, шаблон; «Все способы» — все функции.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below: project numbers, “Walk”, “3D”, “Estimate” and one “Now” task; “New project”: scan, size from photo, design from photo, template; “All ways”: every feature."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debajo: cifras del proyecto, «Paseo», «3D», «Presupuesto» y una tarea «Ahora»; «Nuevo proyecto»: escaneo, medidas por foto, diseño por foto, plantilla; «Todas las formas»: todas las funciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方：项目数字、“漫游”、“3D”、“估算”和一项“现在”任务；“新项目”：扫描、照片测量、照片设计、模板；“所有方式”：全部功能。"
+          }
+        }
+      }
+    },
+    "Внизу — Дом, Студия, Работы и Деньги; строка над ними — голосовой помощник: нажмите и скажите, что сделать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the bottom: Home, Studio, Works and Money; the bar above them is the voice assistant: tap it and say what to do."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo: Inicio, Estudio, Obras y Dinero; la barra encima es el asistente de voz: tócala y di qué hacer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部：首页、工作室、工程和资金；上方的栏是语音助手：点按并说出要做的事。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

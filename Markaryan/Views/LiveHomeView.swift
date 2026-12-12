@@ -294,7 +294,10 @@ struct LiveHomeView: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: sizeClass == .regular ? 4 : 2)
         LazyVGrid(columns: columns, spacing: 10) {
             ForEach(metricItems) { metric in
-                Button { Haptics.tap(); store.tab = metric.tab } label: { LiveHomeMetricTile(metric: metric) }
+                Button {
+                    Haptics.tap()
+                    if metric.tab == 1 { MoneyHubSection.spending.open(in: store) } else { store.tab = metric.tab }
+                } label: { LiveHomeMetricTile(metric: metric) }
                     .buttonStyle(PremiumCardPressStyle())
             }
         }
@@ -310,7 +313,7 @@ struct LiveHomeView: View {
                 if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
             }
             LiveHomeBigAction(title: "Смета", symbol: "rublesign", palette: .green) {
-                if blank { showPinesEstimate = true } else { store.tab = 1 }
+                if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
             }
         }
     }
@@ -368,7 +371,7 @@ struct LiveHomeView: View {
         case .start: showStart = true
         case .scan: store.showRoomScan = true
         case .feature(let id): open(id)
-        case .tab(let tab): store.tab = tab
+        case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
         }
     }
 
