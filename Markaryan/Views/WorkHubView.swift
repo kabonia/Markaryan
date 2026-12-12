@@ -164,8 +164,8 @@ struct HubLinkTile: View {
     }
 }
 
-/// Цена платной функции под плиткой: «Стоит ◎ 2 кредита» (оценка — «Около»/«От») или «бесплатно».
-/// Пока цены не пришли с сервера — ничего.
+/// Цена платной функции под плиткой, как `PaidNote`: «Из пакета × 3», «Стоит ◎ 2 кредита» (оценка — «Около»/«От»/«До»)
+/// или «бесплатно». Пока цены не пришли с сервера — ничего.
 struct HubPriceCaption: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
@@ -175,7 +175,16 @@ struct HubPriceCaption: View {
     }
 
     var body: some View {
-        if let credits = billing.credits(for: kind) {
+        if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
+            HStack(spacing: 4) {
+                Text("Из пакета").foregroundStyle(Theme.muted)
+                Image(systemName: "shippingbox.fill").foregroundStyle(Theme.orange).accessibilityHidden(true)
+                Text(verbatim: "× \(packs)").foregroundStyle(Theme.ink).monospacedDigit()
+            }
+            .font(.caption2.weight(.bold))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .accessibilityElement(children: .combine)
+        } else if let credits = billing.credits(for: kind) {
             HStack(spacing: 4) {
                 Text(prefix).foregroundStyle(Theme.muted)
                 CreditCoin(size: 12, shine: false)
@@ -191,7 +200,7 @@ struct HubPriceCaption: View {
 
     private var prefix: String {
         guard billing.isEstimate(kind) else { return "Стоит".tr }
-        return (kind == "smeta" && billing.smetaByContent ? "От" : "Около").tr
+        return (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около").tr
     }
 }
 
@@ -297,9 +306,10 @@ private struct WorkObjectBar: View {
         }
     }
 
-    /// Приглашение в совместный доступ: название объекта и код, который уже открыт для участников.
+    /// Приглашение в совместный доступ: название объекта и код, который уже открыт для участников. Путь — как в карточке
+    /// «Совместный доступ» раздела «Команда».
     private func inviteText(_ workspace: ProjectWorkspace, code: String) -> String {
-        workspace.displayName + "\n" + String(format: "Откройте СметаПро → Проект → «Открыть объект по коду» и введите код %@".tr, code)
+        workspace.displayName + "\n" + String(format: "Откройте СметаПро → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)
     }
 }
 
@@ -575,10 +585,7 @@ private struct WorkScheduleCard: View {
         }
         let estimate = StudioEstimate.make(rooms, options: store.studioEstimateOptions())
         if estimate.works > 0 {
-            let settings = store.objectPriceSettings
-            let schedule = WorkSchedule.make(estimate, crewSize: settings.crew, start: settings.startDate ?? Date(),
-                                             workSaturdays: settings.workSaturdays ?? false,
-                                             dayRate: (WorkSchedule.moscowDayRate * store.objectLaborFactor).rounded())
+            let schedule = store.workSchedule(estimate)
             NavigationLink {
                 WorkScheduleView(estimate: estimate, title: store.projectDisplayName, savesSettings: store.activeProjectID != nil)
             } label: {
