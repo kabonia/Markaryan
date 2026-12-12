@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 // MARK: - Состояние панели
 
@@ -209,23 +210,40 @@ extension View {
 
 // MARK: - Панель вкладок
 
-/// Плавающая стеклянная панель вкладок узкого экрана (iPhone): по 12 pt от краёв, над нижней безопасной зоной,
-/// высота 66, радиус 26. Порядок: Главная, Смета, [шар «Помощник»], Дизайн, Проект. Выбранная вкладка — акцентный
-/// текст на капсуле акцента 10 %. Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`.
-/// Первые два запуска над шаром появляется подсказка «Скажите: …» (на Главной, после онбординга и экскурсии).
-/// Касание шара — сразу голос (панель разговора поверх экрана); текстовый чат — в Профиле → Поддержка.
+/// Плавающая стеклянная панель узкого экрана (iPhone), пристыкована к низу во всю ширину, скруглён только верх.
+/// Сверху — строка голосового помощника во всю ширину («Скажите Нике, что сделать»): касание — сразу голос (панель
+/// разговора поверх экрана), шар в строке слушает и говорит, как прежний шар. Под ней — три вкладки: Дом, Работы, Деньги.
+/// Студии (вкладка 2) и Профиля (4) в панели нет: Студию открывают ссылки и экраны, Профиль — аватар в шапке; пока
+/// открыты они, ни одна вкладка не подсвечена. Выбранная вкладка — акцентный текст на капсуле акцента 10 %.
+/// Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`. Первые два запуска над строкой помощника
+/// появляется подсказка «Скажите: …» (на «Доме», после онбординга и экскурсии). Текстовый чат — в Профиле → Поддержка.
 struct FloatingTabBar: View {
     @Binding var selection: Int
-    /// Можно показать подсказку над шаром (RootView: не во время экскурсии).
+    /// Можно показать подсказку над строкой помощника (RootView: не во время экскурсии).
     var allowsHint = true
 
-    static let height: CGFloat = 66
+    /// Вкладки панели по порядку — номера `store.tab`: Дом, Работы, Деньги.
+    static let tabOrder = [0, 3, 1]
+
+    /// От верха стекла до строки помощника.
+    static let capsuleTop: CGFloat = 8
+    /// Высота строки помощника.
+    static let capsuleHeight: CGFloat = 46
+    /// Зазор между строкой помощника и вкладками.
+    static let capsuleGap: CGFloat = 4
+    /// Высота ряда вкладок.
+    static let rowHeight: CGFloat = 54
+    /// Отступ строки помощника и ряда вкладок от краёв экрана.
+    static let horizontalPadding: CGFloat = 12
+    /// Высота панели над нижним отступом (`bottomPadding`): строка помощника, зазор и вкладки.
+    static let height: CGFloat = capsuleTop + capsuleHeight + capsuleGap + rowHeight
     static let cornerRadius: CGFloat = 26
     /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
     static let sideMargin: CGFloat = 0
-    static let orbSize: CGFloat = 64
-    /// На сколько шар выступает над верхом панели.
-    static let orbLift: CGFloat = 34
+    /// Шар помощника в строке «Скажите…».
+    static let orbSize: CGFloat = 30
+    /// На сколько что‑то выступает над верхом панели: ничего — шар живёт в строке помощника.
+    static let orbLift: CGFloat = 0
 
     /// Нижняя безопасная зона окна (полоска «домой»); 0 — у iPhone с кнопкой «Домой».
     static var windowSafeBottom: CGFloat {
@@ -243,51 +261,76 @@ struct FloatingTabBar: View {
     /// Сколько добавить к нижней безопасной зоне, чтобы своя плашка стояла над панелью (от него считается `overlayInset`).
     static var contentInset: CGFloat { max(bottomPadding + height + 10 - windowSafeBottom, 0) }
 
-    /// Зазор между последним блоком прокрутки и верхом шара (или плашки задач).
+    /// Зазор между последним блоком прокрутки и верхом панели (или плашки задач).
     static let contentGap: CGFloat = 12
 
-    /// Отступ прокрутки, пока панель ещё не измерена: панель, шар над ней и зазор (без плашки задач).
+    /// Отступ прокрутки, пока панель ещё не измерена: панель и зазор (без плашки задач).
     static var fallbackContentInset: CGFloat { max(bottomPadding + height + orbLift + contentGap - windowSafeBottom, 0) }
 
-    /// Отступ над нижней безопасной зоной для своих плашек над панелью — выше шара (так поднята TaskPill).
+    /// Отступ над нижней безопасной зоной для своих плашек над панелью (так поднята TaskPill и тост «Отменить»).
     static var overlayInset: CGFloat { contentInset + orbLift }
 
-    /// Подсказка над шаром — не чаще раза за запуск.
+    /// Центр вкладки `tab` в панели на экране размера `size` (вырез экскурсии); nil — этой вкладки в панели нет.
+    static func tabCenter(_ tab: Int, in size: CGSize) -> CGPoint? {
+        guard let slot = tabOrder.firstIndex(of: tab) else { return nil }
+        let inset = sideMargin + horizontalPadding
+        let row = max(size.width - inset * 2, 0)
+        let x = inset + row * (CGFloat(slot) + 0.5) / CGFloat(tabOrder.count)
+        return CGPoint(x: x, y: size.height - bottomPadding - rowHeight / 2)
+    }
+
+    /// Рамка строки помощника на экране размера `size` (вырез экскурсии).
+    static func assistantFrame(in size: CGSize) -> CGRect {
+        let inset = sideMargin + horizontalPadding
+        let top = size.height - bottomPadding - height + capsuleTop
+        return CGRect(x: inset, y: top, width: max(size.width - inset * 2, 0), height: capsuleHeight)
+    }
+
+    /// Подсказка над строкой помощника — не чаще раза за запуск.
     private static var hintShownThisLaunch = false
 
     @ObservedObject private var state = FloatingTabBarState.shared
+    /// Своё имя помощника (пустое — «Ника» или «Макс» по голосу) — для «Скажите Нике…».
+    @ObservedObject private var memory = AssistantMemory.shared
+    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
-    /// Сколько раз уже показали подсказку над шаром (всего не больше двух).
+    /// Сколько раз уже показали подсказку над строкой помощника (всего не больше двух).
     @AppStorage("voiceHintShows") private var hintShows = 0
     @State private var showsHint = false
-    @State private var bounces = [0, 0, 0, 0]
+    /// Помощник слушает — в строке «Слушаю…» (своя копия флага шины: громкость меняется 15–20 раз в секунду).
+    @State private var listening = false
+    @State private var bounces = [0, 0, 0, 0, 0]
     @Namespace private var namespace
 
     var body: some View {
         let visible = state.isVisible
-        HStack(spacing: 0) {
-            tab(0, "Главная", "house.fill")
-            tab(1, "Смета", "doc.text.fill")
-            orbLabel
-            tab(2, "Дизайн", "paintbrush.pointed.fill")
-            tab(3, "Проект", "folder.fill")
+        VStack(spacing: Self.capsuleGap) {
+            assistantCapsule
+                .frame(height: Self.capsuleHeight)
+            HStack(spacing: 0) {
+                tab(0, "Дом", "house.fill")
+                tab(3, "Работы", "hammer.fill")
+                tab(1, "Деньги", "rublesign.circle.fill")
+            }
+            .frame(height: Self.rowHeight)
         }
-        .padding(.horizontal, 10)
-        .frame(height: Self.height)
+        .padding(.top, Self.capsuleTop)
+        .padding(.horizontal, Self.horizontalPadding)
         .padding(.bottom, Self.bottomPadding)
         .glassSurface(in: UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: 0,
                                                  bottomTrailingRadius: 0, topTrailingRadius: Self.cornerRadius,
                                                  style: .continuous))
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
-        .overlay(alignment: .top) { orbStack }
+        .overlay(alignment: .top) { hintBubble }
         .padding(.horizontal, Self.sideMargin)
-        .offset(y: visible ? 0 : Self.height + Self.orbLift + Self.bottomPadding + 24)
+        .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .accessibilityHidden(!visible)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: visible)
         .task(id: hintAllowed) { await runHint() }
+        .onReceive(AssistantBus.shared.$assistantListening.removeDuplicates()) { listening = $0 }
     }
 
     // MARK: Вкладки
@@ -296,13 +339,13 @@ struct FloatingTabBar: View {
         let on = selection == index
         return Button {
             guard selection != index else { return }
-            bounces[index] += 1
+            if bounces.indices.contains(index) { bounces[index] += 1 }
             selection = index
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold))
-                    .symbolEffect(.bounce, value: bounces[index])
+                    .symbolEffect(.bounce, value: bounces.indices.contains(index) ? bounces[index] : 0)
                     .frame(height: 24)
                 Text(title)
                     .font(.system(size: 10.5, weight: .semibold))
@@ -311,7 +354,7 @@ struct FloatingTabBar: View {
             }
             .foregroundStyle(on ? Theme.accent : Theme.tabInactive)
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(height: Self.rowHeight - 2)
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -326,38 +369,71 @@ struct FloatingTabBar: View {
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
     }
 
-    /// Место шара в ряду вкладок: подпись «Помощник» снизу (сам шар — над панелью).
-    private var orbLabel: some View {
-        Text("Помощник")
-            .font(.system(size: 10.5, weight: .heavy))
-            .foregroundStyle(Theme.assistant)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.bottom, 7)
-            .frame(width: 78, height: 54, alignment: .bottom)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                dismissHint()
-                VoiceOrbButton.openVoice()
-            }
-            .accessibilityHidden(true)
-    }
+    // MARK: Строка помощника
 
-    /// Шар над центром панели (верх шара — на 34 pt выше панели) и подсказка над ним.
-    private var orbStack: some View {
-        let below = Self.orbSize - Self.orbLift
-        return VStack(spacing: 12) {
-            if showsHint {
-                VoiceHintBubble()
-                    .onTapGesture { dismissHint() }
-                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
-            }
-            VoiceOrbButton(size: Self.orbSize, tracksVisibility: false) { dismissHint() }
+    /// «Скажите Нике, что сделать» — имя в дательном падеже; своё имя помощника не склоняем — «помощнику».
+    private var prompt: Text {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return Text("Скажите Нике, что сделать")
+        case .max: return Text("Скажите Максу, что сделать")
+        case .custom: return Text("Скажите помощнику, что сделать")
         }
-        .alignmentGuide(.top) { d in d[.bottom] - below }
     }
 
-    // MARK: Подсказка над шаром
+    /// Строка голосового помощника во всю ширину: шар, призыв и микрофон. Касание — панель разговора, помощник слушает.
+    private var assistantCapsule: some View {
+        Button {
+            dismissHint()
+            VoiceOrbButton.openVoice()
+        } label: {
+            HStack(spacing: 10) {
+                CapsuleOrb(size: Self.orbSize)
+                    .padding(.leading, 8)
+                Group {
+                    if listening { Text("Слушаю…") } else { prompt }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(listening ? Theme.assistant : Theme.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.opacity)
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.assistant)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.assistantTint, in: Circle())
+                    .padding(.trailing, 6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.assistant.opacity(0.22), lineWidth: 1))
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
+            .contentShape(Capsule())
+            .animation(.easeInOut(duration: 0.2), value: listening)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(prompt)
+        .accessibilityHint(Text("Голосовой помощник сразу начнёт слушать"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityShowsLargeContentViewer {
+            Label { prompt } icon: { Image(systemName: "mic.fill") }
+        }
+    }
+
+    /// Подсказка над строкой помощника (хвостик — вниз, к строке).
+    @ViewBuilder private var hintBubble: some View {
+        if showsHint {
+            VoiceHintBubble()
+                .onTapGesture { dismissHint() }
+                .alignmentGuide(.top) { d in d[.bottom] + 10 }
+                .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+        }
+    }
+
+    // MARK: Подсказка над строкой помощника
 
     private var hintAllowed: Bool {
         allowsHint && state.isVisible && selection == 0
@@ -383,6 +459,21 @@ struct FloatingTabBar: View {
     private func dismissHint() {
         guard showsHint else { return }
         withAnimation(.easeOut(duration: 0.25)) { showsHint = false }
+    }
+}
+
+/// Шар в строке помощника: волны идут за голосом, пока помощник слушает или говорит. Наблюдает шину сам — громкость
+/// меняется 15–20 раз в секунду и не должна перерисовывать всю панель.
+private struct CapsuleOrb: View {
+    let size: CGFloat
+    @ObservedObject private var bus = AssistantBus.shared
+    @ObservedObject private var voice = HumanVoice.shared
+
+    init(size: CGFloat) { self.size = size }
+
+    var body: some View {
+        VoiceOrb(size: size, listening: bus.assistantListening || voice.isSpeaking,
+                 level: bus.assistantListening ? bus.assistantLevel : voice.level)
     }
 }
 
@@ -471,7 +562,7 @@ struct VoiceOrb: View {
         .clipShape(Circle())
         .background {
             Circle()
-                .fill(Color.white.opacity(0.95))
+                .fill(Theme.panel.opacity(0.95))
                 .padding(size > 90 ? -6 : -4)
                 .shadow(color: OrbPalette.indigo.opacity(0.55), radius: size * 0.23, x: 0, y: size * 0.25)
                 .shadow(color: OrbPalette.violet.opacity(0.35), radius: size * 0.27, x: 0, y: 0)
@@ -560,7 +651,8 @@ struct VoiceOrbButton: View {
     static func openVoice() { VoiceAssistantModel.shared.orbTapped() }
 }
 
-/// Первая подсказка над шаром: тёмный пузырь «Скажите: «Убери ковёр в спальне»» с хвостиком вниз.
+/// Первая подсказка над строкой помощника: тёмный пузырь «Скажите: «Убери ковёр в спальне»» с хвостиком вниз
+/// (тёмный и днём, и вечером).
 struct VoiceHintBubble: View {
     var body: some View {
         HStack(spacing: 6) {
@@ -580,12 +672,12 @@ struct VoiceHintBubble: View {
         .padding(.vertical, 10)
         .background(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Theme.ink)
+                .fill(Theme.Day.ink)
                 .frame(width: 14, height: 14)
                 .rotationEffect(.degrees(45))
                 .offset(y: 6)
         }
-        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.Day.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.35), radius: 15, x: 0, y: 14)
         .accessibilityElement(children: .combine)
     }

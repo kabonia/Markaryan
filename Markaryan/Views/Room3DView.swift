@@ -828,7 +828,7 @@ enum Room3DBuilder {
         let wallColor = UIColor(hexString: proposal?.walls.color ?? "") ?? palette.first ?? UIColor(red: 0.93, green: 0.91, blue: 0.87, alpha: 1)
         let floorBase = UIColor(hexString: proposal?.floor.color ?? "") ?? (palette.count > 1 ? palette[1] : UIColor(red: 0.74, green: 0.60, blue: 0.45, alpha: 1))
         let ceilingColor = UIColor(hexString: proposal?.ceiling.color ?? "") ?? UIColor(white: 0.97, alpha: 1)
-        let accent = palette.count > 3 ? palette[3] : UIColor(Theme.orange)
+        let accent = palette.count > 3 ? palette[3] : UIColor(Theme.Day.orange)
         let wallHeight = CGFloat(max(2.2, min(plan.ceilingHeight, 8)))  // до 8 м: второй свет, гараж, мастерская
         // Разрезы перекрытий: из дома (прогулка) или по своей лестнице (комната отдельно — проём и «шахта» над маршем).
         // Комната отдельно — без стен квартиры и не прогулка (рендер, презентация, 3D комнаты). Этаж дома в студии

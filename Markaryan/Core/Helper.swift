@@ -116,10 +116,10 @@ struct HelperMessage: Identifiable {
         Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
         объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
         Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
-        ГДЕ ЧТО. Вкладки внизу (четыре, шар помощника — посередине): «Главная» (мои проекты, начать проект, путь проекта из 4 шагов, все функции, поиск), «Смета» (калькуляторы; смета по документам — АР, КР, ТЗ, Excel или список работ; смета по рыночным ценам),
-        «Дизайн» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Проект» (объекты, бюджет план/факт, задачи, фото, журнал, совместный доступ по коду),
-        «Профиль» — не вкладка, а аватар справа вверху на «Главной» и в «Проекте»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, единицы, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка рядом с аватаром на «Главной».
-        Внизу по центру — шар голосового помощника: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
+        ГДЕ ЧТО. Внизу — строка голосового помощника «Скажите Нике, что сделать» (с именем помощника) и три вкладки: «Дом» (мой проект и всё, чтобы начать новый, все функции, поиск), «Работы» (объекты, этапы, задачи, фото, журнал, совместный доступ по коду),
+        «Деньги» (сметы: калькуляторы, смета по документам — АР, КР, ТЗ, Excel или список работ, смета по рыночным ценам; бюджет план/факт и траты). «Студия» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка) — не в нижней панели: её открывают с экранов приложения и голосом.
+        «Профиль» — не вкладка, а аватар слева вверху на «Доме», в «Работах» и «Деньгах»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, оформление «Авто», «День» или «Вечер», «Что делал ИИ», память помощника, единицы, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка справа вверху; на «Доме» там же чип «День / Вечер» со временем — переключает тёмную тему.
+        Строка «Скажите…» над вкладками — голосовой помощник: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
         Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
         Все функции приложения (id — название: зачем):
         \(Self.catalog)
@@ -383,12 +383,13 @@ struct HelperMessage: Identifiable {
 
     struct TourStep { let tab: Int?; let icon: String; let title: String; let text: String }
     let tour: [TourStep] = [
-        TourStep(tab: 0, icon: "house.fill", title: "Главная", text: "Ваш проект и всё, чтобы начать новый: скан лидаром, размеры комнаты, дизайн по фото, смета по документам. Ниже — недавнее и инструменты."),
-        TourStep(tab: 1, icon: "function", title: "Смета", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
-        TourStep(tab: 2, icon: "cube.transparent.fill", title: "Дизайн", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
-        TourStep(tab: 3, icon: "folder.fill", title: "Проект", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар справа вверху: город для цен, баланс и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
-        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Шар внизу по центру — голосовой помощник. Нажмите один раз и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
+        // Порядок — как в нижней панели: Дом, Работы, Деньги; затем Студия, Профиль и строка помощника.
+        TourStep(tab: 0, icon: "house.fill", title: "Дом", text: "Ваш проект и всё, чтобы начать новый: скан лидаром, размеры комнаты, дизайн по фото, смета по документам. Ниже — недавнее и инструменты."),
+        TourStep(tab: 3, icon: "hammer.fill", title: "Работы", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
+        TourStep(tab: 1, icon: "rublesign.circle.fill", title: "Деньги", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
+        TourStep(tab: 2, icon: "cube.transparent.fill", title: "Студия", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
+        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар слева вверху: город для цен, баланс, оформление и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
+        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Строка «Скажите…» над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
     ]
 
     func offerTour() { tourStep = -1 }
@@ -399,7 +400,7 @@ struct HelperMessage: Identifiable {
         startTour()
     }
     func startTour() {
-        // Экскурсия начинается с «Главной» — её памятка после экскурсии уже не нужна.
+        // Экскурсия начинается с «Дома» — его памятка после экскурсии уже не нужна.
         FeatureIntro.home.markSeen()
         tourStep = 0
         applyTourTab()
@@ -714,7 +715,17 @@ struct HelperTourOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
-    private struct Spot { let center: CGPoint; let radius: CGFloat }
+    /// Вырез: круг над вкладкой или капсула вокруг строки помощника.
+    private struct Spot {
+        let rect: CGRect
+        var center: CGPoint { CGPoint(x: rect.midX, y: rect.midY) }
+
+        init(center: CGPoint, radius: CGFloat) {
+            rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        }
+
+        init(rect: CGRect) { self.rect = rect }
+    }
 
     var body: some View {
         if let step = helper.tourStep {
@@ -734,23 +745,15 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: над вкладкой в плавающей панели (Главная, Смета, [шар], Дизайн, Проект). Профиль и iPad — без выреза.
+    /// Где вырез: над вкладкой в плавающей панели (Дом, Работы, Деньги) или вокруг строки помощника над ними.
+    /// Студия и Профиль (их в панели нет) и iPad — без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
         guard step >= 0, step < helper.tour.count, sizeClass != .regular else { return nil }
-        let slot: Int
-        switch helper.tour[step].tab {
-        case 0: slot = 0
-        case 1: slot = 1
-        case 2: slot = 3
-        case 3: slot = 4
-        case nil: slot = 2
-        default: return nil
+        guard let tab = helper.tour[step].tab else {
+            return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
         }
-        let width = size.width - FloatingTabBar.sideMargin * 2
-        let x = FloatingTabBar.sideMargin + width * (CGFloat(slot) + 0.5) / 5
-        let barTop = size.height - FloatingTabBar.bottomPadding - FloatingTabBar.height
-        if slot == 2 { return Spot(center: CGPoint(x: x, y: barTop - FloatingTabBar.orbLift + FloatingTabBar.orbSize / 2), radius: 44) }
-        return Spot(center: CGPoint(x: x, y: barTop + FloatingTabBar.height / 2), radius: 36)
+        guard let center = FloatingTabBar.tabCenter(tab, in: size) else { return nil }
+        return Spot(center: center, radius: 36)
     }
 
     private func scrim(_ spot: Spot?) -> some View {
@@ -760,8 +763,8 @@ struct HelperTourOverlay: View {
                 ZStack {
                     Rectangle()
                     if let spot {
-                        Circle()
-                            .frame(width: spot.radius * 2, height: spot.radius * 2)
+                        Capsule()
+                            .frame(width: spot.rect.width, height: spot.rect.height)
                             .position(spot.center)
                             .blendMode(.destinationOut)
                     }
@@ -773,19 +776,22 @@ struct HelperTourOverlay: View {
     }
 
     private func ring(_ spot: Spot) -> some View {
-        ZStack {
-            Circle().strokeBorder(Color.white, lineWidth: 3)
+        // Пульс расходится на одно и то же расстояние со всех сторон: у круга — как раньше (×1,35), у капсулы — без растяжки.
+        let width = max(spot.rect.width, 1), height = max(spot.rect.height, 1)
+        let grow = min(width, height) * 0.35
+        return ZStack {
+            Capsule().strokeBorder(Color.white, lineWidth: 3)
                 .shadow(color: Theme.mint.opacity(0.7), radius: 14)
-            Circle().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
-                .scaleEffect(pulse ? 1.35 : 1)
+            Capsule().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
+                .scaleEffect(x: pulse ? 1 + grow / width : 1, y: pulse ? 1 + grow / height : 1)
         }
-        .frame(width: spot.radius * 2, height: spot.radius * 2)
+        .frame(width: spot.rect.width, height: spot.rect.height)
         .position(spot.center)
         .allowsHitTesting(false)
     }
 
     private func tip(step: Int, spot: Spot?, size: CGSize) -> some View {
-        let bottom: CGFloat = spot.map { size.height - ($0.center.y - $0.radius) + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
+        let bottom: CGFloat = spot.map { size.height - $0.rect.minY + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
         let arrowX: CGFloat = spot.map { min(max($0.center.x - size.width / 2, -size.width / 2 + 56), size.width / 2 - 56) } ?? 0
         return tipCard(step: step)
             .padding(20)
