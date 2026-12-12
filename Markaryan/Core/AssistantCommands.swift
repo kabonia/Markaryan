@@ -1718,9 +1718,10 @@ private enum AssistantRules {
         }
         let r = AssistantWords(rest)
         if r.has(["главн", "домой", "home", "main", "start"]) { return .home }
-        if r.has(["смет", "estimate", "quote"]) { return .estimate }
+        // Вкладки «Деньги» и «Работы» — новые имена сметы и объекта.
+        if r.has(["смет", "estimate", "quote", "деньг", "money"]) { return .estimate }
         if r.word(["дизайн", "дизайна", "design"]) { return .design }
-        if r.has(["объект", "проект", "project", "site", "ремонт"]) { return .project }
+        if r.has(["объект", "проект", "project", "site", "ремонт"]) || r.word(["работы", "works", "jobs"]) { return .project }
         if r.has(["профил", "настройк", "profile", "settings", "account", "аккаунт"]) || r.phrase("личный кабинет") { return .profile }
         return nil
     }

@@ -9,6 +9,12 @@ import SwiftUI
 enum MoneyHubSection: String, CaseIterable, Identifiable {
     case estimate, spending, shopping, payments
 
+    /// Открыть «Деньги» сразу на этом разделе: вкладка помнит последний открытый, а «Смета» и «Бюджет» ведут к своему.
+    @MainActor func open(in store: AppStore) {
+        UserDefaults.standard.set(rawValue, forKey: "moneyHub.section")
+        store.tab = 1
+    }
+
     var id: String { rawValue }
 
     var title: String {

@@ -129,6 +129,9 @@ check(plan("смета по чертежам").steps.first?.title == "Откры
 one("покажи пример", .openDemo, closed)
 one("демо", .openDemo, closed)
 one("открой дом в соснах", .openDemo, closed)
+// Новые имена вкладок: «Деньги» — смета, «Работы» — объект.
+one("открой деньги", .openTab(.estimate), closed)
+one("открой работы", .openTab(.project), closed)
 one("show me the demo", .openDemo, english)
 
 // MARK: Скан

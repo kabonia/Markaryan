@@ -446,7 +446,10 @@ enum SiriText {
                 case .ar: store.showAR = true
                 }
             }
-        case .estimate: store.tab = 1
+        case .estimate:
+            // «Деньги» открываются на смете, а не на последнем разделе (ключ раздела — MoneyHubView).
+            UserDefaults.standard.set("estimate", forKey: "moneyHub.section")
+            store.tab = 1
         case .design: store.tab = 2
         case .home: store.tab = 0
         case .project(let id):

@@ -32,7 +32,7 @@ import Combine
     /// (&open=1) — сразу к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — только вкладка.
     @MainActor private func openProcess(_ url: URL) {
         switch url.lastPathComponent {
-        case "smeta": store.tab = 1
+        case "smeta": MoneyHubSection.estimate.open(in: store)
         case "walk", "render": store.tab = 2
         default: break
         }
@@ -430,7 +430,7 @@ struct RootView: View {
             if store.tab < 4 { lastMainTab = store.tab }
             tasks.openKind = { kind in
                 switch kind {
-                case "smeta": store.tab = 1
+                case "smeta": MoneyHubSection.estimate.open(in: store)
                 case "walk", "render": store.tab = 2
                 default: break
                 }
