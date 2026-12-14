@@ -5,7 +5,7 @@ import UIKit
 // MARK: - «План пальцем»: панели выбранного, обход по точкам, «По размерам», настройки, подсказка первого раза.
 
 /// Названия комнат для чипов (русские ключи; на экране и в плане — на языке приложения).
-enum SketchNames {
+enum SketchRoomNames {
     static let all = ["Гостиная", "Кухня", "Спальня", "Детская", "Кабинет", "Прихожая", "Коридор", "Санузел", "Ванная",
                       "Туалет", "Гардероб", "Кладовая", "Балкон", "Лоджия", "Столовая", "Холл", "Котельная", "Гараж", "Терраса"]
 }
@@ -18,7 +18,7 @@ struct SketchNameChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(SketchNames.all, id: \.self) { key in
+                ForEach(SketchRoomNames.all, id: \.self) { key in
                     let title = key.tr
                     Button { Haptics.selection(); pick(title) } label: {
                         Text(title).font(.caption.weight(.semibold))
@@ -103,13 +103,6 @@ private struct SketchLengthField: View {
     }
 }
 
-/// Текст поля для длины: «3,45» или «11' 4"».
-private func lengthText(_ meters: Double, imperial: Bool) -> String {
-    guard imperial else { return PlanEditor.meters(meters) }
-    let inches = (meters / 0.0254).rounded()
-    return "\(Int(inches) / 12)' \(Int(inches) % 12)\""
-}
-
 // MARK: - По точкам
 
 struct SketchPointsPanel: View {
@@ -158,6 +151,8 @@ struct SketchSelectionPanel: View {
     let room: SketchRoom
     let sketch: PlanSketch
     let edit: (_ change: (inout PlanSketch) throws -> Void) -> Bool
+    /// Название комнаты — сразу при наборе (экран склеивает набранное в один шаг отмены).
+    let rename: (UUID, String) -> Void
     let select: (SketchSelection?) -> Void
     let message: (String) -> Void
     let attach: ([PlanPoint], String?) -> Void
@@ -179,9 +174,11 @@ struct SketchSelectionPanel: View {
             }
         }
         .onAppear { name = room.plan.name }
-        // Отмена вернула старое название — поле тоже; ушли с панели, не нажав «Готово», — название всё равно сохраняется.
-        .onChange(of: room.plan.name) { _, latest in name = latest }
-        .onDisappear { if case .room = selection { rename(name) } }
+        // Набранное название сразу в комнате (на рисунке и при сохранении); отмена вернула старое — поле тоже.
+        .onChange(of: name) { _, typed in if case .room = selection { rename(room.id, typed) } }
+        .onChange(of: room.plan.name) { _, latest in
+            if name.trimmingCharacters(in: .whitespacesAndNewlines) != latest { name = latest }
+        }
         .alert("Высота потолка", isPresented: $askCeiling) {
             TextField(imperial ? "9'" : "2,70", text: $ceiling).keyboardType(.numbersAndPunctuation)
             Button("Задать") { setCeiling() }
@@ -206,7 +203,6 @@ struct SketchSelectionPanel: View {
                 TextField("Название", text: $name)
                     .font(.headline)
                     .submitLabel(.done)
-                    .onSubmit { rename(name) }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .fieldSurface(12)
                 VStack(alignment: .trailing, spacing: 1) {
@@ -215,7 +211,7 @@ struct SketchSelectionPanel: View {
                         .font(.caption2).foregroundStyle(Theme.muted)
                 }
             }
-            SketchNameChips(current: room.plan.name) { title in name = title; rename(title) }
+            SketchNameChips(current: room.plan.name) { title in name = title }
             Text("Нажмите на стену на рисунке — впишете её точную длину, пристроите к ней комнату или поставите дверь.")
                 .font(.caption).foregroundStyle(Theme.muted)
             HStack(spacing: 6) {
@@ -223,21 +219,13 @@ struct SketchSelectionPanel: View {
                 SketchAction(title: "Прямые углы", icon: "angle") { straighten() }
                 SketchAction(title: "Копия", icon: "plus.square.on.square") { duplicate() }
                 SketchAction(title: "Потолок", icon: "arrow.up.to.line") {
-                    ceiling = lengthText(room.plan.ceilingHeight, imperial: imperial); askCeiling = true
+                    ceiling = Sketch.lengthText(room.plan.ceilingHeight, imperial: imperial); askCeiling = true
                 }
                 SketchAction(title: "Удалить", icon: "trash", role: .destructive) {
                     if edit({ s in s.remove(room.id) }) { select(nil); Haptics.warning() }
                 }
             }
         }
-    }
-
-    private func rename(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != room.plan.name else { return }
-        var plan = room.plan
-        plan.name = trimmed
-        _ = edit { s in s.update(plan) }
     }
 
     private func rotate() {
@@ -307,7 +295,7 @@ struct SketchSelectionPanel: View {
                         message("Длина задана: дальняя часть комнаты сдвинулась, прямые углы на месте.")
                     }
                 }, invalid: { message("Впишите длину числом, например 3,45.") })
-                .onAppear { length = lengthText(side.length, imperial: imperial) }
+                .onAppear { length = Sketch.lengthText(side.length, imperial: imperial) }
                 HStack(spacing: 6) {
                     SketchAction(title: "Пристроить комнату", icon: "rectangle.righthalf.inset.filled.arrow.right") { depth = imperial ? "10'" : "3"; askDepth = true }
                     SketchAction(title: "Дверь", icon: "door.left.hand.open") { addOpening(.door, side) }
@@ -344,7 +332,7 @@ struct SketchSelectionPanel: View {
         if let segment = room.plan.segments.first(where: { $0.id == id }) {
             let width = segment.start.distance(to: segment.end)
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")
-            let twin = Sketch.twin(of: id, in: room.id, rooms: sketch.rooms, maxGap: sketch.wallThickness + 0.05) != nil
+            let twin = Sketch.twin(of: id, in: room.id, rooms: sketch.rooms, maxGap: sketch.twinGap) != nil
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label(title.tr, systemImage: segment.kind == .window ? "window.vertical.closed" : "door.left.hand.open")
@@ -358,7 +346,7 @@ struct SketchSelectionPanel: View {
                 SketchLengthField(title: "Ширина", text: $length, imperial: imperial, apply: { value in
                     if edit({ s in try s.resizeOpening(id, in: room.id, width: value) }) { Haptics.success() }
                 }, invalid: { message("Впишите ширину числом, например 0,8.") })
-                .onAppear { length = lengthText(width, imperial: imperial) }
+                .onAppear { length = Sketch.lengthText(width, imperial: imperial) }
                 HStack(spacing: 6) {
                     if segment.kind == .door {
                         SketchAction(title: "Открывать в другую сторону", icon: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
@@ -534,29 +522,31 @@ struct SketchDimensionsSheet: View {
 
 // MARK: - Настройки рисунка
 
+/// Все правки здесь — через `edit` экрана: каждая отменяется стрелкой, как правка комнаты.
 struct SketchSettingsSheet: View {
-    @Binding var sketch: PlanSketch
-    @Binding var image: UIImage?
-    let level: Int
-    let onCommit: () -> Void
+    let sketch: PlanSketch
+    let edit: (_ coalesce: String?, _ change: (inout PlanSketch) throws -> Void) -> Bool
     let onCalibrate: () -> Void
-    let onApplyCeiling: (Double) -> Void
     let onRestart: () -> Void
     @Environment(\.dismiss) private var dismiss
 
+    @State private var name = ""
     @State private var ceiling = ""
+    @State private var ceilingNote: String?
+    @State private var ceilingFailed = false
     @State private var photo: PhotosPickerItem?
     @State private var confirmRestart = false
-    private static let thicknesses: [Double] = [0.08, 0.1, 0.12, 0.2, 0.25, 0.38, 0.51]
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     section("Объект") {
-                        TextField("Название квартиры или дома", text: $sketch.name)
+                        TextField("Название квартиры или дома", text: $name)
                             .font(.headline).padding(12).fieldSurface()
-                            .onSubmit { onCommit() }
+                            .onChange(of: name) { _, typed in
+                                if typed != sketch.name { _ = edit("sketch-name") { s in s.name = typed } }
+                            }
                         Text("Несколько комнат сохранятся одной квартирой (домом — если есть этажи) с этим названием.")
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
@@ -568,13 +558,17 @@ struct SketchSettingsSheet: View {
                             Button("Для новых комнат") { setCeiling(all: false) }.buttonStyle(.bordered).tint(Theme.accent)
                             Button("Для всех") { setCeiling(all: true) }.buttonStyle(.borderedProminent).tint(Theme.accent)
                         }
+                        if let ceilingNote {
+                            Text(ceilingNote).font(.caption.weight(.semibold))
+                                .foregroundStyle(ceilingFailed ? Theme.danger : Theme.accent)
+                        }
                     }
                     section("Толщина стен между комнатами") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
-                                ForEach(Self.thicknesses, id: \.self) { t in
+                                ForEach(Sketch.wallThicknesses, id: \.self) { t in
                                     let on = abs(sketch.wallThickness - t) < 1e-9
-                                    Button { sketch.wallThickness = t; onCommit(); Haptics.selection() } label: {
+                                    Button { _ = edit(nil) { s in s.wallThickness = t }; Haptics.selection() } label: {
                                         Text(thicknessTitle(t)).font(.caption.weight(.semibold)).monospacedDigit()
                                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                                             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -592,14 +586,14 @@ struct SketchSettingsSheet: View {
                         Text("Сфотографируйте план БТИ, эвакуационную схему или рисунок от руки — он ляжет под рисунок, обводите поверх.")
                             .font(.caption).foregroundStyle(Theme.muted)
                         PhotosPicker(selection: $photo, matching: .images) {
-                            SecondaryActionLabel(title: image == nil ? "Выбрать фото плана" : "Другое фото", icon: "photo")
+                            SecondaryActionLabel(title: sketch.underlay == nil ? "Выбрать фото плана" : "Другое фото", icon: "photo")
                         }
-                        if image != nil, sketch.underlay != nil {
+                        if sketch.underlay != nil {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Прозрачность").font(.caption2).foregroundStyle(Theme.muted)
                                 Slider(value: Binding(get: { sketch.underlay?.opacity ?? 0.45 },
-                                                      set: { sketch.underlay?.opacity = $0 }), in: 0.1...0.9,
-                                       onEditingChanged: { editing in if !editing { onCommit() } })
+                                                      set: { value in _ = edit("opacity") { s in s.underlay?.opacity = value } }),
+                                       in: 0.1...0.9)
                                 .tint(Theme.accent)
                             }
                             HStack(spacing: 8) {
@@ -616,14 +610,17 @@ struct SketchSettingsSheet: View {
                         Label("Начать заново", systemImage: "trash").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(sketch.rooms.isEmpty && image == nil)
+                    .disabled(sketch.rooms.isEmpty && sketch.underlay == nil)
                 }
                 .padding(20)
             }
             .screenBackground(mesh: false)
             .navigationTitle("Настройки рисунка").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { onCommit(); dismiss() } } }
-            .onAppear { ceiling = PlanEditor.meters(sketch.ceilingHeight) }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .onAppear {
+                name = sketch.name
+                ceiling = Sketch.lengthText(sketch.ceilingHeight, imperial: Units.imperial)
+            }
             .onChange(of: photo) { _, item in if let item { load(item) } }
             .confirmationDialog("Стереть весь рисунок?", isPresented: $confirmRestart, titleVisibility: .visible) {
                 Button("Стереть", role: .destructive) { onRestart(); dismiss() }
@@ -648,10 +645,20 @@ struct SketchSettingsSheet: View {
     }
 
     private func setCeiling(all: Bool) {
-        guard let value = Sketch.parseLength(ceiling, imperial: Units.imperial), (1.8...8).contains(value) else { return }
-        sketch.ceilingHeight = value
-        onCommit()
-        if all { onApplyCeiling(value) }
+        guard let value = Sketch.parseLength(ceiling, imperial: Units.imperial), (1.8...8).contains(value) else {
+            ceilingFailed = true
+            ceilingNote = String(format: "Высота потолка — от %@ до %@.".tr, Units.length(1.8), Units.length(8))
+            Haptics.warning()
+            return
+        }
+        // Одним шагом отмены: высота для новых комнат и (по кнопке «Для всех») у всех нарисованных.
+        let done = edit(nil) { s in
+            s.ceilingHeight = value
+            if all { for i in s.rooms.indices { s.rooms[i].plan = try PlanEditor.setCeilingHeight(s.rooms[i].plan, to: value) } }
+        }
+        guard done else { return }
+        ceilingFailed = false
+        ceilingNote = String(format: (all ? "Потолок %@ — у всех комнат." : "Потолок %@ — у новых комнат.").tr, Units.length(value))
         Haptics.success()
     }
 
@@ -665,23 +672,23 @@ struct SketchSettingsSheet: View {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in picked.draw(in: CGRect(origin: .zero, size: size)) }
-            if let url = SketchDraft.underlayURL, let jpeg = resized.jpegData(compressionQuality: 0.85) {
-                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? jpeg.write(to: url, options: .atomic)
-            }
-            image = resized
+            // Своё имя файла у каждого фото: отмена вернёт прежнюю подложку вместе с её картинкой.
+            let underlay = SketchUnderlay(origin: PlanPoint(x: 0, y: 0), metersPerPixel: 10 / Double(max(1, size.width)),
+                                          opacity: 0.45, file: SketchDraft.newUnderlayFile())
+            guard let url = SketchDraft.underlayURL(underlay), let jpeg = resized.jpegData(compressionQuality: 0.85) else { return }
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try jpeg.write(to: url, options: .atomic)
+            } catch { return }
             // Пока без масштаба: фото шириной 10 м от начала рисунка.
-            sketch.underlay = SketchUnderlay(origin: PlanPoint(x: 0, y: 0), metersPerPixel: 10 / Double(max(1, size.width)), opacity: 0.45)
-            onCommit()
+            _ = edit(nil) { s in s.underlay = underlay }
             Haptics.success()
         }
     }
 
+    /// Картинка остаётся на диске до сохранения рисунка: «Отменить» вернёт подложку.
     private func removePhoto() {
-        image = nil
-        sketch.underlay = nil
-        if let url = SketchDraft.underlayURL { try? FileManager.default.removeItem(at: url) }
-        onCommit()
+        _ = edit(nil) { s in s.underlay = nil }
     }
 }
 

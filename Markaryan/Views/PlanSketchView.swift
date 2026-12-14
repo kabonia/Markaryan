@@ -56,6 +56,11 @@ enum SketchSelection: Equatable {
         }
     }
 
+    var isOpening: Bool {
+        if case .opening = self { return true }
+        return false
+    }
+
     /// Для панели: новая выбранная стена или дверь — свежие поля.
     var key: String {
         switch self {
@@ -71,10 +76,15 @@ struct PlanSketchView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sketch.coachSeen") private var coachSeen = false
 
-    @State private var sketch: PlanSketch
+    // Черновик читается при появлении экрана, а не в init: ссылка строит экран заранее, и старая копия затёрла бы рисунок.
+    @State private var sketch = PlanSketch(name: "Моя квартира".tr, ceilingHeight: PlanSketchView.lastCeiling())
+    @State private var loaded = false
     @State private var history: [PlanSketch] = []
     @State private var future: [PlanSketch] = []
+    /// Правки подряд с одним ключом (набор названия, ползунок) — один шаг отмены.
+    @State private var coalesceKey: String?
     @State private var revision = 0
+    @State private var saveToken = 0
     @State private var tool: SketchTool = .draw
     @State private var openingKind: PlanSegment.Kind = .door
     @State private var level = 0
@@ -106,18 +116,18 @@ struct PlanSketchView: View {
     @State private var showDimensions = false
     @State private var showSettings = false
     @State private var underlayImage: UIImage?
+    /// Чья картинка сейчас в `underlayImage` (файл подложки).
+    @State private var underlayFile: String?
     @State private var calibrationText = ""
     @State private var askCalibration = false
     @State private var confirmSave = false
-    @State private var restored: Bool
     /// Сохранено в планы — черновик больше не пишем (иначе уход с экрана вернул бы его).
     @State private var finished = false
 
-    init() {
-        let draft = SketchDraft.load()
+    /// Высота потолка, которую вписывали в прошлый раз (как у «Комнаты по размерам»).
+    private static func lastCeiling() -> Double {
         let height = UserDefaults.standard.string(forKey: "manualRoom.height").flatMap { CalculationEngine.parse($0) } ?? 2.7
-        _sketch = State(initialValue: draft ?? PlanSketch(name: "Моя квартира".tr, ceilingHeight: (1.8...8).contains(height) ? height : 2.7))
-        _restored = State(initialValue: !(draft?.rooms.isEmpty ?? true))
+        return (1.8...8).contains(height) ? height : 2.7
     }
 
     private var roomsOnLevel: [SketchRoom] { sketch.rooms(on: level) }
@@ -142,7 +152,7 @@ struct PlanSketchView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { SketchDraft.save(sketch); dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)) }
+                Button { saveDraftNow(); dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)) }
                     .accessibilityLabel(Text("Закрыть"))
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -155,36 +165,30 @@ struct PlanSketchView: View {
             }
         }
         .hidesFloatingTabBar()
-        .onChange(of: revision) { _, _ in if !finished { SketchDraft.save(sketch) } }
-        .onDisappear { if !finished { SketchDraft.save(sketch) } }
-        .onAppear {
-            if underlayImage == nil, sketch.underlay != nil, let url = SketchDraft.underlayURL, let data = try? Data(contentsOf: url) {
-                underlayImage = UIImage(data: data)
-            }
-            if restored { restored = false; show("Продолжаем ваш рисунок — он сохраняется сам.") }
+        .onChange(of: revision) { _, _ in scheduleDraftSave() }
+        .onChange(of: underlayKey) { _, _ in
+            loadUnderlayImage()
+            if sketch.underlay == nil { calibrating = false; calibrationLine = nil }
         }
+        .onDisappear { saveDraftNow() }
+        .onAppear { prepare() }
         .sheet(isPresented: $showDimensions) {
-            SketchDimensionsSheet(names: SketchNames.all, imperial: Units.imperial) { corners, name in
+            SketchDimensionsSheet(names: SketchRoomNames.all, imperial: Units.imperial) { corners, name in
                 addRoom(corners, name: name, place: true)
             }
             .presentationDetents([.large])
         }
         .sheet(isPresented: $showSettings) {
-            SketchSettingsSheet(sketch: $sketch, image: $underlayImage, level: level,
-                                onCommit: { revision += 1 },
-                                onCalibrate: { showSettings = false; calibrating = true; selection = nil; show("Проведите пальцем по стене на фото, длину которой знаете.") },
-                                onApplyCeiling: { height in
-                                    _ = edit { s in
-                                        for i in s.rooms.indices { s.rooms[i].plan = try PlanEditor.setCeilingHeight(s.rooms[i].plan, to: height) }
-                                    }
-                                },
+            SketchSettingsSheet(sketch: sketch,
+                                edit: { key, change in edit(coalesce: key, change) },
+                                onCalibrate: { showSettings = false; calibrating = true; selection = nil; points = [] },
                                 onRestart: { restart() })
             .presentationDetents([.medium, .large])
         }
         .alert("Сколько это на самом деле?", isPresented: $askCalibration) {
             TextField((Units.imperial ? "например, 12 ft" : "например, 3,5 м").tr, text: $calibrationText).keyboardType(.numbersAndPunctuation)
             Button("Задать масштаб") { applyCalibration() }
-            Button("Отмена", role: .cancel) { calibrationLine = nil }
+            Button("Отмена", role: .cancel) { calibrationLine = nil; calibrating = false }
         } message: {
             Text("Впишите настоящую длину линии, которую вы провели по фото, — рисунок встанет в масштаб.")
         }
@@ -213,7 +217,7 @@ struct PlanSketchView: View {
                     .accessibilityLabel(Text("Холст рисунка"))
                     .accessibilityHint(Text("Обведите комнату пальцем. Двумя пальцами — сдвиг и масштаб."))
             }
-            .onAppear { canvasSize = geo.size; placeInitially() }
+            .onAppear { canvasSize = geo.size; prepare(); placeInitially() }
             .onChange(of: geo.size) { _, size in canvasSize = size }
         }
         .ignoresSafeArea(edges: .bottom)
@@ -231,8 +235,49 @@ struct PlanSketchView: View {
         scale = next
     }
 
+    /// Один раз при появлении: черновик, картинка подложки, вид.
+    private func prepare() {
+        guard !loaded else { return }
+        loaded = true
+        if let draft = SketchDraft.load() {
+            sketch = draft
+            if !draft.rooms.isEmpty { show("Продолжаем ваш рисунок — он сохраняется сам.") }
+        }
+        // Истории отмен ещё нет — старые картинки подложки больше не понадобятся.
+        SketchDraft.removeUnderlays(except: sketch.underlay)
+        loadUnderlayImage()
+        placeInitially()
+    }
+
+    private var underlayKey: String? { sketch.underlay.map { $0.file ?? "underlay.jpg" } }
+
+    /// Картинка подложки — из её файла (после отмены или нового фото — другого).
+    private func loadUnderlayImage() {
+        guard underlayKey != underlayFile || (underlayKey != nil && underlayImage == nil) else { return }
+        underlayFile = underlayKey
+        guard let underlay = sketch.underlay, let url = SketchDraft.underlayURL(underlay), let data = try? Data(contentsOf: url) else {
+            underlayImage = nil; return
+        }
+        underlayImage = UIImage(data: data)
+    }
+
+    private func saveDraftNow() {
+        guard loaded, !finished else { return }
+        SketchDraft.save(sketch)
+    }
+
+    /// Черновик — на диск чуть позже последней правки (ползунок и набор названия не пишут файл на каждое движение).
+    private func scheduleDraftSave() {
+        saveToken += 1
+        let token = saveToken
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            if token == saveToken { saveDraftNow() }
+        }
+    }
+
     private func placeInitially() {
-        guard !placed, canvasSize.width > 0 else { return }
+        guard loaded, !placed, canvasSize.width > 0 else { return }
         placed = true
         if sketch.rooms.isEmpty {
             // Пустой лист: 1 м ≈ 45 точек, начало — левее и выше середины, чтобы первая комната легла по центру.
@@ -357,7 +402,8 @@ struct PlanSketchView: View {
         case .move:
             if let base = dragBase, let id = dragRoom, let original = dragOriginal,
                let now = sketch.rooms.first(where: { $0.id == id }), now.plan.floorPolygon != original.floorPolygon {
-                history.append(base); future.removeAll(); revision += 1
+                pushHistory(base)
+                revision += 1
                 warnOverlap(id)
             } else if tap {
                 select(at: p)
@@ -486,6 +532,7 @@ struct PlanSketchView: View {
             return (room, PlanMath.distance(p, toSegment: wall.start, wall.end))
         }
         guard let room = candidates.min(by: { $0.1 < $1.1 })?.0 else {
+            selection = nil
             show("Нажмите прямо на стену — туда встанет проём."); return
         }
         var id: UUID?
@@ -493,31 +540,45 @@ struct PlanSketchView: View {
         guard edit({ s in id = try s.addOpening(kind, room: room.id, at: p) }), let id else { return }
         selection = .opening(room: room.id, segment: id)
         Haptics.success()
-        let twin = Sketch.twin(of: id, in: room.id, rooms: sketch.rooms, maxGap: sketch.wallThickness + 0.05) != nil
+        let twin = Sketch.twin(of: id, in: room.id, rooms: sketch.rooms, maxGap: sketch.twinGap) != nil
         if twin { show("Дверь между комнатами — она в обеих, в смете одна.") }
     }
 
     // MARK: Правки с отменой
 
-    /// Изменить рисунок: удачная правка — в историю (отмена), ошибка — подсказкой.
+    /// Изменить рисунок: удачная правка — в историю (отмена), ошибка — подсказкой. Правка, которая ничего
+    /// не поменяла, в историю не попадает; правки подряд с одним `coalesce` (набор названия) — один шаг отмены.
     @discardableResult
-    private func edit(_ change: (inout PlanSketch) throws -> Void) -> Bool {
+    private func edit(coalesce key: String? = nil, _ change: (inout PlanSketch) throws -> Void) -> Bool {
         var copy = sketch
         do { try change(&copy) } catch {
             Haptics.warning()
             show(((error as? LocalizedError)?.errorDescription ?? error.localizedDescription).tr)
             return false
         }
-        history.append(sketch)
-        if history.count > 80 { history.removeFirst(history.count - 80) }
-        future.removeAll()
+        guard !copy.isSame(as: sketch) else { return true }
+        if key == nil || key != coalesceKey || history.isEmpty {
+            pushHistory(sketch)
+        } else {
+            future.removeAll()
+        }
+        coalesceKey = key
         sketch = copy
         revision += 1
+        validateSelection()
         return true
+    }
+
+    private func pushHistory(_ base: PlanSketch) {
+        history.append(base)
+        if history.count > 80 { history.removeFirst(history.count - 80) }
+        future.removeAll()
+        coalesceKey = nil
     }
 
     private func undo() {
         guard let previous = history.popLast() else { return }
+        coalesceKey = nil
         future.append(sketch)
         sketch = previous
         revision += 1
@@ -527,6 +588,7 @@ struct PlanSketchView: View {
 
     private func redo() {
         guard let next = future.popLast() else { return }
+        coalesceKey = nil
         history.append(sketch)
         sketch = next
         revision += 1
@@ -544,6 +606,15 @@ struct PlanSketchView: View {
         }
     }
 
+    /// Название комнаты — сразу, пока набирают (одна отмена на всё набранное).
+    private func rename(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let index = sketch.index(of: id), sketch.rooms[index].plan.name != trimmed else { return }
+        var plan = sketch.rooms[index].plan
+        plan.name = trimmed
+        edit(coalesce: "name-\(id)") { s in s.update(plan) }
+    }
+
     private func show(_ text: String) {
         toastToken += 1
         let token = toastToken
@@ -554,16 +625,15 @@ struct PlanSketchView: View {
         }
     }
 
+    /// Стереть всё (отменяется стрелкой — поэтому картинку подложки не удаляем: отмена вернёт и её).
     private func restart() {
-        history.append(sketch)
-        future.removeAll()
-        let ceiling = sketch.ceilingHeight
-        sketch = PlanSketch(name: "Моя квартира".tr, ceilingHeight: ceiling)
-        underlayImage = nil
-        if let url = SketchDraft.underlayURL { try? FileManager.default.removeItem(at: url) }
+        pushHistory(sketch)
+        sketch = PlanSketch(name: "Моя квартира".tr, ceilingHeight: sketch.ceilingHeight)
         selection = nil
         level = 0
         points = []
+        calibrating = false
+        calibrationLine = nil
         revision += 1
         placed = false
         placeInitially()
@@ -598,7 +668,10 @@ struct PlanSketchView: View {
     }
 
     private func save() {
-        let plans = Sketch.plans(sketch)
+        var named = sketch
+        let name = named.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        named.name = name.isEmpty ? "Моя квартира".tr : name
+        let plans = Sketch.plans(named)
         guard !plans.isEmpty else { return }
         store.floorPlans.append(contentsOf: plans)
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")
@@ -636,7 +709,15 @@ struct PlanSketchView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .onTapGesture { withAnimation(.snappy) { self.toast = nil } }
             } else if calibrating {
-                hintLabel("Проведите пальцем по стене на фото, длину которой знаете.", icon: "ruler")
+                HStack(spacing: 8) {
+                    hintLabel("Проведите пальцем по стене на фото, длину которой знаете.", icon: "ruler")
+                    Button { calibrating = false; calibrationLine = nil } label: {
+                        Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .glassSurface(in: Capsule())
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                }
             } else if selection == nil, points.isEmpty {
                 hintLabel(tool.hint, icon: tool.icon)
             }
@@ -707,21 +788,26 @@ struct PlanSketchView: View {
             if tool == .points, !points.isEmpty {
                 SketchPointsPanel(points: $points, imperial: Units.imperial,
                                   onClose: { closePoints() }, onError: { show($0) })
-            } else if let selection, let room = sketch.rooms.first(where: { $0.id == selection.roomID }) {
-                SketchSelectionPanel(selection: selection, room: room, sketch: sketch,
-                                     edit: { change in edit(change) },
-                                     select: { self.selection = $0 },
-                                     message: { show($0) },
-                                     attach: { corners, name in addRoom(corners, name: name, place: false) })
-                    .id(selection.key)
-            } else if tool == .openings {
-                PillSegmented(selection: $openingKind, segments: [
-                    PillSegment("Дверь", value: PlanSegment.Kind.door, icon: "door.left.hand.open"),
-                    PillSegment("Проём", value: PlanSegment.Kind.opening, icon: "rectangle.portrait"),
-                    PillSegment("Окно", value: PlanSegment.Kind.window, icon: "window.vertical.closed"),
-                ], style: .neutral)
-                .padding(6)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            } else {
+                if let selection, let room = sketch.rooms.first(where: { $0.id == selection.roomID }) {
+                    SketchSelectionPanel(selection: selection, room: room, sketch: sketch,
+                                         edit: { change in edit(change) },
+                                         rename: { id, name in rename(id, to: name) },
+                                         select: { self.selection = $0 },
+                                         message: { show($0) },
+                                         attach: { corners, name in addRoom(corners, name: name, place: false) })
+                        .id(selection.key)
+                }
+                // Что ставить нажатием на стену — видно всегда, пока выбран этот инструмент.
+                if tool == .openings {
+                    PillSegmented(selection: $openingKind, segments: [
+                        PillSegment("Дверь", value: PlanSegment.Kind.door, icon: "door.left.hand.open"),
+                        PillSegment("Проём", value: PlanSegment.Kind.opening, icon: "rectangle.portrait"),
+                        PillSegment("Окно", value: PlanSegment.Kind.window, icon: "window.vertical.closed"),
+                    ], style: .neutral)
+                    .padding(6)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
             }
             toolBar
         }
@@ -734,6 +820,7 @@ struct PlanSketchView: View {
                 Button {
                     if calibrating { calibrating = false; calibrationLine = nil }
                     if item != .points { points = [] }
+                    if item == .openings, selection?.isOpening != true { selection = nil }
                     tool = item
                     Haptics.selection()
                 } label: {

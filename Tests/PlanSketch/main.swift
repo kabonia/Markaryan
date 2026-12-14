@@ -254,6 +254,117 @@ do {
 check(sketch.warnings().contains(SketchWarning(room: kitchen, kind: .noDoor)), "нет подсказки «без двери»")
 check(!sketch.warnings().contains(SketchWarning(room: living, kind: .noDoor)), "лишняя подсказка «без двери»")
 
+// MARK: Найдено проверкой: перенос, магнит, наложение П‑образной, окна, ширина двери, толстые стены
+
+// Перенесённая и повёрнутая комната в сохранённой квартире стоит там, куда её поставили, а не где нарисовали.
+do {
+    var moved = PlanSketch(name: "Квартира")
+    _ = moved.addRoom(box, name: "Гостиная", level: 0)
+    let other = moved.addRoom([P(10, 0), P(13, 0), P(13, 3), P(10, 3)], name: "Кухня", level: 0)
+    let shiftedPlan = Sketch.moved(moved.rooms[1].plan, shift: P(-5.88, 0))
+    check(shiftedPlan.placement == moved.rooms[1].plan.placement, "перенос поменял placement")
+    let turnedPlan = Sketch.moved(shiftedPlan, shift: P(0, 0), turn: .pi / 2)
+    check(turnedPlan.placement == moved.rooms[1].plan.placement, "поворот поменял placement")
+    moved.update(turnedPlan)
+    let saved = Sketch.plans(moved)
+    let kitchenSaved = saved.first { $0.id == other }!
+    let back = kitchenSaved.floorPolygon.map { (kitchenSaved.placement ?? .identity).apply($0) }
+    for corner in turnedPlan.floorPolygon {
+        check(back.contains { near($0, corner, 1e-6) }, "после сохранения комната вернулась на старое место: \(back)")
+    }
+    // Пустое название объекта — без названия (экран подставит своё).
+    moved.name = "  "
+    check(Sketch.plans(moved).allSatisfy { $0.apartmentName == nil }, "пустое название квартиры")
+}
+
+// Стена заехала в соседа больше чем на полстены — магнит ставит её вплотную снаружи, а не внутрь соседа.
+do {
+    let inside = [P(3.92, 0.5), P(6, 0.5), P(6, 2.5), P(3.92, 2.5)]
+    let snap = Sketch.magnet(inside, others: [box], thickness: 0.12, tolerance: 0.3)
+    check(near(snap.shift.x, 0.08, 1e-9) && near(snap.shift.y, 0, 1e-9), "магнит завёл стену внутрь соседа: \(snap.shift)")
+    let outside = [P(4.15, 0.5), P(6, 0.5), P(6, 2.5), P(4.15, 2.5)]
+    check(near(Sketch.magnet(outside, others: [box], thickness: 0.12, tolerance: 0.3).shift.x, -0.03, 1e-9), "магнит через стену снаружи")
+    // Сосед, обойдённый по часовой, — то же самое.
+    let reversed = Array(box.reversed())
+    check(near(Sketch.magnet(inside, others: [reversed], thickness: 0.12, tolerance: 0.3).shift.x, 0.08, 1e-9), "магнит у соседа по часовой")
+}
+
+// П‑образная комната и комната вплотную в её выемке — не наложение; настоящее наложение и вложенность — да.
+do {
+    let u = [P(0, 0), P(6, 0), P(6, 4), P(4, 4), P(4, 1.5), P(2, 1.5), P(2, 4), P(0, 4)]
+    let notch = [P(2, 1.5), P(4, 1.5), P(4, 4), P(2, 4)]
+    check(!Sketch.overlap(u, notch), "комната в выемке П‑образной числится наложением")
+    check(!Sketch.overlap(notch, u), "комната в выемке П‑образной (наоборот)")
+    check(Sketch.overlap(u, [P(3, 1), P(5, 1), P(5, 3), P(3, 3)]), "наложение на П‑образную не найдено")
+    check(Sketch.overlap(u, [P(0.5, 0.5), P(1.5, 0.5), P(1.5, 3), P(0.5, 3)]), "комната внутри П‑образной")
+    let ins = Sketch.inset(u, by: 0.02)
+    check(near(area(ins), area(u) - 0.02 * 25, 0.01), "ужатая П‑образная: \(area(ins))")
+    check(ins.allSatisfy { PlanMath.contains(u, $0) }, "ужатый контур вылез наружу")
+}
+
+// Окно на общей стене — без пары: удаление и ширина окна не трогают дверь соседа.
+do {
+    var w = PlanSketch(name: "Квартира")
+    let a = w.addRoom(box, name: "Гостиная", level: 0)
+    let b = w.addRoom([P(4.12, 0), P(7, 0), P(7, 3), P(4.12, 3)], name: "Кухня", level: 0)
+    _ = try w.addOpening(.door, room: b, at: P(4.12, 1.5))
+    check(w.rooms[0].plan.doors.count == 1, "дверь не во второй комнате")
+    // Со стороны гостиной на этом месте — стеклянная перегородка (окно), а не дверь.
+    w.rooms[0].plan = PlanEditor.removeOpening(w.rooms[0].plan, id: w.rooms[0].plan.doors[0].id)
+    let window = try w.addOpening(.window, room: a, at: P(4, 1.5), width: 0.9)
+    check(Sketch.twin(of: window, in: a, rooms: w.rooms, maxGap: w.twinGap) == nil, "у окна нашлась «пара» — дверь соседа")
+    try w.resizeOpening(window, in: a, width: 0.8)
+    check(w.rooms[1].plan.doors.count == 1 && w.rooms[1].plan.windows.isEmpty, "ширина окна поменяла дверь соседа")
+    w.removeOpening(window, in: a)
+    check(w.rooms[1].plan.doors.count == 1, "удаление окна убрало дверь соседа")
+} catch { check(false, "окно у общей стены: \(error)") }
+
+// Шире, чем помещается в соседней комнате, — ошибка, и ни одна комната не меняется.
+do {
+    var n = PlanSketch(name: "Квартира")
+    let a = n.addRoom(box, name: "Гостиная", level: 0)
+    _ = n.addRoom([P(4.12, 1), P(6, 1), P(6, 2.2), P(4.12, 2.2)], name: "Кладовая", level: 0)
+    let door = try n.addOpening(.door, room: a, at: P(4, 1.6))
+    check(n.rooms[1].plan.doors.count == 1, "дверь не в кладовой")
+    let before = n
+    do {
+        try n.resizeOpening(door, in: a, width: 1.6)
+        check(false, "дверь шире стены соседа поставилась")
+    } catch {
+        check((error as? SketchError) == .twinDoesNotFit, "не та ошибка: \(error)")
+    }
+    check(n.isSame(as: before), "неудачная правка ширины поменяла комнаты")
+    check(n.rooms[1].plan.doors.count == 1, "дверь соседа пропала")
+} catch { check(false, "узкий сосед: \(error)") }
+
+// Самая толстая стена на выбор: квартира после сохранения узнаёт дверь на двоих.
+do {
+    let thickest = Sketch.wallThicknesses.max()!
+    var t = PlanSketch(name: "Дом")
+    t.wallThickness = thickest
+    let a = t.addRoom(box, name: "Гостиная", level: 0)
+    _ = t.addRoom([P(4 + thickest, 0), P(7, 0), P(7, 3), P(4 + thickest, 3)], name: "Кухня", level: 0)
+    let door = try t.addOpening(.door, room: a, at: P(4, 1.5))
+    check(Sketch.twin(of: door, in: a, rooms: t.rooms, maxGap: t.twinGap) != nil, "дверь через толстую стену без пары")
+    let pairs = OpeningTwins.matches(in: Sketch.plans(t))
+    check(pairs.count == 1, "толстая стена: квартира не узнала дверь на двоих")
+} catch { check(false, "толстая стена: \(error)") }
+
+// Правка без изменений — тот же рисунок.
+do {
+    var same = sketch
+    check(same.isSame(as: sketch), "копия — не тот же рисунок")
+    same.update(same.rooms[0].plan)
+    check(same.isSame(as: sketch), "пустая правка поменяла рисунок")
+    same.wallThickness = 0.2
+    check(!same.isSame(as: sketch), "правка толщины не видна")
+}
+
+// Текст поля длины: метры и футы с дюймами — и обратно.
+check(Sketch.lengthText(2.7, imperial: false) == PlanEditor.meters(2.7), "поле в метрах")
+check(Sketch.lengthText(2.7432, imperial: true) == "9' 0\"", "поле в футах: \(Sketch.lengthText(2.7432, imperial: true))")
+check(near(Sketch.parseLength(Sketch.lengthText(3.45, imperial: true), imperial: true) ?? 0, 3.45, 0.013), "футы туда и обратно")
+
 // MARK: Раздел комнаты линией
 
 var big = PlanSketch(name: "Дом")

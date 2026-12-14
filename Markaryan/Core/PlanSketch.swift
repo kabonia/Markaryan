@@ -29,6 +29,17 @@ struct PlanSketch: Codable {
     func rooms(on level: Int) -> [SketchRoom] { rooms.filter { $0.level == level } }
 
     func index(of id: UUID) -> Int? { rooms.firstIndex { $0.id == id } }
+
+    /// Насколько далеко искать вторую сторону двери в соседней комнате: толщина стены с запасом, но так, чтобы
+    /// сохранённая квартира узнала пару (`OpeningTwins` — до 0,4 м между серединами).
+    var twinGap: Double { min(wallThickness + 0.05, Sketch.maximumTwinGap) }
+
+    /// Рисунок тот же (правка ничего не поменяла) — в историю отмены не пишем.
+    func isSame(as other: PlanSketch) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self)) == (try? encoder.encode(other))
+    }
 }
 
 /// Подложка: где на рисунке левый верхний угол картинки и сколько метров в одном её пикселе.
@@ -36,6 +47,8 @@ struct SketchUnderlay: Codable, Equatable {
     var origin = PlanPoint(x: 0, y: 0)
     var metersPerPixel = 0.01
     var opacity = 0.45
+    /// Файл картинки рядом с черновиком: у каждого фото свой, чтобы отмена вернула и подложку, и её картинку.
+    var file: String? = nil
 
     /// Масштаб по линии, проведённой по картинке: от `a` до `b` (точки рисунка) на самом деле `meters` м.
     /// Точка `a` остаётся на месте — картинка растягивается от неё.
@@ -83,10 +96,12 @@ struct SketchSummary: Equatable {
 enum SketchError: Error, LocalizedError, Equatable {
     case tooSmall
     case crossing
+    case twinDoesNotFit
     var errorDescription: String? {
         switch self {
         case .tooSmall: return "Слишком маленькая комната — нарисуйте крупнее."
         case .crossing: return "Стены пересекаются — обведите комнату по кругу, не перекрещивая линии."
+        case .twinDoesNotFit: return "В соседней комнате такой проём не помещается — там мешает угол или другая дверь."
         }
     }
 }
@@ -96,6 +111,10 @@ enum Sketch {
     static let minimumArea = 0.5
     /// Шаг округления углов при рисовании, м.
     static let grid = 0.05
+    /// Толщины стены между комнатами на выбор, м: от гипсокартона до кирпича в полтора кирпича.
+    static let wallThicknesses: [Double] = [0.08, 0.1, 0.12, 0.2, 0.25, 0.38]
+    /// Дальше этого две стороны двери не ищем: квартира после сохранения пару уже не узнает.
+    static let maximumTwinGap = 0.37
 
     // MARK: Линия пальца → углы комнаты
 
@@ -495,8 +514,13 @@ enum Sketch {
     }
 
     /// Комната, сдвинутая на `shift` и повёрнутая на `turn` радиан вокруг своей середины (двери и окна — с ней).
+    /// Комнаты рисунка уже в общих координатах — `placement` не трогаем (`FloorPlan.moved` вёл бы его обратно).
     static func moved(_ plan: FloorPlan, shift: PlanPoint, turn: Double = 0) -> FloorPlan {
-        guard turn != 0 else { return plan.moved(turn: 0, shift: shift) }
+        guard turn != 0 else {
+            var result = plan.moved(turn: 0, shift: shift)
+            result.placement = plan.placement
+            return result
+        }
         let c = center(plan.floorPolygon)
         let cosT = cos(turn), sinT = sin(turn)
         let turned = PlanPoint(x: c.x * cosT - c.y * sinT, y: c.x * sinT + c.y * cosT)
@@ -505,6 +529,7 @@ enum Sketch {
         func clean(_ p: PlanPoint) -> PlanPoint { PlanPoint(x: (p.x * 1e6).rounded() / 1e6, y: (p.y * 1e6).rounded() / 1e6) }
         result.floorPolygon = result.floorPolygon.map(clean)
         result.segments = result.segments.map { var s = $0; s.start = clean(s.start); s.end = clean(s.end); return s }
+        result.placement = plan.placement
         return result
     }
 
@@ -552,6 +577,8 @@ enum Sketch {
         var best: (shift: PlanPoint, size: Double)? = nil
         var normalAxis: PlanPoint? = nil
         for polygon in others {
+            // Нормаль n смотрит внутрь соседа при обходе против часовой (площадь > 0): снаружи — со знаком минус.
+            let outside: Double = PlanMath.signedArea2(polygon) >= 0 ? -1 : 1
             for j in polygon.indices {
                 let p = polygon[j], q = polygon[(j + 1) % polygon.count]
                 let dq = q - p
@@ -566,9 +593,9 @@ enum Sketch {
                     let s0 = (a - p).dot(u), s1 = (b - p).dot(u)
                     guard min(max(s0, s1), dq.length) - max(min(s0, s1), 0) > 0.05 else { continue }
                     let gap = (a - p).dot(n)
-                    let side: Double = gap >= 0 ? 1 : -1
+                    // Через стену — только снаружи соседа (даже если палец завёл стену внутрь него).
                     for target in [thickness, 0] {
-                        let correction = side * target - gap
+                        let correction = outside * target - gap
                         if abs(correction) < tolerance, best.map({ abs(correction) < $0.size }) ?? true {
                             best = (n * correction, abs(correction)); normalAxis = n
                         }
@@ -614,21 +641,36 @@ enum Sketch {
     /// Два контура перекрываются по площади (касание стенами — не наложение).
     static func overlap(_ a: [PlanPoint], _ b: [PlanPoint]) -> Bool {
         guard a.count >= 3, b.count >= 3 else { return false }
-        // Чуть ужатые контуры: общая стена или угол не считаются.
-        let sa = shrunk(a, by: 0.02), sb = shrunk(b, by: 0.02)
+        // Контуры, ужатые внутрь на 2 см: общая стена или угол не считаются.
+        let sa = inset(a, by: 0.02), sb = inset(b, by: 0.02)
         for i in sa.indices {
             for j in sb.indices where PlanMath.segmentsCross(sa[i], sa[(i + 1) % sa.count], sb[j], sb[(j + 1) % sb.count]) { return true }
         }
-        return PlanMath.contains(b, labelPoint(sa)) || PlanMath.contains(a, labelPoint(sb))
+        return PlanMath.contains(sb, sa[0]) || PlanMath.contains(sa, sb[0])
     }
 
-    /// Контур, ужатый к середине на `by` метров (приближённо: к центру тяжести по каждому углу).
-    private static func shrunk(_ polygon: [PlanPoint], by inset: Double) -> [PlanPoint] {
-        let c = center(polygon)
-        return polygon.map { p in
-            let d = c - p
-            let l = d.length
-            return l > inset * 2 ? p + d * (inset / l) : p
+    /// Контур, у которого каждая стена сдвинута внутрь на `by` метров (углы — на пересечении сдвинутых стен).
+    /// Работает и для Г‑ и П‑образных комнат: внутренние углы отходят наружу от выемки, а не к середине.
+    static func inset(_ polygon: [PlanPoint], by d: Double) -> [PlanPoint] {
+        let count = polygon.count
+        guard count >= 3 else { return polygon }
+        let inward: Double = PlanMath.signedArea2(polygon) >= 0 ? 1 : -1
+        func normal(_ from: PlanPoint, _ to: PlanPoint) -> PlanPoint? {
+            let e = to - from
+            let l = e.length
+            guard l > 1e-9 else { return nil }
+            return PlanPoint(x: -e.y / l, y: e.x / l) * inward
+        }
+        return polygon.indices.map { i in
+            let p = polygon[i]
+            guard let n1 = normal(polygon[(i + count - 1) % count], p), let n2 = normal(p, polygon[(i + 1) % count]) else { return p }
+            let denominator = 1 + n1.dot(n2)
+            // Стена разворачивается назад (почти 180°) — сдвигаем просто по нормали.
+            guard denominator > 0.05 else { return p + n2 * d }
+            var shift = (n1 + n2) * (d / denominator)
+            // Очень острый угол: сдвиг не дальше 4·d, чтобы угол не убежал.
+            if shift.length > 4 * d { shift = shift * (4 * d / shift.length) }
+            return p + shift
         }
     }
 
@@ -674,13 +716,23 @@ enum Sketch {
         let now = Date()
         return rooms.enumerated().map { index, room in
             var plan = room.plan
+            // Координаты рисунка и есть общие координаты квартиры: `normalize` запишет путь назад к ним.
+            plan.placement = nil
             plan.apartmentID = apartmentID
-            plan.apartmentName = apartmentID == nil ? nil : sketch.name
+            let name = sketch.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            plan.apartmentName = apartmentID == nil || name.isEmpty ? nil : name
             plan.level = levels ? room.level : nil
             plan.createdAt = now.addingTimeInterval(Double(index) * 0.001)
             plan.editedAt = nil
             return FloorPlanBuilder.normalize(plan)
         }
+    }
+
+    /// Текст поля для длины: «3,45» или «11' 4"».
+    static func lengthText(_ meters: Double, imperial: Bool) -> String {
+        guard imperial else { return PlanEditor.meters(meters) }
+        let inches = Int((meters / 0.0254).rounded())
+        return "\(inches / 12)' \(inches % 12)\""
     }
 
     /// Длина, вписанная человеком: метры («3,42», «342 см», «3420 мм»), а в американских единицах — футы и дюймы
@@ -739,27 +791,31 @@ extension PlanSketch {
     }
 
     /// Вторая сторона двери в соседней комнате (если стена общая): та же ширина и высота, напротив.
-    mutating func mirrorOpening(_ openingID: UUID, in roomID: UUID) {
+    /// false — соседней стены нет или проём в неё не поместился.
+    @discardableResult
+    mutating func mirrorOpening(_ openingID: UUID, in roomID: UUID) -> Bool {
         guard let index = self.index(of: roomID), let segment = rooms[index].plan.segments.first(where: { $0.id == openingID }),
               let side = PlanWalls.numbered(rooms[index].plan).first(where: { side in (side.doors + side.windows).contains { $0.segment.id == openingID } }),
-              let opening = (side.doors + side.windows).first(where: { $0.segment.id == openingID }) else { return }
+              let opening = (side.doors + side.windows).first(where: { $0.segment.id == openingID }) else { return false }
         let width = opening.to - opening.from
         guard let facing = Sketch.facingWall(rooms[index].plan, wall: side.number, from: opening.from, width: width, in: rooms,
-                                             level: rooms[index].level, maxGap: wallThickness + 0.05),
-              let other = self.index(of: facing.room) else { return }
+                                             level: rooms[index].level, maxGap: twinGap),
+              let other = self.index(of: facing.room) else { return false }
         // Уже есть проём напротив — не дублируем.
-        if Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: wallThickness + 0.05) != nil { return }
+        if Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: twinGap) != nil { return true }
         var spec: PlanEditor.OpeningSpec = .door(wall: facing.wall, from: facing.from)
         spec.kind = segment.kind
         spec.width = width
         spec.height = min(segment.height, rooms[other].plan.ceilingHeight)
         spec.door = segment.door
-        if let mirrored = try? PlanEditor.addOpening(rooms[other].plan, spec) { rooms[other].plan = mirrored.plan }
+        guard let mirrored = try? PlanEditor.addOpening(rooms[other].plan, spec) else { return false }
+        rooms[other].plan = mirrored.plan
+        return true
     }
 
     /// Убрать проём и его вторую сторону в соседней комнате.
     mutating func removeOpening(_ openingID: UUID, in roomID: UUID) {
-        let twin = Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: wallThickness + 0.05)
+        let twin = Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: twinGap)
         if let index = self.index(of: roomID) { rooms[index].plan = PlanEditor.removeOpening(rooms[index].plan, id: openingID) }
         if let twin, let index = self.index(of: twin.room) { rooms[index].plan = PlanEditor.removeOpening(rooms[index].plan, id: twin.opening) }
     }
@@ -776,12 +832,15 @@ extension PlanSketch {
                                           from: Sketch.openingStart(along: opening.middle, width: w, wall: side.length),
                                           width: w, height: segment.height, sill: segment.elevation ?? (segment.kind == .window ? 0.85 : 0),
                                           hingeAtEnd: flip ? !hingeAtEnd : hingeAtEnd, window: segment.window, door: segment.door)
-        let twin = Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: wallThickness + 0.05)
-        rooms[index].plan = try PlanEditor.updateOpening(rooms[index].plan, id: openingID, to: spec)
-        if let twin, let other = self.index(of: twin.room) {
-            rooms[other].plan = PlanEditor.removeOpening(rooms[other].plan, id: twin.opening)
-            mirrorOpening(openingID, in: roomID)
+        let twin = Sketch.twin(of: openingID, in: roomID, rooms: rooms, maxGap: twinGap)
+        // Всё на копии: не поместилась вторая сторона — не меняется ни одна из комнат.
+        var next = self
+        next.rooms[index].plan = try PlanEditor.updateOpening(rooms[index].plan, id: openingID, to: spec)
+        if let twin, let other = next.index(of: twin.room) {
+            next.rooms[other].plan = PlanEditor.removeOpening(next.rooms[other].plan, id: twin.opening)
+            guard next.mirrorOpening(openingID, in: roomID) else { throw SketchError.twinDoesNotFit }
         }
+        self = next
     }
 
     /// Разделить комнату линией от стены до стены: две комнаты со стеной `wallThickness` между ними.
@@ -857,7 +916,8 @@ extension Sketch {
     /// Вторая сторона проёма: в соседней комнате этажа, параллельно, середина напротив (через стену до `maxGap`).
     static func twin(of openingID: UUID, in roomID: UUID, rooms: [SketchRoom], maxGap: Double) -> (room: UUID, opening: UUID)? {
         guard let room = rooms.first(where: { $0.id == roomID }),
-              let segment = room.plan.segments.first(where: { $0.id == openingID }) else { return nil }
+              let segment = room.plan.segments.first(where: { $0.id == openingID }),
+              segment.kind == .door || segment.kind == .opening else { return nil }
         let middle = (segment.start + segment.end) * 0.5
         let d = segment.end - segment.start
         guard d.length > 1e-6 else { return nil }
@@ -953,12 +1013,28 @@ enum SketchDraft {
         if let data = try? JSONEncoder().encode(sketch) { try? data.write(to: url, options: .atomic) }
     }
 
+    private static var folder: URL? { url?.deletingLastPathComponent() }
+
     /// Картинка подложки (JPEG) рядом с черновиком.
-    static var underlayURL: URL? { url?.deletingLastPathComponent().appendingPathComponent("underlay.jpg") }
+    static func underlayURL(_ underlay: SketchUnderlay) -> URL? {
+        folder?.appendingPathComponent(underlay.file ?? "underlay.jpg")
+    }
+
+    /// Имя файла для нового фото: своё у каждого, чтобы отмена вернула прежнее.
+    static func newUnderlayFile() -> String { "underlay-\(UUID().uuidString).jpg" }
+
+    /// Убрать картинки подложки, кроме картинки `underlay` (nil — все): при открытии экрана, пока истории отмен ещё нет.
+    static func removeUnderlays(except underlay: SketchUnderlay?) {
+        let keep = underlay.map { $0.file ?? "underlay.jpg" }
+        guard let folder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasPrefix("underlay") && name != keep {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
 
     static func clear() {
         guard let url else { return }
         try? FileManager.default.removeItem(at: url)
-        if let underlayURL { try? FileManager.default.removeItem(at: underlayURL) }
+        removeUnderlays(except: nil)
     }
 }

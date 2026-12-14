@@ -242334,6 +242334,98 @@
           }
         }
       }
+    },
+    "В соседней комнате такой проём не помещается — там мешает угол или другая дверь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opening doesn’t fit in the adjacent room — a corner or another door is in the way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta abertura no cabe en la habitación contigua: estorba una esquina u otra puerta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相邻房间放不下这个门洞——有墙角或另一扇门挡着。"
+          }
+        }
+      }
+    },
+    "Высота потолка — от %@ до %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling height must be between %@ and %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La altura del techo debe estar entre %@ y %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天花板高度须在 %@ 到 %@ 之间。"
+          }
+        }
+      }
+    },
+    "Потолок %@ — у всех комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling set to %@ in all rooms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo de %@ en todas las habitaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有房间的天花板高度已设为 %@。"
+          }
+        }
+      }
+    },
+    "Потолок %@ — у новых комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling set to %@ for new rooms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo de %@ para las habitaciones nuevas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新房间的天花板高度设为 %@。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
