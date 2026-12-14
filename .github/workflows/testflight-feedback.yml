@@ -3,7 +3,8 @@ name: TestFlight — отзывы и падения
 # Отзывы тестировщиков TestFlight (скриншоты с комментарием) и падения с журналом — для разбора. Запуск: изменить
 # .github/feedback.request. Репозиторий публичный: файл шифруется открытым ключом .github/feedback.pub (закрытый — у
 # того, кто разбирает; новый разбор — новая пара ключей), почта и имя тестировщика не сохраняются, в журнале запуска —
-# только числа. Зашифрованный файл кладётся во временную ветку tf-feedback-encrypted (её удаляют после разбора).
+# только числа. Зашифрованный файл кладётся во временную ветку tf-feedback-encrypted. После разбора её удаляет запуск,
+# у которого в .github/feedback.request первая строка начинается с «cleanup».
 on:
   push:
     paths: ['.github/feedback.request']
@@ -18,7 +19,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Режим запуска
+        id: mode
+        run: |
+          if head -n 1 .github/feedback.request | grep -qi '^cleanup'; then echo "cleanup=1" >> "$GITHUB_OUTPUT"; else echo "cleanup=0" >> "$GITHUB_OUTPUT"; fi
+      - name: Удалить временную ветку после разбора
+        if: steps.mode.outputs.cleanup == '1'
+        run: |
+          if git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" --delete tf-feedback-encrypted; then
+            echo "::notice title=Готово::ветка tf-feedback-encrypted удалена"
+          else
+            echo "::notice title=Готово::ветки tf-feedback-encrypted уже нет"
+          fi
       - name: Отзывы и падения из App Store Connect
+        if: steps.mode.outputs.cleanup != '1'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -26,6 +40,7 @@ jobs:
           BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
         run: python3 tools/testflight_feedback.py "$RUNNER_TEMP/feedback"
       - name: Зашифровать и положить во временную ветку
+        if: steps.mode.outputs.cleanup != '1'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
