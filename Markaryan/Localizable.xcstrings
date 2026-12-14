@@ -240195,6 +240195,182 @@
           }
         }
       }
+    },
+    "Кому ссылка?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who is the link for?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Para quién es el enlace?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接发给谁？"
+          }
+        }
+      }
+    },
+    "Подрядчику по договору": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractor under the contract"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al contratista del contrato"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给合同承包商"
+          }
+        }
+      }
+    },
+    "Исполнителю: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worker: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al ejecutor: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给执行人：%@"
+          }
+        }
+      }
+    },
+    "Бюджет, сметы и итоги в ссылку не попадут. Исполнитель увидит только свои задачи.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The budget, estimates and totals won't be in the link. A worker will see only their own tasks."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto, los presupuestos de obra y los totales no irán en el enlace. El ejecutor verá solo sus tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算、估算和合计不会出现在链接中。执行人只能看到自己的任务。"
+          }
+        }
+      }
+    },
+    "Откроется в браузере без приложения: размеры, материалы, этапы, задачи и платежи — без бюджета и смет. Действует 30 дней.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in a browser without the app: dimensions, materials, stages, tasks and payments — no budget or estimates. Valid for 30 days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abre en el navegador sin la app: medidas, materiales, etapas, tareas y pagos, sin presupuesto ni presupuestos de obra. Válido 30 días."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需应用即可在浏览器中打开：尺寸、材料、阶段、任务和付款——不含预算和估算。有效期 30 天。"
+          }
+        }
+      }
+    },
+    "Для кого комплект?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who is the package for?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Para quién es el paquete?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "资料包给谁？"
+          }
+        }
+      }
+    },
+    "Для себя — с бюджетом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For myself — with budget"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para mí — con presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己用——含预算"
+          }
+        }
+      }
+    },
+    "Подрядчику — без бюджета, смет и итогов: только этапы, задачи и платежи.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a contractor — no budget, estimates or totals: only stages, tasks and payments."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el contratista: sin presupuesto, presupuestos de obra ni totales; solo etapas, tareas y pagos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给承包商——不含预算、估算和合计：只有阶段、任务和付款。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
