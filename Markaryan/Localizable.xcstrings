@@ -5894,6 +5894,29 @@
         }
       }
     },
+    "«Отметить» — наведите крестик на деталь и выберите, что это. Колонна — там же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Mark”: point the crosshair at a detail and choose what it is. Columns are there too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Marcar»: apunte la cruz a un detalle y elija qué es. Las columnas también están ahí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“标记”：将十字准星对准细节并选择它是什么。柱子也在那里。"
+          }
+        }
+      }
+    },
     "«Отправить список» — в мессенджер себе или прорабу.": {
       "extractionState": "manual",
       "localizations": {
@@ -29020,6 +29043,29 @@
         }
       }
     },
+    "ИИ в паре с лидаром": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI paired with LiDAR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA junto con el LiDAR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 与激光雷达协同"
+          }
+        }
+      }
+    },
     "ИИ вернул неожиданный ответ. Попробуйте ещё раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -29694,6 +29740,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 识别户型图"
+          }
+        }
+      }
+    },
+    "ИИ: похоже на мебель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI: looks like furniture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA: parece un mueble"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI：看起来像家具"
           }
         }
       }
@@ -39576,6 +39645,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "激光雷达按规范测量墙面和地面平整度，AI查找缺陷——直接生成验收报告。"
+          }
+        }
+      }
+    },
+    "Лидар не уверен или ИИ видит другое — на камере появится вопрос. Ответьте одним касанием или пропустите: находка останется «проверить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the LiDAR isn’t sure or the AI sees something else, a question appears on the camera. Answer with one tap or skip it: the find stays marked “check”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el LiDAR no está seguro o la IA ve otra cosa, aparecerá una pregunta en la cámara. Responda con un toque u omítala: el hallazgo quedará como «revisar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果激光雷达不确定，或 AI 看到的不一样，相机画面上会出现一个问题。轻点一下回答或跳过：该发现会保留为“待核对”。"
+          }
+        }
+      }
+    },
+    "Лидар: %@ · ИИ: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: %@ · AI: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: %@ · IA: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激光雷达：%@ · AI：%@"
+          }
+        }
+      }
+    },
+    "Лидар: %@ — верно?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: %@ — right?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LiDAR: %@ — ¿correcto?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激光雷达：%@——对吗？"
           }
         }
       }
@@ -68469,6 +68607,29 @@
         }
       }
     },
+    "Прямо во время скана ИИ смотрит на находки лидара: говорит, что это (арка, короб, балка, стояк), и находит то, чего лидар не видит. Платно: до 2 разборов на комнату — во время скана и после, «Переснять» — заново. Выключено — только лидар, кредиты не тратятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During the scan, the AI looks at what the LiDAR finds: it says what each find is (arch, box-out, beam, riser pipe) and spots what the LiDAR can’t see. Paid: up to 2 analyses per room — during the scan and after; “Retake” starts over. When off, it’s LiDAR only and no credits are spent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durante el escaneo, la IA revisa lo que encuentra el LiDAR: dice qué es (arco, cajeado, viga, bajante) y detecta lo que el LiDAR no ve. De pago: hasta 2 análisis por habitación, durante el escaneo y después; «Repetir» empieza de nuevo. Desactivado: solo LiDAR y no se gastan créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描过程中，AI 会查看激光雷达的发现：说明它们是什么（拱门、包管箱、横梁、立管），并找出激光雷达看不到的细节。此功能收费：每个房间最多分析 2 次——扫描中一次、扫描后一次；“重拍”会重新开始。关闭时仅使用激光雷达，不消耗积分。"
+          }
+        }
+      }
+    },
     "Прямой забор без ворот и калиток. Длина столба = высота забора + заглубление (0,8–1,2 м, ниже глубины промерзания). Диаметр лунки 0 — столбы забиваются без бетона. Саморезы — ориентир: 6 на лист на каждый ряд лаг.": {
       "extractionState": "manual",
       "localizations": {
@@ -82026,6 +82187,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙体 %lld%% · 屋顶 %lld%%"
+          }
+        }
+      }
+    },
+    "Стены %lld · двери %lld · окна %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls %lld · doors %lld · windows %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paredes %lld · puertas %lld · ventanas %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld · 门 %lld · 窗 %lld"
+          }
+        }
+      }
+    },
+    "Стены %lld · двери %lld · окна %lld · колонны %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls %lld · doors %lld · windows %lld · columns %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paredes %lld · puertas %lld · ventanas %lld · columnas %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld · 门 %lld · 窗 %lld · 柱 %lld"
           }
         }
       }
@@ -106388,6 +106595,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已花费 %@"
+          }
+        }
+      }
+    },
+    "похоже на мебель — проверьте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "looks like furniture — check it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parece un mueble — revíselo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看起来像家具——请核对"
           }
         }
       }
@@ -142853,29 +143083,6 @@
         }
       }
     },
-    "%02lld:%02lld · стен %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%02lld:%02lld · %lld walls"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%02lld:%02lld · %lld paredes"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%02lld:%02lld · %lld 面墙"
-          }
-        }
-      }
-    },
     "Колонны": {
       "extractionState": "manual",
       "localizations": {
@@ -142918,29 +143125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "撤销一步"
-          }
-        }
-      }
-    },
-    "Отметить колонну": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark a column"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar columna"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标记柱子"
           }
         }
       }
@@ -213141,29 +213325,6 @@
         }
       }
     },
-    "Отметить деталь": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark a detail"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar detalle"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标记细节"
-          }
-        }
-      }
-    },
     "Наведите крестик на деталь и выберите, что это": {
       "extractionState": "manual",
       "localizations": {
@@ -225672,52 +225833,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 识别为 %@ — 将记录您输入的金额"
-          }
-        }
-      }
-    },
-    "Разобрать мелкие детали ИИ": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detect small details with AI"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detectar detalles pequeños con IA"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 AI 识别小细节"
-          }
-        }
-      }
-    },
-    "Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Boxing, beams, skirting, pipes — from camera frames. This is paid: up to 5 analyses per room, “Retake” starts over. When off, LiDAR finds the details, you can add the rest by hand, and no credits are spent."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cajeados, vigas, zócalos, tuberías: a partir de los fotogramas de la cámara. Es de pago: hasta 5 análisis por habitación; «Repetir» empieza de nuevo. Desactivado: el LiDAR encuentra los detalles, el resto se añade a mano y no se gastan créditos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "包管、梁、踢脚线、管道——根据相机画面识别。此功能收费：每个房间最多 5 次分析，“重拍”会重新开始。关闭时由激光雷达识别细节，其余可手动添加，不消耗积分。"
           }
         }
       }

@@ -59,15 +59,10 @@ struct OpenRouterImageClient {
         return URLSession(configuration: configuration)
     }()
 
-    /// JPEG of the reference, the long side at most 2048 px.
+    /// JPEG of the reference, the long side at most 2048 px — in the picture's own pixels, not points
+    /// (a screen snapshot at 3× would otherwise go out three times smaller).
     private static func jpeg(_ image: UIImage) -> Data? {
-        let maxSide: CGFloat = 2048
-        let scale = min(1, maxSide / max(image.size.width, image.size.height, 1))
-        let target = CGSize(width: max(1, (image.size.width * scale).rounded()), height: max(1, (image.size.height * scale).rounded()))
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
-        return resized.jpegData(compressionQuality: 0.9)
+        ServerAIClient.jpeg(image, maxSide: 2048, quality: 0.9)
     }
 
     /// One picture from one model.

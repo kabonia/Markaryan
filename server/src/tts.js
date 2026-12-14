@@ -8,6 +8,8 @@
 // голоса (X-TTS-Voice) и пометка запасного (X-TTS-Fallback): приложение держит свой кэш только голосом помощника.
 // Один голос на разговор: приложение присылает метку голоса, которым уже идёт разговор (prefer), — он первый в очереди;
 // осёкся быстро — ещё одна попытка им же, и только потом запасной. Голос не скачет туда‑обратно посреди разговора.
+// Страховка скорости (TTS_HEDGE_MS): модель OpenRouter молчит дольше — рядом запускается следующая, звучит ответившая
+// первой; приложение продолжает разговор её голосом, а фраза опоздавшей ложится в кэш её голосом.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -179,44 +181,74 @@ const failedAt = new Map();
 
 /**
  * Голоса по очереди, пока кто‑то не ответит звуком. Первый (голос разговора) после быстрой осечки пробуется ещё раз,
- * если не сбоил только что: из‑за одного сбоя голос не меняется. Ключ или деньги провайдера кончились — его другие
- * модели не пробуем. Первый не ответил — следующий сначала ищется в кэше. Возвращает {audio, type, provider, cached,
- * voice, fallback}; fallback — сказал не голос помощника.
+ * если не сбоил только что: из‑за одного сбоя голос не меняется. Страховка скорости (TTS_HEDGE_MS): модель OpenRouter
+ * молчит дольше — рядом запускается следующая модель OpenRouter, звучит ответившая первой (вторая оплачивается только
+ * в такие медленные разы), а опоздавшая ложится в кэш своим голосом. Другой провайдер — только когда все замолчали.
+ * Ключ или деньги провайдера кончились — его другие модели не пробуем. Следующий голос сначала ищется в кэше.
+ * Возвращает {audio, type, provider, cached, voice, fallback}; fallback — сказал не голос помощника.
  */
-async function synthesize(input, list) {
+function synthesize(input, list) {
   const deadline = Date.now() + config.tts.deadlineMs;
+  const hedge = config.tts.hedgeMs;
+  const queue = [...list];
   const stopped = new Set();
+  const flying = new Set();
+  let retry = Date.now() - (failedAt.get(list[0].id) ?? 0) > 30_000;
+  let done = false;
   let lastError;
-  for (const [index, candidate] of list.entries()) {
-    if (stopped.has(candidate.provider)) continue;
-    const key = cacheKey(input, candidate.id);
-    const fallback = !candidate.primary;
-    if (index > 0) {
-      const hit = cached(key);
-      if (hit) return { ...hit, voice: candidate.id, fallback };
-    }
-    let tries = index === 0 && Date.now() - (failedAt.get(candidate.id) ?? 0) > 30_000 ? 2 : 1;
-    while (tries > 0) {
-      tries -= 1;
-      const left = deadline - Date.now();
-      if (left < 1_500) break;
-      const started = Date.now();
-      try {
-        const result = { ...(await attempt(candidate, input, Math.min(config.tts.attemptMs, left))), provider: candidate.provider };
-        remember(key, result);
-        return { ...result, cached: false, voice: candidate.id, fallback };
-      } catch (error) {
-        lastError = error;
-        failedAt.set(candidate.id, Date.now());
-        console.warn(`[tts] ${candidate.provider} ${candidate.model || ''} failed: ${error.message}`);
-        if (error.stopProvider || error.outOfFunds) { stopped.add(candidate.provider); break; }
-        // Долго не отвечал — второй раз ждать нечего; быстрая осечка — короткая пауза и ещё попытка.
-        if (Date.now() - started > 3_000) break;
-        if (tries > 0) await new Promise((resolve) => { setTimeout(resolve, 250); });
+  let timer;
+  return new Promise((resolve, reject) => {
+    const finish = (settle, value) => { if (done) return; done = true; clearTimeout(timer); settle(value); };
+    // Рядом говорят только модели OpenRouter: другой провайдер (SpeechKit) ждёт, пока все не замолчат.
+    const together = (candidate) => candidate.provider === 'openrouter' && [...flying].every((c) => c.provider === 'openrouter');
+    const launch = () => {
+      clearTimeout(timer);
+      if (done) return;
+      while (queue.length && stopped.has(queue[0].provider)) queue.shift();
+      const candidate = queue[0];
+      if (!candidate || deadline - Date.now() < 1_500) {
+        if (!flying.size) finish(reject, lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true }));
+        return;
       }
-    }
-  }
-  throw lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true });
+      if (flying.size && !together(candidate)) return;
+      queue.shift();
+      const key = cacheKey(input, candidate.id);
+      const fallback = !candidate.primary;
+      // Фразу голоса разговора `speak` уже искал в кэше; у следующих голосов — своя.
+      const hit = candidate === list[0] ? null : cached(key);
+      if (hit) { finish(resolve, { ...hit, voice: candidate.id, fallback }); return; }
+      flying.add(candidate);
+      const started = Date.now();
+      if (hedge > 0 && candidate.provider === 'openrouter') timer = setTimeout(launch, hedge);
+      Promise.resolve().then(() => attempt(candidate, input, Math.min(config.tts.attemptMs, deadline - Date.now()))).then(
+        (result) => {
+          flying.delete(candidate);
+          const value = { ...result, provider: candidate.provider };
+          remember(key, value);
+          finish(resolve, { ...value, cached: false, voice: candidate.id, fallback });
+        },
+        (error) => {
+          flying.delete(candidate);
+          failedAt.set(candidate.id, Date.now());
+          if (done) return;
+          lastError = error;
+          console.warn(`[tts] ${candidate.provider}${candidate.model ? ` ${candidate.model}` : ''}: ${error.message}`);
+          if (error.stopProvider || error.outOfFunds) stopped.add(candidate.provider);
+          // Голос разговора осёкся быстро, а рядом никто не говорит — короткая пауза и ещё попытка им же. Долго не
+          // отвечал — второй раз ждать нечего, следующий голос.
+          if (candidate === list[0] && retry && !stopped.has(candidate.provider) && !flying.size && Date.now() - started <= 3_000) {
+            retry = false;
+            queue.unshift(candidate);
+            clearTimeout(timer);
+            timer = setTimeout(launch, 250);
+            return;
+          }
+          launch();
+        },
+      );
+    };
+    launch();
+  });
 }
 
 /** Готовая фраза голосом разговора (prefer), иначе голосом помощника — или null (другие голоса не в счёт). */

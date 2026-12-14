@@ -119,6 +119,11 @@ export const config = {
     /** Срок одной попытки и всей озвучки (приложение ждёт 15 с, потом говорит голосом iPhone). */
     attemptMs: int('TTS_ATTEMPT_MS', 9_000),
     deadlineMs: int('TTS_DEADLINE_MS', 13_000),
+    /**
+     * Страховка скорости: первая модель OpenRouter молчит дольше стольких мс (обычно отвечает за 1–1,5 с) — следующая
+     * запускается рядом, звучит та, что ответила первой. Без неё медленный ответ ждали до TTS_ATTEMPT_MS. 0 — по очереди.
+     */
+    hedgeMs: Math.max(0, int('TTS_HEDGE_MS', 2_500)),
     /** Кэш готовых фраз на диске (DATA_DIR/tts-cache): не больше стольких МБ и дней, старые — первыми. */
     cacheMaxMB: int('TTS_CACHE_MAX_MB', 300),
     cacheDays: int('TTS_CACHE_DAYS', 30),

@@ -1,6 +1,7 @@
 // Озвучка помощника: проверка запроса, кэш на диске (ключ — и от того, чей голос; уборка давних фраз), порядок
 // голосов (модели OpenRouter по очереди → Yandex SpeechKit), запасной голос не подменяет голос помощника, голос
-// разговора (prefer) — первый, быстрая осечка — ещё попытка тем же голосом, разбор потока SpeechKit. Сеть подменена.
+// разговора (prefer) — первый, быстрая осечка — ещё попытка тем же голосом, страховка скорости (медленная модель —
+// рядом следующая), разбор потока SpeechKit. Сеть подменена.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -200,6 +201,48 @@ test('голос разговора (prefer) — первый: разговор,
   const gone = await tts.speak({ ...plain, text: 'Готово, смета открыта.', prefer: tts.voiceTag('openrouter:old/model:x') });
   assert.equal(gone.voice, 'openrouter:elevenlabs/eleven-v3-conversational:jessica');
   assert.equal(gone.fallback, false);
+});
+
+test('OpenRouter: первая модель молчит — вторая запускается рядом и отвечает; быстрая первая — вторую не трогаем', async () => {
+  const hedge = config.tts.hedgeMs;
+  config.tts.hedgeMs = 40;
+  // Первая отвечает через 400 мс, вторая сразу: звучит вторая, не дожидаясь первой.
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 400)); return audio(MP3(3)); } return audio(MP3(4)); };
+  const started = Date.now();
+  const slow = await tts.speak(tts.normalize({ text: 'Сейчас посчитаю смету' }));
+  assert.deepEqual(slow.audio, MP3(4));
+  assert.ok(Date.now() - started < 350, `ждали ${Date.now() - started} мс`);
+  assert.equal(calls.length, 2);
+  // Ответила вторая модель — это её голос (приложение продолжит разговор им).
+  assert.equal(slow.voice, 'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash');
+  assert.equal(slow.fallback, true);
+  // Первая успела до страховки — второй запрос не уходит.
+  calls.length = 0;
+  script = async () => audio(MP3(5));
+  const fast = await tts.speak(tts.normalize({ text: 'Сохранила замеры' }));
+  assert.deepEqual(fast.audio, MP3(5));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(calls.length, 1);
+  // Первая медленная, вторая упала: дожидаемся первой.
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 120)); return audio(MP3(6)); } return jsonError(503, 'provider down'); };
+  const patient = await tts.speak(tts.normalize({ text: 'Открываю чертёж' }));
+  assert.deepEqual(patient.audio, MP3(6));
+  assert.equal(calls.length, 2);
+  // TTS_HEDGE_MS=0 — строго по очереди.
+  config.tts.hedgeMs = 0;
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 120)); return audio(MP3(7)); } return audio(MP3(8)); };
+  const serial = await tts.speak(tts.normalize({ text: 'Добавила окно' }));
+  assert.deepEqual(serial.audio, MP3(7));
+  assert.equal(calls.length, 1);
+  config.tts.hedgeMs = hedge;
+  // Опоздавшая первая модель тоже оплачена — её фраза в кэше голосом помощника: в следующий раз звучит сразу им.
+  const late = tts.normalize({ text: 'Сейчас посчитаю смету' });
+  for (let i = 0; i < 50 && !tts.cachedVoice(late); i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(tts.cachedVoice(late)?.audio, MP3(3));
+  assert.equal(tts.cachedVoice(late).fallback, false);
 });
 
 test('ключ OpenRouter не подошёл — остальные модели не пробуем, отвечает Yandex SpeechKit', async () => {

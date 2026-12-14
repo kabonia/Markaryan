@@ -161,7 +161,7 @@ test('pictures by description fall back to Alice AI ART', async (t) => {
 
 test('render by recipe: server-composed rules, role-captioned references, seed only where supported', async (t) => {
   const { composeRecipePrompt, normalizeRecipe } = await import('../src/render-rules.js');
-  const { EXACT_RULES, PANORAMA_RULES, SEED_MODEL, seedCapable } = await import('../src/providers/images.js');
+  const { EXACT_RULES, PANORAMA_RULES, SEED_MODEL, seedCapable, modelResolution } = await import('../src/providers/images.js');
   const port = 18_824;
   const fake = fakeAPIs();
   const server = startServer(port, {
@@ -265,8 +265,35 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
 
   // Какие модели принимают seed (встроенный список).
   assert.ok(SEED_MODEL.test('bytedance-seed/seedream-5-0-pro'));
-  for (const model of ['bytedance-seed/seedream-5-5', 'qwen/qwen-image-edit', 'black-forest-labs/flux.2-pro', 'black-forest-labs/flux-3-image-klein']) assert.ok(seedCapable(model), model);
-  for (const model of ['google/gemini-3-pro-image', 'openai/gpt-image-2.6-sunburst', 'black-forest-labs/flux-3-image']) assert.ok(!seedCapable(model), model);
+  // По каталогу OpenRouter (/images/models, 14.12.2026): Seedream 5.0 Pro / Lite / 4.5, Qwen Image, FLUX.2, FLUX 3 Klein, Krea.
+  for (const model of ['bytedance-seed/seedream-5-0-lite', 'bytedance-seed/seedream-4.5', 'qwen/qwen-image-3-pro', 'black-forest-labs/flux.2-pro',
+    'black-forest-labs/flux-3-image-klein', 'krea/k3-edit']) assert.ok(seedCapable(model), model);
+  for (const model of ['google/gemini-3-pro-image', 'google/gemini-nano-banana-3', 'openai/gpt-image-2.6-sunburst', 'black-forest-labs/flux-3-image',
+    'black-forest-labs/flux-3-1-image', 'bytedance-seed/seedream-5-5', 'bytedance-seed/seedream-5-0-flash']) assert.ok(!seedCapable(model), model);
+
+  // Разрешение — только то, что модель умеет: панорама 4K у Seedream 5.0 Pro уходит в 2K (иначе провайдер ответил бы 400).
+  assert.equal(modelResolution('bytedance-seed/seedream-5-0-pro', '4K'), '2K');
+  assert.equal(modelResolution('bytedance-seed/seedream-5-5', '4K'), '2K');
+  assert.equal(modelResolution('bytedance-seed/seedream-5-0-pro', '1K'), '1K');
+  assert.equal(modelResolution('bytedance-seed/seedream-5-0-lite', '1K'), '2K');
+  assert.equal(modelResolution('bytedance-seed/seedream-5-0-lite', '4K'), '4K');
+  for (const model of ['google/gemini-3-pro-image', 'google/gemini-nano-banana-3', 'black-forest-labs/flux-3-image', 'black-forest-labs/flux-3-1-image']) {
+    for (const tier of ['1K', '2K', '4K']) assert.equal(modelResolution(model, tier), tier, `${model} ${tier}`);
+  }
+  assert.equal(modelResolution('google/gemini-3-pro-image', 'huge'), '2K');
+  await post({ image: reference, recipe, facts: 'f', engine: 'openrouter:bytedance-seed/seedream-5-0-pro', aspectRatio: '21:9', resolution: '4K' });
+  call = lastOR();
+  assert.equal(call.body.model, 'bytedance-seed/seedream-5-0-pro');
+  assert.equal(call.body.resolution, '2K');
+
+  // GPT Image через OpenRouter: качество high и JPEG 95 (ответ в разы меньше PNG); разрешения у неё нет.
+  await post({ image: reference, recipe, facts: 'f', engine: 'openrouter:openai/gpt-image-2.6-sunburst' });
+  call = lastOR();
+  assert.equal(call.body.model, 'openai/gpt-image-2.6-sunburst');
+  assert.equal(call.body.quality, 'high');
+  assert.equal(call.body.output_format, 'jpeg');
+  assert.equal(call.body.output_compression, 95);
+  assert.equal(call.body.resolution, undefined);
 });
 
 test('render by recipe: own free quota, cached repeats are free, a frame never costs more than the price shown', async (t) => {
@@ -434,9 +461,11 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   const { pricing } = await me();
   const FLUX = 'openrouter:black-forest-labs/flux-3-image', GEMINI = 'openrouter:google/gemini-3-pro-image';
   assert.equal(pricing.defaultEngine, FLUX);
-  for (const resolution of ['2K', '4K']) {
+  for (const resolution of ['1K', '2K']) {
     assert.ok(pricing.frames[GEMINI][resolution] > pricing.frames[FLUX][resolution], `${resolution}: the pinned engine is dearer`);
   }
+  // 4K: FLUX 3 по прайсу OpenRouter ($0,607 за кадр) дороже Nano Banana Pro — потолок списания тогда цена закреплённого.
+  assert.ok(pricing.frames[FLUX]['4K'] > pricing.frames[GEMINI]['4K'], '4K: FLUX 3 is the dearer one');
   const post = (body) => fetch(`http://127.0.0.1:${PIN}/v1/ai/image-edit`, { method: 'POST', headers: payHeaders, body: JSON.stringify(body) });
   const recipe = { v: 1, feature: 'house360', view: 'exterior', roles: ['lines'] };
   const frame = { image: reference, recipe, facts: 'Two-storey house in pines.', references: ['L'.repeat(1500)] };
@@ -452,7 +481,9 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
     assert.equal(r.status, 200, await r.clone().text());
     assert.equal((await r.json()).engine, c.engine === 'auto' ? FLUX : c.engine, 'the pinned engine still draws');
     assert.equal(models.at(-1), c.model);
-    assert.equal(before - (await me()).credits, pricing.frames[FLUX][c.resolution], `${c.engine} ${c.resolution}: billed the price shown in the app`);
+    // Не дороже цены на кнопке (первый движок) и не дороже цены движка, который рисует.
+    const shown = Math.min(pricing.frames[FLUX][c.resolution], pricing.frames[c.engine === 'auto' ? FLUX : c.engine][c.resolution]);
+    assert.equal(before - (await me()).credits, shown, `${c.engine} ${c.resolution}: billed at most the price shown in the app`);
   }
 
   // Мало кредитов: закреплённый дорогой движок не упирается в бюджет вызова (не 413), списано — цена на кнопке.

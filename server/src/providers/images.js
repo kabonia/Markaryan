@@ -8,12 +8,14 @@ import { frameUsd } from '../pricing.js';
 
 const TITLES = {
   'gemini-3-pro-image': 'Nano Banana Pro',
+  'gemini-nano-banana-3': 'Nano Banana 3',
   'gemini-nano-banana-2.1': 'Nano Banana 2.1',
   'gemini-3.1-flash-image': 'Nano Banana 2',
   'gpt-image-2.6-sunburst': 'GPT Image 2.6 Sunburst',
   'gpt-image-2.6-flare': 'GPT Image 2.6 Flare',
   'gpt-image-2.5-sunburst': 'GPT Image 2.5 Sunburst',
   'gpt-image-2': 'GPT Image 2',
+  'flux-3-1-image': 'FLUX 3.1',
   'flux-3-image': 'FLUX 3',
   'flux-kontext-max': 'FLUX Kontext Max',
   'flux-kontext-pro': 'FLUX Kontext Pro',
@@ -71,14 +73,36 @@ export function precisePrompt(prompt) {
   return p + (exact ? EXACT_RULES : PHOTO_RULES);
 }
 
-/** Модель принимает seed: IMAGE_SEED_MODELS (части названий), иначе встроенный список. Gemini и GPT Image — нет. */
-export const SEED_MODEL = /(seedream|qwen-image|flux\.2-|flux-3-image-klein)/i;
+/**
+ * Модель принимает seed: IMAGE_SEED_MODELS (части названий), иначе встроенный список — по каталогу OpenRouter
+ * (/images/models, сверено 14.12.2026). Gemini, GPT Image, FLUX 3 / 3.1 и Seedream 5.5 / 5.0 Flash зерно не принимают.
+ */
+export const SEED_MODEL = /(seedream-(4\.5|5-0-pro|5-0-lite)|qwen-image|flux\.2-|flux-3-image-klein|krea)/i;
 export function seedCapable(model) {
   const name = String(model || '').toLowerCase();
   const list = config.images.seedModels || [];
   return list.length ? list.some((part) => name.includes(part)) : SEED_MODEL.test(name);
 }
 const validSeed = (seed) => Number.isInteger(seed) && seed >= 0 && seed <= 2_147_483_647;
+
+/**
+ * Какие из разрешений 1K / 2K / 4K модель умеет (каталог OpenRouter, сверено 14.12.2026); модель не из списка — все три.
+ * Неподдержанное разрешение провайдер отклоняет (400): кадр зря уходил бы к запасному движку, который дороже.
+ */
+const RESOLUTION_LIMITS = [
+  [/seedream-5-0-lite/i, ['2K', '4K']],
+  [/seedream-5-(0-pro|0-flash|5)/i, ['1K', '2K']],
+  [/qwen-image|grok-imagine|krea\/k3/i, ['1K', '2K']],
+];
+const TIERS = ['1K', '2K', '4K'];
+/** Разрешение, которое уйдёт модели: запрошенное, если она его умеет, иначе ближайшее меньшее (нет меньших — наименьшее своё). */
+export function modelResolution(model, wanted) {
+  const tier = TIERS.includes(wanted) ? wanted : '2K';
+  const allowed = RESOLUTION_LIMITS.find(([pattern]) => pattern.test(String(model || '')))?.[1];
+  if (!allowed || allowed.includes(tier)) return tier;
+  const lower = TIERS.slice(0, TIERS.indexOf(tier)).reverse().find((t) => allowed.includes(t));
+  return lower || allowed[0];
+}
 
 const isFlux = (engine) => /flux/i.test(engine.model);
 const isGPT = (engine) => /gpt-image/i.test(engine.model);
@@ -140,7 +164,9 @@ async function download(url, name, signal) {
 /** Прайс кадра, $ (OpenRouter, 2K), — если ответ не содержит стоимости. */
 const IMAGE_PRICE_USD = {
   'google/gemini-3-pro-image': 0.134, 'google/gemini-nano-banana-2.1': 0.04, 'google/gemini-3.1-flash-image': 0.039,
-  'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.05, 'black-forest-labs/flux-3-image': 0.06,
+  'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.1,
+  // FLUX 3 — $0,10 за кадр 2K (прайс OpenRouter на 14.12.2026; было 0,06), FLUX 3.1 в режиме quality — $0,03.
+  'black-forest-labs/flux-3-image': 0.1, 'black-forest-labs/flux-3-1-image': 0.03,
 };
 
 /** Оценка цены одного кадра движка ($) в этом разрешении (4K дороже): замеры pricing.FRAME_USD, иначе прайс 2K. */
@@ -154,8 +180,18 @@ export function engineCost(engine, resolution) {
 async function openrouterImage(model, { image, prompt, aspectRatio, references = [], resolution, seed }, signal) {
   const vendor = model.split('/')[0];
   const body = { model, prompt: String(prompt).slice(0, 30_000), n: 1, aspect_ratio: aspectRatio };
-  if (vendor === 'openai') body.quality = 'high';
-  else if (['google', 'black-forest-labs', 'bytedance-seed'].includes(vendor)) body.resolution = resolution || config.images.resolution;
+  if (vendor === 'openai') {
+    body.quality = 'high';
+    // JPEG вместо PNG по умолчанию: ответ в 4–6 раз меньше — кадр быстрее доходит до iPhone по мобильной сети
+    // (прямой вызов OpenAI ниже просит то же). 95 — на глаз без потерь.
+    body.output_format = 'jpeg';
+    body.output_compression = 95;
+  } else if (['google', 'black-forest-labs', 'bytedance-seed'].includes(vendor)) {
+    // Только то разрешение, которое модель умеет (Seedream 5.0 Pro — до 2K): иначе провайдер отклонит запрос.
+    body.resolution = modelResolution(model, resolution || config.images.resolution);
+  }
+  // FLUX 3.1: режим quality (а не fast) — явно, чтобы не зависеть от значения по умолчанию.
+  if (/flux-3-1-image/i.test(model)) body.quality = 'high';
   // Один seed на весь дом — одинаковый «почерк» кадров; только моделям, которые его принимают (иначе 400 у провайдера).
   if (seed !== undefined && validSeed(seed) && seedCapable(model)) body.seed = seed;
   // The photo to edit first, then the client's own materials and products (tile, facade, toilet…) as extra references.
