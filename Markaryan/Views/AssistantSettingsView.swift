@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - Настройки голосового помощника (Профиль → Помощник)
 // Голос (женский/мужской, «Послушать»), темп речи, отвечать голосом, слушать дальше после ответа, имя помощника,
-// обращение «ты»/«вы»/авто, что помощник знает о человеке (смахнуть — забыть, «Забыть всё») и коротко о приватности.
+// обращение «ты»/«вы»/авто, «Запоминать, что вам нравится», что помощник помнит (× — забыть, «Стереть всё»), что он видит
+// в объекте (смета и деньги, фото, команда и дневник) и коротко о приватности.
 // Без своего NavigationStack: экран открывается внутри стека Профиля.
 
 struct AssistantSettingsView: View {
@@ -86,25 +87,53 @@ struct AssistantSettingsView: View {
             }
 
             Section {
+                Toggle(isOn: $memory.learns) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Запоминать, что вам нравится").foregroundStyle(Theme.ink)
+                        Text(String(format: "%@ спросит «Запомнить это?» и запомнит только после «Да».".tr, memory.name))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.accent)
+            }
+
+            Section {
                 if memory.items.isEmpty {
                     Text("Пока ничего. Расскажите о себе в разговоре — например, «меня зовут Анна» или «ремонт у меня в квартире на Ленина».")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                 } else {
                     ForEach(memory.items) { item in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: item.text)
-                                .font(.body)
-                                .foregroundStyle(Theme.ink)
-                            if let date = item.date {
-                                Text(date, format: .dateTime.day().month().year())
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.faint)
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: item.text)
+                                    .font(.body)
+                                    .foregroundStyle(Theme.ink)
+                                if let date = item.date {
+                                    Text(String(format: "из разговора · %@".tr, Self.day(date)))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.faint)
+                                }
                             }
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 4)
+                            Button {
+                                Haptics.tap()
+                                memory.remove(id: item.id)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.footnote.weight(.bold))
+                                    .foregroundStyle(Theme.muted)
+                                    .frame(width: 32, height: 32)
+                                    .background(Theme.panelRaised, in: Circle())
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Забыть"))
                         }
                         .padding(.vertical, 2)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAction(named: Text("Забыть")) { memory.remove(id: item.id) }
                     }
                     .onDelete { offsets in
                         let items = memory.items
@@ -112,15 +141,37 @@ struct AssistantSettingsView: View {
                     }
                 }
             } header: {
-                Text("Что помощник знает обо мне")
+                HStack {
+                    Text(String(format: "Помнит · %lld".tr, memory.items.count))
+                    Spacer()
+                    if !memory.items.isEmpty { Text("удалите, что не так").textCase(nil) }
+                }
             } footer: {
-                Text("Смахните влево, чтобы помощник забыл. Можно и голосом: «забудь, что…».")
+                Text("Можно и голосом: «забудь, что…».")
+            }
+
+            Section {
+                accessRow("Смета, платежи, закупка", icon: "banknote", isOn: $memory.access.money)
+                accessRow("Фото и акты", icon: "photo.on.rectangle", isOn: $memory.access.photos)
+                accessRow("Команда и дневник", icon: "person.2", isOn: $memory.access.team)
+            } header: {
+                HStack {
+                    Text(String(format: "Что видит %@".tr, memory.name))
+                    Spacer()
+                    Text("только этот объект").textCase(nil)
+                }
+            } footer: {
+                Label {
+                    Text("Мастера и бригада это не видят. Выключенное помощник не получает и не передаёт ИИ‑сервисам; задачи, этапы и планы он видит всегда.")
+                } icon: {
+                    Image(systemName: "lock").foregroundStyle(Theme.faint)
+                }
             }
 
             if !memory.items.isEmpty {
                 Section {
                     Button(role: .destructive) { confirmForget = true } label: {
-                        Text("Забыть всё")
+                        Text(String(format: "Стереть всё, что помнит %@".tr, memory.name))
                     }
                 }
             }
@@ -136,7 +187,7 @@ struct AssistantSettingsView: View {
 
             Section {
                 Label {
-                    Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты — без адреса объекта и контактов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
+                    Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
                 } icon: {
@@ -159,7 +210,7 @@ struct AssistantSettingsView: View {
         .navigationTitle("Помощник")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Забыть всё, что помощник знает о вас?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Забыть всё", role: .destructive) {
+            Button("Стереть всё", role: .destructive) {
                 memory.clear()
                 Haptics.success()
             }
@@ -189,6 +240,27 @@ struct AssistantSettingsView: View {
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+    }
+
+    private func accessRow(_ title: LocalizedStringKey, icon: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Label {
+                Text(title).foregroundStyle(Theme.ink)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(Theme.inkSecondary)
+            }
+        }
+        .tint(Theme.accent)
+        .onChange(of: isOn.wrappedValue) { _, _ in Haptics.selection() }
+    }
+
+    /// «сегодня», «вчера» или «2 дек».
+    private static func day(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "сегодня".tr }
+        if calendar.isDateInYesterday(date) { return "вчера".tr }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+        return sameYear ? date.formatted(.dateTime.day().month(.abbreviated)) : date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
     private var speedTitle: String {

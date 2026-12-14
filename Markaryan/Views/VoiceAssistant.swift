@@ -60,7 +60,13 @@ import Network
     /// Человек пишет, а не говорит (шумно, рядом люди): микрофон выключен, ответ — голосом и текстом.
     @Published private(set) var typing = false
     /// Вопрос «делаем?» перед тем, что трудно вернуть (удаление, стены, бюджет, траты): в панели — «Да» и «Не надо».
-    @Published private(set) var confirmQuestion: String?
+    @Published private(set) var confirmQuestion: String? { didSet { if confirmQuestion == nil { plan = [] } } }
+    /// План отложенной просьбы («Поняла так: 1… 2…») с ценой шагов — карточкой, пока ждём «Выполнить».
+    @Published private(set) var plan: [AssistantPlanStep] = []
+    /// «Смотрю на: …» сброшено крестиком: до конца разговора помощник не опирается на открытый экран.
+    @Published private(set) var focusCleared = false
+    /// «Запомнить это?»: что помощник хочет запомнить — ждёт «Да» человека (не больше трёх фактов).
+    @Published private(set) var memoryOffer: [String] = []
 
     /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
     nonisolated static let continuousKey = "assistant.continuous"
@@ -212,6 +218,29 @@ import Network
     func listen() {
         guard !sampleMode else { return }
         collapseTask?.cancel()
+        openPanel()
+        ignoredInARow = 0
+        needsTopUp = false
+        if !bus.assistantOpen { bus.assistantOpen = true }
+        typing = false
+        lastSpokeAt = Date()
+        turn += 1
+        voice.stop()
+        Task { await beginListening() }
+    }
+
+    /// «Спросить Нику про …» (поиск): панель открывается без микрофона, фраза уходит как написанная.
+    func ask(_ text: String) {
+        guard !sampleMode else { return }
+        collapseTask?.cancel()
+        openPanel()
+        if !bus.assistantOpen { bus.assistantOpen = true }
+        startTyping()
+        send(typed: text)
+    }
+
+    /// Открыть панель: новый разговор после 15 минут тишины, прежние итоги и вопросы — прочь.
+    private func openPanel() {
         if !panelOpen {
             panelOpen = true
             // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
@@ -226,14 +255,6 @@ import Network
             quickFailures = 0
             dropHeld()
         }
-        ignoredInARow = 0
-        needsTopUp = false
-        if !bus.assistantOpen { bus.assistantOpen = true }
-        typing = false
-        lastSpokeAt = Date()
-        turn += 1
-        voice.stop()
-        Task { await beginListening() }
     }
 
     // MARK: Написать вместо голоса
@@ -391,6 +412,8 @@ import Network
         problem = nil
         needsSettings = false
         needsTopUp = false
+        focusCleared = false
+        memoryOffer = []
     }
 
     /// Панель спрятана (экран камеры, системное окно) или снова видна. Спрятана — микрофон не держим: слушает — разговор
@@ -409,6 +432,7 @@ import Network
         dataUndo = nil
         dataUndoEntry = nil
         journalSaid = ""
+        memoryOffer = []
         // «Забыть всё»: и просьба, отложенная до согласия, — тоже.
         consentPendingPhrase = nil
         consentPendingSource = .voice
@@ -988,7 +1012,7 @@ import Network
     }
 
     private func perform(_ reply: AssistantReply, said: String, request: AssistantRequest, turn myTurn: Int) async {
-        AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
+        learn(reply, said: said)
         // Удаление, стены, бюджет, траты — только после «да»: безопасное до них — сразу, остальное ждёт ответа.
         if let cut = firstHeld(reply.actions) {
             await hold(reply, at: cut, said: said, request: request, turn: myTurn)
@@ -1075,7 +1099,7 @@ import Network
         do {
             let reply = try await AssistantClient.ask(next)
             guard turn == myTurn, panelOpen else { return }
-            AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
+            learn(reply, said: said)
             // Доклад предлагает удалить или записать — тоже только после «да» (третьего круга не будет).
             if let cut = firstHeld(reply.actions) {
                 await hold(reply, at: cut, said: said, request: nil, turn: myTurn)
@@ -1243,6 +1267,7 @@ import Network
     private func ask(_ question: String, held next: Held, firstRound: Bool, turn myTurn: Int) async {
         held = next
         confirmQuestion = question
+        plan = planSteps(next)
         // Ответ ждём сразу: «да», сказанное поверх вопроса, — тоже ответ.
         awaitingReply = true
         if firstRound { remember(user: next.said, assistant: question) } else { appendAssistant(question) }
@@ -1584,10 +1609,15 @@ import Network
 
     private func makeRequest(_ text: String, typed: Bool) -> AssistantRequest {
         let context = context()
-        let top = AssistantScreens.shared.top
+        // «Смотрю на» сброшено — ни описания экрана, ни его инструментов: вопрос ко всему приложению.
+        let top = focusCleared ? nil : AssistantScreens.shared.top
         let screen: AssistantScreenInfo
-        if let top {
-            screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(top.details(), 3900))
+        if focusCleared {
+            screen = AssistantScreenInfo(id: "app", title: "Всё приложение", details: "")
+        } else if let top {
+            // Выключенное в «Что видит Ника» (деньги) не уходит и с экраном.
+            let details = AssistantMemory.shared.access.screenDetails(id: top.id, details: top.details())
+            screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(details, 3900))
         } else {
             let helper = HelperCenter.shared
             screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(helper.screenDetails, 3900))
@@ -1611,6 +1641,28 @@ import Network
 
     private static func clip(_ text: String, _ limit: Int) -> String {
         text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+    }
+
+    /// Факты из ответа: забыть — сразу, запомнить — карточкой «Запомнить это?» (или сразу, если просили «запомни»).
+    private func learn(_ reply: AssistantReply, said: String) {
+        let memory = AssistantMemory.shared
+        let offer = memory.learn(remember: reply.remember, forget: reply.forget, said: said)
+        guard !offer.isEmpty else { return }
+        memoryOffer = AssistantMemoryOffer.offer(offer, pending: memoryOffer, known: memory.memory.facts.map(\.text))
+    }
+
+    /// «Да» на «Запомнить это?».
+    func acceptMemory() {
+        guard !memoryOffer.isEmpty else { return }
+        AssistantMemory.shared.apply(remember: memoryOffer, forget: [])
+        memoryOffer = []
+        Haptics.success()
+    }
+
+    /// «Не надо» на «Запомнить это?».
+    func declineMemory() {
+        memoryOffer = []
+        Haptics.tap()
     }
 
     private func context() -> AssistantContext {
@@ -1678,10 +1730,19 @@ import Network
         if screens.handles(action.name) {
             let inStudio = screens.top?.id == "studio"
             if inStudio { usedStudio = true }
+            // Правка экрана (объект, деньги, работы, смета, закупка): снимок до — чтобы «Вернуть» после любого действия.
+            let edits = !inStudio && AssistantJournal.recordsScreenAction(action.name, tools: screens.top?.tools ?? [])
+            let before = edits ? AssistantScreenSnapshot.take(screens.top, store: store) : nil
             guard var result = await screens.perform(action) else { return .failed("Это на этом экране не получилось".tr) }
-            // «Отменить» — только для студии; у других экранов своя отмена голосом (plan.undo, furniture.undo).
-            if !inStudio { result.undoable = false }
-            return result.ok ? .done(result) : .failed(result.title)
+            guard result.ok else { return .failed(result.title) }
+            if inStudio { return .done(result) }
+            result.undoable = false
+            // Что‑то поменялось — «Вернуть»: только изменённое и только если его с тех пор не трогали.
+            if let before, let undo = before.finish(store: store) {
+                result.undoable = true
+                return .done(result, undo: .snapshot(project: store?.activeProjectID, id: undo))
+            }
+            return .done(result)
         }
         guard let command = AssistantActionMapper.command(action, context: context()) else {
             return .failed("Это я пока не умею".tr)
@@ -2054,6 +2115,42 @@ import Network
         scheduleCollapse(after: credits ? 20 : 12)
     }
 
+    // MARK: План просьбы
+
+    /// Шаги отложенного: действия сервера (с ценой рендера) или шаги разбора на телефоне.
+    private func planSteps(_ held: Held) -> [AssistantPlanStep] {
+        guard !held.actions.isEmpty else {
+            return held.steps.map { AssistantPlanStep(title: $0.title, credits: nil, byAI: false) }
+        }
+        let tools = held.request?.tools ?? AssistantScreens.shared.top?.tools ?? []
+        return AssistantStepPlan.steps(held.actions, context: context(), tools: tools, renderCredits: held.renderCredits) {
+            Self.phrase($0, store: self.store, renderCredits: held.renderCredits)
+        }
+    }
+
+    /// Карточка плана вместо простого вопроса: шагов больше одного или есть работа нейросети.
+    var showsPlan: Bool { confirmQuestion != nil && AssistantStepPlan.showsCard(plan) }
+
+    /// Кредитов на балансе (nil — не загрузился).
+    var creditBalance: Int? { BillingCenter.shared.me?.credits }
+
+    // MARK: На что смотрит помощник
+
+    /// «Смотрю на: …» — комната студии, экран с инструментами или раздел приложения; nil — сброшено.
+    var focusTitle: String? {
+        guard !focusCleared else { return nil }
+        if bus.studioMode != nil, let room = bus.studioRoom, !room.isEmpty { return room }
+        if let top = AssistantScreens.shared.top, !top.title.isEmpty { return top.title.tr }
+        let screen = HelperCenter.shared.screen
+        return screen.isEmpty ? nil : screen.tr
+    }
+
+    /// Крестик у «Смотрю на»: дальше в этом разговоре — без привязки к экрану.
+    func clearFocus() {
+        Haptics.tap()
+        focusCleared = true
+    }
+
     /// «Разговоры»: сохранённые разговоры листом поверх приложения — продолжить, начать новый, удалить.
     func openConversations() {
         Haptics.tap()
@@ -2204,8 +2301,9 @@ import Network
 @MainActor enum AssistantKnowledge {
     static func snapshot(_ store: AppStore) -> String {
         var lines: [String] = []
-        let money = CalculationEngine.money
         let passport = store.passport
+        // «Что видит Ника» (Профиль → Помощник): выключенное в сводку не попадает.
+        let access = AssistantMemory.shared.access
 
         var facts: [String] = []
         if let kind = passport.kind { facts.append(kind.title.lowercased()) }
@@ -2222,21 +2320,7 @@ import Network
         }
 
         // Бюджет: мой бюджет, план по статьям, потрачено; что вышло за план.
-        let limit = store.budgetLimit(for: store.activeProjectID)
-        let planned = store.budgetPlanned
-        let actual = store.budgetActual
-        var budget: [String] = []
-        if limit > 0 { budget.append("мой бюджет \(money(limit))") }
-        if planned > 0 { budget.append("по плану \(money(planned))") }
-        budget.append("потрачено \(money(actual))")
-        if limit > 0 { budget.append(actual > limit ? "перерасход \(money(actual - limit))" : "осталось \(money(limit - actual))") }
-        lines.append("Бюджет: " + budget.joined(separator: ", "))
-        let items = store.budgetItems.filter { $0.included && ($0.planned > 0 || $0.actual > 0) }
-        for item in items.prefix(12) {
-            var line = "- \(item.title): план \(money(item.planned)), потрачено \(money(item.actual))"
-            if item.planned > 0, item.actual > item.planned { line += " (больше плана на \(money(item.actual - item.planned)))" }
-            lines.append(line)
-        }
+        if access.money { budget(store, into: &lines) }
 
         // Задачи: открытые со сроками (просроченные — отмечены), сколько сделано.
         let open = store.projectTasks.filter { $0.status != .done }
@@ -2280,13 +2364,20 @@ import Network
             }.joined(separator: "; "))
         }
 
+        // Фото объекта: сколько и подписи последних.
+        if access.photos, !store.projectPhotos.isEmpty {
+            let captions = store.projectPhotos.sorted { $0.createdAt > $1.createdAt }
+                .map { $0.caption.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(5)
+            lines.append("Фото объекта: \(store.projectPhotos.count)" + (captions.isEmpty ? "" : " — последние: " + captions.map { "«\(clip($0, 40))»" }.joined(separator: ", ")))
+        }
+
         // Дневник: последняя запись.
-        if let entry = store.diary.max(by: { $0.date < $1.date }) {
+        if access.team, let entry = store.diary.max(by: { $0.date < $1.date }) {
             lines.append("Последняя запись в дневнике (\(entry.date.formatted(.dateTime.day().month(.abbreviated)))): \(clip(entry.text, 160))")
         }
 
         // Команда — только роли (имена и телефоны остаются в приложении).
-        if !store.projectTeam.isEmpty {
+        if access.team, !store.projectTeam.isEmpty {
             var counts: [String: Int] = [:]
             var order: [String] = []
             for member in store.projectTeam {
@@ -2296,7 +2387,27 @@ import Network
             }
             lines.append("Команда: " + order.map { counts[$0, default: 0] > 1 ? "\($0) ×\(counts[$0, default: 0])" : $0 }.joined(separator: ", "))
         }
+        if let hidden = access.hiddenNote { lines.append(hidden) }
         return AssistantLimits.clip(lines.joined(separator: "\n"), AssistantLimits.app)
+    }
+
+    private static func budget(_ store: AppStore, into lines: inout [String]) {
+        let money = CalculationEngine.money
+        let limit = store.budgetLimit(for: store.activeProjectID)
+        let planned = store.budgetPlanned
+        let actual = store.budgetActual
+        var budget: [String] = []
+        if limit > 0 { budget.append("мой бюджет \(money(limit))") }
+        if planned > 0 { budget.append("по плану \(money(planned))") }
+        budget.append("потрачено \(money(actual))")
+        if limit > 0 { budget.append(actual > limit ? "перерасход \(money(actual - limit))" : "осталось \(money(limit - actual))") }
+        lines.append("Бюджет: " + budget.joined(separator: ", "))
+        let items = store.budgetItems.filter { $0.included && ($0.planned > 0 || $0.actual > 0) }
+        for item in items.prefix(12) {
+            var line = "- \(item.title): план \(money(item.planned)), потрачено \(money(item.actual))"
+            if item.planned > 0, item.actual > item.planned { line += " (больше плана на \(money(item.actual - item.planned)))" }
+            lines.append(line)
+        }
     }
 
     private static func name(_ text: String) -> String {
@@ -2386,6 +2497,8 @@ enum AssistantDataUndo {
     case spend(project: UUID?, itemID: String, amount: Double, created: Bool)
     case task(project: UUID?, id: UUID)
     case note(project: UUID?, id: UUID)
+    /// Правка экрана по снимку «до» (`AssistantScreenSnapshot`): возвращается, пока приложение не перезапускали.
+    case snapshot(project: UUID?, id: UUID)
 
     /// Сделать действие и запомнить, как его вернуть (тип объекта не возвращается — nil).
     @MainActor static func apply(_ action: VoiceAction, store: AppStore) -> AssistantDataUndo? {
@@ -2438,6 +2551,9 @@ enum AssistantDataUndo {
             guard store.activeProjectID == project, let i = store.diary.firstIndex(where: { $0.id == id }) else { return false }
             store.diary.remove(at: i)
             return true
+        case .snapshot(let project, let id):
+            guard store.activeProjectID == project else { return false }
+            return AssistantScreenSnapshot.revert(id, store: store)
         }
     }
 }
@@ -2449,7 +2565,7 @@ extension AssistantDataUndo {
     var project: UUID? {
         switch self {
         case .budget(let project, _, _): return project
-        case .spend(let project, _, _, _), .task(let project, _), .note(let project, _): return project
+        case .spend(let project, _, _, _), .task(let project, _), .note(let project, _), .snapshot(let project, _): return project
         }
     }
 
@@ -2462,6 +2578,7 @@ extension AssistantDataUndo {
         case .spend(_, let itemID, let amount, let created): undo = .spend(item: itemID, amount: amount, created: created)
         case .task(_, let id): undo = .task(id)
         case .note(_, let id): undo = .note(id)
+        case .snapshot(_, let id): undo = AIUndo(kind: "snapshot", values: ["id": id.uuidString])
         }
         if let project { undo.values["project"] = project.uuidString }
         return undo
@@ -2482,6 +2599,9 @@ extension AssistantDataUndo {
         case "note":
             guard let id = undo.uuid("id") else { return nil }
             self = .note(project: project, id: id)
+        case "snapshot":
+            guard let id = undo.uuid("id") else { return nil }
+            self = .snapshot(project: project, id: id)
         default:
             return nil
         }
@@ -2494,7 +2614,7 @@ extension AssistantDataUndo {
     @MainActor static func installJournalUndo() {
         guard !journalInstalled else { return }
         journalInstalled = true
-        for kind in ["budget", "spend", "task", "note"] {
+        for kind in ["budget", "spend", "task", "note", "snapshot"] {
             // Журнал зовёт отмену на том же потоке, что и кнопку, — главном.
             AIActionLog.shared.handleUndo(kind) { undo in MainActor.assumeIsolated { Self.revert(journal: undo) } }
         }
@@ -2609,5 +2729,133 @@ extension VoiceAssistantModel {
         startFreshConversation()
         conversations.removeAll()
         AssistantConversation.save(conversations)
+    }
+}
+
+
+// MARK: - «Вернуть» после правки любого экрана
+
+/// Снимок данных до действия помощника на экране: экран со своим снимком (закупка, смета) — его; иначе — данные объекта
+/// в AppStore (паспорт, бюджет, траты, задачи, журнал, этапы, чек‑лист, команда). После действия
+/// `finish` оставляет только поменявшееся; «Вернуть» кладёт прежнее, если его с тех пор не трогали.
+@MainActor final class AssistantScreenSnapshot {
+    private struct Part {
+        let key: String
+        let read: @MainActor (AppStore) -> Data?
+        let write: @MainActor (AppStore, Data) -> Bool
+    }
+
+    private struct Change {
+        let key: String
+        let before: Data
+        let after: Data
+    }
+
+    private static func part<T: Codable>(_ key: String, _ path: ReferenceWritableKeyPath<AppStore, T>) -> Part {
+        Part(key: key, read: { store in Self.encode(store[keyPath: path]) }, write: { store, data in
+            guard let value = try? JSONDecoder().decode(T.self, from: data) else { return false }
+            store[keyPath: path] = value
+            return true
+        })
+    }
+
+    private static func encode<T: Encodable>(_ value: T) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(value)
+    }
+
+    private static var parts: [Part] {
+        [
+            // Планы, фото и расчёты экраны объекта не правят (у плана своя отмена) — их не кодируем на каждый шаг.
+            part("passport", \.passport), part("diary", \.diary), part("milestones", \.milestones),
+            part("budgetItems", \.budgetItems), part("projectTasks", \.projectTasks), part("projectTeam", \.projectTeam),
+            // Множество — по порядку, иначе одинаковое сравнивалось бы как разное.
+            Part(key: "checklistDone", read: { Self.encode($0.checklistDone.sorted()) }, write: { store, data in
+                guard let list = try? JSONDecoder().decode([String].self, from: data) else { return false }
+                store.checklistDone = Set(list)
+                return true
+            }),
+            Part(key: "budgetLimit", read: { Self.encode($0.budgetLimit(for: $0.activeProjectID)) }, write: { store, data in
+                guard let value = try? JSONDecoder().decode(Double.self, from: data) else { return false }
+                store.setBudgetLimit(value, for: store.activeProjectID)
+                return true
+            }),
+        ]
+    }
+
+    private let screen: AssistantScreens.Entry?
+    private let project: UUID?
+    private let screenBefore: Data?
+    private let storeBefore: [String: Data]
+
+    private init(screen: AssistantScreens.Entry?, project: UUID?, screenBefore: Data?, storeBefore: [String: Data]) {
+        self.screen = screen
+        self.project = project
+        self.screenBefore = screenBefore
+        self.storeBefore = storeBefore
+    }
+
+    static func take(_ screen: AssistantScreens.Entry?, store: AppStore?) -> AssistantScreenSnapshot? {
+        if let screen, let snapshot = screen.snapshot, let data = snapshot() {
+            return AssistantScreenSnapshot(screen: screen, project: store?.activeProjectID, screenBefore: data, storeBefore: [:])
+        }
+        guard let store else { return nil }
+        var before: [String: Data] = [:]
+        for part in parts { before[part.key] = part.read(store) }
+        return AssistantScreenSnapshot(screen: nil, project: store.activeProjectID, screenBefore: nil, storeBefore: before)
+    }
+
+    /// Как вернуть: id для `revert`; nil — ничего не поменялось (или объект сменился).
+    func finish(store: AppStore?) -> UUID? {
+        if let screenBefore, let screen, let after = screen.snapshot?(), after != screenBefore {
+            let id = UUID()
+            Self.saved[id] = .screen(screen, before: screenBefore, after: after)
+            Self.trim()
+            return id
+        }
+        guard screenBefore == nil, let store, store.activeProjectID == project else { return nil }
+        var changes: [Change] = []
+        for part in Self.parts {
+            guard let before = storeBefore[part.key], let after = part.read(store), after != before else { continue }
+            changes.append(Change(key: part.key, before: before, after: after))
+        }
+        guard !changes.isEmpty else { return nil }
+        let id = UUID()
+        Self.saved[id] = .store(project: project, changes: changes)
+        Self.trim()
+        return id
+    }
+
+    private enum Saved {
+        case screen(AssistantScreens.Entry, before: Data, after: Data)
+        case store(project: UUID?, changes: [Change])
+    }
+
+    private static var saved: [UUID: Saved] = [:]
+    private static var order: [UUID] = []
+
+    /// Не больше 30 последних правок в памяти.
+    private static func trim() {
+        order = Array((order + saved.keys.filter { !order.contains($0) }).suffix(30))
+        saved = saved.filter { order.contains($0.key) }
+    }
+
+    /// Вернуть как было. false — возвращать нечего: поменяли руками, экран закрыт, приложение перезапускали.
+    static func revert(_ id: UUID, store: AppStore) -> Bool {
+        guard let entry = saved[id] else { return false }
+        switch entry {
+        case .screen(let screen, let before, let after):
+            guard AssistantScreens.shared.isShown(screen), screen.snapshot?() == after, let restore = screen.restore else { return false }
+            guard restore(before) else { return false }
+        case .store(let project, let changes):
+            guard store.activeProjectID == project else { return false }
+            let parts = Dictionary(uniqueKeysWithValues: Self.parts.map { ($0.key, $0) })
+            // Всё поменявшееся ещё такое, каким его оставил помощник, — иначе не трогаем ничего.
+            guard changes.allSatisfy({ parts[$0.key]?.read(store) == $0.after }) else { return false }
+            for change in changes { _ = parts[change.key]?.write(store, change.before) }
+        }
+        saved[id] = nil
+        return true
     }
 }

@@ -601,12 +601,28 @@ struct ShowcaseThumb: View {
 }
 
 
-// MARK: - Поиск по приложению: объекты, комнаты, задачи, журнал, бюджет, расчёты, сметы и функции — одной строкой.
+// MARK: - Поиск по приложению: объекты, комнаты, задачи, журнал, бюджет, закупка, фото, расчёты, сметы и функции — одной
+// строкой. Чипы «Все · Закупка · Работы · Фото» сужают найденное; внизу — «Спросить Нику про …».
 
 /// Что открыть после выбора найденного в объекте (объект сначала становится текущим).
-private enum AppSearchDestination: Hashable { case tasks, diary, budget }
+private enum AppSearchDestination: Hashable { case tasks, diary, budget, shopping, photos }
 
-/// Найденное в одном объекте: само объект (название, адрес), комнаты, задачи, записи журнала и статьи бюджета.
+/// Чипы над найденным.
+private enum AppSearchFilter: String, CaseIterable, Identifiable {
+    case all, shopping, works, photos
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "Все"
+        case .shopping: return "Закупка"
+        case .works: return "Работы"
+        case .photos: return "Фото"
+        }
+    }
+}
+
+/// Найденное в одном объекте: само объект (название, адрес), комнаты, задачи, записи журнала, статьи бюджета, позиции
+/// списка покупок и фото (по подписи).
 private struct ObjectSearchHits: Identifiable {
     let objectID: UUID?
     let header: String
@@ -617,8 +633,21 @@ private struct ObjectSearchHits: Identifiable {
     let tasks: [ProjectTask]
     let diary: [DiaryEntry]
     let budget: [ProjectBudgetItem]
+    let shopping: [ShoppingItem]
+    /// Запас списка покупок — «сколько купить» как в самом списке.
+    let shoppingReserve: Double
+    let photos: [ProjectPhoto]
     var id: String { objectID?.uuidString ?? "current" }
-    var isEmpty: Bool { !objectMatch && rooms.isEmpty && tasks.isEmpty && diary.isEmpty && budget.isEmpty }
+    var isEmpty: Bool { !objectMatch && rooms.isEmpty && tasks.isEmpty && diary.isEmpty && budget.isEmpty && shopping.isEmpty && photos.isEmpty }
+    /// Сколько найдено в этом объекте под чипом.
+    func count(_ filter: AppSearchFilter) -> Int {
+        switch filter {
+        case .all: return (objectMatch ? 1 : 0) + rooms.count + tasks.count + diary.count + budget.count + shopping.count + photos.count
+        case .shopping: return shopping.count
+        case .works: return tasks.count
+        case .photos: return photos.count
+        }
+    }
 }
 
 struct AppSearchView: View {
@@ -628,6 +657,11 @@ struct AppSearchView: View {
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
     @State private var destination: AppSearchDestination?
+    @State private var filter: AppSearchFilter = .all
+    /// Списки покупок объектов (файлы, не AppStore) — читаются раз на открытие поиска.
+    @State private var shoppingLists: [UUID: ShoppingList] = [:]
+    @ObservedObject private var memory = AssistantMemory.shared
+    @ObservedObject private var billing = BillingCenter.shared
 
     private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
     private func hit(_ texts: String...) -> Bool {
@@ -645,22 +679,29 @@ struct AppSearchView: View {
         let active = store.activeProjectID
         var result: [ObjectSearchHits] = []
         if let current = hits(objectID: active, passport: store.passport, plans: store.floorPlans, tasks: store.projectTasks,
-                              diary: store.diary, budget: store.budgetItems) {
+                              diary: store.diary, budget: store.budgetItems,
+                              shopping: shoppingLists[active ?? AppStore.looseWorkID], photos: store.projectPhotos) {
             result.append(current)
         }
         for workspace in store.objects where workspace.id != active {
             if let found = hits(objectID: workspace.id, passport: workspace.passport, plans: workspace.floorPlans, tasks: workspace.tasks,
-                                diary: workspace.diary, budget: workspace.budgetItems) {
+                                diary: workspace.diary, budget: workspace.budgetItems,
+                                shopping: shoppingLists[workspace.id], photos: workspace.projectPhotos) {
                 result.append(found)
             }
         }
         return result
     }
 
-    private var empty: Bool { features.isEmpty && calculators.isEmpty && calculations.isEmpty && estimates.isEmpty && objectHits.isEmpty }
+    /// Не про объекты: сметы, расчёты, функции и калькуляторы — только под «Все».
+    private var otherCount: Int { features.count + calculators.count + calculations.count + estimates.count }
+
+    private func count(_ filter: AppSearchFilter, in found: [ObjectSearchHits]) -> Int {
+        found.reduce(0) { $0 + $1.count(filter) } + (filter == .all ? otherCount : 0)
+    }
 
     private func hits(objectID: UUID?, passport: ObjectPassport, plans: [FloorPlan], tasks: [ProjectTask],
-                      diary: [DiaryEntry], budget: [ProjectBudgetItem]) -> ObjectSearchHits? {
+                      diary: [DiaryEntry], budget: [ProjectBudgetItem], shopping: ShoppingList?, photos: [ProjectPhoto]) -> ObjectSearchHits? {
         let loose = objectID == nil || objectID == AppStore.looseWorkID
         let clean = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = loose ? "Без объекта".tr : (clean.isEmpty ? "Мой объект".tr : clean)
@@ -673,8 +714,23 @@ struct AppSearchView: View {
             rooms: Array(plans.filter { hit($0.name) }.prefix(30)),
             tasks: Array(tasks.filter { hit($0.title, $0.notes, $0.assignee) }.prefix(30)),
             diary: Array(diary.filter { hit($0.text) }.prefix(30)),
-            budget: Array(budget.filter { hit($0.title) }.prefix(30)))
+            budget: Array(budget.filter { hit($0.title) }.prefix(30)),
+            shopping: Array((shopping?.items ?? []).filter { hit($0.name, $0.note) }.prefix(30)),
+            shoppingReserve: shopping?.reserve ?? 0,
+            photos: Array(photos.filter { hit($0.caption) }.sorted { $0.createdAt > $1.createdAt }.prefix(24)))
         return found.isEmpty ? nil : found
+    }
+
+    /// Списки покупок всех объектов — с диска, один раз.
+    private func loadShopping() async {
+        let ids = [store.activeProjectID ?? AppStore.looseWorkID] + store.objects.map(\.id)
+        let lists = await Task.detached(priority: .userInitiated) { () -> [UUID: ShoppingList] in
+            let io = ShoppingListStore()
+            var out: [UUID: ShoppingList] = [:]
+            for id in Set(ids) { if let list = io.load(id.uuidString) { out[id] = list } }
+            return out
+        }.value
+        shoppingLists = lists
     }
 
     var body: some View {
@@ -683,16 +739,19 @@ struct AppSearchView: View {
         ZStack {
             if needle.isEmpty { catalog } else { results }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Покупка, задача, фото, комната, функция"))
         .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $destination) { target in
             switch target {
             case .tasks: ProjectTasksView()
             case .diary: ConstructionDiaryView()
             case .budget: ProjectBudgetTrackerView()
+            case .shopping: ShoppingListView()
+            case .photos: ProjectPhotoDiaryView()
             }
         }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
+        .task { await loadShopping() }
     }
 
     /// Пустой запрос — «Что умеет приложение»: «Лучшее» и все функции по шагам, с ценой.
@@ -709,14 +768,19 @@ struct AppSearchView: View {
         .screenBackground(mesh: false)
     }
 
-    /// Найденное по запросу: объекты, сметы, расчёты, функции и калькуляторы.
+    /// Найденное по запросу: чипы, объекты (закупка, работы, фото…), сметы, расчёты, функции и калькуляторы и «Спросить Нику».
     private var results: some View {
-        List {
-            if empty {
+        let found = objectHits
+        let showsOther = filter == .all
+        return List {
+            Section { chips(found) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            if count(filter, in: found) == 0 {
                 ContentUnavailableView.search(text: query)
             }
-            ForEach(objectHits) { found in objectSection(found) }
-            if !estimates.isEmpty {
+            ForEach(found.filter { $0.count(filter) > 0 }) { found in objectSection(found) }
+            if showsOther, !estimates.isEmpty {
                 Section("Сметы") {
                     ForEach(estimates) { item in
                         NavigationLink { DocEstimateResultLoader(id: item.id) } label: {
@@ -725,7 +789,7 @@ struct AppSearchView: View {
                     }
                 }
             }
-            if !calculations.isEmpty {
+            if showsOther, !calculations.isEmpty {
                 Section("Мои расчёты") {
                     ForEach(calculations) { item in
                         NavigationLink { SavedCalculationView(item: item) } label: {
@@ -734,56 +798,154 @@ struct AppSearchView: View {
                     }
                 }
             }
-            if !features.isEmpty {
+            if showsOther, !features.isEmpty {
                 Section("Функции") {
                     ForEach(features) { item in
                         Button { Haptics.tap(); open = item } label: { row("sparkles", item.name.tr, item.why.tr) }
                     }
                 }
             }
-            if !calculators.isEmpty {
+            if showsOther, !calculators.isEmpty {
                 Section("Калькуляторы") {
                     ForEach(calculators) { kind in
                         NavigationLink { CalculatorView(kind: kind) } label: { row(kind.icon, kind.title.tr, kind.summary.tr) }
                     }
                 }
             }
+            Section { askAssistant }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
     }
 
-    /// Секция одного объекта: сам объект, комнаты, задачи, журнал и бюджет.
+    /// «Все 11 · Закупка 3 · Работы 3 · Фото 4».
+    private func chips(_ found: [ObjectSearchHits]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(AppSearchFilter.allCases) { item in
+                    let selected = filter == item
+                    Button {
+                        Haptics.selection()
+                        filter = item
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(item.title.tr).font(.subheadline.weight(.semibold))
+                            Text(verbatim: "\(count(item, in: found))").font(.subheadline.weight(.medium)).monospacedDigit()
+                                .foregroundStyle(selected ? Theme.background.opacity(0.7) : Theme.muted)
+                        }
+                        .foregroundStyle(selected ? Theme.background : Theme.ink)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(selected ? Theme.ink : Theme.panel, in: Capsule())
+                        .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.stroke, lineWidth: 1))
+                        .frame(minHeight: 44)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    /// «Спросить Нику про «плитка»» — панель помощника с вопросом по данным объекта.
+    private var askAssistant: some View {
+        let topic = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Button {
+            Haptics.tap()
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            VoiceAssistantModel.shared.ask(String(format: "Что по объекту есть про «%@»?".tr, topic))
+        } label: {
+            HStack(spacing: 12) {
+                VoiceOrb(size: 30, listening: false, level: 0)
+                    .frame(width: 34, height: 34)
+                    .accessibilityHidden(true)
+                Text(String(format: "Спросить %@ про «%@»".tr, memory.askName, topic))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.assistant)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                if let price = askPrice {
+                    Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
+            .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Цена вопроса: в пределах бесплатных в день — «бесплатно · N в день», иначе — кредиты.
+    private var askPrice: String? {
+        guard let me = billing.me else { return nil }
+        if let free = me.helperFreePerDay, free > 0 { return String(format: "бесплатно · %lld в день".tr, free) }
+        if let credits = me.prices["assistant"], credits > 0 { return String(format: "%lld кр.".tr, credits) }
+        return nil
+    }
+
+    /// Секция одного объекта: сам объект, комнаты, задачи, журнал, бюджет, закупка и фото — по чипу.
     private func objectSection(_ found: ObjectSearchHits) -> some View {
-        Section(found.header) {
-            if found.objectMatch {
+        let all = filter == .all
+        return Section(found.header) {
+            if all, found.objectMatch {
                 Button { go(found.objectID) { store.tab = 3 } } label: {
                     row("building.2.fill", found.name, found.address.isEmpty ? "Адрес не указан".tr : found.address)
                 }
             }
-            ForEach(found.rooms) { plan in
+            ForEach(all ? found.rooms : []) { plan in
                 Button { go(found.objectID) { store.tab = 2; store.planToOpen = plan.id } } label: {
                     row("square.split.bottomrightquarter", plan.name.tr, Units.area(plan.area))
                 }
             }
-            ForEach(found.tasks) { task in
+            ForEach(all || filter == .works ? found.tasks : []) { task in
                 Button { go(found.objectID) { destination = .tasks } } label: {
                     row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title.tr,
                         [task.assignee, task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? ""]
                             .filter { !$0.isEmpty }.joined(separator: " · "))
                 }
             }
-            ForEach(found.diary) { entry in
+            ForEach(all ? found.diary : []) { entry in
                 Button { go(found.objectID) { destination = .diary } } label: {
                     row("book.closed.fill", entry.text, entry.date.formatted(date: .abbreviated, time: .shortened))
                 }
             }
-            ForEach(found.budget) { item in
+            ForEach(all ? found.budget : []) { item in
                 Button { go(found.objectID) { destination = .budget } } label: {
                     row("rublesign.circle.fill", item.title.tr,
                         item.planned > 0 ? String(format: "План %@".tr, CalculationEngine.money(item.planned)) : "")
                 }
+            }
+            ForEach(all || filter == .shopping ? found.shopping : []) { item in
+                Button { go(found.objectID) { destination = .shopping } } label: {
+                    HStack(spacing: 8) {
+                        row(item.isBought ? "cart.fill" : "cart", item.name.tr,
+                            [item.status.title.tr, item.buyText(reserve: found.shoppingReserve)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        if item.isBought {
+                            Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                                .accessibilityLabel(Text("Куплено"))
+                        }
+                    }
+                }
+            }
+            if (all || filter == .photos), !found.photos.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                    ForEach(found.photos) { photo in
+                        Button { go(found.objectID) { destination = .photos } } label: {
+                            LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 240)
+                                .aspectRatio(1, contentMode: .fill)
+                                .frame(minWidth: 0, maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(photo.caption.isEmpty ? "Фото объекта".tr : photo.caption))
+                    }
+                }
+                .padding(.vertical, 6)
             }
         }
     }
