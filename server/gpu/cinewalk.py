@@ -11,7 +11,7 @@
     JOB/status.json
 
 plan.json: {"scene": "interior"|"exterior", "vfov": 74, "fps": 30, "seconds": 5, "fade": 1,
-            "title": "…", "brand": "СметаПро", "overlay": true, "stills": true,
+            "title": "…", "brand": "СтройПлан 3D", "overlay": true, "stills": true,
             "shots": [{"caption": "Гостиная · 24 м²", "pose": [x, y, yaw]}, …],
             "map": {"rooms": [[[x, y], …]], "walls": [[x1, y1, x2, y2], …], "windows": [[x1, y1, x2, y2], …]}}
 
@@ -424,7 +424,7 @@ def main():
     m = plan.get("map")
     minimap = MiniMap(m) if (OVERLAY and m and m.get("rooms")) else None
     captions = [caption_layer(plan.get("title") if i == 0 else None, s.get("caption")) if OVERLAY else None for i, s in enumerate(meta)]
-    brand = brand_layer(plan.get("brand", "СметаПро")) if OVERLAY else None
+    brand = brand_layer(plan.get("brand", "СтройПлан 3D")) if OVERLAY else None
     enc4 = encoder(os.path.join(JOB, "walk-4k.mp4"), W4, H4, "34M")
     enc1 = encoder(os.path.join(JOB, "walk.mp4"), W1, H1, str(plan.get("bitrate", "7M")))
     track = []

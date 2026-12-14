@@ -25,7 +25,7 @@ export function payPage() {
   // Скрытое (BILLING_HIDDEN) — как в приложении: не показываем.
   const plans = PRODUCTS.filter((p) => p.rub && !HIDDEN_PRODUCTS.has(p.id)).map((p, i) => `<label class="plan"><span><input type="radio" name="product" value="${p.id}"${i === 0 ? ' checked' : ''}><b>${esc(p.title)}</b>
 <small>${p.includes ? `${esc(p.includes)} · не сгорает` : p.plan ? `${p.credits} кредитов${p.id === 'pro_year' ? ' каждый месяц' : ''} · все функции` : 'кредиты не сгорают'}</small></span><b>${rub(p.rub)}</b></label>`).join('');
-  return layout('Оплата СметаПро', `<div class="eyebrow">СметаПро</div><h1>Тарифы и кредиты</h1>
+  return layout('Оплата СтройПлан 3D', `<div class="eyebrow">СтройПлан 3D</div><h1>Тарифы и кредиты</h1>
 <p class="muted">Номер аккаунта — в приложении: Профиль → «Тарифы и баланс». Кредиты появятся в приложении сразу после оплаты.</p>
 <form class="card" id="f"><label for="code">Номер аккаунта</label><input id="code" name="code" placeholder="SP-XXXX-XXXX" autocomplete="off" required>
 <label for="email">Почта для чека</label><input id="email" name="email" type="email" placeholder="you@mail.ru" required>
@@ -42,7 +42,7 @@ const j=await r.json();if(!r.ok||!j.url)throw new Error(j.error||'Не удал�
 }
 
 export function donePage() {
-  return layout('Оплата СметаПро', `<div class="eyebrow">СметаПро</div><h1>Спасибо!</h1>
+  return layout('Оплата СтройПлан 3D', `<div class="eyebrow">СтройПлан 3D</div><h1>Спасибо!</h1>
 <div class="card"><p>Как только банк подтвердит оплату, кредиты и тариф появятся в приложении — откройте Профиль → «Тарифы и баланс».</p>
 <p class="muted">Чек отправлен на почту. Если что‑то пошло не так, напишите нам через помощника в приложении.</p></div>`);
 }

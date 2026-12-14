@@ -6,8 +6,10 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Brand constants
 
 enum Brand {
-    /// Как на экране «Домой» (CFBundleDisplayName): «СметаПро» по‑русски, «Estimate 3D» на других языках.
-    static var name: String { AppLanguage.isRussian ? "СметаПро" : "Estimate 3D" }
+    /// Как на экране «Домой» (CFBundleDisplayName): «СтройПлан 3D» по‑русски, «BuildPlan 3D» на других языках.
+    static var name: String { "\(wordmark) 3D" }
+    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, мятно‑золотым градиентом.
+    static var wordmark: String { AppLanguage.isRussian ? "СтройПлан" : "BuildPlan" }
     static var tagline: String { "Сметы, замеры и дизайн для стройки и ремонта".tr }
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
@@ -328,7 +330,7 @@ extension View {
     }
 }
 
-/// App logo drawn in code: an emerald tile with a tape measure.
+/// Логотип приложения — плитка значка: стеклянный домик над светящимся планом (BrandMark).
 struct AppMark: View {
     var size: CGFloat = 40
     var body: some View {

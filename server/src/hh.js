@@ -102,7 +102,7 @@ async function hh(method, pathname, { query, body, retried } = {}) {
   return { status: response.status, headers: response.headers, json };
 }
 
-// ---------- OAuth (owner connects the СметаПро employer account once) ----------
+// ---------- OAuth (owner connects the СтройПлан 3D employer account once) ----------
 function checkAdmin(key) {
   const a = Buffer.from(String(key || '')), b = Buffer.from(hhConfig.adminKey);
   if (!hhConfig.adminKey || a.length !== b.length || !timingSafeEqual(a, b)) throw new ApiError(403, 'Неверный ключ администратора.');
