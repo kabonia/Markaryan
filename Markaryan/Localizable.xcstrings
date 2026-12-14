@@ -30446,6 +30446,226 @@
         }
       }
     },
+    "Смотрю на:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking at:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estoy viendo:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在看："
+          }
+        }
+      }
+    },
+    "Не смотреть на экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t use the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usar la pantalla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不参考当前屏幕"
+          }
+        }
+      }
+    },
+    "Без привязки к экрану": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not tied to the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin vincular a la pantalla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不绑定当前屏幕"
+          }
+        }
+      }
+    },
+    "Сделает ИИ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done by AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo hace la IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 AI 完成"
+          }
+        }
+      }
+    },
+    "Поняла так:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here’s how I understood it:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo he entendido así:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我是这样理解的："
+          }
+        }
+      }
+    },
+    "Понял так:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here’s how I understood it:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo he entendido así:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我是这样理解的："
+          }
+        }
+      }
+    },
+    "У вас %@ — останется %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ — %@ will be left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@: quedarán %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你有 %@，将剩余 %@"
+          }
+        }
+      }
+    },
+    "Выполнить · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecutar · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行 · %@"
+          }
+        }
+      }
+    },
+    "Запомнить это?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember this?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Lo recuerdo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要记住吗？"
+          }
+        }
+      }
+    },
+    "Стереть всё": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase all"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar todo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部清除"
+          }
+        }
+      }
+    },
     "Внизу — быстрые переходы: «В дом», «К двери», «Терраса», «Фасад», «Двор». Мини‑карта в углу: нажмите — и перейдите в любую точку.": {
       "extractionState": "manual",
       "localizations": {
@@ -169492,6 +169712,28 @@
         }
       }
     },
+    "Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech is recognized by Apple’s speech service: when you are online, audio may be sent to Apple’s servers; offline, the iPhone recognizes it itself. Our server sends the text of the phrase, the last few turns, a description of the open screen, a short summary of your projects (names, city, area, floor, stage, budget and spending, tasks, stages, plans and rooms, recent calculations, photo captions, the latest diary entry and team roles — without the project address or contacts; turn off what you don’t want in “What … sees”) and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone; our server does not keep it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reconocimiento de voz lo hace el servicio de Apple: con conexión, el audio puede enviarse a los servidores de Apple; sin conexión, lo reconoce el propio iPhone. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta, un breve resumen de tus proyectos (nombres, ciudad, superficie, planta, fase, presupuesto y gastos, tareas, etapas, planos y estancias, cálculos recientes, pies de foto, la última entrada del diario y los roles del equipo, sin la dirección de la obra ni contactos; lo que no quieras se desactiva en «Qué ve…») y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone; nuestro servidor no lo guarda."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音由 Apple 的语音识别服务识别：联网时，音频可能会发送到 Apple 的服务器；未联网时由 iPhone 本机识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述、你的项目简要概况（名称、城市、面积、楼层、阶段、预算和支出、任务、工序、平面图和房间、最近的计算、照片说明、最新一条日志和团队角色；不含项目地址和联系方式；不想发送的内容可在“……能看到什么”中关闭）以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上；我们的服务器不会保存。"
+          }
+        }
+      }
+    },
     "Ресурсы внутри расценок (ОЗП, ЭМ, трудозатраты) — нужны только для экспертизы": {
       "localizations": {
         "en": {
@@ -169510,29 +169752,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "定额内资源（基本工资、机械、工时）——仅用于审查"
-          }
-        }
-      }
-    },
-    "Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты — без адреса объекта и контактов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech is recognized by Apple’s speech service: when you are online, audio may be sent to Apple’s servers; offline, the iPhone recognizes it itself. Our server sends the text of the phrase, the last few turns, a description of the open screen, a short summary of your projects (names, city, area, floor, stage, budget and spending, tasks, stages, plans and rooms — without the project address or contacts) and what the assistant remembers about you to third-party AI services — OpenRouter (Anthropic, Google, OpenAI), GigaChat or YandexGPT — only to answer. The assistant’s voice is synthesized: ElevenLabs, Microsoft or Yandex SpeechKit read out the answer text. What it remembers about you is stored on this iPhone; our server does not keep it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El reconocimiento de voz lo hace el servicio de Apple: con conexión, el audio puede enviarse a los servidores de Apple; sin conexión, lo reconoce el propio iPhone. Nuestro servidor envía el texto de la frase, los últimos turnos, una descripción de la pantalla abierta, un breve resumen de tus proyectos (nombres, ciudad, superficie, planta, fase, presupuesto y gastos, tareas, etapas, planos y estancias, sin la dirección de la obra ni contactos) y lo que el asistente recuerda de ti a servicios de IA de terceros (OpenRouter con Anthropic, Google y OpenAI, GigaChat o YandexGPT) solo para responder. La voz del asistente es síntesis de voz: ElevenLabs, Microsoft o Yandex SpeechKit leen el texto de la respuesta. Lo que recuerda de ti se guarda en este iPhone; nuestro servidor no lo guarda."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音由 Apple 的语音识别服务识别：联网时，音频可能会发送到 Apple 的服务器；未联网时由 iPhone 本机识别。我们的服务器会把这句话的文字、最近几轮对话、当前屏幕的描述、你的项目简要概况（名称、城市、面积、楼层、阶段、预算和支出、任务、工序、平面图和房间；不含项目地址和联系方式）以及助手记住的关于你的信息发送给第三方 AI 服务——OpenRouter（Anthropic、Google、OpenAI）、GigaChat 或 YandexGPT——仅用于回答。助手的声音是语音合成：回答文字由 ElevenLabs、Microsoft 或 Yandex SpeechKit 朗读。助手记住的关于你的信息保存在这部 iPhone 上；我们的服务器不会保存。"
           }
         }
       }
@@ -253035,6 +253254,446 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天"
+          }
+        }
+      }
+    },
+    "вчера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yesterday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ayer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天"
+          }
+        }
+      }
+    },
+    "из разговора · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from a conversation · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de una conversación · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自对话 · %@"
+          }
+        }
+      }
+    },
+    "Помнит · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remembers · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuerda · %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住的内容 · %lld"
+          }
+        }
+      }
+    },
+    "удалите, что не так": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "remove what’s wrong"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "borra lo que no sea cierto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除不对的内容"
+          }
+        }
+      }
+    },
+    "Можно и голосом: «забудь, что…».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also say: “forget that…”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También puedes decir: «olvida que…»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也可以直接说：“忘掉……”。"
+          }
+        }
+      }
+    },
+    "Запоминать, что вам нравится": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember what you like"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordar lo que te gusta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住你的喜好"
+          }
+        }
+      }
+    },
+    "%@ спросит «Запомнить это?» и запомнит только после «Да».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ will ask “Remember this?” and remember it only after you say “Yes”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ preguntará «¿Lo recuerdo?» y solo lo recordará si dices «Sí»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 会先问“要记住吗？”，只有你回答“是”才会记住。"
+          }
+        }
+      }
+    },
+    "Что видит %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What %@ sees"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ve %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 能看到什么"
+          }
+        }
+      }
+    },
+    "только этот объект": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this project only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "solo esta obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅限此项目"
+          }
+        }
+      }
+    },
+    "Смета, платежи, закупка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate, payments, purchasing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto, pagos, compras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算、付款、采购"
+          }
+        }
+      }
+    },
+    "Фото и акты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos and acceptance reports"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos y actas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片和验收单"
+          }
+        }
+      }
+    },
+    "Команда и дневник": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team and diary"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equipo y diario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "团队和日志"
+          }
+        }
+      }
+    },
+    "Мастера и бригада это не видят. Выключенное помощник не получает и не передаёт ИИ‑сервисам; задачи, этапы и планы он видит всегда.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractors and the crew can’t see this. What you turn off is neither received by the assistant nor sent to AI services; tasks, stages and plans are always visible to it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los profesionales y la cuadrilla no lo ven. Lo que desactives no lo recibe el asistente ni se envía a servicios de IA; las tareas, etapas y planos siempre los ve."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅和施工队看不到这些。你关闭的内容助手不会接收，也不会发送给 AI 服务；任务、工序和平面图助手始终可以看到。"
+          }
+        }
+      }
+    },
+    "Стереть всё, что помнит %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase everything %@ remembers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar todo lo que recuerda %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 %@ 记住的所有内容"
+          }
+        }
+      }
+    },
+    "Нику": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a Nika"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "妮卡"
+          }
+        }
+      }
+    },
+    "Макса": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a Max"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "马克斯"
+          }
+        }
+      }
+    },
+    "Спросить %@ про «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask %@ about “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar %@ sobre «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问%@关于“%@”"
+          }
+        }
+      }
+    },
+    "Что по объекту есть про «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What does my project have on “%@”?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué hay en mi obra sobre «%@»?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的项目里关于“%@”有什么？"
+          }
+        }
+      }
+    },
+    "бесплатно · %lld в день": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "free · %lld a day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gratis · %lld al día"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 · 每天 %lld 次"
+          }
+        }
+      }
+    },
+    "Покупка, задача, фото, комната, функция": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchase, task, photo, room, feature"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra, tarea, foto, habitación, función"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采购、任务、照片、房间、功能"
           }
         }
       }

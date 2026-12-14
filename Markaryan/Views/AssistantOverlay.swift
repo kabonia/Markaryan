@@ -7,10 +7,12 @@ import Combine
 // Своё прозрачное окно над окном приложения (выше листов и полноэкранных окон, ниже строки состояния, клавиатуры и
 // системных запросов). Касания ловит только там, где шар или панель, — остальное уходит экранам под ним.
 // • Плавающий шар — на любом экране (листы, студия, открытые функции), кроме случаев, когда виден шар панели вкладок
-//   или шар студии, экран камеры попросил спрятать его (`AssistantBus.hideFloatingOrb`), открыта клавиатура,
-//   идёт онбординг или экскурсия, на экране системный диалог. Шар можно перетащить — место запоминается.
-// • Панель разговора — компактная карточка внизу (~35 % высоты, не лист): большой шар, живая подпись того, что говорит
-//   человек, слова помощника по мере речи, кнопки «Отменить» и «Показать в 3D». Шумно или рядом люди — кнопка с
+//   или шар студии, экран камеры попросил спрятать его (`AssistantBus.hideFloatingOrb`), открыта клавиатура, поднят
+//   лист не во весь экран, идёт онбординг или экскурсия, на экране системный диалог. Шар (52 pt) можно перетащить —
+//   место запоминается.
+// • Панель разговора — компактная карточка внизу (~35 % высоты, не лист): «Смотрю на: …» с крестиком, большой шар, живая
+//   подпись того, что говорит человек, слова помощника по мере речи, план с ценой перед «Выполнить», «Запомнить это?»,
+//   кнопки «Вернуть» и «Показать в 3D». Шумно или рядом люди — кнопка с
 //   клавиатурой в шапке: вместо шара строка ввода над клавиатурой, помощник отвечает голосом и текстом.
 
 /// Окно помощника: пропускает касания мимо шара и панели.
@@ -66,6 +68,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     @Published private(set) var inlineOrbVisible = false
     /// Сверху системный диалог, выбор фото, «Поделиться» — помощник не мешает.
     @Published private(set) var systemSheetShown = false
+    /// Лист поднят не во весь экран (средняя высота): шар закрыл бы его кнопки — прячется.
+    @Published private(set) var partialSheetShown = false
     /// Безопасные отступы окна (панель уходит под полоску «домой», шар не залезает под вырез).
     @Published private(set) var safeInsets = UIEdgeInsets.zero
 
@@ -162,12 +166,22 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
         let presents = top !== root
         let system = Self.isSystemSheet(top)
+        let partial = presents && Self.isPartialSheet(top)
         let inline = AssistantOrbRegistry.shared.isVisible(in: top)
         let insets = app.safeAreaInsets
         if presents != rootPresents { rootPresents = presents }
         if system != systemSheetShown { systemSheetShown = system }
+        if partial != partialSheetShown { partialSheetShown = partial }
         if inline != inlineOrbVisible { inlineOrbVisible = inline }
         if insets != safeInsets { safeInsets = insets }
+    }
+
+    /// Лист на средней (или своей) высоте, не во весь экран.
+    private static func isPartialSheet(_ controller: UIViewController) -> Bool {
+        guard controller.modalPresentationStyle == .pageSheet || controller.modalPresentationStyle == .formSheet,
+              let sheet = controller.sheetPresentationController,
+              let selected = sheet.selectedDetentIdentifier ?? sheet.detents.first?.identifier else { return false }
+        return selected != .large
     }
 
     /// Системные окна поверх приложения: помощник их не закрывает.
@@ -292,7 +306,9 @@ struct AssistantOverlayRoot: View {
     private var showsPanel: Bool { panelOpen && !overlay.systemSheetShown && !hideOrb }
 
     private var showsOrb: Bool {
-        guard !panelOpen, onboarded, !hideOrb, !touring, !bar.keyboardShown, !overlay.systemSheetShown else { return false }
+        // Прячется: камера, экскурсия, клавиатура, системное окно и лист, поднятый не во весь экран.
+        guard !panelOpen, onboarded, !hideOrb, !touring, !bar.keyboardShown, !overlay.systemSheetShown,
+              !overlay.partialSheetShown else { return false }
         // Шар панели вкладок виден — второй не нужен; шар студии виден — тоже.
         let dockedOrb = !overlay.rootPresents && bar.isVisible
         return !dockedOrb && !overlay.inlineOrbVisible
@@ -352,11 +368,12 @@ private struct FloatingAssistantOrb: View {
     @GestureState private var drag: CGSize = .zero
     @State private var dragging = false
 
-    private let size: CGFloat = 60
+    private let size: CGFloat = 62
 
     var body: some View {
         let base = position(side: side, height: height)
-        VoiceOrb(size: 50)
+        // 52 pt, как в «Макете»: шар рядом с кнопками действий экрана.
+        VoiceOrb(size: 52)
             .frame(width: size, height: size)
             .scaleEffect(dragging ? 1.08 : 1)
             .contentShape(Circle())
@@ -410,17 +427,32 @@ struct AssistantPanel: View {
     var bottomInset: CGFloat = 0
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var memory = AssistantMemory.shared
+    /// Для «Смотрю на»: верхний экран, комната студии и раздел меняются, пока панель открыта.
+    @ObservedObject private var screens = AssistantScreens.shared
+    @ObservedObject private var bus = AssistantBus.shared
+    @ObservedObject private var helper = HelperCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 10) {
             header
-            if !model.typing {
-                PanelOrb()
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            if model.showsPlan {
+                // «Поняла так: 1… 2…» с ценой — вместо шара и подписей, пока ждём «Выполнить».
+                PanelPlan()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .transition(.opacity)
+            } else {
+                if !model.typing {
+                    PanelOrb()
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+                PanelCaptions()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                if !model.memoryOffer.isEmpty, model.confirmQuestion == nil, !model.typing {
+                    PanelMemoryOffer()
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
             }
-            PanelCaptions()
-                .frame(maxHeight: .infinity, alignment: .top)
             chips
             if model.typing {
                 PanelComposer()
@@ -463,8 +495,8 @@ struct AssistantPanel: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.phase == .listening ? Theme.danger : Theme.assistant)
                     .contentTransition(.opacity)
+                focusLine
             }
-            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             // Голос ⇄ текст: шумно или рядом люди — написать; снова голосом — микрофон.
             if model.typing {
@@ -475,6 +507,26 @@ struct AssistantPanel: View {
             // Сохранённые разговоры: продолжить, начать новый, удалить.
             CircleGlassButton("clock.arrow.circlepath", label: "Разговоры", size: 36) { model.openConversations() }
             CircleGlassButton("xmark", label: "Закрыть", size: 36) { model.endConversation() }
+        }
+    }
+
+    /// «Смотрю на: Кухня ×» — на что опирается помощник; крестик — вопрос ко всему приложению.
+    @ViewBuilder private var focusLine: some View {
+        if let focus = model.focusTitle {
+            HStack(spacing: 4) {
+                Text("Смотрю на:").foregroundStyle(Theme.muted)
+                Text(verbatim: focus).foregroundStyle(Theme.ink).lineLimit(1)
+                Button { model.clearFocus() } label: {
+                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+                        .frame(width: 24, height: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Не смотреть на экран"))
+            }
+            .font(.caption.weight(.medium))
+            .accessibilityElement(children: .contain)
+        } else if model.focusCleared {
+            Text("Без привязки к экрану").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -533,8 +585,15 @@ struct AssistantPanel: View {
                     .background(Theme.panelRaised, in: Capsule())
                 }
                 if asking, !model.working {
-                    chip("Да, сделать", icon: "checkmark", filled: true) { model.confirmTapped() }
-                    chip("Не надо", icon: "xmark", filled: false) { model.declineTapped() }
+                    if model.showsPlan {
+                        let total = AssistantStepPlan.total(model.plan)
+                        let run = total > 0 ? String(format: "Выполнить · %@".tr, String(format: "%lld кр.".tr, total)) : "Выполнить".tr
+                        chip(run, icon: "checkmark", filled: true) { model.confirmTapped() }
+                        chip("Отменить", icon: "xmark", filled: false) { model.declineTapped() }
+                    } else {
+                        chip("Да, сделать", icon: "checkmark", filled: true) { model.confirmTapped() }
+                        chip("Не надо", icon: "xmark", filled: false) { model.declineTapped() }
+                    }
                 }
                 if model.needsSettings {
                     chip("Открыть настройки", icon: "gearshape", filled: true) { model.openSettings() }
@@ -546,7 +605,7 @@ struct AssistantPanel: View {
                     chip("Дать согласие", icon: "hand.raised.fill", filled: true) { model.giveConsent() }
                 }
                 if showsUndo, !model.working {
-                    chip("Отменить", icon: "arrow.uturn.backward", filled: false) { model.undoLast() }
+                    chip("Вернуть", icon: "arrow.uturn.backward", filled: false) { model.undoLast() }
                 }
                 if shows3D, !model.working {
                     chip("Показать в 3D", icon: "cube", filled: true) { model.showIn3D() }
@@ -575,6 +634,138 @@ struct AssistantPanel: View {
                 }
         }
         .buttonStyle(.pressScale)
+    }
+}
+
+/// План отложенной просьбы: шаги по порядку, у каждого — цена или «бесплатно»; внизу — итог и сколько останется.
+/// «Запомнить это?»: что помощник хочет запомнить о человеке — только после «Да».
+private struct PanelMemoryOffer: View {
+    @ObservedObject private var model = VoiceAssistantModel.shared
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "brain.head.profile")
+                .font(.title3)
+                .foregroundStyle(Theme.assistant)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Запомнить это?")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                Text(verbatim: model.memoryOffer.joined(separator: "; "))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button("Не надо") { model.declineMemory() }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.inkSecondary)
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+            Button("Да") { model.acceptMemory() }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
+                .background(Theme.accentTint, in: Capsule())
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        )
+    }
+}
+
+private struct PanelPlan: View {
+    @ObservedObject private var model = VoiceAssistantModel.shared
+    @ObservedObject private var billing = BillingCenter.shared
+
+    var body: some View {
+        let steps = model.plan
+        let total = AssistantStepPlan.total(steps)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text((HumanVoice.voiceSetting == "male" ? "Понял так:" : "Поняла так:").tr)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.inkSecondary)
+                VStack(spacing: 0) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        row(index + 1, step)
+                        if index < steps.count - 1 { Divider().overlay(Theme.hairline) }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                if total > 0 { price(total) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(_ number: Int, _ step: AssistantPlanStep) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(verbatim: "\(number)")
+                .font(.footnote.weight(.bold)).monospacedDigit()
+                .foregroundStyle(Theme.inkSecondary)
+                .frame(width: 26, height: 26)
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1.5))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: step.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                if step.byAI {
+                    Text("Сделает ИИ")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Theme.assistant)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Theme.assistantTint, in: Capsule())
+                }
+            }
+            Spacer(minLength: 8)
+            Text(cost(step))
+                .font(.footnote.weight(.bold)).monospacedDigit()
+                .foregroundStyle(step.credits.map { $0 > 0 } == true ? Theme.assistant : Theme.muted)
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cost(_ step: AssistantPlanStep) -> String {
+        switch step.credits {
+        case nil: return "бесплатно".tr
+        case 0: return "из пакета".tr
+        case let n?: return String(format: "%lld кр.".tr, n)
+        }
+    }
+
+    /// «4 кр. · У вас 38 кр. — останется 34 · Если ИИ не справился — кредиты вернутся сами».
+    private func price(_ total: Int) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(String(format: "%lld кр.".tr, total))
+                .font(.title3.weight(.heavy)).monospacedDigit()
+                .foregroundStyle(Theme.assistant)
+            VStack(alignment: .leading, spacing: 2) {
+                if let left = AssistantStepPlan.left(balance: billing.me?.credits, steps: model.plan), let balance = billing.me?.credits {
+                    Text(String(format: "У вас %@ — останется %@".tr, String(format: "%lld кр.".tr, balance), "\(max(0, left))"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                }
+                Text("Если ИИ не справился — кредиты вернутся сами")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
