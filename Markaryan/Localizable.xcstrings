@@ -96290,6 +96290,29 @@
         }
       }
     },
+    "Мебель со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Furniture from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muebles del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的家具"
+          }
+        }
+      }
+    },
     "Мебель, окна и двери, отделка. Нажмите — предмет встанет в комнату.": {
       "extractionState": "manual",
       "localizations": {
@@ -125858,6 +125881,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他"
+          }
+        }
+      }
+    },
+    "Остальное со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other items from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros objetos del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的其他物品"
           }
         }
       }
@@ -173560,6 +173606,29 @@
         }
       }
     },
+    "Сантехника со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plumbing from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sanitarios del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的卫浴"
+          }
+        }
+      }
+    },
     "Сантехника: что, где и на какой высоте": {
       "extractionState": "manual",
       "localizations": {
@@ -201679,6 +201748,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "本分项设备"
+          }
+        }
+      }
+    },
+    "Техника со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliances from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electrodomésticos del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的家电"
           }
         }
       }

@@ -41,6 +41,12 @@ struct StudioLayers: Equatable {
     var scan = false
 }
 
+/// Слой предметов «Скана как есть» в «Этажах»: мебель, техника, сантехника или остальное — у всех снятых комнат этажа.
+struct StudioScanLayer: Equatable {
+    let layer: RoomModelItem.Layer
+    var on: Bool
+}
+
 /// Кнопки плавающей панели над выбранным предметом (одинаковые в 2D и 3D).
 enum StudioItemAction: String, CaseIterable {
     case rotate, duplicate, recolor, show3D, delete
