@@ -396,18 +396,32 @@ struct RoomScanView: View {
                 if let question = live.question {
                     questionCard(question).transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                HStack(alignment: .bottom, spacing: 12) {
-                    // Мини‑карта — когда в квартире уже есть комнаты (в первой комнате она ничего не добавляет).
-                    if !savedRooms.isEmpty {
+                // Мини‑карта — когда в квартире уже есть комнаты (в первой комнате она ничего не добавляет).
+                if !savedRooms.isEmpty {
+                    HStack {
                         ScanMapCard { RoomScanMiniMap(rooms: savedRooms, here: here).frame(width: 128, height: 104) }
+                        Spacer()
                     }
-                    Spacer()
-                    ScanShutterButton(title: "Готово") { finishRoom(next: false) }
                 }
-                HStack(spacing: 10) {
+                // Панель как в макете: что снято → «Деталь · Готово · Назад» → цена и точность.
+                VStack(spacing: 14) {
+                    ScanProgressChips(walls: counts.walls, windows: counts.windows, doors: counts.doors)
+                    HStack {
+                        ScanSmallControl(title: "Деталь", icon: "plus") { startAim() }
+                        Spacer()
+                        ScanShutterButton(title: "Готово", size: 60) { finishRoom(next: false) }
+                        Spacer()
+                        ScanSmallControl(title: "Назад", icon: "arrow.uturn.backward", disabled: live.features.isEmpty) {
+                            if let last = live.features.last { live.remove(last.id) }
+                        }
+                    }
                     ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
-                    ScanHUDButton(title: "Отметить", icon: "scope", highlighted: true) { startAim() }
+                    Text("Скан бесплатный · точность около 1 см").font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.65)).frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
+                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .glassSurface(in: RoundedRectangle(cornerRadius: 30, style: .continuous), tone: .dark)
             }
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)

@@ -10,6 +10,8 @@ import CoreImage.CIFilterBuiltins
 /// Every result is saved on the iPhone and can be corrected again in plain words.
 struct PhotoDesignView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var billing = BillingCenter.shared
     /// Стиль, выбранный заранее (из «Галереи идей»).
     var initialStyle: DesignStyle? = nil
     @State private var source: UIImage?
@@ -47,16 +49,26 @@ struct PhotoDesignView: View {
     @AppStorage("photoDesign.mode") private var savedMode = ""
     @AppStorage("photoDesign.style") private var savedStyle = ""
     @State private var restoredChoices = false
+    /// «Оставить как есть»: окно и дверь, трубы и розетки, пол.
+    @State private var keep: Set<PhotoDesignKeep> = [.openings, .pipes]
+    @FocusState private var correctionFocused: Bool
 
     private var current: UIImage? { results.indices.contains(shown) ? results[shown] : nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                header
-                StepsBar(steps: ["Фото", "Стиль", "Результат"], current: source == nil ? 0 : (results.isEmpty ? 1 : 2),
-                         hint: source == nil ? "сфотографируйте комнату или выберите фото" : (results.isEmpty ? "выберите стиль и нажмите «Сгенерировать»" : "листайте варианты, сохраните или отправьте"))
-                FeatureGuideCard(.photoDesign)
+                if source == nil {
+                    header
+                    StepsBar(steps: ["Фото", "Стиль", "Результат"], current: 0, hint: "сфотографируйте комнату или выберите фото")
+                    FeatureGuideCard(.photoDesign)
+                }
+                // Как в макете: сначала результат («как станет»), под ним — снова выбор стиля для следующего варианта.
+                if let source, let current { resultCard(before: source, after: current) }
+                if isLoading { loadingCard }
+                if let error {
+                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
+                }
                 sourceCard
                 if source != nil {
                     settings
@@ -64,11 +76,6 @@ struct PhotoDesignView: View {
                     qualityBanner
                     generateButton
                 }
-                if isLoading { loadingCard }
-                if let error {
-                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
-                }
-                if let source, let current { resultCard(before: source, after: current) }
                 savedDesigns
                 if !store.photorealAvailable {
                     InfoNote(text: "Дизайн по фото сейчас недоступен: картинки ИИ не подключены.")
@@ -132,6 +139,12 @@ struct PhotoDesignView: View {
                     Text("ИСХОДНОЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
                         .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
                 }
+                .overlay(alignment: .bottomLeading) {
+                    Label(String(format: "%@ · сейчас".tr, (room ?? .other).title.tr), systemImage: "camera.fill")
+                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .glassSurface(in: Capsule(), tone: .dark).padding(10)
+                }
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
             } else {
                 // Пусто — крупная витрина «было → стало», чтобы сразу было понятно, что получится.
@@ -165,6 +178,10 @@ struct PhotoDesignView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 16) {
+            // Оба режима видны сразу — сегменты, как в макете.
+            MaketSegments(selection: $mode, items: [(PhotoDesignMode.redesign, "Новый дизайн", nil), (PhotoDesignMode.refine, "Доработать мой", nil)])
+                .frame(maxWidth: .infinity)
+            Text(mode.subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 8) {
                 settingsLabel("Что на фото", icon: "photo.fill", palette: .blue, highlight: room == nil)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -179,59 +196,56 @@ struct PhotoDesignView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                settingsLabel("Что сделать", icon: "wand.and.stars", palette: .violet)
-                HStack(spacing: 10) {
-                    ForEach(PhotoDesignMode.allCases) { item in
-                        Button { Haptics.tap(); withAnimation(.snappy) { mode = item } } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title.tr).font(.subheadline.weight(.semibold))
-                                Text(item.subtitle.tr).font(.caption2).foregroundStyle(mode == item ? Theme.onAccent.opacity(0.7) : Theme.muted).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading).padding(12)
-                            .foregroundStyle(mode == item ? Theme.onAccent : Theme.ink)
-                            .background {
-                                if mode == item {
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accentGradient)
-                                        .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 6)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel)
-                                        .shadow(color: Theme.cardShadow, radius: 12, y: 6)
-                                }
-                            }
-                        }
-                        .buttonStyle(.pressScale)
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
                 settingsLabel(mode == .redesign ? "Стиль" : "Стиль (необязательно)", icon: "paintpalette.fill", palette: .pink,
                               highlight: mode == .redesign && style == nil)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         if mode == .refine {
                             Button { style = nil } label: {
-                                VStack(spacing: 6) {
-                                    Image(systemName: "circle.slash").font(.title2).frame(width: 128, height: 92)
-                                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                VStack(spacing: 5) {
+                                    Image(systemName: "circle.slash").font(.title2).frame(width: 86, height: 86)
+                                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(style == nil ? Theme.accent : .clear, lineWidth: 2))
                                     Text("Как есть").font(.caption.weight(.semibold))
                                 }
                                 .foregroundStyle(Theme.muted)
-                                .padding(8)
-                                .softCard(radius: 20)
-                                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(style == nil ? Theme.accent : .clear, lineWidth: 2))
                             }
                             .buttonStyle(.plain)
                         }
                         ForEach(DesignStyle.all) { item in
                             Button { Haptics.selection(); withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { style = item } } label: {
-                                StyleCard(style: item, selected: style?.id == item.id).frame(width: 150)
+                                PhotoDesignStyleTile(style: item, selected: style?.id == item.id)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(style?.id == item.id ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 6).padding(.horizontal, 2)
                 }
                 if let style { Text(style.summary.tr).font(.caption).foregroundStyle(Theme.muted) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                settingsLabel("Оставить как есть", icon: "lock.fill", palette: .green)
+                HStack(spacing: 8) {
+                    ForEach(PhotoDesignKeep.allCases) { item in
+                        let on = keep.contains(item)
+                        Button {
+                            Haptics.selection()
+                            if on { keep.remove(item) } else { keep.insert(item) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
+                                Text(item.title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(on ? Theme.selectedChip : Theme.panel, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.96))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 settingsLabel("Примечание", icon: "text.bubble.fill", palette: .amber)

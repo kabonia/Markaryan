@@ -281,6 +281,10 @@ struct MeasureHubView: View {
         let plans = self.plans
         let area = plans.reduce(0) { $0 + $1.area }
         let ceiling = plans.map(\.ceilingHeight).max() ?? 0
+        // Точно измерено (скан, рулетка) и комната, которую стоит перемерить (план по фото, эскиз) — как на макете.
+        let precise = plans.filter { MaketMeasureLog.method($0).precise }
+        let preciseArea = precise.reduce(0) { $0 + $1.area }
+        let next = plans.first { !MaketMeasureLog.method($0).precise }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MaketTopBar(title: "Обмер".tr, subtitle: String(format: "%@ · %@".tr, store.projectDisplayName, Units.area(area, digits: 0)),
@@ -290,13 +294,24 @@ struct MeasureHubView: View {
                     Button { photo = true } label: { Label("План по фото", systemImage: "doc.viewfinder") }
                 }
                 HStack(spacing: 10) {
-                    MeasureTile(value: Units.area(area, digits: 1), caption: "измерено")
+                    if next != nil {
+                        MeasureTile(value: Units.area(preciseArea, digits: 1),
+                                    caption: String(format: "из %@ измерено".tr, Units.area(area, digits: 0)))
+                    } else {
+                        MeasureTile(value: Units.area(area, digits: 1), caption: "измерено")
+                    }
                     MeasureTile(value: ceiling > 0 ? Units.length(ceiling, digits: 2) : "—", caption: "потолки")
-                    MeasureTile(value: "\(plans.count)", caption: "комнат")
+                    MeasureTile(value: next != nil ? String(format: "%lld из %lld".tr, precise.count, plans.count) : "\(plans.count)",
+                                caption: "комнат")
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Новая комната — как измерить?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(next.map { String(format: "%@ — как измерить?".tr, $0.name.tr) } ?? "Новая комната — как измерить?".tr)
+                        .font(.title3.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
+                    if let next {
+                        Text(String(format: "%@ по плану".tr, Units.area(next.area, digits: 1)))
+                            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
                 }
                 HStack(spacing: 10) {
                     MeasureMethodCard(asset: "i3d_scan", symbol: "viewfinder", title: "Скан · 2 мин", price: "бесплатно",
@@ -591,7 +606,7 @@ struct MaketManualRoomView: View {
             MaketKeypad(text: binding)
             HStack(spacing: 10) {
                 MaketButton(title: nextTitle, icon: "arrow.right", fill: true) { next() }
-                MaketButton(title: "Назад", primary: false) { back() }
+                MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
         }
     }
@@ -600,7 +615,13 @@ struct MaketManualRoomView: View {
         let next = current + 1
         if next >= parameterCount { return "Дальше: окна и двери".tr }
         if next >= shape.parameters.count { return "Дальше: потолок".tr }
-        return String(format: "Дальше: %@".tr, shape.parameters[next].title.tr)
+        return String(format: "Дальше: %@".tr, Self.lowerFirst(shape.parameters[next].title.tr))
+    }
+
+    /// «Стена В» → «стена В» (как на макете: «Дальше: стена В»); буква стены остаётся заглавной.
+    private static func lowerFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.lowercased() + text.dropFirst()
     }
 
     private var openingsStep: some View {
