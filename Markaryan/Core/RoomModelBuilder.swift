@@ -763,7 +763,8 @@ enum RoomModelBuilder {
             for t in 0..<mesh.triangleCount {
                 let a = mesh.positions[Int(mesh.indices[t * 3])], b = mesh.positions[Int(mesh.indices[t * 3 + 1])], c = mesh.positions[Int(mesh.indices[t * 3 + 2])]
                 let n = RoomModelGeometry.normalized(LidarMesher.cross(b - a, c - a))
-                perTriangle[t] = bestView(cams, (a + b + c) / 3, normal: n)
+                let middle: SIMD3<Float> = (a + b + c) / Float(3)
+                perTriangle[t] = bestView(cams, middle, normal: n)
             }
             var perVertex = [Int32](repeating: -1, count: mesh.positions.count)
             for v in mesh.positions.indices { perVertex[v] = bestView(cams, mesh.positions[v], normal: mesh.normals[v]) }
@@ -841,7 +842,10 @@ enum RoomModelBuilder {
                         for row in 0..<n { for col in 0..<n {
                             var u = Float(col) / Float(n - 1), v = Float(row) / Float(n - 1)
                             if u + v > 1 { let sum = u + v; u /= sum; v /= sum }
-                            let rgb = project(cam, a + (b - a) * u + (c - a) * v).map(color) ?? fallback
+                            let along: SIMD3<Float> = (b - a) * u
+                            let across: SIMD3<Float> = (c - a) * v
+                            let point: SIMD3<Float> = a + along + across
+                            let rgb: SIMD3<Float> = project(cam, point).map(color) ?? fallback
                             let o = ((t * n + row) * n + col) * 3
                             model.items[i].mesh.texels[o] = UInt8(Swift.max(0, Swift.min(255, rgb.x + 0.5)))
                             model.items[i].mesh.texels[o + 1] = UInt8(Swift.max(0, Swift.min(255, rgb.y + 0.5)))
@@ -879,7 +883,9 @@ enum RoomModelBuilder {
                 for row in 0..<n { for col in 0..<n {
                     var u = Float(col) / Float(n - 1), v = Float(row) / Float(n - 1)
                     if u + v > 1 { let sum = u + v; u /= sum; v /= sum }
-                    let rgb = (ca * (1 - u - v) + cb * u + cc * v) * 255
+                    let w: Float = 1 - u - v
+                    let mixed: SIMD3<Float> = ca * w + cb * u
+                    let rgb: SIMD3<Float> = (mixed + cc * v) * Float(255)
                     let o = ((t * n + row) * n + col) * 3
                     model.items[i].mesh.texels[o] = UInt8(Swift.max(0, Swift.min(255, rgb.x + 0.5)))
                     model.items[i].mesh.texels[o + 1] = UInt8(Swift.max(0, Swift.min(255, rgb.y + 0.5)))

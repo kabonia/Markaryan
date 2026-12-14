@@ -127,13 +127,19 @@ for (n, spot) in spots.enumerated() {
 // Сетка лидара: поверхности комнаты с неровностью ±6 мм, ниша, все коробки (и человек, и «призрак»).
 var chunks: [LidarChunk] = []
 var seed: UInt32 = 12345
-func noise() -> Float { seed = seed &* 1664525 &+ 1013904223; return (Float(seed >> 8) / Float(1 << 24) - 0.5) * 0.012 }
+func noise() -> Float {
+    seed = seed &* 1664525 &+ 1013904223
+    let unit: Float = Float(seed >> 8) / Float(1 << 24)
+    return (unit - 0.5) * 0.012
+}
 func sheet(_ origin: V3, _ eu: V3, _ ev: V3, _ nu: Int, _ nv: Int, rough: Bool = false, skip: ((V3) -> Bool)? = nil, kind: UInt8 = 0) {
     let n = LidarMesher.cross(eu, ev)
     let unit = n / (n * n).sum().squareRoot()
     var vertices: [V3] = [], faces: [UInt32] = [], classes: [UInt8] = []
     for j in 0...nv { for i in 0...nu {
-        vertices.append(origin + eu * (Float(i) / Float(nu)) + ev * (Float(j) / Float(nv)) + (rough ? unit * noise() : V3(0, 0, 0)))
+        let du: V3 = eu * (Float(i) / Float(nu)), dv: V3 = ev * (Float(j) / Float(nv))
+        let bump: V3 = rough ? unit * noise() : V3(0, 0, 0)
+        vertices.append(origin + du + dv + bump)
     } }
     for j in 0..<nv { for i in 0..<nu {
         let centre = origin + eu * ((Float(i) + 0.5) / Float(nu)) + ev * ((Float(j) + 0.5) / Float(nv))

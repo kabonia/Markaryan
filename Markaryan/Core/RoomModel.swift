@@ -531,9 +531,17 @@ enum RoomModelFile {
             let indices: [UInt32] = read(blob, &at, count: entry.triangles * 3)
             guard !indices.contains(where: { Int($0) >= entry.vertices }) else { return nil }
             var mesh = LidarMesh()
-            mesh.positions = (0..<entry.vertices).map { SIMD3(positions[$0 * 3], positions[$0 * 3 + 1], positions[$0 * 3 + 2]) }
-            mesh.normals = (0..<entry.vertices).map { SIMD3(normals[$0 * 3], normals[$0 * 3 + 1], normals[$0 * 3 + 2]) }
-            mesh.colors = (0..<entry.vertices).map { SIMD3(Float(colors[$0 * 3]), Float(colors[$0 * 3 + 1]), Float(colors[$0 * 3 + 2])) / 255 }
+            // Типы — явно: иначе компилятор Xcode не успевает их вывести.
+            mesh.positions = (0..<entry.vertices).map { (i: Int) -> SIMD3<Float> in
+                SIMD3<Float>(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2])
+            }
+            mesh.normals = (0..<entry.vertices).map { (i: Int) -> SIMD3<Float> in
+                SIMD3<Float>(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2])
+            }
+            mesh.colors = (0..<entry.vertices).map { (i: Int) -> SIMD3<Float> in
+                let r = Float(colors[i * 3]), g = Float(colors[i * 3 + 1]), b = Float(colors[i * 3 + 2])
+                return SIMD3<Float>(r, g, b) / Float(255)
+            }
             mesh.indices = indices
             if texels > 0 { mesh.cell = entry.cell; mesh.texels = read(blob, &at, count: texels) }
             model.items.append(RoomModelItem(id: entry.id, layer: entry.layer, name: entry.name, mesh: mesh, min: entry.min, max: entry.max, parent: entry.parent))
