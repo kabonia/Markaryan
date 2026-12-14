@@ -1602,7 +1602,7 @@ struct WorkSchedule: Equatable {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: ";", with: "\\;").replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: "\n", with: "\\n")
         }
-        var out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SmetaPro//Schedule//RU", "CALSCALE:GREGORIAN"]
+        var out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BuildPlan 3D//Schedule//RU", "CALSCALE:GREGORIAN"]
         for item in stages {
             let after = calendar.date(byAdding: .day, value: 1, to: item.end) ?? item.end
             out += ["BEGIN:VEVENT", "UID:\(item.stage.rawValue)-\(Int(item.start.timeIntervalSince1970))@smetapro", "DTSTAMP:\(stamp.string(from: Date()))",

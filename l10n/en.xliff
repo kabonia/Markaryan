@@ -6,13 +6,13 @@
     </header>
     <body>
       <trans-unit id="CFBundleDisplayName" xml:space="preserve">
-        <source>СметаПро</source>
-        <target state="translated">Estimate 3D</target>
+        <source>СтройПлан 3D</source>
+        <target state="translated">BuildPlan 3D</target>
         <note>Название под значком</note>
       </trans-unit>
       <trans-unit id="CFBundleName" xml:space="preserve">
-        <source>СметаПро</source>
-        <target state="translated">Estimate 3D</target>
+        <source>СтройПлан 3D</source>
+        <target state="translated">BuildPlan 3D</target>
         <note>Название приложения</note>
       </trans-unit>
       <trans-unit id="NSCameraUsageDescription" xml:space="preserve">
@@ -3286,9 +3286,9 @@ What's your price for this work?</target>
         <target state="translated">Add an area or address. It will appear on PDF estimates and drawings.</target>
         <note/>
       </trans-unit>
-      <trans-unit id="Добро пожаловать в СметаПро" xml:space="preserve">
-        <source>Добро пожаловать в СметаПро</source>
-        <target state="translated">Welcome to SmetaPro</target>
+      <trans-unit id="Добро пожаловать в СтройПлан 3D" xml:space="preserve">
+        <source>Добро пожаловать в СтройПлан 3D</source>
+        <target state="translated">Welcome to BuildPlan 3D</target>
         <note/>
       </trans-unit>
       <trans-unit id="Доброе утро" xml:space="preserve">
@@ -8881,9 +8881,9 @@ before work begins.</target>
         <target state="translated">Count the visible ends in the photo and return the center of each one.</target>
         <note/>
       </trans-unit>
-      <trans-unit id="Посчитано в приложении «СметаПро»" xml:space="preserve">
-        <source>Посчитано в приложении «СметаПро»</source>
-        <target state="translated">Calculated in SmetaPro</target>
+      <trans-unit id="Посчитано в приложении «СтройПлан 3D»" xml:space="preserve">
+        <source>Посчитано в приложении «СтройПлан 3D»</source>
+        <target state="translated">Calculated in BuildPlan 3D</target>
         <note/>
       </trans-unit>
       <trans-unit id="Посчитать заново" xml:space="preserve">
@@ -10039,9 +10039,9 @@ before work starts</target>
         <target state="translated">PRICING</target>
         <note/>
       </trans-unit>
-      <trans-unit id="СМЕТАПРО · СТРОИТЕЛЬНЫЙ РАСЧЁТ" xml:space="preserve">
-        <source>СМЕТАПРО · СТРОИТЕЛЬНЫЙ РАСЧЁТ</source>
-        <target state="translated">SMETAPRO · CONSTRUCTION CALCULATOR</target>
+      <trans-unit id="СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ" xml:space="preserve">
+        <source>СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ</source>
+        <target state="translated">BUILDPLAN 3D · CONSTRUCTION CALCULATOR</target>
         <note/>
       </trans-unit>
       <trans-unit id="СП 4.13130.2013 табл. 1" xml:space="preserve">
@@ -10706,9 +10706,9 @@ an estimator-style cost estimate.</target>
         <target state="translated">Your cost estimate is based on the materials and surface areas in your design concept.</target>
         <note/>
       </trans-unit>
-      <trans-unit id="СметаПро" xml:space="preserve">
-        <source>СметаПро</source>
-        <target state="translated">SmetaPro</target>
+      <trans-unit id="СтройПлан 3D" xml:space="preserve">
+        <source>СтройПлан 3D</source>
+        <target state="translated">BuildPlan 3D</target>
         <note/>
       </trans-unit>
       <trans-unit id="Сметный отдел ИИ" xml:space="preserve">
@@ -11525,9 +11525,9 @@ see it redesigned</target>
         <target state="translated">Plans and balance</target>
         <note/>
       </trans-unit>
-      <trans-unit id="Тарифы и кредиты оплачиваются на сайте СметаПро через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты." xml:space="preserve">
-        <source>Тарифы и кредиты оплачиваются на сайте СметаПро через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты.</source>
-        <target state="translated">You can buy plans and credits on the SmetaPro website using SBP (Russia’s instant payment system) or a debit or credit card. Enter your account number there, and your credits will appear here as soon as you pay.</target>
+      <trans-unit id="Тарифы и кредиты оплачиваются на сайте СтройПлан 3D через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты." xml:space="preserve">
+        <source>Тарифы и кредиты оплачиваются на сайте СтройПлан 3D через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты.</source>
+        <target state="translated">You can buy plans and credits on the BuildPlan 3D website using SBP (Russia’s instant payment system) or a debit or credit card. Enter your account number there, and your credits will appear here as soon as you pay.</target>
         <note/>
       </trans-unit>
       <trans-unit id="Тверская область" xml:space="preserve">

@@ -72,7 +72,7 @@ export const config = {
     seedModels: (env.IMAGE_SEED_MODELS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   },
 
-  /** Hermes agent: встроенный помощник СметаПро (профиль artstroy, OpenAI-API на этом же хосте). */
+  /** Hermes agent: встроенный помощник СтройПлан 3D (профиль artstroy, OpenAI-API на этом же хосте). */
   hermes: {
     apiKey: env.HERMES_API_KEY || '',
     base: (env.HERMES_AI_BASE || 'http://127.0.0.1:8642/p/artstroy/v1').trim().replace(/\/$/, ''),

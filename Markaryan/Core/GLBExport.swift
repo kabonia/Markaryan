@@ -428,7 +428,7 @@ final class GLBBuilder {
     func glb() throws -> Data {
         while bin.count % 4 != 0 { bin.append(0) }
         var json: [String: Any] = [
-            "asset": ["version": "2.0", "generator": "SmetaPro"],
+            "asset": ["version": "2.0", "generator": "BuildPlan 3D"],
             "scene": 0,
             "scenes": [["nodes": Array(0..<nodes.count)]],
             "nodes": nodes,

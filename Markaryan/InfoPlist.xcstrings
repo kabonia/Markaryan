@@ -8,25 +8,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "PlanObra 3D"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "СметаПро"
+            "value": "СтройПлан 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "建筑规划 3D"
           }
         }
       }
@@ -38,25 +38,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "PlanObra 3D"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "СметаПро"
+            "value": "СтройПлан 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimate 3D"
+            "value": "建筑规划 3D"
           }
         }
       }

@@ -111,7 +111,7 @@ a.alt{background:transparent;border:1px solid #d8b46a55;color:#f3efe6}.muted{col
 <a class="btn" rel="ar" href="/m/${id}.usdz">Открыть в AR на iPhone или iPad</a>
 <a class="btn alt" href="/m/${id}.usdz" download>Скачать USDZ (${mb} МБ)</a>
 <p class="muted">USDZ открывают Blender, Unreal Engine, Reality Composer. Размеры модели — в метрах. Ссылка работает 30 дней.</p>
-<p class="muted">Сделано в приложении СметаПро.</p></main></html>`;
+<p class="muted">Сделано в приложении СтройПлан 3D.</p></main></html>`;
 }
 
 /** Убрать просроченные и держать общий объём не больше лимита (старые — первыми). */

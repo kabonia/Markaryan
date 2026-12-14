@@ -23,19 +23,19 @@ struct IdeasGalleryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("Готовые фотореалистичные кадры, сделанные в СметаПро, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».")
+                Text("Готовые фотореалистичные кадры, сделанные в СтройПлан 3D, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if let first = pictures.first {
                     Button { Haptics.tap(); opened = first } label: {
                         HeroImageCard(image: Image(uiImage: first.image), title: first.title,
-                                      subtitle: "Пример всех функций: прогулка, 3D и смета", tag: "Сделано в СметаПро", height: 280)
+                                      subtitle: "Пример всех функций: прогулка, 3D и смета", tag: "Сделано в СтройПлан 3D", height: 280)
                     }
                     .buttonStyle(.pressScale)
                     .appearStagger(index: 0)
                 }
                 if pictures.count > 1 {
-                    SectionHeader("Сделано в СметаПро")
+                    SectionHeader("Сделано в СтройПлан 3D")
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
                             ForEach(Array(pictures.dropFirst().enumerated()), id: \.element.id) { index, picture in

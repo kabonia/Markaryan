@@ -123,8 +123,8 @@ check(estimate?.detail == "Срок — 12 месяцев", "срок: \(estimat
 check(estimate?.narration == "Смета — 31 миллион 400 тысяч рублей. Срок — 12 месяцев.", "смета голосом: \(estimate?.narration ?? "")")
 check(estimate?.rows.count == 5 && estimate?.rows.first?.title == "Фундамент и коробка" && estimate?.rows.first?.share == 1, "разделы сметы")
 check(estimate?.rows.allSatisfy { $0.share > 0 && $0.share <= 1 } == true, "полосы разделов")
-check(script.scenes.last?.headline == "Смета и дизайн — СметаПро", "финальная карточка")
-check(script.scenes.last?.narration == "Смета и дизайн — в приложении СметаПро.", "финал голосом")
+check(script.scenes.last?.headline == "Смета и дизайн — СтройПлан 3D", "финальная карточка")
+check(script.scenes.last?.narration == "Смета и дизайн — в приложении СтройПлан 3D.", "финал голосом")
 check(script.scenes.contains { $0.narration.contains("Стиль — современный") }, "стиль назван один раз")
 check(script.scenes.filter { $0.narration.contains("Стиль") }.count == 1, "стиль не повторяется")
 let imageLines = script.scenes.filter { $0.kind == .image }.map(\.narration)
@@ -220,11 +220,11 @@ check(wide.scenes.filter { $0.kind == .image }.allSatisfy { ($0.move?.to.zoom ??
 checkTiming(wide, "16:9")
 check(wide.captions.allSatisfy { $0.lines.allSatisfy { $0.count <= ReelFormat.horizontal.captionLineLimit + 6 } }, "широкие строки 16:9")
 
-// 12. Английский ролик: без русских слов в голосе (русские подписи кадров не читаются), бренд Estimate 3D.
+// 12. Английский ролик: без русских слов в голосе (русские подписи кадров не читаются), бренд BuildPlan 3D.
 let english = ReelScriptBuilder.build(facts: ReelFacts.pineHouse(.en), stills: stills(5), options: ReelOptions(language: .en))
 check(english.scenes.allSatisfy { !ReelText.hasCyrillic($0.narration) }, "английская озвучка без кириллицы")
 check(english.scenes.filter { $0.kind == .image }.allSatisfy { $0.headline.isEmpty }, "русские подписи скрыты")
-check(english.scenes.last?.headline == "Estimates and design — Estimate 3D", "английский финал")
+check(english.scenes.last?.headline == "Estimates and design — BuildPlan 3D", "английский финал")
 check(english.scenes[0].narration == "House in the Pines. 2 floors, 432 square meters, 19 rooms.", "английский титр: \(english.scenes[0].narration)")
 check(english.scenes.first { $0.kind == .estimate }?.narration == "The estimate is 31.4 million rubles. Timeline: 12 months.", "английская смета")
 check(english.scenes.first { $0.kind == .estimate }?.rows.first?.amount == "11.2M\(nb)₽", "английские суммы разделов")
