@@ -154287,29 +154287,6 @@
         }
       }
     },
-    "Посмотреть вживую": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See it live"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlo en directo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实时查看"
-          }
-        }
-      }
-    },
     "Посмотреть вживую: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -196000,6 +195977,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "对比渲染引擎"
+          }
+        }
+      }
+    },
+    "Сравнить магазины": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare stores"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar tiendas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比较商店"
           }
         }
       }
@@ -239432,6 +239431,28 @@
         }
       }
     },
+    "где купить · бесплатно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "where to buy · free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dónde comprar · gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在哪买 · 免费"
+          }
+        }
+      }
+    },
     "где трубы и где можно сверлить": {
       "extractionState": "manual",
       "localizations": {
@@ -253704,25 +253725,24 @@
         }
       }
     },
-    "плитка, обои, стяжка и ещё 19": {
-      "extractionState": "manual",
+    "плитка, обои, стяжка и ещё %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "tiles, wallpaper, screed and 19 more"
+            "value": "tiles, wallpaper, screed and %lld more"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "azulejos, papel pintado, solera y 19 más"
+            "value": "azulejos, papel pintado, solera y %lld más"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "瓷砖、壁纸、找平等19项"
+            "value": "瓷砖、壁纸、找平及另外%lld项"
           }
         }
       }
@@ -254964,6 +254984,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "按项目数量计价，启动前显示价格"
+          }
+        }
+      }
+    },
+    "по шагам · смотреть вживую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by step · watch live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por pasos · verlas en vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按步骤 · 实时观看"
           }
         }
       }
