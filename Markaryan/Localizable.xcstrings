@@ -23722,6 +23722,29 @@
         }
       }
     },
+    "Добро пожаловать в %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te damos la bienvenida a %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欢迎使用 %@"
+          }
+        }
+      }
+    },
     "Добро пожаловать в СметаПро": {
       "extractionState": "manual",
       "localizations": {

@@ -48,9 +48,13 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Заголовок на языке приложения; название приложения — из `Brand.name`, как на экране «Домой».
+    var localizedTitle: String { self == .home ? String(format: title.tr, Brand.name) : title.tr }
+
+    /// Ключ перевода заголовка (у `.home` — с местом для названия приложения).
     var title: String {
         switch self {
-        case .home: "Добро пожаловать в СметаПро"
+        case .home: "Добро пожаловать в %@"
         case .estimates: "Сметы"
         case .docEstimate: "Смета по документам"
         case .fullEstimate: "Типовая смета объекта"
@@ -247,7 +251,7 @@ struct FeatureIntroSheet: View {
             video
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(intro.title.tr).font(.system(size: 28, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(Theme.ink)
+                    Text(intro.localizedTitle).font(.system(size: 28, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(Theme.ink)
                     Text(intro.summary.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.captionInk)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
@@ -317,7 +321,7 @@ struct FeatureIntroSheet: View {
                 }
                 .padding(.top, 16)
                 HStack {
-                    Label(intro.title.tr, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Label(intro.localizedTitle, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .glassSurface(in: Capsule(), tone: .photo)
                     Spacer()

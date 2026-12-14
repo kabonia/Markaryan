@@ -293,6 +293,32 @@ test('новое приложение: посторонняя речь, свод
   assert.throws(() => assistant.normalizeReply({ say: '', actions: [] }, follow), (e) => e.status === 502);
 });
 
+test('название приложения: как у человека на экране «Домой»; прежнее «СметаПро» помощник узнаёт', () => {
+  // Прежние сборки названия не присылают — помощник называет приложение так, как у них на экране.
+  assert.equal(assistant.normalize({ text: 'x' }).appName, 'СметаПро');
+  assert.equal(assistant.normalize({ text: 'x', language: 'en' }).appName, 'Estimate 3D');
+  const old = assistant.systemPrompt(assistant.normalize({ text: 'x' }));
+  assert.match(old, /в приложении «СметаПро»/);
+  assert.doesNotMatch(old, /Раньше приложение называлось/);
+  // Новое название — из приложения (Brand.name): им помощник и говорит, прежнее узнаёт.
+  const input = assistant.normalize({ text: 'x', appName: 'СтройПлан 3D' });
+  assert.equal(input.appName, 'СтройПлан 3D');
+  const system = assistant.systemPrompt(input);
+  assert.match(system, /в приложении «СтройПлан 3D»/);
+  assert.match(system, /Раньше приложение называлось «СметаПро» \(по‑английски Estimate 3D\).*сам называй его «СтройПлан 3D»/);
+  assert.doesNotMatch(system, /в приложении «СметаПро»/);
+  assert.match(assistant.systemPrompt(assistant.normalize({ text: 'x', language: 'en', appName: 'BuildPlan 3D' })), /в приложении «BuildPlan 3D»/);
+  // В названии — только буквы, цифры, пробел и . + -; не длиннее 40 знаков; пустое — прежнее по языку.
+  assert.equal(assistant.normalize({ text: 'x', appName: '«Строй»<План>\n{3D}' }).appName, 'СтройПлан 3D');
+  assert.ok(assistant.normalize({ text: 'x', appName: 'я'.repeat(100) }).appName.length <= 40);
+  assert.equal(assistant.normalize({ text: 'x', appName: '«»<>', language: 'es' }).appName, 'Estimate 3D');
+  // Название — в постоянной части: у одного названия она одна.
+  const head = (p) => p.system.slice(0, p.cachePrefix);
+  const a = assistant.prompt(assistant.normalize({ text: 'x', appName: 'СтройПлан 3D', persona: { name: 'Аня' } }));
+  const b = assistant.prompt(assistant.normalize({ text: 'y', appName: 'СтройПлан 3D', persona: { name: 'Ника' } }));
+  assert.equal(head(a), head(b));
+});
+
 test('кэшируемая часть подсказки одинакова для разных имён и экранов, род и язык — свои', () => {
   const screenTools = [{ name: 'calc.set', description: 'Поле калькулятора', args: { value: 'number — значение' } }];
   const base = { text: 'x', capabilities: ['ignore', 'results', 'app'] };

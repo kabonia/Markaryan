@@ -72,6 +72,8 @@ struct AssistantRequest: Encodable, Sendable {
     var spoken: String
     /// "imperial" — в профиле выбраны футы: говорить в футах и дюймах; аргументы действий всё равно в метрах.
     var units: String = AssistantRequest.deviceUnits
+    /// Название приложения, как на экране «Домой» (`Brand.name`): помощник называет приложение им, прежнее узнаёт.
+    var appName: String = Brand.name
 
     init(text: String, history: [AssistantTurn] = [], memory: [String] = [], screen: AssistantScreenInfo, tools: [AssistantTool] = [],
          persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil,
