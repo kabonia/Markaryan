@@ -2179,7 +2179,8 @@ enum StudioItemsText {
 
 #if DEBUG
 /// Студия на демо‑проекте в нужном состоянии: studio-2d, studio-3d, studio-catalog, studio-finish, studio-estimate,
-/// studio-inspector, studio-outside, studio-2d-walls/-openings/-measure/-columns/-level2;
+/// studio-inspector, studio-outside, studio-2d-walls/-openings/-measure/-columns/-level2, studio-house-cut/-cut-level2/
+/// -cut-turn/-cut-sofa (дом в разрезе: этаж, поворот, диван);
 /// «inspector-menu» и «2d-menu» — выбран диван, видно только тёмное меню над ним (лист предмета закрыт).
 struct StudioDemoRoute: View {
     let state: String
@@ -2206,6 +2207,19 @@ struct StudioDemoRoute: View {
             case "2d-level2": if let upper = studio.levels.dropFirst().first { studio.setLevel(upper) }
             case "house": studio.enterHouse(.outside)
             case "house-cut": studio.enterHouse(studio.houseCutPreset)
+            // Разрез по второму этажу: первый — целиком под ним.
+            case "house-cut-level2":
+                if let upper = studio.levels.dropFirst().first { studio.setLevel(upper) }
+                studio.enterHouse(studio.houseCutPreset)
+            // Разрез, повёрнутый на четверть («В разрезе» ещё раз), и разрез с выбранным диваном (камера у него).
+            case "house-cut-turn", "house-cut-sofa":
+                studio.enterHouse(studio.houseCutPreset)
+                Task { @MainActor in
+                    var tries = 0
+                    while !studio.wholeHouse, tries < 80 { tries += 1; try? await Task.sleep(nanoseconds: 250_000_000) }
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    if state == "house-cut-turn" { studio.setHousePreset(studio.houseCutPreset) } else { Self.selectSofa(studio) }
+                }
             case "finish": studio.finishSurface = .floor
             case "render": studio.openRequest = "render"
             case "settings", "2d-settings": studio.openRequest = "settings"
