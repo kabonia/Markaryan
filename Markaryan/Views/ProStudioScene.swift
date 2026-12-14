@@ -2309,7 +2309,7 @@ final class ProStudioController: NSObject, ObservableObject {
             guard let hit = hits.first(where: { !Self.isMark($0.node) }) else { return }
             let p = SIMD3<Float>(hit.worldCoordinates)
             measure = measure.count >= 2 ? [p] : measure + [p]
-            measureText = measure.count == 2 ? Self.metres(Double(simd_distance(measure[0], measure[1]))) + " м" : nil
+            measureText = measure.count == 2 ? Self.metres(Double(simd_distance(measure[0], measure[1]))) + " " + "м".tr : nil
         case .height:
             guard let floor = floorPoint(point), let r = room(at: floor) else { return }
             let ceiling = Float(rooms[r].plan.ceilingHeight)
@@ -2344,7 +2344,7 @@ final class ProStudioController: NSObject, ObservableObject {
         tool = .measure
         measureKind = .length
         measure = [SIMD3<Float>(Float(a.x), 0.06, Float(a.y)), SIMD3<Float>(Float(b.x), 0.06, Float(b.y))]
-        measureText = Self.metres(wall.length) + " м"
+        measureText = Self.metres(wall.length) + " " + "м".tr
         refreshMarkers()
     }
 
@@ -2707,7 +2707,8 @@ final class ProStudioController: NSObject, ObservableObject {
     // MARK: Числа
 
     nonisolated static func metres(_ value: Double, digits: Int = 2) -> String {
-        String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",")
+        // Десятичный знак — как у чисел приложения: «4,08» по‑русски, «4.08» по‑английски.
+        StudioNumber.decimal(value, digits: digits)
     }
 
     /// От предмета до ближайшей стены, м.
