@@ -349,7 +349,7 @@ struct CineWalkScreen: View {
             if redraw > 0, busy == nil, liveStage != nil { redrawButton }
             HStack(spacing: 10) {
                 Menu {
-                    if key != nil { Button { Task { await share4K() } } label: { Label("Видео 4K — для ТВ, YouTube, объявления", systemImage: "4k.tv") } }
+                    if key != nil { Button { if redrawTask == nil { redrawTask = Task { await share4K(); redrawTask = nil } } } label: { Label("Видео 4K — для ТВ, YouTube, объявления", systemImage: "4k.tv") } }
                     Button { share = SharedFile(url: named(shownVideo, "1080p")) } label: { Label("Видео 1080p — для мессенджеров", systemImage: "paperplane") }
                 } label: {
                     Label("Поделиться видео", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)

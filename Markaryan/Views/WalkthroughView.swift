@@ -3361,6 +3361,8 @@ struct WalkthroughView: View {
         // Свой запуск на один кадр: перерисовка — из его запаса (он в цене на кнопке), а не из запаса рендера 360°
         // или кино‑прогулки этого дома, и их запас ИИ‑кадр не трогает.
         request.run = RenderRun(frames: 1)
+        // Оплаченный кадр — сразу в «Мои файлы», как все остальные рендеры (раньше он жил только до закрытия окна).
+        request.library = .walks
         do {
             let result = try await GeometryLockedRender.render(request, job: RenderJobState.shared(model.lookKey), store: store)
             aiShot = result.image
@@ -3431,8 +3433,12 @@ enum WalkthroughVideo {
             stage.activate(room: shots[f.shot].room)
             // В 4K пикселей вчетверо больше — сглаживания 2× достаточно, ролик готов вдвое быстрее.
             let image = renderer.snapshot(atTime: t, with: size, antialiasingMode: uhd ? .multisampling2X : .multisampling4X)
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 3_000_000) }
-            guard let pool = adaptor.pixelBufferPool else { throw Failure.writer }
+            while !input.isReadyForMoreMediaData {
+                // Запись сорвалась (приложение свернули, кончилось место) — «готов» уже не станет: выходим с ошибкой.
+                if writer.status != .writing { throw writer.error ?? Failure.writer }
+                try await Task.sleep(nanoseconds: 3_000_000)
+            }
+            guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? Failure.writer }
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { throw Failure.writer }

@@ -442,13 +442,10 @@ struct ServerAIClient: AIEngine {
     func editImage(_ image: UIImage, prompt: String, engine: String = "auto", prefer: String? = nil, references: [MaterialReference] = [],
                    requestKey: String? = nil) async throws -> RenderedImage {
         // 2048 px: ИИ видит мелкие детали эскиза (ручки, рамы, швы плитки) — рендер выходит чётче.
-        let maxSide: CGFloat = 2048
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
-        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        // Размер считается в пикселях картинки (`jpeg`), а не в точках: снимок экрана с масштабом 2–3× раньше ушёл бы
+        // вдвое-втрое меньше (683 px вместо 2048) — и рендер вышел бы мыльным.
         // 0,85: эскиз 3D — ровные заливки, на глаз без разницы с 0,92, а файл заметно меньше (быстрее по мобильной сети).
-        guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        guard let jpeg = Self.jpeg(image, maxSide: 2048, quality: 0.85) else { throw ClaudeError.api("Не удалось подготовить изображение.") }
         let shape = Self.shape(of: image)
         var body: [String: Any] = ["image": jpeg.base64EncodedString(), "prompt": prompt + MaterialReference.prompt(references), "engine": engine, "size": shape.size, "aspectRatio": shape.ratio]
         // The client's own materials and products go as extra reference pictures after the scene (≤ 1024 px, quality 0.8).
