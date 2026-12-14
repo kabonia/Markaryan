@@ -90,22 +90,32 @@ extension Remark.Status {
 }
 
 struct RemarksListView: View {
+    enum Filter: Hashable { case all, open, check, accepted }
+
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var creating = false
     @State private var opened: UUID?
-    @State private var showClosed = false
+    @State private var filter: Filter = .all
+    @State private var openActs = false
 
     var body: some View {
         let all = store.objectWorks.remarks.sorted { $0.number < $1.number }
-        let shown = all.filter { showClosed || !$0.isClosed }
+        let check = all.filter(\.awaitsCheck)
+        let open = all.filter { !$0.isClosed && !$0.awaitsCheck }
+        let accepted = all.filter(\.isClosed)
+        let assignee = open.first(where: { !$0.assignee.isEmpty })?.assignee
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 MaketTopBar(title: "Замечания".tr, subtitle: String(format: "Открыто: %lld из %lld".tr, all.filter { !$0.isClosed }.count, all.count),
-                            trailingSymbol: "line.3.horizontal.decrease", back: { dismiss() }) {
-                    Toggle("Показывать принятые", isOn: $showClosed)
+                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
+                    Button { ContactActions.share([shareText(open + check)]) } label: { Label("Поделиться списком", systemImage: "square.and.arrow.up") }
                 }
-                if shown.isEmpty {
+                MWChips(selection: $filter, items: [(.all, String(format: "Все · %lld".tr, all.count)),
+                                                    (.open, String(format: "Открыты · %lld".tr, open.count)),
+                                                    (.check, String(format: "Проверить · %lld".tr, check.count)),
+                                                    (.accepted, String(format: "Приняты · %lld".tr, accepted.count))])
+                if all.isEmpty {
                     VStack(spacing: 12) {
                         MaketIcon(asset: "i3d_quote_check", symbol: "exclamationmark.bubble", size: 84)
                         Text("Замечаний нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -114,9 +124,17 @@ struct RemarksListView: View {
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 }
-                ForEach(shown) { remark in
-                    Button { opened = remark.id } label: { row(remark) }
-                        .buttonStyle(PremiumCardPressStyle())
+                if (filter == .all || filter == .check) && !check.isEmpty {
+                    MWGroupHeader(title: String(format: "Проверьте · %lld".tr, check.count), trailing: "мастер исправил".tr, tint: Theme.warning)
+                    group(check)
+                }
+                if (filter == .all || filter == .open) && !open.isEmpty {
+                    MWGroupHeader(title: String(format: "Открыты · %lld".tr, open.count), trailing: assignee.map { String(format: "отправлены: %@".tr, $0) })
+                    group(open)
+                }
+                if (filter == .all || filter == .accepted) && !accepted.isEmpty {
+                    MWGroupHeader(title: String(format: "Приняты · %lld".tr, accepted.count))
+                    group(accepted)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
@@ -124,18 +142,29 @@ struct RemarksListView: View {
         }
         .background { Theme.background.ignoresSafeArea() }
         .overlay(alignment: .bottom) {
-            HStack(alignment: .bottom) {
-                MaketButton(title: "Новое замечание", icon: "plus") { creating = true }
-                Spacer()
-                NikaOrbButton()
-            }
-            .padding(.horizontal, 16).padding(.bottom, 12)
+            MWFooterBar(primary: "Новое замечание".tr, primaryIcon: "plus", primaryAction: { creating = true },
+                        secondary: "Акт".tr, secondaryIcon: "doc.text", secondaryAction: { openActs = true })
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечания")
         .sheet(isPresented: $creating) { RemarkEditor() }
         .navigationDestination(item: $opened) { RemarkDetailView(remarkID: $0) }
+        .navigationDestination(isPresented: $openActs) { AcceptanceHubView() }
+    }
+
+    private func group(_ remarks: [Remark]) -> some View {
+        VStack(spacing: 10) {
+            ForEach(remarks) { remark in
+                Button { opened = remark.id } label: { row(remark) }
+                    .buttonStyle(PremiumCardPressStyle())
+            }
+        }
+    }
+
+    private func shareText(_ remarks: [Remark]) -> String {
+        ([String(format: "Замечания: %@".tr, store.projectDisplayName)] + remarks.map { "\($0.number). " + $0.title + " — " + line($0) })
+            .joined(separator: "\n")
     }
 
     private func row(_ remark: Remark) -> some View {
