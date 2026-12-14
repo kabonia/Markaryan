@@ -267,6 +267,7 @@ struct LiveHomeView: View {
         let rooms = MaketRoomInfo.all(plans: plans, tasks: tasks)
         let layout = MaketLayout(plans: plans)
         let next = active ? nowStep(blank: blank) : nil
+        let nextDue = tasks.filter { $0.status != .done }.compactMap(\.dueDate).min()
         let name = workspace.displayName
         return VStack(alignment: .leading, spacing: 0) {
             Button { openObject(workspace) } label: {
@@ -280,35 +281,34 @@ struct LiveHomeView: View {
                                        interactive: false)
                     }
                     Label("3D", systemImage: "cube")
-                        .font(.subheadline.weight(.bold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).frame(minHeight: 34)
-                        .background(Theme.panel, in: Capsule())
-                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-                        .padding(14)
+                        .padding(.leading, 8).padding(.trailing, 10).frame(height: 32)
+                        .glassSurface(in: Capsule())
+                        .padding(12)
                 }
-                .frame(height: 210)
+                .frame(height: 160)
                 .clipped()
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(name).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(summary(path)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(summary(path)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.right").font(.headline).foregroundStyle(Theme.muted)
                     }
                     MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
                     HStack {
-                        Text(path.stepLine).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(path.stepLine).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                         Spacer(minLength: 6)
                         if path.planned > 0 {
                             Text(String(format: "%@ из %@".tr, LiveHomeMoney.short(path.spent), LiveHomeMoney.short(path.planned)))
-                                .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                                .font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 14)
+                .padding(.horizontal, 16).padding(.top, 14)
             }
             .buttonStyle(PremiumCardPressStyle())
             .accessibilityLabel(Text(verbatim: name + ", " + path.stepLine))
@@ -318,25 +318,26 @@ struct LiveHomeView: View {
                 if let next { run(next.action) } else { openObject(workspace) }
             } label: {
                 HStack(spacing: 12) {
-                    MaketIcon(asset: (path.current ?? .priemka).asset, symbol: (path.current ?? .priemka).symbol, size: 44)
+                    MaketIcon(asset: (path.current ?? .priemka).asset, symbol: (path.current ?? .priemka).symbol, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Дальше").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        Text(nextDue.map { String(format: "Дальше · %@".tr, $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) } ?? "Дальше".tr)
+                            .font(.caption2.weight(.medium)).foregroundStyle(Theme.faint)
                         Text(next?.item.title ?? (path.current?.title.tr ?? "Открыть объект".tr))
-                            .font(.headline).foregroundStyle(next?.item.alert == true ? Theme.danger : Theme.ink).lineLimit(1)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(next?.item.alert == true ? Theme.danger : Theme.ink).lineLimit(1)
                     }
                     Spacer(minLength: 6)
                     Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
-                .padding(10)
-                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
+                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
-            .padding(14)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
         .shadow(color: Theme.raisedShadow, radius: 18, x: 0, y: 12)
     }
@@ -349,9 +350,7 @@ struct LiveHomeView: View {
 
     private var newObjectCard: some View {
             VStack(spacing: 12) {
-                Image(systemName: "plus").font(.title.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(width: 60, height: 60)
-                    .background(Theme.accentTint, in: Circle())
+                MaketIcon(asset: "i3d_studio", symbol: "plus", size: 92)
                 Text("Новый объект").font(.headline).foregroundStyle(Theme.ink)
                 Text("Скан, фото или размеры").font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -366,10 +365,10 @@ struct LiveHomeView: View {
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 360)
             .background {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
             }
-            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             // Вся карточка — «Новый объект»; кнопка «Открыть по коду» внутри — своё касание.
             .onTapGesture { Haptics.tap(); newObject = true }
             .accessibilityElement(children: .contain)
