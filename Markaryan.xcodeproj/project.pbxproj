@@ -260,6 +260,7 @@
 		C1A221CF4D60B53BB6F097B5 /* Markaryan/Views/DocEstimateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A221CF4D60B53BB6F097B5 /* Markaryan/Views/DocEstimateView.swift */; };
 		C1F4EF9F5F9CF7818289B0E1 /* Markaryan/Core/DocEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F4EF9F5F9CF7818289B0E1 /* Markaryan/Core/DocEstimate.swift */; };
 		C14574EF9486A505E69461BA /* Markaryan/Core/AcceptanceMeasure.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24574EF9486A505E69461BA /* Markaryan/Core/AcceptanceMeasure.swift */; };
+		C1C0A7C0F1E2D3C4B5A69788 /* Markaryan/Core/ContractorKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C0A7C0F1E2D3C4B5A69788 /* Markaryan/Core/ContractorKit.swift */; };
 		C1C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */; };
 		C1D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */; };
 		C1CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */; };
@@ -547,6 +548,7 @@
 		C2A221CF4D60B53BB6F097B5 /* Markaryan/Views/DocEstimateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocEstimateView.swift; sourceTree = "<group>"; };
 		C2F4EF9F5F9CF7818289B0E1 /* Markaryan/Core/DocEstimate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DocEstimate.swift; sourceTree = "<group>"; };
 		C24574EF9486A505E69461BA /* Markaryan/Core/AcceptanceMeasure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AcceptanceMeasure.swift; sourceTree = "<group>"; };
+		C2C0A7C0F1E2D3C4B5A69788 /* Markaryan/Core/ContractorKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ContractorKit.swift; sourceTree = "<group>"; };
 		C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DocReading.swift; sourceTree = "<group>"; };
 		C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SupplySplit.swift; sourceTree = "<group>"; };
 		C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EstimateChecks.swift; sourceTree = "<group>"; };
@@ -858,6 +860,7 @@
 				C2A221CF4D60B53BB6F097B5 /* Markaryan/Views/DocEstimateView.swift */,
 				C2F4EF9F5F9CF7818289B0E1 /* Markaryan/Core/DocEstimate.swift */,
 				C24574EF9486A505E69461BA /* Markaryan/Core/AcceptanceMeasure.swift */,
+				C2C0A7C0F1E2D3C4B5A69788 /* Markaryan/Core/ContractorKit.swift */,
 				C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */,
 				C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */,
 				C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */,
@@ -1464,6 +1467,7 @@
 				C1A221CF4D60B53BB6F097B5 /* Markaryan/Views/DocEstimateView.swift in Sources */,
 				C1F4EF9F5F9CF7818289B0E1 /* Markaryan/Core/DocEstimate.swift in Sources */,
 				C14574EF9486A505E69461BA /* Markaryan/Core/AcceptanceMeasure.swift in Sources */,
+				C1C0A7C0F1E2D3C4B5A69788 /* Markaryan/Core/ContractorKit.swift in Sources */,
 				C1C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift in Sources */,
 				C1D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift in Sources */,
 				C1CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift in Sources */,
