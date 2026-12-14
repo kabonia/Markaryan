@@ -778,7 +778,7 @@ extension SmetaProBackup {
     }
 
     /// Пересчёт распознанного типа: новый тип — если уверенность ≥ 0.75; в дом (он показывает больше: участок,
-    /// фасад) — и по прямому признаку дома, например привязали 3D‑обмер. Выбор человека не трогаем.
+    /// фасад) — и по прямому признаку дома, например привязали макет дома. Выбор человека не трогаем.
     func refreshDetectedKind() {
         guard passport.kindSource?.isChoice != true else { return }
         let guess = kindGuess
@@ -904,9 +904,17 @@ extension SmetaProBackup {
     /// Фото в объект: уменьшается до 2560 px по длинной стороне и пишется не на главном потоке — снимок 24/48 Мп
     /// больше не «замораживает» экран и не отклоняется как слишком большой. В списке фото появляется, когда файл записан.
     func addProjectPhoto(_ image: UIImage, caption: String) throws {
+        try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
+    }
+
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). Возвращает id фото — оно появится
+    /// в списке, когда файл запишется.
+    @discardableResult
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws -> UUID {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
-        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename)
+        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
+                                 roomID: roomID, wall: wall, hidden: hidden)
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
@@ -914,6 +922,7 @@ extension SmetaProBackup {
             let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
             self?.photoSaved(photo, ok: saved, object: object)
         }
+        return id
     }
 
     /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
@@ -955,6 +964,17 @@ extension SmetaProBackup {
         let url = folder.appendingPathComponent(photo.filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
+    /// Перепривязать фото: комната, стена, «скрытые работы», подпись.
+    func updateProjectPhoto(_ id: UUID, roomID: UUID?, wall: Int?, hidden: Bool?, caption: String? = nil) {
+        guard let index = projectPhotos.firstIndex(where: { $0.id == id }) else { return }
+        var photo = projectPhotos[index]
+        photo.roomID = roomID
+        photo.wall = wall
+        photo.hidden = hidden
+        if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        projectPhotos[index] = photo
+    }
+
     func deleteProjectPhotos(at offsets: IndexSet) {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
@@ -1057,6 +1077,39 @@ extension SmetaProBackup {
         BudgetActivityCenter.shared.refresh()
     }
 
+    // MARK: «Работы и приёмка» — в объекте (график, замечания, отчёты, акты)
+
+    /// Работы открытого объекта; объекта нет — пусто.
+    var objectWorks: ObjectWorks { activeWorkspace?.works ?? ObjectWorks() }
+
+    /// Изменить «Работы» открытого объекта. Хранится в объекте: уходит соавторам и в резервную копию.
+    func updateWorks(_ change: (inout ObjectWorks) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].works ?? ObjectWorks()
+        change(&book)
+        let next: ObjectWorks? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].works != next else { return }
+        projectWorkspaces[index].works = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
+    // MARK: «Деньги» — чеки в объекте
+
+    var objectMoney: ObjectMoney { activeWorkspace?.money ?? ObjectMoney() }
+
+    /// Изменить чеки открытого объекта (хранятся в объекте, уходят соавторам).
+    func updateMoney(_ change: (inout ObjectMoney) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].money ?? ObjectMoney()
+        change(&book)
+        let next: ObjectMoney? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].money != next else { return }
+        projectWorkspaces[index].money = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.
@@ -1075,6 +1128,8 @@ extension SmetaProBackup {
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
+        PaymentReminders.sync(object: activeProjectID, name: projectDisplayName, stages: stages,
+                              amounts: PaymentStage.amounts(stages, total: nextSum ?? 0))
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
@@ -1194,7 +1249,9 @@ extension SmetaProBackup {
             for photo in copy.projectPhotos { try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename)) }
         }
         if let folder = try? Self.planModelFolder() {
-            for file in copy.floorPlans.compactMap(\.modelFilename) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            for file in copy.floorPlans.compactMap(\.modelFilename) + copy.floorPlans.compactMap({ $0.scan3D?.folder }) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+            }
         }
         for plan in copy.floorPlans {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
@@ -1226,6 +1283,16 @@ extension SmetaProBackup {
             let name = "copy-\(copy.id.uuidString)" + (ext.isEmpty ? "" : "." + ext)
             if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(file), to: folder.appendingPathComponent(name))) != nil {
                 copy.modelFilename = name
+            }
+        }
+        // «3D‑модель как есть» — своя папка у копии.
+        copy.scan3D = nil
+        if let scan = plan.scan3D, let folder = try? Self.planModelFolder() {
+            let name = "copy-\(copy.id.uuidString).scan3d"
+            if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(scan.folder), to: folder.appendingPathComponent(name))) != nil {
+                var fresh = scan
+                fresh.folder = name
+                copy.scan3D = fresh
             }
         }
         return copy
@@ -1278,6 +1345,8 @@ extension SmetaProBackup {
                 return fresh
             }
             copy.modelFilename = plan.modelFilename.flatMap { unpacked.scans[$0] }
+            // Цветная 3D‑модель в копию объекта не входит (сотни мегабайт): её снимают заново.
+            copy.scan3D = nil
             return copy
         }, photo: { photo in
             guard let filename = unpacked.photos[photo.filename] else { return nil }
@@ -1595,7 +1664,7 @@ extension SmetaProBackup {
         }
         DataDeletionCenter.announce()
     }
-    static func planModelFolder() throws -> URL {
+    nonisolated static func planModelFolder() throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkaryanRoomScans", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder

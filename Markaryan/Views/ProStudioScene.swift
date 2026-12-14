@@ -241,6 +241,11 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var planTool: StudioPlanTool = .select { didSet { if planTool != .select, planTool != oldValue { selection = nil } } }
     @Published var openingTemplate = PlanEditor.OpeningSpec.window(wall: 0, from: 0)
     @Published var layers = StudioLayers() { didSet { if layers != oldValue { applyLayers() } } }
+    /// «Скан как есть»: готовые узлы цветных моделей комнат (по папке модели) и те, что сейчас читаются с диска.
+    private var scanNodes: [String: SCNNode] = [:]
+    /// Предметы сканов (без сеток): по ним слой показывает то же, что выбрано в просмотре модели.
+    private var scanItems: [String: [RoomModelItem]] = [:]
+    private var scanLoading: Set<String> = []
     @Published var panel: StudioPanel?
     @Published var finishSurface: AssistantSurface = .floor
     @Published var brush = false
@@ -1107,6 +1112,70 @@ final class ProStudioController: NSObject, ObservableObject {
         // «Потолок и крыша» снаружи — крыша дома.
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
         if wholeHouse { houseStage.setFurniture(shown) }
+        applyScanLayer()
+    }
+
+    /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
+    private struct ScanNodeBox: @unchecked Sendable {
+        let node: SCNNode
+        let items: [RoomModelItem]
+    }
+
+    /// «Скан как есть»: цветная 3D‑модель комнаты, как снята, — поверх макета, на месте комнаты. Стены скана видны
+    /// только изнутри и стоят на сантиметр ближе к комнате, чем стены макета; слои и скрытые предметы — как выбраны
+    /// в просмотре модели. Узел читается с диска один раз на комнату.
+    private func applyScanLayer() {
+        for (index, room) in rooms.enumerated() {
+            guard let group = roomsNode.childNode(withName: "room-\(index)", recursively: false) else { continue }
+            let existing = group.childNode(withName: "scan3d", recursively: false)
+            guard layers.scan, let link = room.plan.scan3D, RoomScan3DStore.ready(link.folder) else {
+                existing?.isHidden = true
+                continue
+            }
+            let pose = link.matrix
+            let transform = simd_float4x4(SIMD4(pose[0], pose[1], pose[2], pose[3]), SIMD4(pose[4], pose[5], pose[6], pose[7]),
+                                          SIMD4(pose[8], pose[9], pose[10], pose[11]), SIMD4(pose[12], pose[13], pose[14], pose[15]))
+            if let existing {
+                existing.simdTransform = transform
+                // Слой включили снова: слои и скрытые предметы могли поменять в просмотре модели.
+                if existing.isHidden, let items = scanItems[link.folder] {
+                    RoomScan3DScene.apply(RoomScan3DStore.shown(link.folder), to: existing, items: items)
+                }
+                existing.isHidden = false
+                continue
+            }
+            if let cached = scanNodes[link.folder] {
+                cached.removeFromParentNode()
+                cached.simdTransform = transform
+                if let items = scanItems[link.folder] { RoomScan3DScene.apply(RoomScan3DStore.shown(link.folder), to: cached, items: items) }
+                cached.isHidden = false
+                group.addChildNode(cached)
+                continue
+            }
+            guard !scanLoading.contains(link.folder) else { continue }
+            scanLoading.insert(link.folder)
+            let folder = link.folder
+            Task { [weak self] in
+                let loaded = await Task.detached(priority: .userInitiated) { () -> ScanNodeBox? in
+                    guard let model = RoomScan3DStore.load(folder) else { return nil }
+                    let node = RoomScan3DScene.node(model, folder: folder, lift: 0.012)
+                    // Тени от скана не нужны: на его кадрах свет уже есть.
+                    node.enumerateHierarchy { child, _ in child.castsShadow = false }
+                    let items = model.items.map { item -> RoomModelItem in
+                        var light = item
+                        light.mesh = LidarMesh()
+                        return light
+                    }
+                    return ScanNodeBox(node: node, items: items)
+                }.value
+                guard let self else { return }
+                self.scanLoading.remove(folder)
+                guard let loaded else { return }
+                self.scanNodes[folder] = loaded.node
+                self.scanItems[folder] = loaded.items
+                self.applyScanLayer()
+            }
+        }
     }
 
     /// «Вид и привязки»: «Скрыть мебель» включили или выключили — предметы прячутся и появляются, скрытые не выбраны.
@@ -2312,7 +2381,7 @@ final class ProStudioController: NSObject, ObservableObject {
             guard let hit = hits.first(where: { !Self.isMark($0.node) }) else { return }
             let p = SIMD3<Float>(hit.worldCoordinates)
             measure = measure.count >= 2 ? [p] : measure + [p]
-            measureText = measure.count == 2 ? Self.metres(Double(simd_distance(measure[0], measure[1]))) + " м" : nil
+            measureText = measure.count == 2 ? Self.metres(Double(simd_distance(measure[0], measure[1]))) + " " + "м".tr : nil
         case .height:
             guard let floor = floorPoint(point), let r = room(at: floor) else { return }
             let ceiling = Float(rooms[r].plan.ceilingHeight)
@@ -2347,7 +2416,7 @@ final class ProStudioController: NSObject, ObservableObject {
         tool = .measure
         measureKind = .length
         measure = [SIMD3<Float>(Float(a.x), 0.06, Float(a.y)), SIMD3<Float>(Float(b.x), 0.06, Float(b.y))]
-        measureText = Self.metres(wall.length) + " м"
+        measureText = Self.metres(wall.length) + " " + "м".tr
         refreshMarkers()
     }
 
@@ -2710,7 +2779,8 @@ final class ProStudioController: NSObject, ObservableObject {
     // MARK: Числа
 
     nonisolated static func metres(_ value: Double, digits: Int = 2) -> String {
-        String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",")
+        // Десятичный знак — как у чисел приложения: «4,08» по‑русски, «4.08» по‑английски.
+        StudioNumber.decimal(value, digits: digits)
     }
 
     /// От предмета до ближайшей стены, м.

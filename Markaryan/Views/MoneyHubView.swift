@@ -43,6 +43,7 @@ struct MoneyHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if !searching {
+                    MoneyMaketHeader()
                     HubSectionPicker(selection: section, segments: MoneyHubSection.allCases.map { PillSegment($0.title, value: $0) })
                 }
                 content
@@ -55,7 +56,7 @@ struct MoneyHubView: View {
             .readableWidth()
         }
         .scrollDismissesKeyboard(.immediately)
-        .screenBackground()
+        .background { Theme.background.ignoresSafeArea() }
         .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
         .navigationTitle("Деньги").helperScreen("Деньги")
         .navigationBarTitleDisplayMode(.large)

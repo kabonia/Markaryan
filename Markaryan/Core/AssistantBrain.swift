@@ -589,7 +589,7 @@ enum AssistantToolCatalog {
             AssistantTool("global.openStudio", "Открыть 3D‑студию: проект или комнату, в нужном режиме",
                           args: ["project": "string? — часть названия проекта или комнаты; нет — текущий проект",
                                  "mode": "string? — plan (план), inside (3D внутри), outside (вид снаружи)"]),
-            AssistantTool("global.scan", "Запустить сканирование", args: ["kind": "string — room (комната LiDAR), house (3D‑обмер дома), ar (AR‑рулетка), photo (фото‑3D)"]),
+            AssistantTool("global.scan", "Запустить сканирование", args: ["kind": "string — room (комната LiDAR), house (макет дома снаружи: обход дома с лидаром, раньше «3D‑обмер дома»), ar (AR‑рулетка), photo (скан предметов и участка: 3D‑копия предмета, кучи или двора, раньше «Фото‑3D скан»)"]),
             AssistantTool("global.calculator", "Открыть строительный калькулятор и подставить названные величины",
                           args: ["kind": "string — \(calculators)",
                                  "area": "number? — площадь, м²", "length": "number? — длина, м",
@@ -1070,7 +1070,7 @@ enum AssistantActionMapper {
         guard let text = text?.lowercased() else { return nil }
         if let s = AssistantScan(rawValue: text) { return s }
         if text.hasPrefix("комнат") || text.hasPrefix("лидар") || text == "lidar" { return .room }
-        if text.hasPrefix("дом") || text.hasPrefix("обмер") { return .house }
+        if text.hasPrefix("дом") || text.hasPrefix("обмер") || text.hasPrefix("макет") { return .house }
         if text.hasPrefix("рулет") || text.hasPrefix("ar") || text.hasPrefix("ар") || text == "tape" { return .ar }
         if text.hasPrefix("фото") || text == "photos" { return .photo }
         return nil

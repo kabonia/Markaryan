@@ -1,12 +1,12 @@
 import UIKit
 
-// MARK: - Обмерные чертежи дома по 3D‑обмеру: план, фасады, план кровли (PDF, А4 альбомный, со штампом)
+// MARK: - Обмерные чертежи дома по скану дома: план, фасады, план кровли (PDF, А4 альбомный, со штампом)
 
 @MainActor enum HouseDrawings {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
     private static let ink = UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1)
     private static let gold = UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)
-    private static let accent = UIColor(red: 0.06, green: 0.42, blue: 0.33, alpha: 1)
+    private static let accent = Brand.markGreenText
     /// Пунктов на метр при масштабе 1:N.
     private static func points(per denominator: Double) -> Double { 72 / 0.0254 / denominator }
     private static func m(_ v: Double, _ d: Int = 2) -> String { HouseTakeoff.fmt(v, d) }

@@ -47,8 +47,12 @@ struct SurfaceShapeButton: View {
 
     var body: some View {
         Button { open = true } label: {
-            Label("По форме: арка, свод, купол, контур…", systemImage: "skew")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Не прямоугольник? Посчитать по форме", systemImage: "skew")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                Text("Арка, навес, купол, колонна, изогнутая стена, клумба — можно мерить с земли")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Посчитать площадь кривой или не прямоугольной поверхности"))
@@ -65,6 +69,8 @@ struct SurfaceShapeSheet: View {
     @State private var texts: [String: String] = [:]
     @State private var pointsText = "0 0; 6 0; 6 4; 3 6; 0 4"
     @State private var useProjection = false
+    /// Дуга, купол или конус прогибом вниз (тент, чаша, воронка): площадь та же, меняются картинка и подписи.
+    @State private var downward = false
     @FocusState private var focused: String?
     @State private var camera = false
     /// Предупреждение обмера камерой (точки разбросаны, не полукруг…).
@@ -107,6 +113,13 @@ struct SurfaceShapeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    ParamCard("Зачем это", icon: "questionmark.circle", palette: .slate) {
+                        Text(SurfaceGuide.purpose.tr).font(.subheadline).foregroundStyle(Theme.ink)
+                        ForEach(Array(SurfaceGuide.steps.enumerated()), id: \.offset) { index, step in
+                            Label { Text(step.tr).font(.caption) } icon: { Text("\(index + 1)").font(.caption.weight(.bold)) }
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
                     ParamCard("Кривые поверхности", icon: "rainbow", palette: .blue) {
                         OptionChips(SurfaceShapeKind.allCases.filter(\.isCurved).map { ($0.rawValue, $0.title) }, selection: kindBinding)
                     }
@@ -115,14 +128,19 @@ struct SurfaceShapeSheet: View {
                     }
                     ParamCard(kind.title, icon: kind.icon, palette: .teal) {
                         Text(kind.summary.tr).font(.caption).foregroundStyle(Theme.muted)
+                        if kind.canSag {
+                            OptionChips([("up", "Дугой вверх"), ("down", "Прогибом вниз")],
+                                        selection: Binding(get: { downward ? "down" : "up" }, set: { downward = $0 == "down" }))
+                        }
                         if SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported {
                             Button { camera = true } label: { SecondaryActionLabel(title: "Измерить камерой", icon: "viewfinder") }
                                 .buttonStyle(PremiumPressStyle())
                         }
                         if let captureNote { Label(captureNote.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
                         SurfaceProfilePreview(kind: kind, measure: try? measure.get(), values: currentNumbers,
-                                              points: kind == .polygon ? (pointsInMeters ?? []) : [])
+                                              points: kind == .polygon ? (pointsInMeters ?? []) : [], downward: downward && kind.canSag)
                             .frame(height: 120).frame(maxWidth: .infinity)
+                        Label(SurfaceGuide.fromGround(kind).tr, systemImage: "figure.stand").font(.caption).foregroundStyle(Theme.muted)
                         if kind == .polygon {
                             Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
                                 .font(.caption).foregroundStyle(Theme.muted)
@@ -156,6 +174,7 @@ struct SurfaceShapeSheet: View {
             captureNote = nil
         case .shape(let result):
             kind = result.kind
+            downward = result.downward
             var filled: [String: String] = [:]
             for param in result.kind.params {
                 guard let meters = result.values[param.id] else { continue }
@@ -190,11 +209,15 @@ struct SurfaceShapeSheet: View {
         case .success(let m):
             ParamCard("Результат", icon: "equal", palette: .green) {
                 row("Площадь поверхности (развёртка)", Units.area(m.area, digits: 2))
-                if kind.isCurved { row("Площадь в плане", Units.area(m.projection, digits: 2)) }
+                if kind.isCurved {
+                    Text(SurfaceGuide.areaHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                    row("Площадь в плане", Units.area(m.projection, digits: 2))
+                    Text(SurfaceGuide.projectionHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                }
                 if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), Units.length(arc)) }
-                if let ends = m.endsArea { row("Два торца под дугой", Units.area(ends, digits: 2)) }
+                if let ends = m.endsArea { row(sags ? "Два торца над прогибом" : "Два торца под дугой", Units.area(ends, digits: 2)) }
                 row("Периметр по краю", Units.length(m.perimeter))
-                if let volume = m.volume { row("Объём под поверхностью", Units.volume(volume)) }
+                if let volume = m.volume { row(sags ? "Объём прогиба" : "Объём под поверхностью", Units.volume(volume)) }
                 if let r = m.radius { row("Радиус", Units.length(r)) }
                 if kind.isCurved {
                     Toggle("Подставить площадь в плане, а не развёртку", isOn: $useProjection).font(.caption)
@@ -209,6 +232,8 @@ struct SurfaceShapeSheet: View {
             }
         }
     }
+
+    private var sags: Bool { downward && kind.canSag }
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
@@ -225,7 +250,7 @@ struct SurfaceShapeSheet: View {
     }
 
     private var kindBinding: Binding<String> {
-        Binding(get: { kind.rawValue }, set: { kind = SurfaceShapeKind(rawValue: $0) ?? kind; useProjection = false; meshArea = nil; captureNote = nil })
+        Binding(get: { kind.rawValue }, set: { kind = SurfaceShapeKind(rawValue: $0) ?? kind; useProjection = false; meshArea = nil; captureNote = nil; downward = false })
     }
 
     private func textBinding(_ param: SurfaceParam) -> Binding<String> {
@@ -240,6 +265,8 @@ struct SurfaceProfilePreview: View {
     let values: [String: Double]
     /// Точки контура (для «Контур по точкам»).
     var points: [(x: Double, y: Double)] = []
+    /// Прогиб вниз — та же фигура, отражённая сверху вниз.
+    var downward = false
 
     var body: some View {
         Canvas { context, size in
@@ -247,6 +274,7 @@ struct SurfaceProfilePreview: View {
             context.fill(path, with: .color(Theme.accent.opacity(0.15)))
             context.stroke(path, with: .color(Theme.accent), lineWidth: 2.5)
         }
+        .scaleEffect(x: 1, y: downward ? -1 : 1)
         .accessibilityHidden(true)
     }
 
@@ -259,7 +287,7 @@ struct SurfaceProfilePreview: View {
         func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
         var path = Path()
         switch kind {
-        case .vault, .semicircleVault, .segment, .dome:
+        case .vault, .semicircleVault, .segment, .dome, .curvedWall:
             // Дуга по хорде и подъёму, вписанная в рамку с сохранением пропорций.
             let chord = kind == .dome ? v("diameter", 4) : v("span", 4)
             let rise = kind == .semicircleVault ? chord / 2 : v("rise", 1)
@@ -297,8 +325,9 @@ struct SurfaceProfilePreview: View {
             path.addLine(to: pt(midX + upper * scale / 2, bottom - h * scale))
             path.addLine(to: pt(midX + lower * scale / 2, bottom))
             path.closeSubpath()
-        case .rectangle:
-            let a = v("length", 5), b = v("width", 3)
+        case .rectangle, .cylinder:
+            // Колонна — вид сбоку: ширина по обхвату, высота.
+            let a = kind == .cylinder ? v("girth", 1.2) / Double.pi : v("length", 5), b = kind == .cylinder ? v("height", 3) : v("width", 3)
             let scale = min(width / a, height / b)
             path.addRect(CGRect(x: midX - a * scale / 2, y: midY - b * scale / 2, width: a * scale, height: b * scale))
         case .circle, .sector:

@@ -90,7 +90,7 @@ struct ProjectDeletionPreview: Identifiable {
         var f = ProjectFootprint(id: workspace.id, name: name.isEmpty ? "Мой объект" : name)
         f.planIDs = plans.map(\.id)
         f.proposalIDs = plans.flatMap { $0.proposals.map(\.id) }
-        f.roomScanFiles = plans.compactMap(\.modelFilename)
+        f.roomScanFiles = plans.compactMap(\.modelFilename) + plans.compactMap { $0.scan3D?.folder }
         f.photoFiles = workspace.projectPhotos.map(\.filename)
         let keys = derivedKeys(plans)
         f.walkKeys = keys.walks
@@ -139,6 +139,7 @@ struct ProjectDeletionPreview: Identifiable {
             targets.append(DeletionTarget(kind: .presentation, key: proposal.id.uuidString, title: "Презентация · " + plan.name))
         }
         if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
+        if let folder = plan.scan3D?.folder { targets.append(DeletionTarget(kind: .roomScan, key: folder, title: "3D‑модель · " + plan.name)) }
         let keys = derivedKeys([plan])
         targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
         targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
@@ -169,12 +170,12 @@ struct ProjectDeletionPreview: Identifiable {
         case .photoDesign(let id):
             DataDeletion.remove(.photoDesign, key: id.uuidString, title: "Дизайн по фото")
         case .photoScan(let id):
-            DataDeletion.remove(.photoScan, key: id.uuidString, title: "Фото‑3D модель")
+            DataDeletion.remove(.photoScan, key: id.uuidString, title: "3D‑модель")
             ObjectLinks.shared.unlink(.photoScan, id: id.uuidString)
         case .docEstimate(let id, _):
             DocEstimateCenter.shared.delete(id)
         case .houseScan(let id, let result):
-            archiveHouseScan(id: id, result: result, title: "3D‑обмер дома", projectName: nil)
+            archiveHouseScan(id: id, result: result, title: "Макет дома снаружи", projectName: nil)
             for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
             DataLedger.hide(.houseScan, key: id)
             ObjectLinks.shared.unlink(.houseScan, id: id)
@@ -196,7 +197,7 @@ struct ProjectDeletionPreview: Identifiable {
 
     /// Оплаченный обмер дома — в «Оплаченные» перед удалением с сервера: 3D‑модель (если скачана) и размеры (JSON).
     /// Уже в архиве (повторная попытка после ошибки сети) — второй раз не кладётся.
-    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "3D‑обмер дома", projectName: String? = nil) {
+    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "Макет дома снаружи", projectName: String? = nil) {
         guard !PaidArchive.list().contains(where: { $0.kind == "houseScan" && $0.ref == id }) else { return }
         var files = UserDataPaths.paidFiles(.houseScan, key: id)
         var temporary: URL?

@@ -468,12 +468,14 @@ struct PriceRegionChip: View {
         Button { Haptics.tap(); explain = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "mappin.and.ellipse").font(.caption.weight(.bold))
-                Text(label).lineLimit(1).minimumScaleFactor(0.75)
+                // Длинная подпись («Цены: ориентир по Москве, 2026», город с коэффициентом) переносится, а не обрезается.
+                Text(label).lineLimit(2).minimumScaleFactor(0.9).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "info.circle").font(.caption)
             }
             .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-            .padding(.horizontal, 11).frame(minHeight: 30)
-            .background(Theme.panelRaised, in: Capsule())
+            .padding(.horizontal, 11).padding(.vertical, 6).frame(minHeight: 30)
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Как считаем цены в вашем городе".tr))
@@ -2602,8 +2604,8 @@ enum EstimatePDFRenderer {
     private static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
     private static let left: CGFloat = 32
     private static let width: CGFloat = 531
-    private static let accent = UIColor(red: 0.95, green: 0.42, blue: 0.22, alpha: 1)
-    private static let accentDark = UIColor(red: 0.75, green: 0.29, blue: 0.12, alpha: 1)
+    private static let accent = Brand.markGreen
+    private static let accentDark = Brand.markGreenText
     private static let columnsX: [CGFloat] = [left, left + 22, left + 210, left + 252, left + 310, left + 385, left + 458]
     private static let columnsWidth: [CGFloat] = [20, 184, 40, 55, 70, 70, 73]
     private static let contentBottom: CGFloat = 770

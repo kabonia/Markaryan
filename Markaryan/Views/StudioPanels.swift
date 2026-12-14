@@ -1502,11 +1502,9 @@ struct EstimatePriceSettingsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text("Как считаем").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 4)
-                PriceRegionChip()
-            }
+            // Подпись цен — своей строкой: рядом с заголовком «Цены: ориентир по Москве, 2026» обрезалась.
+            Text("Как считаем").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+            PriceRegionChip()
             if store.activeProjectID != nil {
                 HStack {
                     Label("Уровень", systemImage: "slider.horizontal.3").foregroundStyle(Theme.ink)

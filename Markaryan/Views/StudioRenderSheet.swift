@@ -227,6 +227,8 @@ struct StudioRenderCard: View {
                         cineWalk()
                     }
                 }
+                // Обе кнопки одной высоты, даже когда у ролика цена второй строкой.
+                .fixedSize(horizontal: false, vertical: true)
             }
             footer
         }
@@ -427,8 +429,9 @@ struct StudioRenderCard: View {
     private var cineTitle: String {
         let title = "Видеоролик прогулки".tr
         guard let price = cinePrice else { return title }
-        if price == .free, billing.me?.enabled == true { return title + " · " + "смотреть".tr }
-        return title + " · " + price.short
+        // Цена — второй строкой: в одну строку рядом с «Фото 360°» подпись обрезалась («…прогулки · беспл…»).
+        if price == .free, billing.me?.enabled == true { return title + "\n" + "смотреть".tr }
+        return title + "\n" + price.short
     }
 
     private var cineAccessibility: String {
@@ -442,10 +445,13 @@ struct StudioRenderCard: View {
                 .font(.system(size: 13, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.85)
                 .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: 44)
                 .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -715,7 +721,7 @@ struct StudioRenderResult: View {
 
     @ViewBuilder private var picture: some View {
         if comparing, let before {
-            BeforeAfterSlider(before: before, after: image)
+            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft)
                 .aspectRatio(image.size.width / max(1, image.size.height), contentMode: .fit)
                 .padding(.horizontal, 8)
         } else {
@@ -728,6 +734,9 @@ struct StudioRenderResult: View {
                 .simultaneousGesture(panWhenZoomed)
                 .onTapGesture(count: 2) { toggleZoom() }
                 .accessibilityLabel(Text((kind == .draft ? "Черновик" : "Рендер HD").tr))
+                .overlay(alignment: .bottomLeading) {
+                    if kind != .draft { MadeByAIBadge().padding(10) }
+                }
                 .accessibilityAddTraits(.isImage)
         }
     }

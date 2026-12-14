@@ -24,7 +24,7 @@ enum DesignPresentationPDF {
     private static let margin: CGFloat = 36
     private static let ink = UIColor(red: 0.12, green: 0.13, blue: 0.13, alpha: 1)
     private static let muted = UIColor(red: 0.45, green: 0.46, blue: 0.45, alpha: 1)
-    private static let accent = UIColor(red: 0.85, green: 0.38, blue: 0.18, alpha: 1)
+    private static let accent = Brand.markGreenText
     private static let paper = UIColor(red: 0.975, green: 0.968, blue: 0.955, alpha: 1)
 
     static func render(_ content: DesignPresentationContent) throws -> URL {

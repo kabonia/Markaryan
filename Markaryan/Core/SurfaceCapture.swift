@@ -30,6 +30,8 @@ struct CaptureResult: Equatable {
     var spread: Double = 0
     /// Предупреждение человеку (точки не в одной плоскости, дуга неровная…); nil — всё хорошо.
     var warning: String? = nil
+    /// Дуга прогибается вниз (тент, чаша, воронка): площадь та же, на листе — «прогибом вниз».
+    var downward = false
 }
 
 struct CapturePoint2: Equatable {
@@ -47,17 +49,17 @@ enum SurfaceCapture {
     static func steps(for kind: SurfaceShapeKind) -> [CaptureStep]? {
         switch kind {
         case .vault, .semicircleVault:
-            return [CaptureStep(role: .leftBase, prompt: "Наведите на левую пяту арки (низ дуги) и добавьте точку", minPoints: 1, maxPoints: 1),
-                    CaptureStep(role: .rightBase, prompt: "Теперь правая пята — низ дуги с другой стороны", minPoints: 1, maxPoints: 1),
-                    CaptureStep(role: .arc, prompt: "Отметьте 2–6 точек по дуге, обязательно верх. Больше точек — точнее", minPoints: 1, maxPoints: 8),
-                    CaptureStep(role: .end, prompt: "Отойдите к другому концу навеса и отметьте любую точку его края", minPoints: 1, maxPoints: 1)]
+            return [CaptureStep(role: .leftBase, prompt: "Наведите на левый край дуги — где она начинается — и добавьте точку", minPoints: 1, maxPoints: 1),
+                    CaptureStep(role: .rightBase, prompt: "Теперь правый край дуги, с другой стороны", minPoints: 1, maxPoints: 1),
+                    CaptureStep(role: .arc, prompt: "Отметьте 2–6 точек по дуге, обязательно самую высокую (или самую низкую). Больше точек — точнее", minPoints: 1, maxPoints: 8),
+                    CaptureStep(role: .end, prompt: "Отойдите к другому концу и отметьте любую точку его края", minPoints: 1, maxPoints: 1)]
         case .segment:
-            return [CaptureStep(role: .leftBase, prompt: "Наведите на левый низ арки и добавьте точку", minPoints: 1, maxPoints: 1),
-                    CaptureStep(role: .rightBase, prompt: "Теперь правый низ арки", minPoints: 1, maxPoints: 1),
-                    CaptureStep(role: .arc, prompt: "Отметьте 2–6 точек по дуге, обязательно верх", minPoints: 1, maxPoints: 8)]
+            return [CaptureStep(role: .leftBase, prompt: "Наведите на левый край дуги — где она начинается — и добавьте точку", minPoints: 1, maxPoints: 1),
+                    CaptureStep(role: .rightBase, prompt: "Теперь правый край дуги, с другой стороны", minPoints: 1, maxPoints: 1),
+                    CaptureStep(role: .arc, prompt: "Отметьте 2–6 точек по дуге, обязательно самую высокую (или самую низкую)", minPoints: 1, maxPoints: 8)]
         case .dome, .cone:
             return [CaptureStep(role: .rim, prompt: "Отметьте 3–8 точек по нижнему краю, обходя его по кругу", minPoints: 3, maxPoints: 8),
-                    CaptureStep(role: .top, prompt: kind == .dome ? "Наведите на самый верх купола" : "Наведите на вершину конуса", minPoints: 1, maxPoints: 1)]
+                    CaptureStep(role: .top, prompt: kind == .dome ? "Наведите на самый верх купола (или на дно чаши)" : "Наведите на вершину конуса (или на дно воронки)", minPoints: 1, maxPoints: 1)]
         case .hipRoof:
             return [CaptureStep(role: .corner, prompt: "Отметьте 4 угла основания по порядку обхода", minPoints: 4, maxPoints: 4),
                     CaptureStep(role: .top, prompt: "Наведите на вершину шатра", minPoints: 1, maxPoints: 1)]
@@ -65,7 +67,7 @@ enum SurfaceCapture {
             return [CaptureStep(role: .rim, prompt: "Отметьте 3–8 точек по краю круга", minPoints: 3, maxPoints: 8)]
         case .rectangle, .triangle, .trapezoid, .polygon:
             return [CaptureStep(role: .corner, prompt: "Отметьте углы по порядку обхода — по краю поверхности", minPoints: 3, maxPoints: 16)]
-        case .wave, .sector:
+        case .wave, .sector, .cylinder, .curvedWall:
             return nil
         }
     }
@@ -83,7 +85,8 @@ enum SurfaceCapture {
         case .vault, .semicircleVault, .segment:
             let left = try need(.leftBase, 1)[0], right = try need(.rightBase, 1)[0]
             let fit = try fitArc(left: left, right: right, arc: try need(.arc, 1))
-            var result = CaptureResult(kind: kind == .segment ? .segment : .vault, values: ["span": fit.span, "rise": fit.rise], spread: fit.spread)
+            var result = CaptureResult(kind: kind == .segment ? .segment : .vault, values: ["span": fit.span, "rise": fit.rise], spread: fit.spread,
+                                       downward: fit.downward)
             if kind != .segment {
                 let end = try need(.end, 1)[0]
                 let length = abs((end - left).dot(fit.normal))
@@ -102,9 +105,11 @@ enum SurfaceCapture {
             var result = CaptureResult(kind: kind, values: ["diameter": circle.radius * 2], spread: circle.spread)
             if kind != .circle {
                 let top = try need(.top, 1)[0]
+                // Выше края — купол, конус; ниже — чаша, воронка (прогиб вниз).
                 let rise = (top - circle.center).dot(circle.normal.y >= 0 ? circle.normal : circle.normal * -1)
-                guard rise > 0.05 else { throw SurfaceCaptureError(message: "Верх не выше края: наведите на самую высокую точку.") }
-                result.values["rise"] = rise
+                guard abs(rise) > 0.05 else { throw SurfaceCaptureError(message: "Верх на уровне края: наведите на самую высокую (или самую низкую) точку.") }
+                result.values["rise"] = abs(rise)
+                result.downward = rise < 0
             }
             if circle.spread > 0.05 { result.warning = localized("Точки края не ложатся на круг (разброс %@) — переснимите их.", lengthText(circle.spread)) }
             return result
@@ -123,7 +128,7 @@ enum SurfaceCapture {
             return result
         case .rectangle, .triangle, .trapezoid, .polygon:
             return try flatContour(try need(.corner, 3))
-        case .wave, .sector:
+        case .wave, .sector, .cylinder, .curvedWall:
             throw SurfaceCaptureError(message: "Эту форму камерой не меряют — введите размеры.")
         }
     }
@@ -136,6 +141,8 @@ enum SurfaceCapture {
         /// Нормаль к плоскости дуги — вдоль навеса.
         let normal: P3
         let spread: Double
+        /// Точки дуги ниже краёв — прогиб вниз (подъём `rise` — его глубина).
+        var downward = false
     }
 
     /// Дуга окружности через обе пяты: центр — на перпендикуляре к середине пролёта, на высоте k над линией пят.
@@ -151,17 +158,20 @@ enum SurfaceCapture {
         guard vertical.length > 0.3 else { throw SurfaceCaptureError(message: "Пяты одна над другой: отметьте низ дуги слева и справа.") }
         let e2 = vertical.unit
         let normal = e1.cross(e2)
-        let uv = arc.map { p -> (u: Double, v: Double) in let d = p - left; return (d.dot(e1), d.dot(e2)) }
+        var uv = arc.map { p -> (u: Double, v: Double) in let d = p - left; return (d.dot(e1), d.dot(e2)) }
+        // Все точки ниже краёв — прогиб вниз: считаем как зеркальную дугу вверх, площадь та же.
+        let downward = uv.allSatisfy { $0.v < -0.02 }
+        if downward { uv = uv.map { ($0.u, -$0.v) } }
         let vv = uv.reduce(0) { $0 + $1.v * $1.v }
         guard vv > 1e-4, uv.allSatisfy({ $0.v > 0.02 }) else {
-            throw SurfaceCaptureError(message: "Точки дуги должны быть выше пят — отметьте дугу над ними.")
+            throw SurfaceCaptureError(message: "Точки дуги должны быть все выше краёв или все ниже — отметьте одну дугу.")
         }
         let k = uv.reduce(0) { $0 + $1.v * ($1.u * $1.u - span * $1.u + $1.v * $1.v) } / (2 * vv)
         let radius = (span * span / 4 + k * k).squareRoot()
         let rise = k + radius
         guard rise > 0.02 else { throw SurfaceCaptureError(message: "Не получилось подобрать дугу — переснимите точки.") }
         let spread = (uv.reduce(0) { sum, p in let d = hypot(p.u - span / 2, p.v - k) - radius; return sum + d * d } / Double(uv.count)).squareRoot()
-        return ArcFit(span: span, rise: rise, normal: normal, spread: spread)
+        return ArcFit(span: span, rise: rise, normal: normal, spread: spread, downward: downward)
     }
 
     // MARK: Плоскость и круг

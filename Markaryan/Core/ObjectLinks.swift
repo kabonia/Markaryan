@@ -9,11 +9,11 @@ import SwiftUI
         case houseScan, docEstimate, calculation, picture, photoScan
         var title: String {
             switch self {
-            case .houseScan: "3D‑обмеры дома"
+            case .houseScan: "Макеты дома снаружи"
             case .docEstimate: "Сметы"
             case .calculation: "Расчёты"
             case .picture: "Визуализации"
-            case .photoScan: "Фото‑3D модели"
+            case .photoScan: "3D‑модели предметов и участка"
             }
         }
         var icon: String {

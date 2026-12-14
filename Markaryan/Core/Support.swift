@@ -52,7 +52,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         ("idea", "Предложение", "lightbulb.fill"),
         ("other", "Другое", "ellipsis.bubble.fill"),
     ]
-    static let features = ["3D‑обмер дома", "Дизайн‑проект комнаты", "Визуализация", "Счёт по фото", "Смета по документам",
+    static let features = ["Макет дома снаружи", "Дизайн‑проект комнаты", "Визуализация", "Счёт по фото", "Смета по документам",
                            "Цены по рынку", "Вопрос ИИ", "Помощник", "Скан комнаты", "Калькуляторы и сметы", "Оплата и баланс", "Другое"]
 
     @Published private(set) var tickets: [SupportTicket] = []
@@ -96,9 +96,24 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
                                    "appVersion": Brand.appVersion, "device": UIDevice.current.model, "language": AppLanguage.code]
         if let feature { body["feature"] = feature }
         if let jpeg = photo.flatMap(Self.jpeg) { body["photo"] = jpeg.base64EncodedString() }
+        // Операция прикладывается сама: последнее списание за двое суток и версия — оператору не нужно переспрашивать.
+        let attachment = await operationNote()
+        body["operation"] = attachment
+        body["text"] = String((text + "\n\n" + attachment).prefix(2000))
         let ticket = await post("v1/support/tickets", body)
         if let ticket { upsert(ticket); markSeen(ticket) }
         return ticket
+    }
+
+    /// «Приложено: операция 13:01 · −4 кр. («Примерка»), версия 3.2 (180)» — без фото и цен.
+    func operationNote() async -> String {
+        let billing = BillingCenter.shared
+        if billing.history.isEmpty, billing.me?.enabled == true { await billing.loadHistory() }
+        if let op = billing.history.first(where: { $0.isSpend }), Date().timeIntervalSince(op.date) < 2 * 86_400 {
+            return String(format: "Приложено: операция %@ · −%lld кр. («%@»), версия %@".tr,
+                          op.date.formatted(date: .abbreviated, time: .shortened), op.credits, op.title, Brand.appVersion)
+        }
+        return String(format: "Приложено: версия %@".tr, Brand.appVersion)
     }
 
     func reply(_ ticket: SupportTicket, text: String, photo: UIImage?) async -> Bool {
@@ -277,7 +292,7 @@ extension SupportCenter {
         let t = text.lowercased()
         func pick(_ prefix: String) -> String? { features.first { $0.lowercased().hasPrefix(prefix) } }
         let rules: [([String], String)] = [
-            (["обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
+            (["макет дома", "дом снаружи", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
             (["счёт по фото", "счет по фото", "в пачке", "посчитать по фото", "photo count"], "счёт по фото"),
             (["по документам", "чертеж", "чертёж", "drawings"], "смета по документам"),
             (["цены по рынку", "рыночн", "market price"], "цены по рынку"),

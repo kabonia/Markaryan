@@ -303,6 +303,15 @@ struct PaymentStage: Codable, Hashable, Identifiable {
     var condition = ""
     var percent: Double
     var isRetention = false
+    /// Когда платить; nil — по условию этапа, без даты.
+    var due: Date? = nil
+    /// Кому: имя (и участник команды объекта, если выбран оттуда).
+    var payee: String = ""
+    var payeeID: UUID? = nil
+    /// Напомнить уведомлением накануне и в день оплаты.
+    var remind: Bool = false
+    /// Сколько процентов суммы этапа оставить до исправления замечаний (0 — платить целиком).
+    var hold: Double = 0
 
     init(id: UUID = UUID(), title: String, condition: String = "", percent: Double, isRetention: Bool = false) {
         self.id = id; self.title = title; self.condition = condition; self.percent = percent; self.isRetention = isRetention
@@ -316,6 +325,11 @@ struct PaymentStage: Codable, Hashable, Identifiable {
         condition = (try? c.decodeIfPresent(String.self, forKey: .condition)) ?? ""
         percent = (try? c.decodeIfPresent(Double.self, forKey: .percent)) ?? 0
         isRetention = (try? c.decodeIfPresent(Bool.self, forKey: .isRetention)) ?? false
+        due = (try? c.decodeIfPresent(Date.self, forKey: .due)) ?? nil
+        payee = (try? c.decodeIfPresent(String.self, forKey: .payee)) ?? ""
+        payeeID = (try? c.decodeIfPresent(UUID.self, forKey: .payeeID)) ?? nil
+        remind = (try? c.decodeIfPresent(Bool.self, forKey: .remind)) ?? false
+        hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? 0
     }
 
     static func sum(_ stages: [PaymentStage]) -> Double { stages.reduce(0) { $0 + $1.percent } }
@@ -903,7 +917,7 @@ private final class ProposalLayout {
 
     // «Изумруд с золотом» — the app's palette on white paper.
     private let ink = UIColor(red: 0.086, green: 0.141, blue: 0.122, alpha: 1)
-    private let emerald = UIColor(red: 0.059, green: 0.420, blue: 0.333, alpha: 1)
+    private let emerald = Brand.markGreenText
     private let gold = UIColor(red: 0.580, green: 0.435, blue: 0.157, alpha: 1)
     private let muted = UIColor(red: 0.400, green: 0.392, blue: 0.361, alpha: 1)
     private let goldTint = UIColor(red: 0.965, green: 0.925, blue: 0.835, alpha: 1)
