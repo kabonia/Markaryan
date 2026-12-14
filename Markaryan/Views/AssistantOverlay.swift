@@ -74,6 +74,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     @Published private(set) var safeInsets = UIEdgeInsets.zero
     /// Место шара Ники на верхнем экране (`NikaOrbSlot`, в координатах окна): шар, пока его не двигали, встаёт сюда.
     @Published private(set) var orbSlot: CGRect?
+    /// Открыта вкладка «Дом» — только там первая подсказка над шаром.
+    @Published private(set) var onHomeTab = false
 
     /// Где окно ловит касания: панель разговора и шар.
     private var panelRects: [CGRect] = []
@@ -189,6 +191,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         if inline != inlineOrbVisible { inlineOrbVisible = inline }
         if insets != safeInsets { safeInsets = insets }
         if Self.differs(slot, orbSlot) { orbSlot = slot }
+        let home = HelperCenter.shared.store?.tab == 0
+        if home != onHomeTab { onHomeTab = home }
     }
 
     private static func differs(_ a: CGRect?, _ b: CGRect?) -> Bool {
@@ -418,7 +422,8 @@ struct AssistantOverlayRoot: View {
                 Color.clear
                 if showsOrb {
                     let insets = overlay.safeInsets
-                    NikaFloatingOrb(isOff: consent.record?.granted == false, defaultBottom: orbDefaultBottom(geo.size)) {
+                    NikaFloatingOrb(isOff: consent.record?.granted == false, defaultBottom: orbDefaultBottom(geo.size),
+                                    onDragStart: dismissHint) {
                         dismissHint()
                         // Как в макете: касание — лист «Чем помочь?»; голос включает фиолетовый микрофон в листе.
                         VoiceAssistantModel.shared.openSheet()
@@ -478,24 +483,28 @@ struct AssistantOverlayRoot: View {
 
     // MARK: Первая подсказка над шаром
 
-    /// «Скажите: «Убери ковёр в спальне»» над шаром, хвостиком к нему; касание прячет.
+    /// «Скажите Нике: «Хочу ремонт в ванной»» над шаром, хвостиком к нему; касание или × прячет.
     @ViewBuilder private func hintBubble(_ size: CGSize) -> some View {
         if showsHint, showsOrb, !touring, let frame = orbFrame {
             let onLeft = frame.midX < size.width / 2
-            NikaHintBubble(onLeft: onLeft, tailCenter: frame.width / 2)
+            NikaHintCard(onLeft: onLeft, tailCenter: frame.width / 2) {
+                // × — больше не показывать.
+                hintShows = max(hintShows, 2)
+                dismissHint()
+            }
                 .onTapGesture { dismissHint() }
                 .assistantHitArea()
                 .frame(maxWidth: max(size.width - 24, 0), alignment: onLeft ? .leading : .trailing)
                 .padding(onLeft ? .leading : .trailing, onLeft ? frame.minX : size.width - frame.maxX)
-                .padding(.bottom, size.height - frame.minY + 8)
+                .padding(.bottom, size.height - frame.minY + 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onLeft ? .bottomLeading : .bottomTrailing)
                 .transition(.scale(scale: 0.85, anchor: onLeft ? .bottomLeading : .bottomTrailing).combined(with: .opacity))
         }
     }
 
-    /// Только на корне вкладки, пока шар стоит на месте по умолчанию: после первого перетаскивания — больше никогда.
+    /// Только на «Доме» нового человека, пока шар стоит на месте по умолчанию: после первого перетаскивания — больше никогда.
     private var hintAllowed: Bool {
-        showsOrb && !touring && tabsShown && orbY < 0
+        showsOrb && !touring && tabsShown && overlay.onHomeTab && orbY < 0
     }
 
     private func runHint() async {
@@ -523,39 +532,60 @@ struct AssistantOverlayRoot: View {
 
 // MARK: - Подсказка над шаром
 
-/// Тёмный пузырь «Скажите: «Убери ковёр в спальне»» с хвостиком вниз — к шару Ники (у его края).
-private struct NikaHintBubble: View {
+/// Белая карточка «Скажите Нике: «Хочу ремонт в ванной»» с крестиком; хвостик внизу смотрит на шар (у его края).
+private struct NikaHintCard: View {
     let onLeft: Bool
-    /// От края пузыря до центра шара: хвостик смотрит на шар.
+    /// От края карточки до центра шара: хвостик смотрит на шар.
     let tailCenter: CGFloat
+    let close: () -> Void
+    @ObservedObject private var memory = AssistantMemory.shared
+    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
+
+    /// «Скажите Нике:» / «Скажите Максу:»; своё имя не склоняем — «Скажите помощнику:».
+    private var sayTo: String {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return "Скажите Нике:".tr
+        case .max: return "Скажите Максу:".tr
+        case .custom: return "Скажите помощнику:".tr
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(OrbPalette.hintMint)
-            Text("Скажите:")
-                .foregroundStyle(Color.white)
-            Text("«Убери ковёр в спальне»")
-                .fontWeight(.heavy)
-                .foregroundStyle(OrbPalette.hintMint)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: sayTo)
+            Text("«Хочу ремонт в ванной»").fontWeight(.semibold)
         }
-        .font(.footnote.weight(.semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .font(.system(size: 14))
+        .lineSpacing(2)
+        .foregroundStyle(Theme.ink)
+        .fixedSize()
+        .padding(EdgeInsets(top: 10, leading: 13, bottom: 11, trailing: 34))
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(NikaInk.text3)
+                    .frame(width: 20, height: 20)
+                    .background(NikaInk.panel2, in: Circle())
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
+        }
         .background(alignment: onLeft ? .bottomLeading : .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Theme.Day.ink)
-                .frame(width: 14, height: 14)
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Theme.panel)
+                .frame(width: 12, height: 12)
                 .rotationEffect(.degrees(45))
-                .offset(x: onLeft ? tailCenter - 7 : 7 - tailCenter, y: 6)
+                .offset(x: onLeft ? tailCenter - 6 : 6 - tailCenter, y: 6)
         }
-        .background(Theme.Day.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 15, x: 0, y: 14)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .compositingGroup()
+        .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.07), radius: 3, x: 0, y: 2)
+        .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.12), radius: 18, x: 0, y: 16)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

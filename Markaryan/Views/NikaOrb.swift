@@ -114,6 +114,8 @@ struct NikaFloatingOrb: View {
     var isOff = false
     /// От низа безопасной зоны до шара, пока его не двигали: над вкладками — 70, без вкладок — 16.
     var defaultBottom: CGFloat = 70
+    /// Шар начали тащить (спрятать подсказку над ним).
+    var onDragStart: (() -> Void)? = nil
     var action: () -> Void
 
     static let onLeftKey = "nika.orb.onLeft"
@@ -137,9 +139,10 @@ struct NikaFloatingOrb: View {
     static let edge: CGFloat = 12     // отступ от края после прилипания
     private var touch: CGFloat { Self.touch }
 
-    init(isOff: Bool = false, defaultBottom: CGFloat = 70, action: @escaping () -> Void) {
+    init(isOff: Bool = false, defaultBottom: CGFloat = 70, onDragStart: (() -> Void)? = nil, action: @escaping () -> Void) {
         self.isOff = isOff
         self.defaultBottom = defaultBottom
+        self.onDragStart = onDragStart
         self.action = action
     }
 
@@ -163,6 +166,7 @@ struct NikaFloatingOrb: View {
                 .gesture(
                     DragGesture(minimumDistance: 7)
                         .onChanged { value in
+                            if !dragging { onDragStart?() }
                             dragging = true
                             drag = value.translation
                         }

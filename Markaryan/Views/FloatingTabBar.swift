@@ -347,135 +347,29 @@ struct FloatingTabBar: View {
 
 /// Цвета шара помощника.
 enum OrbPalette {
-    /// Конический градиент: изумруд → голубой → индиго → фиолетовый → розовый → янтарный → снова изумруд.
-    static let colors: [Color] = [
-        Color(red: 0.098, green: 0.706, blue: 0.549),   // #19B48C
-        Color(red: 0.184, green: 0.659, blue: 1.000),   // #2FA8FF
-        Color(red: 0.357, green: 0.361, blue: 1.000),   // #5B5CFF
-        Color(red: 0.635, green: 0.302, blue: 1.000),   // #A24DFF
-        Color(red: 1.000, green: 0.373, blue: 0.635),   // #FF5FA2
-        Color(red: 1.000, green: 0.702, blue: 0.278),   // #FFB347
-        Color(red: 0.098, green: 0.706, blue: 0.549)    // #19B48C
-    ]
     static let indigo = Color(red: 0.357, green: 0.361, blue: 1.000)    // #5B5CFF — тень под шаром
     static let violet = Color(red: 0.635, green: 0.302, blue: 1.000)    // #A24DFF — свечение
-    static let ring = Color(red: 0.486, green: 0.361, blue: 1.000)      // #7C5CFF — кольца и ореол
-    static let depth = Color(red: 0.078, green: 0.039, blue: 0.235)     // #140A3C — глубина снизу
     static let hintMint = Color(red: 0.608, green: 0.906, blue: 0.812)  // #9BE7CF — акцент тёмной подсказки
 }
 
-/// Голосовой шар помощника: конический градиент, белый блик и шесть белых полосок‑волн. В покое медленно вращается
-/// и мягко «дышит» свечением; при `listening` полоски следуют `level` (0…1, громкость микрофона), вокруг пульсирует
-/// кольцо. 64 pt — в панели вкладок, 84 pt — в панели разговора. При «Уменьшении движения» не вращается и не пульсирует.
+/// Голосовой шар помощника — тот же сине‑фиолетовый шар Ники из макета (`NikaOrb`) на всех экранах. Пока помощник
+/// слушает или говорит (`listening`), шар чуть растёт за громкостью `level` (0…1). ИИ выключен — шар серый и не движется.
+/// При «Уменьшении движения» не вращается.
 struct VoiceOrb: View {
     var size: CGFloat = 64
     var listening = false
     var level: Double = 0
 
+    @ObservedObject private var consent = AIConsent.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spinning = false
-    @State private var breathing = false
-
-    private static let baseHeights: [CGFloat] = [8, 16, 24, 14, 20, 10]
 
     var body: some View {
-        ZStack {
-            glow
-            if listening { OrbPulseRing(size: size) }
-            sphere
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            spinning = true
-            breathing = true
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// Мягкий ореол вокруг шара: «дышит» в покое.
-    private var glow: some View {
-        Circle()
-            .fill(RadialGradient(colors: [OrbPalette.ring.opacity(0.42), OrbPalette.ring.opacity(0)],
-                                 center: .center, startRadius: size * 0.3, endRadius: size * 0.9))
-            .frame(width: size * 1.8, height: size * 1.8)
-            .scaleEffect(breathing ? 1.06 : 0.92)
-            .opacity(breathing ? 1 : 0.6)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: breathing)
-            .allowsHitTesting(false)
-    }
-
-    private var sphere: some View {
-        ZStack {
-            Circle()
-                .fill(AngularGradient(colors: OrbPalette.colors, center: .center, startAngle: .degrees(120), endAngle: .degrees(480)))
-                .rotationEffect(.degrees(spinning ? 360 : 0))
-                .animation(reduceMotion ? nil : .linear(duration: 12).repeatForever(autoreverses: false), value: spinning)
-            Circle()
-                .fill(RadialGradient(colors: [OrbPalette.depth.opacity(0.35), OrbPalette.depth.opacity(0)],
-                                     center: UnitPoint(x: 0.5, y: 1.2), startRadius: 0, endRadius: size * 0.715))
-            Circle()
-                .fill(RadialGradient(
-                    stops: [
-                        Gradient.Stop(color: Color.white.opacity(0.95), location: 0),
-                        Gradient.Stop(color: Color.white.opacity(0.95), location: 0.16),
-                        Gradient.Stop(color: Color.white.opacity(0), location: 1)
-                    ],
-                    center: UnitPoint(x: 0.34, y: 0.28), startRadius: 0, endRadius: size * 0.31
-                ))
-            waves
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .background {
-            Circle()
-                .fill(Theme.panel.opacity(0.95))
-                .padding(size > 90 ? -6 : -4)
-                .shadow(color: OrbPalette.indigo.opacity(0.55), radius: size * 0.23, x: 0, y: size * 0.25)
-                .shadow(color: OrbPalette.violet.opacity(0.35), radius: size * 0.27, x: 0, y: 0)
-        }
-    }
-
-    /// Шесть белых полосок‑волн; когда помощник слушает — их высота следует громкости.
-    private var waves: some View {
-        let scale = size / 64
-        let barWidth: CGFloat = size > 90 ? 6 : 3.4 * scale
-        let spacing: CGFloat = size > 90 ? 5 : 3 * scale
-        return HStack(spacing: spacing) {
-            ForEach(0..<6, id: \.self) { index in
-                Capsule()
-                    .fill(Color.white)
-                    .frame(width: barWidth, height: barHeight(index) * scale)
-                    .shadow(color: Color.white.opacity(0.8), radius: 3)
-            }
-        }
-        .animation(.easeOut(duration: 0.12), value: level)
-        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: listening)
-    }
-
-    private func barHeight(_ index: Int) -> CGFloat {
-        let base = Self.baseHeights[index]
-        guard listening else { return base }
-        let loud = min(max(level, 0), 1)
-        let wobble = 0.55 + 0.45 * abs(sin(Double(index) * 1.9 + loud * 7.3))
-        return max(5, base * CGFloat(0.45 + 1.05 * loud * wobble))
-    }
-}
-
-/// Пульсирующее кольцо вокруг шара, пока помощник слушает.
-private struct OrbPulseRing: View {
-    let size: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanding = false
-
-    var body: some View {
-        Circle()
-            .stroke(OrbPalette.ring.opacity(0.35), lineWidth: 2)
-            .frame(width: size * 1.28, height: size * 1.28)
-            .scaleEffect(expanding ? 1.22 : 0.96)
-            .opacity(expanding ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 1.2).repeatForever(autoreverses: false), value: expanding)
-            .onAppear { expanding = !reduceMotion }
-            .allowsHitTesting(false)
+        let loud = listening && !reduceMotion ? CGFloat(min(max(level, 0), 1)) : 0
+        NikaOrb(size: size, isOff: consent.record?.granted == false)
+            .scaleEffect(1 + 0.08 * loud)
+            .animation(.easeOut(duration: 0.12), value: loud)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 

@@ -12962,29 +12962,6 @@
         }
       }
     },
-    "«Убери ковёр в спальне»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Remove the rug in the bedroom”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Quita la alfombra del dormitorio»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“把卧室的地毯移走”"
-          }
-        }
-      }
-    },
     "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом": {
       "extractionState": "manual",
       "localizations": {
@@ -13027,6 +13004,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "“房间 360° 照片”——照片级房间；在室外，“街景 360° 照片”绘制外立面、露台和院子。“3D 模型 / 360° 照片”切换视图。"
+          }
+        }
+      }
+    },
+    "«Хочу ремонт в ванной»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“I want to renovate the bathroom”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Quiero reformar el baño»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“我想装修浴室”"
           }
         }
       }
@@ -179296,6 +179295,50 @@
         }
       }
     },
+    "Скажите Максу:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell Max:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile a Max:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对 Max 说："
+          }
+        }
+      }
+    },
+    "Скажите Нике:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell Nika:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile a Nika:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对 Nika 说："
+          }
+        }
+      }
+    },
     "Скажите голосом: «Потратил 20 тысяч на плитку» или «Задача купить клей».": {
       "extractionState": "manual",
       "localizations": {
@@ -179411,6 +179454,28 @@
         }
       }
     },
+    "Скажите помощнику:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell the assistant:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile al asistente:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对助手说："
+          }
+        }
+      }
+    },
     "Скажите — и всё сделаю": {
       "extractionState": "manual",
       "localizations": {
@@ -179499,29 +179564,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "告诉我要做什么"
-          }
-        }
-      }
-    },
-    "Скажите:": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Say:"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Di:"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "试着说："
           }
         }
       }
