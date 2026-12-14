@@ -587,7 +587,7 @@ struct PaymentStagesEditor: View {
             }
             if !stages.isEmpty {
                 Section {
-                    ForEach($stages) { $stage in
+                    ForEach(rows: $stages) { $stage in
                         PaymentStageRow(stage: $stage, amount: amount(for: stage.id))
                     }
                     .onDelete { stages.remove(atOffsets: $0) }
@@ -685,7 +685,7 @@ struct ProposalScheduleEditor: View {
             Text("Шумные работы в субботу во многих регионах ограничены — уточните правила дома и региона.").font(.caption).foregroundStyle(Theme.muted)
         }
         let spans = schedule.spans()
-        ForEach($schedule.stages) { $stage in
+        ForEach(rows: $schedule.stages) { $stage in
             Stepper(value: $stage.days, in: 0...365) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stage.title.tr).font(.subheadline).foregroundStyle(Theme.ink)

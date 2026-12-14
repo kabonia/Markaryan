@@ -124,7 +124,7 @@ enum HouseFromRoomsStore {
             let result = await Task.detached(priority: .userInitiated) {
                 HouseBuildBox(value: HouseAssembly.assemble(box.value.0, options: box.value.1))
             }.value.value
-            let poses = Dictionary(uniqueKeysWithValues: result.rooms.map { ($0.id, $0.pose) })
+            let poses = Dictionary(result.rooms.map { ($0.id, $0.pose) }, uniquingKeysWith: { first, _ in first })
             withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
                 for i in rooms.indices { if let pose = poses[rooms[i].id] { rooms[i].pose = pose } }
                 loose = result.loose
@@ -253,7 +253,7 @@ enum HouseFromRoomsStore {
         let id = progress.apartmentID ?? UUID()
         let name = store.inObject ? store.passport.name : "Мой дом".tr
         let plans = HouseAssembly.plans(included, apartmentID: id, name: name)
-        let byID = Dictionary(uniqueKeysWithValues: plans.map { ($0.id, $0) })
+        let byID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         store.floorPlans = store.floorPlans.map { plan in
             if let updated = byID[plan.id] { return updated }
             // Выключенная из дома комната — снова сама по себе.

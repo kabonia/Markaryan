@@ -73,7 +73,10 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         let input = HouseBuildBox(value: (plans, chosen))
         let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<[(Int, SCNNode)]> in
             let layouts = StudioHouseStage.layouts(input.value.0)
-            return HouseBuildBox(value: layouts.map { ($0.level, StudioHouseStage.floorNode($0.level, layout: $0.layout, chosen: input.value.1)) })
+            let nodes = layouts.map { ($0.level, StudioHouseStage.floorNode($0.level, layout: $0.layout, chosen: input.value.1)) }
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда этаж уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: nodes)
         }.value
         build(plans: plans, chosen: chosen, prebuilt: Dictionary(made.value, uniquingKeysWith: { a, _ in a }))
     }

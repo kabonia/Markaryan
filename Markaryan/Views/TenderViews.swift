@@ -257,7 +257,14 @@ struct TenderDetailView: View {
                 }
                 .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                // Тендера ещё нет в памяти: без сети — причина под колёсиком (потяните вниз, чтобы повторить), а не вечная загрузка.
+                VStack(spacing: 12) {
+                    ProgressView()
+                    if let e = center.error {
+                        Text(e.tr).font(.caption).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
             }
         }
         .screenBackground(mesh: false)

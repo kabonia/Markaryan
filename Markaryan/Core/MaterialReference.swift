@@ -237,7 +237,7 @@ struct MaterialReferencesSection: View {
             }
             Text("Плитка, фасад, унитаз, раковина, обои, ламинат, светильник — пришлите фото или файл, ИИ узнает, что это, спросит, куда и как, и поставит именно это.")
                 .font(.caption).foregroundStyle(Theme.muted)
-            ForEach($items) { $item in MaterialReferenceCard(item: $item, retry: { recognize(item.id) }, remove: { items.removeAll { $0.id == item.id } }) }
+            ForEach(rows: $items) { $item in MaterialReferenceCard(item: $item, retry: { recognize(item.id) }, remove: { items.removeAll { $0.id == item.id } }) }
             if items.count < Self.limit {
                 HStack(spacing: 8) {
                     PhotosPicker(selection: $picked, maxSelectionCount: Self.limit - items.count, matching: .images) { chip("Фото", "photo") }
