@@ -138,6 +138,17 @@ extension RoomModelItem.Layer {
         }
     }
 
+    /// Название в «Этажах» студии: там рядом свой слой «Мебель» — этот ясно, что со скана.
+    var studioTitle: String {
+        switch self {
+        case .structure: return title
+        case .furniture: return "Мебель со скана"
+        case .appliance: return "Техника со скана"
+        case .plumbing: return "Сантехника со скана"
+        case .other: return "Остальное со скана"
+        }
+    }
+
     var icon: String {
         switch self {
         case .structure: return "building.columns"

@@ -356,6 +356,20 @@ for cell in partly.missing.prefix(40) {
 let watched = RoomModelCoverage.compute(room: room, views: fromCentre.map { views[$0] })
 check(watched.blockedByPerson > 0 && watched.blockedByPerson < watched.missing.count + 1, "нет отметки «закрывал человек»: \(watched.blockedByPerson)")
 
+// Кольцо снятого по сторонам (оси скана: комната повёрнута на 0,5 рад). Стена x = 4 — секторы 0–1, стена x = 0 — 6–7.
+check(partly.wallSectors.count == RoomModelCoverage.sectors && partly.flatSectors.count == RoomModelCoverage.sectors, "секторов: \(partly.wallSectors.count)")
+check(partly.wallSectors[0] > 0.6 && partly.wallSectors[1] > 0.6, "сняты секторы стены x = 4: \(partly.wallSectors)")
+check(partly.wallSectors[6] < 0.3 && partly.wallSectors[7] < 0.3, "не сняты секторы стены x = 0: \(partly.wallSectors)")
+check(fully.wallSectors.allSatisfy { $0 < 0 || $0 > 0.6 } && fully.wallSectors[6] > 0.8 && fully.wallSectors[7] > 0.8, "все стороны при полной съёмке: \(fully.wallSectors)")
+check(fully.flatSectors.filter { $0 >= 0 }.count >= 10 && fully.flatSectors.allSatisfy { $0 < 0 || $0 > 0.5 }, "пол и потолок по сторонам: \(fully.flatSectors)")
+// Куда смотрит камера: на восток — стена x = 4 (сектор 0), на север — стена z = 3 (сектор 3), вниз — пол у угла (сектор 8).
+check(partly.facing == 0, "взгляд на восток: сектор \(String(describing: partly.facing))")
+check(RoomModelCoverage.compute(room: room, views: [], camera: lookNorth.cameraToWorld).facing == 3, "взгляд на север: сектор 3")
+let lookDown = shot(spots[1], yaw: 0, pitch: -1.4)
+check(RoomModelCoverage.compute(room: room, views: [], camera: lookDown.cameraToWorld).facing == 8, "взгляд в пол у угла: сектор 8")
+check(watched.facing == nil, "без камеры сектора взгляда нет")
+check(RoomModelCoverage.sector(-0.01) == RoomModelCoverage.sectors - 1 && RoomModelCoverage.sector(2 * .pi + 0.01) == 0, "сектор по углу за кругом")
+
 // Сверка с рулеткой: план растянут на 3 % — комната для сборки сжимается обратно, готовая модель растягивается.
 do {
     let k: Float = 1.03

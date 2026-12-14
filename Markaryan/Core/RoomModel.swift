@@ -380,6 +380,14 @@ struct RoomModelCoverage {
     var missing: [Cell] = []
     /// Сколько из пропусков закрывал человек.
     var blockedByPerson: Int { missing.filter { $0.person }.count }
+    /// Секторов в кольце снятого (как у «Обхода дома»).
+    static let sectors = 12
+    /// Снятое по сторонам вокруг середины комнаты, 0…1 (−1 — в этой стороне снимать нечего): стены и отдельно пол
+    /// с потолком. Сектор 0 смотрит по оси x скана, дальше — к оси z (как на мини‑карте: x вправо, z вниз).
+    var wallSectors: [Float] = []
+    var flatSectors: [Float] = []
+    /// Сектор, куда смотрит камера (nil — камеры нет или луч не попал в комнату).
+    var facing: Int? = nil
 
     /// `camera` — где сейчас телефон (камера → мир), для подсказки «слева / справа / позади».
     static func compute(room: RoomModelRoom, views: [RoomModelView], camera: [Float]? = nil, step: Float = 0.3) -> RoomModelCoverage {
@@ -387,6 +395,13 @@ struct RoomModelCoverage {
         var total = [Int](repeating: 0, count: 3), seen = [Int](repeating: 0, count: 3)
         var lost: [(kind: RoomModelSurface.Kind, sum: SIMD3<Float>, count: Int)] = []
         var result = RoomModelCoverage()
+        // Стороны — вокруг середины комнаты, в осях скана (комната в скане повёрнута на `turn`).
+        let middle = Self.middle(room.polygon)
+        let toWorld = LidarMesher.rigidInverse(room.worldToRoom)
+        let turn = atan2(toWorld[2], toWorld[0])
+        func sector(_ x: Float, _ z: Float) -> Int { Self.sector(atan2(z - middle.y, x - middle.x) + turn) }
+        var sectorTotal = [[Int]](repeating: [Int](repeating: 0, count: sectors), count: 2)
+        var sectorSeen = sectorTotal
         for surface in RoomModelBuilder.surfaces(of: room) {
             let slot = surface.kind == .wall ? 0 : surface.kind == .floor ? 1 : 2
             var lostSum = SIMD3<Float>(0, 0, 0)
@@ -413,6 +428,9 @@ struct RoomModelCoverage {
                 }
                 if !good && !person && blocked { continue }
                 total[slot] += 1
+                let band = slot == 0 ? 0 : 1, side = sector(p.x, p.z)
+                sectorTotal[band][side] += 1
+                if good { sectorSeen[band][side] += 1 }
                 if good { seen[slot] += 1; continue }
                 lostSum += p; lostCount += 1
                 result.missing.append(Cell(center: p, u: surface.u, v: surface.v, normal: surface.normal, half: half, person: person))
@@ -423,6 +441,12 @@ struct RoomModelCoverage {
         result.walls = share(0); result.floor = share(1); result.ceiling = share(2)
         let all = total.reduce(0, +)
         result.fraction = all > 0 ? Float(seen.reduce(0, +)) / Float(all) : 0
+        func shares(_ band: Int) -> [Float] {
+            (0..<sectors).map { k in sectorTotal[band][k] > 0 ? Float(sectorSeen[band][k]) / Float(sectorTotal[band][k]) : -1 }
+        }
+        result.wallSectors = shares(0)
+        result.flatSectors = shares(1)
+        if let camera, camera.count == 16, let hit = Self.aim(room, camera: camera) { result.facing = sector(hit.x, hit.y) }
         guard let worst = lost.max(by: { $0.count < $1.count }), worst.count * 25 >= Swift.max(all, 1) else { return result }
         switch worst.kind {
         case .ceiling: result.hint = .ceiling
@@ -439,6 +463,49 @@ struct RoomModelCoverage {
             if abs(side) > abs(ahead) { result.hint = side > 0 ? .wallRight : .wallLeft } else { result.hint = ahead >= 0 ? .wallAhead : .wallBehind }
         }
         return result
+    }
+
+    /// Сектор по углу в осях скана (радианы, от оси x к оси z).
+    static func sector(_ angle: Float) -> Int {
+        let full = 2 * Float.pi
+        var a = angle.truncatingRemainder(dividingBy: full)
+        if a < 0 { a += full }
+        return Swift.min(sectors - 1, Swift.max(0, Int(a / full * Float(sectors))))
+    }
+
+    /// Середина комнаты: центр рамки контура.
+    static func middle(_ polygon: [SIMD2<Float>]) -> SIMD2<Float> {
+        guard let first = polygon.first else { return SIMD2<Float>(0, 0) }
+        var lo = first, hi = first
+        for p in polygon { lo = pointwiseMin(lo, p); hi = pointwiseMax(hi, p) }
+        return (lo + hi) / 2
+    }
+
+    /// Куда смотрит камера: первая точка луча на стенах (по контуру), полу или потолке — x/z в координатах комнаты.
+    static func aim(_ room: RoomModelRoom, camera: [Float]) -> SIMD2<Float>? {
+        let toRoom = RoomModelGeometry.multiply(room.worldToRoom, camera)
+        let eye = SIMD3<Float>(toRoom[12], toRoom[13], toRoom[14])
+        let look = RoomModelGeometry.normalized(SIMD3<Float>(-toRoom[8], -toRoom[9], -toRoom[10]))
+        var best = Float.greatestFiniteMagnitude
+        if abs(look.y) > 1e-4 {
+            for level in [Float(0), room.height] {
+                let t = (level - eye.y) / look.y
+                if t > 0.05, t < best { best = t }
+            }
+        }
+        let origin = SIMD2<Float>(eye.x, eye.z), direction = SIMD2<Float>(look.x, look.z)
+        func cross(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { a.x * b.y - a.y * b.x }
+        let n = room.polygon.count
+        for i in 0..<n {
+            let a = room.polygon[i], edge = room.polygon[(i + 1) % n] - a
+            let d = cross(direction, edge)
+            guard abs(d) > 1e-6 else { continue }
+            let t = cross(a - origin, edge) / d, s = cross(a - origin, direction) / d
+            if t > 0.05, s >= 0, s <= 1, t < best { best = t }
+        }
+        guard best < 100 else { return nil }
+        let hit = eye + look * best
+        return SIMD2<Float>(hit.x, hit.z)
     }
 }
 

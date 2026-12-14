@@ -735,6 +735,29 @@
         }
       }
     },
+    "%@ %lld %%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld %%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld %%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld %%"
+          }
+        }
+      }
+    },
     "%@ %lld × %lld см": {
       "extractionState": "manual",
       "localizations": {
@@ -53648,25 +53671,25 @@
         }
       }
     },
-    "Для чего: показать комнату «до», сверить ремонт с тем, что было, отдать точный макет дизайнеру или в 3D‑студию. Всё считается на iPhone — кадры никуда не уходят.": {
+    "Для чего: показать комнату «до», сверить ремонт с тем, что было, отдать точный макет дизайнеру или в 3D‑студию. Что не снято — покажу оранжевым прямо на стенах. Всё считается на iPhone — кадры никуда не уходят.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What for: show the room “before”, compare the renovation with what was there, hand an accurate model to a designer or to the 3D studio. Everything is computed on the iPhone — frames are not sent anywhere."
+            "value": "What for: show the room “before”, compare the renovation with what was there, hand an accurate model to a designer or to the 3D studio. Anything not captured is shown in orange right on the walls. Everything is computed on the iPhone — frames are not sent anywhere."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para qué: mostrar la habitación «antes», comparar la reforma con lo que había, pasar un modelo exacto al diseñador o al estudio 3D. Todo se calcula en el iPhone: los fotogramas no se envían a ningún sitio."
+            "value": "Para qué: mostrar la habitación «antes», comparar la reforma con lo que había, pasar un modelo exacto al diseñador o al estudio 3D. Lo que falte por captar se marca en naranja sobre las paredes. Todo se calcula en el iPhone: los fotogramas no se envían a ningún sitio."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用途：展示房间“改造前”的样子，将装修与原状对比，把精确模型交给设计师或导入 3D 工作室。全部在 iPhone 上计算——画面不会上传。"
+            "value": "用途：展示房间“改造前”的样子，将装修与原状对比，把精确模型交给设计师或导入 3D 工作室。没拍到的地方会直接在墙上以橙色标出。全部在 iPhone 上计算——画面不会上传。"
           }
         }
       }
@@ -60234,29 +60257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "再生成一个方案"
-          }
-        }
-      }
-    },
-    "Ещё и цветная 3D‑модель комнаты, как она есть сейчас: стены ровно по плану, мебель и техника — отдельными слоями, их можно скрыть. Людей и следы движения убираем. После скана — минута досъёмки с подсказками.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plus a color 3D model of the room as it is now: walls exactly on the plan, furniture and appliances as separate layers you can hide. People and motion traces are removed. After the scan, a minute of guided extra capture."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Además, un modelo 3D en color de la habitación tal como está ahora: paredes exactamente según el plano, muebles y electrodomésticos en capas separadas que se pueden ocultar. Quitamos las personas y los rastros de movimiento. Tras el escaneo, un minuto de captura adicional guiada."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "另外生成房间当前状态的彩色 3D 模型：墙面严格按平面图，家具和家电为独立图层，可以隐藏。人物和移动痕迹会被去除。扫描后再按提示补拍约一分钟。"
           }
         }
       }
@@ -77652,6 +77652,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "怎么避免给承包商多付钱？"
+          }
+        }
+      }
+    },
+    "Как обход дома: на камере растёт сетка лидара, рядом — сколько снято. Получится точный план и цветная 3D‑модель комнаты как есть: мебель и техника — отдельными слоями, их можно скрыть. Людей и лишнее движение в модель не берём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like the house walk-around: the LiDAR mesh grows over the camera, with how much is captured next to it. You get an exact plan and a color 3D model of the room as it is: furniture and appliances as separate layers you can hide. People and stray motion don't go into the model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como el recorrido de la casa: la malla del LiDAR crece sobre la cámara y al lado se ve cuánto está captado. Obtendrá un plano exacto y un modelo 3D en color de la habitación tal como está: muebles y electrodomésticos en capas separadas que se pueden ocultar. Las personas y el movimiento ajeno no entran en el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与房屋环拍一样：激光雷达网格在相机画面上逐渐铺开，旁边显示已拍到多少。您将得到精确的平面图和房间现状的彩色 3D 模型：家具和家电为独立图层，可以隐藏。人物和多余的移动不会进入模型。"
           }
         }
       }
@@ -98312,6 +98335,29 @@
         }
       }
     },
+    "Мебель со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Furniture from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muebles del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的家具"
+          }
+        }
+      }
+    },
     "Мебель, окна и двери, отделка. Нажмите — предмет встанет в комнату.": {
       "extractionState": "manual",
       "localizations": {
@@ -98768,6 +98814,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "与墙面或物体保持 0.5–3 m 的距离，缓慢沿房间四周或绕物体扫描。网格会标出已扫描的区域，包括角落和底部。"
+          }
+        }
+      }
+    },
+    "Медленно обходите комнату: зелёная сетка ложится на всё, что уже снято.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk slowly around the room: the green mesh covers everything already captured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra despacio la habitación: la malla verde cubre todo lo que ya está captado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在房间里慢慢走动：绿色网格会覆盖所有已拍到的部分。"
           }
         }
       }
@@ -119656,6 +119725,29 @@
         }
       }
     },
+    "Обведите камерой стену перед вами — она снята не вся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sweep the camera over the wall in front of you — it isn't fully captured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra con la cámara la pared que tiene delante: no está captada del todo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机扫一遍您面前的墙——它还没有拍全。"
+          }
+        }
+      }
+    },
     "Обведите комнату камерой — получите длины и площадь.": {
       "extractionState": "manual",
       "localizations": {
@@ -127607,25 +127699,25 @@
         }
       }
     },
-    "Оранжевое — ещё не снято. Людей и лишнее движение в модель не берём.": {
+    "Оранжевое — ещё не снято, красное — закрывал человек. Людей и лишнее движение в модель не берём.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orange — not captured yet. People and stray motion don't go into the model."
+            "value": "Orange — not captured yet, red — a person was in the way. People and stray motion don't go into the model."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Naranja: aún sin captar. Las personas y el movimiento ajeno no entran en el modelo."
+            "value": "Naranja: aún sin captar; rojo: lo tapaba una persona. Las personas y el movimiento ajeno no entran en el modelo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "橙色——尚未拍到。人物和多余的移动不会进入模型。"
+            "value": "橙色——尚未拍到，红色——被人挡住。人物和多余的移动不会进入模型。"
           }
         }
       }
@@ -128405,6 +128497,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他"
+          }
+        }
+      }
+    },
+    "Остальное со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other items from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros objetos del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的其他物品"
           }
         }
       }
@@ -163232,6 +163347,29 @@
         }
       }
     },
+    "Пройдите вдоль стен ещё раз — кольцо внизу покажет, какие стороны не сняты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk along the walls once more — the ring below shows which sides aren't captured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra las paredes una vez más: el anillo de abajo muestra qué lados faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿墙再走一遍——下方的圆环会显示哪些方向还没拍到。"
+          }
+        }
+      }
+    },
     "Пройдите ещё круг выше или ниже — модель будет точнее. Затем «Готово — собрать модель».": {
       "extractionState": "manual",
       "localizations": {
@@ -177294,6 +177432,29 @@
         }
       }
     },
+    "Сантехника со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plumbing from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sanitarios del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的卫浴"
+          }
+        }
+      }
+    },
     "Сантехника: что, где и на какой высоте": {
       "extractionState": "manual",
       "localizations": {
@@ -189751,6 +189912,29 @@
         }
       }
     },
+    "Сначала снимаю план. Сетку и цвет доснимем сразу после — подскажу, куда навести камеру.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing the plan first. The mesh and color come right after — I'll show where to point the camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero capto el plano. La malla y el color, justo después: le indicaré hacia dónde apuntar la cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先拍平面图。网格和颜色随后补拍——我会提示把相机对准哪里。"
+          }
+        }
+      }
+    },
     "Сначала укажите адрес сервера в настройках прайса.": {
       "extractionState": "manual",
       "localizations": {
@@ -191097,6 +191281,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已扫描百分之%lld"
+          }
+        }
+      }
+    },
+    "Снято в цвете %lld %%: стены %lld %%, пол %lld %%, потолок %lld %%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured in color %lld %%: walls %lld %%, floor %lld %%, ceiling %lld %%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captado en color %lld %%: paredes %lld %%, suelo %lld %%, techo %lld %%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已彩色拍到 %lld %%：墙面 %lld %%，地面 %lld %%，天花板 %lld %%"
+          }
+        }
+      }
+    },
+    "Снято в цвете: считаем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured in color: counting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captado en color: calculando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已彩色拍到：计算中"
           }
         }
       }
@@ -206343,6 +206573,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "本分项设备"
+          }
+        }
+      }
+    },
+    "Техника со скана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliances from scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electrodomésticos del escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描中的家电"
           }
         }
       }
