@@ -739,7 +739,7 @@ struct MaketModelView: View {
         for room in ordered {
             let name = captions[room.id] ?? rooms.first { $0.id == room.id }?.name ?? room.name.tr
             let width = CGFloat(name.count) * (compactChips ? 7.2 : 8.6) + (compactChips ? 44 : 54)
-            let height: CGFloat = compactChips ? 30 : 36
+            let height: CGFloat = (compactChips ? 30 : 36) + (threeD ? 0 : 12)
             let at = projection.point(room.label, z: 0)
             let rect = CGRect(x: at.x - width / 2, y: at.y - (compactChips ? 22 : 30) - height, width: width, height: height + 14)
                 .insetBy(dx: -3, dy: -2)
@@ -771,7 +771,10 @@ struct MaketModelView: View {
                 context.stroke(path, with: .color(Theme.Model.cable.opacity(0.85)), lineWidth: 3.2)
             }
         }
-        guard threeD else { return }
+        guard threeD else {
+            drawDimensions(context, p)
+            return
+        }
         // Стены: от дальних к ближним.
         var faces: [(depth: Double, path: Path, lit: Bool, top: Path)] = []
         for room in layout.rooms {
@@ -797,6 +800,38 @@ struct MaketModelView: View {
         }
     }
 
+    /// Размеры плана (2D): общая ширина сверху и длина слева — тонкие линии с засечками и подписью в метрах.
+    private func drawDimensions(_ context: GraphicsContext, _ p: MaketProjection) {
+        let all = layout.rooms.flatMap(\.outline)
+        guard let minX = all.map(\.x).min(), let maxX = all.map(\.x).max(),
+              let minY = all.map(\.y).min(), let maxY = all.map(\.y).max(), maxX - minX > 0.5, maxY - minY > 0.5 else { return }
+        let a = p.point(PlanPoint(x: minX, y: minY), z: 0)
+        let b = p.point(PlanPoint(x: maxX, y: minY), z: 0)
+        let c = p.point(PlanPoint(x: minX, y: maxY), z: 0)
+        let color = Theme.Model.cable.opacity(0.7)
+        var top = Path()
+        top.move(to: CGPoint(x: a.x, y: a.y - 18)); top.addLine(to: CGPoint(x: b.x, y: b.y - 18))
+        top.move(to: CGPoint(x: a.x, y: a.y - 24)); top.addLine(to: CGPoint(x: a.x, y: a.y - 12))
+        top.move(to: CGPoint(x: b.x, y: b.y - 24)); top.addLine(to: CGPoint(x: b.x, y: b.y - 12))
+        context.stroke(top, with: .color(color), lineWidth: 1)
+        var left = Path()
+        left.move(to: CGPoint(x: a.x - 18, y: a.y)); left.addLine(to: CGPoint(x: c.x - 18, y: c.y))
+        left.move(to: CGPoint(x: a.x - 24, y: a.y)); left.addLine(to: CGPoint(x: a.x - 12, y: a.y))
+        left.move(to: CGPoint(x: c.x - 24, y: c.y)); left.addLine(to: CGPoint(x: c.x - 12, y: c.y))
+        context.stroke(left, with: .color(color), lineWidth: 1)
+        let width = Text(Units.length(maxX - minX, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
+        let depth = Text(Units.length(maxY - minY, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
+        let topMid = CGPoint(x: (a.x + b.x) / 2, y: a.y - 18)
+        context.fill(Path(roundedRect: CGRect(x: topMid.x - 26, y: topMid.y - 8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        context.draw(width, at: topMid)
+        var rotated = context
+        let leftMid = CGPoint(x: a.x - 18, y: (a.y + c.y) / 2)
+        rotated.translateBy(x: leftMid.x, y: leftMid.y)
+        rotated.rotate(by: .degrees(-90))
+        rotated.fill(Path(roundedRect: CGRect(x: -26, y: -8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        rotated.draw(depth, at: .zero)
+    }
+
     @ViewBuilder private func chip(_ room: MaketLayout.Room, at point: CGPoint) -> some View {
         let info = rooms.first { $0.id == room.id }
         let on = selected == room.id
@@ -805,10 +840,19 @@ struct MaketModelView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
-                Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                    .font((compactChips ? Font.caption : Font.subheadline).weight(.bold))
-                    .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(captions[room.id] ?? info?.name ?? room.name.tr)
+                        .font((compactChips ? Font.caption : Font.subheadline).weight(.bold))
+                        .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
+                        .lineLimit(1)
+                    // На плане (2D) — площадь под названием, как на макете.
+                    if !threeD && captions[room.id] == nil {
+                        Text(Units.area(MaketLayout.area(room.outline), digits: 1))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(on ? Theme.onSelectedChip.opacity(0.8) : Theme.Day.muted)
+                            .lineLimit(1)
+                    }
+                }
             }
             .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
