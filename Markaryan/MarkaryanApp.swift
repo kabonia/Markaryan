@@ -314,6 +314,8 @@ struct PrimaryButton: View {
                 .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
         .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
+        // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
+        .nikaOrbAvoids()
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.

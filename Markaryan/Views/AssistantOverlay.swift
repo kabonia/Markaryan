@@ -74,6 +74,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     @Published private(set) var safeInsets = UIEdgeInsets.zero
     /// Место шара Ники на верхнем экране (`NikaOrbSlot`, в координатах окна): шар, пока его не двигали, встаёт сюда.
     @Published private(set) var orbSlot: CGRect?
+    /// Главная кнопка внизу верхнего экрана (`nikaOrbAvoids`, в координатах окна): шар, пока его не двигали, — над ней.
+    @Published private(set) var orbAvoid: CGRect?
     /// Открыта вкладка «Дом» — только там первая подсказка над шаром.
     @Published private(set) var onHomeTab = false
 
@@ -191,6 +193,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         if inline != inlineOrbVisible { inlineOrbVisible = inline }
         if insets != safeInsets { safeInsets = insets }
         if Self.differs(slot, orbSlot) { orbSlot = slot }
+        let avoid = AssistantOrbRegistry.shared.avoidFrame(in: top, window: app.bounds, bottomInset: insets.bottom)
+        if Self.differs(avoid, orbAvoid) { orbAvoid = avoid }
         let home = HelperCenter.shared.store?.tab == 0
         if home != onHomeTab { onHomeTab = home }
     }
@@ -254,15 +258,34 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     private final class Weak { weak var view: UIView?; init(_ view: UIView) { self.view = view } }
     private var views: [Weak] = []
     private var slots: [Weak] = []
+    private var avoids: [Weak] = []
 
     func add(_ view: UIView) {
         remove(view)
-        if view is NikaOrbSlotView { slots.append(Weak(view)) } else { views.append(Weak(view)) }
+        if view is NikaOrbSlotView {
+            slots.append(Weak(view))
+        } else if view is NikaOrbAvoidView {
+            avoids.append(Weak(view))
+        } else {
+            views.append(Weak(view))
+        }
     }
 
     func remove(_ view: UIView) {
         views.removeAll { $0.view == nil || $0.view === view }
         slots.removeAll { $0.view == nil || $0.view === view }
+        avoids.removeAll { $0.view == nil || $0.view === view }
+    }
+
+    /// Самая высокая главная кнопка у низа верхнего экрана (в координатах окна), которую закрыл бы шар в правом
+    /// нижнем углу: кнопка заходит в правую половину и кончается не выше 140 pt над безопасной зоной.
+    func avoidFrame(in top: UIViewController, window: CGRect, bottomInset: CGFloat) -> CGRect? {
+        avoids.removeAll { $0.view == nil }
+        let bottom = window.maxY - bottomInset
+        return avoids
+            .compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top) } }
+            .filter { $0.maxX > window.midX && $0.maxY > bottom - 140 && $0.minY > window.minY + window.height * 0.4 }
+            .min { $0.minY < $1.minY }
     }
 
     /// Встроенный шар на верхнем экране виден (в окне, не спрятан, на экране).
@@ -303,6 +326,30 @@ struct AssistantOrbProbe: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: AssistantOrbProbeView, context: Context) {}
+}
+
+/// Метка главной кнопки внизу экрана: шар Ники, пока его не двигали, встаёт над ней (`View.nikaOrbAvoids()`).
+private struct NikaOrbAvoidProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> NikaOrbAvoidView {
+        let view = NikaOrbAvoidView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: NikaOrbAvoidView, context: Context) {}
+}
+
+final class NikaOrbAvoidView: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { AssistantOrbRegistry.shared.add(self) } else { AssistantOrbRegistry.shared.remove(self) }
+    }
+}
+
+extension View {
+    /// Главная кнопка внизу экрана: плавающий шар Ники её не закрывает — встаёт выше, пока его не двигали.
+    func nikaOrbAvoids() -> some View { background { NikaOrbAvoidProbe().accessibilityHidden(true) } }
 }
 
 final class AssistantOrbProbeView: UIView {
@@ -415,10 +462,19 @@ struct AssistantOverlayRoot: View {
         if let slot = overlay.orbSlot {
             return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
         }
-        guard tabsShown else { return 16 }
-        guard sizeClass == .regular else { return 70 }
-        if #available(iOS 18.0, *) { return 24 }
-        return 64
+        let base: CGFloat
+        if !tabsShown {
+            base = 16
+        } else if sizeClass != .regular {
+            base = 70
+        } else if #available(iOS 18.0, *) {
+            base = 24
+        } else {
+            base = 64
+        }
+        // Главная кнопка экрана внизу (PrimaryButton, «Понятно, начнём») — шар встаёт над ней, а не на неё.
+        guard let avoid = overlay.orbAvoid else { return base }
+        return max(base, window.height - overlay.safeInsets.bottom - avoid.minY + 8)
     }
 
     var body: some View {
