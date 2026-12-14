@@ -2230,7 +2230,12 @@ import Network
         Haptics.tap()
         endConversation()
         guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let sheet = UIHostingController(rootView: NavigationStack { AssistantSettingsView() }.tint(Theme.accent))
+        // «Что помнит и что видит» по макету; голос, имя и приватность — в его меню «Ещё».
+        let holder = PresentedSheetHolder()
+        let sheet = UIHostingController(rootView: NavigationStack {
+            NikaMemoryView { holder.controller?.dismiss(animated: true) }
+        }.tint(Theme.accent))
+        holder.controller = sheet
         top.present(sheet, animated: true)
     }
 

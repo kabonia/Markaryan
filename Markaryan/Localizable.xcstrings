@@ -1761,6 +1761,28 @@
         }
       }
     },
+    "%@ предложит похожее в других комнатах": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ will suggest similar things for other rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ te propondrá algo parecido para otras habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 会为其他房间推荐类似的方案"
+          }
+        }
+      }
+    },
     "%@ спросит «Запомнить это?» и запомнит только после «Да».": {
       "localizations": {
         "en": {
@@ -41980,6 +42002,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "只有一种声音——真人语音，由我们的服务器生成：每句新话计入助手每日免费回答（每天 %lld 次），之后每句 %lld 点；常用语免费。离线、点数不足或服务器响应过慢时，以文字回答——助手绝不会换成别的声音。"
+          }
+        }
+      }
+    },
+    "Голос, имя и ответы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice, name and replies"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz, nombre y respuestas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音、名字和回答"
           }
         }
       }
@@ -237851,6 +237895,28 @@
         }
       }
     },
+    "включено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "activado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启"
+          }
+        }
+      }
+    },
     "включите свет, откройте двери — затем «Начать сканирование»": {
       "extractionState": "manual",
       "localizations": {
@@ -266674,6 +266740,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "读取平面图 · %@"
+          }
+        }
+      }
+    },
+    "что помнит и что видит": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what it remembers and sees"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "qué recuerda y qué ve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住了什么、能看到什么"
           }
         }
       }
