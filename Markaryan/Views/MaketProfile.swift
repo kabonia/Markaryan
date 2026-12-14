@@ -319,6 +319,10 @@ struct MaketSettingsView: View {
                         MaketProfileRow(symbol: "textformat.size", title: "Крупный текст", detail: "как в настройках iPhone")
                     }
                     .buttonStyle(.plain)
+                    NavigationLink { MaketPermissionsView() } label: {
+                        MaketProfileRow(symbol: "hand.raised", title: "Разрешения", detail: "что приложение может")
+                    }
+                    .buttonStyle(.plain)
                 }
                 header("Ника")
                 card {
@@ -556,6 +560,14 @@ struct MaketDataAccountView: View {
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.danger) }
                 Label("Фото уходят в ИИ только для вашей задачи — с ценой до запуска. Мастера видят только своё.", systemImage: "lock")
                     .font(.footnote).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Без входа тоже можно").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Всё хранится на этом iPhone и переезжает на новый вместе с резервной копией iCloud. Вход через Apple или по номеру — скоро: тогда семья и бригада зайдут по ссылке.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Документы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 card {
                     if let privacy = BillingView.privacyURL {

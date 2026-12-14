@@ -343,7 +343,7 @@ struct MeasureHubView: View {
     }
 
     private func start() {
-        if MaketCamera.blocked { cameraBlocked = true } else { store.showRoomScan = true }
+        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
     }
 }
 

@@ -141,6 +141,7 @@
 		C18966505333B1210D251C8A /* Markaryan/Views/AppChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28966505333B1210D251C8A /* Markaryan/Views/AppChrome.swift */; };
 		C171F7D12408BDEDE18F1109 /* Markaryan/Views/LiveHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271F7D12408BDEDE18F1109 /* Markaryan/Views/LiveHomeView.swift */; };
 		C18D2BACB3FDF71EDBC2A91C /* Markaryan/Views/LiveHomeParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28D2BACB3FDF71EDBC2A91C /* Markaryan/Views/LiveHomeParts.swift */; };
+		C1CDB003E170FDCFE09011EB /* Markaryan/Views/MaketOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CDB003E170FDCFE09011EB /* Markaryan/Views/MaketOnboarding.swift */; };
 		C1BCB902888FB3D2E283D73F /* Markaryan/Views/MaketProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BCB902888FB3D2E283D73F /* Markaryan/Views/MaketProfile.swift */; };
 		C1285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */; };
 		C17A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */; };
@@ -453,6 +454,7 @@
 		C28966505333B1210D251C8A /* Markaryan/Views/AppChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AppChrome.swift; sourceTree = "<group>"; };
 		C271F7D12408BDEDE18F1109 /* Markaryan/Views/LiveHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHomeView.swift; sourceTree = "<group>"; };
 		C28D2BACB3FDF71EDBC2A91C /* Markaryan/Views/LiveHomeParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LiveHomeParts.swift; sourceTree = "<group>"; };
+		C2CDB003E170FDCFE09011EB /* Markaryan/Views/MaketOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketOnboarding.swift; sourceTree = "<group>"; };
 		C2BCB902888FB3D2E283D73F /* Markaryan/Views/MaketProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketProfile.swift; sourceTree = "<group>"; };
 		C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketTools.swift; sourceTree = "<group>"; };
 		C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketWallMaterial.swift; sourceTree = "<group>"; };
@@ -786,6 +788,7 @@
 				C28966505333B1210D251C8A /* Markaryan/Views/AppChrome.swift */,
 				C271F7D12408BDEDE18F1109 /* Markaryan/Views/LiveHomeView.swift */,
 				C28D2BACB3FDF71EDBC2A91C /* Markaryan/Views/LiveHomeParts.swift */,
+				C2CDB003E170FDCFE09011EB /* Markaryan/Views/MaketOnboarding.swift */,
 				C2BCB902888FB3D2E283D73F /* Markaryan/Views/MaketProfile.swift */,
 				C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */,
 				C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */,
@@ -1418,6 +1421,7 @@
 				C18966505333B1210D251C8A /* Markaryan/Views/AppChrome.swift in Sources */,
 				C171F7D12408BDEDE18F1109 /* Markaryan/Views/LiveHomeView.swift in Sources */,
 				C18D2BACB3FDF71EDBC2A91C /* Markaryan/Views/LiveHomeParts.swift in Sources */,
+				C1CDB003E170FDCFE09011EB /* Markaryan/Views/MaketOnboarding.swift in Sources */,
 				C1BCB902888FB3D2E283D73F /* Markaryan/Views/MaketProfile.swift in Sources */,
 				C1285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift in Sources */,
 				C17A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift in Sources */,

@@ -135,7 +135,7 @@ struct StageScreenView: View {
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
         if store.floorPlans.isEmpty && stage != .obmer {
             MaketStateView(kind: .empty) {
-                if MaketCamera.blocked { route = .camera } else { store.showRoomScan = true }
+                if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
             } secondary: { route = .manualRoom }
         } else {
             switch stage {
@@ -584,6 +584,11 @@ struct MaketAIPriceSheet: View {
         return status == .denied || status == .restricted
     }
 
+    /// Доступ ещё не спрашивали — сначала объясняем зачем (один раз, с обходом «Не сейчас»).
+    static var needsPrimer: Bool { AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined }
+    /// Перед сканом нужен экран камеры: объяснение или «Камера выключена».
+    static var gate: Bool { blocked || needsPrimer }
+
     static func openSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
@@ -615,7 +620,43 @@ struct MaketCameraView: View {
     var manual: () -> Void
     var granted: () -> Void
 
+    @State private var primer = MaketCamera.needsPrimer
+
     var body: some View {
+        if primer { primerBody } else { deniedBody }
+    }
+
+    /// «Камера — для скана и фото»: зачем, что будет со снимками; спрашиваем один раз.
+    private var primerBody: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image("onb-room3d").resizable().scaledToFill()
+                .frame(maxWidth: .infinity).frame(height: 260).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
+            Text("Камера — для скана и фото").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Скан комнаты за 2 минуты", systemImage: "viewfinder")
+                Label("Фото до и после — к этапам", systemImage: "camera")
+                Label("Чеки по QR — в траты", systemImage: "doc.text")
+            }
+            .font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text("Снимки остаются в вашем объекте. Спросим один раз.").font(.subheadline).foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            MaketButton(title: "Разрешить камеру", icon: "camera", fill: true) {
+                AVCaptureDevice.requestAccess(for: .video) { ok in
+                    DispatchQueue.main.async {
+                        if ok { granted() } else { primer = false }
+                    }
+                }
+            }
+            Button("Не сейчас") { close() }
+                .font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+        }
+        .padding(20)
+        .background { Theme.background.ignoresSafeArea() }
+    }
+
+    private var deniedBody: some View {
         ScrollView {
             VStack(spacing: 18) {
                 ZStack {
