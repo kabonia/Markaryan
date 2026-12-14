@@ -680,8 +680,13 @@ check(ElectricPlanner.plan(for: bedroom, proposal: nil, room: .bedroom).sockets.
 check(TileSize.parse("Керамогранит 600×1200, матовый") == TileSize(width: 0.6, length: 1.2), "Tile size in millimetres from a finish")
 check(TileSize.parse("плитка 30x60 см") == TileSize(width: 0.3, length: 0.6) && TileSize.parse("кафель 20х20") == TileSize(width: 0.2, length: 0.2), "Tile size in centimetres")
 check(TileSize.parse("мрамор") == nil, "No size in the finish")
+check(TileSize.parse("Керамогранит 60×120") == TileSize(width: 0.6, length: 1.2) && TileSize.parse("плитка 80x160") == TileSize(width: 0.8, length: 1.6)
+    && TileSize.parse("75×150") == TileSize(width: 0.75, length: 1.5), "Large formats written in centimetres")
+check(TileSize.parse("120×600") == TileSize(width: 0.12, length: 0.6) && TileSize.parse("60×120 мм") == TileSize(width: 0.06, length: 0.12), "Millimetres stay millimetres")
 func finish(_ material: String) -> DesignFinish { var value = DesignFinish(); value.material = material; return value }
 check(TileLayout.isTiled(.bathroom, nil) && !TileLayout.isTiled(.living, finish("Ламинат")) && TileLayout.isTiled(.kitchen, finish("Керамогранит")), "Which floors are tiled")
+check(!TileLayout.isTiled(.kitchen, finish("Ламинат под бетон")) && !TileLayout.isTiled(.bathroom, finish("Кварцвинил под камень"))
+    && TileLayout.isTiled(.living, finish("Керамогранит под паркет")) && TileLayout.isTiled(.bathroom, finish("Мрамор")), "An imitation of stone is not tile; tile that imitates wood is")
 let floorTiles = TileLayout.floor(bedroom)
 let laidArea = floorTiles.pieces.reduce(0) { $0 + abs(PlanMath.signedArea2($1.polygon)) / 2 }
 check(laidArea > 11.85 && laidArea <= 12 + 1e-9, "The tiles cover the floor less the joints: \(laidArea)")

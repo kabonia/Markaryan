@@ -1,0 +1,119 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}canvas{display:block}</style></head>
+<body>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+// Test sketch of a living room: plain materials and soft light, like the app's exact 3D sketch (no textures).
+const params = new URLSearchParams(location.search);
+const LINES = params.get('mode') === 'lines';
+const W = Number(params.get('w') || 2048), H = Number(params.get('h') || 1536);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.shadowMap.enabled = !LINES; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(LINES ? 0xffffff : 0xbfd9ee);
+const hfov = 78, vfov = 2 * Math.atan(Math.tan(hfov / 2 * Math.PI / 180) / (W / H)) * 180 / Math.PI;
+const camera = new THREE.PerspectiveCamera(vfov, W / H, 0.05, 200);
+camera.position.set(-0.35, 1.45, -0.35); camera.lookAt(0.25, 1.15, -6);
+
+const meshes = [];
+function mat(color, rough = 0.9) { return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 }); }
+function box(w, h, d, x, y, z, color, opts = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts.rough));
+  m.position.set(x, y, z); if (opts.ry) m.rotation.y = opts.ry;
+  m.castShadow = opts.cast !== false; m.receiveShadow = true; scene.add(m); meshes.push(m); return m;
+}
+function cyl(rt, rb, h, x, y, z, color, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color));
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); return m;
+}
+function ball(r, x, y, z, color) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat(color));
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); return m;
+}
+const RW = 5, RD = 6, RH = 2.7, T = 0.2;
+// Shell: floor, ceiling, side walls, back wall behind the camera.
+box(RW, 0.1, RD, 0, -0.05, -RD / 2, 0xb9a48a, { cast: false });
+box(RW, 0.1, RD, 0, RH + 0.05, -RD / 2, 0xf4f2ee, { cast: false });
+box(T, RH, RD, -RW / 2 - T / 2, RH / 2, -RD / 2, 0xe9e4da);
+box(T, RH, RD, RW / 2 + T / 2, RH / 2, -RD / 2, 0xe9e4da);
+box(RW, RH, T, 0, RH / 2, T / 2, 0xe9e4da);
+// Far wall with a window opening 2.4 x 1.5 m, sill 0.9 m.
+const wz = -RD - T / 2, ow = 2.4, oh = 1.5, sill = 0.9, ox = 0.2;
+box(RW, sill, T, 0, sill / 2, wz, 0xe9e4da);
+box(RW, RH - sill - oh, T, 0, sill + oh + (RH - sill - oh) / 2, wz, 0xe9e4da);
+const leftW = (RW / 2 + ox - ow / 2), rightW = (RW / 2 - ox - ow / 2);
+box(leftW, oh, T, -RW / 2 + leftW / 2, sill + oh / 2, wz, 0xe9e4da);
+box(rightW, oh, T, RW / 2 - rightW / 2, sill + oh / 2, wz, 0xe9e4da);
+// Window frame and two mullions, sill board, radiator.
+const fr = 0.06, fc = 0x3a3a3c;
+box(ow, fr, 0.08, ox, sill + fr / 2, wz, fc); box(ow, fr, 0.08, ox, sill + oh - fr / 2, wz, fc);
+box(fr, oh, 0.08, ox - ow / 2 + fr / 2, sill + oh / 2, wz, fc); box(fr, oh, 0.08, ox + ow / 2 - fr / 2, sill + oh / 2, wz, fc);
+box(fr, oh, 0.08, ox - 0.4, sill + oh / 2, wz, fc); box(fr, oh, 0.08, ox + 0.4, sill + oh / 2, wz, fc);
+box(ow + 0.2, 0.04, 0.3, ox, sill - 0.02, -RD + 0.12, 0xf2f0ec);
+box(1.4, 0.5, 0.1, ox, 0.4, -RD + 0.08, 0xf6f6f6);
+// Outside: lawn, a neighbour's house, three trees.
+box(60, 0.1, 40, 0, -0.6, -RD - 22, 0x7fa05a, { cast: false });
+box(6, 3.2, 5, -4.5, 1.0, -RD - 16, 0xd8cdb8); box(6.6, 0.3, 5.6, -4.5, 2.75, -RD - 16, 0x7a4a3a);
+for (const [tx, tz, th] of [[1.6, -RD - 7, 3.4], [3.6, -RD - 11, 4.2], [-0.8, -RD - 13, 3.8]]) {
+  cyl(0.12, 0.16, th, tx, th / 2 - 0.5, tz, 0x6b4f3a); ball(1.2, tx, th + 0.2, tz, 0x4f7f45);
+}
+// Door on the right wall with a frame.
+box(0.05, 2.05, 0.9, RW / 2 - 0.025, 1.025, -1.9, 0x9a6f4a);
+box(0.07, 2.15, 0.07, RW / 2 - 0.035, 1.075, -1.4, 0xf2f0ec); box(0.07, 2.15, 0.07, RW / 2 - 0.035, 1.075, -2.4, 0xf2f0ec);
+box(0.07, 0.07, 1.07, RW / 2 - 0.035, 2.12, -1.9, 0xf2f0ec);
+box(0.04, 0.03, 0.14, RW / 2 - 0.07, 1.0, -2.2, 0x2c2c2e);
+// Sofa against the left wall, two cushions and a throw.
+const sx = -RW / 2 + 0.5, sz = -3.2;
+box(0.95, 0.42, 2.3, sx, 0.21, sz, 0x6f7f8f); box(0.22, 0.5, 2.3, sx - 0.365, 0.67, sz, 0x6f7f8f);
+box(0.95, 0.22, 0.2, sx, 0.53, sz - 1.05, 0x6f7f8f); box(0.95, 0.22, 0.2, sx, 0.53, sz + 1.05, 0x6f7f8f);
+box(0.14, 0.4, 0.42, sx - 0.2, 0.62, sz - 0.6, 0xd9b36a, { ry: 0.15 }); box(0.14, 0.4, 0.42, sx - 0.2, 0.62, sz + 0.55, 0xc96f4e, { ry: -0.1 });
+// Rug and coffee table with a bowl and two books.
+box(2.0, 0.012, 2.8, -0.55, 0.006, -3.2, 0xd9d2c4, { cast: false });
+box(0.6, 0.04, 1.1, -0.45, 0.4, -3.2, 0x8a6240);
+for (const [lx, lz] of [[-0.7, -3.7], [-0.2, -3.7], [-0.7, -2.7], [-0.2, -2.7]]) box(0.04, 0.38, 0.04, lx, 0.19, lz, 0x2c2c2e);
+cyl(0.14, 0.09, 0.07, -0.45, 0.455, -3.45, 0xf1ece2); box(0.2, 0.03, 0.28, -0.42, 0.435, -2.95, 0x355c7d); box(0.18, 0.025, 0.26, -0.42, 0.463, -2.95, 0xb8473a, { ry: 0.2 });
+// TV console and TV on the right wall.
+box(0.42, 0.45, 1.9, RW / 2 - 0.21, 0.225, -4.1, 0xf2f0ec); box(0.04, 0.75, 1.3, RW / 2 - 0.04, 1.25, -4.1, 0x18181a, { rough: 0.4 });
+cyl(0.07, 0.09, 0.22, RW / 2 - 0.22, 0.56, -4.85, 0x3f6f7a);
+// Bookcase in the far left corner: four shelves of books.
+const bx = -RW / 2 + 0.17, bz = -5.35;
+box(0.32, 2.0, 0.03, bx, 1.0, bz - 0.45, 0x8a6240); box(0.32, 2.0, 0.03, bx, 1.0, bz + 0.45, 0x8a6240);
+const bookColors = [0xb8473a, 0x355c7d, 0xd9b36a, 0x4f7f45, 0xeeeae0, 0x6c4f7a, 0x2c2c2e];
+for (let s = 0; s < 5; s++) {
+  const y = 0.02 + s * 0.49; box(0.32, 0.03, 0.9, bx, y, bz, 0x8a6240);
+  if (s === 4) break;
+  let z = bz - 0.4, i = s * 3;
+  while (z < bz + 0.15 + s * 0.06) { const w = 0.035 + ((i * 7) % 4) * 0.008, h = 0.26 + ((i * 5) % 5) * 0.03; box(0.22, h, w, bx, y + 0.015 + h / 2, z + w / 2, bookColors[i % bookColors.length]); z += w + 0.004; i++; }
+}
+// Floor lamp by the sofa, a plant by the window.
+cyl(0.015, 0.015, 1.5, sx + 0.1, 0.75, sz - 1.55, 0x2c2c2e, 10); cyl(0.14, 0.14, 0.02, sx + 0.1, 0.01, sz - 1.55, 0x2c2c2e); cyl(0.13, 0.2, 0.26, sx + 0.1, 1.55, sz - 1.55, 0xf3ead6);
+cyl(0.2, 0.15, 0.38, 1.75, 0.19, -5.45, 0xc9c2b6); ball(0.38, 1.75, 0.85, -5.45, 0x4f7f45); ball(0.26, 1.9, 1.2, -5.4, 0x5b8c4e);
+// Four recessed downlights.
+for (const [dxx, dz] of [[-1.2, -1.8], [1.2, -1.8], [-1.2, -4.2], [1.2, -4.2]]) {
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.01, 20), new THREE.MeshBasicMaterial({ color: 0xfff6dd }));
+  d.position.set(dxx, RH - 0.004, dz); scene.add(d); meshes.push(d);
+}
+
+if (LINES) {
+  // Line drawing: hidden-line removal by white faces pushed back, black feature edges on top.
+  for (const m of meshes) {
+    m.material = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), new THREE.LineBasicMaterial({ color: 0x000000 }));
+    e.position.copy(m.position); e.rotation.copy(m.rotation); scene.add(e);
+  }
+} else {
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a48a, 1.15));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.6);
+  sun.position.set(2.5, 6, -14); sun.target.position.set(-0.5, 0, -3.5); scene.add(sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 6; sun.shadow.bias = -0.0005;
+  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 40 }); scene.add(sun);
+  const fill = new THREE.PointLight(0xfff1d6, 1.6, 9, 1.2); fill.position.set(0, 1.5, -2.6); scene.add(fill);
+}
+renderer.render(scene, camera);
+document.title = 'ready';
+</script>
+</body></html>

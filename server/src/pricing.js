@@ -44,9 +44,20 @@ export const FRAME_USD = {
   'google/gemini-3.1-flash-image': { '1K': 0.075, '2K': 0.105, '4K': 0.155 },
   'openai/gpt-image-2.6-sunburst': { '1K': 0.17, '2K': 0.17, '4K': 0.17 },
   'gpt-image-2.6-sunburst': { '1K': 0.17, '2K': 0.17, '4K': 0.17 },
-  'bytedance-seed/seedream-5-0-pro': { '1K': 0.05, '2K': 0.05, '4K': 0.06 },
-  'black-forest-labs/flux-3-image': { '1K': 0.04, '2K': 0.06, '4K': 0.12 },
-  'flux-3-image': { '1K': 0.04, '2K': 0.06, '4K': 0.12 },
+  // Nano Banana 3 — та же цена токена картинки, что у 2.1 ($30/млн): до замеров по data/costs.log считаем как 2.1.
+  'google/gemini-nano-banana-3': { '1K': 0.05, '2K': 0.064, '4K': 0.092 },
+  // Seedream 5.0 Pro рисует не больше 2K (providers/images.js: modelResolution) — кадр «4K» у неё выходит в 2K.
+  // Замер 14.12.2026 (эскиз + чертёж, 2K): $0,093 за кадр — 2K идёт по тарифу «высокое разрешение» $0,09 плюс
+  // $0,003 за каждую входную картинку, а не $0,045, как 1K. Было 0,05: кадр резервировался и считался вдвое дешевле.
+  'bytedance-seed/seedream-5-0-pro': { '1K': 0.05, '2K': 0.1, '4K': 0.1 },
+  // FLUX 3 — прайс OpenRouter на 14.12.2026: 1K $0,048, 2K $0,10, 4K $0,607 (было 0,04 / 0,06 / 0,12: кадр 4K
+  // обходился впятеро дороже, чем считалось). С настоящей ценой кадр 4K не помещается в бюджет вызова — FLUX 3 его
+  // не рисует (renderWithFallback), а не рисует в убыток.
+  'black-forest-labs/flux-3-image': { '1K': 0.048, '2K': 0.1, '4K': 0.607 },
+  'flux-3-image': { '1K': 0.048, '2K': 0.1, '4K': 0.607 },
+  // FLUX 3.1, режим quality: 1K $0,015, 2K $0,03, 4K $0,14 — новее FLUX 3 и в 3–4 раза дешевле.
+  'black-forest-labs/flux-3-1-image': { '1K': 0.015, '2K': 0.03, '4K': 0.14 },
+  'flux-3-1-image': { '1K': 0.015, '2K': 0.03, '4K': 0.14 },
 };
 const UNKNOWN_FRAME = { '1K': 0.2, '2K': 0.2, '4K': 0.3 };
 export const RESOLUTIONS = ['1K', '2K', '4K'];
@@ -131,13 +142,26 @@ export const SMETA_USD = {
  * Себестоимость сметы, $, по разбору документов. units: {drawingPages, drawingPositions, scanPages, scanPositions,
  * textChunks, textPositions, descriptions, resumeWorks}. resumeWorks — объёмы и нормы уже посчитаны (продолжение).
  */
+/**
+ * Точная перепроверка цен (smeta.verifyPrices): крупные и сомнительные строки ищет модель со встроенным поиском пачками
+ * по 5 (PRICE_SEARCH_USD за запрос, +20 % на повтор не найденных). В оценке — ожидаемое число строк: четверть от
+ * ≈ 2,1 строки на позицию (80 % суммы дают 15–25 % строк, плюс помеченные аудитором), не меньше 10 и не больше 80:
+ * 20 позиций ≈ $0,16, 75 ≈ $0,59, 150 и больше ≈ $1,17. Потолок в коде — 40 % строк (smeta.strongLimit); списание по факту.
+ */
+export const SMETA_VERIFY_LINES_MAX = 80;
+export function smetaVerifyUsd(positions) {
+  const n = Math.max(0, Number(positions) || 0);
+  if (!n) return 0;
+  const lines = Math.min(SMETA_VERIFY_LINES_MAX, Math.max(10, 0.25 * 2.1 * n), Math.ceil(2.1 * n));
+  return (lines / 5) * PRICE_SEARCH_USD * 1.2;
+}
 export function smetaUsd(units = {}) {
   const n = (key) => Math.max(0, Number(units[key]) || 0);
   const c = SMETA_USD;
-  if (n('resumeWorks')) return c.base - 0.104 + n('resumeWorks') * c.resumePosition;
+  if (n('resumeWorks')) return c.base - 0.104 + n('resumeWorks') * c.resumePosition + smetaVerifyUsd(n('resumeWorks'));
   const positions = n('drawingPositions') + n('scanPositions') + n('textPositions');
   const vision = n('drawingPages') + n('scanPages');
-  return (vision ? c.base : c.baseText)
+  return smetaVerifyUsd(positions) + (vision ? c.base : c.baseText)
     + n('drawingPages') * c.drawingPage + n('drawingPositions') * c.drawingPosition
     + n('scanPages') * c.scanPage + n('scanPositions') * c.scanPosition
     + n('textChunks') * c.textChunk + n('textPositions') * c.textPosition + n('descriptions') * c.description
@@ -145,11 +169,14 @@ export function smetaUsd(units = {}) {
 }
 /** Потолок списания сметы: оценка + 30 % (не меньше +3 кредитов). Дороже потолка — за счёт сервера, дешевле — возврат. */
 export const smetaCap = (credits) => Math.max(credits + 3, Math.ceil(credits * 1.3 - 1e-9));
-/** Сколько ждать, мин: чтение листов (по 2 параллельно) и поиск цен растут с объёмом, остальное — постоянное. */
+/**
+ * Сколько ждать, мин: чтение листов (по 2 параллельно) и поиск цен растут с объёмом, остальное — постоянное. Точная
+ * перепроверка крупных строк — ещё 1–3 мин (до 16 запросов по ≈ 40 с, по 6 одновременно, и повтор не найденных).
+ */
 export const smetaMinutes = (units = {}) => {
   const n = (key) => Math.max(0, Number(units[key]) || 0);
   const positions = n('drawingPositions') + n('scanPositions') + n('textPositions') + n('resumeWorks');
-  return Math.min(90, Math.max(3, Math.ceil(2 + 0.4 * (n('drawingPages') + n('scanPages')) + 0.04 * positions)));
+  return Math.min(90, Math.max(3, Math.ceil(2 + 0.4 * (n('drawingPages') + n('scanPages')) + 0.04 * positions + (positions ? Math.min(3, 1 + positions / 75) : 0))));
 };
 
 // MARK: Цены рынка со ссылками
