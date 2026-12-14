@@ -8,7 +8,7 @@ struct ObjectWorks: Codable, Equatable {
     var schedule: [WorkItem] = []
     var remarks: [Remark] = []
     var reports: [DailyReport] = []
-    var acts: [AcceptanceAct] = []
+    var acts: [RoomAcceptanceAct] = []
 
     init() {}
 
@@ -18,7 +18,7 @@ struct ObjectWorks: Codable, Equatable {
         schedule = (try? c.decodeIfPresent([WorkItem].self, forKey: .schedule)) ?? []
         remarks = (try? c.decodeIfPresent([Remark].self, forKey: .remarks)) ?? []
         reports = (try? c.decodeIfPresent([DailyReport].self, forKey: .reports)) ?? []
-        acts = (try? c.decodeIfPresent([AcceptanceAct].self, forKey: .acts)) ?? []
+        acts = (try? c.decodeIfPresent([RoomAcceptanceAct].self, forKey: .acts)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey { case schedule, remarks, reports, acts }
@@ -194,7 +194,7 @@ struct DailyReport: Codable, Identifiable, Equatable {
 }
 
 /// Акт приёмки комнаты: что принимали, кто делал, сколько проверено, замечания, итог и подписи пальцем.
-struct AcceptanceAct: Codable, Identifiable, Equatable {
+struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     var id = UUID()
     var roomID: UUID?
     var room: String = ""

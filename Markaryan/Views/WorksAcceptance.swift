@@ -818,9 +818,9 @@ struct AcceptanceHubView: View {
     }
 
     /// Акт комнаты: есть — открыть; нет — собрать из замечаний и задач комнаты.
-    private func openAct(_ plan: FloorPlan, existing: AcceptanceAct?) {
+    private func openAct(_ plan: FloorPlan, existing: RoomAcceptanceAct?) {
         if let existing { opened = existing.id; return }
-        var act = AcceptanceAct(roomID: plan.id, room: plan.name.tr)
+        var act = RoomAcceptanceAct(roomID: plan.id, room: plan.name.tr)
         let remarks = store.objectWorks.remarks.filter { $0.roomID == plan.id }
         let tasks = MaketRoomInfo.tasks(of: plan.id, plans: store.floorPlans, tasks: store.projectTasks)
         act.works = tasks.map(\.title).prefix(4).joined(separator: ", ")
@@ -848,13 +848,13 @@ struct AcceptanceActView: View {
 
     enum Signer: String, Identifiable { case owner, executor; var id: String { rawValue } }
 
-    private var act: AcceptanceAct? { store.objectWorks.acts.first { $0.id == actID } }
+    private var act: RoomAcceptanceAct? { store.objectWorks.acts.first { $0.id == actID } }
 
     var body: some View {
         if let act { content(act) } else { Text("Акт удалён").foregroundStyle(Theme.muted) }
     }
 
-    private func content(_ act: AcceptanceAct) -> some View {
+    private func content(_ act: RoomAcceptanceAct) -> some View {
         let remarks = store.objectWorks.remarks.filter { act.remarkIDs.contains($0.id) }
         let photos = remarks.compactMap { $0.afterPhoto ?? $0.beforePhoto }
         return ScrollView {
@@ -950,14 +950,14 @@ struct AcceptanceActView: View {
         }
     }
 
-    private func update(_ change: (inout AcceptanceAct) -> Void) {
+    private func update(_ change: (inout RoomAcceptanceAct) -> Void) {
         store.updateWorks { book in
             guard let index = book.acts.firstIndex(where: { $0.id == actID }) else { return }
             change(&book.acts[index])
         }
     }
 
-    private func binding(_ key: WritableKeyPath<AcceptanceAct, String>) -> Binding<String> {
+    private func binding(_ key: WritableKeyPath<RoomAcceptanceAct, String>) -> Binding<String> {
         Binding(get: { act?[keyPath: key] ?? "" }, set: { value in update { $0[keyPath: key] = value } })
     }
 
@@ -991,7 +991,7 @@ struct AcceptanceActView: View {
         .padding(.vertical, 12)
     }
 
-    private func sharePDF(_ act: AcceptanceAct, remarks: [Remark]) {
+    private func sharePDF(_ act: RoomAcceptanceAct, remarks: [Remark]) {
         guard let url = AcceptanceActPDF.make(act: act, remarks: remarks, store: store) else { return }
         ContactActions.share([url])
     }
@@ -1081,7 +1081,7 @@ struct SignatureSheet: View {
 
 /// PDF акта приёмки: состав, итог, замечания с фото и подписи. Всегда светлый — как на печати.
 @MainActor enum AcceptanceActPDF {
-    static func make(act: AcceptanceAct, remarks: [Remark], store: AppStore) -> URL? {
+    static func make(act: RoomAcceptanceAct, remarks: [Remark], store: AppStore) -> URL? {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let margin: CGFloat = 40
         let safe = act.room.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
