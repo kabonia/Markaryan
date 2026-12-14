@@ -119,8 +119,9 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
-# Голос помощника не скачет: кэш только голосом помощника, голос iPhone — до конца разговора, отказ — голос iPhone и для
-# готовых фраз, голос iPhone нужного пола. AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем их import.
+# Голос помощника не скачет: кэш только голосом помощника; живой голос — главный (одна осечка не включает голос iPhone до
+# конца разговора, две подряд — пауза), отказ — голос iPhone и для готовых фраз, голос iPhone нужного пола.
+# AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
 swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"

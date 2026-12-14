@@ -657,6 +657,7 @@ private struct PanelCaptions: View {
                         .foregroundStyle(Theme.ink)
                 } else if model.phase != .thinking, !voice.caption.isEmpty {
                     spoken
+                    if let reason = voice.deviceReason { deviceNote(reason) }
                 }
             }
         }
@@ -689,6 +690,18 @@ private struct PanelCaptions: View {
                 .animation(.easeOut(duration: 0.15), value: model.transcript)
                 .accessibilityLabel(Text(verbatim: model.transcript))
         }
+    }
+
+    /// Ответ сказал голос iPhone, а не живой голос: почему — одной строкой, чтобы другой голос не казался поломкой.
+    private func deviceNote(_ reason: String) -> some View {
+        Label {
+            Text(verbatim: reason)
+        } icon: {
+            Image(systemName: "iphone").accessibilityHidden(true)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(Theme.muted)
+        .lineLimit(2)
     }
 
     /// Слова помощника: прозвучавшая часть — тёмная, остальное пока прозрачное (строки не прыгают).

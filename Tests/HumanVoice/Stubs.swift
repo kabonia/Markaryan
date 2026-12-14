@@ -82,6 +82,7 @@ protocol AVSpeechSynthesizerDelegate: AnyObject {
 }
 nonisolated(unsafe) var deviceSpoken: [String] = []
 class AVSpeechSynthesizer: NSObject {
+    static let availableVoicesDidChangeNotification = Notification.Name("voices")
     weak var delegate: AVSpeechSynthesizerDelegate?
     var isSpeaking = false
     var isPaused = false
