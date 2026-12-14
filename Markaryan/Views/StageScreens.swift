@@ -167,7 +167,15 @@ struct StageScreenView: View {
 
     private func obmerCard(_ path: MaketPath) -> some View {
         card {
-            Text("Комнаты и площади").font(.subheadline).foregroundStyle(Theme.muted)
+            Button { route = .measure } label: {
+                HStack {
+                    Text("Комнаты и площади").font(.subheadline).foregroundStyle(Theme.muted)
+                    Spacer()
+                    Text("Обмер").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                }
+            }
+            .buttonStyle(.plain)
             Text(path.rooms > 0 ? Units.area(path.area, digits: 1) : "—").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
             ForEach(store.floorPlans.sorted { $0.createdAt < $1.createdAt }) { plan in
                 line(plan.name.tr + (plan.source == .lidar ? " · LiDAR" : ""), Units.area(plan.area, digits: 1))
@@ -792,6 +800,6 @@ struct MaketCameraScreen: View {
         })
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
-        .navigationDestination(isPresented: $manual) { ManualRoomView() }
+        .navigationDestination(isPresented: $manual) { MaketManualRoomView() }
     }
 }

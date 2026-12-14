@@ -8,7 +8,7 @@ import UIKit
 
 /// Куда ведут экраны «Макет» (объект, этапы, комната).
 enum MaketRoute: Hashable, Identifiable {
-    case tasks, shopping, team, project, media, export, manualRoom, planFromImage, camera
+    case tasks, shopping, team, project, media, export, manualRoom, planFromImage, camera, measure
     case stage(MaketStage)
     case room(UUID)
     case roomDetail(UUID)
@@ -35,8 +35,9 @@ struct MaketRouteScreen: View {
         case .project: ProjectsTabView()
         case .media: ObjectMediaView()
         case .export: ExportSendSheet(planID: nil)
-        case .manualRoom: ManualRoomView()
+        case .manualRoom: MaketManualRoomView()
         case .planFromImage: PlanFromImageView()
+        case .measure: MeasureHubView()
         case .camera: MaketCameraScreen()
         case .stage(let stage): StageScreenView(stage: stage)
         case .room(let id): RoomScreenView(planID: id)

@@ -67,7 +67,7 @@ struct ObjectDashboard: View {
         .task(id: factsKey) { await loadFacts() }
         .assistantScreen("object", title: store.projectDisplayName, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
-        .navigationDestination(isPresented: $manualRoom) { ManualRoomView() }
+        .navigationDestination(isPresented: $manualRoom) { MaketManualRoomView() }
         // Полосы «Пути объекта» растут при появлении (раньше их запускала карточка денег).
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.15)) { barsShown = true } }
     }

@@ -248,7 +248,7 @@ struct ProjectHeroSection: View {
             .tileScope("project")
         }
         .task(id: refreshKey) { await refresh() }
-        .navigationDestination(isPresented: $showManualRoom) { ManualRoomView() }
+        .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
         .navigationDestination(isPresented: $showTemplates) { RoomTemplatesView() }
     }
 

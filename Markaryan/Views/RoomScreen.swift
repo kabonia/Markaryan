@@ -453,6 +453,7 @@ struct WallUnderTileView: View {
     @State private var camera = false
     @State private var cameraImage: UIImage?
     @State private var viewing: ProjectPhoto?
+    @State private var material = false
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
     private var photos: [ProjectPhoto] {
@@ -465,6 +466,7 @@ struct WallUnderTileView: View {
         let height = plan?.ceilingHeight ?? 2.7
         VStack(spacing: 12) {
             MaketTopBar(title: MaketWalls.title(wall), subtitle: (plan?.name.tr ?? "") + " · " + "под плиткой".tr, back: { dismiss() }) {
+                Button { material = true } label: { Label("Материал на стене", systemImage: "square.grid.3x3.fill") }
                 Button { ContactActions.share([snapshot(length: length, height: height)]) } label: {
                     Label("Поделиться схемой", systemImage: "square.and.arrow.up")
                 }
@@ -514,6 +516,7 @@ struct WallUnderTileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Стена под плиткой")
+        .navigationDestination(isPresented: $material) { WallMaterialView(planID: planID, wall: wall) }
         .task(id: planID) {
             guard let plan else { return }
             let index = wall
