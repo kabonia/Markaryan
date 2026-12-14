@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Инструкция перед сканом («Как снять комнату») и общие детали HUD скана
 // Экран инструкции — по макету out-v3-guide: изометрическая комната с колонной и пилоном, путь телефона вокруг колонны,
 // метка «1–1,5 м», шаги с объёмными иконками, «Видео» и «Начать скан». HUD скана (out-v3-live) собирают
-// RoomScanView, LidarScanView и HouseScanView из деталей ниже: верхняя стеклянная полоса, подсказка, чипы найденного,
+// RoomScanView, LidarScanView и HouseScanView из деталей ниже: верхняя стеклянная полоса, подсказка,
 // мини‑карта, большая кнопка «Готово» и широкие стеклянные кнопки.
 
 /// Инструкция перед сканом. `onStart == nil` — экран показан из «Помощи»: внизу только «Понятно».
@@ -208,9 +208,52 @@ struct ScanGuideHelpSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ScanGuideView(kind: kind, hasLiDAR: hasLiDAR, onClose: { dismiss() })
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(Theme.Radius.sheet)
+        // `extras:` с меткой: без неё замыкание подошло бы и к `onStart` у варианта без дополнений.
+        ScanGuideView(kind: kind, hasLiDAR: hasLiDAR, onClose: { dismiss() }, extras: {
+            if kind == .room && hasLiDAR { RoomScanHelpExtras() }
+        })
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(Theme.Radius.sheet)
+    }
+}
+
+/// «Помощь» скана комнаты: квартира целиком, что делать во время скана и сложные случаи (на экране перед сканом —
+/// только нужное для старта).
+struct RoomScanHelpExtras: View {
+    private static let hardCases: [(text: String, icon: String)] = [
+        ("Кухня‑гостиная — снимайте как одну комнату: так план и материалы будут цельными.", "rectangle.split.2x1"),
+        ("Арка или проём без двери — закончите комнату у проёма и нажмите «Следующая комната».", "door.left.hand.open"),
+        ("Коридор и холл — отдельной комнатой: в расчёте материалов у них свой набор работ.", "arrow.left.and.right"),
+        ("Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.", "square.on.square.dashed"),
+        ("Мебель вплотную к стене — по возможности отодвиньте: иначе стена за ней будет короче.", "sofa")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            tip("square.split.2x2", palette: .teal, "Квартира целиком: после комнаты нажмите «Следующая комната» и идите дальше")
+            tip("scope", palette: .blue, "«Отметить» — наведите крестик на деталь и выберите, что это. Колонна — там же.")
+            tip("questionmark.bubble", palette: .violet,
+                "Лидар не уверен или ИИ видит другое — на камере появится вопрос. Ответьте одним касанием или пропустите: находка останется «проверить».")
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    GradientIconTile("questionmark", palette: .slate, size: 36)
+                    Text("Сложные случаи").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                }
+                ForEach(Self.hardCases, id: \.text) { item in
+                    Label(item.text.tr, systemImage: item.icon).font(.footnote).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+        }
+    }
+
+    private func tip(_ icon: String, palette: IconPalette, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            GradientIconTile(icon, palette: palette, size: 44)
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
     }
 }
 
@@ -543,27 +586,6 @@ struct ScanCoachPill: View {
         .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
         .glassSurface(in: Capsule())
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: text)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Чип найденного: «Стены 3» на тёмном стекле.
-struct ScanDetectedChip: View {
-    let title: String
-    let count: Int
-    let icon: String
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(.white)
-                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
-            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            Text("\(count)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
-                .contentTransition(.numericText(value: Double(count)))
-        }
-        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .glassSurface(in: Capsule(), tone: .dark)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: count)
         .accessibilityElement(children: .combine)
     }
 }

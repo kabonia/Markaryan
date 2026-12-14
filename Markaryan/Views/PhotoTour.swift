@@ -155,6 +155,7 @@ struct RenderWalkView: View {
     @State private var autoplay = false
     @State private var hint = true
     @State private var exporting: Double?
+    @State private var exportTask: Task<Void, Never>?
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
@@ -192,6 +193,13 @@ struct RenderWalkView: View {
                 VStack(spacing: 14) {
                     ProgressView(value: exporting).tint(Theme.mint).frame(width: 220)
                     Text("Снимаем видео прогулки…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
+                    Button { Haptics.tap(); exportTask?.cancel() } label: {
+                        Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 22).padding(.vertical, 11)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
             }
@@ -313,8 +321,8 @@ struct RenderWalkView: View {
                 Menu {
                     Section("Прогулка сохранена — откроется снова бесплатно") {
                         if let onCine { Button { dismiss(); onCine() } label: { Label("Кино‑видео с движением камеры", systemImage: "film") } }
-                        Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                        Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
+                        Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
                         Button { Task { await shareLink() } } label: { Label("Ссылка для клиента — смотреть в браузере", systemImage: "link") }
                         Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
                         Button { shareFrames() } label: { Label("Отправить кадры", systemImage: "square.and.arrow.up") }
@@ -411,7 +419,10 @@ struct RenderWalkView: View {
                 note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
                 share = SharedFile(url: url)
             }
-        } catch { note = error.localizedDescription }
+        } catch {
+            // «Остановить» на экране съёмки — не ошибка.
+            if !(error is CancellationError) { note = error.localizedDescription }
+        }
     }
 
     /// Все кадры прогулки (фотореализм) — в «Фото».
@@ -446,6 +457,7 @@ struct PhotoTourScreen: View {
     /// Подпись в шапке; nil — «Кадры прогулки» для комнат и «Фото дома» для кадров без точек на плане.
     var heading: String?
     @State private var exporting: Double?
+    @State private var exportTask: Task<Void, Never>?
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
@@ -474,8 +486,8 @@ struct PhotoTourScreen: View {
                 }
                 HStack(spacing: 10) {
                     Menu {
-                        Button { Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                        Button { Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
+                        Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
                         Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
                     } label: {
                         Label("Видео из кадров", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
@@ -494,6 +506,13 @@ struct PhotoTourScreen: View {
                     Text("Снимаем видео…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("Снимает сам iPhone — бесплатно. Не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                         .multilineTextAlignment(.center).padding(.horizontal, 30)
+                    Button { Haptics.tap(); exportTask?.cancel() } label: {
+                        Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 22).padding(.vertical, 11)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
             }
@@ -528,7 +547,10 @@ struct PhotoTourScreen: View {
                 note = "Нет доступа к «Фото» — видео есть в «Профиль → Мои файлы», можно отправить оттуда.".tr
                 share = SharedFile(url: url)
             }
-        } catch { note = error.localizedDescription }
+        } catch {
+            // «Остановить» на экране съёмки — не ошибка.
+            if !(error is CancellationError) { note = error.localizedDescription }
+        }
     }
 
     /// Все кадры прогулки (фотореализм) — в «Фото».
@@ -582,9 +604,19 @@ enum PhotoTourVideo {
         for n in 0..<max(1, total) {
             let t = Double(n) / Double(fps)
             let p = PhotoTourMath.position(t, count: frames.count, duration: perFrame, fade: fade, loop: false)
+            // «Остановить» на экране съёмки: бросаем запись и убираем недописанный файл.
+            if Task.isCancelled {
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: url)
+                throw CancellationError()
+            }
             let picture = composite(frames, p: p, size: size)
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 3_000_000) }
-            guard let pool = adaptor.pixelBufferPool else { throw WalkthroughVideo.Failure.writer }
+            while !input.isReadyForMoreMediaData {
+                // Запись сорвалась (приложение свернули, кончилось место) — «готов» уже не станет: выходим с ошибкой.
+                if writer.status != .writing { throw writer.error ?? WalkthroughVideo.Failure.writer }
+                try await Task.sleep(nanoseconds: 3_000_000)
+            }
+            guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? WalkthroughVideo.Failure.writer }
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { throw WalkthroughVideo.Failure.writer }

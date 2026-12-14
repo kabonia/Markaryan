@@ -350,7 +350,8 @@ enum DrawingsPDF {
     private static func drawStamp(_ cg: CGContext, rect: CGRect, code: String, object: String, sheetTitle: String, sheetNumber: Int, sheetsCount: Int) {
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s1); cg.stroke(rect)
         let left = mm(65)
-        let colWidths: [CGFloat] = [7, 10, 10, 10, 15, 10].map { mm($0) }
+        // ГОСТ Р 21.101, форма 3: графы 10+10+10+10+15+10 = 65 мм (с первой графой 7 мм последняя вертикаль не доходила до края блока).
+        let colWidths: [CGFloat] = [10, 10, 10, 10, 15, 10].map { mm($0) }
         let row = mm(5)
         // Vertical lines of the signature block
         var x = rect.minX
@@ -370,7 +371,8 @@ enum DrawingsPDF {
             let y = rect.minY + row * (CGFloat(index) + 5.5)
             text(role.0, at: CGPoint(x: rect.minX + mm(1), y: y - mm(1.8)), font: font(6.5))
             text(role.1, at: CGPoint(x: rect.minX + colWidths[0] + colWidths[1] + mm(1), y: y - mm(1.8)), font: font(6.5), maxWidth: colWidths[2] + colWidths[3] - mm(1))
-            text(Date().formatted(.dateTime.month(.twoDigits).year(.twoDigits)), at: CGPoint(x: rect.minX + left - colWidths[5] / 2, y: y), font: font(6), centered: true)
+            // Дата — только в строке разработчика: у пустых строк (без фамилии) дата подписи не ставится.
+            if index == 0 { text(Date().formatted(.dateTime.month(.twoDigits).year(.twoDigits)), at: CGPoint(x: rect.minX + left - colWidths[5] / 2, y: y), font: font(6), centered: true) }
         }
         // Right part
         let r = CGRect(x: rect.minX + left, y: rect.minY, width: rect.width - left, height: rect.height)
@@ -661,7 +663,8 @@ enum DrawingsPDF {
             cg.setFillColor(UIColor.white.cgColor)
             cg.fillEllipse(in: CGRect(x: leftX - radius, y: py - radius, width: radius * 2, height: radius * 2))
             cg.strokeEllipse(in: CGRect(x: leftX - radius, y: py - radius, width: radius * 2, height: radius * 2))
-            text(axisLetters[index], at: CGPoint(x: leftX, y: py), font: font(9, bold: true), centered: true)
+            // ГОСТ 21.101: буквенные оси идут снизу вверх — «А» у нижней стены листа.
+            text(axisLetters[ys.count - 1 - index], at: CGPoint(x: leftX, y: py), font: font(9, bold: true), centered: true)
         }
     }
 
@@ -718,7 +721,8 @@ enum DrawingsPDF {
             let gap = t.len(wallThickness) + mm(6) + mm(8) * CGFloat(level)
             for (index, value) in coords.dropLast().enumerated() {
                 let next = coords[index + 1]
-                let label = "\(Int(((next - value) * 1000).rounded()))"
+                // Каждая отметка округляется до миллиметра один раз — звенья цепочки в сумме дают общий размер.
+                let label = "\(Int((next * 1000).rounded()) - Int((value * 1000).rounded()))"
                 switch side {
                 case 0: // top
                     let y = t.p(0, b.minY).y
@@ -1880,7 +1884,9 @@ enum DrawingsPDF {
         drawTable(cg, at: CGPoint(x: x0, y: y0), title: "Ведомость рабочих чертежей основного комплекта",
                   columns: [("Лист", 15), ("Наименование", 120), ("Примечание", 45)],
                   rows: titles.enumerated().map { ["\($0.offset + 1)", $0.element, $0.offset == 0 ? "" : "А3"] })
-        drawTable(cg, at: CGPoint(x: x0, y: y0 + mm(70)), title: "Экспликация помещений",
+        // Ведомость листов: заголовок 6 мм, шапка 9 мм, строка 6 мм — с десяти листов она длиннее 70 мм и легла бы на экспликацию.
+        let listHeight = mm(15) + mm(6) * CGFloat(min(titles.count, 38))
+        drawTable(cg, at: CGPoint(x: x0, y: y0 + max(mm(70), listHeight + mm(10))), title: "Экспликация помещений",
                   columns: [("Номер", 15), ("Наименование", 80), ("Площадь, м²", 30), ("Высота, м", 25), ("Кат.", 15)],
                   rows: [["1", plan.name, area(plan.netFloorArea), meters(plan.ceilingHeight), "—"]])
         let notesX = x0 + mm(200)

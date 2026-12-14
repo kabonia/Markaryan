@@ -18,8 +18,11 @@ struct TileSize: Equatable {
               let a = Range(match.range(at: 1), in: text).flatMap({ Double(text[$0]) }),
               let b = Range(match.range(at: 2), in: text).flatMap({ Double(text[$0]) }) else { return nil }
         let unit = Range(match.range(at: 3), in: text).map { text[$0].lowercased() }
-        // Without a unit: three or four digits are millimetres (600×600), two are centimetres (30×60).
-        let divisor = unit == "мм" || unit == "mm" ? 1000.0 : (unit == "см" || unit == "cm" ? 100.0 : (max(a, b) >= 100 ? 1000.0 : 100.0))
+        // Without a unit: both sides of three or four digits are millimetres (600×1200); a side of two digits means
+        // centimetres (30×60, and large formats written the same way: 60×120, 80×160) — unless the other side is too
+        // long for a tile in centimetres (50×500 is a 50 mm strip).
+        let centimetres = min(a, b) < 100 && max(a, b) <= 320
+        let divisor = unit == "мм" || unit == "mm" ? 1000.0 : (unit == "см" || unit == "cm" ? 100.0 : (centimetres ? 100.0 : 1000.0))
         let size = TileSize(width: a / divisor, length: b / divisor)
         return size.width >= 0.05 && size.length >= 0.05 && size.width <= 3.2 && size.length <= 3.2 ? size : nil
     }
@@ -55,8 +58,10 @@ struct TileLayout {
     /// Is this floor tiled: tile, porcelain, stone or concrete in the finish, a bathroom without a finish.
     static func isTiled(_ room: RoomKind, _ finish: DesignFinish?) -> Bool {
         let text = ((finish?.material ?? "") + " " + (finish?.details ?? "")).lowercased()
-        if ["плитк", "керамогранит", "керамич", "кафел", "камень", "мрамор", "микроцемент", "бетон"].contains(where: { text.contains($0) }) { return true }
+        if ["плитк", "керамогранит", "керамич", "кафел"].contains(where: { text.contains($0) }) { return true }
+        // «Ламинат под бетон», «кварцвинил под камень», «штукатурка под бетон» — имитация, а не плитка.
         if ["доск", "паркет", "ламинат", "винил", "spc", "краск", "штукатур", "обои"].contains(where: { text.contains($0) }) { return false }
+        if ["камень", "камня", "мрамор", "микроцемент", "бетон"].contains(where: { text.contains($0) }) { return true }
         return room == .bathroom
     }
 

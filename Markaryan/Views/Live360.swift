@@ -895,7 +895,11 @@ struct Live360Cube {
         case .house360: kind = "house360"
         default: kind = "live360"
         }
-        let item = (recipe.feature == .windowPlate ? "plate" : point.id) + (nonce.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
+        // Точка, оборванная на полпути (кончились кредиты, пропала связь, «Стоп»), дорисовывается с прежней меткой запуска:
+        // уже оплаченные грани сервер отдаёт из кэша, а не рисует и не списывает второй раз. Метка живёт, пока куб не сохранён.
+        let pendingID = "\(kind):\(key):" + (recipe.feature == .windowPlate ? "plate" : point.id)
+        let launch = nonce.map { $0.isEmpty ? "" : Live360Pending.nonce(pendingID, fresh: $0) }
+        let item = (recipe.feature == .windowPlate ? "plate" : point.id) + (launch.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
         var faceRecipe = recipe
         faceRecipe.fov = faceFOV
         faceRecipe.aspect = "1:1"
@@ -935,6 +939,7 @@ struct Live360Cube {
         let meta = Live360Store.V2Meta(eye: [point.eye.x, point.eye.y, point.eye.z], verified: ordered.map(\.verified), fallback: ordered.map(\.fallback),
                                        scores: ordered.map(\.score), engine: job.engine, createdAt: Date())
         Live360Store.saveV2(cube, meta: meta, key: key)
+        Live360Pending.clear(pendingID)
         report(.done)
         return cube
     }
@@ -1199,4 +1204,23 @@ extension Live360Store {
     static func hasV1(key: String, spot: Int) -> Bool {
         queue.sync { FileManager.default.fileExists(atPath: folder(key).appendingPathComponent("\(spot)-pano.jpg").path) }
     }
+}
+
+/// Метка запуска недорисованной точки 360°: пока куб точки не сохранён, следующий запуск берёт ту же метку — ключи
+/// запросов граней совпадают, и сервер отдаёт уже оплаченные грани из кэша результатов (он хранит их три часа).
+enum Live360Pending {
+    /// Чуть меньше срока кэша сервера: после него прежние грани уже не вернуть — нужна новая метка.
+    private static let life: TimeInterval = 2.5 * 3600
+    private static func slot(_ id: String) -> String { "live360.pending." + id }
+
+    static func nonce(_ id: String, fresh: String) -> String {
+        let defaults = UserDefaults.standard
+        let now = Date().timeIntervalSince1970
+        if let saved = defaults.dictionary(forKey: slot(id)), let value = saved["nonce"] as? String, !value.isEmpty,
+           let at = saved["at"] as? Double, now - at < life { return value }
+        defaults.set(["nonce": fresh, "at": now], forKey: slot(id))
+        return fresh
+    }
+
+    static func clear(_ id: String) { UserDefaults.standard.removeObject(forKey: slot(id)) }
 }

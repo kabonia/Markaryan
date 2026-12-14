@@ -1638,5 +1638,247 @@ do {
     } else { check(false, "photo gable: both views see their slope") }
 }
 
+// Лидар и ИИ в паре (ScanPairing): находка лидара → рамка на кадре для ИИ, ответ ИИ по номеру подсказки → вид
+// и название, решения — на готовый план, вопросы человеку.
+do {
+    func unit3(_ a: SIMD3<Double>) -> SIMD3<Double> { a / (a * a).sum().squareRoot() }
+    func cross3(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> SIMD3<Double> {
+        SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+    }
+    /// Кадр камеры в `eye`, смотрящей на `target` (скан: x, вверх, z). `portrait` — телефон вертикально: ось x датчика
+    /// смотрит вниз, картинка для ИИ повёрнута (turn 1), как у ARKit.
+    func camera(_ id: String, eye: SIMD3<Double>, target: SIMD3<Double>, portrait: Bool = false) -> ScanKeyframe {
+        let f = unit3(target - eye)
+        let back = -f
+        let x: SIMD3<Double>, y: SIMD3<Double>
+        if portrait {
+            x = unit3(SIMD3(0, -1, 0) - f * (SIMD3(0, -1, 0) * f).sum())
+            y = cross3(back, x)
+        } else {
+            x = unit3(cross3(f, SIMD3(0, 1, 0)))
+            y = cross3(x, f)
+        }
+        let w = portrait ? 1920.0 : 1440.0, h = portrait ? 1440.0 : 1920.0
+        return ScanKeyframe(id: id, jpeg: Data([1]), cameraToWorld: [x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, back.x, back.y, back.z, 0, eye.x, eye.y, eye.z, 1],
+                            fx: 1450, fy: 1450, cx: w / 2, cy: h / 2, imageWidth: w, imageHeight: h, turn: portrait ? 1 : 0, look: .wall)
+    }
+    /// Своя проекция точки (скан) на картинку для ИИ — независимо от ScanPairing: по осям камеры кадра и повороту.
+    func project(_ p: SIMD3<Double>, _ frame: ScanKeyframe) -> (u: Double, v: Double) {
+        let m = frame.cameraToWorld
+        let x = SIMD3(m[0], m[1], m[2]), y = SIMD3(m[4], m[5], m[6]), back = SIMD3(m[8], m[9], m[10]), eye = SIMD3(m[12], m[13], m[14])
+        let d = p - eye, depth = -(d * back).sum()
+        let sx = (frame.cx + frame.fx * (d * x).sum() / depth) / frame.imageWidth
+        let sy = (frame.cy - frame.fy * (d * y).sum() / depth) / frame.imageHeight
+        // turn 1: картинка — кадр датчика, повёрнутый на 90° по часовой.
+        return frame.turn == 1 ? (1 - sy, sx) : (sx, sy)
+    }
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    let plan = room(outline, walls(outline))
+    let sides = PlanWalls.numbered(plan)
+    guard let south = sides.first(where: { abs($0.start.y) < 1e-9 && abs($0.end.y) < 1e-9 }) else { fatalError("no wall at y = 0") }
+    let boxAlong = south.project(pt(1, 0)).along
+    let box = PlanFeatureShape.place(PlanFeature(kind: .box, width: 0.32, depth: 0.28, height: 2.7, bottom: 0, source: .lidar, confidence: 0.5,
+                                                 needsCheck: true), on: south, along: boxAlong)
+    var beam = PlanFeature(kind: .beam, center: pt(2.5, 1.5), rotation: .pi / 2, width: 3, depth: 0.25, height: 0.2, length: 3, source: .lidar, confidence: 0.8)
+    beam.bottom = 2.5
+    let front = camera("front", eye: SIMD3(1.2, 1.4, 2.6), target: SIMD3(1.1, 1.3, 0))
+
+    // Рамка на кадре — как по своей проекции восьми углов.
+    if let seen = ScanPairing.frameBox(box, in: front, floorY: 0, ceiling: 2.7), let rect = box.planRect {
+        let corners = rect.corners.flatMap { c in [SIMD3(c.x, 0, c.y), SIMD3(c.x, 2.7, c.y)] }.map { project($0, front) }
+        let expected = [corners.map(\.u).min()!, corners.map(\.v).min()!, corners.map(\.u).max()!, corners.map(\.v).max()!]
+            .map { min(1, max(0, $0)) }
+        check(zip(seen.box, expected).allSatisfy { abs($0 - $1) < 0.002 }, "pair: box frame \(seen.box) ≈ \(expected)")
+        check(seen.share > 0.5 && seen.share <= 1, "pair: box mostly in the frame (\(seen.share))")
+        // Луч через середину рамки упирается в стену короба, у его места (место — по той же оптике, что ставит находки ИИ).
+        let hit = ScanDetailsProjection.hit(front, u: (seen.box[0] + seen.box[2]) / 2, v: (seen.box[1] + seen.box[3]) / 2,
+                                            plan: plan, walls: sides, floorY: 0)
+        check(hit?.surface == .wall(south.number), "pair: box frame centre ray hits its wall")
+        near(hit?.along ?? -9, boxAlong, 0.3, "pair: box frame centre ray near the box")
+    } else { check(false, "pair: box seen from the front") }
+    // Телефон вертикально: картинка повёрнута — рамка та же по своей проекции.
+    let tall = camera("tall", eye: SIMD3(1.0, 1.45, 2.9), target: SIMD3(1.0, 1.35, 0), portrait: true)
+    check(tall.turn == 1, "pair: portrait camera turned")
+    if let seen = ScanPairing.frameBox(box, in: tall, floorY: 0, ceiling: 2.7), let rect = box.planRect {
+        let corners = rect.corners.flatMap { c in [SIMD3(c.x, 0, c.y), SIMD3(c.x, 2.7, c.y)] }.map { project($0, tall) }
+        let expected = [corners.map(\.u).min()!, corners.map(\.v).min()!, corners.map(\.u).max()!, corners.map(\.v).max()!]
+            .map { min(1, max(0, $0)) }
+        check(zip(seen.box, expected).allSatisfy { abs($0 - $1) < 0.002 }, "pair portrait: box frame \(seen.box) ≈ \(expected)")
+        check(seen.box[3] - seen.box[1] > seen.box[2] - seen.box[0], "pair portrait: a tall box is tall on the picture")
+        let hit = ScanDetailsProjection.hit(tall, u: (seen.box[0] + seen.box[2]) / 2, v: (seen.box[1] + seen.box[3]) / 2, plan: plan, walls: sides, floorY: 0)
+        near(hit?.along ?? -9, boxAlong, 0.3, "pair portrait: frame centre ray near the box")
+    } else { check(false, "pair portrait: box seen") }
+    for turn in 0..<4 {
+        for (u, v) in [(0.1, 0.2), (0.7, 0.4), (0.95, 0.9)] {
+            let s = ScanDetailsProjection.sensorPoint(u: u, v: v, turn: turn)
+            let back = ScanPairing.imagePoint(sx: s.x, sy: s.y, turn: turn)
+            check(abs(back.u - u) < 1e-12 && abs(back.v - v) < 1e-12, "pair: imagePoint undoes sensorPoint (turn \(turn))")
+        }
+    }
+    // Позади камеры, вплотную или почти за кадром — без рамки.
+    let away = camera("away", eye: SIMD3(1.2, 1.4, 2.6), target: SIMD3(1.2, 1.4, 5))
+    check(ScanPairing.frameBox(box, in: away, floorY: 0, ceiling: 2.7) == nil, "pair: box behind the camera — no frame")
+    let side = camera("side", eye: SIMD3(1.2, 1.4, 2.6), target: SIMD3(-1.5, 1.4, 1.9))
+    check(ScanPairing.frameBox(box, in: side, floorY: 0, ceiling: 2.7) == nil, "pair: box mostly out of the frame — no frame")
+
+    // Подсказки: L1 — то, в чём лидар не уверен; находка — не больше чем на двух кадрах; своё и подтверждённое — нет.
+    let ceilingView = camera("up", eye: SIMD3(2.5, 1.4, 2.8), target: SIMD3(2.5, 2.6, 1.2))
+    let mine = PlanFeature(kind: .niche, wall: south.number, center: pt(3, -0.05), width: 0.6, depth: 0.1, height: 1, bottom: 0.8, source: .manual)
+    var sure = box
+    sure.id = UUID()
+    sure.center = pt(3.2, 0.14)
+    sure.confirmed = true
+    let hints = ScanPairing.hints([beam, box, mine, sure], frames: [front, tall, ceilingView, away], floorY: 0, ceiling: 2.7)
+    let all = hints.values.flatMap { $0 }
+    check(Set(all.map(\.feature)) == Set([box.id, beam.id]), "pair hints: only lidar finds not confirmed (\(all.map(\.kind)))")
+    check(all.first { $0.feature == box.id }?.id == "L1", "pair hints: the unsure box first")
+    check(all.filter { $0.feature == box.id }.count <= 2, "pair hints: one find on two frames at most")
+    check(hints["away"] == nil, "pair hints: nothing behind the camera")
+    check(all.allSatisfy { h in all.filter { $0.id == h.id }.allSatisfy { $0.feature == h.feature } }, "pair hints: one number — one find")
+    check(all.first { $0.feature == box.id }?.unsure == true && all.first { $0.feature == beam.id }?.unsure == false, "pair hints: unsure flag")
+    let crowd = (0..<9).map { i -> PlanFeature in
+        PlanFeatureShape.place(PlanFeature(kind: .box, width: 0.2, depth: 0.2, height: 2.7, bottom: 0, source: .lidar), on: south, along: 0.4 + Double(i) * 0.35)
+    }
+    let wide = camera("wide", eye: SIMD3(2, 1.4, 3.0), target: SIMD3(2, 1.3, 0))
+    let crowded = ScanPairing.hints(crowd, frames: [wide], floorY: 0, ceiling: 2.7, perFrame: 6, most: 30)
+    check(crowded["wide"]?.count == 6, "pair hints: six on a frame at most (\(crowded["wide"]?.count ?? 0))")
+    check(ScanPairing.hints(crowd, frames: [wide], floorY: 0, ceiling: 2.7, perFrame: 6, most: 4)["wide"]?.count == 4, "pair hints: most finds")
+    check(ScanPairing.size(box) == "ширина 0,32 м, глубина 0,28 м, высота 2,70 м", "pair size: box \(ScanPairing.size(box))")
+    check(ScanPairing.size(beam) == "длина 3,00 м, ширина 0,25 м, опущена на 0,20 м", "pair size: beam \(ScanPairing.size(beam))")
+    let arch = PlanFeature(kind: .arch, width: 0.9, height: 0.45, bottom: 2.0, source: .lidar)
+    check(ScanPairing.size(arch) == "ширина 0,90 м, подъём 0,45 м, пята на высоте 2,00 м", "pair size: arch \(ScanPairing.size(arch))")
+
+    // Запрос: подсказки — у своих кадров.
+    let body = ScanDetailsRequest.body(frames: [front, ceilingView], room: ScanDetailsRoom(name: "Тест", ceilingHeight: 2.7, walls: 4), floorY: 0,
+                                       language: "ru", hints: hints)
+    let sent = (body["frames"] as? [[String: Any]]) ?? []
+    let frontHints = sent.first { $0["id"] as? String == "front" }?["lidar"] as? [[String: Any]]
+    check(frontHints?.first?["id"] as? String == "L1" && frontHints?.first?["kind"] as? String == "box", "pair request: hint id and kind")
+    check((frontHints?.first?["box"] as? [Double])?.count == 4 && frontHints?.first?["unsure"] as? Bool == true, "pair request: hint box and unsure")
+    check(frontHints?.first?["size"] as? String == ScanPairing.size(box), "pair request: hint size")
+    let plain = ScanDetailsRequest.body(frames: [front], room: ScanDetailsRoom(name: "Тест", ceilingHeight: 2.7, walls: 4), floorY: 0, language: "ru")
+    check(((plain["frames"] as? [[String: Any]])?.first?["lidar"]) == nil, "pair request: no hints — no lidar key")
+
+    // Ответ: по номеру — решение, повтор о той же находке и чужой номер — по рамке; старый сервер — без решений.
+    let json = """
+    {"items": [
+      {"frame": "front", "kind": "riser", "title": "Стояк в коробе", "lidar": "L1", "confidence": 0.9},
+      {"frame": "front", "kind": "box", "title": "Короб", "lidar": "L1", "confidence": 0.6},
+      {"frame": "up", "kind": "ceilingBox", "title": "Короб на потолке", "lidar": "L2", "confidence": 0.8},
+      {"frame": "front", "kind": "socket", "title": "Розетка", "lidar": "", "count": 2, "confidence": 0.7},
+      {"frame": "front", "kind": "beam", "title": "Балка", "lidar": "L77", "confidence": 0.7}
+    ], "rejected": ["L3"]}
+    """
+    if let reply = try? ScanDetailsAnswer.reply(Data(json.utf8)) {
+        check(reply.rejected == ["L3"] && reply.items.count == 5 && reply.items[0].lidar == "L1" && reply.items[3].lidar == nil,
+              "pair answer: decoded")
+        let third = PlanFeature(kind: .box, center: pt(3.5, 0.2), width: 0.4, depth: 0.4, height: 2.7, bottom: 0, source: .lidar)
+        let fake: [String: [ScanLidarHint]] = [
+            "front": [ScanLidarHint(id: "L1", feature: box.id, kind: .box, size: "", box: [0.1, 0.1, 0.3, 0.9], unsure: true),
+                      ScanLidarHint(id: "L3", feature: third.id, kind: .box, size: "", box: [0.6, 0.1, 0.8, 0.9], unsure: false)],
+            "up": [ScanLidarHint(id: "L2", feature: beam.id, kind: .beam, size: "", box: [0.2, 0.2, 0.8, 0.5], unsure: false)],
+        ]
+        let result = ScanPairing.verdicts(reply, hints: fake)
+        check(result.verdicts[box.id] == ScanPairVerdict(answer: .other(.riser), title: "Стояк в коробе", note: nil, confidence: 0.9),
+              "pair answer: the most sure line is the verdict")
+        check(result.verdicts[beam.id]?.answer == .other(.ceilingBox), "pair answer: beam → ceiling box")
+        check(result.verdicts[third.id]?.answer == .rejected, "pair answer: rejected")
+        check(result.unpaired.map(\.title) == ["Короб", "Розетка", "Балка"], "pair answer: the rest by frame (\(result.unpaired.map(\.title)))")
+        let old = ScanPairing.verdicts(ScanDetailsReply(items: reply.items, rejected: nil), hints: fake)
+        check(old.verdicts.isEmpty && old.unpaired.count == 5, "pair answer: a server without hints — all by frame")
+
+        // Решения → находки: место и размер — лидара.
+        let applied = ScanPairing.applied([box, beam, third, sure, mine], verdicts: result.verdicts)
+        let a0 = applied[0], a1 = applied[1], a2 = applied[2]
+        check(a0.kind == .box && a0.title == "Стояк в коробе" && a0.center == box.center && a0.width == box.width,
+              "pair applied: riser in a box keeps the box, AI title")
+        check(a1.kind == .ceilingBox && a1.title == "Короб на потолке" && a1.length == beam.length && a1.center == beam.center,
+              "pair applied: beam → ceiling box with lidar size")
+        check(a2.kind == .box && a2.needsCheck && a2.note == ScanPairing.furnitureNote, "pair applied: rejected → check, furniture note")
+        check(applied[3] == sure && applied[4] == mine, "pair applied: confirmed and own untouched")
+    } else { check(false, "pair answer: decodes") }
+    let plainAnswer = try? ScanDetailsAnswer.reply(Data(#"{"items": [{"frame": "a", "kind": "box", "title": "Короб"}]}"#.utf8))
+    check(plainAnswer?.rejected == nil && plainAnswer?.items.first?.lidar == nil, "pair answer: old server — no rejected")
+
+    func verdict(_ answer: ScanPairVerdict.Answer, _ confidence: Double = 0.8, title: String? = nil) -> ScanPairVerdict {
+        ScanPairVerdict(answer: answer, title: title, note: nil, confidence: confidence)
+    }
+    check(ScanPairing.reading(.box, verdict(.same)) == .agree, "pair reading: same")
+    check(ScanPairing.reading(.box, verdict(.other(.protrusion))) == .adopt(.protrusion), "pair reading: box → protrusion")
+    check(ScanPairing.reading(.box, verdict(.other(.protrusion), 0.4)) == .disagree, "pair reading: unsure AI — ask")
+    check(ScanPairing.reading(.box, verdict(.other(.pipe))) == .keep, "pair reading: pipe in a box")
+    check(ScanPairing.reading(.box, verdict(.other(.beam))) == .disagree, "pair reading: other body — ask")
+    check(ScanPairing.reading(.box, verdict(.other(.other))) == .disagree, "pair reading: something else — ask")
+    check(ScanPairing.reading(.ledge, verdict(.other(.radiatorBox))) == .adopt(.radiatorBox), "pair reading: ledge → radiator box")
+    check(ScanPairing.reading(.step, verdict(.other(.podium))) == .adopt(.podium), "pair reading: step → podium")
+    check(ScanPairing.reading(.arch, verdict(.rejected)) == .furniture, "pair reading: rejected")
+    let agreed = ScanPairing.applied(box, verdict(.same, 0.95, title: "Короб под стояк"))
+    check(agreed.kind == .box && agreed.confidence == 0.95 && agreed.title == "Короб под стояк" && agreed.needsCheck, "pair applied: agree keeps the size check")
+    let argued = ScanPairing.applied(box, verdict(.other(.other), 0.9, title: "Встроенный шкаф"))
+    check(argued.kind == .box && argued.needsCheck && argued.note == "Встроенный шкаф", "pair applied: disagree — check, AI name in the note")
+
+    // После скана поиск по полной сетке находит те же детали с новыми id: решения переходят по месту.
+    var again = box
+    again.id = UUID()
+    again.center = box.center.map { $0 + pt(0.04, 0.01) }
+    var beamAgain = beam
+    beamAgain.id = UUID()
+    var elsewhere = box
+    elsewhere.id = UUID()
+    elsewhere.center = pt(3.3, 0.14)
+    let moved = ScanPairing.carried([box.id: verdict(.other(.protrusion)), beam.id: verdict(.same)], from: [box, beam], to: [again, beamAgain, elsewhere])
+    check(moved[again.id]?.answer == .other(.protrusion) && moved[beamAgain.id]?.answer == .same && moved[elsewhere.id] == nil,
+          "pair carried: by place, not elsewhere")
+    var level = beam
+    level.id = UUID()
+    level.kind = .ceilingLevel
+    check(ScanPairing.carried([beam.id: verdict(.same)], from: [beam], to: [level])[level.id] != nil, "pair carried: same body, other kind")
+    var stepThere = beam
+    stepThere.id = UUID()
+    stepThere.kind = .step
+    stepThere.bottom = 0
+    check(ScanPairing.carried([beam.id: verdict(.same)], from: [beam], to: [stepThere]).isEmpty, "pair carried: other body — not carried")
+    // Два ската у конька: решение — только своему скату.
+    var slopeA = PlanFeature(kind: .slopedCeiling, wall: south.number, width: 4, depth: 1.5, height: 1.2, bottom: 1.2, source: .lidar)
+    slopeA = PlanFeatureShape.place(slopeA, on: south, along: 2)
+    guard let north = sides.first(where: { abs($0.start.y - 3) < 1e-9 && abs($0.end.y - 3) < 1e-9 }) else { fatalError("no wall at y = 3") }
+    var slopeB = PlanFeature(kind: .slopedCeiling, wall: north.number, width: 4, depth: 1.5, height: 1.2, bottom: 1.2, source: .lidar)
+    slopeB = PlanFeatureShape.place(slopeB, on: north, along: 2)
+    var slopeA2 = slopeA, slopeB2 = slopeB
+    slopeA2.id = UUID()
+    slopeB2.id = UUID()
+    let slopes = ScanPairing.carried([slopeA.id: verdict(.same)], from: [slopeA, slopeB], to: [slopeA2, slopeB2])
+    check(slopes[slopeA2.id] != nil && slopes[slopeB2.id] == nil, "pair carried: ridge slopes keep their own verdicts")
+
+    // Вопросы: мебель, несогласие, «не уверен»; о решённом и подтверждённом ИИ — не спрашивать.
+    var archUnsure = PlanFeature(kind: .arch, width: 0.9, height: 0.4, bottom: 2, source: .lidar, confidence: 0.4, needsCheck: true)
+    archUnsure.center = pt(2, 3)
+    var high = box
+    high.id = UUID()
+    high.note = ScanFeatureFinder.beyondReachNote
+    var socketCheck = box
+    socketCheck.id = UUID()
+    socketCheck.kind = .socket
+    let thirdID = UUID()
+    let thirdFind = PlanFeature(id: thirdID, kind: .box, center: pt(3.5, 0.2), width: 0.4, depth: 0.4, height: 2.7, bottom: 0, source: .lidar)
+    let lidarNow = [box, beam, thirdFind, archUnsure, high, socketCheck]
+    let verdicts: [UUID: ScanPairVerdict] = [beam.id: verdict(.other(.crossbar), 0.3, title: "Ригель"), thirdID: verdict(.rejected)]
+    let questions = ScanQuestions.candidates(lidarNow, verdicts: verdicts, decided: [])
+    check(questions.map(\.reason) == [.furniture, .disagree, .unsure, .unsure], "questions: order \(questions.map(\.reason))")
+    check(questions.map(\.feature) == [thirdID, beam.id, archUnsure.id, box.id], "questions: arch before box among unsure")
+    check(questions[1].alternative == .crossbar && questions[1].aiTitle == "Ригель", "questions: the AI view in a disagreement")
+    check(!questions.contains { $0.feature == high.id || $0.feature == socketCheck.id }, "questions: beyond reach and small things — not asked")
+    check(ScanQuestions.candidates(lidarNow, verdicts: [box.id: verdict(.same)], decided: [archUnsure.id]).map(\.feature) == [],
+          "questions: AI agreed or decided — nothing to ask")
+    let visible: Set<UUID> = [box.id, archUnsure.id]
+    let since: [UUID: Double] = [box.id: 0, archUnsure.id: 5, beam.id: 0, thirdID: 0]
+    check(ScanQuestions.next(lidarNow, verdicts: verdicts, decided: [], visible: visible, asked: [], since: since, now: 10)?.feature == box.id,
+          "questions next: visible and settled (the arch is too fresh)")
+    check(ScanQuestions.next(lidarNow, verdicts: verdicts, decided: [], visible: visible, asked: [box.id], since: since, now: 14)?.feature == archUnsure.id,
+          "questions next: not asked twice")
+    check(ScanQuestions.next(lidarNow, verdicts: verdicts, decided: [], visible: [], asked: [], since: since, now: 60) == nil,
+          "questions next: only about what is on the camera")
+}
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

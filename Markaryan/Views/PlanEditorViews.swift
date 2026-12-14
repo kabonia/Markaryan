@@ -2358,6 +2358,25 @@ struct LockedPriceNote: View {
         }
     }
 
+    /// Снимок вида, обрезанный по центру до пропорции рецепта (`aspect(of:)`), и угол объектива после обрезки.
+    /// Карточка на экране редко бывает ровно 1:1 или 4:3: ИИ рисует кадр в пропорции рецепта, и его потом тянуло к
+    /// размеру эскиза по ширине и высоте порознь — дом или предмет выходил сплюснутым на 5–15 %.
+    nonisolated static func standard(_ image: UIImage, fov: Double) -> (image: UIImage, fov: Double) {
+        let w = Double(image.size.width), h = Double(image.size.height)
+        guard w > 0, h > 0 else { return (image, fov) }
+        let ratio = w / h
+        let options: [Double] = [1, 4.0 / 3, 3.0 / 4, 16.0 / 9, 9.0 / 16]
+        guard let target = options.min(by: { abs(log($0 / ratio)) < abs(log($1 / ratio)) }), abs(target / ratio - 1) > 0.01 else { return (image, fov) }
+        if target < ratio {
+            // Кадр шире нужного: режем бока — горизонтальный угол объектива сужается.
+            let width = (h * target).rounded()
+            let narrowed = 2 * atan(tan(fov * Double.pi / 360) * width / w) * 180 / Double.pi
+            return (filled(image, size: CGSize(width: width, height: h)), narrowed)
+        }
+        // Кадр выше нужного: режем верх и низ — горизонтальный угол тот же.
+        return (filled(image, size: CGSize(width: w, height: (w / target).rounded())), fov)
+    }
+
     /// Снимок любого SceneKit‑вида не меньше `minimum` по длинной стороне (для эскиза «только по картинке»).
     static func snapshot(_ view: SCNView, minimum: CGFloat = 2048) -> UIImage? {
         guard let scene = view.scene, let pointOfView = view.pointOfView else { return view.snapshot() }

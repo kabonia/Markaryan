@@ -5,8 +5,10 @@ import UIKit
 
 // MARK: - Мелкие детали помещения по кадрам скана
 // Во время скана комнаты RoomScanView откладывает до 16 разных кадров камеры (стены, взгляд на потолок и на пол)
-// и отправляет их на сервер приложения (POST /v1/ai/scan-details) пачками по ходу скана, остаток — после.
-// ИИ перечисляет рейки, профили, уголки, плинтусы, карнизы, розетки, точки света, короба, балки, ступени… с рамкой
+// и отправляет их на сервер приложения (POST /v1/ai/scan-details): один разбор во время скана, остаток кадров — одним
+// разбором после (до 2 разборов на комнату). Вместе с кадром уходит то, что на нём видит лидар (`ScanPairing.hints`):
+// ИИ говорит, что это за находки лидара (`lidar` у детали, `rejected` — мебель или пусто), и перечисляет то, чего лидар
+// не видит: рейки, профили, уголки, плинтусы, карнизы, розетки, точки света, короба, балки, ступени… с рамкой
 // на кадре. Рамка переводится на план: луч из камеры кадра через точку рамки до стены, пола или потолка комнаты →
 // номер стены, место вдоль неё, высота; деталь с двух кадров — по точке, где сходятся лучи (до 8 м от пола).
 // Разбор ответа и проекция — чистая математика на Foundation (можно проверить тестом); сеть — только в приложении.
@@ -53,10 +55,12 @@ struct ScanDetailItem: Sendable, Equatable {
     /// Рамка [x0, y0, x1, y1] в долях картинки (0,0 — верхний левый угол).
     var box: [Double]?
     var confidence: Double
+    /// Это находка лидара с подсказки «L1»… (`ScanLidarHint.id`): ИИ сказал, что это на самом деле.
+    var lidar: String?
 
     init(frame: String? = nil, kind: PlanFeature.Kind, title: String? = nil, note: String? = nil, count: Int? = nil,
          lengthM: Double? = nil, widthM: Double? = nil, heightM: Double? = nil, depthM: Double? = nil, box: [Double]? = nil,
-         confidence: Double = 0.6) {
+         confidence: Double = 0.6, lidar: String? = nil) {
         self.frame = frame
         self.kind = kind
         self.title = title
@@ -68,12 +72,13 @@ struct ScanDetailItem: Sendable, Equatable {
         self.depthM = depthM
         self.box = box
         self.confidence = min(1, max(0, confidence))
+        self.lidar = lidar
     }
 }
 
 extension ScanDetailItem: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case frame, kind, title, note, count, lengthM, widthM, heightM, depthM, box, confidence
+        case frame, kind, title, note, count, lengthM, widthM, heightM, depthM, box, confidence, lidar
     }
 
     /// Мягкое чтение: числа могут прийти строкой, неизвестный вид — `.other`, кривая рамка отбрасывается.
@@ -113,14 +118,17 @@ extension ScanDetailItem: Decodable {
             box = nil
         }
         confidence = min(1, max(0, number(.confidence) ?? 0.5))
+        lidar = text(.lidar)
     }
 }
 
-/// Ответ сервера `{ items: [...] }`; пункт, который не читается, пропускается, а не ломает весь ответ.
+/// Ответ сервера `{ items: [...], rejected: [...] }`; пункт, который не читается, пропускается, а не ломает весь ответ.
+/// `rejected` — подсказки лидара, которые ИИ счёл мебелью или пустым местом; его нет — сервер подсказок не понимает.
 struct ScanDetailsAnswer: Decodable {
     var items: [ScanDetailItem]
+    var rejected: [String]?
 
-    private enum CodingKeys: String, CodingKey { case items }
+    private enum CodingKeys: String, CodingKey { case items, rejected }
     private struct Failable: Decodable {
         let value: ScanDetailItem?
         init(from decoder: Decoder) throws { value = try? ScanDetailItem(from: decoder) }
@@ -131,11 +139,23 @@ struct ScanDetailsAnswer: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = ((try? c.decodeIfPresent([Failable].self, forKey: .items)) ?? nil)?.compactMap(\.value) ?? []
+        rejected = (try? c.decodeIfPresent([String].self, forKey: .rejected)) ?? nil
     }
 
     static func decode(_ data: Data) throws -> [ScanDetailItem] {
-        Array(try JSONDecoder().decode(ScanDetailsAnswer.self, from: data).items.prefix(200))
+        try reply(data).items
     }
+
+    static func reply(_ data: Data) throws -> ScanDetailsReply {
+        let answer = try JSONDecoder().decode(ScanDetailsAnswer.self, from: data)
+        return ScanDetailsReply(items: Array(answer.items.prefix(200)), rejected: answer.rejected.map { Array($0.prefix(200)) })
+    }
+}
+
+/// Разбор кадров: находки ИИ и подсказки лидара, которые ИИ отверг (nil — сервер подсказок не понимает).
+struct ScanDetailsReply: Sendable, Equatable {
+    var items: [ScanDetailItem]
+    var rejected: [String]?
 }
 
 /// Комната для ИИ: название, высота потолка и сколько стен.
@@ -153,12 +173,18 @@ enum ScanDetailsRequest {
     static let maxImageBytes = 450_000
 
     /// Тело запроса POST /v1/ai/scan-details. Кадры без картинки, слишком большие и с повторным id не уходят.
-    static func body(frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, language: String) -> [String: Any] {
+    /// `hints` — что лидар нашёл на кадре (ключ — id кадра, `ScanPairing.hints`).
+    static func body(frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, language: String,
+                     hints: [String: [ScanLidarHint]] = [:]) -> [String: Any] {
         var seen = Set<String>()
         let usable = frames.filter { !$0.jpeg.isEmpty && $0.jpeg.count <= maxImageBytes && !$0.id.isEmpty && seen.insert($0.id).inserted }.prefix(maxFrames)
         return [
             "frames": usable.map { frame -> [String: Any] in
-                ["id": frame.id, "image": frame.jpeg.base64EncodedString(), "hint": hint(frame, floorY: floorY)]
+                var entry: [String: Any] = ["id": frame.id, "image": frame.jpeg.base64EncodedString(), "hint": hint(frame, floorY: floorY)]
+                if let list = hints[frame.id], !list.isEmpty {
+                    entry["lidar"] = list.map { ["id": $0.id, "kind": $0.kind.rawValue, "size": $0.size, "box": $0.box, "unsure": $0.unsure] as [String: Any] }
+                }
+                return entry
             },
             "room": ["name": String(room.name.prefix(80)), "ceilingHeight": (room.ceilingHeight * 100).rounded() / 100, "walls": room.walls] as [String: Any],
             "language": self.language(language),
@@ -832,32 +858,35 @@ enum ScanDetailsClient {
         return URLSession(configuration: configuration)
     }()
 
-    /// Кадры скана → находки ИИ. Нет сервера, сети или ответ с ошибкой — бросает (скан от этого не страдает);
-    /// 402 — `ClaudeError.credits` (не хватает кредитов). 413 — кадры сжимаются сильнее и уходят ещё раз.
-    static func analyze(frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double) async throws -> [ScanDetailItem] {
+    /// Кадры скана → находки ИИ (и его ответ по подсказкам лидара `hints`). Нет сервера, сети или ответ с ошибкой —
+    /// бросает (скан от этого не страдает); 402 — `ClaudeError.credits` (не хватает кредитов). 413 — кадры сжимаются
+    /// сильнее и уходят ещё раз (рамки подсказок — в долях кадра, им это не мешает).
+    static func analyze(frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double,
+                        hints: [String: [ScanLidarHint]] = [:]) async throws -> ScanDetailsReply {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.noKey }
-        guard !frames.isEmpty else { return [] }
+        guard !frames.isEmpty else { return ScanDetailsReply(items: []) }
         // Один ключ повтора на разбор: оборвалась связь после списания — повтор вернёт тот же ответ без второго списания.
         let key = UUID().uuidString
         do {
             do {
-                return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: false, key: key)
+                return try await send(base: base, frames: frames, room: room, floorY: floorY, hints: hints, renewed: false, key: key)
             } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
-                return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: false, key: key)
+                return try await send(base: base, frames: frames, room: room, floorY: floorY, hints: hints, renewed: false, key: key)
             }
         } catch ScanDetailsTooLarge.frames {
             let smaller = await Task.detached(priority: .utility) { frames.map(Self.shrunk) }.value
-            return try await send(base: base, frames: smaller, room: room, floorY: floorY, renewed: false, key: key)
+            return try await send(base: base, frames: smaller, room: room, floorY: floorY, hints: hints, renewed: false, key: key)
         }
     }
 
     private enum ScanDetailsTooLarge: Error { case frames }
 
-    private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, renewed: Bool, key: String) async throws -> [ScanDetailItem] {
+    private static func send(base: URL, frames: [ScanKeyframe], room: ScanDetailsRoom, floorY: Double, hints: [String: [ScanLidarHint]],
+                             renewed: Bool, key: String) async throws -> ScanDetailsReply {
         guard await AIConsent.require(.photo) else { throw AIConsentDeclined() }
-        var body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code)
+        var body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code, hints: hints)
         body["requestKey"] = key
-        guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return [] }
+        guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return ScanDetailsReply(items: []) }
         var request = AIServerConfig.request(base, "v1/ai/scan-details", method: "POST", timeout: 165)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
@@ -865,11 +894,11 @@ enum ScanDetailsClient {
         // 401 с `attest: true` — сессия подлинности кончилась: продлить и повторить один раз (как ServerAIClient).
         if !renewed, status == 401, ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true,
            await AppIntegrity.renew() {
-            return try await send(base: base, frames: frames, room: room, floorY: floorY, renewed: true, key: key)
+            return try await send(base: base, frames: frames, room: room, floorY: floorY, hints: hints, renewed: true, key: key)
         }
         if status == 413 { throw ScanDetailsTooLarge.frames }
         guard (200...299).contains(status) else { throw ClaudeError.from(data, status: status) }
-        return try ScanDetailsAnswer.decode(data)
+        return try ScanDetailsAnswer.reply(data)
     }
 
     /// Кадр поменьше: 640 точек по длинной стороне, качество 0,45 (после 413 от сервера).
