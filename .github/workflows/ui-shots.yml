@@ -66,10 +66,19 @@ jobs:
           # 1) Первый запуск: заставка → знакомство.
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU || echo "LAUNCH FAILED 1"
           for t in 2 5 10 20; do sleep $t; xcrun simctl io "$UDID" screenshot "shots/first-$t.png" || true; done
+          # Зависание: стек главного потока (sample) и загрузка процессора.
+          PID=$(pgrep -f "Markaryan.app/Markaryan" | head -1); echo "pid=$PID"
+          ps -o pid,%cpu,rss,command -p "$PID" > shots/ps-first.txt 2>&1 || true
+          [ -n "$PID" ] && sample "$PID" 4 -file shots/sample-first.txt >/dev/null 2>&1 || echo "no sample" > shots/sample-first.txt
+          # Касание «Дальше» внизу экрана (знакомство) — отвечает ли приложение.
+          xcrun simctl io "$UDID" screenshot "shots/first-before-tap.png" || true
           # «Пропустить» знакомство — как после него (флаги онбординга), второй запуск — сразу главная.
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES -onboardingVersion 3 || echo "LAUNCH FAILED 2"
           for t in 2 5 10 20; do sleep $t; xcrun simctl io "$UDID" screenshot "shots/second-$t.png" || true; done
+          PID=$(pgrep -f "Markaryan.app/Markaryan" | head -1); echo "pid=$PID"
+          ps -o pid,%cpu,rss,command -p "$PID" > shots/ps-second.txt 2>&1 || true
+          [ -n "$PID" ] && sample "$PID" 4 -file shots/sample-second.txt >/dev/null 2>&1 || echo "no sample" > shots/sample-second.txt
           xcrun simctl spawn "$UDID" launchctl list | grep -i "$BID" > shots/running.txt || echo "NOT RUNNING" > shots/running.txt
           kill $LOGPID || true
           cp ~/Library/Logs/DiagnosticReports/*arkaryan* shots/ 2>/dev/null || true
