@@ -180,56 +180,10 @@ struct MaketButton: View {
 
 // MARK: Ника
 
-/// Капсула «Спросить Нику» внизу справа: шар и подпись. Касание — панель разговора, помощник слушает.
-/// Пока капсула видна, плавающий шар помощника прячется.
+/// Место шара Ники внизу справа (раньше — капсула «Спросить Нику»). Капсулы и подписи больше нет: шар Ники один
+/// на всех экранах (`NikaFloatingOrb` в окне помощника) и, пока его не двигали, встаёт сюда — над листом экрана.
 struct NikaCapsule: View {
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-    @ObservedObject private var memory = AssistantMemory.shared
-    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
-    @ObservedObject private var consent = AIConsent.shared
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            VoiceOrbButton.openVoice()
-        } label: {
-            HStack(spacing: 10) {
-                VoiceOrb(size: 30, listening: bus.assistantListening || voice.isSpeaking,
-                         level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                    .frame(width: 34, height: 34)
-                    .saturation(consent.record?.granted == false ? 0 : 1)
-                Group {
-                    if bus.assistantListening { Text("Слушаю…") } else { title }
-                }
-                .font(.callout.weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .padding(.leading, 8).padding(.trailing, 18)
-            .frame(minHeight: 50)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.95))
-        .background { AssistantOrbProbe() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(title)
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-    }
-
-    /// «Спросить Нику» / «Спросить Макса» / своё имя — «Спросить помощника»; ИИ выключен — «Ника недоступна».
-    private var title: Text {
-        if consent.record?.granted == false { return Text("Ника недоступна") }
-        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
-        case .nika: return Text("Спросить Нику")
-        case .max: return Text("Спросить Макса")
-        case .custom: return Text("Спросить помощника")
-        }
-    }
+    var body: some View { NikaOrbSlot() }
 }
 
 // MARK: Шапка экранов объекта и комнаты
@@ -1062,27 +1016,8 @@ extension MaketRoomInfo {
     }
 }
 
-/// Ника круглым шаром 52 pt — на экранах с плавающими кнопками действий (вместо капсулы).
+/// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не
+/// двигали, он встаёт сюда, рядом с кнопками, а не на них.
 struct NikaOrbButton: View {
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            VoiceOrbButton.openVoice()
-        } label: {
-            VoiceOrb(size: 40, listening: bus.assistantListening || voice.isSpeaking,
-                     level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                .frame(width: 52, height: 52)
-                .background(Theme.panel, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .background { AssistantOrbProbe() }
-        .accessibilityLabel(Text("Помощник"))
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-    }
+    var body: some View { NikaOrbSlot() }
 }
