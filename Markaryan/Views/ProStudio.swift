@@ -1758,7 +1758,7 @@ extension ProStudioView {
         }
         // Площадь пола — та же, что в подписях комнат на плане (за вычетом колонн и выступов).
         let area = studio.rooms.reduce(0) { $0 + $1.plan.netFloorArea }
-        let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²", ProStudioController.metres(area, digits: 0))
+        let rooms = Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²".tr, ProStudioController.metres(area, digits: 0))
         guard studio.levels.count > 1, let index = studio.levels.firstIndex(of: studio.level) else { return rooms }
         let floor = String(format: "Этаж %lld".tr, index + 1)
         if studio.wholeHouse, studio.mode == .inside { return wholeTitle + " · " + floor + " · " + rooms }
@@ -2462,7 +2462,7 @@ extension ProStudioView {
             }
             let area = studio.rooms.reduce(0) { $0 + $1.plan.area }
             let estimate = PrintableEstimate(title: "Смета дизайна".tr, objectName: studio.title,
-                                             inputs: [Self.rooms(studio.rooms.count) + " · " + ProStudioController.metres(area, digits: 1) + " м²"],
+                                             inputs: [Self.rooms(studio.rooms.count) + " · " + String(format: "%@ м²".tr, ProStudioController.metres(area, digits: 1))],
                                              lines: lines, materialTotal: e.materials + e.furniture, laborTotal: e.works, total: e.total,
                                              note: "Ориентир по средним ценам, без доставки".tr)
             return [try EstimatePDFRenderer.render(estimate)]
@@ -3567,7 +3567,7 @@ extension ProStudioView {
                 Text("Кровля".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                 roofColors(twin)
             case .roof:
-                header("Кровля".tr, String(format: "%@ м²", ProStudioController.metres(twin.twin.roofArea, digits: 0)))
+                header("Кровля".tr, String(format: "%@ м²".tr, ProStudioController.metres(twin.twin.roofArea, digits: 0)))
                 sub("Покрытие и цвет — сразу на доме и в ведомости материалов")
                 roofColors(twin)
                 ScrollView(.horizontal, showsIndicators: false) {
