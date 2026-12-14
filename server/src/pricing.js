@@ -158,11 +158,14 @@ export function smetaUsd(units = {}) {
 }
 /** Потолок списания сметы: оценка + 30 % (не меньше +3 кредитов). Дороже потолка — за счёт сервера, дешевле — возврат. */
 export const smetaCap = (credits) => Math.max(credits + 3, Math.ceil(credits * 1.3 - 1e-9));
-/** Сколько ждать, мин: чтение листов (по 2 параллельно) и поиск цен растут с объёмом, остальное — постоянное. */
+/**
+ * Сколько ждать, мин: чтение листов (по 2 параллельно) и поиск цен растут с объёмом, остальное — постоянное. Точная
+ * перепроверка крупных строк — ещё 1–3 мин (до 16 запросов по ≈ 40 с, по 6 одновременно, и повтор не найденных).
+ */
 export const smetaMinutes = (units = {}) => {
   const n = (key) => Math.max(0, Number(units[key]) || 0);
   const positions = n('drawingPositions') + n('scanPositions') + n('textPositions') + n('resumeWorks');
-  return Math.min(90, Math.max(3, Math.ceil(2 + 0.4 * (n('drawingPages') + n('scanPages')) + 0.04 * positions)));
+  return Math.min(90, Math.max(3, Math.ceil(2 + 0.4 * (n('drawingPages') + n('scanPages')) + 0.04 * positions + (positions ? Math.min(3, 1 + positions / 75) : 0))));
 };
 
 // MARK: Цены рынка со ссылками
