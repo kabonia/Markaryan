@@ -254,9 +254,11 @@ struct StudioPresetColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Дом в несколько этажей: весь дом целиком — снаружи и в разрезе.
-            if studio.levels.count > 1 {
-                chip(studio.setting.kind.wholeTitle, studio.setting.kind.symbolFill, on: false) { studio.enterHouse(.outside) }
+            // Дом (и квартира в несколько уровней): целиком — у дома сразу в разрезе, с фасадами, участком и мебелью.
+            if studio.hasHouse {
+                chip(studio.setting.kind.wholeTitle, studio.setting.kind.symbolFill, on: false) {
+                    studio.enterHouse(studio.setting.kind.hasExterior ? .cutaway : .outside)
+                }
             }
             ForEach(ProStudioController.CameraPreset.allCases) { preset in
                 chip(preset.title, preset.icon, on: studio.cameraPreset == preset && studio.tool != .measure) {
@@ -2203,7 +2205,7 @@ struct StudioDemoRoute: View {
             case "2d-columns": studio.planTool = StudioPlanCanvas.supportsColumns ? .columns : .select
             case "2d-level2": if let upper = studio.levels.dropFirst().first { studio.setLevel(upper) }
             case "house": studio.enterHouse(.outside)
-            case "house-cut": studio.enterHouse(.inside)
+            case "house-cut": studio.enterHouse(studio.houseCutPreset)
             case "finish": studio.finishSurface = .floor
             case "render": studio.openRequest = "render"
             case "settings", "2d-settings": studio.openRequest = "settings"

@@ -327,6 +327,8 @@ final class ProStudioController: NSObject, ObservableObject {
     var corner = 0
     /// Камера опустилась к глазам внутри квартиры: все комнаты этажа — изнутри (стены во всю высоту, потолок).
     private var eyeLevelInside = false
+    /// Разрез дома уже открывался сам (`offerCutaway`).
+    private var cutawayOffered = false
     /// Комнаты, которые сейчас стоят изнутри (id плана) — что перестроить при смене «сверху» ↔ «у глаз».
     private var interiorBuilt: Set<UUID> = []
     /// Фоновая перестройка комнат (к глазам и обратно): новый заказ отменяет прежний.
@@ -448,7 +450,8 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Комната изнутри (стены целиком, потолок): «От двери» — одна, камера у глаз внутри квартиры — все.
-    private func wantsInterior(_ index: Int) -> Bool { eyeRoom == index || eyeLevelInside }
+    /// В разрезе дома («В разрезе») — тоже: стены во всю высоту, потолки спрятаны (`applyLayers`).
+    private func wantsInterior(_ index: Int) -> Bool { eyeRoom == index || eyeLevelInside || dollhouse }
 
     private func roomNode(_ index: Int) -> SCNNode {
         let interior = wantsInterior(index)
@@ -541,7 +544,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Камера поднялась: потолки, плафоны и короба за окнами прячутся сразу, комнаты в разрез перестраиваются в фоне.
-    private func hideInteriorTops() {
+    func hideInteriorTops() {
         for index in rooms.indices where interiorBuilt.contains(rooms[index].id) && !wantsInterior(index) {
             guard let group = roomsNode.childNode(withName: "room-\(index)", recursively: false) else { continue }
             for child in group.childNodes where ["ceiling", "lamp", "terrain", "wellLiner"].contains(child.name ?? "") { child.isHidden = true }
@@ -549,7 +552,7 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Комнаты, построенные не так, как нужно сейчас (изнутри или в разрезе), перестраиваются в фоне — экран не замирает.
-    private func syncInterior() {
+    func syncInterior() {
         interiorToken += 1
         let token = interiorToken
         let eye = camera.presentation.simdWorldPosition
@@ -856,6 +859,15 @@ final class ProStudioController: NSObject, ObservableObject {
         view.defaultCameraController.target = pivot
         frameIfNeeded()
         if mode == .inside { riseWallsIfNeeded() }
+        if mode == .inside { offerCutaway() }
+    }
+
+    /// Дом в 3D сразу открывается в разрезе — с фасадами, участком и мебелью внутри (один раз за открытие студии:
+    /// вышли к этажу — студия больше не возвращает разрез сама).
+    func offerCutaway() {
+        guard !cutawayOffered, setting.kind.hasExterior, hasHouse, !wholeHouse, !rooms.isEmpty, selection == nil else { return }
+        cutawayOffered = true
+        enterHouse(.cutaway)
     }
 
     // MARK: Режимы и инструменты
@@ -874,6 +886,7 @@ final class ProStudioController: NSObject, ObservableObject {
         if old == .plan, mode == .inside { morphIntoPerspective() }
         if old == .inside, mode == .plan { morphToTop() }
         if old == .outside, mode == .inside { riseWallsIfNeeded() }
+        if mode == .inside { offerCutaway() }
         // Ракурс 3D переживает переход 2D ↔ 3D; кадр заново — только при входе и выходе «Снаружи».
         guard mode == .outside || old == .outside else { return }
         needsFraming = true
@@ -1042,6 +1055,47 @@ final class ProStudioController: NSObject, ObservableObject {
     static let dayBackground = UIColor(red: 0.929, green: 0.937, blue: 0.953, alpha: 1)
     static let duskBackground = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
 
+    /// Фон сцены. Студия — светлая, к закату — смешение с сумерками. «Весь дом» у дома — небо до горизонта с дымкой
+    /// (трава участка уходит в неё), как на улице: дом стоит на земле, а не висит в пустоте.
+    func refreshBackdrop() {
+        let dusk = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
+        if wholeHouse && houseStage.exterior {
+            scene.background.contents = Self.sky(dusk: dusk)
+            scene.fogColor = Self.blend(Self.horizon, Self.duskBackground, dusk)
+            scene.fogStartDistance = 40
+            scene.fogEndDistance = 190
+            scene.fogDensityExponent = 1.3
+        } else {
+            scene.background.contents = Self.blend(Self.dayBackground, Self.duskBackground, dusk)
+            // 0 — без дымки.
+            scene.fogEndDistance = 0
+        }
+    }
+
+    /// Дымка у горизонта днём.
+    static let horizon = UIColor(red: 0.86, green: 0.9, blue: 0.93, alpha: 1)
+
+    /// Небо (развёртка на сферу 2 : 1): синее в зените, светлое у горизонта; ниже горизонта — цвет дымки (его закрывает
+    /// трава). Кэш — по шагу сумерек.
+    static func sky(dusk: Double) -> UIImage {
+        let step = Int((max(0, min(1, dusk)) * 10).rounded())
+        if let cached = skyCache[step] { return cached }
+        let k = CGFloat(step) / 10
+        let zenith = blend(UIColor(red: 0.42, green: 0.62, blue: 0.88, alpha: 1), UIColor(red: 0.08, green: 0.1, blue: 0.18, alpha: 1), Double(k))
+        let low = blend(horizon, duskBackground, Double(k))
+        let size = CGSize(width: 8, height: 256)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let colors = [zenith.cgColor, low.cgColor, low.cgColor] as CFArray
+            let space = CGColorSpaceCreateDeviceRGB()
+            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.5, 1]) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }
+        skyCache[step] = image
+        return image
+    }
+    private static var skyCache: [Int: UIImage] = [:]
+
     /// Ползунок «Свет»: с 19:30 до 6:30 — вечер (лампы), иначе солнце по часу.
     private func applyDaylight() {
         let night = daylightHour >= 19.5 || daylightHour < 6.5
@@ -1060,9 +1114,7 @@ final class ProStudioController: NSObject, ObservableObject {
         sun.light?.intensity = evening ? 0 : CGFloat(650 * elevation.squareRoot())
         ambient.light?.intensity = evening ? 170 : CGFloat(220 + 80 * elevation)
         ambient.light?.color = evening ? UIColor(red: 1, green: 0.86, blue: 0.7, alpha: 1) : UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1)
-        // Фон светлый; к закату — смешение с сумерками.
-        let dusk = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
-        scene.background.contents = Self.blend(Self.dayBackground, Self.duskBackground, dusk)
+        refreshBackdrop()
         scene.lightingEnvironment.intensity = evening ? 0.3 : 0.8
         guard evening else { return }
         for room in rooms {
@@ -1091,17 +1143,22 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Слой «Мебель» и «Скрыть мебель» («Вид и привязки») прячут предметы в 3D.
-    private func applyLayers() {
+    func applyLayers() {
         let shown = furnitureShown
+        // Вокруг дома настоящий участок: картинка «вида из окна» за окнами не нужна.
+        let outdoors = wholeHouse && houseStage.exterior
         for group in roomsNode.childNodes {
-            // Потолок с плафонами — у комнат изнутри (у глаз), если слой «Потолок» не выключен.
+            // Потолок с плафонами — у комнат изнутри (у глаз), если слой «Потолок» не выключен. В разрезе дома сверху
+            // открыто: потолок — только когда камера опустилась к глазам.
             let index = group.name.flatMap { Int($0.dropFirst(5)) }
-            let tops = layers.ceiling && index.map { rooms.indices.contains($0) && wantsInterior($0) } == true
+            let interior = index.map { rooms.indices.contains($0) && wantsInterior($0) } == true
+            let open = dollhouse && !eyeLevelInside && (index == nil || eyeRoom != index)
+            let tops = layers.ceiling && interior && !open
             for child in group.childNodes {
                 guard let name = child.name else { continue }
                 if name.hasPrefix("furniture-") { child.isHidden = !shown }
                 if ["ceiling", "lamp", "wellLiner"].contains(name) { child.isHidden = !tops }
-                if name == "terrain" { child.isHidden = !(index.map { rooms.indices.contains($0) && wantsInterior($0) } ?? false) }
+                if name == "terrain" { child.isHidden = !interior || outdoors }
             }
         }
         // «Потолок и крыша» снаружи — крыша дома.

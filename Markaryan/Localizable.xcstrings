@@ -10945,6 +10945,29 @@
         }
       }
     },
+    "В разрезе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cutaway"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En corte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剖切视图"
+          }
+        }
+      }
+    },
     "В смете нет строк с объёмами.": {
       "extractionState": "manual",
       "localizations": {

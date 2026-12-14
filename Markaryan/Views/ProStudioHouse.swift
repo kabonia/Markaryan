@@ -9,6 +9,9 @@ import SceneKit
 enum StudioHousePreset: String, CaseIterable, Identifiable {
     /// Облёт дома снаружи: все этажи целиком, кровля, участок.
     case outside
+    /// Дом в разрезе (как кукольный домик): без кровли и этажей выше, стены активного этажа во всю высоту, без
+    /// потолков, фасады и участок вокруг; крутится, приближается, предметы правятся на месте. Только у дома.
+    case cutaway
     /// Разрез по активному этажу: стены по пояс, этажи выше приподняты и прозрачны.
     case inside
     /// План этажа сверху: этажи выше убраны.
@@ -18,6 +21,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .outside: return "Снаружи"
+        case .cutaway: return "В разрезе"
         case .inside: return "Внутри"
         case .top: return "Сверху"
         }
@@ -25,6 +29,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .outside: return "house"
+        case .cutaway: return "house.lodge"
         case .inside: return "cube.transparent"
         case .top: return "square.dashed"
         }
@@ -32,6 +37,10 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     /// Квартира и помещение (без фасадов и кровли): «Снаружи» — это «Целиком».
     func title(exterior: Bool) -> String { self == .outside && !exterior ? "Целиком" : title }
     func icon(exterior: Bool) -> String { self == .outside && !exterior ? "cube" : icon }
+
+    /// Ракурсы в колонке: у дома — «Снаружи», «В разрезе», «Сверху»; у квартиры и помещения — «Целиком», «Внутри»,
+    /// «Сверху» (разреза с фасадами и участком у них нет).
+    static func presets(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .cutaway, .top] : [.outside, .inside, .top] }
 }
 
 /// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново.
@@ -154,6 +163,18 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             facades[level] = facade
         }
         built.root.name = "hsite"
+        // Трава за участком — до горизонта (её край прячет дымка неба студии), дом не висит над пустотой.
+        let meadow = SCNFloor()
+        meadow.reflectivity = 0
+        let grass = SCNMaterial()
+        grass.lightingModel = .physicallyBased
+        grass.diffuse.contents = UIColor(red: 0.42, green: 0.56, blue: 0.31, alpha: 1)
+        grass.roughness.contents = 1
+        meadow.materials = [grass]
+        let meadowNode = SCNNode(geometry: meadow)
+        meadowNode.name = "meadow"
+        meadowNode.position.y = -0.09
+        built.root.addChildNode(meadowNode)
         root.addChildNode(built.root)
         site = built.root
     }
@@ -204,6 +225,12 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
                 node.isHidden = false
                 node.opacity = 1
                 node.position.y = base
+            case .cutaway:
+                // Этажи ниже — целиком, выше — убраны; у активного — только фасад (комнаты рисует студия, стены во всю
+                // высоту), без перекрытия над ним.
+                node.isHidden = above
+                node.opacity = 1
+                node.position.y = base
             case .inside, .top:
                 // Активный этаж рисует сама студия (стены по пояс) — его коробка не нужна.
                 node.isHidden = level == active || (above && preset == .top)
@@ -211,9 +238,25 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
                 node.position.y = above ? base + 1.4 * rank : base
                 node.opacity = above ? 0.14 : 1
             }
+            let cut = preset == .cutaway && level == active
+            for child in node.childNodes where child.name?.hasPrefix("hroom-") == true { child.isHidden = cut }
+            if let facade = facades[level] { setSlabHidden(cut, facade: facade, ceiling: stack.floor(level)?.height ?? 2.7) }
         }
+        // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
+        site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
         setFurniture(furniture)
         SCNTransaction.commit()
+    }
+
+    /// Перекрытие над этажом в фасаде (плиты выше потолка комнат): в разрезе прячется — сверху видно комнаты.
+    /// Наличники, перемычки и стены фасада ниже потолка остаются.
+    private func setSlabHidden(_ hidden: Bool, facade: SCNNode, ceiling: Double) {
+        let limit = Float(max(2.2, ceiling) - 0.02)
+        for child in facade.childNodes {
+            let (low, high) = child.boundingBox
+            let a = child.convertPosition(low, to: facade).y, b = child.convertPosition(high, to: facade).y
+            if min(a, b) >= limit { child.isHidden = hidden }
+        }
     }
 
     /// Слой «Мебель»: предметы на всех этажах.
@@ -257,7 +300,14 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
 
 extension ProStudioController {
     /// В доме больше одного этажа — есть «Весь дом».
-    var hasHouse: Bool { levels.count > 1 }
+    /// «Весь дом»: дом в несколько этажей — или любой дом (у него фасады, кровля и участок, разрез — с одного этажа).
+    var hasHouse: Bool { levels.count > 1 || setting.kind.hasExterior }
+
+    /// Разрез «Весь дом»: у дома — «В разрезе» (фасады, участок, стены во всю высоту), у квартиры — «Внутри».
+    var houseCutPreset: StudioHousePreset { setting.kind.hasExterior ? .cutaway : .inside }
+
+    /// Дом в разрезе: комнаты этажа студии — стены во всю высоту без потолков (как у глаз, но сверху открыто).
+    var dollhouse: Bool { wholeHouse && housePreset == .cutaway }
 
     /// Концепции комнат, выбранные в студии (активный этаж), — их и показывает весь дом.
     private var chosenProposals: [UUID: UUID] {
@@ -294,28 +344,44 @@ extension ProStudioController {
             clearMeasure()
         }
         if houseStage.root.parent == nil { scene.rootNode.addChildNode(houseStage.root) }
+        let wasDollhouse = dollhouse
         wholeHouse = true
         housePreset = preset
         houseStage.root.isHidden = false
         applyHouse(animated: animated)
+        refreshBackdrop()
+        applyLayers()
+        if wasDollhouse != dollhouse { dollhouseChanged() }
         frameHouseAnimated(animated || preset != .outside)
+    }
+
+    /// Вошли в разрез или вышли из него: комнаты этажа — стены во всю высоту или по пояс (в фоне), фон — небо или студия.
+    private func dollhouseChanged() {
+        hideInteriorTops()
+        syncInterior()
+        applyLayers()
     }
 
     /// Обратно к одному этажу.
     func exitHouse() {
         guard wholeHouse else { return }
+        let wasDollhouse = dollhouse
         wholeHouse = false
         houseStage.root.isHidden = true
         houseStage.root.removeFromParentNode()
         roomsNode.isHidden = false
         marker.isHidden = false
+        if wasDollhouse { dollhouseChanged() }
+        refreshBackdrop()
+        applyLayers()
         applyCamera(.corner)
     }
 
     /// Ракурс «Весь дом»; «Снаружи» ещё раз — дом поворачивается.
     func setHousePreset(_ preset: StudioHousePreset) {
         guard wholeHouse else { enterHouse(preset); return }
-        if preset == .outside, housePreset == .outside { houseStage.turn = (houseStage.turn + 1) % 4 }
+        // «Снаружи» или «В разрезе» ещё раз — дом поворачивается на четверть (другая сторона участка).
+        if preset == housePreset, preset == .outside || preset == .cutaway { houseStage.turn = (houseStage.turn + 1) % 4 }
         showHouse(preset, animated: true)
     }
 
@@ -323,7 +389,7 @@ extension ProStudioController {
     func houseLevel(_ newLevel: Int) {
         guard levels.contains(newLevel) else { return }
         if newLevel != level { setLevel(newLevel) }
-        if wholeHouse, housePreset == .outside { setHousePreset(.inside) }
+        if wholeHouse, housePreset == .outside { setHousePreset(houseCutPreset) }
     }
 
     /// После смены этажа: правленый прежний этаж — заново, раскладка и кадр — под новый.
@@ -366,22 +432,26 @@ extension ProStudioController {
         case .inside: frameCamera(top: false, aspect: aspect)
         case .top: frameCamera(top: true, aspect: aspect)
         case .outside: frameWholeHouse(aspect: aspect)
+        case .cutaway: frameWholeHouse(aspect: aspect, cut: true)
         }
     }
 
-    /// Облёт снаружи: весь дом с кровлей в кадре, взгляд чуть сверху, из угла участка.
-    private func frameWholeHouse(aspect: CGFloat) {
+    /// Облёт снаружи: весь дом с кровлей в кадре, взгляд чуть сверху, из угла участка. `cut` — разрез: дом до
+    /// активного этажа, взгляд круче сверху (видно комнаты и мебель), чуть ближе.
+    private func frameWholeHouse(aspect: CGFloat, cut: Bool = false) {
         let b = houseStage.bounds
         let floor = Float(-houseStage.stack.elevation(level))
-        let height = Float(max(3, houseStage.stack.height))
+        // В разрезе видно дом от земли до потолка активного этажа (выше — убрано).
+        let cutHeight = houseStage.stack.elevation(level) + (houseStage.stack.floor(level)?.height ?? 2.7)
+        let height = Float(max(3, cut ? cutHeight : houseStage.stack.height))
         let w = Float(b.maxX - b.minX), d = Float(b.maxY - b.minY)
         let center = SIMD3<Float>(Float(b.minX + b.maxX) / 2, floor + height * 0.38, Float(b.minY + b.maxY) / 2)
         let radius = max(3, (w * w + d * d + height * height).squareRoot() / 2)
         let vfov = Float(camera.camera?.fieldOfView ?? 38) * .pi / 180
         let half = min(vfov / 2, atan(tan(vfov / 2) * Float(aspect)))
-        let distance = radius / sin(half) * 0.98
+        let distance = radius / sin(half) * (cut ? 0.9 : 0.98)
         let azimuth: Float = 0.62 + Float(houseStage.turn) * .pi / 2
-        let elevation: Float = 0.4
+        let elevation: Float = cut ? 0.62 : 0.4
         let direction = SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
         // Внизу экрана — панель: дом чуть выше середины кадра.
         let up = lookBasis(from: center + direction * distance, to: center).1
@@ -402,7 +472,7 @@ extension ProStudioController {
         let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
         guard let picked = houseStage.pick(hits) else { return false }
         Haptics.tap()
-        let preset: StudioHousePreset = housePreset == .outside ? .inside : housePreset
+        let preset: StudioHousePreset = housePreset == .outside ? houseCutPreset : housePreset
         if picked.level != level { setLevel(picked.level) }
         if preset != housePreset { showHouse(preset, animated: true) }
         if let room = picked.room, rooms.indices.contains(room) {
@@ -425,14 +495,14 @@ struct StudioHouseColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(StudioHousePreset.allCases) { preset in
+            ForEach(StudioHousePreset.presets(exterior: studio.setting.kind.hasExterior)) { preset in
                 chip(preset.title(exterior: studio.setting.kind.hasExterior), preset.icon(exterior: studio.setting.kind.hasExterior),
                      on: studio.housePreset == preset && studio.tool != .measure) {
                     if studio.tool == .measure { studio.tool = .select }
                     studio.setHousePreset(preset)
                 }
             }
-            floorStack
+            if studio.levels.count > 1 { floorStack }
             if studio.housePreset != .outside {
                 chip("Рулетка", "ruler", on: studio.tool == .measure) {
                     studio.tool = studio.tool == .measure ? .select : .measure
