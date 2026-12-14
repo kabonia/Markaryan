@@ -97,18 +97,33 @@ test('голосовой помощник, озвучка и детали ска
   assert.equal(r.headers.get('content-type'), 'audio/mpeg');
   assert.equal(r.headers.get('x-tts-provider'), 'openrouter');
   assert.equal(r.headers.get('x-tts-cache'), 'miss');
+  // Чей голос — метка (без имён моделей); голос помощника — не запасной.
+  const voiceTag = r.headers.get('x-tts-voice');
+  assert.match(voiceTag, /^[0-9a-f]{12}$/);
+  assert.equal(r.headers.get('x-tts-fallback'), '0');
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), MP3);
   for (let i = 0; i < 3; i += 1) {
     r = await post('/v1/ai/tts', { text: 'Готово! Убрала ковёр.', voice: 'female', emotion: 'good', speed: 1, language: 'ru' });
     assert.equal(r.headers.get('x-tts-cache'), 'hit');
     assert.equal(r.headers.get('x-tts-provider'), 'openrouter');
+    assert.equal(r.headers.get('x-tts-voice'), voiceTag);
+    assert.equal(r.headers.get('x-tts-fallback'), '0');
   }
   // OpenRouter не смог — SpeechKit.
   r = await post('/v1/ai/tts', { text: 'СБОЙ, но я скажу', voice: 'male' });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('x-tts-provider'), 'yandex');
+  assert.equal(r.headers.get('x-tts-fallback'), '1', 'запасной голос — приложение его не кэширует');
+  const fallbackTag = r.headers.get('x-tts-voice');
+  assert.notEqual(fallbackTag, voiceTag);
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), MP3);
   assert.equal(seen.filter((s) => s.url === '/ya/tts/v3/utteranceSynthesis').at(-1).headers.authorization, 'Api-Key ya');
+  // Разговор идёт этим голосом (prefer — его метка): повтор звучит им же — из кэша, без лимита (он уже исчерпан).
+  r = await post('/v1/ai/tts', { text: 'СБОЙ, но я скажу', voice: 'male', prefer: fallbackTag });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-tts-cache'), 'hit');
+  assert.equal(r.headers.get('x-tts-voice'), fallbackTag);
+  assert.equal(r.headers.get('x-tts-fallback'), '1');
   // Дневной лимит новых фраз (2) исчерпан — JSON‑ошибка 429.
   r = await post('/v1/ai/tts', { text: 'Третья новая фраза' });
   assert.equal(r.status, 429);

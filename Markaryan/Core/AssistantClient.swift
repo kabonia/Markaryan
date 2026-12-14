@@ -183,7 +183,7 @@ enum AssistantClient {
 
     /// Живой голос для текста (до 700 знаков): MP3 или WAV. Не звук или ошибка — бросает (приложение скажет системным голосом).
     /// speed — 0,8…1,3; emotion — neutral, good, sorry, excited.
-    static func speech(text: String, voice: String, emotion: String?, speed: Double) async throws -> Data {
+    static func speech(text: String, voice: String, emotion: String?, speed: Double, prefer: String? = nil) async throws -> AssistantSpeechAudio {
         guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
         let spoken = AssistantLimits.clip(SpeechChunker.clean(text, language: AssistantRequest.deviceLanguage), AssistantLimits.say)
         guard !spoken.isEmpty else { throw AssistantClientError.notAudio }
@@ -194,17 +194,29 @@ enum AssistantClient {
             "language": AssistantRequest.deviceLanguage,
         ]
         if let emotion, AssistantReply.emotions.contains(emotion) { payload["emotion"] = emotion }
+        // Голос, которым идёт разговор (X-TTS-Voice прошлого ответа): сервер говорит им, пока может.
+        if let prefer, !prefer.isEmpty, prefer.count <= 32 { payload["prefer"] = prefer }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, response) = try await ServerAIClient.send(base, "v1/ai/tts", body: body, timeout: speechTimeout,
                                                              accept: "audio/mpeg, audio/wav;q=0.9, audio/*;q=0.8")
         guard (200...299).contains(response.statusCode) else {
             throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
         }
-        // X-TTS-Cache (hit / miss) и X-TTS-Provider — только для журнала сервера.
+        // X-TTS-Cache (hit / miss) и X-TTS-Provider — только для журнала сервера; X-TTS-Voice и X-TTS-Fallback — чей голос.
         let type = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         let declared = type.hasPrefix("audio/") // audio/mpeg, audio/wav и родственные
         let unknown = type.isEmpty || type.hasPrefix("application/octet-stream")
         guard data.count > 64, declared || unknown && AssistantAudio.looksLikeAudio(data) else { throw AssistantClientError.notAudio }
-        return data
+        let tag = response.value(forHTTPHeaderField: "X-TTS-Voice")?.trimmingCharacters(in: .whitespaces) ?? ""
+        return AssistantSpeechAudio(data: data, voice: tag.isEmpty ? nil : tag,
+                                    fallback: response.value(forHTTPHeaderField: "X-TTS-Fallback") == "1")
     }
+}
+
+/// Звук фразы с сервера: метка голоса (X-TTS-Voice; nil — сервер её не прислал) и запасной ли это голос (X-TTS-Fallback:
+/// голос помощника не ответил). Приложение кэширует только голос помощника — голос не скачет от фразы к фразе.
+struct AssistantSpeechAudio: Sendable {
+    let data: Data
+    let voice: String?
+    let fallback: Bool
 }

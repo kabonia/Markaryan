@@ -5,10 +5,14 @@ import Combine
 
 // MARK: - Живой голос помощника
 // Реплика делится на предложения (SpeechChunker), каждое озвучивает сервер (/v1/ai/tts — естественный голос с интонацией),
-// следующее предложение скачивается, пока звучит текущее, — речь идёт без пауз. Если сервер молчит дольше 3,5 с или
-// ответил ошибкой, остаток говорит лучший установленный голос iPhone (premium → enhanced → обычный) с живым темпом,
-// высотой по настроению и короткими паузами между фразами. Готовые фразы лежат в небольшом кэше (Caches/AssistantSpeech,
-// до ~30 МБ): частые ответы («Готово», «Секунду») звучат сразу.
+// следующее предложение скачивается, пока звучит текущее, — речь идёт без пауз. Если сервер молчит дольше 6 с или
+// ответил ошибкой (мгновенный сбой — ещё одна попытка), остаток говорит лучший установленный голос iPhone нужного пола
+// (premium → enhanced → обычный) с живым темпом и короткими паузами между фразами.
+// Один голос на разговор: если в разговоре уже звучал голос iPhone, он и говорит до конца разговора; голос сервера,
+// которым идёт разговор, сервер держит до конца разговора (метка голоса в запросе) — голоса не скачут от фразы к фразе.
+// Готовые фразы лежат в небольшом кэше (Caches/AssistantSpeech, до ~30 МБ) только голосом помощника
+// (метка голоса сервера в ключе; запасной голос сервера не кэшируется): частые ответы («Готово», «Секунду») звучат сразу
+// и тем же голосом, что и остальные.
 // Настройки (UserDefaults): "assistant.voice" — female/male, "assistant.speed" — 0,9…1,2, "voice.speak" — отвечать голосом.
 
 @MainActor final class HumanVoice: NSObject, ObservableObject {
@@ -59,8 +63,18 @@ import Combine
     private var meter: Task<Void, Never>?
     private var chunkStart = 0
     private var chunkLength = 0
-    /// Сервер речи недавно не ответил — какое‑то время сразу говорим голосом iPhone (без ожидания 3,5 с).
+    /// Сервер речи недавно не ответил — минуту сразу говорим голосом iPhone (без ожидания 6 с).
     private var serverFailedAt = Date.distantPast
+    /// В этом разговоре уже звучал голос iPhone — он и говорит до конца разговора (`conversationEnded`) или до паузы
+    /// в 3 минуты: голос не скачет между живым и голосом iPhone.
+    private var deviceUntil = Date.distantPast
+    /// Сервер отказал в озвучке (кончились лимит озвучки или кредиты, озвучка выключена) — полчаса голос iPhone, и для
+    /// готовых фраз из кэша тоже: новые и готовые фразы не звучат разными голосами.
+    private var refusedUntil = Date.distantPast
+    /// Голос сервера, которым идёт разговор (метка X-TTS-Voice): его и просим дальше — если разговор начал запасной голос
+    /// (голос помощника не ответил), он и продолжает, голос не скачет туда‑обратно. До конца разговора или паузы в 3 минуты.
+    private var serverVoice: String?
+    private var serverVoiceUntil = Date.distantPast
     /// Сессию звука включили мы (не разговор помощника) — после речи вернуть музыку другим приложениям.
     private var ownsSession = false
     /// Разговор помощника держит сессию звука (запись + речь с эхоподавлением) — речь идёт в ней, сессию не трогаем.
@@ -69,6 +83,7 @@ import Combine
     private override init() {
         super.init()
         synthesizer.delegate = self
+        SpeechCache.dropLegacy()
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
@@ -84,7 +99,8 @@ import Combine
         await speak(text, emotion: emotion, deviceOnly: false, force: false)
     }
 
-    /// Сразу голосом iPhone, без сервера: подтверждения без связи, ошибки разрешений.
+    /// Сразу голосом iPhone, без сервера: подтверждения без связи, ошибки разрешений. Дальше в этом разговоре тоже
+    /// говорит голос iPhone.
     func sayOnDevice(_ text: String, emotion: String? = nil) async {
         await speak(text, emotion: emotion, deviceOnly: true, force: false)
     }
@@ -93,6 +109,13 @@ import Combine
     func preview() async {
         let text = String(format: "Привет! Я %@. Скажите, что сделать, — и я помогу.".tr, AssistantMemory.shared.name)
         await speak(text, emotion: "good", deviceOnly: false, force: true)
+    }
+
+    /// Разговор кончился (панель закрылась): следующий снова начнёт голос помощника, если сервер его даёт.
+    func conversationEnded() {
+        deviceUntil = .distantPast
+        serverVoice = nil
+        serverVoiceUntil = .distantPast
     }
 
     /// Замолчать сразу (перебили голосом, нажали на шар, закрыли панель).
@@ -126,10 +149,19 @@ import Combine
         activateSession()
         startMeter(token)
         var next = 0
-        if !deviceOnly, Date().timeIntervalSince(serverFailedAt) > 45 {
-            next = await playFromServer(chunks, offsets: offsets, emotion: emotion, token: token)
+        let now = Date()
+        // Голос iPhone уже звучал в этом разговоре, сервер недавно не ответил или отказал — живой голос не включаем.
+        // «Послушать» в настройках (force) — всегда пробует живой голос.
+        let device = deviceOnly || !force && (now < deviceUntil || now < refusedUntil || now.timeIntervalSince(serverFailedAt) < 60)
+        if !device {
+            // Голос разговора — первым; «Послушать» — всегда голос помощника и разговор не начинает.
+            let prefer = !force && now < serverVoiceUntil ? serverVoice : nil
+            let played = await playFromServer(chunks, offsets: offsets, emotion: emotion, prefer: prefer, keepsVoice: !force, token: token)
+            next = played.next
+            if played.refused { refusedUntil = Date().addingTimeInterval(30 * 60) } else if next < chunks.count { serverFailedAt = Date() }
         }
         if next < chunks.count, generation == token {
+            if !force { deviceUntil = Date().addingTimeInterval(180) }
             await speakOnDevice(Array(chunks[next...]), offsets: Array(offsets[next...]), emotion: emotion, token: token)
         }
         guard generation == token else { return }
@@ -144,62 +176,113 @@ import Combine
         let emotion: String?
         let speed: Double
         let language: String
+        /// Метка голоса разговора: сервер говорит им, пока может.
+        var prefer: String?
     }
 
-    /// Озвучить предложения серверным голосом. Возвращает индекс первого не прозвучавшего (его и дальше скажет iPhone).
-    private func playFromServer(_ chunks: [String], offsets: [Int], emotion: String?, token: Int) async -> Int {
-        let request = SpeechRequest(voice: Self.voiceSetting, emotion: emotion, speed: Self.speedSetting, language: Self.languageCode)
-        var fetches: [Int: Task<Data?, Never>] = [:]
-        func fetch(_ index: Int) {
-            guard index < chunks.count, fetches[index] == nil else { return }
-            let text = chunks[index]
-            fetches[index] = Task.detached(priority: .userInitiated) { await HumanVoice.audio(text, request) }
+    /// Чем кончилась попытка получить звук фразы.
+    enum Fetched: Sendable {
+        /// Звук и метка голоса, которым он сказан (nil — сервер без меток).
+        case audio(Data, voice: String?)
+        /// Сервер отказал надолго: кончились лимит озвучки или кредиты, озвучка выключена или не настроена.
+        case refused
+        /// Не успел, нет связи, сбой.
+        case failed
+    }
+
+    /// Озвучить предложения серверным голосом. Возвращает индекс первого не прозвучавшего (его и дальше скажет iPhone)
+    /// и отказал ли сервер надолго. `prefer` — голос разговора; `keepsVoice` — запомнить прозвучавший голос как голос
+    /// разговора (следующие фразы сервер скажет им же).
+    private func playFromServer(_ chunks: [String], offsets: [Int], emotion: String?, prefer: String?, keepsVoice: Bool,
+                                token: Int) async -> (next: Int, refused: Bool) {
+        var request = SpeechRequest(voice: Self.voiceSetting, emotion: emotion, speed: Self.speedSetting, language: Self.languageCode,
+                                    prefer: prefer)
+        var fetches: [Int: Task<Fetched, Never>] = [:]
+        func fetch(_ index: Int, again: Bool = false) {
+            guard index < chunks.count, again || fetches[index] == nil else { return }
+            let text = chunks[index], asked = request
+            fetches[index] = Task.detached(priority: .userInitiated) { await HumanVoice.audio(text, asked) }
         }
         defer { for task in fetches.values { task.cancel() } }
         // Первые два предложения — сразу; дальше держим одно‑два впереди.
         fetch(0)
         fetch(1)
         for index in chunks.indices {
-            guard let task = fetches[index] else { return index }
-            let data = await Self.value(of: task, timeout: index == 0 ? 3.5 : 9)
-            guard generation == token else { return chunks.count }
-            guard let data else {
-                serverFailedAt = Date()
-                return index
+            guard let task = fetches[index] else { return (index, false) }
+            // Первое — не дольше 6 с (дальше молчать странно), следующие качаются, пока звучит предыдущее.
+            let limit: Double = index == 0 ? 6 : 9
+            let started = Date()
+            var fetched = await Self.value(of: task, timeout: limit)
+            guard generation == token else { return (chunks.count, false) }
+            // Мгновенный сбой (обрыв связи, ошибка сервера) — ещё одна попытка в том же времени: из‑за одной осечки голос
+            // не меняется.
+            let spent = Date().timeIntervalSince(started)
+            if case .failed = fetched, spent < limit - 2 {
+                fetch(index, again: true)
+                if let retry = fetches[index] { fetched = await Self.value(of: retry, timeout: limit - spent) }
+                guard generation == token else { return (chunks.count, false) }
+            }
+            let data: Data
+            switch fetched {
+            case .audio(let audio, let heard):
+                data = audio
+                // Каким голосом сказано — тем и дальше: следующие фразы просим этим голосом.
+                if keepsVoice, let heard {
+                    serverVoice = heard
+                    serverVoiceUntil = Date().addingTimeInterval(180)
+                    request.prefer = heard
+                }
+            case .refused: return (index, true)
+            case .failed: return (index, false)
             }
             fetch(index + 1)
             fetch(index + 2)
             chunkStart = offsets[index]
             chunkLength = chunks[index].count
             let played = await play(data, token: token)
-            guard generation == token else { return chunks.count }
-            guard played else { return index }
+            guard generation == token else { return (chunks.count, false) }
+            guard played else { return (index, false) }
             revealed = offsets[index] + chunks[index].count
         }
-        return chunks.count
+        return (chunks.count, false)
     }
 
-    /// Звук фразы: из кэша или с сервера (и в кэш). nil — сервер не ответил звуком.
-    /// Сервер отдаёт audio/mpeg или audio/wav — AVAudioPlayer узнаёт формат по данным, поэтому в кэше нейтральное «.audio».
-    nonisolated private static func audio(_ text: String, _ request: SpeechRequest) async -> Data? {
-        let key = SpeechCache.key(["v1", request.voice, String(format: "%.2f", request.speed), request.emotion ?? "-", request.language, text])
-        if let cached = SpeechCache.read(key) { return cached }
-        guard let data = try? await AssistantClient.speech(text: text, voice: request.voice, emotion: request.emotion, speed: request.speed),
-              data.count > 256 else { return nil }
-        SpeechCache.write(data, key: key)
-        return Task.isCancelled ? nil : data
+    /// Звук фразы: из кэша или с сервера (и в кэш). Кэш — голосом помощника, который сервер дал последним (метка
+    /// X-TTS-Voice): фразы прежнего голоса не звучат; в разговоре другим голосом (prefer) — фразы только этого голоса.
+    /// Запасной голос сервера звучит, но в кэш не идёт. Сервер отдаёт audio/mpeg или audio/wav — AVAudioPlayer узнаёт
+    /// формат по данным, поэтому в кэше нейтральное «.audio».
+    nonisolated private static func audio(_ text: String, _ request: SpeechRequest) async -> Fetched {
+        let parts = [request.voice, String(format: "%.2f", request.speed), request.emotion ?? "-", request.language, text]
+        let known = SpeechCache.voiceTag(voice: request.voice, language: request.language)
+        let wanted = request.prefer ?? known
+        if let cached = SpeechCache.read(SpeechCache.key(["v2", wanted] + parts)) { return .audio(cached, voice: wanted == "-" ? nil : wanted) }
+        do {
+            let answer = try await AssistantClient.speech(text: text, voice: request.voice, emotion: request.emotion, speed: request.speed,
+                                                          prefer: request.prefer)
+            guard answer.data.count > 256 else { return .failed }
+            if !answer.fallback {
+                let tag = answer.voice ?? "-"
+                if tag != known { SpeechCache.setVoiceTag(tag, voice: request.voice, language: request.language) }
+                SpeechCache.write(answer.data, key: SpeechCache.key(["v2", tag] + parts))
+            }
+            return Task.isCancelled ? .failed : .audio(answer.data, voice: answer.voice)
+        } catch AssistantClientError.server(let status, _) where [402, 403, 429, 503].contains(status) {
+            return .refused
+        } catch {
+            return .failed
+        }
     }
 
     /// Дождаться звука не дольше `timeout` секунд (по истечении запрос отменяется).
-    nonisolated private static func value(of task: Task<Data?, Never>, timeout: Double) async -> Data? {
-        await withTaskGroup(of: Data?.self) { group in
+    nonisolated private static func value(of task: Task<Fetched, Never>, timeout: Double) async -> Fetched {
+        await withTaskGroup(of: Fetched.self) { group in
             group.addTask { await task.value }
             group.addTask {
                 try? await Task.sleep(for: .seconds(timeout))
                 if !Task.isCancelled { task.cancel() }
-                return nil
+                return .failed
             }
-            let first = await group.next() ?? nil
+            let first = await group.next() ?? .failed
             group.cancelAll()
             return first
         }
@@ -276,18 +359,27 @@ import Combine
         deviceTarget = Double.random(in: 0.45...0.9)
     }
 
-    /// Лучший установленный голос: premium → enhanced → обычный; нужного пола и языка, без «забавных» и личных голосов.
+    /// Голос iPhone помощника: сначала нужного пола (женский голос не сменится мужским, даже если мужской лучше
+    /// качеством), потом лучший — premium → enhanced → обычный, потом точный регион; без «забавных» и личных голосов.
+    /// Выбранный голос запоминается до перезапуска: в разговоре голос iPhone всегда один и тот же.
     static func deviceVoice(male: Bool, language: String) -> AVSpeechSynthesisVoice? {
         let locale = speechLocale(language)
+        let memo = "\(male ? "male" : "female")-\(language)"
+        if let id = chosenVoices[memo], let voice = AVSpeechSynthesisVoice(identifier: id) { return voice }
         let wanted: AVSpeechSynthesisVoiceGender = male ? .male : .female
         let voices = AVSpeechSynthesisVoice.speechVoices().filter {
             $0.language.hasPrefix(language) && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
         }
         func score(_ voice: AVSpeechSynthesisVoice) -> Int {
-            voice.quality.rawValue * 10 + (voice.gender == wanted ? 4 : 0) + (voice.language == locale ? 1 : 0)
+            let gender = voice.gender == wanted ? 2 : (voice.gender == .unspecified ? 1 : 0)
+            return gender * 100 + voice.quality.rawValue * 10 + (voice.language == locale ? 1 : 0)
         }
-        return voices.max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: locale)
+        guard let best = voices.max(by: { score($0) < score($1) }) else { return AVSpeechSynthesisVoice(language: locale) }
+        chosenVoices[memo] = best.identifier
+        return best
     }
+
+    private static var chosenVoices: [String: String] = [:]
 
     static func speechLocale(_ language: String) -> String {
         switch language {
@@ -298,13 +390,14 @@ import Combine
         }
     }
 
-    /// Темп и высота по настроению: радость — чуть выше и живее, извинение — ниже и спокойнее.
+    /// Темп и высота по настроению: радость — чуть живее, извинение — спокойнее. Высота меняется едва‑едва: настроение
+    /// слышно, а голос остаётся тем же.
     private static func tone(_ emotion: String?, male: Bool) -> (rate: Double, pitch: Double) {
         let base = male ? 0.95 : 1.03
         switch emotion {
-        case "excited": return (1.03, base + 0.07)
-        case "good": return (1.0, base + 0.03)
-        case "sorry": return (0.93, base - 0.04)
+        case "excited": return (1.03, base + 0.03)
+        case "good": return (1.0, base + 0.015)
+        case "sorry": return (0.94, base - 0.02)
         default: return (0.97, base)
         }
     }
@@ -442,6 +535,35 @@ enum SpeechCache {
     static func key(_ parts: [String]) -> String {
         SHA256.hash(data: Data(parts.joined(separator: "\u{1F}").utf8)).map { String(format: "%02x", $0) }.joined()
     }
+
+    /// Метка голоса сервера, которым озвучены фразы в кэше, — для этого пола и языка; "-" — сервер метку не присылал.
+    static func voiceTag(voice: String, language: String) -> String {
+        (UserDefaults.standard.dictionary(forKey: tagsKey) as? [String: String])?["\(voice)-\(language)"] ?? "-"
+    }
+
+    /// Сервер говорит другим голосом помощника (сменили модель или голос): прежние фразы больше не звучат.
+    static func setVoiceTag(_ tag: String, voice: String, language: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        var tags = (UserDefaults.standard.dictionary(forKey: tagsKey) as? [String: String]) ?? [:]
+        tags["\(voice)-\(language)"] = tag
+        UserDefaults.standard.set(tags, forKey: tagsKey)
+    }
+
+    /// Кэш прежних версий (ключ без голоса сервера: там бывали фразы прежнего и запасного голоса) — стереть один раз.
+    static func dropLegacy() {
+        let defaults = UserDefaults.standard
+        guard defaults.integer(forKey: versionKey) < 2 else { return }
+        defaults.set(2, forKey: versionKey)
+        DispatchQueue.global(qos: .utility).async {
+            lock.lock()
+            defer { lock.unlock() }
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    private static let tagsKey = "assistant.speechVoices"
+    private static let versionKey = "assistant.speechCacheVersion"
 
     static func read(_ key: String) -> Data? {
         let url = folder.appendingPathComponent(key + ".audio")

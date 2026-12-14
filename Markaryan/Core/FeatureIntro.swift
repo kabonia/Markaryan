@@ -416,8 +416,8 @@ struct FeatureIntroSheet: View {
         synth.stopSpeaking(at: .immediate)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         let u = AVSpeechUtterance(string: text)
-        let code = AppLanguage.isRussian ? "ru-RU" : (Locale.current.language.languageCode?.identifier ?? "en")
-        u.voice = AVSpeechSynthesisVoice(language: code)
+        // Тот же голос iPhone, что у помощника (его пол, лучшее качество): в приложении один голос.
+        u.voice = HumanVoice.deviceVoice(male: HumanVoice.voiceSetting == "male", language: HumanVoice.languageCode)
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
         speaking = true
         synth.speak(u)

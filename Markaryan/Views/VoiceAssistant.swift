@@ -368,6 +368,8 @@ import Network
         collapseTask?.cancel()
         stopRecognition()
         voice.stop()
+        // Следующий разговор снова начнёт живой голос (в этом мог звучать голос iPhone).
+        voice.conversationEnded()
         stopAudio()
         phase = .idle
         panelOpen = false

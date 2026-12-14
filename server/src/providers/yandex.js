@@ -96,9 +96,10 @@ export const supportsVision = () => Boolean(config.yandex.visionModel);
 // Docs: https://yandex.cloud/ru/docs/speechkit/tts-v3/api-ref/rest/Synthesizer/utteranceSynthesis
 
 /** Голоса SpeechKit по языку: русский — alena/filipp (переопределяются в .env), английский — john; других языков нет. */
-function speechVoice(voice, language) {
+export function speechVoice(voice, language) {
   const t = config.yandex.tts;
-  if (language === 'en') return { voice: 'john', role: '' };
+  // Английский у SpeechKit — только мужской голос (john): женский голос помощника им не подменяем.
+  if (language === 'en') return voice === 'male' ? { voice: 'john', role: '' } : null;
   if (language && language !== 'ru') return null;
   return voice === 'male' ? { voice: t.male, role: t.maleRole } : { voice: t.female, role: t.femaleRole };
 }
