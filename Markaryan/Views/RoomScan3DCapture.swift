@@ -510,7 +510,7 @@ enum RoomScan3DSession {
         let epoch = epoch
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = RoomModelCoverage.compute(room: room, views: views, camera: camera)
-            await MainActor.run { self?.apply(result, epoch: epoch) }
+            await self?.apply(result, epoch: epoch)
         }
     }
 
