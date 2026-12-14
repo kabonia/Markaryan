@@ -31,6 +31,8 @@ struct LiveHomeView: View {
     @State private var showPhotoRoom = false
     @State private var showSearch = false
     @State private var showDemo = false
+    @State private var showMedia = false
+    @ObservedObject private var billing = BillingCenter.shared
     @State private var cameraBlocked = false
     @ObservedObject private var network = MaketNetwork.shared
     @ObservedObject private var consent = AIConsent.shared
@@ -84,11 +86,8 @@ struct LiveHomeView: View {
                 if first {
                     welcomeGrid.wowRise(index: 1, key: "liveHome")
                 } else {
-                    VStack(spacing: 14) {
-                        carousel(blank: blank)
-                        quickRow(blank: blank)
-                    }
-                    .wowRise(index: 1, key: "liveHome")
+                    carousel(blank: blank)
+                        .wowRise(index: 1, key: "liveHome")
                 }
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
@@ -125,6 +124,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
+        .navigationDestination(isPresented: $showMedia) { ObjectMediaView() }
         .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
@@ -163,18 +163,26 @@ struct LiveHomeView: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 6)
-                DayEveningChip()
+                // Как на макете: баланс кредитов и профиль (поиск — круглая кнопка у вкладок, тема — в профиле).
+                if !first, let credits = billing.me?.enabled == true ? billing.me?.credits : nil {
+                    NavigationLink { MaketCreditsView() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "bolt.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                            Text(String(format: "%lld кр.".tr, credits)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        .padding(.horizontal, 10).frame(height: 36)
+                        .background(Theme.panel, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.95))
+                }
+                roundButton("person", label: "Профиль") { store.tab = 4 }
             }
             if first {
                 Text("Начните со своей квартиры или дома — или откройте готовый пример.")
                     .font(.body).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
-                cityButton
-                Spacer(minLength: 6)
-                roundButton("magnifyingglass", label: "Поиск по приложению") { showSearch = true }
-                roundButton("square.grid.2x2", label: "Все функции") { showCatalog = true }
             }
         }
     }
@@ -184,7 +192,7 @@ struct LiveHomeView: View {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.ink)
-                .frame(width: 40, height: 40)
+                .frame(width: 36, height: 36)
                 .background(Theme.panel, in: Circle())
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
@@ -416,30 +424,26 @@ struct LiveHomeView: View {
                     welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
                 }
             } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
+                // Четыре в ряд с ценой под названием, как на макете.
+                HStack(alignment: .top, spacing: 10) {
                     createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { scan() }
-                    createTile("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "по фото плана", ai: true) { showPlanFromImage = true }
+                    createTile("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: MaketPrice.label(MaketPrice.credits(.planPhoto)), ai: true) { showPlanFromImage = true }
                     createTile("По размерам", asset: "i3d_dims", symbol: "ruler", note: "бесплатно", ai: false) { showManualRoom = true }
-                    createTile("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "новый стиль", ai: true) { showPhotoDesign = true }
+                    createTile("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: MaketPrice.label(MaketPrice.credits(.photoDesign)), ai: true) { showPhotoDesign = true }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-            }
-            .padding(.horizontal, -20)
             }
         }
     }
 
     private func createTile(_ title: String, asset: String, symbol: String, note: String, ai: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 8) {
-                MaketIcon(asset: asset, symbol: symbol, size: 84)
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center).lineLimit(2)
-                aiNote(note, ai: ai).font(.footnote)
+            VStack(spacing: 6) {
+                MaketIcon(asset: asset, symbol: symbol, size: 80)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                aiNote(note, ai: ai).font(.caption2.weight(.semibold))
             }
-            .frame(width: 96)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(TiltPressStyle(haptic: false))
     }
@@ -455,9 +459,9 @@ struct LiveHomeView: View {
     private var welcomeGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
             welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
-            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "читает план", ai: true) { showPlanFromImage = true }
+            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: String(format: "читает план · %@".tr, MaketPrice.label(MaketPrice.credits(.planPhoto))), ai: true) { showPlanFromImage = true }
             welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
-            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "подберёт стиль", ai: true) { showPhotoDesign = true }
+            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: String(format: "подберёт стиль · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesign))), ai: true) { showPhotoDesign = true }
         }
     }
 
@@ -537,10 +541,10 @@ struct LiveHomeView: View {
     private var ideasSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Идеи").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                Text("Идеи для дома").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Все идеи") { showIdeas = true }
+                Button("Все") { showIdeas = true }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -573,24 +577,40 @@ struct LiveHomeView: View {
 
     // MARK: «Все возможности»
 
+    /// «Все возможности»: восемь крупных функций плиткой 4 × 2, как на макете; остальное — «Все функции».
     private var allFeaturesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Все возможности").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                featureRow("Размеры по фото", subtitle: "Без лидара, любой iPhone", asset: "i3d_photo_measure", symbol: "camera.aperture") { showPhotoRoom = true }
-                Divider().padding(.leading, 82)
-                featureRow("Дом целиком", subtitle: "Скан дома снаружи и внутри", asset: "i3d_house_scan", symbol: "house") { store.showHouseScan = true }
-                Divider().padding(.leading, 82)
-                featureRow("Смета по площади", subtitle: "Типовая смета без документов", asset: "i3d_template", symbol: "square.grid.2x2") { open("fullEstimate") }
-                Divider().padding(.leading, 82)
-                featureRow("С чего начать", subtitle: "Приложение поведёт по шагам", asset: "i3d_ai", symbol: "sparkles") { showStart = true }
-                Divider().padding(.leading, 82)
-                featureRow("Все функции", subtitle: "Каталог: обмер, дизайн, смета, приёмка", asset: "i3d_magic", symbol: "square.grid.2x2") { showCatalog = true }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Все возможности").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Все функции") { showCatalog = true }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
             }
-            .padding(.horizontal, 14)
-            .softCard(radius: 26)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 14) {
+                featureTile("3D‑студия", asset: "i3d_studio", symbol: "cube") {
+                    if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
+                }
+                featureTile("Каталог", asset: "i3d_materials", symbol: "square.grid.2x2") { open("materials") }
+                featureTile("Прогулка", asset: "i3d_walk", symbol: "figure.walk") { openWalk() }
+                featureTile("Медиатека", asset: "i3d_gallery", symbol: "photo.on.rectangle") { showMedia = true }
+                featureTile("Смета", asset: "i3d_estimate", symbol: "doc.text") { MoneyHubSection.estimate.open(in: store) }
+                featureTile("Закупка", asset: "i3d_cart", symbol: "cart") { MoneyHubSection.shopping.open(in: store) }
+                featureTile("Приёмка", asset: "i3d_acceptance", symbol: "checkmark.shield") { open("acceptance") }
+                if !aiOff { featureTile("Ника", asset: "i3d_voice", symbol: "waveform") { VoiceOrbButton.openVoice() } }
+            }
         }
+    }
+
+    private func featureTile(_ title: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 7) {
+                MaketIcon(asset: asset, symbol: symbol, size: 66)
+                Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(TiltPressStyle(haptic: false))
     }
 
     private func featureRow(_ title: String, subtitle: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -712,6 +732,7 @@ struct LiveHomeView: View {
         case "maket.manual": helper.pendingFeature = nil; showManualRoom = true; return
         case "maket.demo": helper.pendingFeature = nil; showDemo = true; return
         case "maket.camera": helper.pendingFeature = nil; cameraBlocked = true; return
+        case "maket.search": helper.pendingFeature = nil; showSearch = true; return
         default: break
         }
         guard let id, let item = ShowcaseItem.all.first(where: { $0.id == id }) else { return }
