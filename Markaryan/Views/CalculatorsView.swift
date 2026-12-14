@@ -468,12 +468,14 @@ struct PriceRegionChip: View {
         Button { Haptics.tap(); explain = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "mappin.and.ellipse").font(.caption.weight(.bold))
-                Text(label).lineLimit(1).minimumScaleFactor(0.75)
+                // Длинная подпись («Цены: ориентир по Москве, 2026», город с коэффициентом) переносится, а не обрезается.
+                Text(label).lineLimit(2).minimumScaleFactor(0.9).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "info.circle").font(.caption)
             }
             .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-            .padding(.horizontal, 11).frame(minHeight: 30)
-            .background(Theme.panelRaised, in: Capsule())
+            .padding(.horizontal, 11).padding(.vertical, 6).frame(minHeight: 30)
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Как считаем цены в вашем городе".tr))

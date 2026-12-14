@@ -197116,7 +197116,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Include rough works"
+            "value": "Include prep work"
           }
         },
         "es": {
@@ -197139,7 +197139,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demolition, primer, plaster, screed, waterproofing and putty — by the works of each room."
+            "value": "Demolition, primer, plaster, screed, waterproofing and skim coat — based on each room's work."
           }
         },
         "es": {
@@ -197162,7 +197162,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Electrics by points"
+            "value": "Electrical: per socket and switch"
           }
         },
         "es": {
@@ -197208,7 +197208,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plumbing by points"
+            "value": "Plumbing: per fixture"
           }
         },
         "es": {
@@ -197231,7 +197231,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Material lifting and debris removal"
+            "value": "Carrying materials up and debris removal"
           }
         },
         "es": {
