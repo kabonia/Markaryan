@@ -522,7 +522,9 @@ function sendFile(req, res, file) {
 /** Готовый звук озвучки: байты, тип и кто озвучил (X-TTS-Provider), из кэша или нет (X-TTS-Cache). */
 function sendAudio(res, result) {
   res.writeHead(200, { 'Content-Type': result.type, 'Content-Length': result.audio.length, 'Cache-Control': 'no-store',
-    'X-TTS-Provider': result.provider, 'X-TTS-Cache': result.cached ? 'hit' : 'miss' });
+    'X-TTS-Provider': result.provider, 'X-TTS-Cache': result.cached ? 'hit' : 'miss',
+    // Чей голос (метка) и запасной ли он: приложение кэширует только голос помощника — голос не скачет.
+    ...(result.voice ? { 'X-TTS-Voice': tts.voiceTag(result.voice), 'X-TTS-Fallback': result.fallback ? '1' : '0' } : {}) });
   res.end(result.audio);
 }
 function html(res, page) {
@@ -977,7 +979,7 @@ async function handle(req, res) {
   // списываются; новая фраза тратит дневной лимит озвучки, фраза из кэша — нет. Расход пишется в data/costs.log.
   if (url.pathname === '/v1/ai/tts') {
     const input = tts.normalize(body);
-    const hit = tts.cached(tts.cacheKey(input));
+    const hit = tts.cachedVoice(input);
     if (hit) return sendAudio(res, hit);
     // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
     let paid = null;
