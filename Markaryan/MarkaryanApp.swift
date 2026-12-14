@@ -94,56 +94,119 @@ import Combine
     }
 }
 
-/// Продолжение экрана запуска в стиле «Макет»: сначала ровно то же, что системный экран запуска (тёплый фон
-/// LaunchBackground и плитка значка LaunchLogo по центру экрана), затем плитка мягко «взлетает» — как живые иконки
-/// «Макета»: приподнимается, под ней проявляется мягкая тень; появляются «СтройПлан 3D» («3D» — единственная зелёная
-/// деталь) и подпись, зелёная линейка «измеряет» загрузку. Тайминг прежний. Всегда «День» — как системный экран.
+/// Экран запуска «СтройПлан 3D» в стиле «Макет». Системный экран — только тёплый фон LaunchBackground (#F5F2ED), без
+/// картинки. Затем макет дома на «острове» (SplashHero — та же сцена, что на значке) «строится» снизу вверх: мягкая
+/// маска поднимается, по её краю идёт тонкая зелёная линия, как при 3D‑скане. Появляются «СтройПлан 3D» («3D» зелёным)
+/// и три шага — «Планировка», «3D», «Смета»: они по очереди загораются зелёным с галочкой, пока линейка заполняется.
+/// Всегда «День», как системный экран. При «Уменьшении движения» макет виден сразу, без стройки.
 struct SplashView: View {
     let revealed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var built = false
     @State private var measured = false
-    private let tileSide: CGFloat = 168
+    private let heroSide: CGFloat = 300
 
     var body: some View {
         ZStack {
             Color("LaunchBackground")
-            // Мягкий светлый ореол за плиткой — как студийный свет на макете.
-            RadialGradient(colors: [Color.white.opacity(0.9), Color.white.opacity(0)], center: .center, startRadius: 0, endRadius: 240)
-                .opacity(revealed ? 1 : 0)
-            Image("LaunchLogo").resizable().frame(width: tileSide, height: tileSide)
-                .shadow(color: SplashPalette.shadow.opacity(revealed ? 0.10 : 0), radius: 2, x: 0, y: 1)
-                .shadow(color: SplashPalette.shadow.opacity(revealed ? 0.18 : 0), radius: 28, x: 0, y: 18)
-                .scaleEffect(revealed ? 1.03 : 1)
-                .offset(y: revealed && !reduceMotion ? -6 : 0)
-            VStack(spacing: 10) {
+            SplashBuild(progress: built ? 1 : 0, side: heroSide)
+                .offset(y: -80)
+            VStack(spacing: 12) {
                 title.font(.system(size: 34, weight: .heavy)).tracking(-1.1)
-                Text("Планировка · 3D · смета").font(.subheadline.weight(.medium)).foregroundStyle(SplashPalette.ink2)
-                SplashRuler(progress: measured ? 1 : 0).frame(width: 200, height: 18).padding(.top, 14)
+                SplashSteps(progress: measured ? 1 : 0)
+                SplashRuler(progress: measured ? 1 : 0).frame(width: 200, height: 18).padding(.top, 4)
             }
-            .offset(y: 165)
+            .offset(y: 160)
             .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
         }
-        // Как системный экран запуска (UIImageRespectsSafeAreaInsets = false): плитка — точно в центре всего экрана.
         .ignoresSafeArea()
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
-        .onAppear { withAnimation(.easeInOut(duration: 1.1).delay(0.1)) { measured = true } }
+        .onAppear {
+            if reduceMotion { built = true } else { withAnimation(.easeOut(duration: 1.0)) { built = true } }
+            withAnimation(.easeInOut(duration: 1.2).delay(0.15)) { measured = true }
+        }
     }
 
-    /// «СтройПлан» — цветом текста, «3D» — единственная зелёная деталь, как на значке.
+    /// «СтройПлан» — цветом текста, «3D» — зелёным, как акцент «Макета».
     private var title: Text {
         Text(Brand.wordmark).foregroundStyle(SplashPalette.ink) + Text(verbatim: " 3D").foregroundStyle(SplashPalette.green)
     }
 }
 
-/// Цвета экрана запуска — из стиля «Макет» (тема «День»): тёплый фон, белый гипс, тёмный текст, один зелёный.
+/// Цвета экрана запуска — из стиля «Макет» (тема «День»): тёплый фон, тёмный текст, один зелёный.
 enum SplashPalette {
     static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)      // #17191C — «Текст»
     static let ink2 = Color(red: 0.345, green: 0.365, blue: 0.392)     // #585D64 — «Текст 2»
     static let green = Color(red: 0.055, green: 0.561, blue: 0.431)    // #0E8F6E — «Зелёный»
     static let line = Color(red: 0.204, green: 0.157, blue: 0.094).opacity(0.16)  // «Линия» rgba(52,40,24,.16)
-    static let shadow = Color(red: 0.204, green: 0.157, blue: 0.094)   // тёплая тень, как у карточек «Макета»
+}
+
+/// Макет «строится» снизу вверх: progress 0 — пусто, 1 — целиком. Край маски мягкий, по нему идёт зелёная линия.
+/// Фон картинки — ровно LaunchBackground, края растушёваны, поэтому видна только сама сцена.
+struct SplashBuild: View, Animatable {
+    var progress: Double
+    let side: CGFloat
+    var animatableData: Double { get { progress } set { progress = newValue } }
+    private let feather: CGFloat = 36
+
+    var body: some View {
+        // Верхний край видимой части: от низа картинки (progress 0) до её верха (progress 1).
+        let front = (side + feather) * CGFloat(1 - progress)
+        // Линия видна только в пути: у начала и конца плавно гаснет.
+        let glow = max(0, min(1, min(progress, 1 - progress) * 7))
+        ZStack(alignment: .top) {
+            Image("SplashHero").resizable().frame(width: side, height: side)
+                .mask(alignment: .top) {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: feather)
+                        Rectangle().fill(Color.black).frame(height: side)
+                    }
+                    .frame(width: side, height: side, alignment: .top)
+                    .offset(y: front - feather)
+                }
+            Capsule()
+                .fill(LinearGradient(colors: [SplashPalette.green.opacity(0), SplashPalette.green, SplashPalette.green.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: side * 0.86, height: 2)
+                .shadow(color: SplashPalette.green.opacity(0.45), radius: 6)
+                .offset(y: front - feather / 2)
+                .opacity(glow)
+        }
+        .frame(width: side, height: side, alignment: .top)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Три шага под названием — «Планировка», «3D», «Смета»: загораются зелёным с галочкой по мере загрузки
+/// (статус — цветом, значком и словом, как везде в «Макете»).
+struct SplashSteps: View, Animatable {
+    var progress: Double
+    var animatableData: Double { get { progress } set { progress = newValue } }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            step("Планировка", done: progress >= 0.3)
+            chevron
+            step("3D", done: progress >= 0.62)
+            chevron
+            step("Смета", done: progress >= 0.95)
+        }
+        .font(.subheadline.weight(.medium))
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(SplashPalette.ink2.opacity(0.5))
+    }
+
+    private func step(_ title: LocalizedStringKey, done: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+            Text(title)
+        }
+        .foregroundStyle(done ? SplashPalette.green : SplashPalette.ink2)
+    }
 }
 
 /// Тонкая линейка, которая заполняется зелёным как полоса загрузки.
@@ -220,7 +283,7 @@ struct LaunchGateView: View {
             BudgetActivityCenter.shared.attach(store)
             Task { await store.refreshPriceBook(silent: true) }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { revealsLogo = true }
-            try? await Task.sleep(for: .milliseconds(1250))
+            try? await Task.sleep(for: .milliseconds(1600))
             withAnimation(.easeInOut(duration: 0.45)) { opensApp = true }
             store.track("app_open")
         }

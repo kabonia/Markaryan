@@ -78119,25 +78119,25 @@
         }
       }
     },
-    "Планировка · 3D · смета": {
+    "Планировка": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Floor plans · 3D · estimates"
+            "value": "Floor plan"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planos · 3D · presupuestos"
+            "value": "Plano"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "户型 · 3D · 预算"
+            "value": "户型"
           }
         }
       }

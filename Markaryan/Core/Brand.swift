@@ -9,7 +9,7 @@ enum Brand {
     /// Как на экране «Домой» (CFBundleDisplayName в InfoPlist.xcstrings): «СтройПлан 3D» по‑русски, «PlanObra 3D»
     /// по‑испански, «建筑规划 3D» по‑китайски, «BuildPlan 3D» на английском и других языках.
     static var name: String { "\(wordmark) 3D" }
-    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, зелёным — единственная цветная деталь, как на значке.
+    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, зелёным — акцентом «Макета».
     static var wordmark: String {
         let code = AppLanguage.code
         if code.hasPrefix("ru") { return "СтройПлан" }
@@ -337,7 +337,7 @@ extension View {
     }
 }
 
-/// Логотип приложения — плитка значка «Макет»: белый гипсовый дом с зелёной крышей на гипсовом плане (BrandMark).
+/// Логотип приложения — плитка значка (BrandMark): макет дома на «острове» с газоном, планом и рулеткой.
 struct AppMark: View {
     var size: CGFloat = 40
     var body: some View {
