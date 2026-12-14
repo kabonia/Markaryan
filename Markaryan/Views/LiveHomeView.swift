@@ -81,24 +81,24 @@ struct LiveHomeView: View {
         let first = firstRun
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                header(first: first).wowRise(index: 0, key: "liveHome")
+                header(first: first).maketAppear(0)
                 if !network.online { MaketOfflineBanner() }
 
                 if first {
-                    welcomeGrid.wowRise(index: 1, key: "liveHome")
+                    welcomeGrid.maketAppear(1)
                 } else {
                     carousel(blank: blank)
-                        .wowRise(index: 1, key: "liveHome")
+                        .maketAppear(1)
                 }
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
                 if unsentScans > 0 { unsentBanner }
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
-                if !first { createSection.wowRise(index: 2, key: "liveHome") }
-                exampleSection(first: first).wowRise(index: 3, key: "liveHome")
-                ideasSection.wowRise(index: 4, key: "liveHome")
-                allFeaturesSection.wowRise(index: 5, key: "liveHome")
+                if !first { createSection.maketAppear(2) }
+                exampleSection(first: first).maketAppear(3)
+                ideasSection.maketAppear(4)
+                allFeaturesSection.maketAppear(5)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)

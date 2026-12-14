@@ -285,7 +285,7 @@ struct ObjectScreenView: View {
             if dated != nil {
                 MaketButton(title: "Задачи") { route = .tasks }
             } else {
-                MaketButton(title: action.title, action: action.run)
+                MaketButton(title: action.title, action: action.run).maketShine()
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 12)

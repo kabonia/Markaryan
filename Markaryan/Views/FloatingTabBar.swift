@@ -344,7 +344,7 @@ struct FloatingTabBar: View {
         return Button {
             guard selection != index else { return }
             if bounces.indices.contains(index) { bounces[index] += 1 }
-            selection = index
+            withAnimation(MaketMotion.tab) { selection = index }
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon)
