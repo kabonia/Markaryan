@@ -76,7 +76,14 @@ struct ObjectMediaView: View {
             .readableWidth()
         }
         .background { Theme.background.ignoresSafeArea() }
-        .overlay(alignment: .bottom) { addBar }
+        .overlay(alignment: .bottom) {
+            HStack(alignment: .bottom) {
+                addBar
+                Spacer(minLength: 8)
+                NikaOrbButton().padding(.bottom, 12)
+            }
+            .padding(.horizontal, 16)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Фото и файлы")

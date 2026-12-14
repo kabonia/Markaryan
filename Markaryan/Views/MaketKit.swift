@@ -187,6 +187,7 @@ struct NikaCapsule: View {
     @ObservedObject private var voice = HumanVoice.shared
     @ObservedObject private var memory = AssistantMemory.shared
     @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
+    @ObservedObject private var consent = AIConsent.shared
 
     var body: some View {
         Button {
@@ -197,6 +198,7 @@ struct NikaCapsule: View {
                 VoiceOrb(size: 30, listening: bus.assistantListening || voice.isSpeaking,
                          level: bus.assistantListening ? bus.assistantLevel : voice.level)
                     .frame(width: 34, height: 34)
+                    .saturation(consent.record?.granted == false ? 0 : 1)
                 Group {
                     if bus.assistantListening { Text("Слушаю…") } else { title }
                 }
@@ -219,8 +221,9 @@ struct NikaCapsule: View {
         .accessibilityHint(Text("Нажмите и скажите, что сделать"))
     }
 
-    /// «Спросить Нику» / «Спросить Макса» / своё имя — «Спросить помощника».
+    /// «Спросить Нику» / «Спросить Макса» / своё имя — «Спросить помощника»; ИИ выключен — «Ника недоступна».
     private var title: Text {
+        if consent.record?.granted == false { return Text("Ника недоступна") }
         switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
         case .nika: return Text("Спросить Нику")
         case .max: return Text("Спросить Макса")
@@ -1017,5 +1020,30 @@ extension MaketRoomInfo {
         return tasks.map { LiveHomeTaskText($0) }
             .filter { unique ? $0.mentions(base) : (full.count >= 3 && $0.text.contains(full)) }
             .map(\.task)
+    }
+}
+
+/// Ника круглым шаром 52 pt — на экранах с плавающими кнопками действий (вместо капсулы).
+struct NikaOrbButton: View {
+    @ObservedObject private var bus = AssistantBus.shared
+    @ObservedObject private var voice = HumanVoice.shared
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            VoiceOrbButton.openVoice()
+        } label: {
+            VoiceOrb(size: 40, listening: bus.assistantListening || voice.isSpeaking,
+                     level: bus.assistantListening ? bus.assistantLevel : voice.level)
+                .frame(width: 52, height: 52)
+                .background(Theme.panel, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .background { AssistantOrbProbe() }
+        .accessibilityLabel(Text("Помощник"))
+        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
     }
 }

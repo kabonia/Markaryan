@@ -33,6 +33,7 @@ struct LiveHomeView: View {
     @State private var showDemo = false
     @State private var cameraBlocked = false
     @ObservedObject private var network = MaketNetwork.shared
+    @ObservedObject private var consent = AIConsent.shared
     @State private var newObject = false
     @State private var newName = ""
     @State private var unsentScans = 0
@@ -124,7 +125,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
-        .modifier(MaketScanGate(blocked: $cameraBlocked) { showManualRoom = true })
+        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
         .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
@@ -402,10 +403,19 @@ struct LiveHomeView: View {
 
     // MARK: «Создать»
 
+    /// ИИ выключен (человек не дал согласия): только бесплатные способы, крупно.
+    private var aiOff: Bool { consent.record?.granted == false }
+
     private var createSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Создать").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
+            if aiOff {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                    welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
+                    welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
+                }
+            } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { scan() }
@@ -417,6 +427,7 @@ struct LiveHomeView: View {
                 .padding(.vertical, 6)
             }
             .padding(.horizontal, -20)
+            }
         }
     }
 

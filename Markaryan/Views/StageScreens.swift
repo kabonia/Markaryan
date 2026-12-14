@@ -581,23 +581,97 @@ struct MaketAIPriceSheet: View {
     }
 }
 
-/// Скан комнаты, а если камера запрещена — лист «Нет доступа к камере» с настройками и вводом размеров.
+/// Скан комнаты, а если камера запрещена — экран «Нужен доступ к камере» с настройками и вводом размеров.
+/// Вернулись из Настроек с доступом — скан начинается сам.
 struct MaketScanGate: ViewModifier {
     @Binding var blocked: Bool
     var manual: () -> Void
+    var scan: () -> Void = {}
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $blocked) {
-            ScrollView {
-                MaketStateView(kind: .camera) { MaketCamera.openSettings() } secondary: {
-                    blocked = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { manual() }
-                }
-                .padding(20)
-            }
-            .background { Theme.background.ignoresSafeArea() }
-            .presentationDetents([.medium, .large])
+        content.fullScreenCover(isPresented: $blocked) {
+            MaketCameraView(close: { blocked = false }, manual: {
+                blocked = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { manual() }
+            }, granted: {
+                blocked = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { scan() }
+            })
         }
+    }
+}
+
+/// «Нужен доступ к камере»: зачем камера, как включить в три касания, «Открыть настройки» и «Ввести размеры вручную».
+struct MaketCameraView: View {
+    var close: () -> Void
+    var manual: () -> Void
+    var granted: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                ZStack {
+                    Text("Скан комнаты").font(.headline).foregroundStyle(Theme.ink)
+                    HStack {
+                        Button { close() } label: {
+                            Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                                .frame(width: 48, height: 48).background(Theme.panel, in: Circle())
+                                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+                        }
+                        .accessibilityLabel(Text("Закрыть"))
+                        Spacer()
+                    }
+                }
+                MaketIcon(asset: "i3d_scan", symbol: "viewfinder", size: 140)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "video.slash.fill").font(.title3.weight(.bold)).foregroundStyle(Color.white)
+                            .frame(width: 54, height: 54).background(Theme.danger, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.background, lineWidth: 4))
+                            .offset(x: 14, y: 14)
+                    }
+                    .padding(.vertical, 10)
+                Text("Нужен доступ к камере").font(.title.weight(.heavy)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                Text("Камера снимает комнату, а мы собираем из снимков 3D‑макет и план. Сейчас доступ выключен.")
+                    .font(.body).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Как включить — 3 касания").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        .padding(.bottom, 6)
+                    step(1, symbol: "gearshape.fill", title: "Настройки".tr)
+                    Divider().overlay(Theme.hairline)
+                    step(2, symbol: "app.fill", title: Brand.name)
+                    Divider().overlay(Theme.hairline)
+                    step(3, symbol: "camera.fill", title: "Камера".tr, toggle: true)
+                }
+                .padding(18)
+                .softCard(radius: 26)
+                Text("Вернётесь — скан начнётся сам").font(.subheadline).foregroundStyle(Theme.muted)
+                MaketButton(title: "Открыть настройки", icon: "gearshape", fill: true) { MaketCamera.openSettings() }
+                MaketButton(title: "Ввести размеры вручную", icon: "ruler", primary: false, fill: true, action: manual)
+            }
+            .padding(20)
+        }
+        .background { Theme.background.ignoresSafeArea() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if AVCaptureDevice.authorizationStatus(for: .video) == .authorized { granted() }
+        }
+    }
+
+    private func step(_ number: Int, symbol: String, title: String, toggle: Bool = false) -> some View {
+        HStack(spacing: 14) {
+            Text(verbatim: "\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                .frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
+            Image(systemName: symbol).font(.headline).foregroundStyle(Color.white)
+                .frame(width: 40, height: 40).background(Theme.faint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(title).font(.headline).foregroundStyle(Theme.ink)
+            Spacer()
+            if toggle {
+                Capsule().fill(Theme.success).frame(width: 52, height: 32)
+                    .overlay(alignment: .trailing) { Circle().fill(Color.white).frame(width: 28, height: 28).padding(2) }
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -705,16 +779,19 @@ struct MaketDemoObjectView: View {
     }
 }
 
-/// Экран «Нет доступа к камере»: открыть Настройки или ввести размеры вручную.
+/// Экран «Нужен доступ к камере» переходом (из этапов и объекта).
 struct MaketCameraScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     @State private var manual = false
 
     var body: some View {
-        ScrollView {
-            MaketStateView(kind: .camera) { MaketCamera.openSettings() } secondary: { manual = true }
-                .padding(20)
-        }
-        .background { Theme.background.ignoresSafeArea() }
+        MaketCameraView(close: { dismiss() }, manual: { manual = true }, granted: {
+            dismiss()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.showRoomScan = true }
+        })
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
         .navigationDestination(isPresented: $manual) { ManualRoomView() }
     }
 }
