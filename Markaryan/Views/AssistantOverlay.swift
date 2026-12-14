@@ -472,6 +472,8 @@ struct AssistantPanel: View {
             } else {
                 CircleGlassButton("keyboard", label: "Написать", size: 36) { model.startTyping() }
             }
+            // Сохранённые разговоры: продолжить, начать новый, удалить.
+            CircleGlassButton("clock.arrow.circlepath", label: "Разговоры", size: 36) { model.openConversations() }
             CircleGlassButton("xmark", label: "Закрыть", size: 36) { model.endConversation() }
         }
     }
@@ -751,5 +753,149 @@ private struct PanelComposer: View {
         text = ""
         model.send(typed: said)
         focused = true
+    }
+}
+
+// MARK: - Сохранённые разговоры
+
+/// Лист «Разговоры»: новый разговор, продолжить прежний, удалить один или все. Хранятся только на этом iPhone.
+struct AssistantConversationsView: View {
+    var close: () -> Void
+    @ObservedObject private var model = VoiceAssistantModel.shared
+    @State private var askDeleteAll = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        model.newConversation()
+                        close()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
+                    } label: {
+                        Label("Новый разговор", systemImage: "plus.bubble.fill").font(.body.weight(.semibold)).foregroundStyle(Theme.assistant)
+                    }
+                } footer: {
+                    Text("Разговоры хранятся только на этом iPhone.")
+                }
+                if model.conversations.isEmpty {
+                    Text("Разговоров пока нет").foregroundStyle(Theme.muted)
+                } else {
+                    Section {
+                        ForEach(model.conversations) { item in
+                            NavigationLink {
+                                AssistantConversationDetail(id: item.id, close: close)
+                            } label: {
+                                row(item)
+                            }
+                        }
+                        .onDelete { offsets in
+                            for id in offsets.map({ model.conversations[$0].id }) { model.deleteConversation(id) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Разговоры")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть", action: close) }
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Удалить все", role: .destructive) { askDeleteAll = true }
+                        .tint(Theme.danger)
+                        .disabled(model.conversations.isEmpty)
+                }
+            }
+            .confirmationDialog("Удалить все разговоры?", isPresented: $askDeleteAll, titleVisibility: .visible) {
+                Button("Удалить все", role: .destructive) { model.removeAllConversations() }
+            } message: {
+                Text("Разговоры удалятся с этого iPhone. Что помощник запомнил о вас, останется.")
+            }
+        }
+    }
+
+    private func row(_ item: AssistantConversation) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(verbatim: item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if item.id == model.currentConversation {
+                    Text("Сейчас").font(.caption2.weight(.bold)).foregroundStyle(Theme.assistant)
+                }
+            }
+            if let last = item.turns.last(where: { $0.role == "assistant" }) {
+                Text(verbatim: last.text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+            }
+            Text(item.updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// Один разговор: реплики по порядку, «Продолжить» и «Удалить».
+private struct AssistantConversationDetail: View {
+    let id: UUID
+    var close: () -> Void
+    @ObservedObject private var model = VoiceAssistantModel.shared
+    @ObservedObject private var memory = AssistantMemory.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var askDelete = false
+
+    var body: some View {
+        let item = model.conversations.first { $0.id == id }
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(Array((item?.turns ?? []).enumerated()), id: \.offset) { _, turn in
+                    bubble(turn)
+                }
+            }
+            .padding(16)
+        }
+        .background(Theme.background)
+        .navigationTitle(item?.updated.formatted(date: .abbreviated, time: .shortened) ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                model.continueConversation(id)
+                close()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
+            } label: {
+                Label("Продолжить", systemImage: "mic.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 14)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.assistant)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .toolbar {
+            ToolbarItem(placement: .destructiveAction) {
+                Button(role: .destructive) { askDelete = true } label: { Image(systemName: "trash") }
+                    .accessibilityLabel("Удалить разговор")
+                    .tint(Theme.danger)
+            }
+        }
+        .confirmationDialog("Удалить разговор?", isPresented: $askDelete, titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) {
+                model.deleteConversation(id)
+                dismiss()
+            }
+        } message: {
+            Text("Разговор удалится с этого iPhone. Что помощник запомнил о вас, останется.")
+        }
+    }
+
+    private func bubble(_ turn: AssistantTurn) -> some View {
+        let mine = turn.role == "user"
+        return HStack {
+            if mine { Spacer(minLength: 40) }
+            VStack(alignment: .leading, spacing: 3) {
+                if !mine {
+                    Text(verbatim: memory.name).font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                }
+                Text(verbatim: turn.text).font(.body).foregroundStyle(Theme.ink).textSelection(.enabled)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(mine ? Theme.accentTint : Theme.assistantTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if !mine { Spacer(minLength: 40) }
+        }
     }
 }
