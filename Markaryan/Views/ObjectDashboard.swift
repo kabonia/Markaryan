@@ -95,7 +95,7 @@ struct ObjectDashboard: View {
         let inBuilding = store.objectKind.inBuilding
         let measureDetail = measured
             ? (inBuilding && scans == 0 ? String(format: "Комнат: %lld".tr, rooms) : String(format: "Комнат: %lld · домов: %lld".tr, rooms, scans))
-            : (inBuilding ? "Скан комнат или размеры вручную" : "Скан комнаты или 3D‑обмер дома").tr
+            : (inBuilding ? "Скан комнат или размеры вручную" : "Скан комнаты или макет дома снаружи").tr
         let estimateHint = (store.objectKind == .apartment ? "Смета квартиры, по документам или материалы → «В бюджет»"
             : (store.objectKind == .premises ? "Смета помещения, по документам или материалы → «В бюджет»" : "Смета дома, по документам или материалы → «В бюджет»")).tr
         let estimateDetail = planned > 0
@@ -219,11 +219,11 @@ struct ObjectDashboard: View {
         .contentShape(Rectangle())
     }
 
-    /// Обмер: у квартиры и помещения — без «3D‑обмера дома» (он для дома снаружи).
+    /// Обмер: у квартиры и помещения — без «Макета дома снаружи» (он для дома снаружи).
     @ViewBuilder private var measureMenu: some View {
         Button("Скан комнаты", systemImage: "camera.metering.matrix") { store.showRoomScan = true }
         if store.objectKind.hasExterior {
-            Button("3D‑обмер дома", systemImage: "house.lodge") { store.showHouseScan = true }
+            Button("Макет дома снаружи", systemImage: "house.lodge") { store.showHouseScan = true }
         } else {
             Button("Ввести размеры", systemImage: "ruler") { manualRoom = true }
         }

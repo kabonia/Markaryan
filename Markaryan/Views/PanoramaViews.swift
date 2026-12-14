@@ -538,7 +538,7 @@ struct PanoramaScreen: View {
     }
 }
 
-/// «Панорама 360°» в разделе фото‑3D: снять и список своих.
+/// «Панорама 360°» в разделе «Скан предметов и участка»: снять и список своих.
 struct PanoramaSection: View {
     @State private var items: [PanoramaItem] = []
     @StateObject private var undo = UndoDeleteQueue()

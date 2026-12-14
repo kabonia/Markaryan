@@ -52,7 +52,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         ("idea", "Предложение", "lightbulb.fill"),
         ("other", "Другое", "ellipsis.bubble.fill"),
     ]
-    static let features = ["3D‑обмер дома", "Дизайн‑проект комнаты", "Визуализация", "Счёт по фото", "Смета по документам",
+    static let features = ["Макет дома снаружи", "Дизайн‑проект комнаты", "Визуализация", "Счёт по фото", "Смета по документам",
                            "Цены по рынку", "Вопрос ИИ", "Помощник", "Скан комнаты", "Калькуляторы и сметы", "Оплата и баланс", "Другое"]
 
     @Published private(set) var tickets: [SupportTicket] = []
@@ -292,7 +292,7 @@ extension SupportCenter {
         let t = text.lowercased()
         func pick(_ prefix: String) -> String? { features.first { $0.lowercased().hasPrefix(prefix) } }
         let rules: [([String], String)] = [
-            (["обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
+            (["макет дома", "дом снаружи", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
             (["счёт по фото", "счет по фото", "в пачке", "посчитать по фото", "photo count"], "счёт по фото"),
             (["по документам", "чертеж", "чертёж", "drawings"], "смета по документам"),
             (["цены по рынку", "рыночн", "market price"], "цены по рынку"),

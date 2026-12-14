@@ -296,9 +296,9 @@ struct PinesShowcaseCarousel: View {
     }
 }
 
-// MARK: - «Инструменты»: 3D‑обмер дома, смета по документам, фото‑3D скан, дизайн по фото
+// MARK: - «Инструменты»: макет дома снаружи, смета по документам, скан предметов и участка, дизайн по фото
 
-/// Карусель инструментов на Главной (вместо одной карточки «3D‑обмер дома»): картинка, польза в 1–2 строки,
+/// Карусель инструментов на Главной (вместо одной карточки «Макет дома снаружи»): картинка, польза в 1–2 строки,
 /// сколько шагов и времени и кнопка «открыть». Листается сама раз в 5 с; свайп — вручную.
 struct ToolsCarousel: View {
     enum Slide: Int, CaseIterable, Identifiable, Hashable {
@@ -316,9 +316,9 @@ struct ToolsCarousel: View {
         }
         var title: String {
             switch self {
-            case .houseScan: return "3D‑обмер дома"
+            case .houseScan: return "Макет дома снаружи"
             case .documents: return "Смета по документам"
-            case .photoScan: return "Фото‑3D скан"
+            case .photoScan: return "Скан предметов и участка"
             case .photoDesign: return "Дизайн по фото"
             }
         }
@@ -340,7 +340,7 @@ struct ToolsCarousel: View {
         }
         var cta: String {
             switch self {
-            case .houseScan: return "Обмерить"
+            case .houseScan: return "Снять дом"
             case .documents: return "Загрузить"
             case .photoScan: return "Снять 3D"
             case .photoDesign: return "Выбрать фото"

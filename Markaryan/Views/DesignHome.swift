@@ -331,7 +331,7 @@ struct FloorPlansView: View {
                     DesignTile(icon: "camera.aperture", title: "Дизайн по фото", subtitle: "комната в новом стиле за минуту", badge: "ИИ", palette: .violet, lead: "1 фото")
                 }
                 Button { store.showHouseScan = true } label: {
-                    DesignTile(icon: "house.lodge.fill", title: "3D‑обмер дома", subtitle: "стены, окна, крыша и площади", badge: "НОВОЕ", palette: .blue, lead: "Обход")
+                    DesignTile(icon: "house.lodge.fill", title: "Макет дома снаружи", subtitle: "стены, окна, крыша и площади", badge: "НОВОЕ", palette: .blue, lead: "Обход")
                 }
                 NavigationLink { AIVisionStudioView(initialStyle: .object) } label: {
                     DesignTile(icon: "house.and.flag.fill", title: "Фасад и участок", subtitle: "дом, крыша и забор в новом виде", badge: nil, palette: .green, lead: "Снаружи")

@@ -155,7 +155,7 @@ struct HouseNextSteps: View {
     private var estimateCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             cardHeader("rublesign.circle.fill", .amber, "СМЕТА ПО ЭТИМ РАЗМЕРАМ")
-            Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из обмера. Выберите материалы:")
+            Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из макета дома. Выберите материалы:")
                 .font(.caption).foregroundStyle(Theme.muted)
             OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
             OptionChips(HouseOptions.facadeInsulation, selection: $params.facadeInsulation, title: "Утепление фасада")
@@ -254,7 +254,7 @@ struct HouseNextSteps: View {
     // MARK: Отправить
 
     private var shareText: String {
-        var lines = ["3D‑ОБМЕР ДОМА"]
+        var lines = ["МАКЕТ ДОМА СНАРУЖИ"]
         if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append("Размеры: \(Units.length(l)) × \(Units.length(w))") }
         if let e = result.eaveHeight?.value { lines.append("Высота до карниза: \(Units.length(e))") }
         if let r = result.roof?.ridgeHeight?.value { lines.append("Высота конька: \(Units.length(r))") }
@@ -373,7 +373,7 @@ struct HouseVisualCard: View {
 
 }
 
-/// «Мои обмеры» прямо на странице обмера: статус обработки, готовый макет открывается здесь же.
+/// «Мои макеты дома» прямо на странице обмера: статус обработки, готовый макет открывается здесь же.
 struct HouseScansInline: View {
     @State private var scans: [HouseScanUploader.Remote] = []
     @State private var opened: HouseScanUploader.Remote?
@@ -384,7 +384,7 @@ struct HouseScansInline: View {
         VStack(alignment: .leading, spacing: 10) {
             if !scans.isEmpty {
                 HStack {
-                    Text("МОИ ОБМЕРЫ").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Text("МОИ МАКЕТЫ ДОМА").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
                     Spacer()
                     if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
                 }

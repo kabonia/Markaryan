@@ -451,7 +451,7 @@ extension ProStudioView {
         leave()
     }
 
-    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «3D‑обмер»): удалённые комнаты —
+    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «Снять дом»): удалённые комнаты —
     /// насовсем, замыкания контроллера отпущены (иначе закрытая студия вместе со сценой держится в памяти через
     /// `onRoomMenu` и `onDelete`, захватившие этот экран), потом `next` — когда студия уже ушла с экрана.
     private func leave(then next: (() -> Void)? = nil) {
@@ -1596,6 +1596,10 @@ extension ProStudioView {
                 Toggle(isOn: furnitureLayer) { Label("Мебель", systemImage: "sofa") }
                 Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
                 Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
+                // Комнаты, снятые с 3D‑моделью: поверх макета — цветной скан, как комната выглядела при съёмке.
+                if studio.rooms.contains(where: { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }) {
+                    Toggle(isOn: $studio.layers.scan) { Label("Скан как есть", systemImage: "cube.transparent") }
+                }
                 // Привязки, замок стен, единицы — в одном листе.
                 Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки…", systemImage: "slider.horizontal.3") }
             }
@@ -3449,7 +3453,7 @@ extension ProStudioView {
     private var sampleBanner: some View {
         HStack(spacing: 8) {
             Text("Пример дома — снимите свой, и здесь будет он").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-            Button("3D‑обмер") { leave { store.showHouseScan = true } }
+            Button("Снять дом") { leave { store.showHouseScan = true } }
                 .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -3620,7 +3624,7 @@ extension ProStudioView {
             }
         } else {
             header("Снаружи".tr)
-            sub("Для дома: сделайте 3D‑обмер — здесь появятся фасад, кровля, окна, забор, участок и солнце.")
+            sub("Для дома: снимите макет дома снаружи — здесь появятся фасад, кровля, окна, забор, участок и солнце.")
         }
     }
 

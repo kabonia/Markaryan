@@ -945,7 +945,7 @@ enum PlanChange {
         if sameStorage(a, b) { return false }
         if a.name != b.name || a.editedAt != b.editedAt || a.segments.count != b.segments.count || a.objects.count != b.objects.count
             || a.proposals.count != b.proposals.count || a.ceilingHeight != b.ceilingHeight || a.apartmentID != b.apartmentID
-            || a.level != b.level || a.modelFilename != b.modelFilename { return true }
+            || a.level != b.level || a.modelFilename != b.modelFilename || a.scan3D != b.scan3D { return true }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let x = try? encoder.encode(a), let y = try? encoder.encode(b) else { return true }
@@ -956,7 +956,7 @@ enum PlanChange {
     /// copy-on-write). Так неизменённые комнаты не кодируются в JSON при каждой отметке правок.
     static func sameStorage(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
         guard a.id == b.id, a.name == b.name, a.editedAt == b.editedAt, a.ceilingHeight == b.ceilingHeight,
-              a.modelFilename == b.modelFilename, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
+              a.modelFilename == b.modelFilename, a.scan3D == b.scan3D, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
               a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement else { return false }
         return sameBuffer(a.segments, b.segments) && sameBuffer(a.objects, b.objects) && sameBuffer(a.proposals, b.proposals)
             && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns)

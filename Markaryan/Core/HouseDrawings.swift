@@ -1,6 +1,6 @@
 import UIKit
 
-// MARK: - Обмерные чертежи дома по 3D‑обмеру: план, фасады, план кровли (PDF, А4 альбомный, со штампом)
+// MARK: - Обмерные чертежи дома по скану дома: план, фасады, план кровли (PDF, А4 альбомный, со штампом)
 
 @MainActor enum HouseDrawings {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
