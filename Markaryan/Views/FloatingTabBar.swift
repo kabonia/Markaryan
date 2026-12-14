@@ -240,7 +240,9 @@ struct FloatingTabBar: View {
     /// Отступ строки помощника и ряда вкладок от краёв экрана.
     static let horizontalPadding: CGFloat = 12
     /// Высота панели над нижним отступом (`bottomPadding`): строка помощника, зазор и вкладки.
-    static let height: CGFloat = capsuleTop + capsuleHeight + capsuleGap + rowHeight
+    /// Капсулы «Спросить Нику» над вкладками больше нет (по решению владельца — плавающий шар помощника), место под неё
+    /// не оставляем: только вкладки с поиском.
+    static let height: CGFloat = capsuleTop + rowHeight + 10
     static let cornerRadius: CGFloat = 26
     /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
     static let sideMargin: CGFloat = 0
@@ -307,9 +309,7 @@ struct FloatingTabBar: View {
 
     var body: some View {
         let visible = state.isVisible
-        VStack(spacing: Self.capsuleGap) {
-            assistantCapsule
-                .frame(height: Self.capsuleHeight)
+        VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 0) {
                     tab(0, "Дом", "house")
@@ -327,7 +327,6 @@ struct FloatingTabBar: View {
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.bottom, Self.bottomPadding - 5)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
-        .overlay(alignment: .top) { hintBubble }
         .padding(.horizontal, Self.sideMargin)
         .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
         .opacity(visible ? 1 : 0)
