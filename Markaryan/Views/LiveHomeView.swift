@@ -116,7 +116,7 @@ struct LiveHomeView: View {
             await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
         }
         .navigationDestination(isPresented: $showTasks) { ProjectTasksView() }
-        .navigationDestination(isPresented: $showCatalog) { AllFeaturesView() }
+        .navigationDestination(isPresented: $showCatalog) { MaketCapabilitiesView() }
         .navigationDestination(isPresented: $showIdeas) { IdeasGalleryView() }
         .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
         .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
