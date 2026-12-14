@@ -897,8 +897,9 @@ import Network
     /// мгновенно (окна не было) — дождаться конца этих секунд и спросить ещё раз, уже с окном.
     private func askServer(_ request: AssistantRequest, consentRetry refusedAt: Date?, turn myTurn: Int) async throws -> AssistantReply {
         let started = Date()
+        let reply: AssistantReply
         do {
-            return try await AssistantClient.ask(request)
+            reply = try await AssistantClient.ask(request)
         } catch let error as AIConsentDeclined {
             guard let refusedAt, Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin else { throw error }
             let quiet = AIConsent.quietAfterDecline + 0.5
@@ -906,8 +907,11 @@ import Network
             guard wait > 0 else { throw error }
             try? await Task.sleep(for: .seconds(min(wait, quiet)))
             guard turn == myTurn, panelOpen else { throw error }
-            return try await AssistantClient.ask(request)
+            reply = try await AssistantClient.ask(request)
         }
+        // Сервер ответил — связь есть: дальше снова живой голос, а не голос iPhone работы без сервера.
+        voice.serverAnswered()
+        return reply
     }
 
     // MARK: Согласие на обработку нейросетью

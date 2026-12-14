@@ -262304,6 +262304,160 @@
           }
         }
       }
+    },
+    "Голос iPhone: живой голос не успел": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone voice: the live voice was too slow"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz del iPhone: la voz natural tardó demasiado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 语音：真人语音未及时响应"
+          }
+        }
+      }
+    },
+    "Голос iPhone: бесплатный живой голос на сегодня кончился, дальше — за кредиты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone voice: today's free live voice is used up; more costs credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz del iPhone: la voz natural gratis de hoy se agotó; ahora cuesta créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 语音：今日免费真人语音已用完，继续使用需消耗点数"
+          }
+        }
+      }
+    },
+    "Голос iPhone: живой голос на сегодня исчерпан": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone voice: the live voice limit for today is reached"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz del iPhone: se alcanzó el límite de voz natural de hoy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 语音：今日真人语音已达上限"
+          }
+        }
+      }
+    },
+    "Голос iPhone: живой голос сейчас недоступен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone voice: the live voice is unavailable right now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz del iPhone: la voz natural no está disponible ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 语音：真人语音暂时不可用"
+          }
+        }
+      }
+    },
+    "Голос iPhone: живой голос не отвечает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone voice: the live voice isn't responding"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz del iPhone: la voz natural no responde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 语音：真人语音无响应"
+          }
+        }
+      }
+    },
+    "Живой голос озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %lld кр.; знакомые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, отвечает голос iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The live voice comes from our server: each new phrase counts toward the assistant's free answers (%lld a day), then %lld cr.; familiar phrases are free. Offline, without credits, or if the server is too slow, the iPhone voice answers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz natural la genera nuestro servidor: cada frase nueva cuenta dentro de las respuestas gratis del asistente (%lld al día), después %lld cr.; las frases conocidas son gratis. Sin conexión, sin créditos o si el servidor tarda, responde la voz del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真人语音由我们的服务器生成：每句新话计入助手每日免费回答（每天 %lld 次），之后每句 %lld 点；常用语免费。离线、点数不足或服务器响应过慢时，由 iPhone 语音回答。"
+          }
+        }
+      }
+    },
+    "Голос iPhone сейчас упрощённый и звучит как робот. Улучшенный — бесплатно: Настройки iPhone → Универсальный доступ → Устный контент → Голоса → %@, скачайте голос лучшего качества.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iPhone voice is the basic one and sounds robotic. A better one is free: iPhone Settings → Accessibility → Spoken Content → Voices → %@, download a higher-quality voice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz del iPhone es la básica y suena robótica. Una mejor es gratis: Ajustes del iPhone → Accesibilidad → Contenido leído → Voces → %@, descarga una voz de mayor calidad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 iPhone 语音为基础版，听起来像机器人。更好的语音可免费下载：iPhone 设置 → 辅助功能 → 朗读内容 → 声音 → %@，下载更高质量的语音。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
