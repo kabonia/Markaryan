@@ -113,7 +113,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showTasks) { ProjectTasksView() }
         .navigationDestination(isPresented: $showCatalog) { AllFeaturesView() }
         .navigationDestination(isPresented: $showIdeas) { IdeasGalleryView() }
-        .navigationDestination(isPresented: $showObject) { ProjectsTabView() }
+        .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
         .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
         .navigationDestination(isPresented: $showManualRoom) { ManualRoomView() }
         .navigationDestination(isPresented: $showPhotoDesign) { PhotoDesignView() }
