@@ -641,7 +641,7 @@ struct MaketDemoObjectView: View {
     }
 
     var body: some View {
-        let path = path
+        let path = self.path
         let layout = MaketLayout(plans: apartment.rooms)
         GeometryReader { geo in
             let sheet: CGFloat = 330

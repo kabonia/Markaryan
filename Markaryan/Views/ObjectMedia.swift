@@ -147,7 +147,7 @@ struct ObjectMediaView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             MaketIcon(asset: "i3d_photo_diary", symbol: "camera", size: 84)
-            Text(filter == .hidden ? "Скрытых работ пока нет" : "Пока нет фото").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text((filter == .hidden ? "Скрытых работ пока нет" : "Пока нет фото").tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Text("Снимайте трассы, гидроизоляцию и армирование до закрытия — с привязкой к комнате и стене.")
                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
         }

@@ -110,8 +110,8 @@ struct ObjectScreenView: View {
     private var expanded: Bool { tab != nil }
 
     var body: some View {
-        let path = path
-        let rooms = rooms
+        let path = self.path
+        let rooms = self.rooms
         let layout = MaketLayout(plans: store.floorPlans)
         GeometryReader { geo in
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.62 : (selectedPlan != nil ? 290 : 200)
