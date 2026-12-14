@@ -361,6 +361,8 @@ enum RoomScan3DSession {
     @Published private(set) var frameCount = 0
     /// План комнаты от RoomPlan уже есть: покрытие считается по нему.
     @Published private(set) var planReady = false
+    /// Покрытие по плану уже посчитано хотя бы раз: процентам можно верить.
+    @Published private(set) var measured = false
     /// Меняется, когда изменились отметки «доснять» на камере.
     @Published private(set) var marksToken = 0
 
@@ -381,7 +383,7 @@ enum RoomScan3DSession {
     var roomToWorld: [Float] { room.map { LidarMesher.rigidInverse($0.worldToRoom) } ?? LidarMesher.identity }
 
     /// Снято достаточно: пропусков почти нет.
-    var complete: Bool { planReady && coverage.fraction >= 0.97 }
+    var complete: Bool { measured && coverage.fraction >= 0.97 }
 
     /// Новая комната.
     func beginRoom() {
@@ -389,6 +391,7 @@ enum RoomScan3DSession {
         stage = .scanning
         room = nil
         planReady = false
+        measured = false
         coverage = RoomModelCoverage()
         problem = nil
         candidate = (nil, 0)
@@ -426,6 +429,7 @@ enum RoomScan3DSession {
     func setRoom(_ room: RoomModelRoom) {
         self.room = room
         planReady = true
+        measured = false
         lastCoverage = 0
     }
 
@@ -451,6 +455,7 @@ enum RoomScan3DSession {
         stage = .idle
         room = nil
         planReady = false
+        measured = false
         problem = nil
         frameCount = 0
         if pause { session?.pause() }
@@ -517,10 +522,11 @@ enum RoomScan3DSession {
     private func apply(_ result: RoomModelCoverage, epoch: Int) {
         guard epoch == self.epoch else { return }
         computing = false
-        guard stage == .color else { return }
-        let before = coverage.missing.count
+        guard stage == .color, room != nil else { return }
         coverage = result
-        if before != result.missing.count || result.missing.contains(where: { $0.person }) { marksToken += 1 }
+        measured = true
+        // Отметки перерисовываются каждый раз (раз в секунду): пропуски могли смениться и при том же их числе.
+        marksToken += 1
     }
 
     /// Доля кадра, занятая людьми (по каждой четвёртой точке маски).

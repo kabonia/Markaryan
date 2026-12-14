@@ -243,6 +243,8 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var layers = StudioLayers() { didSet { if layers != oldValue { applyLayers() } } }
     /// «Скан как есть»: готовые узлы цветных моделей комнат (по папке модели) и те, что сейчас читаются с диска.
     private var scanNodes: [String: SCNNode] = [:]
+    /// Предметы сканов (без сеток): по ним слой показывает то же, что выбрано в просмотре модели.
+    private var scanItems: [String: [RoomModelItem]] = [:]
     private var scanLoading: Set<String> = []
     @Published var panel: StudioPanel?
     @Published var finishSurface: AssistantSurface = .floor
@@ -1111,7 +1113,10 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
-    private struct ScanNodeBox: @unchecked Sendable { let node: SCNNode }
+    private struct ScanNodeBox: @unchecked Sendable {
+        let node: SCNNode
+        let items: [RoomModelItem]
+    }
 
     /// «Скан как есть»: цветная 3D‑модель комнаты, как снята, — поверх макета, на месте комнаты. Стены скана видны
     /// только изнутри и стоят на сантиметр ближе к комнате, чем стены макета; слои и скрытые предметы — как выбраны
@@ -1129,12 +1134,17 @@ final class ProStudioController: NSObject, ObservableObject {
                                           SIMD4(pose[8], pose[9], pose[10], pose[11]), SIMD4(pose[12], pose[13], pose[14], pose[15]))
             if let existing {
                 existing.simdTransform = transform
+                // Слой включили снова: слои и скрытые предметы могли поменять в просмотре модели.
+                if existing.isHidden, let items = scanItems[link.folder] {
+                    RoomScan3DScene.apply(RoomScan3DStore.shown(link.folder), to: existing, items: items)
+                }
                 existing.isHidden = false
                 continue
             }
             if let cached = scanNodes[link.folder] {
                 cached.removeFromParentNode()
                 cached.simdTransform = transform
+                if let items = scanItems[link.folder] { RoomScan3DScene.apply(RoomScan3DStore.shown(link.folder), to: cached, items: items) }
                 cached.isHidden = false
                 group.addChildNode(cached)
                 continue
@@ -1146,15 +1156,20 @@ final class ProStudioController: NSObject, ObservableObject {
                 let loaded = await Task.detached(priority: .userInitiated) { () -> ScanNodeBox? in
                     guard let model = RoomScan3DStore.load(folder) else { return nil }
                     let node = RoomScan3DScene.node(model, folder: folder, lift: 0.012)
-                    RoomScan3DScene.apply(RoomScan3DStore.shown(folder), to: node, items: model.items)
                     // Тени от скана не нужны: на его кадрах свет уже есть.
                     node.enumerateHierarchy { child, _ in child.castsShadow = false }
-                    return ScanNodeBox(node: node)
+                    let items = model.items.map { item -> RoomModelItem in
+                        var light = item
+                        light.mesh = LidarMesh()
+                        return light
+                    }
+                    return ScanNodeBox(node: node, items: items)
                 }.value
                 guard let self else { return }
                 self.scanLoading.remove(folder)
                 guard let loaded else { return }
                 self.scanNodes[folder] = loaded.node
+                self.scanItems[folder] = loaded.items
                 self.applyScanLayer()
             }
         }

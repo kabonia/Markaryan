@@ -112,6 +112,8 @@ struct RoomScanView: View {
     @State private var modelData: RoomScan3DData?
     /// «Готово» на досъёмке, когда в цвете снято не всё.
     @State private var confirmColorEarly = false
+    /// Скан закрыт: опоздавший результат RoomPlan уже не нужен.
+    @State private var closed = false
 
     /// `color` — досъёмка для 3D‑модели после скана RoomPlan (в той же AR‑сессии).
     enum Phase { case intro, scanning, color, processing, review, between }
@@ -150,6 +152,8 @@ struct RoomScanView: View {
                 Button("Закрыть", role: .destructive) { closeNow() }
                 Button("Продолжить", role: .cancel) {}
             }
+            // «Готово» на досъёмке ждало плана и подсчёта снятого — они готовы.
+            .onChange(of: capture3D.measured) { _, ready in if ready, colorDone { finishColor() } }
             .confirmationDialog("В цвете снято не всё", isPresented: $confirmColorEarly, titleVisibility: .visible) {
                 Button("Собрать модель как есть") { finishColor(force: true) }
                 Button("Доснять", role: .cancel) {}
@@ -260,6 +264,7 @@ struct RoomScanView: View {
     private func start() {
         error = nil
         guideSeen = true
+        closed = false
         modelScan = modelAvailable && variant == RoomScanVariant.model.rawValue
         beginModelRoom()
         command = ScanCommand(action: .run, token: command.token + 1)
@@ -327,8 +332,11 @@ struct RoomScanView: View {
     }
 
     private func closeNow() {
+        closed = true
         // Скан с 3D‑моделью держит AR‑сессию для досъёмки — здесь она больше не нужна.
         if modelScan { capture3D.cancel(pause: true) }
+        prepared = nil
+        colorDone = false
         modelData = nil
         if saved.isEmpty { dismiss() } else { finish() }
     }
@@ -833,19 +841,33 @@ struct RoomScanView: View {
 
     // MARK: Досъёмка для 3D‑модели
 
-    /// «Готово» на досъёмке. Снято мало — спросить; RoomPlan ещё собирает комнату — подождать его.
+    /// «Готово» на досъёмке. RoomPlan ещё собирает комнату или снятое по его плану ещё не посчитано — подождать;
+    /// снято мало — спросить, собирать ли модель как есть.
     private func finishColor(force: Bool = false) {
-        guard phase == .color else { return }
-        if !force, capture3D.planReady, capture3D.coverage.fraction < 0.85 {
+        guard modelScan, phase == .color || (phase == .processing && colorDone) else { return }
+        guard let room = prepared, force || capture3D.measured else {
+            colorDone = true
+            phase = .processing
+            // План уже есть, ждём только подсчёт снятого.
+            if prepared != nil { finishColorSoon() }
+            return
+        }
+        if !force, capture3D.coverage.fraction < 0.85 {
+            // Вернуться к камере: человек решает, доснять или собрать как есть.
+            colorDone = false
+            phase = .color
             confirmColorEarly = true
             return
         }
-        guard let prepared else {
-            colorDone = true
-            phase = .processing
-            return
+        completeColor(room)
+    }
+
+    /// «Готово» нажали раньше, чем посчитано снятое: если подсчёт так и не пришёл (AR‑сессия встала) — не ждать вечно.
+    private func finishColorSoon() {
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if colorDone, phase == .processing, prepared != nil { finishColor(force: true) }
         }
-        completeColor(prepared)
     }
 
     /// Досъёмка закончена: кадры и сетка лидара — к проверке скана (сетка — ещё и для поиска деталей).
@@ -876,7 +898,7 @@ struct RoomScanView: View {
 
     /// Куда смотреть дальше: по самому большому неснятому месту.
     private var colorGuide: (text: String, icon: String) {
-        guard capture3D.planReady else {
+        guard capture3D.measured else {
             return ("Медленно обведите камерой всю комнату: стены, пол, потолок и мебель со всех сторон.", "arrow.triangle.2.circlepath")
         }
         if capture3D.coverage.blockedByPerson > 0, capture3D.coverage.blockedByPerson * 2 >= capture3D.coverage.missing.count {
@@ -905,10 +927,10 @@ struct RoomScanView: View {
             }
             VStack(spacing: 12) {
                 ScanHUDTopBar(title: "Цвет и форма · досъёмка".tr,
-                              subtitle: capture3D.planReady
+                              subtitle: capture3D.measured
                                 ? String(format: "В цвете снято %lld %% · кадров %lld".tr, Int((Double(capture3D.coverage.fraction) * 100).rounded()), capture3D.frameCount)
                                 : "План комнаты собирается…".tr,
-                              progress: capture3D.planReady ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
+                              progress: capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
                     CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
                 }
                 HStack {
@@ -923,7 +945,7 @@ struct RoomScanView: View {
                         .padding(.horizontal, 6).transition(.opacity)
                 }
                 Spacer()
-                if capture3D.planReady {
+                if capture3D.measured {
                     HStack(spacing: 8) {
                         ScanPercentChip(title: "Стены", value: Double(capture3D.coverage.walls), icon: "square.grid.3x3.fill")
                         ScanPercentChip(title: "Пол", value: Double(capture3D.coverage.floor), icon: "arrow.down.to.line")
@@ -936,7 +958,7 @@ struct RoomScanView: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: .dark)
                     Spacer()
-                    ScanShutterButton(title: "Готово", dimmed: capture3D.planReady && !capture3D.complete) { finishColor() }
+                    ScanShutterButton(title: "Готово", dimmed: !capture3D.complete) { finishColor() }
                 }
             }
             .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
@@ -947,6 +969,7 @@ struct RoomScanView: View {
 
     /// Opens what was scanned: the apartment, or the room when there is only one.
     private func finish() {
+        closed = true
         if let apartmentID, saved.count < 2 { store.ungroupApartment(apartmentID) }
         let apartment = saved.count >= 2 ? apartmentID : nil
         let room = saved.first
@@ -998,6 +1021,8 @@ struct RoomScanView: View {
 
     #if canImport(RoomPlan)
     private func handle(room: CapturedRoom?, error captureError: Error?) {
+        // Скан уже закрыт (комнаты сохранены или брошены): опоздавший результат и ошибка не нужны.
+        guard !closed else { return }
         guard let room, captureError == nil else {
             error = "Скан не удался: \(captureError?.localizedDescription ?? "нет данных"). Попробуйте ещё раз при лучшем освещении."
             failed()
@@ -1031,7 +1056,8 @@ struct RoomScanView: View {
             // Идёт досъёмка для 3D‑модели: с планом считается, что уже снято в цвете. Проверка скана — после неё.
             prepared = ready
             capture3D.setRoom(RoomModelRoom(plan: plan, worldToRoom: RoomModelRoom.worldToRoom(plan: plan, floor: floorY)))
-            if colorDone { completeColor(ready) }
+            // «Готово» уже нажато: дальше — как только посчитается, сколько снято в цвете (`onChange` ниже).
+            if colorDone { finishColorSoon() }
             return
         }
         openReview(ready)
@@ -2115,7 +2141,9 @@ struct RoomCaptureRepresentable: UIViewRepresentable {
             if let capture {
                 // 3D‑модель: AR‑сессия работает дальше — в ней же (в тех же координатах) идёт досъёмка цвета и формы.
                 view.captureSession.stop(pauseARSession: false)
-                capture.beginColor(meshFound: anchors.count >= 3)
+                // Не посреди обновления экрана: досъёмка меняет то, что экран показывает.
+                let meshFound = anchors.count >= 3
+                Task { @MainActor in capture.beginColor(meshFound: meshFound) }
             } else {
                 // Keeping the AR session puts the next room in the same coordinates (RoomPlan, iOS 17).
                 view.captureSession.stop(pauseARSession: !keepSession)

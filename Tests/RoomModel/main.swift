@@ -390,5 +390,29 @@ if opened.surfaces.count == 6 {
     check(opened.surfaces[3].quads.count == 1, "окно не должно резать стену: кусков \(opened.surfaces[3].quads.count)")
 }
 
+// Скан из нескольких комнат: сетка соседней комнаты (в 12 м) в модель этой не попадает и ничего в ней не меняет.
+do {
+    let plain = RoomModelBuilder.build(chunks: chunks, room: room, views: [], image: { _ in nil })
+    var far: [SIMD3<Float>] = [], faces: [UInt32] = []
+    for i in 0..<40 {
+        let x = Float(i % 8) * 0.25, z = Float(i / 8) * 0.25
+        let base = UInt32(far.count)
+        far += [SIMD3(x, 0.8, z), SIMD3(x + 0.25, 0.8, z), SIMD3(x, 0.8, z + 0.25)]
+        faces += [base, base + 1, base + 2]
+    }
+    var shift = LidarMesher.identity
+    shift[12] = 12; shift[14] = 3
+    let neighbour = LidarChunk(vertices: far, faces: faces, transform: RoomModelGeometry.multiply(LidarMesher.rigidInverse(room.worldToRoom), shift))
+    let both = RoomModelBuilder.build(chunks: chunks + [neighbour], room: room, views: [], image: { _ in nil })
+    check(both.items.count == plain.items.count && both.stats.triangles == plain.stats.triangles,
+          "сетка соседней комнаты попала в модель: предметов \(both.items.count) вместо \(plain.items.count)")
+    let box = RoomModelBuilder.bounds(of: far, through: shift)
+    check(box.map { abs($0.min.x - 12) < 1e-4 && abs($0.max.x - 14) < 1e-4 && abs($0.min.z - 3) < 1e-4 } ?? false, "границы куска сетки")
+    // Кусок у самой стены снаружи (ниша) по‑прежнему разбирается.
+    var near = LidarMesher.identity
+    near[12] = 4.1; near[14] = 1
+    check(RoomModelBuilder.bounds(of: far, through: near).map { $0.min.x < 4 + 1 } ?? false, "кусок у стены")
+}
+
 print(failures == 0 ? "Room model tests passed" : "Room model: \(failures) problems")
 if failures > 0 { exit(1) }

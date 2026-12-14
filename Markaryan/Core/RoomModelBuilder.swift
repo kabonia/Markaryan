@@ -227,6 +227,21 @@ enum RoomModelBuilder {
 
     private static let slots = 3
 
+    /// Границы точек куска после переноса `m` — по восьми углам их коробки (с запасом, зато за один проход).
+    static func bounds(of vertices: [SIMD3<Float>], through m: [Float]) -> (min: SIMD3<Float>, max: SIMD3<Float>)? {
+        guard let first = vertices.first, m.count == 16 else { return nil }
+        var lo = first, hi = first
+        for v in vertices where v.x.isFinite && v.y.isFinite && v.z.isFinite { lo = pointwiseMin(lo, v); hi = pointwiseMax(hi, v) }
+        guard lo.x.isFinite, lo.y.isFinite, lo.z.isFinite, hi.x.isFinite, hi.y.isFinite, hi.z.isFinite else { return nil }
+        var outLo = SIMD3<Float>(repeating: .greatestFiniteMagnitude), outHi = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        for i in 0..<8 {
+            let corner = LidarMesher.apply(m, SIMD3(i & 1 == 0 ? lo.x : hi.x, i & 2 == 0 ? lo.y : hi.y, i & 4 == 0 ? lo.z : hi.z))
+            guard corner.x.isFinite, corner.y.isFinite, corner.z.isFinite else { return nil }
+            outLo = pointwiseMin(outLo, corner); outHi = pointwiseMax(outHi, corner)
+        }
+        return (outLo, outHi)
+    }
+
     static func build(chunks: [LidarChunk], room: RoomModelRoom, views: [RoomModelView], image: (Int) -> RoomModelImage?,
                       options: Options = Options(), progress: ((Float) -> Void)? = nil) -> RoomModel {
         var model = RoomModel(height: room.height)
@@ -246,8 +261,15 @@ enum RoomModelBuilder {
         var tris: [SIMD3<Int32>] = []
         var classes: [UInt8] = []
         var weld: [SIMD3<Int32>: Int32] = [:]
+        // Куски сетки целиком в стороне от комнаты (соседние комнаты того же скана) не разбираются вовсе.
+        var low = SIMD2<Float>(repeating: .greatestFiniteMagnitude), high = SIMD2<Float>(repeating: -.greatestFiniteMagnitude)
+        for p in polygon { low = pointwiseMin(low, p); high = pointwiseMax(high, p) }
+        let reach = options.recess + 0.4
         for chunk in chunks where chunk.transform.count == 16 {
             let m = RoomModelGeometry.multiply(room.worldToRoom, chunk.transform)
+            if let box = bounds(of: chunk.vertices, through: m),
+               box.max.x < low.x - reach || box.min.x > high.x + reach || box.max.z < low.y - reach || box.min.z > high.y + reach
+                || box.max.y < -reach || box.min.y > room.height + reach { continue }
             var local = [Int32](repeating: 0, count: chunk.vertices.count)
             for (i, vertex) in chunk.vertices.enumerated() {
                 let p = LidarMesher.apply(m, vertex)
