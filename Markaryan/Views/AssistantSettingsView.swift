@@ -280,25 +280,20 @@ struct AssistantSettingsView: View {
         }
     }
 
-    /// Под голосом: живой голос сейчас недоступен — почему; откуда живой голос и когда вместо него говорит голос
-    /// iPhone; голос iPhone упрощённый — где бесплатно скачать улучшенный.
+    /// Под голосом: живой голос сейчас недоступен — почему; откуда живой голос и что бывает, когда его нет.
     private var voiceFooter: some View {
         let me = BillingCenter.shared.me
-        let language = Locale.current.localizedString(forLanguageCode: HumanVoice.languageCode)?.capitalized ?? HumanVoice.languageCode
         return VStack(alignment: .leading, spacing: 6) {
             if let notice = voice.notice {
                 Label {
                     Text(verbatim: notice)
                 } icon: {
-                    Image(systemName: "iphone").accessibilityHidden(true)
+                    Image(systemName: "text.bubble").accessibilityHidden(true)
                 }
                 .foregroundStyle(Theme.ink)
             }
-            Text(String(format: "Живой голос озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %lld кр.; знакомые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, отвечает голос iPhone.".tr,
+            Text(String(format: "Голос один — живой, его озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %lld кр.; частые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, ответ приходит текстом — другим голосом помощник не говорит.".tr,
                         me?.helperFreePerDay ?? 20, me?.prices["tts"] ?? 1))
-            if HumanVoice.deviceVoiceIsBasic(male: gender == "male") {
-                Text(String(format: "Голос iPhone сейчас упрощённый и звучит как робот. Улучшенный — бесплатно: Настройки iPhone → Универсальный доступ → Устный контент → Голоса → %@, скачайте голос лучшего качества.".tr, language))
-            }
         }
     }
 }

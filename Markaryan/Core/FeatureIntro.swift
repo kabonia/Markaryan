@@ -410,27 +410,29 @@ struct FeatureIntroSheet: View {
     }
 }
 
-/// Голос роликов: язык телефона; значок шага — по словам в тексте.
-@MainActor final class IntroVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
-    private let synth = AVSpeechSynthesizer()
+/// Голос роликов — живой голос помощника (тот же, что в разговоре; голос iPhone не звучит): сервер, частые фразы из
+/// кэша; без связи — текст на экране. Значок шага — по словам в тексте.
+@MainActor final class IntroVoice: NSObject, ObservableObject {
     @Published private(set) var speaking = false
-    override init() { super.init(); synth.delegate = self }
+    private var task: Task<Void, Never>?
 
     func say(_ text: String) {
-        synth.stopSpeaking(at: .immediate)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        let u = AVSpeechUtterance(string: text)
-        // Тот же голос iPhone, что у помощника (его пол, лучшее качество): в приложении один голос.
-        u.voice = HumanVoice.deviceVoice(male: HumanVoice.voiceSetting == "male", language: HumanVoice.languageCode)
-        u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+        task?.cancel()
         speaking = true
-        synth.speak(u)
+        task = Task { [weak self] in
+            await HumanVoice.shared.narrate(text)
+            guard !Task.isCancelled else { return }
+            self?.speaking = false
+        }
     }
-    func stop() { synth.stopSpeaking(at: .immediate); speaking = false }
-    func pause() { synth.pauseSpeaking(at: .word) }
-    func resume() { synth.continueSpeaking() }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in self.speaking = false } }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in self.speaking = false } }
+    func stop() {
+        task?.cancel()
+        task = nil
+        if speaking { HumanVoice.shared.stop() }
+        speaking = false
+    }
+    func pause() { HumanVoice.shared.pause() }
+    func resume() { HumanVoice.shared.resume() }
 
     static func icon(for text: String, fallback: String) -> String {
         let t = text.lowercased()

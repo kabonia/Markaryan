@@ -1,5 +1,5 @@
 // Заглушки AVFoundation, Combine и CryptoKit для проверки HumanVoice.swift без устройства (macOS и Linux): run.sh убирает
-// из копии файла их import. Плеер и синтезатор «звучат» мгновенно и пишут, что сказали; сервер речи — сценарий теста.
+// из копии файла их import. Плеер «звучит» мгновенно и пишет, что сыграл; сервер речи — сценарий теста.
 import Foundation
 
 protocol ObservableObject: AnyObject {}
@@ -42,58 +42,10 @@ class AVAudioPlayer: NSObject {
         return true
     }
     func stop() {}
+    func pause() {}
     func updateMeters() {}
     func averagePower(forChannel: Int) -> Float { 0 }
 }
-enum AVSpeechSynthesisVoiceGender { case unspecified, male, female }
-enum AVSpeechSynthesisVoiceQuality: Int { case `default` = 1, enhanced, premium }
-struct AVSpeechSynthesisVoiceTraits: OptionSet { let rawValue: Int; static let isNoveltyVoice = Self(rawValue: 1); static let isPersonalVoice = Self(rawValue: 2) }
-class AVSpeechSynthesisVoice: NSObject {
-    var language = "ru-RU"
-    var identifier = "id"
-    var gender = AVSpeechSynthesisVoiceGender.female
-    var quality = AVSpeechSynthesisVoiceQuality.default
-    var voiceTraits = AVSpeechSynthesisVoiceTraits()
-    nonisolated(unsafe) static var all: [AVSpeechSynthesisVoice] = []
-    static func speechVoices() -> [AVSpeechSynthesisVoice] { all }
-    init(id: String, gender: AVSpeechSynthesisVoiceGender, quality: AVSpeechSynthesisVoiceQuality, language: String = "ru-RU") {
-        identifier = id; self.gender = gender; self.quality = quality; self.language = language
-    }
-    init?(identifier: String) {
-        guard let v = AVSpeechSynthesisVoice.all.first(where: { $0.identifier == identifier }) else { return nil }
-        self.identifier = v.identifier; gender = v.gender; quality = v.quality; language = v.language
-    }
-    init?(language: String?) { identifier = "system-default" }
-}
-class AVSpeechUtterance: NSObject {
-    var voice: AVSpeechSynthesisVoice?
-    var rate: Float = 0.5
-    var pitchMultiplier: Float = 1
-    var postUtteranceDelay: TimeInterval = 0
-    var speechString = ""
-    init(string: String) { speechString = string }
-}
-let AVSpeechUtteranceDefaultSpeechRate: Float = 0.5
-let AVSpeechUtteranceMinimumSpeechRate: Float = 0
-let AVSpeechUtteranceMaximumSpeechRate: Float = 1
-enum AVSpeechBoundary { case immediate, word }
-protocol AVSpeechSynthesizerDelegate: AnyObject {
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance)
-}
-nonisolated(unsafe) var deviceSpoken: [String] = []
-class AVSpeechSynthesizer: NSObject {
-    static let availableVoicesDidChangeNotification = Notification.Name("voices")
-    weak var delegate: AVSpeechSynthesizerDelegate?
-    var isSpeaking = false
-    var isPaused = false
-    func speak(_ u: AVSpeechUtterance) {
-        deviceSpoken.append(u.speechString)
-        let me = self
-        Task.detached { try? await Task.sleep(for: .milliseconds(5)); me.delegate?.speechSynthesizer(me, didFinish: u) }
-    }
-    @discardableResult func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }
-}
-
 // Проект.
 enum AppLanguage { static var code = "ru"; static var isRussian = true }
 enum UserDataPaths {

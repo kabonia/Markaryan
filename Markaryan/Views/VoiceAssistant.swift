@@ -254,7 +254,21 @@ import Network
             awaitingReply = false
             quickFailures = 0
             dropHeld()
+            // Частые фразы — заранее живым голосом: звучат сразу и без связи.
+            var phrases: [(text: String, emotion: String?)] = []
+            for filler in Self.fillers { phrases.append((filler.tr, nil)) }
+            for farewell in HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale {
+                phrases.append((farewell.tr, "good"))
+            }
+            phrases.append(("Готово.".tr, "good"))
+            voice.warmUp(phrases)
         }
+    }
+
+    /// Ответ без сервера помощника: нет связи — только готовые фразы живым голосом (без ожидания сервера), остальное
+    /// текстом; связь есть (отказ, нет согласия, ошибка разрешений) — обычный живой голос. Другим голосом — никогда.
+    private func sayLocal(_ words: String, emotion: String?) async {
+        if offline { await voice.sayOffline(words, emotion: emotion) } else { await voice.say(words, emotion: emotion) }
     }
 
     // MARK: Написать вместо голоса
@@ -725,7 +739,7 @@ import Network
         needsSettings = settings
         phase = .speaking
         Haptics.warning()
-        await voice.sayOnDevice(text.tr, emotion: "sorry")
+        await sayLocal(text.tr, emotion: "sorry")
         guard turn == myTurn else { return }
         phase = .idle
         stopAudio()
@@ -1205,7 +1219,7 @@ import Network
         if firstRound { remember(user: said, assistant: words) } else { appendAssistant(words) }
         beginSpeaking()
         Haptics.warning()
-        if onDevice { await voice.sayOnDevice(words, emotion: "sorry") } else { await voice.say(words, emotion: "sorry") }
+        if onDevice { await sayLocal(words, emotion: "sorry") } else { await voice.say(words, emotion: "sorry") }
         guard turn == myTurn else { return }
         afterPaidStop(turn: myTurn)
     }
@@ -1968,7 +1982,7 @@ import Network
             if AssistantParser.spendWithoutAmount(text) {
                 let question = "Сколько заплатили? Скажите вместе с суммой, например: «потратил 4500 на цемент».".tr
                 appendAssistant(question)
-                await voice.sayOnDevice(question, emotion: "neutral")
+                await sayLocal(question, emotion: "neutral")
                 guard turn == myTurn else { return }
                 afterTurn(expectReply: true, turn: myTurn)
                 return
@@ -1986,7 +2000,7 @@ import Network
                 noConsentExplained = true
                 words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
             }
-            await voice.sayOnDevice(words, emotion: "sorry")
+            await sayLocal(words, emotion: "sorry")
             afterTurn(expectReply: false, turn: myTurn)
             return
         }
@@ -1999,7 +2013,7 @@ import Network
                 if done.ends { endConversation(); return }
                 if let failure = done.failure {
                     beginSpeaking()
-                    await voice.sayOnDevice(String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure)), emotion: "sorry")
+                    await sayLocal(String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure)), emotion: "sorry")
                     afterTurn(expectReply: false, turn: myTurn)
                     return
                 }
@@ -2022,7 +2036,7 @@ import Network
             awaitingReply = true
             appendAssistant(question)
             beginSpeaking()
-            await voice.sayOnDevice(question, emotion: "neutral")
+            await sayLocal(question, emotion: "neutral")
             guard turn == myTurn else { return }
             afterTurn(expectReply: true, turn: myTurn)
             return
@@ -2059,7 +2073,7 @@ import Network
             words = String(format: "Готово: %@.".tr, Self.lowerFirst(title))
         }
         appendAssistant(words)
-        await voice.sayOnDevice(words, emotion: done.failure == nil ? "good" : "sorry")
+        await sayLocal(words, emotion: done.failure == nil ? "good" : "sorry")
         guard turn == myTurn else { return }
         if done.ends { endConversation(); return }
         afterTurn(expectReply: false, turn: myTurn)
@@ -2108,7 +2122,7 @@ import Network
         paidShortfall = false
         beginSpeaking()
         Haptics.warning()
-        await voice.sayOnDevice(words, emotion: "sorry")
+        await sayLocal(words, emotion: "sorry")
         guard turn == myTurn, panelOpen else { return }
         awaitingReply = false
         lastSpokeAt = Date()

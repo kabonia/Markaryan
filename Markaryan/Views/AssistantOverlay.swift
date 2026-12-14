@@ -848,7 +848,7 @@ private struct PanelCaptions: View {
                         .foregroundStyle(Theme.ink)
                 } else if model.phase != .thinking, !voice.caption.isEmpty {
                     spoken
-                    if let reason = voice.deviceReason { deviceNote(reason) }
+                    if let reason = voice.silentReason { silentNote(reason) }
                 }
             }
         }
@@ -883,12 +883,12 @@ private struct PanelCaptions: View {
         }
     }
 
-    /// Ответ сказал голос iPhone, а не живой голос: почему — одной строкой, чтобы другой голос не казался поломкой.
-    private func deviceNote(_ reason: String) -> some View {
+    /// Ответ (или его конец) пришёл текстом, без голоса: почему — одной строкой, чтобы тишина не казалась поломкой.
+    private func silentNote(_ reason: String) -> some View {
         Label {
             Text(verbatim: reason)
         } icon: {
-            Image(systemName: "iphone").accessibilityHidden(true)
+            Image(systemName: "text.bubble").accessibilityHidden(true)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(Theme.muted)
