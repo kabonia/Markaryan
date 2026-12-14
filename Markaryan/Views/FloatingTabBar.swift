@@ -218,8 +218,12 @@ extension View {
 struct FloatingTabBar: View {
     @Binding var selection: Int
 
-    /// Вкладки панели по порядку — номера `store.tab`: Дом, Студия, Работы, Деньги.
-    static let tabOrder = [0, 2, 3, 1]
+    /// Вкладки панели по порядку — номера `store.tab`: Дом, Работы, Деньги (как на макете; 3D‑студия — на главной
+    /// в «Все возможности» и кнопкой «Править» на экране объекта).
+    static let tabOrder = [0, 3, 1]
+    /// Ширина вкладки в капсуле и размер круглой кнопки поиска (макет: 86 × 52 и 62).
+    static let tabWidth: CGFloat = 86
+    static let searchSize: CGFloat = 62
 
     /// От верха стекла до ряда вкладок.
     static let topPadding: CGFloat = 8
@@ -227,8 +231,9 @@ struct FloatingTabBar: View {
     static let rowHeight: CGFloat = 54
     /// Отступ ряда вкладок от краёв экрана.
     static let horizontalPadding: CGFloat = 12
-    /// Высота панели над нижним отступом (`bottomPadding`): отступ сверху и вкладки.
-    static let height: CGFloat = topPadding + rowHeight
+    /// Высота панели над нижним отступом (`bottomPadding`): отступ сверху и вкладки с поиском.
+    /// Капсулы «Спросить Нику» над вкладками нет (по решению владельца — плавающий шар помощника).
+    static let height: CGFloat = topPadding + rowHeight + 10
     static let cornerRadius: CGFloat = 26
     /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
     static let sideMargin: CGFloat = 0
@@ -265,9 +270,7 @@ struct FloatingTabBar: View {
     /// Центр вкладки `tab` в панели на экране размера `size` (вырез экскурсии); nil — этой вкладки в панели нет.
     static func tabCenter(_ tab: Int, in size: CGSize) -> CGPoint? {
         guard let slot = tabOrder.firstIndex(of: tab) else { return nil }
-        let inset = sideMargin + horizontalPadding
-        let row = max(size.width - inset * 2, 0)
-        let x = inset + row * (CGFloat(slot) + 0.5) / CGFloat(tabOrder.count)
+        let x = sideMargin + horizontalPadding + 5 + tabWidth * (CGFloat(slot) + 0.5)
         return CGPoint(x: x, y: size.height - bottomPadding - rowHeight / 2)
     }
 
@@ -284,19 +287,23 @@ struct FloatingTabBar: View {
 
     var body: some View {
         let visible = state.isVisible
-        HStack(spacing: 0) {
-            tab(0, "Дом", "house.fill")
-            tab(2, "Студия", "paintbrush.pointed.fill")
-            tab(3, "Работы", "hammer.fill")
-            tab(1, "Деньги", "rublesign.circle.fill")
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 0) {
+                    tab(0, "Дом", "house")
+                    tab(3, "Работы", "checklist")
+                    tab(1, "Деньги", "banknote")
+                }
+                .padding(5)
+                .glassSurface(in: Capsule())
+                Spacer(minLength: 0)
+                searchButton
+            }
+            .frame(height: Self.rowHeight + 10)
         }
-        .frame(height: Self.rowHeight)
         .padding(.top, Self.topPadding)
         .padding(.horizontal, Self.horizontalPadding)
-        .padding(.bottom, Self.bottomPadding)
-        .glassSurface(in: UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: 0,
-                                                 bottomTrailingRadius: 0, topTrailingRadius: Self.cornerRadius,
-                                                 style: .continuous))
+        .padding(.bottom, Self.bottomPadding - 5)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
         .padding(.horizontal, Self.sideMargin)
         .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
@@ -313,7 +320,7 @@ struct FloatingTabBar: View {
         return Button {
             guard selection != index else { return }
             if bounces.indices.contains(index) { bounces[index] += 1 }
-            selection = index
+            withAnimation(MaketMotion.tab) { selection = index }
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon)
@@ -325,13 +332,11 @@ struct FloatingTabBar: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .foregroundStyle(on ? Theme.accent : Theme.tabInactive)
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.rowHeight - 2)
+            .foregroundStyle(on ? Theme.accentDeep : Theme.muted)
+            .frame(width: Self.tabWidth, height: Self.rowHeight)
             .background {
                 if on {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Theme.accent.opacity(0.10))
+                    Capsule().fill(Theme.accentTint)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
@@ -340,6 +345,24 @@ struct FloatingTabBar: View {
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
+    }
+
+    /// Поиск — круглая кнопка справа от вкладок (как на макете): открывает поиск на главной.
+    private var searchButton: some View {
+        Button {
+            Haptics.tap()
+            selection = 0
+            HelperCenter.shared.pendingFeature = "maket.search"
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: Self.searchSize, height: Self.searchSize)
+                .glassSurface(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text("Поиск"))
     }
 }
 

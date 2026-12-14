@@ -1,6 +1,7 @@
 import SwiftUI
 import UserNotifications
 import Security
+import StoreKit
 
 // MARK: - «Макет · Профиль и поддержка»: профиль, настройки, данные и аккаунт (выгрузка архивом, удаление),
 // уведомления по важности. Прежний подробный профиль — «Все настройки».
@@ -212,25 +213,49 @@ struct MaketProfileRow: View {
     }
 }
 
-// MARK: Кредиты: на что хватит (цены до запуска), пополнение — экран оплаты App Store
+// MARK: Кредиты: на что хватит (цены до запуска), пакеты App Store прямо здесь, «Про», история — сверху справа
 
 struct MaketCreditsView: View {
     @ObservedObject private var billing = BillingCenter.shared
+    @State private var selectedID: String?
+    @State private var history = false
+
+    /// Пакеты кредитов (не подписки) — не больше трёх, по цене.
+    private var packs: [Product] { Array(billing.storeProducts.filter { $0.subscription == nil }.prefix(3)) }
+    private var pro: Product? { billing.storeProducts.first { $0.subscription != nil } }
+
+    private func item(_ product: Product) -> BillingMe.Item? {
+        billing.me?.products.first { $0.apple == product.id }
+    }
+
+    /// Выгоднее всего — самая низкая цена за кредит; при равенстве — средний пакет.
+    private var bestID: String? {
+        let priced = packs.compactMap { product -> (String, Decimal)? in
+            guard let credits = item(product)?.credits, credits > 0 else { return nil }
+            return (product.id, product.price / Decimal(credits))
+        }
+        guard priced.count > 1 else { return nil }
+        return priced.min { $0.1 < $1.1 }?.0
+    }
+
+    private var selected: Product? {
+        packs.first { $0.id == selectedID } ?? packs.first { $0.id == bestID } ?? packs.first
+    }
 
     var body: some View {
         let credits = billing.me?.enabled == true ? billing.me?.credits : nil
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(spacing: 2) {
-                    Text(credits.map { "\($0)" } ?? "—").font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                    Text("кредитов на балансе").font(.subheadline).foregroundStyle(Theme.muted)
+                Button { history = true } label: {
+                    VStack(spacing: 2) {
+                        Text(credits.map { "\($0)" } ?? "—").font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                            .contentTransition(.numericText())
+                        Text("кредитов на балансе").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                HStack {
-                    Text("На что хватит").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Text("цена — всегда до запуска").font(.footnote).foregroundStyle(Theme.muted)
-                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                header("На что хватит", "цена — всегда до запуска")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     price("Дизайн по фото", MaketPrice.credits(.photoDesign))
                     price("План по фото", MaketPrice.credits(.planPhoto))
@@ -239,24 +264,128 @@ struct MaketCreditsView: View {
                 }
                 .padding(12)
                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                NavigationLink { BillingView() } label: {
-                    Text("Пополнить").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                header("Пополнить", "оплата через App Store")
+                if packs.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 112, radius: 18) }
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        ForEach(packs, id: \.id) { product in packCard(product) }
+                    }
                 }
-                NavigationLink { CreditsHistoryView(filter: .all) } label: {
-                    MaketProfileRow(symbol: "clock.arrow.circlepath", title: "На что ушли кредиты")
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                if let pro {
+                    NavigationLink { BillingView() } label: { proCard(pro) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
-                .buttonStyle(.plain)
+                if let message = billing.message {
+                    Text(message).font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                VStack(spacing: 0) {
+                    NavigationLink { CreditsHistoryView(filter: .all) } label: {
+                        MaketProfileRow(symbol: "clock.arrow.circlepath", title: "На что ушли кредиты")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink { BillingView() } label: {
+                        MaketProfileRow(symbol: "creditcard", title: "Все способы оплаты", detail: "подписка, восстановить покупки")
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 4)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Не получилось — кредиты вернутся сами. Вопросы Нике, скан, рулетка и калькуляторы — бесплатно.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
-            .padding(16)
+            .padding(16).padding(.bottom, 90)
         }
+        .scrollIndicators(.hidden)
         .background { Theme.background.ignoresSafeArea() }
+        .overlay(alignment: .bottom) {
+            if let product = selected {
+                MaketButton(title: buyTitle(product), icon: billing.busy ? nil : "sparkles", fill: true) {
+                    Task { await billing.buy(product) }
+                }
+                .disabled(billing.busy)
+                .overlay { if billing.busy { ProgressView().tint(Theme.onAccent) } }
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            }
+        }
         .navigationTitle(Text("Кредиты"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { history = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .accessibilityLabel(Text("На что ушли кредиты"))
+            }
+        }
+        .navigationDestination(isPresented: $history) { CreditsHistoryView(filter: .all) }
         .task { await billing.refresh() }
+    }
+
+    private func buyTitle(_ product: Product) -> String {
+        guard let credits = item(product)?.credits, credits > 0 else { return String(format: "Купить за %@".tr, product.displayPrice) }
+        return String(format: "Купить %lld кр. · %@".tr, credits, product.displayPrice)
+    }
+
+    private func header(_ title: String, _ note: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+            Spacer()
+            Text(note.tr).font(.footnote).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func packCard(_ product: Product) -> some View {
+        let on = product.id == selected?.id
+        let credits = item(product)?.credits ?? 0
+        return Button {
+            Haptics.selection()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selectedID = product.id }
+        } label: {
+            VStack(spacing: 2) {
+                Text(credits > 0 ? "\(credits)" : product.displayName).font(.title2.weight(.heavy)).monospacedDigit()
+                    .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text("кредитов").font(.caption).foregroundStyle(Theme.muted)
+                Text(product.displayPrice).font(.subheadline.weight(.bold)).foregroundStyle(on ? Theme.accent : Theme.ink).padding(.top, 6)
+                if credits > 0 {
+                    Text(String(format: "%@ за кр.".tr, (product.price / Decimal(credits)).formatted(product.priceFormatStyle.precision(.fractionLength(1)))))
+                        .font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .padding(.vertical, 14).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .background(on ? Theme.accentTint.opacity(0.55) : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75))
+            .overlay(alignment: .top) {
+                if product.id == bestID {
+                    Text("Выгоднее").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Theme.accent, in: Capsule())
+                        .offset(y: -9)
+                }
+            }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .disabled(billing.busy)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func proCard(_ product: Product) -> some View {
+        let credits = item(product)?.credits ?? 0
+        let trial = billing.trialEligible && BillingView.hasFreeTrial(product)
+        return HStack(spacing: 12) {
+            Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Theme.assistant)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(credits > 0 ? String(format: "Про — %lld кр. каждый месяц".tr, credits) : product.displayName)
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(trial ? "и все функции · неделя бесплатно".tr : String(format: "и все функции · %@".tr, product.displayPrice))
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
+        }
+        .padding(14)
+        .background(Theme.assistant.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func price(_ title: String, _ credits: Int?, from: Bool = false) -> some View {
@@ -277,6 +406,8 @@ struct MaketSettingsView: View {
     @ObservedObject private var memory = AssistantMemory.shared
     @State private var imperial = Units.imperial
     @State private var pickRegion = false
+    @AppStorage(HumanVoice.speakKey) private var speaks = true
+    @State private var tips = NotifyPrefs.isOn(.nika)
 
     var body: some View {
         ScrollView {
@@ -319,15 +450,28 @@ struct MaketSettingsView: View {
                         MaketProfileRow(symbol: "textformat.size", title: "Крупный текст", detail: "как в настройках iPhone")
                     }
                     .buttonStyle(.plain)
+                    NavigationLink { MaketPermissionsView() } label: {
+                        MaketProfileRow(symbol: "hand.raised", title: "Разрешения", detail: "что приложение может")
+                    }
+                    .buttonStyle(.plain)
                 }
                 header("Ника")
                 card {
+                    toggleRow("mic", "Отвечать голосом", nil, isOn: $speaks)
+                    NavigationLink { AssistantSettingsView() } label: {
+                        MaketProfileRow(symbol: "brain", title: "Что помнит и что видит", value: "\(memory.memory.facts.count)")
+                    }
+                    .buttonStyle(.plain)
+                    toggleRow("sparkles", "Советы Ники", "не чаще раза в день",
+                              isOn: Binding(get: { tips }, set: { tips = $0; NotifyPrefs.set(.nika, $0); Haptics.selection() }))
                     NavigationLink { AssistantSettingsView() } label: {
                         MaketProfileRow(symbol: "waveform", title: "Голос и ответы Ники")
                     }
                     .buttonStyle(.plain)
-                    NavigationLink { AssistantSettingsView() } label: {
-                        MaketProfileRow(symbol: "brain", title: "Что помнит и что видит", value: "\(memory.memory.facts.count)")
+                }
+                card {
+                    NavigationLink { AboutAppView() } label: {
+                        MaketProfileRow(symbol: "info.circle", title: "О приложении", value: Brand.name + " · " + Brand.appVersion)
                     }
                     .buttonStyle(.plain)
                 }
@@ -355,6 +499,19 @@ struct MaketSettingsView: View {
     private func icon(_ symbol: String) -> some View {
         Image(systemName: symbol).font(.body).foregroundStyle(Theme.ink)
             .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func toggleRow(_ symbol: String, _ title: String, _ detail: String?, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 14) {
+            icon(symbol)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let detail { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            Spacer()
+            Toggle("", isOn: isOn).labelsHidden().tint(Theme.accent)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
     }
 
     private func openSettings() {
@@ -547,6 +704,11 @@ struct MaketDataAccountView: View {
                         .buttonStyle(.plain)
                         .disabled(preparing)
                     }
+                    NavigationLink { ContactsBookView() } label: {
+                        MaketProfileRow(symbol: "eye", title: "Кто видит объект", detail: "вы, команда — по ссылкам",
+                                        value: "\(1 + (store.activeWorkspace?.team?.count ?? 0))")
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { ObjectMediaView() } label: {
                         MaketProfileRow(symbol: "photo.on.rectangle", title: "Фото и файлы",
                                         detail: ByteCountFormatter.string(fromByteCount: size, countStyle: .file) + " · " + String(format: "%lld фото".tr, store.projectPhotos.count))
@@ -556,6 +718,14 @@ struct MaketDataAccountView: View {
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.danger) }
                 Label("Фото уходят в ИИ только для вашей задачи — с ценой до запуска. Мастера видят только своё.", systemImage: "lock")
                     .font(.footnote).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Без входа тоже можно").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Всё хранится на этом iPhone и переезжает на новый вместе с резервной копией iCloud. Вход через Apple или по номеру — скоро: тогда семья и бригада зайдут по ссылке.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Документы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 card {
                     if let privacy = BillingView.privacyURL {

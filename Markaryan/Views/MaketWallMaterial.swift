@@ -221,10 +221,10 @@ struct WallMaterialView: View {
                             subtitle: (plan?.name.tr ?? "") + " · " + Units.area(area, digits: 1),
                             trailingSymbol: "magnifyingglass", back: { dismiss() }) {
                     Button { searching.toggle() } label: { Label("Поиск", systemImage: "magnifyingglass") }
-                    ForEach(WallMaterialArea.allCases) { item in
-                        Button { zone = item } label: { Label(item.title.tr, systemImage: zone == item ? "checkmark" : "square") }
-                    }
                 }
+                // Где материал — вся стена или фартук: оба варианта видны сразу, не в меню.
+                MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) })
+                    .frame(maxWidth: .infinity)
                 if searching {
                     TextField("Название материала", text: $search)
                         .padding(12)

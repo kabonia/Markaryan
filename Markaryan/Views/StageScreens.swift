@@ -135,7 +135,7 @@ struct StageScreenView: View {
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
         if store.floorPlans.isEmpty && stage != .obmer {
             MaketStateView(kind: .empty) {
-                if MaketCamera.blocked { route = .camera } else { store.showRoomScan = true }
+                if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
             } secondary: { route = .manualRoom }
         } else {
             switch stage {
@@ -584,6 +584,11 @@ struct MaketAIPriceSheet: View {
         return status == .denied || status == .restricted
     }
 
+    /// Доступ ещё не спрашивали — сначала объясняем зачем (один раз, с обходом «Не сейчас»).
+    static var needsPrimer: Bool { AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined }
+    /// Перед сканом нужен экран камеры: объяснение или «Камера выключена».
+    static var gate: Bool { blocked || needsPrimer }
+
     static func openSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
@@ -615,7 +620,43 @@ struct MaketCameraView: View {
     var manual: () -> Void
     var granted: () -> Void
 
+    @State private var primer = MaketCamera.needsPrimer
+
     var body: some View {
+        if primer { primerBody } else { deniedBody }
+    }
+
+    /// «Камера — для скана и фото»: зачем, что будет со снимками; спрашиваем один раз.
+    private var primerBody: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image("onb-room3d").resizable().scaledToFill()
+                .frame(maxWidth: .infinity).frame(height: 260).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
+            Text("Камера — для скана и фото").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Скан комнаты за 2 минуты", systemImage: "viewfinder")
+                Label("Фото до и после — к этапам", systemImage: "camera")
+                Label("Чеки по QR — в траты", systemImage: "doc.text")
+            }
+            .font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text("Снимки остаются в вашем объекте. Спросим один раз.").font(.subheadline).foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            MaketButton(title: "Разрешить камеру", icon: "camera", fill: true) {
+                AVCaptureDevice.requestAccess(for: .video) { ok in
+                    DispatchQueue.main.async {
+                        if ok { granted() } else { primer = false }
+                    }
+                }
+            }
+            Button("Не сейчас") { close() }
+                .font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+        }
+        .padding(20)
+        .background { Theme.background.ignoresSafeArea() }
+    }
+
+    private var deniedBody: some View {
         ScrollView {
             VStack(spacing: 18) {
                 ZStack {
@@ -722,53 +763,90 @@ struct MaketDemoObjectView: View {
         }
     }
 
+    @State private var pane: Int? = nil
+
     var body: some View {
         let path = self.path
         let layout = MaketLayout(plans: apartment.rooms)
         GeometryReader { geo in
-            let sheet: CGFloat = 330
+            let sheet: CGFloat = pane == nil ? 190 : geo.size.height * 0.55
             ZStack(alignment: .top) {
                 Theme.background.ignoresSafeArea()
                 MaketModelView(layout: layout, rooms: rooms, threeD: threeD, selected: $selected, compactChips: true,
-                               chipIDs: Set(rooms.filter { $0.status != .idle }.prefix(6).map(\.id)),
-                               insets: EdgeInsets(top: 150, leading: 12, bottom: sheet + 60, trailing: 12))
+                               insets: EdgeInsets(top: 200, leading: 12, bottom: sheet + 70, trailing: 84))
                     .ignoresSafeArea(edges: .bottom)
                 VStack(spacing: 12) {
-                    MaketTopBar(title: DemoVilla.name.tr, subtitle: String(format: "Пример · %@".tr, path.stepLine), back: { dismiss() }) {
+                    MaketTopBar(title: DemoVilla.name.tr,
+                                subtitle: String(format: "Пример · этаж 1 · %lld комнат".tr, layout.rooms.count), back: { dismiss() }) {
                         Button { estimate = true } label: { Label("Смета примера", systemImage: "doc.text") }
                         Button { walk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
+                        Button { newObject = true } label: { Label("Создать свой объект", systemImage: "plus") }
                     }
+                    // Плашка «Пример»: постоянно видно, что изменения не сохранятся, и как выйти.
+                    HStack(spacing: 10) {
+                        Label("Пример · изменения не сохранятся", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.background)
+                        Spacer(minLength: 4)
+                        Button("Выйти") { dismiss() }
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.background)
+                            .padding(.horizontal, 13).frame(height: 30)
+                            .background(Theme.background.opacity(0.16), in: Capsule())
+                    }
+                    .padding(.leading, 14).padding(.trailing, 5)
+                    .frame(height: 40)
+                    .background(Theme.ink, in: Capsule())
                     MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", "cube")])
                 }
                 .padding(.horizontal, 16).padding(.top, 4)
             }
+            .overlay(alignment: .trailing) {
+                if pane == nil {
+                    MaketToolColumn(items: [
+                        MaketToolItem(id: "walk", title: "Прогулка", symbol: "figure.walk") { walk = true },
+                        MaketToolItem(id: "estimate", title: "Смета", symbol: "doc.text") { estimate = true },
+                        MaketToolItem(id: "studio", title: "Слои", symbol: "square.3.layers.3d") { MaketDemo.open() },
+                        MaketToolItem(id: "edit", title: "Править", symbol: "pencil") { MaketDemo.open() }
+                    ])
+                    .padding(.trailing, 12).padding(.top, 60)
+                }
+            }
             .overlay(alignment: .bottom) {
                 VStack(alignment: .trailing, spacing: 12) {
-                    NikaCapsule().padding(.trailing, 16)
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "play.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                                .frame(width: 30, height: 30).background(Theme.accentTint, in: Circle())
-                            Text("Это пример — нажимайте что угодно, ничего не сломается.")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    if pane == nil { NikaCapsule().padding(.trailing, 16) }
+                    VStack(spacing: 0) {
+                        Capsule().fill(Theme.stroke).frame(width: 36, height: 5).padding(.top, 8).padding(.bottom, 10)
+                        HStack(spacing: 12) {
+                            MaketIcon(asset: "i3d_ai", symbol: "sparkles", size: 48)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label("Тур по примеру · 2 мин", systemImage: "play.fill")
+                                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                                Text("Ника всё покажет").font(.headline).foregroundStyle(Theme.ink)
+                            }
+                            Spacer(minLength: 6)
+                            MaketButton(title: "Начать") { walk = true }
                         }
-                        MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
-                        Text(path.stepLine + " · " + path.detail(path.current ?? .remont))
-                            .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                        HStack(spacing: 10) {
-                            MaketButton(title: "Создать свой объект", icon: "plus", fill: true) { newObject = true }
-                            MaketButton(title: "Прогулка", icon: "figure.walk", primary: false) { walk = true }
+                        .padding(.horizontal, 16).padding(.bottom, 12)
+                        Divider().overlay(Theme.hairline)
+                        HStack(spacing: 2) {
+                            MaketSheetTab(title: "Этапы", symbol: "point.topleft.down.to.point.bottomright.curvepath", on: pane == 0) { withAnimation { pane = pane == 0 ? nil : 0 } }
+                            MaketSheetTab(title: "Комнаты", symbol: "square.split.2x2", on: pane == 1) { withAnimation { pane = pane == 1 ? nil : 1 } }
+                            MaketSheetTab(title: "Деньги", symbol: "banknote", on: false) { estimate = true }
+                            MaketSheetTab(title: "Свой объект", symbol: "plus.square", on: false) { newObject = true }
                         }
-                        Button { estimate = true } label: {
-                            Text("Смета примера").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        if pane != nil {
+                            ScrollView {
+                                if pane == 0 { demoStages(path) } else { demoRooms }
+                            }
+                            .scrollIndicators(.hidden)
                         }
-                        .frame(maxWidth: .infinity)
+                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .frame(height: sheet - 50, alignment: .top)
+                    .frame(height: sheet, alignment: .top)
                     .maketSheet()
                 }
             }
+            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: pane)
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
@@ -784,6 +862,49 @@ struct MaketDemoObjectView: View {
             }
             Button("Отмена", role: .cancel) { newName = "" }
         }
+    }
+
+    private func demoStages(_ path: MaketPath) -> some View {
+        VStack(spacing: 0) {
+            ForEach(MaketStage.allCases) { stage in
+                HStack(spacing: 12) {
+                    MaketIcon(asset: stage.asset, symbol: stage.symbol, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "\(stage.number) · " + stage.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                        Text(path.detail(stage)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if path.isDone(stage) {
+                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                            .frame(width: 28, height: 28).background(Theme.accentTint, in: Circle())
+                    } else if path.current == stage {
+                        Text("сейчас").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accent, in: Capsule())
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+        .padding(16)
+    }
+
+    private var demoRooms: some View {
+        VStack(spacing: 0) {
+            ForEach(rooms) { room in
+                Button { withAnimation(.snappy) { selected = room.id; pane = nil } } label: {
+                    HStack(spacing: 10) {
+                        MaketStatusDot(status: room.status, size: 22)
+                        Text(room.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text(Units.area(room.area, digits: 1)).font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
     }
 }
 

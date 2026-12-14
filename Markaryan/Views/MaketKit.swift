@@ -638,6 +638,8 @@ struct MaketLayout {
                                 height: room.plan.ceilingHeight))
                 placed.insert(room.id)
             }
+            // Другие этажи этого дома в ряд не выкладываем: макет — план одного этажа (первого), как на доске.
+            for room in apartment.rooms { placed.insert(room.id) }
         }
         // Остальные комнаты — в ряд справа, с зазором.
         var cursor = out.flatMap(\.outline).map(\.x).max().map { $0 + 0.8 } ?? 0
@@ -655,6 +657,17 @@ struct MaketLayout {
     }
 
     var isEmpty: Bool { rooms.isEmpty }
+
+    /// Площадь контура, м².
+    static func area(_ outline: [PlanPoint]) -> Double {
+        guard outline.count >= 3 else { return 0 }
+        var total = 0.0
+        for i in outline.indices {
+            let a = outline[i], b = outline[(i + 1) % outline.count]
+            total += a.x * b.y - b.x * a.y
+        }
+        return abs(total) / 2
+    }
 }
 
 /// Гипсовый макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
@@ -691,7 +704,7 @@ struct MaketModelView: View {
             ZStack {
                 Canvas { context, _ in draw(context, projection) }
                 if showChips {
-                    ForEach(layout.rooms.filter { chipIDs?.contains($0.id) ?? true }) { room in
+                    ForEach(visibleChips(projection)) { room in
                         chip(room, at: projection.point(room.label, z: 0))
                     }
                 }
@@ -710,6 +723,31 @@ struct MaketModelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(threeD ? "Макет квартиры в 3D" : "План квартиры"))
+    }
+
+    /// Ярлыки без наложений: выбранная комната первой, затем крупные; ярлык, который налез бы на уже
+    /// поставленный, не показываем (а не сокращаем подпись).
+    private func visibleChips(_ projection: MaketProjection) -> [MaketLayout.Room] {
+        let candidates = layout.rooms.filter { (chipIDs?.contains($0.id) ?? true) || $0.id == selected }
+        let ordered = candidates.sorted { a, b in
+            if a.id == selected { return true }
+            if b.id == selected { return false }
+            return MaketLayout.area(a.outline) > MaketLayout.area(b.outline)
+        }
+        var taken: [CGRect] = []
+        var out: [MaketLayout.Room] = []
+        for room in ordered {
+            let name = captions[room.id] ?? rooms.first { $0.id == room.id }?.name ?? room.name.tr
+            let width = CGFloat(name.count) * (compactChips ? 7.2 : 8.6) + (compactChips ? 44 : 54)
+            let height: CGFloat = compactChips ? 30 : 36
+            let at = projection.point(room.label, z: 0)
+            let rect = CGRect(x: at.x - width / 2, y: at.y - (compactChips ? 22 : 30) - height, width: width, height: height + 14)
+                .insetBy(dx: -3, dy: -2)
+            if taken.contains(where: { $0.intersects(rect) }) { continue }
+            taken.append(rect)
+            out.append(room)
+        }
+        return out
     }
 
     private var rotate: some Gesture {
@@ -737,7 +775,7 @@ struct MaketModelView: View {
         // Стены: от дальних к ближним.
         var faces: [(depth: Double, path: Path, lit: Bool, top: Path)] = []
         for room in layout.rooms {
-            let h = min(room.height, 3) * 0.42
+            let h = min(room.height, 3) * 0.8
             let pts = room.outline
             for i in pts.indices {
                 let a = pts[i], b = pts[(i + 1) % pts.count]
@@ -811,7 +849,7 @@ struct MaketProjection {
         center = PlanPoint(x: ((xs.min() ?? 0) + (xs.max() ?? 1)) / 2, y: ((ys.min() ?? 0) + (ys.max() ?? 1)) / 2)
         var raw: [CGPoint] = []
         for room in layout.rooms {
-            let h = min(room.height, 3) * 0.42
+            let h = min(room.height, 3) * 0.8
             for point in room.outline {
                 raw.append(project(point, z: 0))
                 if threeD { raw.append(project(point, z: h)) }
@@ -841,7 +879,8 @@ struct MaketProjection {
         let r = rotated(p)
         if threeD {
             let u = (r.x - r.y) * 0.866
-            let v = (r.x + r.y) * 0.5 - z * 1.15
+            // Изометрия ~40° сверху: высота стен видна, пол не сплющен в полоску.
+            let v = (r.x + r.y) * 0.58 - z * 0.95
             return CGPoint(x: u, y: v)
         }
         return CGPoint(x: r.x, y: r.y)

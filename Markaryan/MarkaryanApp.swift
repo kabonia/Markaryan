@@ -239,7 +239,7 @@ struct LaunchGateView: View {
     /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
-    static let onboardingCurrent = 2
+    static let onboardingCurrent = 3
     @State private var revealsLogo = false
     @State private var opensApp = false
     private var mainApp: some View {
@@ -247,7 +247,7 @@ struct LaunchGateView: View {
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
             .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
                                                   set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
-                OnboardingView {
+                MaketOnboardingView {
                     let firstTime = !onboardingCompleted
                     onboardingCompleted = true
                     onboardingVersion = Self.onboardingCurrent
