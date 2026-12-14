@@ -168,9 +168,14 @@ struct FloorPlanDetailView: View {
                             }
                         }
                 }
+            } else {
+                // Комнату убрали, пока 3D открыто (сменили объект, восстановили копию): закрываемся, а не белый экран без кнопок.
+                Color.clear.onAppear { show3D = false }
             }
         }
-        .fullScreenCover(isPresented: $showWalk) { if let plan { WalkthroughView(plan: plan) } }
+        .fullScreenCover(isPresented: $showWalk) {
+            if let plan { WalkthroughView(plan: plan) } else { Color.clear.onAppear { showWalk = false } }
+        }
         .navigationDestination(isPresented: $showAsBuilt) { if let plan { AsBuiltCheckView(design: plan) } }
         // Редакторы плана и мебели — в «Дне», как студия: холсты рассчитаны на светлую тему.
         .fullScreenCover(isPresented: $editPlan) {

@@ -1178,8 +1178,11 @@ extension WalkthroughStage {
         // срабатывает с первого касания, анимация открытия не замирает.
         let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
         let prebuilt = await Task.detached(priority: .userInitiated) {
-            HouseBuildBox(value: WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
-                                                          house: input.value.house, level: input.value.level))
+            let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
+                                                 house: input.value.house, level: input.value.level)
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда прогулка уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: made)
         }.value.value
         // Закрыли, пока строилось, или сцену уже поставил другой вызов.
         guard stage == nil, !Task.isCancelled else { return }
@@ -2401,6 +2404,10 @@ struct WalkthroughView: View {
                     ProgressView().tint(.white)
                     Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 }
+                // Пока строится — тоже можно выйти: большой дом на старом iPhone строится долго, а смахнуть экран нельзя.
+                CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.horizontal, 16).padding(.top, 8)
             }
             Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
@@ -2417,6 +2424,13 @@ struct WalkthroughView: View {
             cineReady = CineWalkStore.ready(key)
             // Прогулка открывается сразу с джойстиком; кино‑прогулка снимается отдельно, из меню «Снять».
             await model.build()
+            // Закрыли на экране сборки — поверх ушедшего экрана ничего не открываем (кино, остановку маршрута), просьбы гасим.
+            if Task.isCancelled {
+                Self.startStop = nil
+                Self.startCine = false
+                Self.startEvening = false
+                return
+            }
             // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
             CineWalkPipeline.liveStage = model.stage
             // Открыли у окна («Вид из окна») или на остановке маршрута — там и остаёмся, 360° не перехватывает вход.

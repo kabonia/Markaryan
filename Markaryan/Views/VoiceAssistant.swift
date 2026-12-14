@@ -2166,8 +2166,9 @@ import Network
     func openBilling() {
         Haptics.tap()
         endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent))
+        guard let store, let top = AssistantOverlay.shared.appTopController() else { return }
+        // Данные приложения — тем же объектом: «История списаний» внутри читает их и без него падала.
+        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent).environmentObject(store))
         top.present(sheet, animated: true)
     }
 

@@ -1444,7 +1444,7 @@ struct CalculatorView: View {
         self.measurementNote = measurementNote
         self.kind = kind
         self.initialValues = initialValues
-        var values = Dictionary(uniqueKeysWithValues: kind.fields.map { ($0.id, $0.initial) })
+        var values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
         values.merge(initialValues) { _, new in new }
         _values = State(initialValue: values)
         _result = State(initialValue: try? CalculationEngine.calculate(kind, values: values))
@@ -1660,7 +1660,7 @@ struct CalculatorView: View {
     }
 
     private func resetToDefaults() {
-        values = Dictionary(uniqueKeysWithValues: kind.fields.map { ($0.id, $0.initial) })
+        values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
         result = try? CalculationEngine.calculate(kind, values: values)
         error = nil; saved = false
     }

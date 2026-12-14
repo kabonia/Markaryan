@@ -9,9 +9,9 @@ struct RoomTemplatesView: View {
     @State private var group = RoomTemplate.groups[0]
 
     /// Планы для картинок в карточках — строятся один раз.
-    private static let previews: [String: FloorPlan] = Dictionary(uniqueKeysWithValues: RoomTemplates.all.compactMap { template in
+    private static let previews: [String: FloorPlan] = Dictionary(RoomTemplates.all.compactMap { template in
         template.make(floorHex: "#9B7B5E", floorEnglish: "").map { (template.id, $0) }
-    })
+    }, uniquingKeysWith: { first, _ in first })
 
     var body: some View {
         ScrollView {

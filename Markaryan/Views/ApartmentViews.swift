@@ -160,6 +160,9 @@ struct ApartmentView: View {
                 let current = levels.contains(level) ? level : (levels.first ?? 0)
                 // Дом в несколько этажей — прогулка по всему дому с этого этажа (между этажами — по лестнице).
                 WalkHouseView.any(apartment, level: levels.count > 1 ? current : nil)
+            } else {
+                // Квартиру убрали, пока прогулка открыта: закрываемся, а не белый экран без кнопок.
+                Color.clear.onAppear { walk = false }
             }
         }
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(apartmentID: apartmentID) }

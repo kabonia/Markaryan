@@ -471,7 +471,7 @@ struct FurnitureEditorView: View {
                     .frame(width: 56)
                 barTile("Копия", icon: "plus.square.on.square") { duplicate(selected) }
                     .frame(width: 56)
-                barTile("Удалить", icon: "trash") { change { furniture.remove(at: selected); self.selected = nil } }
+                barTile("Удалить", icon: "trash") { change { if furniture.indices.contains(selected) { furniture.remove(at: selected) }; self.selected = nil } }
                     .frame(width: 56)
             }
             // Цвет и материал — прямо на большом экране (у своей модели из файла — как в файле).
@@ -1293,7 +1293,7 @@ struct FurnitureEditorView: View {
             iconButton("plus.square.on.square", "Копия", caption: "Копия") { duplicate(selected) }
             iconButton("trash", "Удалить", caption: "Удалить", destructive: true) {
                 change {
-                    furniture.remove(at: selected)
+                    if furniture.indices.contains(selected) { furniture.remove(at: selected) }
                     self.selected = nil
                 }
             }
