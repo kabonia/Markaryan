@@ -26,8 +26,21 @@ struct RoomScanCounts: Equatable {
 
 /// Что ИИ уже разобрал по кадрам во время скана: находки и разобранные кадры (их после скана не шлём ещё раз).
 struct ScanPhotoEarlier: Sendable {
+    /// Находки ИИ без подсказки лидара (их место — по рамке на кадре).
     var items: [ScanDetailItem] = []
     var done: Set<String> = []
+    /// Решения ИИ по находкам лидара и сами эти находки, как их видел лидар (координаты скана): после скана поиск
+    /// по полной сетке находит их заново, решения переходят по месту (`ScanPairing.carried`).
+    var verdicts: [UUID: ScanPairVerdict] = [:]
+    var judged: [PlanFeature] = []
+}
+
+/// Что дал ИИ по кадрам скана: детали без подсказки лидара и решения по находкам лидара. `failure` — разбор
+/// не удался, и ничего не разобрано (тогда — пояснение под списком деталей).
+struct ScanPhotoResult {
+    var items: [ScanDetailItem] = []
+    var verdicts: [UUID: ScanPairVerdict] = [:]
+    var failure: Error?
 }
 
 /// Предварительный план во время скана (из текущей модели RoomPlan): по нему находки ставятся на места,
@@ -67,15 +80,15 @@ struct RoomScanView: View {
     @State private var counts = RoomScanCounts()
     @State private var coach: String?
     @State private var scanStarted = Date()
-    /// Колонны, отмеченные во время скана: точка в 1,2 м перед телефоном (координаты скана x/z).
+    /// Колонны, отмеченные во время скана: центр колонны под крестиком (координаты скана x/z).
     @State private var columnMarks: [SIMD2<Float>] = []
     @State private var review: ScanReviewModel?
     #if canImport(RoomPlan)
     @State private var mesh = RoomScanMeshSink()
     #endif
-    /// Детали, найденные прямо во время скана (лидар каждые ~2,5 с, ИИ по кадрам пачками), и отметки человека.
+    /// Детали, найденные прямо во время скана (лидар каждые ~2,5 с, ИИ в паре с ним), вопросы о них и отметки человека.
     @StateObject private var live = RoomScanLive()
-    /// «Отметить деталь»: крестик в центре и выбор вида; 8 с без выбора — закрывается.
+    /// «Отметить»: крестик в центре и выбор вида (или колонна); 8 с без выбора — закрывается.
     @State private var aiming = false
     @State private var aimToken = 0
     /// Подпись на камере, которой коснулись: «Верно / Убрать / Это другое»; `repicking` — выбор другого вида.
@@ -137,7 +150,7 @@ struct RoomScanView: View {
             // Камера скана — на весь экран: шар помощника не закрывает кнопки и подсказки (на проверке скана — снова виден).
             case .scanning:
                 ZStack {
-                    RoomScanLabelsLayer(labels: live.labels, selected: picked, aiming: aiming) { id in openLabel(id) }
+                    RoomScanLabelsLayer(labels: live.labels, selected: picked ?? live.question?.feature, aiming: aiming) { id in openLabel(id) }
                         .ignoresSafeArea()
                     scanningHUD
                 }
@@ -170,35 +183,11 @@ struct RoomScanView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .top, spacing: 14) {
-                GradientIconTile("square.split.2x2", palette: .teal, size: 44)
-                Text("Квартира целиком: после комнаты нажмите «Следующая комната» и идите дальше")
-                    .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
-            FeatureGuideCard(.roomScan)
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 10) {
-                    hardCase("Кухня‑гостиная — снимайте как одну комнату: так план и материалы будут цельными.", "rectangle.split.2x1")
-                    hardCase("Арка или проём без двери — закончите комнату у проёма и нажмите «Следующая комната».", "door.left.hand.open")
-                    hardCase("Коридор и холл — отдельной комнатой: в расчёте материалов у них свой набор работ.", "arrow.left.and.right")
-                    hardCase("Г‑образная комната и ниши — обойдите все углы, iPhone сам соберёт сложный контур.", "square.on.square.dashed")
-                    hardCase("Мебель вплотную к стене — по возможности отодвиньте: иначе стена за ней будет короче.", "sofa")
-                }
-                .padding(.top, 10)
-            } label: {
-                HStack(spacing: 12) {
-                    GradientIconTile("questionmark", palette: .violet, size: 36)
-                    Text("Сложные случаи").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                }
-            }
-            .tint(Theme.accent)
-            .padding(14).softCard(radius: 22)
             if isSupported, BillingCenter.shared.credits(for: "vision") != nil {
-                // Разбор мелких деталей ИИ по кадрам — платный: цена до начала скана, а не после списания.
+                // ИИ в паре с лидаром — платный: цена до начала скана, а не после списания.
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(isOn: $aiDetails) {
-                        Text("Разобрать мелкие детали ИИ").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                        Text("ИИ в паре с лидаром").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.accent)
                     // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
@@ -208,7 +197,7 @@ struct RoomScanView: View {
                         guard on, !AIConsent.shared.isGranted else { return }
                         Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
                     }
-                    Text("Короба, балки, плинтусы, трубы — по кадрам камеры. Это платно: до 5 разборов на комнату, «Переснять» — заново. Выключено — детали найдёт лидар, остальное можно добавить вручную, кредиты не тратятся.")
+                    Text("Прямо во время скана ИИ смотрит на находки лидара: говорит, что это (арка, короб, балка, стояк), и находит то, чего лидар не видит. Платно: до 2 разборов на комнату — во время скана и после, «Переснять» — заново. Выключено — только лидар, кредиты не тратятся.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
@@ -228,10 +217,6 @@ struct RoomScanView: View {
             }
             if let error { errorLabel(error) }
         }
-    }
-
-    private func hardCase(_ text: String, _ icon: String) -> some View {
-        Label(text.tr, systemImage: icon).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
     private func errorLabel(_ text: String) -> some View {
@@ -281,23 +266,17 @@ struct RoomScanView: View {
         apartmentID == nil ? "Комната · скан".tr : String(format: "Комната %lld · скан".tr, saved.count + 1)
     }
 
-    private func progress(_ elapsed: TimeInterval) -> Double {
-        let found = Double(counts.walls) * 0.17 + (counts.doors + counts.windows > 0 ? 0.1 : 0)
-        return min(0.96, found + min(0.18, elapsed / 400))
+    /// Что уже снято — одной строкой под названием (стены, двери, окна; колонны — если отмечены).
+    private var countsLine: String {
+        columnMarks.isEmpty
+            ? String(format: "Стены %lld · двери %lld · окна %lld".tr, counts.walls, counts.doors, counts.windows)
+            : String(format: "Стены %lld · двери %lld · окна %lld · колонны %lld".tr, counts.walls, counts.doors, counts.windows, columnMarks.count)
     }
 
     private var scanningHUD: some View {
         VStack(spacing: 12) {
-            TimelineView(.periodic(from: scanStarted, by: 1)) { context in
-                let elapsed = max(0, context.date.timeIntervalSince(scanStarted))
-                let seconds = Int(elapsed)
-                ScanHUDTopBar(title: roomTitle,
-                              subtitle: String(format: "%02lld:%02lld · стен %lld".tr, seconds / 60, seconds % 60, counts.walls),
-                              progress: progress(elapsed), onClose: { close() }) {
-                    VStack(spacing: 8) {
-                        CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
-                    }
-                }
+            ScanHUDTopBar(title: roomTitle, subtitle: countsLine, onClose: { close() }) {
+                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
             }
             HStack {
                 Spacer()
@@ -321,27 +300,118 @@ struct RoomScanView: View {
             } else if let picked, let feature = live.features.first(where: { $0.id == picked }) {
                 labelPanel(feature).transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
-                chips
+                if let question = live.question {
+                    questionCard(question).transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 HStack(alignment: .bottom, spacing: 12) {
-                    if !savedRooms.isEmpty || here != nil {
+                    // Мини‑карта — когда в квартире уже есть комнаты (в первой комнате она ничего не добавляет).
+                    if !savedRooms.isEmpty {
                         ScanMapCard { RoomScanMiniMap(rooms: savedRooms, here: here).frame(width: 128, height: 104) }
                     }
                     Spacer()
                     ScanShutterButton(title: "Готово") { finishRoom(next: false) }
                 }
-                ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
                 HStack(spacing: 10) {
-                    ScanHUDButton(title: "Отметить колонну", icon: "rectangle.portrait") { markColumn() }
-                        .disabled(here == nil)
-                    ScanHUDButton(title: "Отметить деталь", icon: "scope", highlighted: true) { startAim() }
+                    ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
+                    ScanHUDButton(title: "Отметить", icon: "scope", highlighted: true) { startAim() }
                 }
             }
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        // Пока открыт крестик, меню подписи или «Отмечено» — новых вопросов нет.
+        .onChange(of: aiming || picked != nil || marked != nil, initial: true) { _, busy in live.questionsPaused = busy }
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: aiming)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: picked)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: marked)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: live.question)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: live.features.isEmpty)
+    }
+
+    // MARK: Вопрос о находке
+
+    /// Лидар не уверен или ИИ с ним не согласен — вопрос о находке на камере (её подпись подсвечена). Скан не ждёт ответа:
+    /// без ответа карточка закрывается сама, находка остаётся «проверить» на проверке скана.
+    private func questionCard(_ q: ScanQuestion) -> some View {
+        let lidarName = q.kind.title.tr.lowercased()
+        let header: String
+        var detail: String?
+        switch q.reason {
+        case .unsure:
+            header = String(format: "Лидар: %@ — верно?".tr, lidarName)
+        case .furniture:
+            header = String(format: "Лидар: %@ — верно?".tr, lidarName)
+            detail = "ИИ: похоже на мебель".tr
+        case .disagree:
+            header = "Что это?".tr
+            let ai = q.alternative.map { $0.title.tr.lowercased() } ?? q.aiTitle ?? "Другое".tr.lowercased()
+            detail = String(format: "Лидар: %@ · ИИ: %@".tr, lidarName, ai)
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: q.kind.symbol).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                    .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(header).font(.subheadline.weight(.semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                CircleGlassButton("xmark", label: "Пропустить", size: 36, tone: .dark) { answer {} }
+            }
+            HStack(spacing: 8) {
+                if q.reason == .disagree {
+                    // Вид лидара или вид ИИ — одним касанием.
+                    answerButton(q.kind.title.tr, icon: q.kind.symbol, primary: true) { answer { live.confirm(q.feature) } }
+                    if let alternative = q.alternative {
+                        answerButton(alternative.title.tr, icon: alternative.symbol) { answer { live.change(q.feature, to: alternative) } }
+                    }
+                } else {
+                    answerButton("Да", icon: "checkmark", primary: true) { answer { live.confirm(q.feature) } }
+                }
+                answerButton("Убрать", icon: "trash") { answer { live.remove(q.feature) } }
+                answerButton("Другое", icon: "arrow.triangle.2.circlepath") {
+                    answer {
+                        picked = q.feature
+                        repicking = true
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .glassCard(radius: 24, tone: .dark)
+        .task(id: q.id) {
+            try? await Task.sleep(for: .seconds(ScanQuestions.timeout))
+            if !Task.isCancelled, live.question?.id == q.id { live.closeQuestion() }
+        }
+    }
+
+    /// Ответ на вопрос: действие, затем вопрос закрывается (следующий — не раньше чем через `ScanQuestions.pause`).
+    private func answer(_ action: () -> Void) {
+        action()
+        live.closeQuestion()
+    }
+
+    /// Кнопка ответа: значок над подписью — четыре в ряд помещаются и на узком экране.
+    private func answerButton(_ title: String, icon: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.body.weight(.semibold))
+                Text(title.tr).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(primary ? Theme.accent : .white)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .padding(.horizontal, 4)
+            .background {
+                if primary {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white)
+                } else {
+                    Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: .dark, interactive: true)
+                }
+            }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
     }
 
     // MARK: Отметка детали во время скана
@@ -352,7 +422,7 @@ struct RoomScanView: View {
         ("Карниз/молдинг", .cornice), ("Труба/стояк", .riser), ("Радиатор", .radiator), ("Другое", .other)
     ]
 
-    /// «Отметить деталь»: скан идёт дальше, в центре — крестик; отметка появится, только когда выбран вид.
+    /// «Отметить»: скан идёт дальше, в центре — крестик; отметка появится, только когда выбран вид (или «Колонна»).
     private func startAim() {
         picked = nil
         repicking = false
@@ -391,11 +461,14 @@ struct RoomScanView: View {
             Label("Наведите крестик на деталь и выберите, что это", systemImage: "scope")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
             kindGrid { kind, title in place(kind, title: title) }
-            ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
+            HStack(spacing: 8) {
+                ScanHUDButton(title: "Колонна", icon: "rectangle.portrait") { markColumn() }
+                ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
+            }
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
-        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить деталь» начинает отсчёт заново).
+        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить» начинает отсчёт заново).
         .task(id: aimToken) {
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { aiming = false }
@@ -469,7 +542,11 @@ struct RoomScanView: View {
             Spacer(minLength: 6)
             Button {
                 Haptics.tap()
-                live.undo(toast.id)
+                if toast.column {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { _ = columnMarks.popLast() }
+                } else {
+                    live.undo(toast.id)
+                }
                 marked = nil
             } label: {
                 Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -503,37 +580,20 @@ struct RoomScanView: View {
         return ("Медленно обходите помещение, наводя камеру на стены, углы, окна и двери.", "arrow.right")
     }
 
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ScanDetectedChip(title: "Стены", count: counts.walls, icon: "square.grid.3x3.fill")
-                ScanDetectedChip(title: "Двери", count: counts.doors, icon: "door.left.hand.closed")
-                ScanDetectedChip(title: "Окна", count: counts.windows, icon: "window.vertical.closed")
-                ScanDetectedChip(title: "Колонны", count: columnMarks.count, icon: "rectangle.portrait.fill")
-                if !columnMarks.isEmpty {
-                    Button {
-                        Haptics.tap()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { _ = columnMarks.popLast() }
-                    } label: {
-                        Label("Шаг назад", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 12).frame(minHeight: 38)
-                            .glassSurface(in: Capsule(), tone: .dark)
-                    }
-                    .buttonStyle(.pressScale)
-                    .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .padding(.horizontal, 2)
-        }
-    }
-
-    /// Отметка колонны: точка в 1,2 м перед телефоном. На проверке скана она станет колонной «?», если скан её не нашёл.
+    /// «Колонна» под крестиком: центр — в 20 см за точкой на её лицевой стороне. На проверке скана она станет колонной «?»,
+    /// если сетка её не нашла.
     private func markColumn() {
-        guard let here else { return }
-        let ahead = SIMD2<Float>(sin(here.heading), -cos(here.heading)) * 1.2
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { columnMarks.append(here.position + ahead) }
+        #if canImport(RoomPlan)
+        guard let spot = live.columnSpot() else {
+            Haptics.warning()
+            return
+        }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { columnMarks.append(spot) }
         Haptics.success()
+        aiming = false
+        marked = RoomScanMarkToast(id: UUID(), text: String(format: "Отмечено: %@".tr, "Колонна".tr.lowercased()), column: true)
         store.track("room_scan_column_mark")
+        #endif
     }
 
     private var processing: some View {
@@ -773,16 +833,18 @@ struct RoomScanView: View {
 
 // MARK: - Детали прямо во время скана
 
-/// «Отмечено: арка» — и «Отменить» несколько секунд.
+/// «Отмечено: арка» — и «Отменить» несколько секунд. `column` — отметка колонны (отменяется последняя).
 struct RoomScanMarkToast: Equatable {
     let id: UUID
     let text: String
+    var column = false
 }
 
-/// Что видно прямо во время скана: лидар (поиск по живой сетке раз в ~2,5 с), ИИ по кадрам (пачками) и отметки
-/// человека. Всё — в координатах скана (x/z, как у мини‑карты), высоты — от пола. Одна и та же деталь сохраняет `id`
-/// между поисками (`PlanFeatures.merge`), поэтому подписи не мигают. Решения человека («Верно», «Убрать», «Это другое»,
-/// свои отметки) поиск не перезаписывает.
+/// Что видно прямо во время скана: лидар (поиск по живой сетке раз в ~2,5 с), ИИ в паре с ним (что это за находки
+/// лидара и чего лидар не видит) и отметки человека. Всё — в координатах скана (x/z, как у мини‑карты), высоты — от пола.
+/// Одна и та же деталь сохраняет `id` между поисками (`PlanFeatures.merge`), поэтому подписи не мигают. Решения человека
+/// («Верно», «Убрать», «Это другое», свои отметки, ответы на вопросы) поиск не перезаписывает. Где лидар не уверен
+/// или ИИ с ним не согласен — вопрос о находке, которая сейчас на камере (`ScanQuestions`).
 @MainActor final class RoomScanLive: ObservableObject {
     /// Что показывать: полоса «Вижу» и подписи на камере.
     @Published private(set) var features: [PlanFeature] = []
@@ -805,6 +867,19 @@ struct RoomScanMarkToast: Equatable {
     private var freshTask: Task<Void, Never>?
     /// Подписи на камере («Балка 20 см») — считаются, когда меняется список, а не 10 раз в секунду.
     private(set) var titles: [UUID: String] = [:]
+    /// Решения ИИ по находкам лидара.
+    private var verdicts: [UUID: ScanPairVerdict] = [:]
+    /// Вопрос человеку о находке на камере (её подпись подсвечена); nil — вопросов нет.
+    @Published private(set) var question: ScanQuestion?
+    /// Пока открыт крестик, меню подписи или «Отмечено» — вопросов нет.
+    var questionsPaused = false
+    private var asked: Set<UUID> = []
+    /// Сколько проверок подряд находки вопроса нет на камере.
+    private var hidden = 0
+    /// Когда находка появилась (секунды от начала скана комнаты) и когда был последний вопрос.
+    private var firstSeen: [UUID: Double] = [:]
+    private var lastQuestion = -100.0
+    private var started = Date()
     #if canImport(RoomPlan)
     let worker = RoomScanLiveWorker()
     /// Пачки кадров для ИИ этой комнаты (у новой комнаты — свои).
@@ -826,6 +901,14 @@ struct RoomScanMarkToast: Equatable {
         removed = []
         seen = []
         ticks = 0
+        verdicts = [:]
+        question = nil
+        questionsPaused = false
+        asked = []
+        hidden = 0
+        firstSeen = [:]
+        lastQuestion = -100
+        started = Date()
         freshTask?.cancel()
         active = true
         labels.clear()
@@ -835,9 +918,10 @@ struct RoomScanMarkToast: Equatable {
         #endif
     }
 
-    /// Скан комнаты закончен: новых поисков и подписей нет.
+    /// Скан комнаты закончен: новых поисков, подписей и вопросов нет (что не решено — «проверить» на проверке скана).
     func stop() {
         active = false
+        question = nil
         labels.clear()
     }
 
@@ -849,17 +933,57 @@ struct RoomScanMarkToast: Equatable {
         guard active else { return }
         self.snapshot = snapshot
         lidar = PlanFeatures.merge(lidar, adding: found)
+        let now = Date().timeIntervalSince(started)
+        for f in lidar where firstSeen[f.id] == nil { firstSeen[f.id] = now }
         // Потолок высокий: стены выше дальности лидара, или потолок уже снимали с двух мест, а сетки на нём нет.
         let high = Double(snapshot.wallHeight) > ScanDetailsProjection.lidarReach || (!snapshot.ceilingSeen && ceilingLooks >= 2)
         if high && !highCeiling { highCeiling = true }
         publish()
     }
 
-    /// Находки ИИ по пачке кадров (уже на местах, координаты скана).
-    func apply(photo found: [PlanFeature]) {
-        guard active, !found.isEmpty else { return }
-        photo = PlanFeatures.merge(photo, adding: found)
+    /// Ответ ИИ: решения по находкам лидара и новые детали (уже на местах, координаты скана).
+    func apply(verdicts judged: [UUID: ScanPairVerdict], photo found: [PlanFeature]) {
+        guard active, !judged.isEmpty || !found.isEmpty else { return }
+        verdicts.merge(judged) { _, new in new }
+        if !found.isEmpty { photo = PlanFeatures.merge(photo, adding: found) }
         publish()
+    }
+
+    /// Раз в секунду: вопрос о находке, которая сейчас на камере, если лидар в ней не уверен или ИИ с ним не согласен
+    /// (не чаще раза в `ScanQuestions.pause` с и не больше `ScanQuestions.most` за комнату). Находка пропала или человек
+    /// решил сам — вопрос закрывается; ушла с камеры на 4 с — тоже, и его можно задать снова, когда она вернётся.
+    func considerQuestion() {
+        let now = Date().timeIntervalSince(started)
+        if let current = question {
+            let decided = removed.contains(current.feature) || own.contains { $0.id == current.feature }
+            if decided || !features.contains(where: { $0.id == current.feature }) {
+                closeQuestion()
+            } else if labels.items.contains(where: { $0.id == current.feature }) {
+                hidden = 0
+            } else {
+                hidden += 1
+                if hidden >= 4 {
+                    asked.remove(current.feature)
+                    closeQuestion()
+                }
+            }
+            return
+        }
+        guard active, !questionsPaused, asked.count < ScanQuestions.most, now - lastQuestion >= ScanQuestions.pause else { return }
+        let decided = Set(own.map(\.id)).union(removed)
+        let visible = Set(labels.items.map(\.id))
+        guard let next = ScanQuestions.next(lidar, verdicts: verdicts, decided: decided, visible: visible, asked: asked,
+                                            since: firstSeen, now: now) else { return }
+        asked.insert(next.feature)
+        lastQuestion = now
+        hidden = 0
+        question = next
+    }
+
+    /// Вопрос закрыт: ответили, пропустили или он закрылся сам (находка остаётся «проверить»).
+    func closeQuestion() {
+        question = nil
+        lastQuestion = Date().timeIntervalSince(started)
     }
 
     /// Отметка удалена («Отменить»).
@@ -870,9 +994,10 @@ struct RoomScanMarkToast: Equatable {
 
     /// «Верно»: находка остаётся как есть (поиск её больше не меняет).
     func confirm(_ id: UUID) {
-        guard var f = features.first(where: { $0.id == id }) else { return }
+        guard var f = features.first(where: { $0.id == id }).map(decidedByPerson) else { return }
         f.confirmed = true
         if f.source == .lidar { f.needsCheck = false }
+        if question?.feature == id { closeQuestion() }
         upsert(f)
         Haptics.success()
     }
@@ -887,23 +1012,39 @@ struct RoomScanMarkToast: Equatable {
             upsert(f, publishing: false)
             removed.insert(id)
         }
+        if question?.feature == id { closeQuestion() }
         publish(quiet: true)
         Haptics.tap()
     }
 
     /// «Это другое»: тот же предмет, но другой вид (размер стоит проверить).
     func change(_ id: UUID, to kind: PlanFeature.Kind) {
-        guard var f = features.first(where: { $0.id == id }), f.kind != kind else { return }
+        guard var f = features.first(where: { $0.id == id }).map(decidedByPerson), f.kind != kind else { return }
         f.kind = kind
         f.title = nil
         f.confirmed = true
         f.needsCheck = true
+        if question?.feature == id { closeQuestion() }
         upsert(f)
     }
 
     func add(_ feature: PlanFeature) {
         own.append(feature)
         publish(quiet: true)
+    }
+
+    /// Человек решил сам: пометка пары, ради которой спрашивали (название ИИ при несогласии, «похоже на мебель»), уже
+    /// не нужна — заметка как у лидара.
+    private func decidedByPerson(_ f: PlanFeature) -> PlanFeature {
+        guard f.source == .lidar, let original = lidar.first(where: { $0.id == f.id }), let verdict = verdicts[f.id] else { return f }
+        switch ScanPairing.reading(original.kind, verdict) {
+        case .disagree, .furniture:
+            var out = f
+            out.note = original.note
+            return out
+        case .agree, .adopt, .keep:
+            return f
+        }
     }
 
     private func upsert(_ feature: PlanFeature, publishing: Bool = true) {
@@ -915,7 +1056,8 @@ struct RoomScanMarkToast: Equatable {
     /// не показывается. Новый вид — лёгкий отклик и подсветка в полосе.
     private func publish(quiet: Bool = false) {
         let mine = Set(own.map(\.id))
-        var list = PlanFeatures.merge(own, adding: lidar.filter { !mine.contains($0.id) })
+        let paired = ScanPairing.applied(lidar, verdicts: verdicts)
+        var list = PlanFeatures.merge(own, adding: paired.filter { !mine.contains($0.id) })
         list = PlanFeatures.merge(list, adding: photo.filter { !mine.contains($0.id) })
         let blocked = own.filter { removed.contains($0.id) || $0.source != .manual }
         list.removeAll { f in removed.contains(f.id) || (!mine.contains(f.id) && blocked.contains { ScanReviewModel.overlaps($0, f) }) }
@@ -1436,22 +1578,27 @@ final class RoomScanLiveWorker: @unchecked Sendable {
     }
 }
 
-/// Кадры — ИИ прямо во время скана: как набралось 4 новых кадра, они уходят пачкой (по одной за раз, не больше
-/// 3 пачек за комнату), остальные — после скана. Находки сразу ставятся на предварительный план — в полосу «Вижу».
-/// Не удалось (нет сети, сервера, кредитов) — кадры уйдут после скана, а до конца этой комнаты пачек больше нет.
+/// ИИ в паре с лидаром прямо во время скана: как набралось 6 новых кадров, они уходят одним разбором вместе с тем,
+/// что лидар на них видит (`ScanPairing.hints`): ИИ говорит, что это за находки лидара, и находит то, чего лидар
+/// не видит. Во время скана — один разбор на комнату, остаток кадров — одним разбором после (до 2 разборов на комнату).
+/// Не удалось (нет сети, сервера, кредитов) — кадры уйдут после скана.
 final class RoomScanPhotoBatches: @unchecked Sendable {
-    static let size = 4
-    static let most = 3
+    static let size = 6
+    static let most = 1
     private let lock = NSLock()
     private var items: [ScanDetailItem] = []
     private var done: Set<String> = []
+    private var verdicts: [UUID: ScanPairVerdict] = [:]
+    private var judged: [PlanFeature] = []
     private var batches = 0
     private var inFlight = false
     private var stopped = false
     private var running: Task<Void, Never>?
 
-    /// С главного потока (таймер скана). `deliver` — с фона, находки в координатах скана.
-    func consider(_ keyframes: RoomScanKeyframes, snapshot: RoomScanLiveSnapshot?, deliver: @escaping @Sendable ([PlanFeature]) -> Void) {
+    /// С главного потока (таймер скана). `lidar` — находки лидара сейчас (координаты скана). `deliver` — с фона:
+    /// решения ИИ по находкам лидара и новые детали (уже на местах, координаты скана).
+    func consider(_ keyframes: RoomScanKeyframes, snapshot: RoomScanLiveSnapshot?, lidar: [PlanFeature],
+                  deliver: @escaping @Sendable ([UUID: ScanPairVerdict], [PlanFeature]) -> Void) {
         guard let snapshot else { return }
         let batch: [ScanKeyframe]? = lock.withLock {
             guard !stopped, !inFlight, batches < Self.most else { return nil }
@@ -1459,7 +1606,7 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
             guard unsent.count >= Self.size else { return nil }
             inFlight = true
             batches += 1
-            return Array(unsent.prefix(Self.size))
+            return Array(unsent.prefix(ScanDetailsRequest.maxFrames))
         }
         guard let batch else { return }
         let ids = batch.map(\.id)
@@ -1468,16 +1615,21 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
         let room = ScanDetailsRoom(name: "Комната", ceilingHeight: plan.ceilingHeight, walls: PlanWalls.numbered(plan).count)
         let floorY = Double(snapshot.floorY)
         let box = ScanPlanBox(plan: plan)
+        let found = ScanPlanFeatures(list: lidar)
         let task = Task.detached(priority: .utility) { [self] in
+            let hints = ScanPairing.hints(found.list, frames: batch, floorY: floorY, ceiling: box.plan.ceilingHeight)
             do {
-                let found = try await ScanDetailsClient.analyze(frames: batch, room: room, floorY: floorY)
+                let reply = try await ScanDetailsClient.analyze(frames: batch, room: room, floorY: floorY, hints: hints)
+                let paired = ScanPairing.verdicts(reply, hints: hints)
                 lock.withLock {
-                    items += found
+                    items += paired.unpaired
                     done.formUnion(ids)
+                    verdicts.merge(paired.verdicts) { _, new in new }
+                    judged += found.list.filter { paired.verdicts[$0.id] != nil }
                 }
                 let placement = box.plan.placement ?? .identity
-                let placed = ScanDetailsProjection.features(found, frames: batch, plan: box.plan, floorY: floorY)
-                deliver(placed.map { $0.mapped({ placement.apply($0) }, turn: placement.rotation) })
+                let placed = ScanDetailsProjection.features(paired.unpaired, frames: batch, plan: box.plan, floorY: floorY)
+                deliver(paired.verdicts, placed.map { $0.mapped({ placement.apply($0) }, turn: placement.rotation) })
             } catch {
                 keyframes.markSent(ids, false)
                 lock.withLock { stopped = true }
@@ -1487,29 +1639,36 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
         lock.withLock { running = task }
     }
 
-    /// После скана: дождаться пачки, что ещё идёт, — что разобрано и какие кадры.
+    /// После скана: дождаться разбора, что ещё идёт, — что разобрано, какие кадры и решения по находкам лидара.
     func settle() async -> ScanPhotoEarlier {
         let task = lock.withLock { running }
         await task?.value
-        return lock.withLock { ScanPhotoEarlier(items: items, done: done) }
+        return lock.withLock { ScanPhotoEarlier(items: items, done: done, verdicts: verdicts, judged: judged) }
     }
+}
+
+/// Находки лидара — в фоновую задачу (как `ScanPlanBox` для плана).
+struct ScanPlanFeatures: @unchecked Sendable {
+    let list: [PlanFeature]
 }
 
 extension RoomScanLive {
     /// Включил ли человек платный разбор деталей ИИ (переключатель перед сканом).
     nonisolated static let detailsKey = "scanDetailsAI"
 
-    /// С таймера скана (4 раза в секунду): пачки кадров для ИИ; раз в ~2,5 с — поиск по живой сетке.
+    /// С таймера скана (4 раза в секунду): кадры для ИИ (вместе с находками лидара на них); раз в секунду — вопрос
+    /// о находке на камере; раз в ~2,5 с — поиск по живой сетке.
     func tick(_ frame: ARFrame) {
         guard active else { return }
         ticks += 1
         // Без согласия на ИИ кадры во время скана не уходят (окно посреди скана мешает); остаток спросит после скана.
         if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey), AIConsent.shared.isGranted {
-            photos.consider(keyframes, snapshot: snapshot) { [weak self] found in
+            photos.consider(keyframes, snapshot: snapshot, lidar: lidar) { [weak self] judged, found in
                 guard let self else { return }
-                Task { @MainActor in self.apply(photo: found) }
+                Task { @MainActor in self.apply(verdicts: judged, photo: found) }
             }
         }
+        if ticks % 4 == 0 { considerQuestion() }
         guard ticks % 10 == 0 else { return }
         let anchors = frame.anchors.compactMap { $0 as? ARMeshAnchor }
         worker.run(anchors) { [weak self] result in
@@ -1546,6 +1705,18 @@ extension RoomScanLive {
         }
         add(f)
         return f
+    }
+
+    /// Колонна под крестиком (координаты скана x/z): точка на её лицевой стороне, отодвинутая на 20 см вглубь —
+    /// центр колонны 40 × 40, какой она встанет в план, если сетка её не найдёт.
+    func columnSpot() -> SIMD2<Float>? {
+        guard active, let frame = session?.currentFrame else { return nil }
+        let camera = frame.camera.transform
+        let point = aimPoint(frame)
+        let forward = SIMD2(-camera.columns.2.x, -camera.columns.2.z)
+        let length = simd_length(forward)
+        let deeper = length > 0.2 ? forward / length * 0.2 : SIMD2<Float>(0, 0)
+        return SIMD2(point.x, point.z) + deeper
     }
 
     /// Куда смотрит крестик: луч ARKit до сетки или плоскости (не дальше 12 м); нет — луч до стен, пола и потолка
@@ -1822,8 +1993,9 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     }
 
     /// Всё — не на главном потоке: сначала выровненный контур, затем колонны, затем детали: сетка лидара
-    /// (ScanFeatureFinder, полная точность) и кадры камеры на сервере (ScanDetailsClient: что не разобрано во время скана,
-    /// не больше 12 кадров в запросе) одновременно. Ошибка ИИ скан не останавливает.
+    /// (ScanFeatureFinder, полная точность), потом ИИ в паре с ней — кадры, не разобранные во время скана (не больше 12
+    /// в запросе), вместе с находками лидара на них (`ScanPairing.hints`). Решения ИИ во время скана переходят на находки
+    /// по полной сетке по месту. Ошибка ИИ скан не останавливает.
     /// Модель живёт, пока ищутся детали (даже если план уже сохранили), — найденное не теряется.
     private func run(floorY: Float, marks: [SIMD2<Float>], frames: [ScanKeyframe], photos: Bool,
                      earlier: (@Sendable () async -> ScanPhotoEarlier)?,
@@ -1846,50 +2018,57 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
                 self.finishColumns(found, marks: marks)
                 return ScanPlanBox(plan: self.plan)
             }.plan
-            // Детали: ИИ по кадрам — сетевой запрос, пока здесь считается геометрия сетки.
+            // Разбор ИИ во время скана, если ещё идёт, — пусть заканчивается, пока здесь считается геометрия сетки.
             let room = ScanDetailsRoom(name: title, ceilingHeight: snapshot.ceilingHeight, walls: PlanWalls.numbered(snapshot).count)
-            let photoTask = Task<Result<[ScanDetailItem], Error>, Never> {
-                let before = await earlier?() ?? ScanPhotoEarlier()
-                let rest = frames.filter { !before.done.contains($0.id) }
-                var found = before.items
-                let size = ScanDetailsRequest.maxFrames
-                for start in stride(from: 0, to: rest.count, by: size) {
-                    do {
-                        found += try await ScanDetailsClient.analyze(frames: Array(rest[start..<min(rest.count, start + size)]), room: room,
-                                                                     floorY: Double(floorY))
-                    } catch {
-                        // Что-то уже разобрано (во время скана или первой пачкой) — показываем его без пояснения.
-                        return found.isEmpty ? .failure(error) : .success(found)
-                    }
-                }
-                return .success(found)
-            }
+            let beforeTask = Task<ScanPhotoEarlier, Never> { await earlier?() ?? ScanPhotoEarlier() }
             // Детали и геометрия помещения (неровности, уклоны, завал стен, углы, высота) — одним разбором сетки.
             let analysis = ScanFeatureFinder.analyze(chunks: mesh, plan: snapshot, floorY: floorY)
+            let before = await beforeTask.value
+            // ИИ в паре с лидаром: остаток кадров — с находками по полной сетке на них (кадры — в координатах скана).
+            let placement = snapshot.placement ?? .identity
+            let inScan = analysis.features.map { $0.mapped({ placement.apply($0) }, turn: placement.rotation) }
+            let judged = before.judged.map { $0.mapped({ placement.unapply($0) }, turn: -placement.rotation) }
+            var photo = ScanPhotoResult(items: before.items, verdicts: ScanPairing.carried(before.verdicts, from: judged, to: analysis.features))
+            let rest = frames.filter { !before.done.contains($0.id) }
+            let size = ScanDetailsRequest.maxFrames
+            for start in stride(from: 0, to: rest.count, by: size) {
+                let chunk = Array(rest[start..<min(rest.count, start + size)])
+                let hints = ScanPairing.hints(inScan, frames: chunk, floorY: Double(floorY), ceiling: snapshot.ceilingHeight)
+                do {
+                    let reply = try await ScanDetailsClient.analyze(frames: chunk, room: room, floorY: Double(floorY), hints: hints)
+                    let paired = ScanPairing.verdicts(reply, hints: hints)
+                    photo.items += paired.unpaired
+                    photo.verdicts.merge(paired.verdicts) { _, new in new }
+                } catch {
+                    // Что-то уже разобрано (во время скана или первым запросом) — показываем его без пояснения.
+                    if photo.items.isEmpty && photo.verdicts.isEmpty { photo.failure = error }
+                    break
+                }
+            }
             let lidar = analysis.features + (seed?(snapshot) ?? [])
-            let photo = await photoTask.value
+            let result = photo
             await MainActor.run {
-                self.finishDetails(lidar: lidar, survey: analysis.survey, photo: photo, frames: frames, photos: photos, floorY: floorY)
+                self.finishDetails(lidar: lidar, survey: analysis.survey, photo: result, frames: frames, photos: photos, floorY: floorY)
             }
         }
     }
 
-    /// Найденные детали — в план (лидар, затем фото; повторы сливает `PlanFeatures.merge`). Рамки с кадров переводятся
-    /// на план, каким он стал сейчас.
-    private func finishDetails(lidar: [PlanFeature], survey: RoomSurvey?, photo: Result<[ScanDetailItem], Error>, frames: [ScanKeyframe],
+    /// Найденные детали — в план: лидар с решениями ИИ (что это за находки), затем находки ИИ без подсказки (повторы
+    /// сливает `PlanFeatures.merge`). Рамки с кадров переводятся на план, каким он стал сейчас.
+    private func finishDetails(lidar: [PlanFeature], survey: RoomSurvey?, photo: ScanPhotoResult, frames: [ScanKeyframe],
                                photos: Bool, floorY: Float) {
         var fromPhotos: [PlanFeature] = []
-        switch photo {
-        case .success(let items):
-            fromPhotos = ScanDetailsProjection.features(items, frames: frames, plan: plan, floorY: Double(floorY))
-            detailsNote = photos && frames.isEmpty ? "Мелкие детали не разобраны — можно добавить вручную." : nil
-        case .failure(let error):
+        if let error = photo.failure {
             detailsNote = (error as? ClaudeError)?.needsTopUp == true
                 ? "Мелкие детали не разобраны: не хватает кредитов. Можно добавить вручную."
                 : "Мелкие детали не разобраны — можно добавить вручную."
+        } else {
+            fromPhotos = ScanDetailsProjection.features(photo.items, frames: frames, plan: plan, floorY: Double(floorY))
+            detailsNote = photos && frames.isEmpty ? "Мелкие детали не разобраны — можно добавить вручную." : nil
         }
         let mine = personal(in: plan)
-        let found = PlanFeatures.merge(PlanFeatures.merge([], adding: lidar), adding: fromPhotos)
+        let paired = ScanPairing.applied(lidar, verdicts: photo.verdicts)
+        let found = PlanFeatures.merge(PlanFeatures.merge([], adding: paired), adding: fromPhotos)
             .filter { f in !mine.blocked.contains { Self.overlaps($0, f) } }
         let added = PlanFeatures.merge(mine.keep, adding: found)
         if detailsCancelled { return }
