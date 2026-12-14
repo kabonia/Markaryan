@@ -110,6 +110,8 @@ struct PlanSketchView: View {
     @State private var askCalibration = false
     @State private var confirmSave = false
     @State private var restored: Bool
+    /// Сохранено в планы — черновик больше не пишем (иначе уход с экрана вернул бы его).
+    @State private var finished = false
 
     init() {
         let draft = SketchDraft.load()
@@ -153,13 +155,13 @@ struct PlanSketchView: View {
             }
         }
         .hidesFloatingTabBar()
-        .onChange(of: revision) { _, _ in SketchDraft.save(sketch) }
-        .onDisappear { SketchDraft.save(sketch) }
+        .onChange(of: revision) { _, _ in if !finished { SketchDraft.save(sketch) } }
+        .onDisappear { if !finished { SketchDraft.save(sketch) } }
         .onAppear {
             if underlayImage == nil, sketch.underlay != nil, let url = SketchDraft.underlayURL, let data = try? Data(contentsOf: url) {
                 underlayImage = UIImage(data: data)
             }
-            if restored { show("Продолжаем ваш рисунок — он сохраняется сам.") }
+            if restored { restored = false; show("Продолжаем ваш рисунок — он сохраняется сам.") }
         }
         .sheet(isPresented: $showDimensions) {
             SketchDimensionsSheet(names: SketchNames.all, imperial: Units.imperial) { corners, name in
@@ -172,7 +174,7 @@ struct PlanSketchView: View {
                                 onCommit: { revision += 1 },
                                 onCalibrate: { showSettings = false; calibrating = true; selection = nil; show("Проведите пальцем по стене на фото, длину которой знаете.") },
                                 onApplyCeiling: { height in
-                                    edit { s in
+                                    _ = edit { s in
                                         for i in s.rooms.indices { s.rooms[i].plan = try PlanEditor.setCeilingHeight(s.rooms[i].plan, to: height) }
                                     }
                                 },
@@ -602,6 +604,7 @@ struct PlanSketchView: View {
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")
         store.track(plans.count > 1 ? "sketch_apartment_created" : "sketch_room_created")
         Haptics.success()
+        finished = true
         SketchDraft.clear()
         let apartment = plans.first?.apartmentID
         let room = plans.first?.id

@@ -179,6 +179,9 @@ struct SketchSelectionPanel: View {
             }
         }
         .onAppear { name = room.plan.name }
+        // Отмена вернула старое название — поле тоже; ушли с панели, не нажав «Готово», — название всё равно сохраняется.
+        .onChange(of: room.plan.name) { _, latest in name = latest }
+        .onDisappear { if case .room = selection { rename(name) } }
         .alert("Высота потолка", isPresented: $askCeiling) {
             TextField(imperial ? "9'" : "2,70", text: $ceiling).keyboardType(.numbersAndPunctuation)
             Button("Задать") { setCeiling() }
