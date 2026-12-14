@@ -382,8 +382,8 @@ enum WallTraces {
         let sides = MaketWalls.sides(plan)
         guard sides.indices.contains(index) else { return [] }
         let side = sides[index]
-        let room = RoomKind.fromScan(plan)
         let proposal = plan.proposals.last
+        let room = RoomKind.detect(plan: plan, proposal: proposal)
         let electric = ElectricPlanner.plan(for: plan, proposal: proposal, room: room)
         let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: proposal?.furniture ?? [], room: room)
         let dx = side.b.x - side.a.x, dy = side.b.y - side.a.y

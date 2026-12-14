@@ -328,7 +328,7 @@ struct ExportSendSheet: View {
             if !roomScope, let apartment = apartment(plans) {
                 return [try PlanDXF.file(apartment: ApartmentLayout(apartment), name: apartment.name)]
             }
-            return try plans.map { try PlanDXF.file(plan: $0, proposal: $0.proposals.last, room: RoomKind.fromScan($0)) }
+            return try plans.map { try PlanDXF.file(plan: $0, proposal: $0.proposals.last, room: RoomKind.detect(plan: $0, proposal: $0.proposals.last)) }
         case .model:
             var out: [URL] = []
             for plan in plans {

@@ -999,7 +999,7 @@ enum MaketWalls {
     static func sides(_ plan: FloorPlan) -> [(a: PlanPoint, b: PlanPoint, length: Double)] {
         let outline = plan.outline
         guard outline.count >= 3 else { return [] }
-        return outline.indices.map { i in
+        return outline.indices.map { i -> (a: PlanPoint, b: PlanPoint, length: Double) in
             let a = outline[i], b = outline[(i + 1) % outline.count]
             return (a, b, a.distance(to: b))
         }

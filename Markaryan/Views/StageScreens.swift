@@ -220,7 +220,7 @@ struct StageScreenView: View {
                 GeometryReader { proxy in
                     HStack(spacing: 3) {
                         ForEach(Array(top.enumerated()), id: \.offset) { index, item in
-                            Capsule().fill(colors[index]).frame(width: max(6, proxy.size.width * item.planned / path.planned - 3))
+                            Capsule().fill(colors[index]).frame(width: max(6, proxy.size.width * CGFloat(item.planned / path.planned) - 3))
                         }
                         if rest > 0 { Capsule().fill(colors[3]) }
                     }
@@ -708,7 +708,7 @@ struct MaketDemoObjectView: View {
     }
 
     private var rooms: [MaketRoomInfo] {
-        apartment.rooms.enumerated().map { index, plan in
+        apartment.rooms.enumerated().map { index, plan -> MaketRoomInfo in
             let pair: (MaketStatus, String) = index % 4 == 0 ? (.done, "готово") : (index % 4 == 1 ? (.progress, "в работе") : (.idle, "не начато"))
             return MaketRoomInfo(id: plan.id, name: plan.name.tr, area: plan.area, status: pair.0, statusTitle: pair.1)
         }
