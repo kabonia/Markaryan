@@ -100,6 +100,40 @@ test('OpenRouter: первая модель упала — отвечает сл
   assert.equal(calls.length, 1);
 });
 
+test('OpenRouter: первая модель молчит — вторая запускается рядом и отвечает; быстрая первая — вторую не трогаем', async () => {
+  const hedge = config.tts.hedgeMs;
+  config.tts.hedgeMs = 40;
+  // Первая отвечает через 400 мс, вторая сразу: звучит вторая, не дожидаясь первой.
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 400)); return audio(MP3(3)); } return audio(MP3(4)); };
+  const started = Date.now();
+  const slow = await tts.speak(tts.normalize({ text: 'Сейчас посчитаю смету' }));
+  assert.deepEqual(slow.audio, MP3(4));
+  assert.ok(Date.now() - started < 350, `ждали ${Date.now() - started} мс`);
+  assert.equal(calls.length, 2);
+  // Первая успела до страховки — второй запрос не уходит.
+  calls.length = 0;
+  script = async () => audio(MP3(5));
+  const fast = await tts.speak(tts.normalize({ text: 'Сохранила замеры' }));
+  assert.deepEqual(fast.audio, MP3(5));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(calls.length, 1);
+  // Первая медленная, вторая упала: дожидаемся первой.
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 120)); return audio(MP3(6)); } return jsonError(503, 'provider down'); };
+  const patient = await tts.speak(tts.normalize({ text: 'Открываю чертёж' }));
+  assert.deepEqual(patient.audio, MP3(6));
+  assert.equal(calls.length, 2);
+  // TTS_HEDGE_MS=0 — строго по очереди.
+  config.tts.hedgeMs = 0;
+  calls.length = 0;
+  script = async (call) => { if (call.body.model.startsWith('elevenlabs/')) { await new Promise((r) => setTimeout(r, 120)); return audio(MP3(7)); } return audio(MP3(8)); };
+  const serial = await tts.speak(tts.normalize({ text: 'Добавила окно' }));
+  assert.deepEqual(serial.audio, MP3(7));
+  assert.equal(calls.length, 1);
+  config.tts.hedgeMs = hedge;
+});
+
 test('ключ OpenRouter не подошёл — остальные модели не пробуем, отвечает Yandex SpeechKit', async () => {
   calls.length = 0;
   const chunks = [MP3(3).subarray(0, 300), MP3(3).subarray(300)];

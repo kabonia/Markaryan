@@ -131,13 +131,26 @@ export const SMETA_USD = {
  * Себестоимость сметы, $, по разбору документов. units: {drawingPages, drawingPositions, scanPages, scanPositions,
  * textChunks, textPositions, descriptions, resumeWorks}. resumeWorks — объёмы и нормы уже посчитаны (продолжение).
  */
+/**
+ * Точная перепроверка цен (smeta.verifyPrices): крупные и сомнительные строки ищет модель со встроенным поиском пачками
+ * по 5 (PRICE_SEARCH_USD за запрос, +20 % на повтор не найденных). В оценке — ожидаемое число строк: четверть от
+ * ≈ 2,1 строки на позицию (80 % суммы дают 15–25 % строк, плюс помеченные аудитором), не меньше 10 и не больше 80:
+ * 20 позиций ≈ $0,16, 75 ≈ $0,59, 150 и больше ≈ $1,17. Потолок в коде — 40 % строк (smeta.strongLimit); списание по факту.
+ */
+export const SMETA_VERIFY_LINES_MAX = 80;
+export function smetaVerifyUsd(positions) {
+  const n = Math.max(0, Number(positions) || 0);
+  if (!n) return 0;
+  const lines = Math.min(SMETA_VERIFY_LINES_MAX, Math.max(10, 0.25 * 2.1 * n), Math.ceil(2.1 * n));
+  return (lines / 5) * PRICE_SEARCH_USD * 1.2;
+}
 export function smetaUsd(units = {}) {
   const n = (key) => Math.max(0, Number(units[key]) || 0);
   const c = SMETA_USD;
-  if (n('resumeWorks')) return c.base - 0.104 + n('resumeWorks') * c.resumePosition;
+  if (n('resumeWorks')) return c.base - 0.104 + n('resumeWorks') * c.resumePosition + smetaVerifyUsd(n('resumeWorks'));
   const positions = n('drawingPositions') + n('scanPositions') + n('textPositions');
   const vision = n('drawingPages') + n('scanPages');
-  return (vision ? c.base : c.baseText)
+  return smetaVerifyUsd(positions) + (vision ? c.base : c.baseText)
     + n('drawingPages') * c.drawingPage + n('drawingPositions') * c.drawingPosition
     + n('scanPages') * c.scanPage + n('scanPositions') * c.scanPosition
     + n('textChunks') * c.textChunk + n('textPositions') * c.textPosition + n('descriptions') * c.description

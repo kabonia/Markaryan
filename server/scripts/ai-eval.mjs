@@ -156,11 +156,13 @@ async function callJSON(spec, { system, messages, schema, name, maxTokens, effor
 async function callPrices(spec, { city, items }) {
   if (!spec.startsWith('or:')) throw new Error('цены с веб-поиском — только через OpenRouter');
   const started = Date.now();
-  // --strict — как смета по документам (estimate.js, opts.strict): не меньше двух источников, typical — медиана города.
-  const system = readFix('prices-system.txt').replace('{city}', city)
-    + (opt.strict ? '\nМинимум 2 независимых источников на позицию; typical — медиана реальных предложений города, а не минимальная цена.' : '');
-  const list = items.map((it, i) => `${i + 1}. [${it.kind === 'work' ? 'работа' : 'материал'}] ${it.name} (ед.: ${it.unit}), количество ${it.quantity}`).join('\n');
-  const payload = { messages: [{ role: 'system', content: system }, { role: 'user', content: list }], max_tokens: Number(opt.maxTokens || 10000), usage: { include: true } };
+  // Тот же запрос, что у сервера (estimate.pricePrompt). --strict — как смета по документам: не меньше двух источников,
+  // typical — медиана города, в ответе остаются только источники с подтверждённой ценой.
+  const estimate = await import('../src/estimate.js');
+  const { system, content } = estimate.pricePrompt(city, items, { strict: Boolean(opt.strict) });
+  const payload = { messages: [{ role: 'system', content: system }, { role: 'user', content }], max_tokens: Number(opt.maxTokens || 10000), usage: { include: true } };
+  // Как на сервере: у моделей не Anthropic первым идёт самый быстрый поставщик.
+  if (!/^or:anthropic\//.test(spec)) payload.provider = { sort: 'latency' };
   if (opt.tool) {
     // Инструмент openrouter:web_search: модель сама решает, сколько раз искать (обычно — по позиции); цена поиска — по движку.
     const parameters = { max_results: Number(opt.results || 5) };
@@ -183,6 +185,11 @@ async function callPrices(spec, { city, items }) {
   const { parseLooseJSON } = await import('../src/util.js');
   let result = null;
   try { result = parseLooseJSON(choice?.message?.content || ''); } catch { /* не JSON */ }
+  // Как сервер: строки — по номеру позиции, цена источника — только если она названа и согласуется с вилкой.
+  const rows = Array.isArray(result) ? result : result?.items;
+  if (Array.isArray(rows)) {
+    result = { items: estimate.alignRows(items, rows.filter((r) => r && r.name)).map((row, i) => (row && estimate.sanitize({ ...row, name: items[i].name, kind: items[i].kind }, { strict: Boolean(opt.strict) })) || {}) };
+  }
   return { result, usd: Number(body.usage?.cost) || 0, seconds: (Date.now() - started) / 1000, finish: choice?.finish_reason, promptTokens: body.usage?.prompt_tokens,
     searches: body.usage?.server_tool_use_details?.web_search_requests ?? null };
 }

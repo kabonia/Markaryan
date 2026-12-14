@@ -77,14 +77,14 @@ test('quote: the price follows positions, not sheets', () => {
   assert.equal(twenty.usefulPages, 5);
   assert.equal(twenty.skippedPages, 15);
   assert.equal(twenty.sheets, 5);
-  assert.ok(twenty.credits < billing.price('smeta', { pages: 20 }) / 3, `${twenty.credits} vs ${billing.price('smeta', { pages: 20 })} по листам`);
+  assert.ok(twenty.credits < billing.price('smeta', { pages: 20 }) / 2, `${twenty.credits} vs ${billing.price('smeta', { pages: 20 })} по листам`);
   // A table read as text is far cheaper than a drawing with the same positions.
   const text = smeta.quoteOf({ pages: [], texts: [{ doc: 0, kind: 'table', positions: 100, rows: 100, chars: 6000, descriptive: false }] });
   assert.ok(text.credits < hundred.credits);
   assert.equal(text.credits, pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 100 })));
   // A stopped estimate with saved volumes: only prices are left.
   const resume = smeta.quoteOf({ pages: [page(100)], texts: [] }, { resumeWorks: 100 });
-  assert.ok(resume.credits < hundred.credits / 2 && resume.resume);
+  assert.ok(resume.credits < hundred.credits * 2 / 3 && resume.resume); // prices and their precise re-check are still ahead
 });
 
 test('second reading: only doubtful sheets by default; all — every chunk; off — never', async () => {
@@ -203,16 +203,89 @@ test('price auditor: only rule-flagged lines and the biggest lines (80 % of the 
     machines: [],
   };
   const sent = [];
-  let searched = 0;
+  const searches = [];
   smeta.setAgents({
     json: async ({ name, messages }) => { assert.equal(name, 'price_audit'); sent.push(...JSON.parse(messages[0].text.split('\n').slice(1).join('\n')).map((l) => l.ref)); return { flags: [] }; },
-    prices: async () => { searched += 1; return { items: [] }; },
+    prices: async ({ items }, opts) => { searches.push({ items, opts }); return { items: [] }; },
   });
   const r = await smeta.verifyPrices(priced, { city: 'Сочи' });
   assert.deepEqual(sent.sort(), ['m:0', 'w:big', 'w:outlier', 'w:spread']); // not the 40 ordinary lines
   assert.equal(r.checked, 4);
   assert.equal(r.flagged, 0);
-  assert.equal(searched, 0); // nothing doubtful — no second search
+  // Nothing doubtful: only the biggest line (80 % of the sum) is confirmed by the precise search, without a hint.
+  assert.equal(searches.length, 1);
+  assert.deepEqual(searches[0].items.map((i) => i.name), ['Монолит — только работа']);
+  assert.equal('hint' in searches[0].items[0], false);
+  assert.equal(searches[0].opts.cacheTag, 's:');
+  assert.equal(searches[0].opts.strict, true);
+  assert.equal(priced.works[0].price.typical, 50_000); // nothing found — the first price stays
+  assert.equal(r.confirmed, 0);
+  // SMETA_PRICE_VERIFY=off — as before: nothing doubtful, no second search.
+  process.env.SMETA_PRICE_VERIFY = 'off';
+  searches.length = 0;
+  await smeta.verifyPrices(priced, { city: 'Сочи' });
+  assert.equal(searches.length, 0);
+  delete process.env.SMETA_PRICE_VERIFY;
+  smeta.setAgents();
+});
+
+test('price auditor: big lines are confirmed by the precise search; a price is replaced only with a priced source', async () => {
+  const p = (typical) => ({ low: typical * 0.9, typical, high: typical * 1.1, example: '', sources: [{ title: 'x', url: 'https://x.ru' }], missing: false });
+  const make = () => ({
+    works: [
+      { id: 'a', name: 'Монолит', laborName: 'Монолит', unit: 'м³', quantity: 100, price: p(50_000) },
+      { id: 'b', name: 'Кладка', laborName: 'Кладка', unit: 'м³', quantity: 100, price: p(40_000) },
+      ...Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, name: 'Покраска', laborName: 'Покраска', unit: 'м²', quantity: 1, price: p(1_000) })),
+    ],
+    materials: [], machines: [],
+  });
+  const priced = make();
+  const searches = [];
+  smeta.setAgents({
+    json: async () => ({ flags: [] }),
+    prices: async ({ items }, opts) => {
+      searches.push({ items, opts });
+      return { items: items.map((i) => (i.name.startsWith('Монолит')
+        ? { low: 30_000, typical: 34_000, high: 38_000, example: 'ООО «Пример»', sources: [{ title: 'Прайс', url: 'https://primer.example/price', price: 34_000 }] }
+        : { low: 20_000, typical: 22_000, high: 25_000, sources: [] })) }; // no priced page — not trusted
+    },
+  });
+  const r = await smeta.verifyPrices(priced, { city: 'Сочи' });
+  assert.deepEqual(searches[0].items.map((i) => i.name), ['Монолит — только работа', 'Кладка — только работа']); // by sum, biggest first
+  assert.equal(priced.works[0].price.typical, 34_000);
+  assert.equal(priced.works[0].price.rechecked, true);
+  assert.equal(priced.works[0].price.sources[0].url, 'https://primer.example/price');
+  assert.equal(priced.works[1].price.typical, 40_000);
+  assert.equal(priced.works[1].price.rechecked, undefined);
+  assert.equal(r.flagged, 0);
+  assert.equal(r.confirmed, 1);
+  // A line already confirmed is not searched twice (the «Проверить ещё раз» run).
+  searches.length = 0;
+  await smeta.verifyPrices(priced, { city: 'Сочи' });
+  assert.deepEqual(searches[0].items.map((i) => i.name), ['Кладка — только работа']);
+  smeta.setAgents();
+});
+
+test('price auditor: the precise search is capped — doubtful lines first, then the biggest', async () => {
+  assert.equal(smeta.strongLimit(10), 10);
+  assert.equal(smeta.strongLimit(100), 40);
+  assert.equal(smeta.strongLimit(1000), 80);
+  const p = (typical) => ({ low: typical, typical, high: typical, example: '', sources: [{ title: 'x', url: 'https://x.ru' }], missing: false });
+  // 60 equal lines: 80 % of the sum is 48 lines, the cap for 60 lines is 24.
+  const priced = { works: Array.from({ length: 60 }, (_, i) => ({ id: `w${i}`, name: `Работа ${i}`, laborName: `Работа ${i}`, unit: 'м²', quantity: 10, price: p(1_000 + i) })), materials: [], machines: [] };
+  let asked = [];
+  smeta.setAgents({
+    json: async () => ({ flags: [{ ref: 'w:w0', problem: 'цена за весь объём', low: 400, typical: 500, high: 600 }] }),
+    prices: async ({ items }) => { asked = items; return { items: [] }; },
+  });
+  const r = await smeta.verifyPrices(priced, { city: 'Сочи' });
+  assert.equal(asked.length, smeta.strongLimit(60));
+  assert.equal(asked[0].name, 'Работа 0 — только работа'); // the doubtful one goes first, with the auditor's reason
+  assert.equal(asked[0].hint, 'цена за весь объём');
+  assert.equal(asked[1].name, 'Работа 59 — только работа'); // then by sum
+  assert.equal(r.flagged, 1);
+  assert.equal(priced.works[0].price.typical, 500); // not found — the expert price
+  assert.equal(priced.works[0].price.estimated, true);
   smeta.setAgents();
 });
 

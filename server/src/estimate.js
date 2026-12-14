@@ -83,40 +83,106 @@ async function orAlive() {
   return orLiveCache.inFlight;
 }
 
-/** Keeps only sane numbers and real links. */
-export function sanitize(row) {
+/**
+ * Цена со страницы источника: число из ответа модели («от 1 469 до 2 490 ₽/м²», «599 ₽ за мешок 25 кг»), которое
+ * попадает в вилку строки (от половины low до двух high) и ближе всего к typical. Нет такого числа («по прайсу
+ * магазина», цена за другой товар) — undefined: ссылка цену не подтверждает.
+ */
+export function sourcePrice(value, low, typical, high) {
+  const found = typeof value === 'number' ? [num(value)].filter(Boolean) : (String(value ?? '').match(/(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g) || [])
+    .map((m) => num(m.replace(/[ \u00a0\u202f]/g, ''))).filter(Boolean);
+  const fits = found.filter((x) => x >= low / 2 && x <= high * 2);
+  if (!fits.length) return undefined;
+  return fits.reduce((best, x) => (Math.abs(x - typical) < Math.abs(best - typical) ? x : best));
+}
+
+/**
+ * Keeps only sane numbers and real links. strict (сметы по документам): остаются только источники, у которых на
+ * странице названа цена из вилки строки, — ссылка «для вида» цену не подтверждает, и строка уйдёт на перепроверку.
+ */
+export function sanitize(row, { strict = false } = {}) {
   let low = num(row.low), typical = num(row.typical), high = num(row.high);
   if (!typical) return null;
   if (!low || low > typical) low = typical;
   if (!high || high < typical) high = typical;
   const sources = (Array.isArray(row.sources) ? row.sources : []).map((s) => ({
-    title: clean(s?.title, 80), url: clean(s?.url, 300), price: num(s?.price) || undefined,
-  })).filter((s) => /^https?:\/\/\S+$/.test(s.url)).slice(0, 4);
+    title: clean(s?.title, 80), url: clean(s?.url, 300), price: sourcePrice(s?.price, low, typical, high),
+  })).filter((s) => /^https?:\/\/\S+$/.test(s.url) && (!strict || s.price)).slice(0, 4);
   return { name: clean(row.name, 120), unit: clean(row.unit, 20), quantity: num(row.quantity), low, typical, high,
     example: clean(row.example, 140), kind: row.kind === 'work' ? 'work' : 'material', sources };
+}
+
+const sameName = (a, b) => {
+  const norm = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim();
+  const x = norm(a), y = norm(b);
+  return Boolean(x) && Boolean(y) && (x === y || x.startsWith(y) || y.startsWith(x));
+};
+
+/**
+ * Ответ модели → по одной строке на каждую позицию запроса, в порядке запроса; чего модель не вернула — undefined
+ * (такая позиция ищется повторно, а не получает цену соседней). Сначала по номеру n из ответа, потом по названию;
+ * по месту в списке — только когда модель вернула ровно столько строк, сколько спрашивали, и номеров не дала.
+ */
+export function alignRows(items, rows) {
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === 'object');
+  const out = new Array(items.length).fill(undefined);
+  const used = new Set();
+  const numbered = list.filter((r) => Number.isInteger(Number(r.n)) && Number(r.n) >= 1 && Number(r.n) <= items.length);
+  const unique = new Set(numbered.map((r) => Number(r.n)));
+  if (numbered.length && unique.size === numbered.length) {
+    for (const r of numbered) { out[Number(r.n) - 1] = r; used.add(r); }
+  }
+  const rest = list.filter((r) => !used.has(r));
+  if (!used.size && rest.length === items.length && rest.every((r) => r.n === undefined || r.n === null)) {
+    return rest;
+  }
+  for (const r of rest) {
+    const i = items.findIndex((it, k) => out[k] === undefined && sameName(it.name, r.name));
+    if (i >= 0) out[i] = r;
+  }
+  return out;
 }
 
 /** OPENROUTER_DATA_COLLECTION=deny: только провайдеры, которые не хранят запросы и не учатся на них. */
 const noTraining = () => (config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {});
 
-async function askModel(city, items, opts = {}) {
-  const { apiKey, base, helperModels } = config.openrouter;
-  // «quality» (estimates from documents): a strong model and more sources per line.
-  const model = `${opts.model || helperModels[0] || 'anthropic/claude-haiku-5.5'}:online`;
+/** Запасная модель поиска цен: другой поставщик, чтобы сбой одного не оставлял смету без цен. PRICE_FALLBACK_MODEL=off — без запасной. */
+export function fallbackModel(primary) {
+  const env = String(process.env.PRICE_FALLBACK_MODEL || '').trim();
+  if (env.toLowerCase() === 'off') return '';
+  const helper = config.openrouter.helperModels[0] || 'anthropic/claude-haiku-5.5';
+  const other = env || (/^anthropic\//.test(primary) ? 'deepseek/deepseek-v4.1-flash-1017' : helper);
+  return other === primary ? '' : other;
+}
+
+/**
+ * Запрос поиска цен: инструкция и сообщение. Город — и в самом сообщении: поиск Exa (модели без встроенного поиска) ищет
+ * по тексту сообщения, а не по инструкции, и без города находил общероссийские справочники вместо магазинов города
+ * (замер 14.12.2026). Тем же запросом меряет модели scripts/ai-eval.mjs.
+ */
+export function pricePrompt(city, items, opts = {}) {
   const list = items.map((it, i) => `${i + 1}. [${it.kind === 'work' ? 'работа' : 'материал'}] ${it.name}${it.amount ? ` — ${it.amount}` : ''}${it.unit ? ` (ед.: ${it.unit})` : ''}${it.quantity ? `, количество ${it.quantity}` : ''}${it.hint ? ` — ВНИМАНИЕ: ${it.hint}` : ''}`).join('\n');
   const unitRule = 'Цена строго за указанную единицу (если продавец даёт за другую — пересчитай: за упаковку → за м², за мешок → за кг и т.д.). Для работ — только стоимость труда без материалов, если не сказано иначе.';
   const webSystem = `Ты сметчик. Найди в интернете актуальные цены в рублях в городе ${city} (или ближайшем крупном городе региона).
 Для каждой позиции: цена за единицу — low (дёшево), typical (обычная рыночная), high (дорого); единица измерения; количество (возьми из запроса или вычисли из описания);
-пример конкретного товара или исполнителя (для материалов — марка/модель); 1–3 источника с прямыми ссылками на страницы с ценой (магазины, маркетплейсы, прайсы мастеров).
-Не выдумывай ссылки и цены; отбрасывай акции «−70%», «от 1 ₽» и прошлые годы.
+пример конкретного товара или исполнителя (для материалов — марка/модель); 1–3 источника с прямыми ссылками на страницы с ценой (магазины, маркетплейсы, прайсы мастеров) — сначала продавцы и мастера города ${city}.
+Не выдумывай ссылки и цены; отбрасывай акции «−70%», «от 1 ₽» и прошлые годы. В sources — только страницы, где названа цена именно этой позиции; price — число: цена за единицу с этой страницы. Нет такой страницы — sources пустой.
 ${unitRule}${opts.strict ? '\nМинимум 2 независимых источников на позицию; typical — медиана реальных предложений города, а не минимальная цена.' : ''}
-Ответ — только JSON: {"items":[{"name","kind":"material|work","unit","quantity","low","typical","high","example","sources":[{"title","url","price"}]}]} в том же порядке.`;
+Ответ — только JSON: {"items":[{"n","name","kind":"material|work","unit","quantity","low","typical","high","example","sources":[{"title","url","price"}]}]}; n — номер позиции из запроса. Верни каждую позицию запроса один раз, в том же порядке.`;
+  return { system: webSystem, content: `Город: ${city}. Цены в магазинах и у мастеров города ${city}.\n${list}`, list, unitRule };
+}
+
+async function askModel(city, items, opts = {}) {
+  const { apiKey, base, helperModels } = config.openrouter;
+  // «quality» (estimates from documents): a strong model and more sources per line.
+  const primary = opts.model || helperModels[0] || 'anthropic/claude-haiku-5.5';
+  const { system: webSystem, content, list, unitRule } = pricePrompt(city, items, opts);
   // Hermes: цены из знания рынка (батч ~1 мин, без лимита 300 с на веб-агента); веб с ссылками — путь OpenRouter.
   const knowledgeSystem = `Ты сметчик. Оцени актуальные рыночные цены в рублях в городе ${city} (или ближайшем крупном городе региона) на текущий год по своему знанию рынка — без веб-поиска.
 Для каждой позиции: цена за единицу — low (дёшево), typical (обычная рыночная), high (дорого); единица измерения; количество (возьми из запроса или вычисли из описания);
 пример конкретного товара или исполнителя (марка/тип). Ссылки не нужны — поле sources оставь пустым.
 ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночная медиана города, а не минимальная цена.' : ''}
-Ответ — только JSON: {"items":[{"name","kind":"material|work","unit","quantity","low","typical","high","example","sources":[]}]} в том же порядке.`;
+Ответ — только JSON: {"items":[{"n","name","kind":"material|work","unit","quantity","low","typical","high","example","sources":[]}]}; n — номер позиции из запроса. Верни каждую позицию запроса один раз, в том же порядке.`;
   // Money on OpenRouter — web prices with links; otherwise — market knowledge via Hermes.
   // webOnly (the weekly price collection): real offers with links or nothing — never prices «from memory».
   const useHermes = !opts.webOnly && (opts.hermes === true || (hasHermesJson() && !(await orAlive())));
@@ -126,28 +192,47 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
     markUnmetered(); addUnmeteredEstimate('hermes');
     try {
       const result = await hermes.json({ system, messages: [{ role: 'user', text: list }], maxTokens: 8_000, timeoutMs: 420_000 });
-      const items = Array.isArray(result) ? result : result?.items;
-      if (Array.isArray(items) && items.length) return items.filter((it) => it && it.name);
+      const rows = Array.isArray(result) ? result : result?.items;
+      if (Array.isArray(rows) && rows.length) return alignRows(items, rows.filter((it) => it && it.name));
       console.warn(`[estimate] hermes prices: пустой или неверный ответ: ${JSON.stringify(result).slice(0, 200)}`);
     } catch (error) { console.warn(`[estimate] hermes prices failed: ${error.message}`); }
   }
   if (!apiKey) throw new ApiError(503, 'ИИ не настроен на сервере.');
-  const response = await request(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: list }],
-      // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
-      // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
-      max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, ...noTraining(), plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
-  }, 240_000);
-  const body = await readJSON(response);
-  addCost(body?.usage);
-  if (response.status === 402) throw outOfFunds('OpenRouter: на счёте закончились кредиты. Пополните баланс.');
-  if (response.status === 403 && /limit/i.test(body?.error?.message || '')) throw outOfFunds('OpenRouter: ключ сервера исчерпал свой лимит расходов.');
-  if (!response.ok) throw new ApiError(502, 'Поиск цен не ответил. Попробуйте позже.');
-  const text = body?.choices?.[0]?.message?.content ?? '';
-  const parsed = parseLooseJSON(text);
-  return Array.isArray(parsed?.items) ? parsed.items : [];
+  const once = async (slug) => {
+    // Модели не Anthropic OpenRouter раздаёт нескольким поставщикам: первым — самый быстрый, а не случайный (замер
+    // 14.12.2026: поставщик с ошибкой через 15 с держал всю пачку). Anthropic не трогаем: встроенный поиск есть не у всех.
+    const provider = { ...(noTraining().provider || {}), ...(/^anthropic\//.test(slug) ? {} : { sort: 'latency' }) };
+    const response = await request(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: `${slug}:online`, messages: [{ role: 'system', content: system }, { role: 'user', content }],
+        // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
+        // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
+        max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, ...(Object.keys(provider).length ? { provider } : {}),
+        plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
+    }, 240_000);
+    const body = await readJSON(response);
+    addCost(body?.usage);
+    if (response.status === 402) throw outOfFunds('OpenRouter: на счёте закончились кредиты. Пополните баланс.');
+    if (response.status === 403 && /limit/i.test(body?.error?.message || '')) throw outOfFunds('OpenRouter: ключ сервера исчерпал свой лимит расходов.');
+    if (!response.ok) throw new ApiError(502, 'Поиск цен не ответил. Попробуйте позже.', { retryable: true });
+    const choice = body?.choices?.[0];
+    const text = choice?.message?.content ?? '';
+    // Оборванный ответ: целые строки остаются (каждая — по своему номеру), недостающие уйдут на повторный поиск.
+    if (choice?.finish_reason === 'length') console.warn(`[estimate] ответ с ценами оборван по длине (${slug}, позиций ${items.length})`);
+    const parsed = parseLooseJSON(text);
+    return alignRows(items, Array.isArray(parsed?.items) ? parsed.items : Array.isArray(parsed) ? parsed : []);
+  };
+  try {
+    return await once(primary);
+  } catch (error) {
+    // Нет денег — запасная модель не поможет; иначе один раз пробуем другого поставщика (сбой, таймаут, не JSON).
+    const spare = opts.fallbackModel === undefined ? fallbackModel(primary) : opts.fallbackModel;
+    if (isOutOfFunds(error) || !spare || spare === primary) throw error;
+    console.warn(`[estimate] ${primary}: ${error.message} — пробуем ${spare}`);
+    checkBudget(PRICE_SEARCH_USD);
+    return once(spare);
+  }
 }
 
 /** Сколько позиций придётся искать (нет свежей цены в кэше или есть уточнение) — по ним считается цена задачи. */
@@ -201,7 +286,7 @@ export async function priceEstimate(body, opts = {}) {
     let priced = 0;
     const left = [];
     const keep = (batch, found) => batch.forEach((it, i) => {
-      const row = found[i] && sanitize({ ...found[i], name: it.name, kind: it.kind, quantity: it.quantity || found[i].quantity });
+      const row = found[i] && sanitize({ ...found[i], name: it.name, kind: it.kind, quantity: it.quantity || found[i].quantity }, { strict: Boolean(opts.strict) });
       if (row) { cache[keyOf(it)] = { at: Date.now(), row }; priced += 1; } else left.push(it);
     });
     (await mapLimit(batches, useHermes ? 1 : 6, tryAsk)).forEach((found, b) => keep(batches[b], found));
