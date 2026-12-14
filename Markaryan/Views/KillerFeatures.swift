@@ -335,8 +335,9 @@ struct ReceiptScanView: View {
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if let reading { resultCard(reading) }
                 if reading == nil && photo != nil && !busy {
+                    Text("QR на чеке не нашли — прочитаем фото ИИ").font(.footnote).foregroundStyle(Theme.muted)
                     PrimaryButton(title: "Прочитать чек", icon: "text.viewfinder") { Task { await read() } }
-                    PaidNote(kind: "vision")
+                    ReceiptAIPriceNote()
                 }
             }
             .padding(20)
@@ -639,5 +640,23 @@ private struct KillerHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard(radius: Theme.Radius.card)
         .onAppear { bounce.toggle() }
+    }
+}
+
+/// Цена чтения чека без QR — до запуска. С QR чек читается бесплатно.
+struct ReceiptAIPriceNote: View {
+    @ObservedObject private var billing = BillingCenter.shared
+    /// TODO: серверная цена чека без QR (`credits(for: "receipt")`); пока её нет — 3 кредита, как решил дизайнер.
+    static let fallbackCredits = 3
+
+    var body: some View {
+        if billing.credits(for: "receipt") != nil || billing.credits(for: "vision") != nil {
+            PaidNote(kind: billing.credits(for: "receipt") != nil ? "receipt" : "vision")
+        } else {
+            HStack(spacing: 6) {
+                Text("Стоит").font(.caption).foregroundStyle(Theme.muted)
+                CreditTag(credits: Self.fallbackCredits)
+            }
+        }
     }
 }
