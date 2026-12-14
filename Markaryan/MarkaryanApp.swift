@@ -410,7 +410,7 @@ struct RootView: View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
-                Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorkHubView() } }
+                Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { ProfileTabView() } }
@@ -422,7 +422,7 @@ struct RootView: View {
                 tabStack { LiveHomeView() }
                     .tabItem { Label("Дом", systemImage: "house.fill") }
                     .tag(0)
-                tabStack { WorkHubView() }
+                tabStack { WorksTabView() }
                     .tabItem { Label("Работы", systemImage: "hammer.fill") }
                     .tag(3)
                 tabStack { MoneyHubView() }

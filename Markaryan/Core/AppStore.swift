@@ -907,8 +907,10 @@ extension SmetaProBackup {
         try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
     }
 
-    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены).
-    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws {
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). Возвращает id фото — оно появится
+    /// в списке, когда файл запишется.
+    @discardableResult
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws -> UUID {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
@@ -920,6 +922,7 @@ extension SmetaProBackup {
             let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
             self?.photoSaved(photo, ok: saved, object: object)
         }
+        return id
     }
 
     /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
@@ -1072,6 +1075,23 @@ extension SmetaProBackup {
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         if id == activeProjectID { scheduleStamps() }
         BudgetActivityCenter.shared.refresh()
+    }
+
+    // MARK: «Работы и приёмка» — в объекте (график, замечания, отчёты, акты)
+
+    /// Работы открытого объекта; объекта нет — пусто.
+    var objectWorks: ObjectWorks { activeWorkspace?.works ?? ObjectWorks() }
+
+    /// Изменить «Работы» открытого объекта. Хранится в объекте: уходит соавторам и в резервную копию.
+    func updateWorks(_ change: (inout ObjectWorks) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].works ?? ObjectWorks()
+        change(&book)
+        let next: ObjectWorks? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].works != next else { return }
+        projectWorkspaces[index].works = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
     }
 
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
