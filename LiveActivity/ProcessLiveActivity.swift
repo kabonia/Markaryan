@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-// MARK: - Расширение СметаПро: долгие процессы в Dynamic Island и на экране блокировки.
+// MARK: - Расширение СтройПлан 3D: долгие процессы в Dynamic Island и на экране блокировки.
 // Модель и виды — в Markaryan/Core/LiveActivityViews.swift (общий файл с приложением).
 
 @main

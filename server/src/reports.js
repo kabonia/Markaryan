@@ -33,9 +33,9 @@ export async function report(body, ip) {
   if (token && chat) {
     // В Telegram — только «ошибка на экране X» (SUPPORT_TELEGRAM=full — с текстом ошибки); целиком — в reports.log.
     const text = process.env.SUPPORT_TELEGRAM !== 'full'
-      ? `⚠️ СметаПро: ошибка на экране «${item.screen || '—'}»${item.autoFixed ? ' (исправлена автоматически)' : ''} · версия ${item.appVersion || '—'}`
+      ? `⚠️ СтройПлан 3D: ошибка на экране «${item.screen || '—'}»${item.autoFixed ? ' (исправлена автоматически)' : ''} · версия ${item.appVersion || '—'}`
       : [
-      `⚠️ СметаПро: ошибка${item.autoFixed ? ' (исправлена автоматически)' : ''}`,
+      `⚠️ СтройПлан 3D: ошибка${item.autoFixed ? ' (исправлена автоматически)' : ''}`,
       `Экран: ${item.screen || '—'}`,
       item.action ? `Действие: ${item.action}` : '',
       `Ошибка: ${item.error}`,

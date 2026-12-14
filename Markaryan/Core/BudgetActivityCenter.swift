@@ -176,7 +176,7 @@ struct BudgetLiveActivityToggle: View {
             Toggle(isOn: binding) { label }
                 .tint(Theme.accent)
             if center.blocked {
-                Label("Включите Live Activity для СметаПро в Настройках iOS", systemImage: "exclamationmark.circle.fill")
+                Label("Включите Live Activity для СтройПлан 3D в Настройках iOS", systemImage: "exclamationmark.circle.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
                     .transition(.opacity)
             }

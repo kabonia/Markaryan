@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Обновление сервера СметаПро до main одной командой (под root на сервере):
+# Обновление сервера СтройПлан 3D до main одной командой (под root на сервере):
 #   bash <(curl -fsSL https://raw.githubusercontent.com/kabonia/Markaryan/main/server/deploy/update.sh)
 # Сам находит сервер (systemd smetapro-ai / artstroy-ai или docker compose), делает копию кода, данных и настроек,
 # дописывает новые настройки, обновляет код, не трогая data/, .env и собранные на сервере цены, перезапускает,

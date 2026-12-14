@@ -145,7 +145,7 @@ final class BillingCenter: ObservableObject {
                     await transaction.finish()
                     message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
                 case .otherAccount:
-                    message = "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.".tr
+                    message = "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.".tr
                 case .notDelivered:
                     message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
                 }
@@ -172,7 +172,7 @@ final class BillingCenter: ObservableObject {
         let outcomes = await sendAll(all)
         if all.isEmpty { message = "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.".tr }
         else if outcomes.contains(.notDelivered) { message = "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.".tr }
-        else if outcomes.contains(.otherAccount) { message = "Подписка оформлена на другой аккаунт СметаПро (например, на старом iPhone). Напишите в поддержку — перенесём.".tr }
+        else if outcomes.contains(.otherAccount) { message = "Подписка оформлена на другой аккаунт СтройПлан 3D (например, на старом iPhone). Напишите в поддержку — перенесём.".tr }
         else { message = "Покупки восстановлены.".tr }
     }
 
