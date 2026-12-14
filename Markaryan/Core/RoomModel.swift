@@ -168,6 +168,65 @@ struct RoomModel {
     func count(_ layer: RoomModelItem.Layer) -> Int { items.filter { $0.layer == layer }.count }
 }
 
+// MARK: - Сверка с рулеткой: план растянут по горизонтали — модель растягивается вместе с ним
+
+extension RoomModelRoom {
+    /// Комната, растянутая по горизонтали в `factor` раз вокруг точки плана `c` (высоты не меняются). Сверка с рулеткой
+    /// растягивает план — а сетка лидара осталась в масштабе скана: комната для сборки сжимается обратно (1 / factor).
+    func scaled(_ factor: Float, around c: SIMD2<Float>) -> RoomModelRoom {
+        func flat(_ p: SIMD2<Float>) -> SIMD2<Float> { c + (p - c) * factor }
+        var room = self
+        room.polygon = polygon.map(flat)
+        room.walls = walls.map { RoomModelWall(a: flat($0.a), b: flat($0.b), height: $0.height) }
+        room.openings = openings.map { var o = $0; o.a = flat($0.a); o.b = flat($0.b); return o }
+        room.boxes = boxes.map { box in
+            var b = box
+            let p = flat(SIMD2(box.center.x, box.center.z))
+            b.center = SIMD3(p.x, box.center.y, p.y)
+            b.size = SIMD3(box.size.x * factor, box.size.y, box.size.z * factor)
+            return b
+        }
+        return room
+    }
+}
+
+extension RoomModel {
+    /// Готовая модель, растянутая по горизонтали в `factor` раз вокруг точки плана `c`: встаёт на план после сверки с рулеткой.
+    func scaled(_ factor: Float, around c: SIMD2<Float>) -> RoomModel {
+        guard abs(factor - 1) > 1e-6 else { return self }
+        func point(_ p: SIMD3<Float>) -> SIMD3<Float> { SIMD3(c.x + (p.x - c.x) * factor, p.y, c.y + (p.z - c.y) * factor) }
+        func stretch(_ axis: SIMD3<Float>) -> (axis: SIMD3<Float>, by: Float) {
+            let moved = SIMD3(axis.x * factor, axis.y, axis.z * factor)
+            let length = RoomModelGeometry.length(moved)
+            return length > 1e-6 ? (moved / length, length) : (axis, 1)
+        }
+        var model = self
+        model.surfaces = surfaces.map { surface in
+            var s = surface
+            let u = stretch(surface.u), v = stretch(surface.v)
+            s.origin = point(surface.origin)
+            s.u = u.axis; s.v = v.axis
+            s.width = surface.width * u.by; s.height = surface.height * v.by
+            s.quads = surface.quads.map { SIMD4($0.x * u.by, $0.y * v.by, $0.z * u.by, $0.w * v.by) }
+            s.outline = surface.outline.map { SIMD2($0.x * u.by, $0.y * v.by) }
+            return s
+        }
+        model.items = items.map { item in
+            var i = item
+            i.mesh.positions = item.mesh.positions.map(point)
+            i.min = point(item.min); i.max = point(item.max)
+            return i
+        }
+        model.stats.gaps = stats.gaps.map { gap in
+            var g = gap
+            let p = point(SIMD3(gap.x, gap.y, gap.z))
+            g.x = p.x; g.z = p.z
+            return g
+        }
+        return model
+    }
+}
+
 // MARK: - Геометрия на плоскости
 
 enum RoomModelGeometry {

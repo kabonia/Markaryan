@@ -1587,6 +1587,10 @@ extension ProStudioView {
                 Toggle(isOn: furnitureLayer) { Label("Мебель", systemImage: "sofa") }
                 Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
                 Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
+                // Комнаты, снятые с 3D‑моделью: поверх макета — цветной скан, как комната выглядела при съёмке.
+                if studio.rooms.contains(where: { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }) {
+                    Toggle(isOn: $studio.layers.scan) { Label("Скан как есть", systemImage: "cube.transparent") }
+                }
                 // Привязки, замок стен, единицы — в одном листе.
                 Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки…", systemImage: "slider.horizontal.3") }
             }

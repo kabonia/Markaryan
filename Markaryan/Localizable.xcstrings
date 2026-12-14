@@ -551,6 +551,52 @@
         }
       }
     },
+    "%@ · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld"
+          }
+        }
+      }
+    },
+    "%@ · в цвете снято %lld %%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld %% captured in color"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld %% captado en color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 已彩色拍摄 %lld %%"
+          }
+        }
+      }
+    },
     "%@ · вариантов: %lld": {
       "localizations": {
         "en": {
@@ -3081,6 +3127,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "3D 模型尚未生成。"
+          }
+        }
+      }
+    },
+    "3D‑модель как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo 3D tal cual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样 3D 模型"
+          }
+        }
+      }
+    },
+    "3D‑модель как есть — собирается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model as is — building"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo 3D tal cual: en preparación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样 3D 模型——正在生成"
+          }
+        }
+      }
+    },
+    "3D‑модель не сохранилась": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 3D model was not saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo 3D no se guardó"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 模型未保存"
           }
         }
       }
@@ -10494,6 +10609,29 @@
         }
       }
     },
+    "Бытовая техника": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliances"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electrodomésticos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家电"
+          }
+        }
+      }
+    },
     "Бюджет": {
       "localizations": {
         "en": {
@@ -10739,6 +10877,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "加入项目预算"
+          }
+        }
+      }
+    },
+    "В кадре человек. Попросите отойти — это место досниму без него.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A person is in the frame. Ask them to step aside — I'll capture this spot without them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay una persona en el encuadre. Pídele que se aparte: captaré esta zona sin ella."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面中有人。请让对方走开——我会在没人时补拍这里。"
           }
         }
       }
@@ -11057,6 +11218,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "存入项目照片日志"
+          }
+        }
+      }
+    },
+    "В цвете снято %lld %% · кадров %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% captured in color · %lld frames"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% captado en color · %lld fotogramas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已彩色拍摄 %lld %% · %lld 帧"
+          }
+        }
+      }
+    },
+    "В цвете снято не всё": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not everything is captured in color"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No todo está captado en color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未全部彩色拍摄"
           }
         }
       }
@@ -15896,6 +16103,29 @@
         }
       }
     },
+    "Всё снято в цвете — нажмите «Готово».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is captured in color — tap Done."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo está captado en color: toca «Listo»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已全部彩色拍摄——请点“完成”。"
+          }
+        }
+      }
+    },
     "Всё сохранённое — в «Мои расчёты».": {
       "extractionState": "manual",
       "localizations": {
@@ -19274,6 +19504,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成"
+          }
+        }
+      }
+    },
+    "Готово %lld %%. Можно пользоваться приложением — модель появится здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% done. You can keep using the app — the model will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo al %lld %%. Puedes seguir usando la app: el modelo aparecerá aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld %%。可以继续使用应用——模型会出现在这里。"
           }
         }
       }
@@ -23342,6 +23595,29 @@
         }
       }
     },
+    "Для чего: показать комнату «до», сверить ремонт с тем, что было, отдать точный макет дизайнеру или в 3D‑студию. Всё считается на iPhone — кадры никуда не уходят.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What for: show the room “before”, compare the renovation with what was there, hand an accurate model to a designer or to the 3D studio. Everything is computed on the iPhone — frames are not sent anywhere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para qué: mostrar la habitación «antes», comparar la reforma con lo que había, pasar un modelo exacto al diseñador o al estudio 3D. Todo se calcula en el iPhone: los fotogramas no se envían a ningún sitio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用途：展示房间“改造前”的样子，将装修与原状对比，把精确模型交给设计师或导入 3D 工作室。全部在 iPhone 上计算——画面不会上传。"
+          }
+        }
+      }
+    },
     "Для этого расчёта угол ската должен быть больше 0° и меньше 75°.": {
       "extractionState": "manual",
       "localizations": {
@@ -26147,6 +26423,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "再生成一个方案"
+          }
+        }
+      }
+    },
+    "Ещё и цветная 3D‑модель комнаты, как она есть сейчас: стены ровно по плану, мебель и техника — отдельными слоями, их можно скрыть. Людей и следы движения убираем. После скана — минута досъёмки с подсказками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus a color 3D model of the room as it is now: walls exactly on the plan, furniture and appliances as separate layers you can hide. People and motion traces are removed. After the scan, a minute of guided extra capture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Además, un modelo 3D en color de la habitación tal como está ahora: paredes exactamente según el plano, muebles y electrodomésticos en capas separadas que se pueden ocultar. Quitamos las personas y los rastros de movimiento. Tras el escaneo, un minuto de captura adicional guiada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外生成房间当前状态的彩色 3D 模型：墙面严格按平面图，家具和家电为独立图层，可以隐藏。人物和移动痕迹会被去除。扫描后再按提示补拍约一分钟。"
           }
         }
       }
@@ -36289,6 +36588,52 @@
         }
       }
     },
+    "Комната в цвете, как снята: %lld %% поверхностей, предметов — %lld. Мебель и технику можно скрыть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room in color, as captured: %lld %% of surfaces, %lld items. Furniture and appliances can be hidden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación en color, tal como se captó: %lld %% de las superficies, %lld objetos. Los muebles y electrodomésticos se pueden ocultar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彩色房间，原样呈现：表面 %lld %%，物品 %lld 件。家具和家电可以隐藏。"
+          }
+        }
+      }
+    },
+    "Комната в цвете, как снята: %lld %% поверхностей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room in color, as captured: %lld %% of surfaces."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación en color, tal como se captó: %lld %% de las superficies."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彩色房间，原样呈现：表面 %lld %%。"
+          }
+        }
+      }
+    },
     "Комната по размерам": {
       "extractionState": "manual",
       "localizations": {
@@ -37474,6 +37819,29 @@
         }
       }
     },
+    "Коснитесь предмета, чтобы скрыть его. «Остальное» — неопознанные вещи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an item to hide it. “Other” means unrecognized things."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca un objeto para ocultarlo. «Otros» son cosas no reconocidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点物品即可隐藏。“其他”是未识别的物件。"
+          }
+        }
+      }
+    },
     "Коснитесь строки, когда купили, — она зачеркнётся.": {
       "extractionState": "manual",
       "localizations": {
@@ -37907,6 +38275,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "克拉斯诺亚尔斯克边疆区"
+          }
+        }
+      }
+    },
+    "Красные места закрывал человек — снимите их ещё раз, когда он отойдёт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red spots were blocked by a person — capture them again once they step aside."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las zonas rojas las tapaba una persona: vuelve a captarlas cuando se aparte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红色位置曾被人挡住——等对方走开后再拍一次。"
           }
         }
       }
@@ -40982,6 +41373,29 @@
         }
       }
     },
+    "Людей и следы движения убрали.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People and motion traces were removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se quitaron las personas y los rastros de movimiento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已去除人物和移动痕迹。"
+          }
+        }
+      }
+    },
     "Люди в кадре спрятаны сами. Деревья дают тени — их видно на крыше и панелях.": {
       "extractionState": "manual",
       "localizations": {
@@ -42923,6 +43337,29 @@
         }
       }
     },
+    "Медленнее — кадры смазываются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slower — the frames are blurring."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más despacio: los fotogramas salen movidos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "慢一点——画面模糊了。"
+          }
+        }
+      }
+    },
     "Медленнее — камера не успевает": {
       "extractionState": "manual",
       "localizations": {
@@ -42965,6 +43402,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请将镜头缓慢对准光线充足的表面"
+          }
+        }
+      }
+    },
+    "Медленно обведите камерой всю комнату: стены, пол, потолок и мебель со всех сторон.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slowly sweep the camera over the whole room: walls, floor, ceiling and furniture from all sides."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre despacio toda la habitación con la cámara: paredes, suelo, techo y muebles por todos los lados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机慢慢扫过整个房间：墙面、地面、天花板，以及家具的各个侧面。"
           }
         }
       }
@@ -45746,6 +46206,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请将相机对准房屋"
+          }
+        }
+      }
+    },
+    "Наведите камеру на оранжевые места — они ещё не сняты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the camera at the orange spots — they aren't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunta la cámara a las zonas naranjas: aún no están captadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将相机对准橙色位置——那里还没拍到。"
           }
         }
       }
@@ -48797,6 +49280,29 @@
         }
       }
     },
+    "Не снято · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not captured · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin captar · %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未拍到 · %lld"
+          }
+        }
+      }
+    },
     "Не сохранять": {
       "localizations": {
         "en": {
@@ -51615,6 +52121,29 @@
         }
       }
     },
+    "Обведите камерой оранжевые места на стене перед вами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sweep the camera over the orange spots on the wall in front of you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasa la cámara por las zonas naranjas de la pared que tienes delante."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机扫过面前墙上的橙色位置。"
+          }
+        }
+      }
+    },
     "Обведите комнату камерой — получите длины и площадь.": {
       "extractionState": "manual",
       "localizations": {
@@ -51749,6 +52278,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "6 人餐桌"
+          }
+        }
+      }
+    },
+    "Обернитесь — стена позади ещё не снята.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn around — the wall behind you isn't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date la vuelta: la pared de atrás aún no está captada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转过身——身后的墙还没拍到。"
           }
         }
       }
@@ -54623,6 +55175,98 @@
         }
       }
     },
+    "Опустите камеру — пол ещё не снят.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower the camera — the floor isn't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baja la cámara: el suelo aún no está captado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放低相机——地面还没拍到。"
+          }
+        }
+      }
+    },
+    "Оранжевое не попало в кадр — эти места дорисованы по соседним.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange was out of frame — these spots are filled in from nearby areas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo naranja quedó fuera de cuadro: esas zonas se completaron con las contiguas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "橙色未入镜——这些位置已按邻近区域补全。"
+          }
+        }
+      }
+    },
+    "Оранжевое не попало в кадр, красное закрывал человек — эти места дорисованы по соседним.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange was out of frame, red was blocked by a person — these spots are filled in from nearby areas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo naranja quedó fuera de cuadro, lo rojo lo tapaba una persona: esas zonas se completaron con las contiguas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "橙色未入镜，红色被人挡住——这些位置已按邻近区域补全。"
+          }
+        }
+      }
+    },
+    "Оранжевое — ещё не снято. Людей и лишнее движение в модель не берём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange — not captured yet. People and stray motion don't go into the model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naranja: aún sin captar. Las personas y el movimiento ajeno no entran en el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "橙色——尚未拍到。人物和多余的移动不会进入模型。"
+          }
+        }
+      }
+    },
     "Оренбург": {
       "extractionState": "manual",
       "localizations": {
@@ -54848,6 +55492,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "还需扫描："
+          }
+        }
+      }
+    },
+    "Остальное": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
           }
         }
       }
@@ -59354,6 +60021,29 @@
         }
       }
     },
+    "План + 3D как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan + 3D as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano + 3D tal cual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面图 + 原样 3D"
+          }
+        }
+      }
+    },
     "План 3D": {
       "extractionState": "manual",
       "localizations": {
@@ -59468,6 +60158,29 @@
         }
       }
     },
+    "План и размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan and dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano y medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面图和尺寸"
+          }
+        }
+      }
+    },
     "План квартиры": {
       "extractionState": "manual",
       "localizations": {
@@ -59532,6 +60245,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "户型图:%lld 个房间,%@ 平方米"
+          }
+        }
+      }
+    },
+    "План комнаты собирается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building the room plan…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el plano de la habitación…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成房间平面图…"
           }
         }
       }
@@ -62096,6 +62832,52 @@
         }
       }
     },
+    "Повернитесь налево — там стена ещё не снята.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn left — the wall there isn't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira a la izquierda: esa pared aún no está captada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向左转——那边的墙还没拍到。"
+          }
+        }
+      }
+    },
+    "Повернитесь направо — там стена ещё не снята.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn right — the wall there isn't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira a la derecha: esa pared aún no está captada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右转——那边的墙还没拍到。"
+          }
+        }
+      }
+    },
     "Повернуть на 15°": {
       "extractionState": "manual",
       "localizations": {
@@ -62530,6 +63312,29 @@
         }
       }
     },
+    "Поделиться моделью": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir modelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享模型"
+          }
+        }
+      }
+    },
     "Поделиться отчётом по объекту": {
       "extractionState": "manual",
       "localizations": {
@@ -62640,6 +63445,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "地板垫层"
+          }
+        }
+      }
+    },
+    "Поднимите камеру — потолок ещё не снят.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raise the camera — the ceiling isn't captured yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sube la cámara: el techo aún no está captado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抬高相机——天花板还没拍到。"
           }
         }
       }
@@ -63549,6 +64377,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "把估算表给 2–3 家承包商看，逐项比较他们的报价与市场估价。采购前请按设计图纸复核工程量。"
+          }
+        }
+      }
+    },
+    "Показан": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visible"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已显示"
           }
         }
       }
@@ -65584,6 +66435,29 @@
         }
       }
     },
+    "Потеряно положение — наведите камеру туда, где уже снимали.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position lost — point the camera where you have already scanned."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se perdió la posición: apunta la cámara a donde ya escaneaste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定位丢失——请将相机对准已拍过的位置。"
+          }
+        }
+      }
+    },
     "Потолок": {
       "extractionState": "manual",
       "localizations": {
@@ -66152,6 +67026,29 @@
         }
       }
     },
+    "Предмет %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objeto %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物品 %lld"
+          }
+        }
+      }
+    },
     "Предмет ушёл из кадра — наведите камеру": {
       "extractionState": "manual",
       "localizations": {
@@ -66217,6 +67114,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "物品和场地的 3D 拍摄需使用 iPhone Pro（12 Pro 及更新机型）。完成的模型可在任何 iPhone 上打开；本机可使用“房间扫描”和“照片测量”。"
+          }
+        }
+      }
+    },
+    "Предметы по одному": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items one by one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetos uno a uno"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐个物品"
           }
         }
       }
@@ -66533,6 +67453,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "建房装修都能用：按项目做预算、做室内设计、算材料用量，还能用相机测量。"
+          }
+        }
+      }
+    },
+    "Приложение закрыли, пока модель собиралась, или её файлов нет на этом устройстве. Снимите комнату заново: «Скан комнаты» → «План + 3D как есть».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app was closed while the model was being built, or its files are not on this device. Scan the room again: “Room scan” → “Plan + 3D as is”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app se cerró mientras se creaba el modelo o sus archivos no están en este dispositivo. Escanee la habitación de nuevo: «Escaneo de habitación» → «Plano + 3D tal cual»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型生成时应用被关闭，或此设备上没有模型文件。请重新扫描房间：“房间扫描”→“平面图 + 原样 3D”。"
           }
         }
       }
@@ -77082,6 +78025,29 @@
         }
       }
     },
+    "Скан как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo tal cual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样扫描"
+          }
+        }
+      }
+    },
     "Скан комнаты": {
       "extractionState": "manual",
       "localizations": {
@@ -77877,6 +78843,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "即将开始"
+          }
+        }
+      }
+    },
+    "Скрыт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏"
           }
         }
       }
@@ -79682,6 +80671,29 @@
         }
       }
     },
+    "Снимите комнату заново: «Скан комнаты» → «План + 3D как есть».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the room again: Room scan → “Plan + 3D as is”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea la habitación de nuevo: «Escaneo de habitación» → «Plano + 3D tal cual»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新扫描房间：“房间扫描”→“平面图 + 原样 3D”。"
+          }
+        }
+      }
+    },
     "Снимите комнату из угла, чтобы были видны пол, потолок и дверь.": {
       "extractionState": "manual",
       "localizations": {
@@ -79882,6 +80894,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "快照"
+          }
+        }
+      }
+    },
+    "Снято %lld %%. Неснятые места на 3D‑модели будут дорисованы по соседним и помечены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% captured. Uncaptured spots on the 3D model will be filled in from nearby areas and marked."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captado el %lld %%. Las zonas sin captar del modelo 3D se completarán con las contiguas y quedarán marcadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拍摄 %lld %%。3D 模型上未拍到的位置将按邻近区域补全并标记。"
           }
         }
       }
@@ -80403,6 +81438,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "收集竣工资料和保修文件"
+          }
+        }
+      }
+    },
+    "Собрать модель как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build the model as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear el modelo tal cual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按现状生成模型"
           }
         }
       }
@@ -83367,6 +84425,29 @@
         }
       }
     },
+    "Стены, пол и потолок — ровно по плану, с цветом с кадров.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls, floor and ceiling follow the plan exactly, with color from the frames."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paredes, suelo y techo siguen el plano con exactitud, con el color de los fotogramas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙面、地面和天花板严格按平面图，颜色来自拍摄画面。"
+          }
+        }
+      }
+    },
     "Стереть": {
       "extractionState": "manual",
       "localizations": {
@@ -85786,6 +86867,29 @@
         }
       }
     },
+    "Темно — включите свет, цвет будет точнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark — turn on the light for more accurate color."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está oscuro: enciende la luz, el color será más fiel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "太暗——请开灯，颜色会更准确。"
+          }
+        }
+      }
+    },
     "Тендер": {
       "extractionState": "manual",
       "localizations": {
@@ -86975,6 +88079,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "一分钟精确户型图"
+          }
+        }
+      }
+    },
+    "Точный план сверху: стены, окна, двери, мебель. Для сметы, отделки и дизайна.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An accurate top-down plan: walls, windows, doors, furniture. For estimates, finishes and design."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano exacto desde arriba: paredes, ventanas, puertas, muebles. Para presupuesto, acabados y diseño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确的俯视平面图：墙、窗、门、家具。用于预算、装修和设计。"
           }
         }
       }
@@ -90192,6 +91319,29 @@
         }
       }
     },
+    "Файлы 3D‑модели не найдены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model files not found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron los archivos del modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到 3D 模型文件"
+          }
+        }
+      }
+    },
     "Файлы этого дизайна не найдены на iPhone.": {
       "extractionState": "manual",
       "localizations": {
@@ -92067,6 +93217,29 @@
         }
       }
     },
+    "Цвет и форма · досъёмка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color and shape · extra capture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color y forma · captura adicional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色与形状 · 补拍"
+          }
+        }
+      }
+    },
     "Цвет кровли": {
       "extractionState": "manual",
       "localizations": {
@@ -93301,6 +94474,29 @@
         }
       }
     },
+    "Части здания": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building parts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partes del edificio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建筑构件"
+          }
+        }
+      }
+    },
     "Части не должны перекрываться — каждый предмет только в одном кадре": {
       "localizations": {
         "en": {
@@ -94506,6 +95702,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍摄什么"
+          }
+        }
+      }
+    },
+    "Что снять": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to capture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué captar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄内容"
           }
         }
       }

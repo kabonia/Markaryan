@@ -350,6 +350,31 @@ for cell in partly.missing.prefix(40) {
 let watched = RoomModelCoverage.compute(room: room, views: fromCentre.map { views[$0] })
 check(watched.blockedByPerson > 0 && watched.blockedByPerson < watched.missing.count + 1, "нет отметки «закрывал человек»: \(watched.blockedByPerson)")
 
+// Сверка с рулеткой: план растянут на 3 % — комната для сборки сжимается обратно, готовая модель растягивается.
+do {
+    let k: Float = 1.03
+    let c = SIMD2<Float>(2, 1.5)
+    let back = room.scaled(k, around: c).scaled(1 / k, around: c)
+    check(zip(back.polygon, room.polygon).allSatisfy { RoomModelGeometry.length(SIMD3($0.x - $1.x, 0, $0.y - $1.y)) < 1e-4 }, "комната туда и обратно")
+    let wide = model.scaled(k, around: c)
+    check(wide.surfaces.count == model.surfaces.count && wide.items.count == model.items.count, "растянутая модель: состав")
+    for (a, b) in zip(wide.surfaces, model.surfaces) {
+        let flatU = abs(b.u.y) < 0.5, flatV = abs(b.v.y) < 0.5
+        check(abs(a.width - b.width * (flatU ? k : 1)) < 1e-3 && abs(a.height - b.height * (flatV ? k : 1)) < 1e-3, "растянутая поверхность \(b.kind): \(a.width) × \(a.height)")
+        check(abs(RoomModelGeometry.dot(RoomModelGeometry.cross(a.u, a.v), a.normal) + 1) < 1e-3, "растянутая поверхность: оси")
+        // Углы поверхности встали туда же, куда встали бы точки плана.
+        let corner = b.point(b.width, b.height), moved = a.point(a.width, a.height)
+        let want = SIMD3(c.x + (corner.x - c.x) * k, corner.y, c.y + (corner.z - c.y) * k)
+        check(RoomModelGeometry.length(moved - want) < 2e-3, "растянутая поверхность \(b.kind): угол \(moved) вместо \(want)")
+        check(a.textureWidth == b.textureWidth && a.rgb.count == b.rgb.count, "растянутая поверхность: текстура та же")
+    }
+    if let a = wide.items.first, let b = model.items.first, let p = a.mesh.positions.first, let q = b.mesh.positions.first {
+        check(abs(p.x - (c.x + (q.x - c.x) * k)) < 1e-4 && abs(p.y - q.y) < 1e-6 && abs(p.z - (c.y + (q.z - c.y) * k)) < 1e-4, "растянутый предмет")
+        check(a.max.x - a.min.x > (b.max.x - b.min.x) * 1.02, "растянутый предмет: границы")
+    } else { check(false, "нет предметов для проверки масштаба") }
+    check(model.scaled(1, around: c).surfaces.first?.width == model.surfaces.first?.width, "масштаб 1 — без изменений")
+}
+
 // Без кадров и без сетки модель всё равно есть: ровная комната, цвет — серый.
 let bare = RoomModelBuilder.build(chunks: [], room: room, views: [], image: { _ in nil })
 check(bare.surfaces.count == 6 && bare.items.isEmpty && bare.stats.seen == 0, "пустая модель: \(bare.surfaces.count) поверхностей, \(bare.items.count) предметов")

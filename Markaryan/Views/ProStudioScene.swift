@@ -241,6 +241,9 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var planTool: StudioPlanTool = .select { didSet { if planTool != .select, planTool != oldValue { selection = nil } } }
     @Published var openingTemplate = PlanEditor.OpeningSpec.window(wall: 0, from: 0)
     @Published var layers = StudioLayers() { didSet { if layers != oldValue { applyLayers() } } }
+    /// «Скан как есть»: готовые узлы цветных моделей комнат (по папке модели) и те, что сейчас читаются с диска.
+    private var scanNodes: [String: SCNNode] = [:]
+    private var scanLoading: Set<String> = []
     @Published var panel: StudioPanel?
     @Published var finishSurface: AssistantSurface = .floor
     @Published var brush = false
@@ -1104,6 +1107,57 @@ final class ProStudioController: NSObject, ObservableObject {
         // «Потолок и крыша» снаружи — крыша дома.
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
         if wholeHouse { houseStage.setFurniture(shown) }
+        applyScanLayer()
+    }
+
+    /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
+    private struct ScanNodeBox: @unchecked Sendable { let node: SCNNode }
+
+    /// «Скан как есть»: цветная 3D‑модель комнаты, как снята, — поверх макета, на месте комнаты. Стены скана видны
+    /// только изнутри и стоят на сантиметр ближе к комнате, чем стены макета; слои и скрытые предметы — как выбраны
+    /// в просмотре модели. Узел читается с диска один раз на комнату.
+    private func applyScanLayer() {
+        for (index, room) in rooms.enumerated() {
+            guard let group = roomsNode.childNode(withName: "room-\(index)", recursively: false) else { continue }
+            let existing = group.childNode(withName: "scan3d", recursively: false)
+            guard layers.scan, let link = room.plan.scan3D, RoomScan3DStore.ready(link.folder) else {
+                existing?.isHidden = true
+                continue
+            }
+            let pose = link.matrix
+            let transform = simd_float4x4(SIMD4(pose[0], pose[1], pose[2], pose[3]), SIMD4(pose[4], pose[5], pose[6], pose[7]),
+                                          SIMD4(pose[8], pose[9], pose[10], pose[11]), SIMD4(pose[12], pose[13], pose[14], pose[15]))
+            if let existing {
+                existing.simdTransform = transform
+                existing.isHidden = false
+                continue
+            }
+            if let cached = scanNodes[link.folder] {
+                cached.removeFromParentNode()
+                cached.simdTransform = transform
+                cached.isHidden = false
+                group.addChildNode(cached)
+                continue
+            }
+            guard !scanLoading.contains(link.folder) else { continue }
+            scanLoading.insert(link.folder)
+            let folder = link.folder
+            Task { [weak self] in
+                let loaded = await Task.detached(priority: .userInitiated) { () -> ScanNodeBox? in
+                    guard let model = RoomScan3DStore.load(folder) else { return nil }
+                    let node = RoomScan3DScene.node(model, folder: folder, lift: 0.012)
+                    RoomScan3DScene.apply(RoomScan3DStore.shown(folder), to: node, items: model.items)
+                    // Тени от скана не нужны: на его кадрах свет уже есть.
+                    node.enumerateHierarchy { child, _ in child.castsShadow = false }
+                    return ScanNodeBox(node: node)
+                }.value
+                guard let self else { return }
+                self.scanLoading.remove(folder)
+                guard let loaded else { return }
+                self.scanNodes[folder] = loaded.node
+                self.applyScanLayer()
+            }
+        }
     }
 
     /// «Вид и привязки»: «Скрыть мебель» включили или выключили — предметы прячутся и появляются, скрытые не выбраны.
