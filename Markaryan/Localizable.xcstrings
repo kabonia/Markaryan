@@ -46393,6 +46393,29 @@
         }
       }
     },
+    "Дальше · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步 · %@"
+          }
+        }
+      }
+    },
     "Дальше стена — двигать некуда": {
       "extractionState": "manual",
       "localizations": {
