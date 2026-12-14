@@ -549,7 +549,7 @@ struct ShoppingListView: View {
                 Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Комнаты", icon: "square.split.bottomrightquarter") }
                 Button {
                     // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
-                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: "moneyHub.section")
+                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: MoneyHubView.pendingKey)
                     if store.tab == 1 { dismiss() } else { store.tab = 1 }
                 } label: { SecondaryActionLabel(title: "Смета", icon: "function") }
             }
