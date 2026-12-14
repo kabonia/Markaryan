@@ -43,9 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29) — номер запуска + 100.
+      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29) — номер запуска + 200 (в App Store уже есть 169).
       - name: Номер сборки
-        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 200))" >> "$GITHUB_ENV"
 
       - name: Проверка секретов
         run: |
