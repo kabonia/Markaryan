@@ -50,7 +50,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: "Добро пожаловать в СметаПро"
+        case .home: "Добро пожаловать в СтройПлан 3D"
         case .estimates: "Сметы"
         case .docEstimate: "Смета по документам"
         case .fullEstimate: "Типовая смета объекта"

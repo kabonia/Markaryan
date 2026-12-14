@@ -1152,7 +1152,7 @@ async function handleHH(req, res, url) {
     if (url.searchParams.get('error')) return page(res, 400, 'Подключение отменено', 'hh.ru не дал доступ. Откройте ссылку подключения ещё раз.');
     try {
       const result = await hh.finishOAuth(url.searchParams.get('code') || '', url.searchParams.get('state') || '');
-      return page(res, 200, 'hh.ru подключён ✓', `Аккаунт работодателя «${result.employer}» подключён к серверу СметаПро. Вакансии публикует только владелец (ключ администратора), отклики и чат — по ссылке заявки. Это окно можно закрыть.`);
+      return page(res, 200, 'hh.ru подключён ✓', `Аккаунт работодателя «${result.employer}» подключён к серверу СтройПлан 3D. Вакансии публикует только владелец (ключ администратора), отклики и чат — по ссылке заявки. Это окно можно закрыть.`);
     } catch (error) {
       return page(res, error.status || 500, 'Не получилось', error.message || 'Ошибка подключения.');
     }
@@ -1287,7 +1287,7 @@ async function handleMarket(req, res, url, provider, slug, title) {
     if (url.searchParams.get('error')) return page(res, 400, 'Подключение отменено', `${title} не дал доступ. Откройте ссылку подключения ещё раз.`);
     try {
       const result = await provider.finishOAuth(url.searchParams.get('code') || '', url.searchParams.get('state') || '');
-      return page(res, 200, `${title} подключён ✓`, `Аккаунт «${result.name}» подключён к серверу СметаПро. Вакансии на ${title} публикует только владелец (ключ администратора), отклики и чат — по ссылке заявки. Это окно можно закрыть.`);
+      return page(res, 200, `${title} подключён ✓`, `Аккаунт «${result.name}» подключён к серверу СтройПлан 3D. Вакансии на ${title} публикует только владелец (ключ администратора), отклики и чат — по ссылке заявки. Это окно можно закрыть.`);
     } catch (error) {
       return page(res, error.status || 500, 'Не получилось', error.message || 'Ошибка подключения.');
     }

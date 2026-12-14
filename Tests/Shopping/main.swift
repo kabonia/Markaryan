@@ -156,10 +156,10 @@ check(store.load("p1") == nil, "удалили")
 try? FileManager.default.removeItem(at: dir)
 
 // 9. Тексты.
-let share = list.shareText(footer: "СметаПро")
+let share = list.shareText(footer: "СтройПлан 3D")
 check(share.hasPrefix("СПИСОК ПОКУПОК · КВАРТИРА"), "заголовок списка: \(share.prefix(40))")
 check(share.contains("☐ Плиточный клей — 11 мешков по 25 кг"), "строка клея: \(share)")
-check(share.hasSuffix("СметаПро"), "подпись")
+check(share.hasSuffix("СтройПлан 3D"), "подпись")
 check(list.reminderBody().contains("Плиточный клей"), "напоминание называет покупки")
 check(ShoppingText.plural(21, "мешок", "мешка", "мешков") == "мешок" && ShoppingText.plural(12, "мешок", "мешка", "мешков") == "мешков", "склонения")
 check(!ShoppingSuggestions.forgotten(in: list).isEmpty, "подсказки забытого")

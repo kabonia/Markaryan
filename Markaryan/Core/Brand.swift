@@ -6,13 +6,16 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Brand constants
 
 enum Brand {
-    /// Название приложения на языке интерфейса: «СтройПлан 3D», «BuildPlan 3D», «PlanObra 3D», «建筑规划 3D».
-    static var name: String { name(for: AppLanguage.code) }
-    static func name(for code: String) -> String {
-        if code.hasPrefix("ru") { return "СтройПлан 3D" }
-        if code.hasPrefix("es") { return "PlanObra 3D" }
-        if code.hasPrefix("zh") { return "建筑规划 3D" }
-        return "BuildPlan 3D"
+    /// Как на экране «Домой» (CFBundleDisplayName в InfoPlist.xcstrings): «СтройПлан 3D» по‑русски, «PlanObra 3D»
+    /// по‑испански, «建筑规划 3D» по‑китайски, «BuildPlan 3D» на английском и других языках.
+    static var name: String { "\(wordmark) 3D" }
+    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, зелёным — акцентом «Макета».
+    static var wordmark: String {
+        let code = AppLanguage.code
+        if code.hasPrefix("ru") { return "СтройПлан" }
+        if code.hasPrefix("es") { return "PlanObra" }
+        if code.hasPrefix("zh") { return "建筑规划" }
+        return "BuildPlan"
     }
     /// Стиль «Макет» в документах, чертежах и водяных знаках: белый гипс и одна зелёная деталь.
     /// `markGreen` (#1FA67F) — знаки, линии и крупные заголовки; `markGreenText` (#138566) — мелкий текст на белом
@@ -340,7 +343,7 @@ extension View {
     }
 }
 
-/// App logo drawn in code: an emerald tile with a tape measure.
+/// Логотип приложения — плитка значка (BrandMark): макет дома на «острове» с газоном, планом и рулеткой.
 struct AppMark: View {
     var size: CGFloat = 40
     var body: some View {

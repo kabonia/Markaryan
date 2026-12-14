@@ -19298,25 +19298,25 @@
         }
       }
     },
-    "Готовые фотореалистичные кадры, сделанные в СметаПро, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».": {
+    "Готовые фотореалистичные кадры, сделанные в СтройПлан 3D, и стили для вашей комнаты. Понравилось — нажмите «Сделать так у себя».": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photoreal images made in SmetaPro and styles for your room. Like one? Tap “Do it at my place”."
+            "value": "Photoreal images made in BuildPlan 3D and styles for your room. Like one? Tap “Do it at my place”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imágenes fotorrealistas hechas en SmetaPro y estilos para tu habitación. ¿Te gusta? Toca «Hacerlo en mi casa»."
+            "value": "Imágenes fotorrealistas hechas en PlanObra 3D y estilos para tu habitación. ¿Te gusta? Toca «Hacerlo en mi casa»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro 制作的写实效果图和适合您房间的风格。喜欢就点“在我家这样做”。"
+            "value": "建筑规划 3D 制作的写实效果图和适合您房间的风格。喜欢就点“在我家这样做”。"
           }
         }
       }
@@ -23745,25 +23745,25 @@
         }
       }
     },
-    "Добро пожаловать в СметаПро": {
+    "Добро пожаловать в СтройПлан 3D": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to SmetaPro"
+            "value": "Welcome to BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te damos la bienvenida a SmetaPro"
+            "value": "Te damos la bienvenida a PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "欢迎使用 SmetaPro"
+            "value": "欢迎使用建筑规划 3D"
           }
         }
       }
@@ -64776,25 +64776,25 @@
         }
       }
     },
-    "Посчитано в приложении «СметаПро»": {
+    "Посчитано в приложении «СтройПлан 3D»": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calculated in SmetaPro"
+            "value": "Calculated in BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calculado en la app SmetaPro"
+            "value": "Calculado en la app PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 SmetaPro 计算"
+            "value": "使用建筑规划 3D 计算"
           }
         }
       }
@@ -72983,25 +72983,25 @@
         }
       }
     },
-    "СДЕЛАНО В СМЕТАПРО": {
+    "СДЕЛАНО В СТРОЙПЛАН 3D": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "MADE IN SMETAPRO"
+            "value": "MADE IN BUILDPLAN 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "HECHO EN SMETAPRO"
+            "value": "HECHO EN PLANOBRA 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SMETAPRO 作品"
+            "value": "建筑规划 3D 作品"
           }
         }
       }
@@ -73166,25 +73166,25 @@
         }
       }
     },
-    "СМЕТАПРО · СТРОИТЕЛЬНЫЙ РАСЧЁТ": {
+    "СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SMETAPRO · CONSTRUCTION CALCULATOR"
+            "value": "BUILDPLAN 3D · CONSTRUCTION CALCULATOR"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "SMETAPRO · CÁLCULO DE OBRA"
+            "value": "PLANOBRA 3D · CÁLCULO DE OBRA"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro · 建筑工程计算"
+            "value": "建筑规划 3D · 建筑工程计算"
           }
         }
       }
@@ -78189,25 +78189,25 @@
         }
       }
     },
-    "СметаПро": {
+    "СтройПлан 3D": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro"
+            "value": "BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro"
+            "value": "PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro"
+            "value": "建筑规划 3D"
           }
         }
       }
@@ -78276,6 +78276,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "预算 · 测量 · 设计"
+          }
+        }
+      }
+    },
+    "Планировка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "户型"
           }
         }
       }
@@ -84726,24 +84749,24 @@
         }
       }
     },
-    "Тарифы и кредиты оплачиваются на сайте СметаПро через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты.": {
+    "Тарифы и кредиты оплачиваются на сайте СтройПлан 3D через СБП или банковской картой. Укажите там номер аккаунта — кредиты появятся здесь сразу после оплаты.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can buy plans and credits on the SmetaPro website using SBP (Russia’s instant payment system) or a debit or credit card. Enter your account number there, and your credits will appear here as soon as you pay."
+            "value": "You can buy plans and credits on the BuildPlan 3D website using SBP (Russia’s instant payment system) or a debit or credit card. Enter your account number there, and your credits will appear here as soon as you pay."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los planes y créditos se pagan en el sitio web de SmetaPro mediante SBP (sistema de pagos rápidos de Rusia) o con tarjeta bancaria. Indica allí tu número de cuenta: los créditos aparecerán aquí justo después del pago."
+            "value": "Los planes y créditos se pagan en el sitio web de PlanObra 3D mediante SBP (sistema de pagos rápidos de Rusia) o con tarjeta bancaria. Indica allí tu número de cuenta: los créditos aparecerán aquí justo después del pago."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 SmetaPro 官网通过俄罗斯快速支付系统（SBP）或银行卡购买套餐和积分。付款时请填写账户编号，支付成功后积分将立即到账。"
+            "value": "请在建筑规划 3D 官网通过俄罗斯快速支付系统（SBP）或银行卡购买套餐和积分。付款时请填写账户编号，支付成功后积分将立即到账。"
           }
         }
       }
@@ -93789,25 +93812,25 @@
         }
       }
     },
-    "Что умеет СметаПро — с фотореалистичным туром": {
+    "Что умеет СтройПлан 3D — с фотореалистичным туром": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What SmetaPro can do — with a photoreal tour"
+            "value": "What BuildPlan 3D can do — with a photoreal tour"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que hace SmetaPro, con un tour fotorrealista"
+            "value": "Lo que hace PlanObra 3D, con un tour fotorrealista"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SmetaPro能做什么——附照片级导览"
+            "value": "建筑规划 3D能做什么——附照片级导览"
           }
         }
       }
@@ -138184,25 +138207,25 @@
         }
       }
     },
-    "Сделано в СметаПро": {
+    "Сделано в СтройПлан 3D": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Made in Estimate 3D"
+            "value": "Made in BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hecho en Estimate 3D"
+            "value": "Hecho en PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 Estimate 3D 制作"
+            "value": "用建筑规划 3D 制作"
           }
         }
       }
@@ -159045,25 +159068,25 @@
         }
       }
     },
-    "Включите Live Activity для СметаПро в Настройках iOS": {
+    "Включите Live Activity для СтройПлан 3D в Настройках iOS": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn on Live Activities for SmetaPro in iOS Settings"
+            "value": "Turn on Live Activities for BuildPlan 3D in iOS Settings"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activa las Live Activities de SmetaPro en los Ajustes de iOS"
+            "value": "Activa las Live Activities de PlanObra 3D en los Ajustes de iOS"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 iOS 设置中为 SmetaPro 开启实时活动"
+            "value": "请在 iOS 设置中为建筑规划 3D 开启实时活动"
           }
         }
       }
@@ -189428,25 +189451,25 @@
         }
       }
     },
-    "Откройте СметаПро → Проект → «Открыть объект по коду» и введите код %@": {
+    "Откройте СтройПлан 3D → Проект → «Открыть объект по коду» и введите код %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Estimate 3D → Project → “Open a project by code” and enter the code %@"
+            "value": "Open BuildPlan 3D → Project → “Open a project by code” and enter the code %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Estimate 3D → Proyecto → «Abrir un proyecto por código» e introduce el código %@"
+            "value": "Abre PlanObra 3D → Proyecto → «Abrir un proyecto por código» e introduce el código %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Estimate 3D → 项目 → “通过代码打开项目”，然后输入代码 %@"
+            "value": "打开建筑规划 3D → 项目 → “通过代码打开项目”，然后输入代码 %@"
           }
         }
       }
@@ -190118,25 +190141,25 @@
         }
       }
     },
-    "Файл повреждён или создан более новой версией СметаПро": {
+    "Файл повреждён или создан более новой версией СтройПлан 3D": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file is damaged or was made by a newer version of Estimate 3D"
+            "value": "The file is damaged or was made by a newer version of BuildPlan 3D"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo está dañado o se creó con una versión más reciente de Estimate 3D"
+            "value": "El archivo está dañado o se creó con una versión más reciente de PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件已损坏，或由更新版本的 Estimate 3D 创建"
+            "value": "文件已损坏，或由更新版本的建筑规划 3D 创建"
           }
         }
       }
@@ -217350,25 +217373,25 @@
         }
       }
     },
-    "Эта покупка привязана к другому аккаунту СметаПро. Напишите в поддержку — перенесём.": {
+    "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This purchase belongs to another SmetaPro account. Contact support and we will move it."
+            "value": "This purchase belongs to another BuildPlan 3D account. Contact support and we will move it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta compra está vinculada a otra cuenta de SmetaPro. Escribe a soporte y la transferiremos."
+            "value": "Esta compra está vinculada a otra cuenta de PlanObra 3D. Escribe a soporte y la transferiremos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此购买绑定在另一个 SmetaPro 账户。请联系客服，我们会为您转移。"
+            "value": "此购买绑定在另一个建筑规划 3D 账户。请联系客服，我们会为您转移。"
           }
         }
       }
@@ -217442,25 +217465,25 @@
         }
       }
     },
-    "Подписка оформлена на другой аккаунт СметаПро (например, на старом iPhone). Напишите в поддержку — перенесём.": {
+    "Подписка оформлена на другой аккаунт СтройПлан 3D (например, на старом iPhone). Напишите в поддержку — перенесём.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The subscription belongs to another SmetaPro account (for example, on your old iPhone). Contact support and we will move it."
+            "value": "The subscription belongs to another BuildPlan 3D account (for example, on your old iPhone). Contact support and we will move it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La suscripción está a nombre de otra cuenta de SmetaPro (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
+            "value": "La suscripción está a nombre de otra cuenta de PlanObra 3D (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "订阅属于另一个 SmetaPro 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
+            "value": "订阅属于另一个建筑规划 3D 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
           }
         }
       }
@@ -239391,25 +239414,25 @@
         }
       }
     },
-    "Откройте СметаПро → Работы → Команда → «Открыть объект по коду» и введите код %@": {
+    "Откройте СтройПлан 3D → Работы → Команда → «Открыть объект по коду» и введите код %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Estimate 3D → Labor → Team → “Open a project by code” and enter the code %@"
+            "value": "Open BuildPlan 3D → Labor → Team → “Open a project by code” and enter the code %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Estimate 3D → Trabajos → Equipo → «Abrir un proyecto por código» e introduce el código %@"
+            "value": "Abre PlanObra 3D → Trabajos → Equipo → «Abrir un proyecto por código» e introduce el código %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Estimate 3D → 施工 → 团队 → “通过代码打开项目”，然后输入代码 %@"
+            "value": "打开建筑规划 3D → 施工 → 团队 → “通过代码打开项目”，然后输入代码 %@"
           }
         }
       }

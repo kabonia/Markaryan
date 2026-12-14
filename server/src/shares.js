@@ -56,14 +56,14 @@ export function page(id) {
   }).join('');
   const pictures = Array.from({ length: share.images }, (_, i) => `<img src="/s/${id}/${i}.jpg" alt="">`).join('');
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(share.title)} — СметаПро</title>
+<meta name="robots" content="noindex"><title>${esc(share.title)} — СтройПлан 3D</title>
 <style>body{margin:0;font:16px/1.5 -apple-system,system-ui,sans-serif;background:#F3F0E8;color:#16241F}
 header{background:linear-gradient(160deg,#116651,#07312A);color:#fff;padding:28px 20px}header small{color:#E6C888;letter-spacing:2px}
 h1{margin:6px 0 0;font:700 26px Georgia,serif}main{max-width:760px;margin:0 auto;padding:16px 20px 40px}
 h2{font:700 15px/1.3 -apple-system,sans-serif;color:#946F28;letter-spacing:1px;margin:22px 0 6px}p{margin:2px 0}
 img{width:100%;border-radius:14px;margin:10px 0}a{color:#0F6B55;word-break:break-all}footer{color:#66645C;font-size:13px;margin-top:30px}</style></head>
-<body><header><small>СМЕТАПРО · ОБЪЕКТ</small><h1>${esc(share.title)}</h1></header><main>${pictures}${lines}
-<footer>Подготовлено в приложении СметаПро ${esc(share.createdAt.slice(0, 10))}. Ссылка действует ${DAYS} дней.</footer></main></body></html>`;
+<body><header><small>СТРОЙПЛАН 3D · ОБЪЕКТ</small><h1>${esc(share.title)}</h1></header><main>${pictures}${lines}
+<footer>Подготовлено в приложении СтройПлан 3D ${esc(share.createdAt.slice(0, 10))}. Ссылка действует ${DAYS} дней.</footer></main></body></html>`;
 }
 
 /** Просроченные ссылки (старше DAYS) удаляются с диска — раньше они только переставали открываться. */

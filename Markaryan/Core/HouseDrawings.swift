@@ -28,7 +28,9 @@ import UIKit
             }
             ctx.beginPage(); roofPlan(t, ctx.cgContext, title: title, address: address, sheet: sheet)
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Обмерные чертежи — \(title).pdf")
+        // «Дом 5/2», «ул. Ленина 3:1»: косая черта и двоеточие в имени файла срывали запись — чертежи молча не выходили.
+        let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Обмерные чертежи — \(safe).pdf")
         do { try data.write(to: url); return url } catch { return nil }
     }
 

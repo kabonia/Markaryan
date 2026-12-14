@@ -3,7 +3,7 @@ import UIKit
 
 // MARK: - Реквизиты исполнителя (шапка коммерческого предложения)
 
-/// The person's own company for the header of a commercial proposal. Empty — the proposal goes out under «СметаПро».
+/// The person's own company for the header of a commercial proposal. Empty — the proposal goes out under «СтройПлан 3D».
 /// Stored only on this iPhone. The layout of the document does not change, only the data in it.
 struct ProposalProfile: Codable, Equatable {
     var company = ""          // ООО «Ромашка» / ИП Иванов Иван Иванович

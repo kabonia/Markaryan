@@ -9,9 +9,11 @@ final class SceneSnapshotter {
     /// Эскиз для геометрически точного рендера: кадр с того же ракурса не меньше 2048 px (свет — как на экране).
     /// Сцена скана без имён поверхностей и со светом по умолчанию — поэтому проверка по линиям самого кадра.
     @MainActor func sketch() -> SketchPasses? {
-        guard let view, let image = LockedShots.snapshot(view) else { return nil }
-        let aspect = Double(image.size.width / max(1, image.size.height))
-        let fov = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        guard let view, let full = LockedShots.snapshot(view) else { return nil }
+        let aspect = Double(full.size.width / max(1, full.size.height))
+        let lens = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        // Эскиз — ровно в пропорции рецепта: кадр ИИ ложится на него без растяжения.
+        let (image, fov) = LockedShots.standard(full, fov: lens)
         return SketchPasses(image: image, fov: fov)
     }
 }

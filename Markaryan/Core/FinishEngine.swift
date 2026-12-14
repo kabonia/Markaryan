@@ -10,7 +10,7 @@ struct FinishChoice: Sendable {
     var ceiling: SIMD3<Float>?
     /// Текстура пола из `FinishSwatches` (texture-<id>.jpg).
     var floor: String?
-    /// Угол обзора снимка по горизонтали, градусы (телефон ≈ 65–70°).
+    /// Угол обзора снимка по длинной стороне кадра, градусы (основная камера телефона ≈ 65–70°).
     var hfov: Float = 68
 
     static func linear(hex: String) -> SIMD3<Float>? {
@@ -260,7 +260,8 @@ enum FinishEngine {
             if count > max(3, w / 80) { top = y; break }
         }
         guard top < h - 2 else { return }
-        let f = Float(w) / 2 / tanf(choice.hfov * .pi / 360)
+        // Угол объектива задан по длинной стороне кадра: у вертикального фото по ширине он уже.
+        let f = Float(max(w, h)) / 2 / tanf(choice.hfov * .pi / 360)
         let cx = Float(w) / 2
         var horizon = Float(h) * 0.5, slope: Float = 0
         if let depth {

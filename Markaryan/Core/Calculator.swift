@@ -547,7 +547,7 @@ struct SavedCalculation: Codable, Identifiable {
     let result: CalculationResult
     var measurementNote: String? = nil
     var report: String {
-        var parts = ["СМЕТАПРО · СТРОИТЕЛЬНЫЙ РАСЧЁТ", object, kind.title, date.formatted(date: .numeric, time: .shortened), "", "ИСХОДНЫЕ ДАННЫЕ"]
+        var parts = ["СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ", object, kind.title, date.formatted(date: .numeric, time: .shortened), "", "ИСХОДНЫЕ ДАННЫЕ"]
         parts += kind.fields.compactMap { field in
             guard let value = values[field.id], !value.isEmpty else { return nil }
             return "\(field.title): \(value) \(field.unit)"
@@ -558,7 +558,7 @@ struct SavedCalculation: Codable, Identifiable {
         if let labor = result.labor { parts.append("Работа: \(CalculationEngine.money(labor))") }
         if result.labor != nil, let total = result.total { parts.append("Итого с работой: \(CalculationEngine.money(total))") }
         let priced = result.labor == nil ? "Стоимость только материалов по введённой цене, без работ и доставки." : "Стоимость материалов и работ по введённым ценам, без доставки."
-        parts += ["", priced, kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СметаПро»"]
+        parts += ["", priced, kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СтройПлан 3D»"]
         return parts.joined(separator: "\n")
     }
 }

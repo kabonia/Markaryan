@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// «Реквизиты для КП»: the person's company in the header of commercial proposals instead of «СметаПро».
+/// «Реквизиты для КП»: the person's company in the header of commercial proposals instead of «СтройПлан 3D».
 struct ProposalProfileView: View {
     @ObservedObject private var store = ProposalProfileStore.shared
     @State private var logoItem: PhotosPickerItem?
