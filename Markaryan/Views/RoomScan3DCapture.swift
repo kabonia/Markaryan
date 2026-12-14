@@ -1,16 +1,17 @@
 import SwiftUI
 import ARKit
-import SceneKit
+import RealityKit
 import CoreImage
 import ImageIO
 
 // MARK: - «План + 3D как есть»: съёмка цветной 3D‑модели комнаты
-// Вариант «Скана комнаты». План строит RoomPlan, как и раньше; для модели в той же AR‑сессии (те же координаты)
-// снимаются сетка лидара с классами, кадры с глубиной и маска людей — всё на самом iPhone, без отправки куда‑либо.
-// 1. Во время скана RoomPlan к его сессии добавляются сетка лидара и маска людей (`RoomScan3DUpgrade`): если получилось —
-//    кадры и сетка копятся уже здесь.
-// 2. После скана — «досъёмка» (`RoomScan3DCapture`, этап `.color`): сессия та же, конфигурация наша. На камере видно,
-//    что ещё не снято в цвете, помощник говорит, куда повернуться и что мешает (человек в кадре, быстро, темно, близко).
+// Вариант «Скана комнаты» — как «Обход дома»: на камере растёт сетка лидара, рядом — проценты по стенам, полу и
+// потолку. План строит RoomPlan, но без своего экрана: он работает в той же AR‑сессии (те же координаты), а камеру
+// с сеткой показывает наш ARView (`RoomModelScanCamera` в RoomScanView). Всё считается на самом iPhone.
+// 1. Во время скана к сессии RoomPlan добавляются сетка лидара с классами, глубина и маска людей (`RoomScan3DUpgrade`):
+//    люди в сетку не попадают, кадры для цвета копятся, проценты считаются по комнате, какой её видит RoomPlan.
+// 2. Снято достаточно — сразу проверка скана. Нет — «досъёмка» на той же камере (`RoomScan3DCapture`, этап `.color`):
+//    оранжевым видно, что ещё не снято, красным — что закрывал человек; помощник говорит, куда повернуться и что мешает.
 // 3. После проверки скана модель собирается в фоне по сохранённому плану (`RoomScan3DJobs`).
 
 /// Что снимает «Скан комнаты».
@@ -292,6 +293,8 @@ enum RoomScan3DSession {
     private var healthy = false
     /// Конфигурацию RoomPlan вернули: ждём, оживёт ли он без сетки.
     private var revertedAt: Date?
+    /// RoomPlan с сеткой уже падал в этом скане — до конца скана без неё.
+    private var refused = false
 
     /// После старта RoomPlan (каждой комнаты: он ставит свою конфигурацию заново).
     func apply(to session: ARSession) {
@@ -303,7 +306,7 @@ enum RoomScan3DSession {
             defaults.set(false, forKey: Self.pendingKey)
             defaults.set(defaults.integer(forKey: Self.strikesKey) + 1, forKey: Self.strikesKey)
         }
-        guard defaults.integer(forKey: Self.strikesKey) < 2, RoomScan3DSession.supported,
+        guard !refused, defaults.integer(forKey: Self.strikesKey) < 2, RoomScan3DSession.supported,
               let current = session.configuration as? ARWorldTrackingConfiguration else { return }
         original = current.copy() as? ARConfiguration
         defaults.set(true, forKey: Self.pendingKey)
@@ -336,6 +339,18 @@ enum RoomScan3DSession {
         UserDefaults.standard.set(false, forKey: Self.pendingKey)
     }
 
+    /// RoomPlan сам закончил скан с ошибкой. Вскоре после включения сетки, пока он не прислал ни одной модели, — это
+    /// из‑за неё: неудача, и до конца скана сетку во время скана RoomPlan не включаем (true — перезапустить скан без неё).
+    func failed() -> Bool {
+        guard applied, !healthy, Date().timeIntervalSince(appliedAt) < 20 else { return false }
+        let defaults = UserDefaults.standard
+        defaults.set(false, forKey: Self.pendingKey)
+        defaults.set(defaults.integer(forKey: Self.strikesKey) + 1, forKey: Self.strikesKey)
+        applied = false
+        refused = true
+        return true
+    }
+
     /// Скан комнаты закончился (как бы то ни было): попытка не оборвана.
     func finished() {
         if applied { UserDefaults.standard.set(false, forKey: Self.pendingKey) }
@@ -347,7 +362,8 @@ enum RoomScan3DSession {
 // MARK: - Съёмка модели одной комнаты
 
 /// Съёмка 3D‑модели комнаты и живой помощник: что уже снято в цвете, куда повернуться, что мешает.
-/// Кадр AR‑сессии приходит сюда 4 раза в секунду (`tick`), покрытие считается раз в секунду в фоне.
+/// Кадр AR‑сессии приходит сюда 4 раза в секунду (`tick`), покрытие считается раз в секунду в фоне — уже во время
+/// скана, по комнате, какой её видит RoomPlan сейчас (`setLiveRoom`), а после скана — по готовому плану (`setRoom`).
 @MainActor final class RoomScan3DCapture: ObservableObject {
     enum Stage { case idle, scanning, color }
 
@@ -365,6 +381,10 @@ enum RoomScan3DSession {
     @Published private(set) var measured = false
     /// Меняется, когда изменились отметки «доснять» на камере.
     @Published private(set) var marksToken = 0
+    /// Сетка лидара строится прямо сейчас (во время скана — если RoomPlan её принял).
+    @Published private(set) var meshOn = false
+    /// Контур комнаты, как её видит RoomPlan сейчас (координаты скана x/z) — для мини‑карты.
+    @Published private(set) var liveOutline: [SIMD2<Float>] = []
 
     let frames = RoomScan3DFrames()
     weak var session: ARSession?
@@ -400,6 +420,8 @@ enum RoomScan3DSession {
         lastCoverage = 0
         sessionFixes = 0
         computing = false
+        meshOn = false
+        liveOutline = []
         marksToken += 1
         frames.start()
     }
@@ -422,15 +444,33 @@ enum RoomScan3DSession {
         frames.start(keeping: true)
         frameCount = frames.count
         lastPose = nil
+        meshOn = true
         if let session { session.run(RoomScan3DSession.configuration(from: session)) }
     }
 
-    /// План комнаты готов — с ним считается покрытие и ставятся отметки «доснять».
-    func setRoom(_ room: RoomModelRoom) {
+    /// Комната, какой её видит RoomPlan сейчас (во время скана): по ней — живые проценты и мини‑карта.
+    func setLiveRoom(_ room: RoomModelRoom, outline: [SIMD2<Float>]) {
+        guard stage == .scanning else { return }
         self.room = room
+        liveOutline = outline
+    }
+
+    /// План комнаты готов — с ним считается покрытие и ставятся отметки «доснять». `outline` — контур для мини‑карты.
+    func setRoom(_ room: RoomModelRoom, outline: [SIMD2<Float>]) {
+        self.room = room
+        liveOutline = outline
         planReady = true
         measured = false
         lastCoverage = 0
+    }
+
+    /// RoomPlan сам закончил скан с ошибкой. true — это из‑за сетки лидара: скан комнаты перезапускается без неё,
+    /// а сетка и цвет снимаются досъёмкой после скана.
+    func roomFailed() -> Bool {
+        guard stage == .scanning, upgrade.failed() else { return false }
+        meshOn = false
+        problem = nil
+        return true
     }
 
     /// Досъёмка закончена: кадры и сетка лидара. `pause` — AR‑сессия больше не нужна (следующей комнаты не будет).
@@ -456,6 +496,8 @@ enum RoomScan3DSession {
         room = nil
         planReady = false
         measured = false
+        meshOn = false
+        liveOutline = []
         problem = nil
         frameCount = 0
         if pause { session?.pause() }
@@ -477,15 +519,16 @@ enum RoomScan3DSession {
         let first = lastPose == nil
         lastPose = (now, forward, position)
         if stage == .scanning {
-            // Во время скана RoomPlan кадры копятся, только если его сессия строит и сетку лидара.
+            // Во время скана RoomPlan сетка, кадры и проценты — только если его сессия приняла сетку лидара.
             guard let session else { return }
             upgrade.watch(session)
-            guard upgrade.applied, !first else { return }
-            frames.consider(frame, turning: turning, moving: moving)
-            return
-        }
-        // Досъёмка. Конфигурацию сессии мог сменить RoomPlan (остановка скана) — вернуть сетку и маску людей.
-        if let session, now - lastSessionCheck > 2 {
+            if meshOn != upgrade.applied { meshOn = upgrade.applied }
+            guard upgrade.applied else {
+                if problem != nil { problem = nil }
+                return
+            }
+        } else if let session, now - lastSessionCheck > 2 {
+            // Досъёмка. Конфигурацию сессии мог сменить RoomPlan (остановка скана) — вернуть сетку и маску людей.
             lastSessionCheck = now
             if !RoomScan3DSession.hasMesh(session), sessionFixes < 3 {
                 sessionFixes += 1
@@ -522,7 +565,7 @@ enum RoomScan3DSession {
     private func apply(_ result: RoomModelCoverage, epoch: Int) {
         guard epoch == self.epoch else { return }
         computing = false
-        guard stage == .color, room != nil else { return }
+        guard stage != .idle, room != nil else { return }
         coverage = result
         measured = true
         // Отметки перерисовываются каждый раз (раз в секунду): пропуски могли смениться и при том же их числе.
@@ -565,82 +608,110 @@ enum RoomScan3DSession {
     }
 }
 
-// MARK: - Камера досъёмки
+// MARK: - Отметки «доснять» на камере
 
-/// Камера досъёмки: та же AR‑сессия, что у RoomPlan, и отметки «доснять» прямо на стенах, полу и потолке.
-struct RoomScan3DCameraView: UIViewRepresentable {
-    let session: ARSession
-    let cells: [RoomModelCoverage.Cell]
-    let roomToWorld: [Float]
-    let token: Int
-
-    final class Coordinator {
-        var token = -1
-        let marks = SCNNode()
+/// Отметки «доснять» прямо на стенах, полу и потолке камеры скана: оранжевые плитки — ещё не снято в цвете,
+/// красные — место закрывал человек. Одна сущность RealityKit на цвет, в координатах комнаты.
+@MainActor enum RoomScan3DMarks {
+    static func update(_ view: ARView, anchor: inout AnchorEntity?, cells: [RoomModelCoverage.Cell], roomToWorld: [Float]) {
+        if let old = anchor { view.scene.removeAnchor(old) }
+        anchor = nil
+        guard !cells.isEmpty, roomToWorld.count == 16 else { return }
+        let m = roomToWorld
+        let placed = AnchorEntity(world: simd_float4x4(SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
+                                                       SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15])))
+        let unseen = cells.filter { !$0.person }, person = cells.filter { $0.person }
+        if let entity = tiles(unseen, color: UIColor(red: 1, green: 0.62, blue: 0.1, alpha: 1), opacity: 0.42) { placed.addChild(entity) }
+        if let entity = tiles(person, color: UIColor(red: 1, green: 0.23, blue: 0.19, alpha: 1), opacity: 0.5) { placed.addChild(entity) }
+        view.scene.addAnchor(placed)
+        anchor = placed
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> ARSCNView {
-        let view = ARSCNView(frame: .zero)
-        view.session = session
-        view.scene = SCNScene()
-        view.automaticallyUpdatesLighting = false
-        view.rendersCameraGrain = false
-        view.rendersMotionBlur = false
-        view.isUserInteractionEnabled = false
-        view.scene.rootNode.addChildNode(context.coordinator.marks)
-        return view
-    }
-
-    func updateUIView(_ view: ARSCNView, context: Context) {
-        guard context.coordinator.token != token else { return }
-        context.coordinator.token = token
-        RoomScan3DMarks.update(context.coordinator.marks, cells: cells, roomToWorld: roomToWorld)
+    /// Плитки клеток одним куском: чуть меньше клетки (видна сетка), на 2 см ближе к комнате, чем сама поверхность,
+    /// видны с обеих сторон.
+    private static func tiles(_ cells: [RoomModelCoverage.Cell], color: UIColor, opacity: Float) -> ModelEntity? {
+        guard !cells.isEmpty else { return nil }
+        var positions: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        positions.reserveCapacity(cells.count * 4)
+        indices.reserveCapacity(cells.count * 12)
+        for cell in cells {
+            let centre: SIMD3<Float> = cell.center + cell.normal * 0.02
+            let du: SIMD3<Float> = cell.u * (cell.half.x * 0.9)
+            let dv: SIMD3<Float> = cell.v * (cell.half.y * 0.9)
+            let base = UInt32(positions.count)
+            let low: SIMD3<Float> = centre - du, high: SIMD3<Float> = centre + du
+            positions.append(low - dv)
+            positions.append(low + dv)
+            positions.append(high + dv)
+            positions.append(high - dv)
+            let b1: UInt32 = base + 1, b2: UInt32 = base + 2, b3: UInt32 = base + 3
+            indices += [base, b1, b2, base, b2, b3]
+            indices += [base, b2, b1, base, b3, b2]
+        }
+        var descriptor = MeshDescriptor(name: "marks")
+        descriptor.positions = MeshBuffers.Positions(positions)
+        descriptor.primitives = .triangles(indices)
+        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
+        var material = UnlitMaterial(color: color)
+        material.blending = .transparent(opacity: .init(scale: opacity))
+        return ModelEntity(mesh: mesh, materials: [material])
     }
 }
 
-/// Отметки «доснять»: оранжевые плитки там, где стена, пол или потолок ещё не сняты, красные — где закрывал человек.
-enum RoomScan3DMarks {
-    static func update(_ node: SCNNode, cells: [RoomModelCoverage.Cell], roomToWorld: [Float]) {
-        node.childNodes.forEach { $0.removeFromParentNode() }
-        if roomToWorld.count == 16 {
-            let m = roomToWorld
-            node.simdTransform = simd_float4x4(SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
-                                               SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15]))
-        }
-        let unseen = cells.filter { !$0.person }, person = cells.filter { $0.person }
-        if let geometry = tiles(unseen, color: UIColor(red: 1, green: 0.62, blue: 0.1, alpha: 0.42)) { node.addChildNode(SCNNode(geometry: geometry)) }
-        if let geometry = tiles(person, color: UIColor(red: 1, green: 0.23, blue: 0.19, alpha: 0.5)) { node.addChildNode(SCNNode(geometry: geometry)) }
-    }
+// MARK: - Кольцо снятого
 
-    /// Плитки клеток одним куском: чуть меньше клетки (видна сетка) и на 2 см ближе к комнате, чем сама поверхность.
-    private static func tiles(_ cells: [RoomModelCoverage.Cell], color: UIColor) -> SCNGeometry? {
-        guard !cells.isEmpty else { return nil }
-        var positions: [SCNVector3] = []
-        var indices: [Int32] = []
-        positions.reserveCapacity(cells.count * 4)
-        indices.reserveCapacity(cells.count * 6)
-        for cell in cells {
-            let centre = cell.center + cell.normal * 0.02
-            let du = cell.u * (cell.half.x * 0.9), dv = cell.v * (cell.half.y * 0.9)
-            let base = Int32(positions.count)
-            for corner in [centre - du - dv, centre - du + dv, centre + du + dv, centre + du - dv] {
-                positions.append(SCNVector3(corner.x, corner.y, corner.z))
+/// Кольцо снятого, как у «Обхода дома»: снаружи — стены по сторонам комнаты, внутри — пол и потолок; белая черта —
+/// куда смотрит камера; посередине — сколько снято всего. Стороны — как на мини‑карте рядом (x вправо, z вниз).
+struct RoomCoverageRing: View {
+    let coverage: RoomModelCoverage
+    /// Проценты уже посчитаны (иначе посередине — прочерк).
+    var measured = true
+
+    var body: some View {
+        let percent = Int((min(1, max(0, Double(coverage.fraction))) * 100).rounded())
+        let walls = Int((Double(coverage.walls) * 100).rounded()), floor = Int((Double(coverage.floor) * 100).rounded())
+        let ceiling = Int((Double(coverage.ceiling) * 100).rounded())
+        return Canvas { canvas, size in
+            let context = canvas
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = min(size.width, size.height) / 2
+            let n = RoomModelCoverage.sectors
+            let step = 2 * Double.pi / Double(n)
+            func ring(_ values: [Float], outer: CGFloat, width: CGFloat, color: Color) {
+                for i in 0..<n {
+                    var path = Path()
+                    path.addArc(center: center, radius: outer - width / 2, startAngle: .radians(Double(i) * step + 0.03),
+                                endAngle: .radians(Double(i + 1) * step - 0.03), clockwise: false)
+                    let value: Double = values.indices.contains(i) ? Double(values[i]) : -1
+                    let shade: Color
+                    if value < 0 { shade = .white.opacity(0.08) }
+                    else if value < 0.05 { shade = .white.opacity(0.18) }
+                    else if value >= 0.9 { shade = color }
+                    else { shade = color.opacity(0.3 + 0.55 * value) }
+                    context.stroke(path, with: .color(shade), style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                }
             }
-            indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+            ring(coverage.wallSectors, outer: radius, width: radius * 0.22, color: Theme.mint)
+            ring(coverage.flatSectors, outer: radius * 0.74, width: radius * 0.16, color: Theme.goldLight)
+            if let facing = coverage.facing {
+                let angle = (Double(facing) + 0.5) * step
+                var tick = Path()
+                tick.move(to: CGPoint(x: center.x + cos(angle) * radius * 0.5, y: center.y + sin(angle) * radius * 0.5))
+                tick.addLine(to: CGPoint(x: center.x + cos(angle) * radius * 1.02, y: center.y + sin(angle) * radius * 1.02))
+                context.stroke(tick, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
         }
-        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: positions)],
-                                   elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
-        let material = SCNMaterial()
-        material.lightingModel = .constant
-        material.diffuse.contents = color
-        material.isDoubleSided = true
-        material.writesToDepthBuffer = false
-        material.readsFromDepthBuffer = false
-        material.blendMode = .alpha
-        geometry.materials = [material]
-        return geometry
+        .overlay {
+            Text(verbatim: measured ? "\(percent)%" : "—")
+                .font(.system(.headline, design: .rounded).monospacedDigit()).foregroundStyle(.white)
+                .contentTransition(.numericText(value: Double(percent)))
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: percent)
+        .accessibilityElement()
+        .accessibilityLabel(measured
+            ? String(format: "Снято в цвете %lld %%: стены %lld %%, пол %lld %%, потолок %lld %%".tr, percent, walls, floor, ceiling)
+            : "Снято в цвете: считаем".tr)
     }
 }
 
