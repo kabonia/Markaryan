@@ -221,10 +221,10 @@ struct WallMaterialView: View {
                             subtitle: (plan?.name.tr ?? "") + " · " + Units.area(area, digits: 1),
                             trailingSymbol: "magnifyingglass", back: { dismiss() }) {
                     Button { searching.toggle() } label: { Label("Поиск", systemImage: "magnifyingglass") }
-                    ForEach(WallMaterialArea.allCases) { item in
-                        Button { zone = item } label: { Label(item.title.tr, systemImage: zone == item ? "checkmark" : "square") }
-                    }
                 }
+                // Где материал — вся стена или фартук: оба варианта видны сразу, не в меню.
+                MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) })
+                    .frame(maxWidth: .infinity)
                 if searching {
                     TextField("Название материала", text: $search)
                         .padding(12)
@@ -409,6 +409,8 @@ struct WallMaterialCard: View {
 // MARK: «Примерка»: площадь, запас, упаковки — и в смету и закупку одним шагом
 
 struct WallMaterialApplySheet: View {
+    /// «В смету и закупку» прошло — галочка и конфетти поверх листа.
+    @State private var celebrate = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let material: WallMaterial
@@ -503,15 +505,16 @@ struct WallMaterialApplySheet: View {
             HStack(spacing: 10) {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
                     WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
-                    Haptics.success()
                     done = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { dismiss() }
+                    celebrate = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { dismiss() }
                 }
                 .disabled(packs == 0)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
         }
+        .overlay { MaketSuccess(isPresented: $celebrate) }
         .presentationDetents([.large])
         .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
         .sheet(isPresented: $areaSheet) {

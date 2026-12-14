@@ -275,7 +275,7 @@ enum MaketMeasureMethod: String {
     }
 
     /// Точность словами: «точно» или «проверить рулеткой».
-    var accuracy: String { self == .photo || self == .sketch ? "проверьте рулеткой" : "точно" }
+    var accuracy: String { self == .photo || self == .sketch ? "проверить рулеткой" : "точно" }
     var precise: Bool { self == .scan || self == .manual }
     /// «±1 см» у скана, «±5 см» у плана по фото.
     var tolerance: String {
