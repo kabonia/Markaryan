@@ -164,7 +164,7 @@ async function download(url, name, signal) {
 /** Прайс кадра, $ (OpenRouter, 2K), — если ответ не содержит стоимости. */
 const IMAGE_PRICE_USD = {
   'google/gemini-3-pro-image': 0.134, 'google/gemini-nano-banana-2.1': 0.04, 'google/gemini-3.1-flash-image': 0.039,
-  'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.05,
+  'openai/gpt-image-2.6-sunburst': 0.17, 'bytedance-seed/seedream-5-0-pro': 0.1,
   // FLUX 3 — $0,10 за кадр 2K (прайс OpenRouter на 14.12.2026; было 0,06), FLUX 3.1 в режиме quality — $0,03.
   'black-forest-labs/flux-3-image': 0.1, 'black-forest-labs/flux-3-1-image': 0.03,
 };
