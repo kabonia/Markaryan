@@ -307,7 +307,12 @@ test('название приложения: как у человека на э�
   assert.match(system, /в приложении «СтройПлан 3D»/);
   assert.match(system, /Раньше приложение называлось «СметаПро» \(по‑английски Estimate 3D\).*сам называй его «СтройПлан 3D»/);
   assert.doesNotMatch(system, /в приложении «СметаПро»/);
-  assert.match(assistant.systemPrompt(assistant.normalize({ text: 'x', language: 'en', appName: 'BuildPlan 3D' })), /в приложении «BuildPlan 3D»/);
+  // Своё название на каждом языке (Brand.name на языке приложения) — помощник говорит его, прежнее узнаёт.
+  for (const [language, name] of [['en', 'BuildPlan 3D'], ['es', 'PlanObra 3D'], ['zh', '建筑规划 3D']]) {
+    const localized = assistant.normalize({ text: 'x', language, appName: name });
+    assert.equal(localized.appName, name);
+    assert.match(assistant.systemPrompt(localized), new RegExp(`в приложении «${name}».*Раньше приложение называлось «СметаПро»`));
+  }
   // В названии — только буквы, цифры, пробел и . + -; не длиннее 40 знаков; пустое — прежнее по языку.
   assert.equal(assistant.normalize({ text: 'x', appName: '«Строй»<План>\n{3D}' }).appName, 'СтройПлан 3D');
   assert.ok(assistant.normalize({ text: 'x', appName: 'я'.repeat(100) }).appName.length <= 40);
