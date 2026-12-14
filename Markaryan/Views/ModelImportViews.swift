@@ -148,7 +148,12 @@ struct ModelImportSheet: View {
         guard source == nil else { return }
         let file = url
         do {
-            let scene = try await Task.detached(priority: .userInitiated) { try ImportedModels.load(file) }.value
+            let scene = try await Task.detached(priority: .userInitiated) { () throws -> SCNScene in
+                let loaded = try ImportedModels.load(file)
+                // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда модель уже рисуется.
+                SCNTransaction.flush()
+                return loaded
+            }.value
             let guess = ImportedModels.guess(scene, ext: file.pathExtension.lowercased())
             source = scene
             tilt = guess.tilt

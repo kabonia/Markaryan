@@ -568,6 +568,8 @@ struct HouseModelView: UIViewRepresentable {
         let url = url
         DispatchQueue.global(qos: .userInitiated).async {
             let (scene, camera) = Self.scene(from: url)
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда модель уже рисуется.
+            SCNTransaction.flush()
             DispatchQueue.main.async {
                 view.scene = scene
                 view.pointOfView = camera

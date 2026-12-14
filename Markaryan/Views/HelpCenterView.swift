@@ -58,7 +58,7 @@ struct HelpCenterView: View {
         .fullScreenCover(item: $lesson) { item in
             ShowcaseHowto(item: item) {
                 lesson = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { HelperCenter.shared.pendingFeature = item.id }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { HelperCenter.shared.openFeature(item.id) }
             }
         }
     }
@@ -347,8 +347,10 @@ struct HelpGuideView: View {
                         SecondaryActionLabel(title: "Смотреть видео", icon: "play.fill")
                     }
                     .buttonStyle(PremiumPressStyle())
+                    // Через помощника: на iPhone сначала уходит лист профиля, функция открывается после него
+                    // (сразу два показа SwiftUI не делает — Главная открывалась, а функция нет).
                     PrimaryButton(title: item.tryTitle, icon: "arrow.right") {
-                        HelperCenter.shared.pendingFeature = item.id
+                        HelperCenter.shared.openFeature(item.id)
                     }
                     InfoNote(text: item.why)
                 }
@@ -362,7 +364,7 @@ struct HelpGuideView: View {
         .fullScreenCover(item: $lesson) { item in
             ShowcaseHowto(item: item) {
                 lesson = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { HelperCenter.shared.pendingFeature = item.id }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { HelperCenter.shared.openFeature(item.id) }
             }
         }
     }

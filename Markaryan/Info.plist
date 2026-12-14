@@ -6,10 +6,6 @@
 	<dict>
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
-		<key>UIImageName</key>
-		<string>LaunchLogo</string>
-		<key>UIImageRespectsSafeAreaInsets</key>
-		<false/>
 	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -28,7 +24,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.sochiart.markaryan.backup</string>
 			<key>UTTypeDescription</key>
-			<string>SmetaPro Backup</string>
+			<string>BuildPlan 3D Backup</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -51,7 +47,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>SmetaPro Backup</string>
+			<string>BuildPlan 3D Backup</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>

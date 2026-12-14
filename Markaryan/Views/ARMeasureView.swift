@@ -371,8 +371,9 @@ struct ARMeasureView: View {
     @State private var showTransfer = false
     /// «?» — памятка (экран без навигационной панели: кнопка «?» модификатора тут не видна).
     @State private var showHelp = false
-    @State private var snapshot: UIImage?
-    @State private var showShare = false
+    /// Снимок AR для «Поделиться»: лист открывается по самому снимку — не пустым, если снимок ещё не дошёл до экрана.
+    @State private var snapshot: SnapshotShare?
+    private struct SnapshotShare: Identifiable { let id = UUID(); let image: UIImage }
     @State private var showLengthTransfer = false
     private var cameraOn: Bool { model.supported && model.permission }
 
@@ -425,7 +426,7 @@ struct ARMeasureView: View {
                 Button("Кладка — длина стен") { transfer(.masonry, key: "length", value: model.distance) }
                 Button("Забор — длина") { transfer(.fence, key: "length", value: model.distance) }
             }
-            .sheet(isPresented: $showShare) { if let snapshot { ActivityShareSheet(items: [BrandGraphics.watermarked(snapshot)]) } }
+            .sheet(item: $snapshot) { shot in ActivityShareSheet(items: [BrandGraphics.watermarked(shot.image)]) }
     }
 
     /// Прицел в центре: белый на камере, изумрудный — когда поверхность найдена.
@@ -526,7 +527,7 @@ struct ARMeasureView: View {
                 GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.restart() }
                 Spacer(minLength: 0)
                 if model.mode == .preview {
-                    GlassChip("Сохранить снимок AR", icon: "camera.viewfinder") { model.snapshot { image in snapshot = image; showShare = image != nil } }
+                    GlassChip("Сохранить снимок AR", icon: "camera.viewfinder") { model.snapshot { image in snapshot = image.map { SnapshotShare(image: $0) } } }
                         .disabled(model.arView == nil)
                 }
             }
