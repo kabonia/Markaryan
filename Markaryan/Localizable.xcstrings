@@ -244243,6 +244243,52 @@
           }
         }
       }
+    },
+    "Откройте %1$@ → Работы → Команда → «Открыть объект по коду» и введите код %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ → Labor → Team → “Open a project by code” and enter the code %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre %1$@ → Trabajos → Equipo → «Abrir un proyecto por código» e introduce el código %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开%1$@ → 施工 → 团队 → “通过代码打开项目”，然后输入代码 %2$@"
+          }
+        }
+      }
+    },
+    "Откройте %1$@ → Проект → «Открыть объект по коду» и введите код %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ → Project → “Open a project by code” and enter the code %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre %1$@ → Proyecto → «Abrir un proyecto por código» e introduce el código %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开%1$@ → 项目 → “通过代码打开项目”，然后输入代码 %2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

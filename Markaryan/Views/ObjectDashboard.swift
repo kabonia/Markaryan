@@ -1001,7 +1001,7 @@ struct ObjectShareCard: View {
                             .textSelection(.enabled)
                     }
                     Spacer()
-                    ShareLink(item: String(format: "Откройте СтройПлан 3D → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)) {
+                    ShareLink(item: String(format: "Откройте %1$@ → Работы → Команда → «Открыть объект по коду» и введите код %2$@".tr, Brand.name, code)) {
                         Image(systemName: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.accent)
                             .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
                     }
