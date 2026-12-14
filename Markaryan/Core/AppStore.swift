@@ -1094,6 +1094,22 @@ extension SmetaProBackup {
         scheduleStamps()
     }
 
+    // MARK: «Деньги» — чеки в объекте
+
+    var objectMoney: ObjectMoney { activeWorkspace?.money ?? ObjectMoney() }
+
+    /// Изменить чеки открытого объекта (хранятся в объекте, уходят соавторам).
+    func updateMoney(_ change: (inout ObjectMoney) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].money ?? ObjectMoney()
+        change(&book)
+        let next: ObjectMoney? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].money != next else { return }
+        projectWorkspaces[index].money = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.
@@ -1112,6 +1128,8 @@ extension SmetaProBackup {
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
+        PaymentReminders.sync(object: activeProjectID, name: projectDisplayName, stages: stages,
+                              amounts: PaymentStage.amounts(stages, total: nextSum ?? 0))
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.

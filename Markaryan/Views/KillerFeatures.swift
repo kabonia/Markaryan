@@ -290,6 +290,10 @@ struct ReceiptScanView: View {
     @State private var totalText = ""
     /// Последняя запись — для «Отменить»: статья, сумма, создана ли статья заново, запись дневника.
     @State private var last: (itemID: String, amount: Double, created: Bool, diary: UUID?)?
+    /// QR кассового чека на фото (сумма, дата, ФН, ФД, ФП) — читается бесплатно, без ИИ.
+    @State private var fiscal: FiscalQR?
+    /// Запись чека в объекте — для «Отменить».
+    @State private var lastReceipt: UUID?
 
     private var amount: Double? {
         let clean = totalText.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
@@ -342,7 +346,10 @@ struct ReceiptScanView: View {
         .navigationTitle("Чек → в бюджет").navigationBarTitleDisplayMode(.inline).featureIntro(.receipt)
         .onChange(of: pickerItem) { _, item in Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data); reading = nil; added = false } } }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
-        .onChange(of: photo) { _, _ in reading = nil; added = false }
+        .onChange(of: photo) { _, image in
+            reading = nil; added = false; fiscal = nil
+            if let image { Task { await readQR(image) } }
+        }
     }
 
     private func resultCard(_ r: ReceiptReading) -> some View {
@@ -353,6 +360,10 @@ struct ReceiptScanView: View {
                     .font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
                     .disabled(added)
                 Text(CalculationEngine.currencySymbol).font(.title2.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            if let fiscal {
+                Label(String(format: "QR чека: ФН %@ · ФД %@ · ФП %@".tr, fiscal.fn, fiscal.fd, fiscal.fp), systemImage: "qrcode")
+                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(2)
             }
             if amount == nil { Text("Впишите сумму с чека").font(.caption).foregroundStyle(Theme.danger) }
             else if let amount, abs(amount - r.total) >= 0.5 {
@@ -395,6 +406,12 @@ struct ReceiptScanView: View {
             itemID = item.id; created = true
         }
         store.addDiary("Чек \(r.store ?? ""): \(CalculationEngine.money(sum)) → «\(category)»")
+        // Фото чека и его данные — в объект («Деньги» → «Чеки»).
+        let photoID = photo.flatMap { try? store.addProjectPhoto($0, caption: "Чек".tr + " · " + CalculationEngine.money(sum), roomID: nil, wall: nil, hidden: nil) }
+        let record = ReceiptRecord(photoID: photoID, total: sum, date: fiscal?.date ?? Date(), storeName: r.store ?? "",
+                                   fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", budgetItemID: itemID)
+        store.updateMoney { $0.receipts.append(record) }
+        lastReceipt = record.id
         last = (itemID, sum, created, store.diary.first?.id)
         added = true
         Haptics.success()
@@ -408,9 +425,21 @@ struct ReceiptScanView: View {
             if last.created, store.budgetItems[i].actual == 0, store.budgetItems[i].planned == 0 { store.budgetItems.remove(at: i) }
         }
         if let diary = last.diary { store.diary.removeAll { $0.id == diary } }
+        if let receipt = lastReceipt { store.updateMoney { $0.receipts.removeAll { $0.id == receipt } } }
+        lastReceipt = nil
         self.last = nil
         added = false
         Haptics.tap()
+    }
+
+    /// QR кассового чека: нашли — сумма и дата готовы без ИИ (ФН, ФД и ФП — в чек объекта).
+    private func readQR(_ image: UIImage) async {
+        guard let qr = await FiscalQRReader.read(image), photo === image else { return }
+        fiscal = qr
+        reading = ReceiptReading(store: nil, date: qr.date?.formatted(date: .numeric, time: .omitted), total: qr.sum, items: nil, category: nil)
+        totalText = qr.sum.rounded() == qr.sum ? String(Int(qr.sum)) : String(format: "%.2f", qr.sum)
+        if category.isEmpty { category = store.budgetItems.first?.title ?? "Отделка" }
+        Haptics.success()
     }
 
     private func read() async {
