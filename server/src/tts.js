@@ -1,9 +1,15 @@
 // Озвучка ответов голосового помощника (POST /v1/ai/tts): живой голос вместо голоса iPhone.
-// Провайдеры по порядку TTS_PROVIDERS (OpenRouter — модели OPENROUTER_TTS_MODELS по очереди, затем Yandex SpeechKit);
-// первый, кто ответил звуком, — ответ. Готовые фразы лежат в кэше на диске (DATA_DIR/tts-cache): ключ — sha256 от
-// текста, голоса, интонации, скорости и языка (не от провайдера), поэтому «Готово», «Секунду» и другие частые фразы
-// второй раз не синтезируются и не тратят ни деньги, ни дневной лимит. Кэш ограничен по размеру и сроку, старые
-// (давно не звучавшие) фразы удаляются первыми. Кредиты за озвучку не списываются.
+// Голоса по порядку TTS_PROVIDERS (OpenRouter — модели OPENROUTER_TTS_MODELS по очереди, затем Yandex SpeechKit): первый —
+// голос помощника, остальные — запасные, когда он не ответил. Готовые фразы лежат в кэше на диске (DATA_DIR/tts-cache):
+// ключ — sha256 от текста, голоса, интонации, скорости, языка и того, КТО озвучил (провайдер, модель, голос). Фраза,
+// которую когда‑то сказал запасной голос или прежняя модель, не звучит вместо голоса помощника: голос не скачет от фразы
+// к фразе. «Готово», «Секунду» и другие частые фразы второй раз не синтезируются и не тратят ни деньги, ни дневной
+// лимит. Кэш ограничен по размеру и сроку, старые (давно не звучавшие) фразы удаляются первыми. В ответе — метка
+// голоса (X-TTS-Voice) и пометка запасного (X-TTS-Fallback): приложение держит свой кэш только голосом помощника.
+// Один голос на разговор: приложение присылает метку голоса, которым уже идёт разговор (prefer), — он первый в очереди;
+// осёкся быстро — ещё одна попытка им же, и только потом запасной. Голос не скачет туда‑обратно посреди разговора.
+// Страховка скорости (TTS_HEDGE_MS): модель OpenRouter молчит дольше — рядом запускается следующая, звучит ответившая
+// первой; приложение продолжает разговор её голосом, а фраза опоздавшей ложится в кэш её голосом.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,12 +53,17 @@ export function normalize(body = {}) {
   const speed = Number.isFinite(asked) ? Math.round(Math.min(1.3, Math.max(0.8, asked)) * 100) / 100 : 1;
   const lang = String(body.language || 'ru').toLowerCase().split(/[-_]/)[0];
   const language = LANGUAGES.includes(lang) ? lang : 'ru';
-  return { text, voice, emotion, speed, language };
+  // Метка голоса, которым уже идёт разговор (X-TTS-Voice прошлого ответа): им и продолжаем.
+  const prefer = typeof body.prefer === 'string' && /^[0-9a-f]{12}$/.test(body.prefer) ? body.prefer : null;
+  return { text, voice, emotion, speed, language, ...(prefer ? { prefer } : {}) };
 }
 
-/** Ключ кэша — от того, ЧТО и КАК сказать, не от того, кто озвучил. */
-export const cacheKey = ({ text, voice, emotion, speed, language }) =>
-  crypto.createHash('sha256').update(JSON.stringify([text, voice, emotion, speed, language])).digest('hex');
+/** Ключ кэша — что, как и каким голосом сказано (`speaker` — id голоса из `voices`, по умолчанию — голос помощника). */
+export const cacheKey = ({ text, voice, emotion, speed, language }, speaker = voices({ voice, language })[0]?.id || '-') =>
+  crypto.createHash('sha256').update(JSON.stringify([text, voice, emotion, speed, language, speaker])).digest('hex');
+
+/** Короткая метка голоса для приложения: тот же голос — та же метка; внутренние имена моделей наружу не уходят. */
+export const voiceTag = (id) => crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 12);
 
 // ---------- кэш на диске ----------
 // Файл <ключ>.tts: первая строка — JSON {type, provider}, дальше — байты звука. Время изменения файла = когда фраза
@@ -126,68 +137,144 @@ export function pruneCache({ maxBytes = config.tts.cacheMaxMB * 1024 * 1024, max
 
 // ---------- провайдеры ----------
 
-const PROVIDERS = {
-  openrouter: { ready: () => hasOpenRouter() && config.openrouter.ttsModels.length > 0, speak: speakOpenRouter },
-  yandex: { ready: hasYandex, speak: (input, options) => { markUnmetered(); addUnmeteredEstimate('yandexTts'); return yandex.speech({ ...input, ...options }); } },
-};
+const PROVIDERS = { openrouter: () => hasOpenRouter() && config.openrouter.ttsModels.length > 0, yandex: hasYandex };
 
 /** Какие провайдеры озвучки сейчас настроены (по порядку TTS_PROVIDERS). */
-export const activeProviders = () => config.tts.providers.filter((name) => PROVIDERS[name]?.ready());
+export const activeProviders = () => config.tts.providers.filter((name) => PROVIDERS[name]?.());
 export const available = () => activeProviders().length > 0;
 
-/** OpenRouter: модели по очереди; ключ или деньги кончились — дальше другие модели не пробуем. */
-async function speakOpenRouter(input, { deadline }) {
-  let lastError;
-  for (const model of config.openrouter.ttsModels) {
-    const left = deadline - Date.now();
-    if (left < 1_500) break;
-    try {
-      return await openrouter.speech({ ...input, model, timeoutMs: Math.min(config.tts.attemptMs, left) });
-    } catch (error) {
-      lastError = error;
-      console.warn(`[tts] openrouter ${model}: ${error.message}`);
-      if (error.stopProvider || error.outOfFunds) break;
+/**
+ * Кто может сказать фразу этим голосом и на этом языке, по порядку: у OpenRouter — каждая модель, у SpeechKit — его
+ * голос. id — «провайдер:модель:голос»: первый в настройке (primary) — голос помощника, остальные — запасные. Голоса
+ * другого пола нет (у SpeechKit для английского только мужской) — такой провайдер не в списке. `prefer` — метка голоса
+ * разговора: он первый в очереди (разговор, начатый запасным голосом, им и продолжается).
+ */
+export function voices({ voice = 'female', language = 'ru', prefer } = {}) {
+  const list = [];
+  const add = (candidate) => list.push({ ...candidate, primary: list.length === 0 });
+  for (const name of activeProviders()) {
+    if (name === 'openrouter') {
+      for (const model of config.openrouter.ttsModels) {
+        const speaker = openrouter.speechVoice(model, voice, language);
+        if (speaker) add({ provider: name, model, id: `openrouter:${model}:${speaker}` });
+      }
+    } else if (name === 'yandex') {
+      const picked = yandex.speechVoice(voice, language);
+      if (picked) add({ provider: name, id: `yandex:${picked.voice}` });
     }
   }
-  throw lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true });
+  const at = prefer ? list.findIndex((candidate) => voiceTag(candidate.id) === prefer) : -1;
+  if (at > 0) list.unshift(...list.splice(at, 1));
+  return list;
 }
 
-async function synthesize(input) {
-  const names = activeProviders();
-  if (!names.length) throw new ApiError(503, 'Озвучка на сервере не настроена.');
+/** Одна попытка одним голосом. */
+function attempt(candidate, input, timeoutMs) {
+  if (candidate.provider === 'openrouter') return openrouter.speech({ ...input, model: candidate.model, timeoutMs });
+  markUnmetered();
+  addUnmeteredEstimate('yandexTts');
+  return yandex.speech({ ...input, timeoutMs });
+}
+
+/** Когда голос (id) последний раз не ответил: сбоит только что — второй попытки нет, сразу запасной. */
+const failedAt = new Map();
+
+/**
+ * Голоса по очереди, пока кто‑то не ответит звуком. Первый (голос разговора) после быстрой осечки пробуется ещё раз,
+ * если не сбоил только что: из‑за одного сбоя голос не меняется. Страховка скорости (TTS_HEDGE_MS): модель OpenRouter
+ * молчит дольше — рядом запускается следующая модель OpenRouter, звучит ответившая первой (вторая оплачивается только
+ * в такие медленные разы), а опоздавшая ложится в кэш своим голосом. Другой провайдер — только когда все замолчали.
+ * Ключ или деньги провайдера кончились — его другие модели не пробуем. Следующий голос сначала ищется в кэше.
+ * Возвращает {audio, type, provider, cached, voice, fallback}; fallback — сказал не голос помощника.
+ */
+function synthesize(input, list) {
   const deadline = Date.now() + config.tts.deadlineMs;
+  const hedge = config.tts.hedgeMs;
+  const queue = [...list];
+  const stopped = new Set();
+  const flying = new Set();
+  let retry = Date.now() - (failedAt.get(list[0].id) ?? 0) > 30_000;
+  let done = false;
   let lastError;
-  for (const name of names) {
-    const left = deadline - Date.now();
-    if (left < 1_500) break;
-    try {
-      const result = await PROVIDERS[name].speak(input, { deadline, timeoutMs: Math.min(config.tts.attemptMs, left) });
-      return { ...result, provider: name };
-    } catch (error) {
-      lastError = error;
-      console.warn(`[tts] ${name} failed: ${error.message}`);
-    }
-  }
-  throw lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true });
+  let timer;
+  return new Promise((resolve, reject) => {
+    const finish = (settle, value) => { if (done) return; done = true; clearTimeout(timer); settle(value); };
+    // Рядом говорят только модели OpenRouter: другой провайдер (SpeechKit) ждёт, пока все не замолчат.
+    const together = (candidate) => candidate.provider === 'openrouter' && [...flying].every((c) => c.provider === 'openrouter');
+    const launch = () => {
+      clearTimeout(timer);
+      if (done) return;
+      while (queue.length && stopped.has(queue[0].provider)) queue.shift();
+      const candidate = queue[0];
+      if (!candidate || deadline - Date.now() < 1_500) {
+        if (!flying.size) finish(reject, lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true }));
+        return;
+      }
+      if (flying.size && !together(candidate)) return;
+      queue.shift();
+      const key = cacheKey(input, candidate.id);
+      const fallback = !candidate.primary;
+      // Фразу голоса разговора `speak` уже искал в кэше; у следующих голосов — своя.
+      const hit = candidate === list[0] ? null : cached(key);
+      if (hit) { finish(resolve, { ...hit, voice: candidate.id, fallback }); return; }
+      flying.add(candidate);
+      const started = Date.now();
+      if (hedge > 0 && candidate.provider === 'openrouter') timer = setTimeout(launch, hedge);
+      Promise.resolve().then(() => attempt(candidate, input, Math.min(config.tts.attemptMs, deadline - Date.now()))).then(
+        (result) => {
+          flying.delete(candidate);
+          const value = { ...result, provider: candidate.provider };
+          remember(key, value);
+          finish(resolve, { ...value, cached: false, voice: candidate.id, fallback });
+        },
+        (error) => {
+          flying.delete(candidate);
+          failedAt.set(candidate.id, Date.now());
+          if (done) return;
+          lastError = error;
+          console.warn(`[tts] ${candidate.provider}${candidate.model ? ` ${candidate.model}` : ''}: ${error.message}`);
+          if (error.stopProvider || error.outOfFunds) stopped.add(candidate.provider);
+          // Голос разговора осёкся быстро, а рядом никто не говорит — короткая пауза и ещё попытка им же. Долго не
+          // отвечал — второй раз ждать нечего, следующий голос.
+          if (candidate === list[0] && retry && !stopped.has(candidate.provider) && !flying.size && Date.now() - started <= 3_000) {
+            retry = false;
+            queue.unshift(candidate);
+            clearTimeout(timer);
+            timer = setTimeout(launch, 250);
+            return;
+          }
+          launch();
+        },
+      );
+    };
+    launch();
+  });
+}
+
+/** Готовая фраза голосом разговора (prefer), иначе голосом помощника — или null (другие голоса не в счёт). */
+export function cachedVoice(input) {
+  const first = voices(input)[0];
+  if (!first) return null;
+  const hit = cached(cacheKey(input, first.id));
+  return hit ? { ...hit, voice: first.id, fallback: !first.primary } : null;
 }
 
 const inflight = new Map();
 
 /**
- * Озвучить фразу: из кэша, либо дождаться такой же, что уже озвучивается, либо синтезировать (перед этим —
- * `beforeSynthesis()`: дневной лимит; он может отказать 429) и положить в кэш. Возвращает {audio, type, provider, cached}.
+ * Озвучить фразу голосом разговора (prefer) или помощника: из кэша, либо дождаться такой же, что уже озвучивается, либо
+ * синтезировать (перед этим — `beforeSynthesis()`: дневной лимит; он может отказать 429) и положить в кэш. Этот голос
+ * не ответил — следующий по очереди. Возвращает {audio, type, provider, cached, voice, fallback}.
  */
 export async function speak(input, { beforeSynthesis } = {}) {
-  const key = cacheKey(input);
+  const list = voices(input);
+  if (!list.length) throw new ApiError(503, 'Озвучка на сервере не настроена.');
+  const key = cacheKey(input, list[0].id);
   const hit = cached(key);
-  if (hit) return hit;
+  if (hit) return { ...hit, voice: list[0].id, fallback: !list[0].primary };
   if (inflight.has(key)) return { ...(await inflight.get(key)), cached: true };
   beforeSynthesis?.();
-  const job = (async () => {
-    const result = await synthesize(input);
-    remember(key, result);
-    return { ...result, cached: false };
-  })();
+  const job = synthesize(input, list);
   inflight.set(key, job);
   try { return await job; } finally { inflight.delete(key); }
 }

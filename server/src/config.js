@@ -72,7 +72,7 @@ export const config = {
     seedModels: (env.IMAGE_SEED_MODELS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   },
 
-  /** Hermes agent: встроенный помощник СметаПро (профиль artstroy, OpenAI-API на этом же хосте). */
+  /** Hermes agent: встроенный помощник СтройПлан 3D (профиль artstroy, OpenAI-API на этом же хосте). */
   hermes: {
     apiKey: env.HERMES_API_KEY || '',
     base: (env.HERMES_AI_BASE || 'http://127.0.0.1:8642/p/artstroy/v1').trim().replace(/\/$/, ''),
@@ -119,6 +119,11 @@ export const config = {
     /** Срок одной попытки и всей озвучки (приложение ждёт 15 с, потом говорит голосом iPhone). */
     attemptMs: int('TTS_ATTEMPT_MS', 9_000),
     deadlineMs: int('TTS_DEADLINE_MS', 13_000),
+    /**
+     * Страховка скорости: первая модель OpenRouter молчит дольше стольких мс (обычно отвечает за 1–1,5 с) — следующая
+     * запускается рядом, звучит та, что ответила первой. Без неё медленный ответ ждали до TTS_ATTEMPT_MS. 0 — по очереди.
+     */
+    hedgeMs: Math.max(0, int('TTS_HEDGE_MS', 2_500)),
     /** Кэш готовых фраз на диске (DATA_DIR/tts-cache): не больше стольких МБ и дней, старые — первыми. */
     cacheMaxMB: int('TTS_CACHE_MAX_MB', 300),
     cacheDays: int('TTS_CACHE_DAYS', 30),

@@ -90,7 +90,7 @@ def load(source: str | Path) -> Bundle:
     reader = Reader(Path(source))
     manifest = json.loads(reader.read("manifest.json"))
     if manifest.get("format") != "smetapro-house-scan":
-        raise ValueError("это не пакет скана СметаПро")
+        raise ValueError("это не пакет скана СтройПлан 3D")
     frames = [_frame(f) for f in manifest.get("frames", [])]
     stills = [_frame(s) for s in manifest.get("stills", [])]
     return Bundle(manifest=manifest, frames=frames, reader=reader, stills=stills)

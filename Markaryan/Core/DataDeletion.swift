@@ -245,7 +245,9 @@ extension UserDataPaths {
 
     /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
     /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
-    static var personal: [URL] { [assistantMemory, assistantSpeechCache] }
+    /// Сохранённые разговоры с помощником.
+    static var assistantConversations: URL { base.appendingPathComponent("assistant-conversations.json") }
+    static var personal: [URL] { [assistantMemory, assistantConversations, assistantSpeechCache] }
 }
 
 extension DataDeletion {

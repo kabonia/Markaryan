@@ -33,7 +33,7 @@ button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:12p
 
 const PRIVACY = {
   ru: {
-    title: 'Политика конфиденциальности СметаПро',
+    title: 'Политика конфиденциальности СтройПлан 3D',
     updated: 'Действует с 11 декабря 2026 г.',
     sections: [
       ['Коротко', 'Ваши проекты, сметы, сканы, фото и 3D‑модели хранятся на вашем iPhone. На сервер уходит только то, что нужно для функции, которую вы сами запустили (вопрос ИИ, фотореалистичная картинка, смета по документам, обмер дома). Мы не продаём данные. Платные размещения подрядчиков в приложении помечены «Реклама» (см. «Подрядчики и реклама»).'],
@@ -60,7 +60,7 @@ const PRIVACY = {
     contact: 'Вопросы о данных — на странице поддержки:',
   },
   en: {
-    title: 'SmetaPro (Estimate 3D) Privacy Policy',
+    title: 'BuildPlan 3D Privacy Policy',
     updated: 'Effective December 11, 2026.',
     sections: [
       ['In short', 'Your projects, estimates, scans, photos and 3D models stay on your iPhone. Only what a feature you start needs is sent to the server (an AI question, a photoreal image, an estimate from documents, a house measurement). We do not sell data. Paid contractor placements in the app are labeled «Ad» (see «Contractors and ads»).'],
@@ -100,7 +100,7 @@ export function privacy(lang) {
 
 const SUPPORT = {
   ru: {
-    title: 'Поддержка СметаПро',
+    title: 'Поддержка СтройПлан 3D',
     intro: 'Быстрее всего — из приложения: Профиль → Поддержка. Там видно ваш баланс и ответы приходят прямо в приложение.',
     faq: [
       ['Не работает функция ИИ', 'Проверьте интернет и попробуйте ещё раз. Если не получилось, кредиты возвращаются сами. Напишите нам, что именно не вышло.'],
@@ -117,7 +117,7 @@ const SUPPORT = {
     back: 'Вернуться',
   },
   en: {
-    title: 'SmetaPro (Estimate 3D) Support',
+    title: 'BuildPlan 3D Support',
     intro: 'The fastest way is in the app: Profile → Support. Your balance is attached and replies arrive right in the app.',
     faq: [
       ['An AI feature does not work', 'Check your internet connection and try again. If it fails, credits are refunded automatically. Tell us what went wrong.'],

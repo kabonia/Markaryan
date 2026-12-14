@@ -313,7 +313,9 @@ struct PhotoScanTile: View {
     /// «Собрать ещё раз»: по уже снятым кадрам, без новой съёмки.
     func rebuild() {
         if case .processing = phase { return }
-        guard canRebuild, photogrammetry == nil else { return }
+        guard photogrammetry == nil else { return }
+        // Кадров меньше 20 — собрать нельзя: говорим об этом, а не оставляем пустой экран с одним крестиком.
+        guard canRebuild else { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты."); return }
         cancelling = false
         session = nil
         phase = .processing(0)
@@ -1221,11 +1223,13 @@ struct PhotoModelView: View {
     /// для скана со стилем сервер ставит его главным указанием образа вместо дневного света фотографа недвижимости,
     /// разрешая менять свет, погоду и сезон при том же замке геометрии.
     private func restyle(_ look: String) async {
-        guard let view = controller.view, let image = LockedShots.snapshot(view) else { return }
+        guard let view = controller.view, let full = LockedShots.snapshot(view) else { return }
         styling = true; note = nil
         defer { styling = false }
-        let aspect = Double(image.size.width / max(1, image.size.height))
-        let fov = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        let aspect = Double(full.size.width / max(1, full.size.height))
+        let lens = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
+        // Эскиз — ровно в пропорции рецепта: кадр ИИ ложится на него без растяжения.
+        let (image, fov) = LockedShots.standard(full, fov: lens)
         let sketch = SketchPasses(image: image, fov: fov)
         // Скан территории снят под открытым небом — вид снаружи; предмет — как прежде, вид «изнутри» без участка.
         var recipe = RenderRecipe(feature: .scan, view: item.area ? .exterior : .interior, fov: fov, aspect: LockedShots.aspect(of: image))

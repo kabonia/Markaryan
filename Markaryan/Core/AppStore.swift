@@ -31,7 +31,7 @@ struct SmetaProBackup: Codable {
         var errorDescription: String? {
             switch self {
             case .notFound: return "Объект не найден.".tr
-            case .damaged, .newer: return "Файл повреждён или создан более новой версией СметаПро".tr
+            case .damaged, .newer: return "Файл повреждён или создан более новой версией СтройПлан 3D".tr
             }
         }
     }
@@ -1312,7 +1312,7 @@ extension SmetaProBackup {
         return restored.displayName
     }
 
-    /// Файл .smetapro открыли из «Файлов», почты или мессенджера («Открыть в СметаПро»): восстановить и сообщить.
+    /// Файл .smetapro открыли из «Файлов», почты или мессенджера («Открыть в СтройПлан 3D»): восстановить и сообщить.
     func restoreBackupFile(_ url: URL) async {
         do {
             let name = try await importBackup(from: url)

@@ -75,7 +75,7 @@ export function cleanPlan(kind, raw) {
     windows: (Array.isArray(m.windows) ? m.windows.slice(0, 120) : []).map(segment).filter(Boolean),
   } : undefined;
   return { scene: exterior ? 'exterior' : 'interior', vfov: num(p.vfov, 20, 120, exterior ? 48 : 74), seconds: num(p.seconds, 3, 8, 5),
-    fade: num(p.fade, 0.4, 2, 1), title: text(p.title, 60), brand: text(p.brand, 30) || 'СметаПро', overlay: p.overlay !== false, shots,
+    fade: num(p.fade, 0.4, 2, 1), title: text(p.title, 60), brand: text(p.brand, 30) || 'СтройПлан 3D', overlay: p.overlay !== false, shots,
     map: map && map.rooms.length ? map : undefined };
 }
 

@@ -569,7 +569,10 @@ final class ProStudioController: NSObject, ObservableObject {
                 let input = HouseBuildBox(value: job.room)
                 let index = job.index, interior = job.interior
                 let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<SCNNode> in
-                    HouseBuildBox(value: ProStudioController.makeRoomNode(input.value, index: index, interior: interior, evening: evening))
+                    let node = ProStudioController.makeRoomNode(input.value, index: index, interior: interior, evening: evening)
+                    // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда комната уже рисуется.
+                    SCNTransaction.flush()
+                    return HouseBuildBox(value: node)
                 }.value
                 guard let self, self.interiorToken == token, self.rooms.indices.contains(index), self.rooms[index].id == job.room.id else { return }
                 // Предмет этой комнаты сейчас ведут пальцем — её узел перестроится сам, когда палец отпустит.

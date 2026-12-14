@@ -19,8 +19,8 @@ const capBytes = () => Number(process.env.WALK_SHARE_CAP_MB || 2000) * 1024 * 10
 
 /** Тексты страницы: русский для русского приложения, иначе английский. */
 const TEXT = {
-  ru: { kicker: 'ПРОГУЛКА ПО ДИЗАЙНУ', hint: 'Листайте или подождите — кадры сменяются сами', made: 'Подготовлено в приложении СметаПро', days: (d) => `Ссылка действует ${d} дней.`, pause: 'Пауза', play: 'Смотреть' },
-  en: { kicker: 'DESIGN WALKTHROUGH', hint: 'Swipe or wait — the frames change by themselves', made: 'Made with the Estimate 3D app', days: (d) => `The link works for ${d} days.`, pause: 'Pause', play: 'Play' },
+  ru: { kicker: 'ПРОГУЛКА ПО ДИЗАЙНУ', hint: 'Листайте или подождите — кадры сменяются сами', made: 'Подготовлено в приложении СтройПлан 3D', days: (d) => `Ссылка действует ${d} дней.`, pause: 'Пауза', play: 'Смотреть' },
+  en: { kicker: 'DESIGN WALKTHROUGH', hint: 'Swipe or wait — the frames change by themselves', made: 'Made with the BuildPlan 3D app', days: (d) => `The link works for ${d} days.`, pause: 'Pause', play: 'Play' },
 };
 
 /** { title, lang, frames: [{ image: base64 JPEG, room }] } → ссылка /w/<id>. */

@@ -33,13 +33,25 @@ struct QuickActionsProvider: TimelineProvider {
     }
 }
 
-/// Название как в приложении (Brand.name): по‑русски «СметаПро», на других языках «Estimate 3D».
+/// Название как в приложении (Brand.name) и под значком: «СтройПлан 3D», «PlanObra 3D», «建筑规划 3D», «BuildPlan 3D».
 private enum QuickBrand {
     static var name: String {
-        isRussian ? "СметаПро" : "Estimate 3D"
+        switch language {
+        case "ru": "СтройПлан 3D"
+        case "es": "PlanObra 3D"
+        case "zh": "建筑规划 3D"
+        default: "BuildPlan 3D"
+        }
     }
-    static var speak: String { isRussian ? "Сказать СметаПро…" : "Tell Estimate 3D…" }
-    private static var isRussian: Bool { (Locale.preferredLanguages.first ?? "ru").hasPrefix("ru") }
+    static var speak: String {
+        switch language {
+        case "ru": "Сказать СтройПлан 3D…"
+        case "es": "Decir a PlanObra 3D…"
+        case "zh": "对建筑规划 3D 说…"
+        default: "Tell BuildPlan 3D…"
+        }
+    }
+    private static var language: String { String((Locale.preferredLanguages.first ?? "ru").prefix(2)) }
 }
 
 private enum QuickLink {

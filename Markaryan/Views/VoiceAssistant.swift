@@ -89,7 +89,13 @@ import Network
     private var ambient = 0.2
     private var watchdog: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
-    private var history: [AssistantTurn] = []
+    /// Нить текущего разговора: каждая реплика сохраняется в `conversations` (разговор можно продолжить, начать новый,
+    /// удалить).
+    private var history: [AssistantTurn] = [] { didSet { conversationChanged() } }
+    /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone.
+    @Published private(set) var conversations: [AssistantConversation] = AssistantConversation.load()
+    /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
+    @Published private(set) var currentConversation: UUID?
     private var lastActivity = Date.distantPast
     private var lastStudioOutcome: AssistantOutcome?
     private var outcomeSerial = 0
@@ -208,8 +214,8 @@ import Network
         collapseTask?.cancel()
         if !panelOpen {
             panelOpen = true
-            // Через 15 минут тишины — новый разговор; что помощник знает о человеке, остаётся в памяти.
-            if Date().timeIntervalSince(lastActivity) > 15 * 60 { history.removeAll() }
+            // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
+            if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
             outcome = nil
             usedStudio = false
             offline = false
@@ -314,7 +320,7 @@ import Network
         collapseTask?.cancel()
         if !panelOpen {
             panelOpen = true
-            if Date().timeIntervalSince(lastActivity) > 15 * 60 { history.removeAll() }
+            if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
             outcome = nil
             usedStudio = false
             offline = false
@@ -368,6 +374,8 @@ import Network
         collapseTask?.cancel()
         stopRecognition()
         voice.stop()
+        // Следующий разговор снова начнёт живой голос (в этом мог звучать голос iPhone).
+        voice.conversationEnded()
         stopAudio()
         phase = .idle
         panelOpen = false
@@ -395,7 +403,7 @@ import Network
 
     /// «Забыть всё» в настройках: нить разговора тоже.
     func forgetConversation() {
-        history.removeAll()
+        removeAllConversations()
         lastActivity = .distantPast
         dropHeld()
         dataUndo = nil
@@ -1543,7 +1551,7 @@ import Network
     /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
     private func appendAssistant(_ text: String) {
         if !text.isEmpty, !noConsent { history.append(AssistantTurn(role: "assistant", text: text)) }
-        if history.count > 24 { history.removeFirst(history.count - 24) }
+        if history.count > 100 { history.removeFirst(history.count - 100) }
         lastActivity = Date()
     }
 
@@ -2046,12 +2054,24 @@ import Network
         scheduleCollapse(after: credits ? 20 : 12)
     }
 
+    /// «Разговоры»: сохранённые разговоры листом поверх приложения — продолжить, начать новый, удалить.
+    func openConversations() {
+        Haptics.tap()
+        endConversation()
+        guard let top = AssistantOverlay.shared.appTopController() else { return }
+        let holder = PresentedSheetHolder()
+        let sheet = UIHostingController(rootView: AssistantConversationsView { holder.controller?.dismiss(animated: true) }.tint(Theme.accent))
+        holder.controller = sheet
+        top.present(sheet, animated: true)
+    }
+
     /// «Пополнить баланс»: «Тарифы и баланс» листом поверх приложения (в окне помощника касания уходили бы мимо).
     func openBilling() {
         Haptics.tap()
         endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent))
+        guard let store, let top = AssistantOverlay.shared.appTopController() else { return }
+        // Данные приложения — тем же объектом: «История списаний» внутри читает их и без него падала.
+        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent).environmentObject(store))
         top.present(sheet, animated: true)
     }
 
@@ -2498,5 +2518,96 @@ extension AssistantDataUndo {
         Self.installJournalUndo()
         if let entry, AIActionLog.shared.entry(entry) != nil { return AIActionLog.shared.undo(entry) }
         return revert(store: store)
+    }
+}
+
+
+// MARK: - Сохранённые разговоры
+
+/// Разговор с помощником: реплики человека и помощника по порядку.
+struct AssistantConversation: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var started = Date()
+    var updated = Date()
+    var turns: [AssistantTurn] = []
+
+    /// Заголовок — первая просьба человека.
+    var title: String { turns.first { $0.role == "user" }?.text ?? "Разговор".tr }
+
+    private static let disk = DispatchQueue(label: "assistant.conversations", qos: .utility)
+
+    static func load() -> [AssistantConversation] {
+        guard let data = try? Data(contentsOf: UserDataPaths.assistantConversations),
+              let list = try? JSONDecoder().decode([AssistantConversation].self, from: data) else { return [] }
+        return list
+    }
+
+    /// Записи по очереди; файл не попадает в резервную копию (как память помощника).
+    static func save(_ list: [AssistantConversation]) {
+        let url = UserDataPaths.assistantConversations
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        disk.async {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var target = url
+            try? target.setResourceValues(values)
+        }
+    }
+}
+
+extension VoiceAssistantModel {
+    /// Нить поменялась — в сохранённый разговор (первая реплика начинает новый); не больше 50 разговоров.
+    private func conversationChanged() {
+        guard !history.isEmpty else { return }
+        if let id = currentConversation, let at = conversations.firstIndex(where: { $0.id == id }) {
+            var saved = conversations.remove(at: at)
+            saved.turns = history
+            saved.updated = Date()
+            conversations.insert(saved, at: 0)
+        } else {
+            let saved = AssistantConversation(turns: history)
+            currentConversation = saved.id
+            conversations.insert(saved, at: 0)
+        }
+        if conversations.count > 50 { conversations.removeLast(conversations.count - 50) }
+        AssistantConversation.save(conversations)
+    }
+
+    /// Следующая реплика начнёт новый разговор; прежний остаётся в сохранённых.
+    private func startFreshConversation() {
+        currentConversation = nil
+        history.removeAll()
+    }
+
+    /// «Новый разговор».
+    func newConversation() {
+        Haptics.tap()
+        startFreshConversation()
+        outcome = nil
+        lastActivity = Date()
+    }
+
+    /// «Продолжить»: помощник снова помнит этот разговор.
+    func continueConversation(_ id: UUID) {
+        guard let saved = conversations.first(where: { $0.id == id }) else { return }
+        Haptics.tap()
+        currentConversation = id
+        history = Array(saved.turns.suffix(100))
+        outcome = nil
+        lastActivity = Date()
+    }
+
+    func deleteConversation(_ id: UUID) {
+        if currentConversation == id { startFreshConversation() }
+        conversations.removeAll { $0.id == id }
+        AssistantConversation.save(conversations)
+    }
+
+    func removeAllConversations() {
+        startFreshConversation()
+        conversations.removeAll()
+        AssistantConversation.save(conversations)
     }
 }

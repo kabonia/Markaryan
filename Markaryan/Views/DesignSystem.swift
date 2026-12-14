@@ -1284,3 +1284,28 @@ struct SkeletonBlock: View {
             .accessibilityHidden(true)
     }
 }
+
+// MARK: - Списки, где строку можно удалить
+
+extension Binding {
+    /// Элемент списка по id, а не по номеру в массиве. Удалённый элемент читается последним известным значением,
+    /// а запись в него ничего не делает — строка, которая ещё доигрывает удаление, не роняет приложение.
+    func element<Element: Identifiable>(_ item: Element) -> Binding<Element> where Value == [Element] {
+        Binding<Element>(
+            get: { wrappedValue.first { $0.id == item.id } ?? item },
+            set: { newValue in
+                guard let index = wrappedValue.firstIndex(where: { $0.id == item.id }) else { return }
+                wrappedValue[index] = newValue
+            })
+    }
+}
+
+extension ForEach where Content: View {
+    /// Как `ForEach($list) { $item in … }`, только строка держится за id элемента, а не за номер в массиве.
+    /// `ForEach($list)` читает строку по номеру: строку удалили, а поле, переключатель или анимация удаления
+    /// читают её ещё раз — и приложение падает за пределами массива.
+    init<Element: Identifiable>(rows list: Binding<[Element]>, @ViewBuilder content: @escaping (Binding<Element>) -> Content)
+        where Data == [Binding<Element>], ID == Element.ID {
+        self.init(list.wrappedValue.map { list.element($0) }, id: \.wrappedValue.id, content: content)
+    }
+}

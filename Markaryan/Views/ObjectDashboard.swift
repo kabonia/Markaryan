@@ -21,11 +21,12 @@ enum SpokenNumber {
         let lower = text.lowercased().replacingOccurrences(of: "\u{00a0}", with: " ")
         guard let range = lower.range(of: #"\d[\d\s]*([.,]\d+)?"#, options: .regularExpression) else { return nil }
         let raw = lower[range].replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: ".")
-        guard var value = Double(raw) else { return nil }
+        guard var value = Double(raw), value.isFinite else { return nil }
         let tail = lower[range.upperBound...].prefix(14)
         if tail.contains("млн") || tail.contains("миллион") || tail.contains("million") { value *= 1_000_000 }
         else if tail.contains("тыс") || tail.contains("thousand") || tail.range(of: #"^\s*[кk](\s|\.|,|$)"#, options: .regularExpression) != nil { value *= 1_000 }
-        return value
+        // Двадцатизначное число — опечатка, не сумма: дальше его переводят в целое, а такое туда не помещается.
+        return value < 1e15 ? value : nil
     }
 }
 
@@ -372,7 +373,7 @@ struct ObjectMoneyCard: View {
             }
             if max(limit, planned) > 0 { bars }
             VStack(spacing: 10) {
-                moneyRow("Мой бюджет", limit, color: Theme.ink.opacity(0.35), valueColor: Theme.ink, action: { limitText = limit > 0 ? String(Int(limit.rounded())) : ""; editingLimit = true },
+                moneyRow("Мой бюджет", limit, color: Theme.ink.opacity(0.35), valueColor: Theme.ink, action: { limitText = limit > 0 ? (Int(exactly: limit.rounded()).map { String($0) } ?? "") : ""; editingLimit = true },
                          hint: limit > 0 ? nil : "указать")
                 moneyRow("Смета (план)", planned, color: Theme.accent, hint: planned > 0 ? nil : "добавьте смету или материалы в бюджет")
                 moneyRow("Потрачено (факт)", actual, color: overBudget ? Theme.danger : Theme.success, hint: actual > 0 ? nil : "вносите траты в «Статьи и траты» или голосом")
@@ -664,8 +665,13 @@ extension ObjectDashboard {
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    /// Запуск уже идёт (ждём разрешений): второе касание микрофона не ставит второй отвод звука — с ним приложение падало.
+    private var starting = false
 
     func start() async {
+        guard !listening, !starting else { return }
+        starting = true
+        defer { starting = false }
         problem = nil
         let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard speech == .authorized else { problem = String(format: "Разрешите распознавание речи: Настройки → %@.".tr, Brand.name); return }
@@ -680,7 +686,15 @@ extension ObjectDashboard {
         // Приватность: распознаём на устройстве, когда это возможно.
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
         let input = engine.inputNode
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
+        let format = input.outputFormat(forBus: 0)
+        // Микрофон не дал звука (идёт звонок, его держит другое приложение) — говорим об этом: отвод с пустым форматом роняет приложение.
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            problem = "Микрофон занят.".tr
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            return
+        }
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
         engine.prepare()
         do { try engine.start() } catch { problem = "Микрофон занят.".tr; input.removeTap(onBus: 0); return }
         self.request = request
@@ -1001,7 +1015,7 @@ struct ObjectShareCard: View {
                             .textSelection(.enabled)
                     }
                     Spacer()
-                    ShareLink(item: String(format: "Откройте СметаПро → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)) {
+                    ShareLink(item: String(format: "Откройте СтройПлан 3D → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)) {
                         Image(systemName: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.accent)
                             .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
                     }

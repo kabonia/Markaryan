@@ -27,6 +27,52 @@ struct InteriorShot {
     let target: PlanPoint
 }
 
+extension SCNMaterial {
+    /// Копия через обычные свойства, без `copy()`. `copy()` читает внутреннее состояние SceneKit, а пока сцена
+    /// собирается в фоне, SceneKit дописывает его в другом потоке — такая копия роняла приложение.
+    /// Переносится всё, что задают сборщики сцен: картинки и цвета слотов, их повтор и фильтры, режимы материала.
+    func detachedCopy() -> SCNMaterial {
+        let copy = SCNMaterial()
+        copy.name = name
+        copy.lightingModel = lightingModel
+        copy.isDoubleSided = isDoubleSided
+        copy.cullMode = cullMode
+        copy.fillMode = fillMode
+        copy.transparency = transparency
+        copy.transparencyMode = transparencyMode
+        copy.blendMode = blendMode
+        copy.writesToDepthBuffer = writesToDepthBuffer
+        copy.readsFromDepthBuffer = readsFromDepthBuffer
+        copy.colorBufferWriteMask = colorBufferWriteMask
+        copy.isLitPerPixel = isLitPerPixel
+        copy.locksAmbientWithDiffuse = locksAmbientWithDiffuse
+        copy.shininess = shininess
+        copy.fresnelExponent = fresnelExponent
+        copy.shaderModifiers = shaderModifiers
+        let slots: [(SCNMaterialProperty, SCNMaterialProperty)] = [
+            (diffuse, copy.diffuse), (ambient, copy.ambient), (specular, copy.specular), (emission, copy.emission),
+            (transparent, copy.transparent), (reflective, copy.reflective), (multiply, copy.multiply), (normal, copy.normal),
+            (displacement, copy.displacement), (ambientOcclusion, copy.ambientOcclusion), (selfIllumination, copy.selfIllumination),
+            (metalness, copy.metalness), (roughness, copy.roughness),
+            (clearCoat, copy.clearCoat), (clearCoatRoughness, copy.clearCoatRoughness), (clearCoatNormal, copy.clearCoatNormal),
+        ]
+        for (from, to) in slots {
+            to.contents = from.contents
+            to.intensity = from.intensity
+            to.contentsTransform = from.contentsTransform
+            to.wrapS = from.wrapS
+            to.wrapT = from.wrapT
+            to.minificationFilter = from.minificationFilter
+            to.magnificationFilter = from.magnificationFilter
+            to.mipFilter = from.mipFilter
+            to.maxAnisotropy = from.maxAnisotropy
+            to.mappingChannel = from.mappingChannel
+            to.textureComponents = from.textureComponents
+        }
+        return copy
+    }
+}
+
 /// Builds a furnished interior (walls, ceiling, skirting, wooden floor, doors, windows and real furniture shapes)
 /// from a plan and the AI concept. Two cameras: eye level inside the room, or a dollhouse view from above.
 enum Room3DBuilder {
@@ -37,7 +83,7 @@ enum Room3DBuilder {
         node.enumerateHierarchy { child, _ in
             guard let geometry = child.geometry?.copy() as? SCNGeometry else { return }
             geometry.materials = geometry.materials.map { material in
-                let copy = (material.copy() as? SCNMaterial) ?? material
+                let copy = material.detachedCopy()
                 copy.isDoubleSided = true
                 return copy
             }
@@ -855,7 +901,10 @@ enum Room3DBuilder {
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
         // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
         let textureScale: CGFloat? = walk ? 3 : nil
-        floorMaterial.diffuse.contents = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
+        // Картинки пола запоминаем: пороги (`floorStrip`) собирают из них свой материал.
+        var floorPicture: UIImage = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
+        var floorRelief: UIImage? = tiledFloor ? groutNormal : plankNormal
+        floorMaterial.diffuse.contents = floorPicture
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
         // SCNShape maps the texture once over the floor's box: repeat it by metres on each axis (no stretched planks):
         // one texture ≈ 1.6 m of planks (≈ 20 cm wide) or 2.4 m of tiles (4 × 600 mm).
@@ -863,7 +912,7 @@ enum Room3DBuilder {
         let floorRepeat = SCNMatrix4MakeScale(Float(max(0.3, (b.maxX - b.minX) / span)), Float(max(0.3, (b.maxY - b.minY) / span)), 1)
         floorMaterial.diffuse.contentsTransform = floorRepeat
         // Фаска досок или швы плитки — рельефом, по той же раскладке, что и рисунок.
-        floorMaterial.normal.contents = tiledFloor ? groutNormal : plankNormal
+        floorMaterial.normal.contents = floorRelief
         floorMaterial.normal.intensity = tiledFloor ? 0.6 : 0.5
         floorMaterial.normal.wrapS = .repeat; floorMaterial.normal.wrapT = .repeat
         floorMaterial.normal.contentsTransform = floorRepeat
@@ -871,6 +920,8 @@ enum Room3DBuilder {
         // Пол, выбранный в «Отделке» (фото пола или свой материал): картинка образца, повтор — по его размеру.
         if let pattern = proposal?.floor.pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? SurfaceArt.photoImage(pattern) {
             let span = UserMaterialFiles.material(pattern)?.sizeMeters ?? CGSize(width: 2, height: 2)
+            floorPicture = photo
+            floorRelief = nil
             floorMaterial.diffuse.contents = photo
             floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(Float((b.maxX - b.minX) / span.width), Float((b.maxY - b.minY) / span.height), 1)
             floorMaterial.normal.contents = nil
@@ -1057,14 +1108,22 @@ enum Room3DBuilder {
             let leaf = Self.doorLeafLook(spec)
             return paint(leaf.color, roughness: leaf.roughness, metalness: leaf.metalness)
         }
-        // Порог проёма — тем же полом, что в комнате (рисунок в метрах).
+        // Порог проёма — тем же полом, что в комнате (рисунок в метрах). Свой материал из тех же картинок, а не
+        // `floorMaterial.copy()`: копия читает внутреннее состояние SceneKit, а при сборке в фоне его в это время
+        // дописывает другой поток — так падали прогулка и дом в студии.
         func floorStrip(_ polygon: [PlanPoint]) -> SCNMaterial {
-            let strip = (floorMaterial.copy() as? SCNMaterial) ?? floorMaterial
             let xs = polygon.map(\.x), ys = polygon.map(\.y)
             let w = (xs.max() ?? 0) - (xs.min() ?? 0), h = (ys.max() ?? 0) - (ys.min() ?? 0)
             let repeatStrip = SCNMatrix4MakeScale(Float(max(0.01, w / span)), Float(max(0.01, h / span)), 1)
+            let strip = material(.white, roughness: 0.5)
+            strip.diffuse.contents = floorPicture
+            strip.diffuse.wrapS = .repeat; strip.diffuse.wrapT = .repeat
             strip.diffuse.contentsTransform = repeatStrip
+            strip.normal.contents = floorRelief
+            strip.normal.intensity = tiledFloor ? 0.6 : 0.5
+            strip.normal.wrapS = .repeat; strip.normal.wrapT = .repeat
             strip.normal.contentsTransform = repeatStrip
+            strip.roughness.contents = tiledFloor ? 0.42 : 0.52
             return strip
         }
         // Предметы на полу (контур в плане) — распахнутое полотно двери в них не ставим: не «сквозь» тумбу с раковиной.

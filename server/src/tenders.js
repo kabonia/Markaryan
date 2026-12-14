@@ -341,20 +341,20 @@ export function page(id) {
   const rows = t.lines.map((l) => `<div class="row"><div class="name">${esc(l.name)}<div class="qty">${esc(String(l.quantity).replace('.', ','))} ${esc(l.unit)}</div></div>
 <input class="price" name="p${l.i}" inputmode="decimal" placeholder="₽ за ${esc(l.unit || 'ед.')}" data-q="${l.quantity}"></div>`).join('');
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(t.title)} — тендер СметаПро</title>${style}</head><body><header><small>ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ</small><h1>${esc(t.title)}</h1>
+<title>${esc(t.title)} — тендер СтройПлан 3D</title>${style}</head><body><header><small>ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ</small><h1>${esc(t.title)}</h1>
 <div>${esc(t.city)}${t.closed ? ' · <b>подрядчик уже выбран</b>' : ''}</div></header><main>
 ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : ''}
-<div class="card muted">Объёмы посчитаны по 3D‑скану объекта в приложении СметаПро. Впишите вашу цену за единицу (работа + материалы, если покупаете вы) — заказчик сравнит предложения. Ваш рейтинг строится по замерам приёмки, а не по отзывам.</div>
+<div class="card muted">Объёмы посчитаны по 3D‑скану объекта в приложении СтройПлан 3D. Впишите вашу цену за единицу (работа + материалы, если покупаете вы) — заказчик сравнит предложения. Ваш рейтинг строится по замерам приёмки, а не по отзывам.</div>
 <form method="post" action="/t/${t.id}"><div class="card">${rows}<div class="row"><div class="name"><b>Итого</b></div><div class="total" id="total">0 ₽</div></div></div>
 <div class="card"><div class="grid"><div><label>Имя или бригада*</label><input name="name" required></div><div><label>Компания</label><input name="company"></div>
 <div><label>Телефон*</label><input name="phone" inputmode="tel" required></div><div><label>Срок работ, дней</label><input name="days" inputmode="numeric"></div>
 <div><label>Можем начать</label><input name="start" type="date"></div><div><label>Гарантия, мес.</label><input name="warranty" inputmode="numeric"></div></div>
 <label>Комментарий: что входит, что нет</label><textarea name="comment" rows="3"></textarea></div>
 <div class="card"><label>Мои специальности</label><div class="trades">${TRADES.map(([k, title]) => `<label class="chip"><input type="checkbox" name="trade" value="${k}">${esc(title)}</label>`).join('')}</div>
-<label class="check" style="margin-top:14px"><input type="checkbox" name="listed" value="1"><span>Показывать моё имя, телефон и рейтинг по замерам другим заказчикам СметаПро в моём городе</span></label>
+<label class="check" style="margin-top:14px"><input type="checkbox" name="listed" value="1"><span>Показывать моё имя, телефон и рейтинг по замерам другим заказчикам СтройПлан 3D в моём городе</span></label>
 <p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. На этот номер придёт код — запись появится только после его ввода. Показываем после приёмок у двух разных заказчиков. Убрать себя — на вашей странице рейтинга, тоже по коду.</p>
 <button ${t.closed ? 'disabled' : ''}>Отправить предложение</button></div></form>
-<p class="muted">Подготовлено в приложении СметаПро.</p></main>
+<p class="muted">Подготовлено в приложении СтройПлан 3D.</p></main>
 <script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>
 </body></html>`;
 }
@@ -377,17 +377,17 @@ export function codeForm(verify, what) {
 export function confirmedPage(result) {
   const text = result.action === 'unlist' ? 'Вы убраны из каталога «Проверено замерами».' : 'Номер подтверждён — запись в каталоге «Проверено замерами» сохранена. Её увидят заказчики после приёмок у двух разных заказчиков.';
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Готово</title>${style}</head>
-<body><header><small>СМЕТАПРО</small><h1>Готово</h1></header><main><div class="card"><p class="ok">${esc(text)}</p><p><a href="/c/${esc(result.cid)}">Страница рейтинга</a></p></div></main></body></html>`;
+<body><header><small>СТРОЙПЛАН 3D</small><h1>Готово</h1></header><main><div class="card"><p class="ok">${esc(text)}</p><p><a href="/c/${esc(result.cid)}">Страница рейтинга</a></p></div></main></body></html>`;
 }
 
 export function unlistPage(cid, verify) {
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Убрать из каталога</title>${style}</head>
-<body><header><small>СМЕТАПРО</small><h1>Убрать из каталога</h1></header><main>${codeForm(verify, 'Удаление из каталога')}<p><a href="/c/${esc(cid)}">← назад</a></p></main></body></html>`;
+<body><header><small>СТРОЙПЛАН 3D</small><h1>Убрать из каталога</h1></header><main>${codeForm(verify, 'Удаление из каталога')}<p><a href="/c/${esc(cid)}">← назад</a></p></main></body></html>`;
 }
 
 export function errorPage(message) {
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ошибка</title>${style}</head>
-<body><header><small>СМЕТАПРО</small><h1>Не получилось</h1></header><main><div class="card">${esc(message)}<p><a href="javascript:history.back()">← назад</a></p></div></main></body></html>`;
+<body><header><small>СТРОЙПЛАН 3D</small><h1>Не получилось</h1></header><main><div class="card">${esc(message)}<p><a href="javascript:history.back()">← назад</a></p></div></main></body></html>`;
 }
 
 export function contractorPage(cid) {
@@ -405,5 +405,5 @@ export function contractorPage(cid) {
 <div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r ? `${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}` : 'Приёмок пока нет'}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
 ${listed}
 ${shown.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
-<p class="muted">Подготовлено в приложении СметаПро.</p></main></body></html>`;
+<p class="muted">Подготовлено в приложении СтройПлан 3D.</p></main></body></html>`;
 }

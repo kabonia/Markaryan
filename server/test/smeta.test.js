@@ -170,7 +170,7 @@ test('price auditor: a doubtful price is searched again; if the market still dis
   };
   const r = await smeta.verifyPrices(priced, { city: 'Сочи' });
   assert.equal(r.flagged, 2);
-  assert.equal(searches[0].opts.cacheTag, 'q:');
+  assert.equal(searches[0].opts.cacheTag, 's:'); // the precise search with its own cache
   assert.equal(searches[0].items[0].hint, 'цена за весь объём, а не за м³');
   assert.equal(priced.works[0].price.typical, 5200);
   assert.equal(priced.works[0].price.rechecked, true);

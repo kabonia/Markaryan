@@ -43,9 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29) — номер запуска + 100.
+      # Номер сборки: выше уже загруженных из Xcode вручную (было до 29) — номер запуска + 200 (в App Store уже есть 169).
       - name: Номер сборки
-        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 200))" >> "$GITHUB_ENV"
 
       - name: Проверка секретов
         run: |
@@ -67,7 +67,7 @@ jobs:
           fi
           echo "Команда $TEAM_ID, приложение $BUNDLE_ID"
 
-      # Секрет SMETAPRO_SERVER_PLIST (сервер СметаПро), если задан, важнее старого AI_SERVER_PLIST.
+      # Секрет SMETAPRO_SERVER_PLIST (сервер СтройПлан 3D), если задан, важнее старого AI_SERVER_PLIST.
       - name: Настоящий AIServer.plist из секрета
         run: |
           file=Markaryan/AIServer.plist
@@ -270,7 +270,7 @@ jobs:
             }
           tail -40 "$RUNNER_TEMP/export.log"
           version=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$RUNNER_TEMP/Markaryan.xcarchive/Info.plist")
-          echo "СметаПро $version ($BUILD_NUMBER) загружен в App Store Connect. В TestFlight появится после обработки Apple, обычно за 5–30 минут." >> "$GITHUB_STEP_SUMMARY"
+          echo "СтройПлан 3D $version ($BUILD_NUMBER) загружен в App Store Connect. В TestFlight появится после обработки Apple, обычно за 5–30 минут." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Файл .ipa
         if: github.event.inputs.mode == 'ipa'

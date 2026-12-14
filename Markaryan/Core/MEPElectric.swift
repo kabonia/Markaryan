@@ -36,7 +36,8 @@ enum MEPElectric {
             result.assumptions.append(MEPAssumption(code: "panelAssumed", message: "Щит поставлен у входной двери — уточните, где он на самом деле.",
                                                     at: MEPNode(panelPoint, z: MEPNorms.panelHeight)))
         }
-        let circuits = Dictionary(uniqueKeysWithValues: electric.circuits.map { ($0.number, $0) })
+        // Номер группы человек вводит сам — два одинаковых не роняют расчёт: берётся первая.
+        let circuits = Dictionary(electric.circuits.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
         // Группы по порядку номеров; внутри группы — по пути вдоль стен от щита, ближние первыми.
         let groups = Dictionary(grouping: electric.points, by: \.circuit).sorted { $0.key < $1.key }
         for (number, points) in groups {

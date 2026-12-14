@@ -116,9 +116,9 @@ export function price(kind, units = {}) {
 export const PRODUCTS = [
   // Подписка выгоднее пакетов: Про‑месяц — 100 кр. за $12,99 ($0,130 за кредит; 100 кредитов отдельно — $0,150),
   // Про‑год и Бизнес — $0,125 за кредит. Даже при комиссии Apple 30 % кредит приносит не меньше CREDIT_FLOOR_RUB.
-  { id: 'pro_month', title: 'СметаПро Про — 1 месяц', titleEn: 'SmetaPro Pro — monthly', plan: 'pro', days: 31, credits: 100, rub: 990, usd: 12.99, apple: 'smetapro.pro.monthly2', appleOld: ['smetapro.pro.monthly'] },
-  { id: 'pro_year', title: 'СметаПро Про — 1 год', titleEn: 'SmetaPro Pro — yearly', plan: 'pro', days: 366, credits: 80, monthly: true, rub: 9490, usd: 119.99, apple: 'smetapro.pro.yearly2', appleOld: ['smetapro.pro.yearly'] },
-  { id: 'business_month', title: 'СметаПро Бизнес — 1 месяц', titleEn: 'SmetaPro Business — monthly', plan: 'business', days: 31, credits: 360, rub: 3490, usd: 44.99, apple: 'smetapro.business.monthly2', appleOld: ['smetapro.business.monthly'] },
+  { id: 'pro_month', title: 'СтройПлан 3D Про — 1 месяц', titleEn: 'BuildPlan 3D Pro — monthly', plan: 'pro', days: 31, credits: 100, rub: 990, usd: 12.99, apple: 'smetapro.pro.monthly2', appleOld: ['smetapro.pro.monthly'] },
+  { id: 'pro_year', title: 'СтройПлан 3D Про — 1 год', titleEn: 'BuildPlan 3D Pro — yearly', plan: 'pro', days: 366, credits: 80, monthly: true, rub: 9490, usd: 119.99, apple: 'smetapro.pro.yearly2', appleOld: ['smetapro.pro.yearly'] },
+  { id: 'business_month', title: 'СтройПлан 3D Бизнес — 1 месяц', titleEn: 'BuildPlan 3D Business — monthly', plan: 'business', days: 31, credits: 360, rub: 3490, usd: 44.99, apple: 'smetapro.business.monthly2', appleOld: ['smetapro.business.monthly'] },
   { id: 'credits_100', title: '100 кредитов', titleEn: '100 credits', credits: 100, rub: 1190, usd: 14.99, apple: 'smetapro.v2.credits.100', appleOld: ['smetapro.credits.100'] },
   { id: 'credits_500', title: '500 кредитов', titleEn: '500 credits', credits: 500, rub: 5490, usd: 69.99, apple: 'smetapro.v2.credits.500', appleOld: ['smetapro.credits.500'] },
   { id: 'credits_1500', title: '1500 кредитов', titleEn: '1500 credits', credits: 1500, rub: 14990, usd: 189.99, apple: 'smetapro.v2.credits.1500', appleOld: ['smetapro.credits.1500'] },
