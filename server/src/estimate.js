@@ -146,6 +146,9 @@ export function alignRows(items, rows) {
 /** OPENROUTER_DATA_COLLECTION=deny: только провайдеры, которые не хранят запросы и не учатся на них. */
 const noTraining = () => (config.openrouter.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {});
 
+/** Поставщик для моделей без встроенного поиска: по цене, но только из тех, кто отвечает быстро (90 % запросов). */
+export const FAST_CHEAP = { sort: 'price', preferred_min_throughput: { p90: 40 }, preferred_max_latency: { p90: 3 } };
+
 /** Запасная модель поиска цен: другой поставщик, чтобы сбой одного не оставлял смету без цен. PRICE_FALLBACK_MODEL=off — без запасной. */
 export function fallbackModel(primary) {
   const env = String(process.env.PRICE_FALLBACK_MODEL || '').trim();
@@ -199,9 +202,11 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
   }
   if (!apiKey) throw new ApiError(503, 'ИИ не настроен на сервере.');
   const once = async (slug) => {
-    // Модели не Anthropic OpenRouter раздаёт нескольким поставщикам: первым — самый быстрый, а не случайный (замер
-    // 14.12.2026: поставщик с ошибкой через 15 с держал всю пачку). Anthropic не трогаем: встроенный поиск есть не у всех.
-    const provider = { ...(noTraining().provider || {}), ...(/^anthropic\//.test(slug) ? {} : { sort: 'latency' }) };
+    // Модели не Anthropic OpenRouter раздаёт десяткам поставщиков, по цене и скорости они расходятся в разы (замер
+    // 14.12.2026: от $0,03/0,26 до $0,6/2,4 за млн токенов; один держал пачку 15 с и вернул ошибку). Берём самого
+    // дешёвого из быстрых: медленные и перегруженные уходят в конец списка, но остаются запасными. Anthropic не
+    // трогаем: встроенный поиск есть не у всех его поставщиков.
+    const provider = { ...(noTraining().provider || {}), ...(/^anthropic\//.test(slug) ? {} : FAST_CHEAP) };
     const response = await request(`${base}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },

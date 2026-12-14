@@ -161,8 +161,8 @@ async function callPrices(spec, { city, items }) {
   const estimate = await import('../src/estimate.js');
   const { system, content } = estimate.pricePrompt(city, items, { strict: Boolean(opt.strict) });
   const payload = { messages: [{ role: 'system', content: system }, { role: 'user', content }], max_tokens: Number(opt.maxTokens || 10000), usage: { include: true } };
-  // Как на сервере: у моделей не Anthropic первым идёт самый быстрый поставщик.
-  if (!/^or:anthropic\//.test(spec)) payload.provider = { sort: 'latency' };
+  // Как на сервере: у моделей не Anthropic — самый дешёвый из быстрых поставщиков.
+  if (!/^or:anthropic\//.test(spec)) payload.provider = { ...estimate.FAST_CHEAP };
   if (opt.tool) {
     // Инструмент openrouter:web_search: модель сама решает, сколько раз искать (обычно — по позиции); цена поиска — по движку.
     const parameters = { max_results: Number(opt.results || 5) };

@@ -71,7 +71,7 @@ test('запасная модель: другой поставщик; off — б
   delete process.env.PRICE_FALLBACK_MODEL;
 });
 
-test('запрос: город в сообщении, номера позиций, быстрый поставщик — только не для Anthropic', async () => {
+test('запрос: город в сообщении, номера позиций, дешёвый из быстрых поставщиков — только не для Anthropic', async () => {
   calls.length = 0;
   script = (call) => reply(call.body.messages[1].content.split('\n').slice(1).map((_, i) => ({ n: i + 1, name: 'x', typical: 100 + i, low: 90, high: 120, sources: [{ title: 's', url: 'https://s.example/p', price: 100 + i }] })));
   const items = [{ name: 'Кладка газоблока', kind: 'work', unit: 'м³', quantity: 10 }, { name: 'Газоблок D500', kind: 'material', unit: 'м³', quantity: 10 }];
@@ -81,7 +81,7 @@ test('запрос: город в сообщении, номера позици�
   assert.equal(body.model, 'deepseek/deepseek-v4.1-flash-1017:online');
   assert.match(body.messages[1].content, /^Город: Краснодар\. Цены в магазинах и у мастеров города Краснодар\.\n1\. \[работа\] Кладка газоблока/);
   assert.match(body.messages[0].content, /"n"/);
-  assert.equal(body.provider.sort, 'latency');
+  assert.deepEqual(body.provider, { sort: 'price', preferred_min_throughput: { p90: 40 }, preferred_max_latency: { p90: 3 } }); // дешёвый из быстрых
   // Модель со встроенным поиском: поставщика не переставляем.
   calls.length = 0;
   await estimate.priceEstimate({ city: 'Краснодар', items }, { model: 'anthropic/claude-haiku-5.5', cacheTag: 't2:' });

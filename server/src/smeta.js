@@ -81,7 +81,7 @@ const strongVerify = () => String(env.SMETA_PRICE_VERIFY || '').trim().toLowerCa
 const STRONG = { model: env.SMETA_PRICE_VERIFY_MODEL || config.openrouter.helperModels[0] || 'anthropic/claude-haiku-5.5',
   maxResults: 5, strict: true, cacheTag: 's:', batch: 5, retryBatch: 1, maxTokens: 10_000 };
 /** Сколько строк уходит на точный поиск: до 40 % строк сметы, не меньше 10 и не больше SMETA_PRICE_VERIFY_MAX (80). */
-const STRONG_MAX = int(env.SMETA_PRICE_VERIFY_MAX, 80, 0, 400);
+const STRONG_MAX = int(env.SMETA_PRICE_VERIFY_MAX, 80, 10, 400);
 export const strongLimit = (lines) => Math.min(STRONG_MAX, Math.max(10, Math.ceil(0.4 * (Number(lines) || 0))));
 /** An empty AI balance stops the estimate instead of leaving empty lines; everything else keeps the old «best effort». */
 const unlessBroke = (fallback) => (error) => { if (isOutOfFunds(error)) throw error; return typeof fallback === 'function' ? fallback(error) : fallback; };
@@ -1035,19 +1035,29 @@ export async function verifyPrices(priced, input, onProgress = () => {}) {
   onProgress(0.5);
   if (!flags.length) return { checked: candidates.length, flagged: 0 };
   // Search again with the reason as a hint. На точный поиск — не больше strongLimit строк: сначала сомнительные, потом
-  // крупные по сумме; остальным сомнительным остаётся экспертная цена аудитора.
-  const searched = strong ? flags.slice(0, Math.max(doubtful ? 1 : 0, strongLimit(lines.length))) : flags;
-  const again = !searched.length ? { items: [] } : await askPrices({ city: input.city, maxItems: searched.length, items: searched.map((f) => { const l = byRef.get(f.ref); return { name: l.name, kind: l.kind, unit: l.unit, quantity: l.quantity, ...(f.problem ? { hint: f.problem } : {}) }; }) }, strong ? STRONG : QUALITY).catch(unlessBroke({ items: [] }));
-  flags.forEach((f, i) => {
+  // крупные по сумме. Сомнительные сверх предела ищутся, как раньше, дешёвым поиском — без проверки не остаётся ни одна.
+  const limit = strong ? strongLimit(lines.length) : 0;
+  const precise = flags.slice(0, limit);
+  const cheap = flags.slice(limit).filter((f) => !f.confirm);
+  const search = (list, opts) => (!list.length ? { items: [] } : askPrices({ city: input.city, maxItems: list.length, items: list.map((f) => { const l = byRef.get(f.ref); return { name: l.name, kind: l.kind, unit: l.unit, quantity: l.quantity, ...(f.problem ? { hint: f.problem } : {}) }; }) }, opts).catch(unlessBroke({ items: [] })));
+  const [exact, rough] = await Promise.all([search(precise, STRONG), search(cheap, QUALITY)]);
+  const foundFor = new Map([...precise.map((f, i) => [f, exact.items?.[i]]), ...cheap.map((f, i) => [f, rough.items?.[i]])]);
+  flags.forEach((f) => {
     const line = byRef.get(f.ref);
     const expert = { low: num(f.low) || num(f.typical), typical: num(f.typical), high: num(f.high) || num(f.typical) };
-    const found = again.items?.[i];
+    const found = foundFor.get(f);
     const foundTypical = num(found?.typical);
     if (f.confirm) {
-      // Крупная строка без замечаний: цена точного поиска с подтверждённой ссылкой заменяет цену первого поиска.
-      if (foundTypical && (found.sources || []).length) {
-        line.target.price = { low: num(found.low) || foundTypical, typical: foundTypical, high: num(found.high) || foundTypical, example: str(found.example, 160), sources: found.sources.slice(0, 3), missing: false, rechecked: true };
+      // Крупная строка без замечаний: цена точного поиска с подтверждённой ссылкой заменяет цену первого поиска. Если
+      // они расходятся больше чем втрое, одна из них — за другую единицу или другой товар: аудитор первую цену уже
+      // счёл правдоподобной, поэтому она остаётся, а расхождение видно в строке.
+      if (!foundTypical || !(found.sources || []).length) return;
+      const was = num(line.target.price.typical);
+      if (was && (foundTypical > was * 3 || foundTypical < was / 3)) {
+        line.target.price = { ...line.target.price, note: `Точный поиск нашёл другую цену: ${Math.round(foundTypical)} ₽ за ${line.unit} — сверьте единицу и марку.` };
+        return;
       }
+      line.target.price = { low: num(found.low) || foundTypical, typical: foundTypical, high: num(found.high) || foundTypical, example: str(found.example, 160), sources: found.sources.slice(0, 3), missing: false, rechecked: true };
       return;
     }
     // The new market price is taken when it agrees with the expert (within ×2); otherwise the expert price, marked.
