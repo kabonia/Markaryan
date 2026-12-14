@@ -1,0 +1,45 @@
+name: TestFlight — отзывы и падения
+
+# Отзывы тестировщиков TestFlight (скриншоты с комментарием) и падения с журналом — для разбора. Запуск: изменить
+# .github/feedback.request. Репозиторий публичный: файл шифруется открытым ключом .github/feedback.pub (закрытый — у
+# того, кто разбирает; новый разбор — новая пара ключей), почта и имя тестировщика не сохраняются, в журнале запуска —
+# только числа. Зашифрованный файл кладётся во временную ветку tf-feedback-encrypted (её удаляют после разбора).
+on:
+  push:
+    paths: ['.github/feedback.request']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Отзывы и падения из App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
+        run: python3 tools/testflight_feedback.py "$RUNNER_TEMP/feedback"
+      - name: Зашифровать и положить во временную ветку
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tar czf feedback.tgz -C feedback .
+          rm -rf feedback
+          openssl rand -out key.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in feedback.tgz -out feedback.tgz.enc -pass file:key.bin
+          openssl pkeyutl -encrypt -pubin -inkey "$GITHUB_WORKSPACE/.github/feedback.pub" -pkeyopt rsa_padding_mode:oaep -in key.bin -out key.bin.enc
+          rm -f key.bin feedback.tgz
+          mkdir out && mv feedback.tgz.enc key.bin.enc out/
+          cd out
+          git init -q -b tf-feedback-encrypted
+          git config user.name "feedback-bot"
+          git config user.email "feedback-bot@users.noreply.github.com"
+          git add . && git commit -q -m "TestFlight: отзывы и падения (зашифровано)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:tf-feedback-encrypted
+          echo "::notice title=Готово::ветка tf-feedback-encrypted, $(du -k feedback.tgz.enc | cut -f1) КБ"
