@@ -8,19 +8,30 @@ import SwiftUI
 struct MWKpiRow: View {
     /// (значение, русский ключ подписи)
     let items: [(String, String)]
+    /// Числа для набегания от нуля (nil — показать строку как есть) и как их писать.
+    var numbers: [Double?] = []
+    var format: (Double) -> String = { CalculationEngine.money($0) }
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(items.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(items[index].0).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Group {
+                        if index < numbers.count, let number = numbers[index] {
+                            MaketCountUp(value: number, format: format)
+                        } else {
+                            Text(items[index].0)
+                        }
+                    }
+                    .font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                     Text(items[index].1.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .softCard(radius: 22)
                 .accessibilityElement(children: .combine)
+                .maketAppear(index + 1)
             }
         }
     }
@@ -204,9 +215,10 @@ struct MWFooterBar: View {
                     .padding(.horizontal, 20).frame(minHeight: 52)
                     .frame(maxWidth: secondary == nil ? .infinity : nil)
                     .background(Capsule().fill(Theme.accentGradient).opacity(primaryEnabled ? 1 : 0.45))
+                    .maketShine()
                     .contentShape(Capsule())
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .buttonStyle(MaketPressStyle())
                 .disabled(!primaryEnabled)
                 if let secondary, let secondaryAction {
                     Button { Haptics.tap(); secondaryAction() } label: {
@@ -218,7 +230,7 @@ struct MWFooterBar: View {
                         .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 52)
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(PressScaleStyle(scale: 0.96))
+                    .buttonStyle(MaketPressStyle())
                 }
             }
             .padding(5)
@@ -264,7 +276,7 @@ struct MWChips<Value: Hashable>: View {
                         }
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MaketPressStyle())
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -303,7 +315,7 @@ struct MWTabTitle: View {
                         .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                         .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .buttonStyle(MaketPressStyle(scale: 0.94))
                 .accessibilityLabel(Text("Профиль"))
             }
             Menu {

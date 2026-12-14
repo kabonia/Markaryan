@@ -109,9 +109,9 @@ struct MoneyMaketHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            hero
-            tiles
-            nearest
+            hero.maketAppear(1)
+            tiles.maketAppear(2)
+            nearest.maketAppear(3)
         }
         .task(id: store.activeProjectID) {
             guard let id = store.activeProjectID else { list = nil; return }
@@ -138,7 +138,7 @@ struct MoneyMaketHeader: View {
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(spent > 0 ? LiveHomeMoney.short(spent) : "0 ₽").font(.system(size: 34, weight: .heavy)).tracking(-0.8)
+                    MaketCountUp(value: spent, format: { $0 > 0 ? LiveHomeMoney.short($0) : "0 ₽" }).font(.system(size: 34, weight: .heavy)).tracking(-0.8)
                         .foregroundStyle(over ? Theme.danger : Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                     if planned > 0 {
                         Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3.weight(.medium))
@@ -152,6 +152,7 @@ struct MoneyMaketHeader: View {
                                 Capsule().fill(Theme.track)
                                 Capsule().fill(over ? Theme.danger : Theme.accent)
                                     .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                                    .maketFill(progress: 1)
                                 if let plan {
                                     RoundedRectangle(cornerRadius: 1.5).fill(Theme.ink).frame(width: 3, height: 20)
                                         .offset(x: max(0, proxy.size.width * CGFloat(min(plan / planned, 1)) - 1.5))
@@ -172,7 +173,7 @@ struct MoneyMaketHeader: View {
             }
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 26)
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .buttonStyle(MaketPressStyle())
     }
 
     /// Три крупные статьи: потрачено из плана.
@@ -185,7 +186,7 @@ struct MoneyMaketHeader: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text(LiveHomeMoney.short(item.actual)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: item.actual, format: { LiveHomeMoney.short($0) }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                             Text(String(format: "из %@".tr, LiveHomeMoney.short(item.planned))).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         .lineLimit(1).minimumScaleFactor(0.6)
@@ -194,6 +195,7 @@ struct MoneyMaketHeader: View {
                                 Capsule().fill(Theme.track)
                                 Capsule().fill(item.actual > item.planned ? Theme.danger : Theme.accent.opacity(0.7))
                                     .frame(width: proxy.size.width * CGFloat(min(item.actual / item.planned, 1)))
+                                    .maketFill(progress: 1)
                             }
                         }
                         .frame(height: 5)
@@ -230,7 +232,7 @@ struct MoneyMaketHeader: View {
             }
             .padding(.vertical, 11).padding(.horizontal, 4).frame(maxWidth: .infinity).softCard(radius: 20)
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .buttonStyle(MaketPressStyle())
     }
 
     // MARK: Ближайшее
@@ -290,7 +292,7 @@ struct MoneyMaketHeader: View {
                     MWAmount(value: amount > 0 ? CalculationEngine.money(amount) : "", muted: stage.due.map { $0 > Date().addingTimeInterval(7 * 86_400) } ?? true)
                 }
             }
-            .buttonStyle(PremiumPressStyle())
+            .buttonStyle(MaketPressStyle(scale: 0.98))
         case .buy(let stage, let count, let sum):
             Button { route = .shopping } label: {
                 MWRow(title: String(format: "Купить · %@".tr, stage), subtitle: String(format: "позиций: %lld".tr, count)) {
@@ -299,7 +301,7 @@ struct MoneyMaketHeader: View {
                     MWAmount(value: sum > 0 ? CalculationEngine.money(sum) : "")
                 }
             }
-            .buttonStyle(PremiumPressStyle())
+            .buttonStyle(MaketPressStyle(scale: 0.98))
         }
     }
 
@@ -322,6 +324,7 @@ struct PaymentDetailView: View {
     @State private var openAct: UUID?
     @State private var receipt = false
     @State private var transferHint = false
+    @State private var success = false
 
     private var stage: PaymentStage? { store.paymentStages.first { $0.id == stageID } }
 
@@ -360,10 +363,10 @@ struct PaymentDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let paid {
                             Label("Оплачено", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            Text(CalculationEngine.money(paid)).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
                         } else {
                             Text("К переводу сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                            Text(CalculationEngine.money(now)).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
                         if held > 0 {
@@ -408,7 +411,7 @@ struct PaymentDetailView: View {
                             MWCircleIcon(symbol: "calendar", size: 34)
                         } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                     MWDivider()
                     Button { when = true } label: {
                         MWRow(title: stage.payee.isEmpty ? "Кому — выберите из команды".tr : stage.payee,
@@ -416,7 +419,7 @@ struct PaymentDetailView: View {
                             MWCircleIcon(symbol: "person", size: 34)
                         } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                 }
                 MWGroupHeader(title: "Как перевести".tr)
                 MWListCard {
@@ -429,14 +432,14 @@ struct PaymentDetailView: View {
                             Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(Theme.accent)
                         }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                     MWDivider()
                     Button { receipt = true } label: {
                         MWRow(title: "Квитанция".tr, subtitle: "приложите фото после перевода".tr) {
                             MWCircleIcon(symbol: "list.bullet.rectangle.portrait", size: 34)
                         } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                 }
                 MWNote(text: "Деньги переводит ваш банк — приложение их не хранит".tr, symbol: "lock")
             }
@@ -451,7 +454,7 @@ struct PaymentDetailView: View {
                     transferHint = true
                 }, secondary: "Уже оплачено".tr, secondaryAction: {
                     store.markPaymentPaid(stage, amount: now)
-                    Haptics.success()
+                    success = true
                 })
             } else {
                 MWFooterBar(primary: "Квитанция".tr, primaryIcon: "list.bullet.rectangle.portrait", primaryAction: { receipt = true },
@@ -464,11 +467,12 @@ struct PaymentDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Платёж")
+        .overlay { MaketSuccess(isPresented: $success) }
         .sheet(isPresented: $when) { PaymentWhenSheet(stage: stage) }
         .navigationDestination(item: $openAct) { AcceptanceActView(actID: $0) }
         .navigationDestination(isPresented: $receipt) { ReceiptScanView() }
         .alert("Перевод через банк", isPresented: $transferHint) {
-            Button("Уже оплачено") { store.markPaymentPaid(stage, amount: now); Haptics.success() }
+            Button("Уже оплачено") { store.markPaymentPaid(stage, amount: now); success = true }
             Button("Позже", role: .cancel) {}
         } message: {
             Text(phone == nil ? String(format: "Переведите %@ в приложении банка и отметьте оплату.".tr, CalculationEngine.money(now))
@@ -575,7 +579,7 @@ struct ReceiptsMaketView: View {
                         }
                     }
                 }
-                .buttonStyle(PremiumCardPressStyle())
+                .buttonStyle(MaketPressStyle())
                 if receipts.isEmpty {
                     Text("Чеков пока нет. Фото чека и его данные хранятся в объекте — их видят участники объекта.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -667,14 +671,15 @@ struct PurchaseMaketView: View {
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 } else {
                     MWKpiRow(items: [("\(now.count)", nowStage.map { String(format: "сейчас · %@".tr, $0.shortTitle.tr) } ?? "сейчас"),
-                                     ("\(inCart.count)", "в корзине"), ("\(later.count)", "позже")])
+                                     ("\(inCart.count)", "в корзине"), ("\(later.count)", "позже")],
+                             numbers: [Double(now.count), Double(inCart.count), Double(later.count)], format: { "\(Int($0.rounded()))" })
                     if let nowStage, !now.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             Label(String(format: "Купить сейчас · %@".tr, nowStage.title.tr), systemImage: "clock")
                                 .font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning).padding(.top, 12)
                             ForEach(now.prefix(8)) { item in
                                 Button { openList = true } label: { itemRow(item, reserve: reserve, done: false) }
-                                    .buttonStyle(PremiumPressStyle())
+                                    .buttonStyle(MaketPressStyle(scale: 0.98))
                                 MWDivider()
                             }
                             if now.count > 8 {
@@ -700,7 +705,7 @@ struct PurchaseMaketView: View {
                                         MWCircleIcon(symbol: "cart", tint: Theme.warning, size: 34)
                                     } trailing: { MWWhen(title: "в корзине".tr) }
                                 }
-                                .buttonStyle(PremiumPressStyle())
+                                .buttonStyle(MaketPressStyle(scale: 0.98))
                             }
                         }
                     }
@@ -717,7 +722,7 @@ struct PurchaseMaketView: View {
                                         MWCircleIcon(symbol: "calendar", size: 34)
                                     } trailing: { MWAmount(value: sum > 0 ? CalculationEngine.money(sum) : "") }
                                 }
-                                .buttonStyle(PremiumPressStyle())
+                                .buttonStyle(MaketPressStyle(scale: 0.98))
                             }
                         }
                     }

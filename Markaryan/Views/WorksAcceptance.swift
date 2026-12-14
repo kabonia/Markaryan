@@ -157,7 +157,7 @@ struct RemarksListView: View {
         VStack(spacing: 10) {
             ForEach(remarks) { remark in
                 Button { opened = remark.id } label: { row(remark) }
-                    .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(MaketPressStyle())
             }
         }
     }
@@ -339,6 +339,7 @@ struct RemarkDetailView: View {
     let remarkID: UUID
     @State private var split: CGFloat = 0.5
     @State private var note = ""
+    @State private var success = false
 
     private var remark: Remark? { store.objectWorks.remarks.first { $0.id == remarkID } }
 
@@ -385,10 +386,12 @@ struct RemarkDetailView: View {
             if !remark.isClosed {
                 HStack(alignment: .bottom) {
                     HStack(spacing: 6) {
-                        Button { update { $0.status = .accepted; $0.closedAt = Date() }; Haptics.success() } label: {
+                        Button { update { $0.status = .accepted; $0.closedAt = Date() }; success = true } label: {
                             Label("Принять", systemImage: "checkmark").font(.headline).foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                                .maketShine()
                         }
+                        .buttonStyle(MaketPressStyle())
                         Button { returnToMaster(remark) } label: {
                             Label("Не принято", systemImage: "arrow.clockwise").font(.headline).foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 16).frame(minHeight: 52)
@@ -405,6 +408,7 @@ struct RemarkDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечание")
+        .overlay { MaketSuccess(isPresented: $success) }
         .onAppear { note = remark.fixNote }
     }
 
@@ -554,7 +558,7 @@ struct DailyReportsView: View {
                         }
                         .padding(14).softCard(radius: 22)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(MaketPressStyle())
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
@@ -573,6 +577,7 @@ struct DailyReportView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let reportID: UUID
+    @State private var success = false
 
     private var report: DailyReport? { store.objectWorks.reports.first { $0.id == reportID } }
 
@@ -658,11 +663,13 @@ struct DailyReportView: View {
                         store.updateWorks { book in
                             if let index = book.reports.firstIndex(where: { $0.id == reportID }) { book.reports[index].accepted = true }
                         }
-                        Haptics.success()
+                        success = true
                     } label: {
                         Label(report.accepted ? "Принято" : "Принять", systemImage: "checkmark").font(.headline).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                            .maketShine()
                     }
+                    .buttonStyle(MaketPressStyle())
                     .disabled(report.accepted)
                     Button { reply(report) } label: {
                         Label("Ответить", systemImage: "bubble.left").font(.headline).foregroundStyle(Theme.ink)
@@ -679,6 +686,7 @@ struct DailyReportView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Отчёт за день")
+        .overlay { MaketSuccess(isPresented: $success) }
     }
 
     private func reply(_ report: DailyReport) {
@@ -818,7 +826,7 @@ struct AcceptanceHubView: View {
                         }
                         .padding(12).softCard(radius: 22)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(MaketPressStyle())
                 }
                 Label("Подписи — на этом iPhone. Синхронизация подписей между телефонами — скоро.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -843,7 +851,7 @@ struct AcceptanceHubView: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 
     /// Акт комнаты: есть — открыть; нет — собрать из замечаний и задач комнаты.
@@ -874,6 +882,7 @@ struct AcceptanceActView: View {
     @Environment(\.dismiss) private var dismiss
     let actID: UUID
     @State private var signing: Signer?
+    @State private var success = false
 
     enum Signer: String, Identifiable { case owner, executor; var id: String { rawValue } }
 
@@ -968,12 +977,14 @@ struct AcceptanceActView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Акт приёмки")
+        .overlay { MaketSuccess(isPresented: $success) }
         .sheet(item: $signing) { signer in
             SignatureSheet(title: signer == .owner ? "Ваша подпись".tr : String(format: "Подпись: %@".tr, act.executor)) { data in
                 update { act in
                     if signer == .owner { act.ownerSignature = data; act.ownerSignedAt = Date() }
                     else { act.executorSignature = data; act.executorSignedAt = Date() }
                 }
+                success = true
             }
             .presentationDetents([.medium])
         }

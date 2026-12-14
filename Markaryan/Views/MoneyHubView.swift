@@ -71,7 +71,7 @@ struct MoneyHubView: View {
             VStack(alignment: .leading, spacing: 22) {
                 MWTabTitle(title: "Деньги", onNewObject: { newObject = true })
                 MoneyMaketHeader(route: $route)
-                MoneyHubLinks()
+                MoneyHubLinks().maketAppear(4)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
