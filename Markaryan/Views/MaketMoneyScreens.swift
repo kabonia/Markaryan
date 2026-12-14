@@ -40,14 +40,15 @@ struct PaymentsMaketView: View {
                     } else {
                         MWKpiRow(items: [(CalculationEngine.money(paidSum), "оплачено"),
                                          (LiveHomeMoney.short(aheadSum), "впереди"),
-                                         (String(format: "%lld из %lld".tr, paid.count, stages.count), "этапов")])
+                                         (String(format: "%lld из %lld".tr, paid.count, stages.count), "этапов")],
+                                 numbers: [paidSum, aheadSum, nil], format: { LiveHomeMoney.short($0) })
                         if !ahead.isEmpty {
                             MWGroupHeader(title: String(format: "Впереди · %lld".tr, ahead.count), trailing: "платим по актам".tr)
                             MWListCard {
                                 ForEach(Array(ahead.enumerated()), id: \.element.stage.id) { index, row in
                                     if index > 0 { MWDivider() }
                                     Button { opened = row.stage.id } label: { aheadRow(row.stage, amount: row.amount) }
-                                        .buttonStyle(PremiumPressStyle())
+                                        .buttonStyle(MaketPressStyle(scale: 0.98))
                                 }
                             }
                         }
@@ -65,7 +66,7 @@ struct PaymentsMaketView: View {
                                             }
                                         }
                                     }
-                                    .buttonStyle(PremiumPressStyle())
+                                    .buttonStyle(MaketPressStyle(scale: 0.98))
                                 }
                             }
                         }
@@ -163,13 +164,14 @@ struct SmetaMaketView: View {
                         HStack {
                             Text(store.projectDisplayName).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                             Spacer()
-                            Text(CalculationEngine.money(planned)).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: planned, format: { CalculationEngine.money($0) }).font(.headline).foregroundStyle(Theme.ink)
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Theme.track)
                                 Capsule().fill(spent > planned ? Theme.danger : Theme.accent)
                                     .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                                    .maketFill(progress: 1)
                             }
                         }
                         .frame(height: 8)
@@ -197,7 +199,7 @@ struct SmetaMaketView: View {
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
-                .buttonStyle(PremiumCardPressStyle())
+                .buttonStyle(MaketPressStyle())
                 switch mode {
                 case .positions:
                     MoneySpendingSection()
@@ -267,7 +269,7 @@ struct SmetaMaketView: View {
                             subtitle: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)")
             }
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .buttonStyle(MaketPressStyle())
     }
 
     private func addItem() {

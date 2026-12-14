@@ -11,6 +11,7 @@ struct WorkItemDetailView: View {
     let itemID: UUID
     @State private var editing: WorkItem?
     @State private var route: WorksRoute?
+    @State private var success = false
 
     private var item: WorkItem? { store.objectWorks.schedule.first { $0.id == itemID } }
 
@@ -35,12 +36,11 @@ struct WorkItemDetailView: View {
                 HStack(spacing: 14) {
                     ZStack {
                         Circle().stroke(Theme.track, lineWidth: 7)
-                        Circle().trim(from: 0, to: CGFloat(progress(item)))
-                            .stroke(item.status == .done ? Theme.accent : Theme.progressFill, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
+                        Circle().maketFill(progress: progress(item), lineWidth: 7, color: item.status == .done ? Theme.accent : Theme.progressFill)
                         Text(verbatim: "\(Int((progress(item) * 100).rounded())) %").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
                     }
                     .frame(width: 64, height: 64)
+                    .animation(MaketMotion.fill, value: item.status)
                     VStack(alignment: .leading, spacing: 6) {
                         MaketStatusPill(title: statusTitle(item.status), status: item.status == .done ? .done : (item.status == .inProgress ? .progress : .idle))
                         Text(item.note.isEmpty ? datesLine(item) : item.note).font(.subheadline).foregroundStyle(Theme.muted)
@@ -50,7 +50,10 @@ struct WorkItemDetailView: View {
                 }
                 .padding(16).softCard(radius: 24)
                 MWGroupHeader(title: "Состояние".tr)
-                MWChips(selection: Binding(get: { item.status }, set: { status in update { $0.status = status; if status == .done { $0.progress = 1 } } }),
+                MWChips(selection: Binding(get: { item.status }, set: { status in
+                    update { $0.status = status; if status == .done { $0.progress = 1 } }
+                    if status == .done { success = true }
+                }),
                         items: [(.waiting, "Ждёт".tr), (.inProgress, "В работе".tr), (.done, "Готово".tr)])
                 if item.status == .inProgress {
                     VStack(alignment: .leading, spacing: 6) {
@@ -81,7 +84,7 @@ struct WorkItemDetailView: View {
                             MWCircleIcon(symbol: "exclamationmark", tint: Theme.danger, size: 34)
                         } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                     MWDivider()
                     if let stage {
                         Button { route = .payment(stage.id) } label: {
@@ -91,7 +94,7 @@ struct WorkItemDetailView: View {
                                 MWCircleIcon(symbol: "banknote", size: 34)
                             } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                         }
-                        .buttonStyle(PremiumPressStyle())
+                        .buttonStyle(MaketPressStyle(scale: 0.98))
                         MWDivider()
                     }
                     Button { route = .acceptance } label: {
@@ -99,7 +102,7 @@ struct WorkItemDetailView: View {
                             MWCircleIcon(symbol: "checkmark.shield", size: 34)
                         } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
@@ -129,6 +132,7 @@ struct WorkItemDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Работа")
+        .overlay { MaketSuccess(isPresented: $success) }
         .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
         .navigationDestination(item: $route) { WorksRouteScreen(route: $0) }
     }
