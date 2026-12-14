@@ -904,9 +904,17 @@ extension SmetaProBackup {
     /// Фото в объект: уменьшается до 2560 px по длинной стороне и пишется не на главном потоке — снимок 24/48 Мп
     /// больше не «замораживает» экран и не отклоняется как слишком большой. В списке фото появляется, когда файл записан.
     func addProjectPhoto(_ image: UIImage, caption: String) throws {
+        try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
+    }
+
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). Возвращает id фото — оно появится
+    /// в списке, когда файл запишется.
+    @discardableResult
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws -> UUID {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
-        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename)
+        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
+                                 roomID: roomID, wall: wall, hidden: hidden)
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
@@ -914,6 +922,7 @@ extension SmetaProBackup {
             let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
             self?.photoSaved(photo, ok: saved, object: object)
         }
+        return id
     }
 
     /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
@@ -955,6 +964,17 @@ extension SmetaProBackup {
         let url = folder.appendingPathComponent(photo.filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
+    /// Перепривязать фото: комната, стена, «скрытые работы», подпись.
+    func updateProjectPhoto(_ id: UUID, roomID: UUID?, wall: Int?, hidden: Bool?, caption: String? = nil) {
+        guard let index = projectPhotos.firstIndex(where: { $0.id == id }) else { return }
+        var photo = projectPhotos[index]
+        photo.roomID = roomID
+        photo.wall = wall
+        photo.hidden = hidden
+        if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        projectPhotos[index] = photo
+    }
+
     func deleteProjectPhotos(at offsets: IndexSet) {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
@@ -1057,6 +1077,39 @@ extension SmetaProBackup {
         BudgetActivityCenter.shared.refresh()
     }
 
+    // MARK: «Работы и приёмка» — в объекте (график, замечания, отчёты, акты)
+
+    /// Работы открытого объекта; объекта нет — пусто.
+    var objectWorks: ObjectWorks { activeWorkspace?.works ?? ObjectWorks() }
+
+    /// Изменить «Работы» открытого объекта. Хранится в объекте: уходит соавторам и в резервную копию.
+    func updateWorks(_ change: (inout ObjectWorks) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].works ?? ObjectWorks()
+        change(&book)
+        let next: ObjectWorks? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].works != next else { return }
+        projectWorkspaces[index].works = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
+    // MARK: «Деньги» — чеки в объекте
+
+    var objectMoney: ObjectMoney { activeWorkspace?.money ?? ObjectMoney() }
+
+    /// Изменить чеки открытого объекта (хранятся в объекте, уходят соавторам).
+    func updateMoney(_ change: (inout ObjectMoney) -> Void) {
+        guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
+        var book = projectWorkspaces[index].money ?? ObjectMoney()
+        change(&book)
+        let next: ObjectMoney? = book.isEmpty ? nil : book
+        guard projectWorkspaces[index].money != next else { return }
+        projectWorkspaces[index].money = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        scheduleStamps()
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.
@@ -1075,6 +1128,8 @@ extension SmetaProBackup {
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
+        PaymentReminders.sync(object: activeProjectID, name: projectDisplayName, stages: stages,
+                              amounts: PaymentStage.amounts(stages, total: nextSum ?? 0))
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.

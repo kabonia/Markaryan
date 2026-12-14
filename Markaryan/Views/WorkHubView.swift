@@ -309,7 +309,7 @@ private struct WorkObjectBar: View {
     /// Приглашение в совместный доступ: название объекта и код, который уже открыт для участников. Путь — как в карточке
     /// «Совместный доступ» раздела «Команда».
     private func inviteText(_ workspace: ProjectWorkspace, code: String) -> String {
-        workspace.displayName + "\n" + String(format: "Откройте СтройПлан 3D → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)
+        workspace.displayName + "\n" + String(format: "Откройте %1$@ → Работы → Команда → «Открыть объект по коду» и введите код %2$@".tr, Brand.name, code)
     }
 }
 

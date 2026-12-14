@@ -875,7 +875,8 @@ extension ProStudioView {
                     StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
                     StudioVoiceCapsule(saved: savedShown, compact: true)
                 } else {
-                    StudioVoiceCapsule(saved: savedShown)
+                    // Ника — капсулой «Спросить Нику» внизу справа; здесь только шар (и галочка «Сохранено»).
+                    StudioVoiceCapsule(saved: savedShown, compact: true)
                     Spacer(minLength: 0)
                 }
             }
@@ -1219,6 +1220,14 @@ extension ProStudioView {
                     .padding(.leading, chipLeading)
                     .padding(.bottom, leftBottomBlock + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .transition(.opacity)
+            }
+            // «Спросить Нику» — внизу справа, над «Отменить / Вернуть», пока лист не поднят и нет кадра рендера.
+            if !sheetExpanded, render == nil, !renderCardOpen, !renderModeTopRow {
+                NikaCapsule()
+                    .padding(.trailing, 12)
+                    .padding(.bottom, bottomBlock + 10 + (showsUndo ? StudioChromeMetrics.button + 12 : 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.opacity)
             }
             if showsUndo {

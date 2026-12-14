@@ -110,7 +110,7 @@ struct ProjectsTabView: View {
     /// Приглашение в совместный доступ: название объекта и код, который уже открыт для участников. Путь — тот же,
     /// что в карточке «Совместный доступ»: вкладка «Проект» → «Открыть объект по коду».
     private func inviteText(_ workspace: ProjectWorkspace, code: String) -> String {
-        workspace.displayName + "\n" + String(format: "Откройте СтройПлан 3D → Проект → «Открыть объект по коду» и введите код %@".tr, code)
+        workspace.displayName + "\n" + String(format: "Откройте %1$@ → Проект → «Открыть объект по коду» и введите код %2$@".tr, Brand.name, code)
     }
 
     /// Меню карточки объекта: переименовать, дублировать (шаблоном или целиком), поделиться кодом, удалить.
@@ -248,7 +248,7 @@ struct ProjectHeroSection: View {
             .tileScope("project")
         }
         .task(id: refreshKey) { await refresh() }
-        .navigationDestination(isPresented: $showManualRoom) { ManualRoomView() }
+        .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
         .navigationDestination(isPresented: $showTemplates) { RoomTemplatesView() }
     }
 

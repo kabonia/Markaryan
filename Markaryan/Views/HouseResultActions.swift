@@ -314,6 +314,7 @@ struct HouseVisualCard: View {
                     Button { openedPicture = true } label: {
                         Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                             .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(10) }
+                            .overlay(alignment: .bottomLeading) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PremiumCardPressStyle())
                 }

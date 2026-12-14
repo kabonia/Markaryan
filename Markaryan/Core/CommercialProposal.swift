@@ -303,6 +303,15 @@ struct PaymentStage: Codable, Hashable, Identifiable {
     var condition = ""
     var percent: Double
     var isRetention = false
+    /// Когда платить; nil — по условию этапа, без даты.
+    var due: Date? = nil
+    /// Кому: имя (и участник команды объекта, если выбран оттуда).
+    var payee: String = ""
+    var payeeID: UUID? = nil
+    /// Напомнить уведомлением накануне и в день оплаты.
+    var remind: Bool = false
+    /// Сколько процентов суммы этапа оставить до исправления замечаний (0 — платить целиком).
+    var hold: Double = 0
 
     init(id: UUID = UUID(), title: String, condition: String = "", percent: Double, isRetention: Bool = false) {
         self.id = id; self.title = title; self.condition = condition; self.percent = percent; self.isRetention = isRetention
@@ -316,6 +325,11 @@ struct PaymentStage: Codable, Hashable, Identifiable {
         condition = (try? c.decodeIfPresent(String.self, forKey: .condition)) ?? ""
         percent = (try? c.decodeIfPresent(Double.self, forKey: .percent)) ?? 0
         isRetention = (try? c.decodeIfPresent(Bool.self, forKey: .isRetention)) ?? false
+        due = (try? c.decodeIfPresent(Date.self, forKey: .due)) ?? nil
+        payee = (try? c.decodeIfPresent(String.self, forKey: .payee)) ?? ""
+        payeeID = (try? c.decodeIfPresent(UUID.self, forKey: .payeeID)) ?? nil
+        remind = (try? c.decodeIfPresent(Bool.self, forKey: .remind)) ?? false
+        hold = (try? c.decodeIfPresent(Double.self, forKey: .hold)) ?? 0
     }
 
     static func sum(_ stages: [PaymentStage]) -> Double { stages.reduce(0) { $0 + $1.percent } }

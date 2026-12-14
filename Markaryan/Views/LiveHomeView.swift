@@ -1,9 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Вкладка «Дом», вариант A «ваш рендер оживает»: объект и его переключатель, «День / Вечер», поиск;
-/// герой — свежий рендер объекта с ярлыками комнат и их статусами; цифры проекта; три большие кнопки;
-/// одно дело «Сейчас»; «Новый проект». Аватар и баланс — в панели вкладки (оболочка), здесь их нет.
+/// Вкладка «Дом» в стиле «Макет» — «Мои объекты»: карусель объектов с гипсовым макетом квартиры, путь из шести
+/// этапов и «Дальше»; «Создать» (скан, план по фото, по размерам, дизайн по фото); «Попробуйте на примере»
+/// («Дом в соснах»); «Идеи»; «Все возможности». Первый запуск — «Добро пожаловать» с крупными способами начать.
+/// Аватар и баланс — в шапке вкладки (оболочка). Все прежние входы на месте: смета, траты, студия, прогулка, скан,
+/// задачи, поиск, город, «День / Вечер», каталог функций.
 struct LiveHomeView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
@@ -11,39 +13,44 @@ struct LiveHomeView: View {
     @ObservedObject private var links = ObjectLinks.shared
     @ObservedObject private var appearance = AppearanceCenter.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Функция витрины — открывается тем же пультом, что у каталога, поиска и помощника.
     @State private var launch: ShowcaseItem? = nil
     @State private var watch: ShowcaseStart? = nil
-    /// Картинка героя: рендер → 3D‑модель → план (nil — ещё грузится).
-    @State private var visual: ObjectHeroVisual? = nil
     /// Прогулка по своему объекту.
     @State private var liveWalk: HomeLiveWalk? = nil
     @State private var showPinesEstimate = false
     @State private var showStart = false
     @State private var showTasks = false
     @State private var showCatalog = false
+    @State private var showIdeas = false
+    @State private var showObject = false
+    @State private var showPlanFromImage = false
+    @State private var showManualRoom = false
+    @State private var showPhotoDesign = false
+    @State private var showPhotoRoom = false
+    @State private var showSearch = false
+    @State private var showDemo = false
+    @State private var cameraBlocked = false
+    @ObservedObject private var network = MaketNetwork.shared
+    @ObservedObject private var consent = AIConsent.shared
     @State private var newObject = false
     @State private var newName = ""
     @State private var unsentScans = 0
-    @State private var visible = true
+    /// Карточка карусели в центре.
+    @State private var page: UUID?
 
-    /// Что открыть кнопкой «Сейчас».
+    /// Что открыть кнопкой «Дальше».
     private enum NowAction {
         case tasks, start, scan
         case feature(String)
         case tab(Int)
+        case object
     }
 
     /// Самая свежая комната — с неё 3D и прогулка.
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
-    }
-
-    /// Герой перерисовывается при смене объекта и правке комнат (концепции, мебель).
-    private var heroKey: String {
-        (store.activeProjectID?.uuidString ?? "-") + "|" + store.floorPlans.map(ObjectModelSnapshot.key).joined(separator: ",")
     }
 
     /// Пустой объект: ни комнат, ни задач, ни бюджета, ни фото, ни закрытых этапов.
@@ -52,41 +59,54 @@ struct LiveHomeView: View {
             && store.projectPhotos.isEmpty && !store.milestones.contains(where: \.completed)
     }
 
-    private var heroHeight: CGFloat { sizeClass == .regular ? 380 : 300 }
+    /// Первый запуск: ни в одном объекте ещё ничего нет.
+    private var firstRun: Bool {
+        isBlank && store.objects.allSatisfy { $0.id == store.activeProjectID || MaketPath(workspace: $0).isEmpty }
+    }
+
+    /// Объекты карусели: открытый — первым.
+    private var carouselObjects: [ProjectWorkspace] {
+        let all = store.objects
+        guard let active = store.activeProjectID, let index = all.firstIndex(where: { $0.id == active }) else { return all }
+        var out = all
+        out.insert(out.remove(at: index), at: 0)
+        return out
+    }
 
     var body: some View {
         let blank = isBlank
-        let now = nowStep(blank: blank)
+        let first = firstRun
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    searchRow
+            VStack(alignment: .leading, spacing: 28) {
+                header(first: first).wowRise(index: 0, key: "liveHome")
+                if !network.online { MaketOfflineBanner() }
+
+                if first {
+                    welcomeGrid.wowRise(index: 1, key: "liveHome")
+                } else {
+                    VStack(spacing: 14) {
+                        carousel(blank: blank)
+                        quickRow(blank: blank)
+                    }
+                    .wowRise(index: 1, key: "liveHome")
                 }
-                .wowRise(index: 0, key: "liveHome")
-
-                heroSection.wowRise(index: 1, key: "liveHome")
-
-                if showMetrics { metrics.wowRise(index: 2, key: "liveHome") }
-
-                bigActions(blank: blank).wowRise(index: 3, key: "liveHome")
-
-                LiveHomeNowCard(item: now.item) { run(now.action) }
-                    .wowRise(index: 4, key: "liveHome")
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
                 if unsentScans > 0 { unsentBanner }
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
-                newProjectSection.wowRise(index: 5, key: "liveHome")
+                if !first { createSection.wowRise(index: 2, key: "liveHome") }
+                exampleSection(first: first).wowRise(index: 3, key: "liveHome")
+                ideasSection.wowRise(index: 4, key: "liveHome")
+                allFeaturesSection.wowRise(index: 5, key: "liveHome")
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
             .padding(.bottom, 28)
             .tileScope("liveHome")
             .readableWidth()
         }
-        .screenBackground()
+        .background { Theme.background.ignoresSafeArea() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Главная")
         .featureIntro(.home)
@@ -95,22 +115,24 @@ struct LiveHomeView: View {
             unsentScans = HouseScanStore.pending().count
             await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
         }
-        .task(id: heroKey) { await loadHero() }
-        .onChange(of: store.activeProjectID) { _, _ in visual = nil }
         .navigationDestination(isPresented: $showTasks) { ProjectTasksView() }
-        .navigationDestination(isPresented: $showCatalog) { AllFeaturesView() }
+        .navigationDestination(isPresented: $showCatalog) { MaketCapabilitiesView() }
+        .navigationDestination(isPresented: $showIdeas) { IdeasGalleryView() }
+        .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
+        .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
+        .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
+        .navigationDestination(isPresented: $showPhotoDesign) { PhotoDesignView() }
+        .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
+        .navigationDestination(isPresented: $showSearch) { AppSearchView() }
+        .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
+        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
         .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
-        .onAppear {
-            visible = true
-            openPending(helper.pendingFeature)
-        }
-        .onDisappear { visible = false }
-        // Удалили объект, комнату или файл — герой и напоминание о скане перечитываются сразу.
+        .onAppear { openPending(helper.pendingFeature) }
+        // Удалили объект, комнату или файл — напоминание о скане перечитывается сразу.
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
             unsentScans = HouseScanStore.pending().count
-            Task { await loadHero() }
         }
         .sheet(isPresented: $showStart) {
             ProjectStartSheet { id in startPath(id) }
@@ -130,49 +152,45 @@ struct LiveHomeView: View {
         }
     }
 
-    // MARK: Шапка: объект и переключатель, город, «День / Вечер», поиск
+    // MARK: Шапка: «Мои объекты» / «Добро пожаловать», город, поиск, «День / Вечер»
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                projectMenu
-                cityButton
-            }
-            Spacer(minLength: 8)
-            DayEveningChip()
-        }
-    }
-
-    private var projectMenu: some View {
-        Menu {
-            Button { store.workWithoutObject() } label: {
-                Label("Без объекта", systemImage: store.inObject ? "tray" : "checkmark")
-            }
-            ForEach(store.objects) { object in
-                Button { store.selectProject(object.id) } label: {
-                    Label(objectTitle(object), systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                }
-            }
-            Divider()
-            Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr)
-                    .font(.title2.weight(.heavy)).tracking(-0.5)
+    private func header(first: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text((first ? "Добро пожаловать" : "Мои объекты").tr)
+                    .font(.largeTitle.weight(.heavy)).tracking(-1.1)
                     .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 6)
+                DayEveningChip()
+            }
+            if first {
+                Text("Начните со своей квартиры или дома — или откройте готовый пример.")
+                    .font(.body).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                cityButton
+                Spacer(minLength: 6)
+                roundButton("magnifyingglass", label: "Поиск по приложению") { showSearch = true }
+                roundButton("square.grid.2x2", label: "Все функции") { showCatalog = true }
             }
         }
-        .accessibilityLabel(store.inObject ? String(format: "Объект: %@".tr, store.projectDisplayName) : "Работа без объекта".tr)
     }
 
-    private func objectTitle(_ object: ProjectWorkspace) -> String {
-        let name = object.passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
+    private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 40, height: 40)
+                .background(Theme.panel, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text(label.tr))
     }
 
     private var cityButton: some View {
@@ -183,77 +201,408 @@ struct LiveHomeView: View {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold))
             }
             .foregroundStyle(Theme.muted)
+            .frame(minHeight: 40)
         }
         .buttonStyle(.plain)
         // Город не выбран — не запасной город цен, а «Выбрать город».
         .accessibilityLabel(store.projectCityOrNil.map { String(format: "Город для цен: %@".tr, $0) } ?? "Выбрать город".tr)
     }
 
-    /// Поиск по приложению (пустой запрос — функции списком) и каталог всех функций.
-    private var searchRow: some View {
-        HStack(spacing: 10) {
-            NavigationLink { AppSearchView() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold))
-                    Text("Поиск: функция, комната, смета").font(.subheadline).lineLimit(1)
-                    Spacer(minLength: 0)
+    // MARK: Карусель объектов
+
+    private func carousel(blank: Bool) -> some View {
+        let objects = carouselObjects
+        let width = sizeClass == .regular ? 420 : max(280, (UIScreen.main.bounds.width - 40) * 0.88)
+        return VStack(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 14) {
+                    ForEach(objects) { workspace in
+                        objectCard(workspace, blank: blank)
+                            .frame(width: width)
+                            .id(workspace.id)
+                    }
+                    newObjectCard.frame(width: width * 0.62).id(Self.newCardID)
                 }
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .glassSurface(in: Capsule(), interactive: true)
+                .scrollTargetLayout()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
             }
-            .buttonStyle(PremiumPressStyle())
-            .accessibilityLabel("Поиск по приложению")
-            CircleGlassButton("square.grid.2x2", label: "Все функции") { showCatalog = true }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $page)
+            .padding(.horizontal, -20)
+            if objects.count > 1 { pageDots(objects) }
         }
     }
 
-    // MARK: Герой «ваш рендер оживает»
+    private static let newCardID = UUID()
 
-    @ViewBuilder private var heroSection: some View {
-        if let visual, visual.kind != .empty, let image = visual.image {
-            let rooms = LiveHomeRooms.labels(plans: store.floorPlans, tasks: store.projectTasks)
-            let hasPlan = latestPlan != nil
-            LiveHomeHero(image: image, kind: visual.kind, rooms: rooms.shown, more: rooms.more,
-                         evening: appearance.isEvening, minHeight: heroHeight,
-                         symbol: hasPlan ? "cube.fill" : "figure.walk",
-                         accessibility: hasPlan ? "Открыть 3D‑студию" : "Открыть прогулку") { openHero() }
-        } else if visual == nil, latestPlan != nil {
-            // Своя картинка ещё грузится — не мелькаем примером.
-            SkeletonBlock(height: heroHeight, radius: Theme.Radius.hero)
-        } else {
-            LiveHomeHero(image: nil, kind: nil, rooms: LiveHomeRoomLabel.demo,
-                         evening: appearance.isEvening, paused: !visible, minHeight: heroHeight,
-                         symbol: "figure.walk", accessibility: "Дом в соснах — пример всех функций") { openHero() }
+    private func pageDots(_ objects: [ProjectWorkspace]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(objects) { workspace in
+                let on = (page ?? objects.first?.id) == workspace.id
+                Capsule().fill(on ? Theme.inkSecondary : Theme.track)
+                    .frame(width: on ? 22 : 7, height: 7)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.snappy, value: page)
+        .accessibilityHidden(true)
+    }
+
+    private func objectCard(_ workspace: ProjectWorkspace, blank: Bool) -> some View {
+        let active = workspace.id == store.activeProjectID
+        let plans = active ? store.floorPlans : workspace.floorPlans
+        let tasks = active ? store.projectTasks : workspace.tasks
+        let path = active ? MaketPath.active(store) : MaketPath(workspace: workspace)
+        let rooms = MaketRoomInfo.all(plans: plans, tasks: tasks)
+        let layout = MaketLayout(plans: plans)
+        let next = active ? nowStep(blank: blank) : nil
+        let name = workspace.displayName
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { openObject(workspace) } label: {
+                ZStack(alignment: .topLeading) {
+                    Theme.panelRaised
+                    if layout.isEmpty {
+                        MaketEmptyPlot(size: 150).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        MaketModelView(layout: layout, rooms: rooms, threeD: true, selected: .constant(nil),
+                                       compactChips: true, chipIDs: Set(rooms.filter { $0.status != .idle }.prefix(3).map(\.id)),
+                                       interactive: false)
+                    }
+                    Label("3D", systemImage: "cube")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(Theme.panel, in: Capsule())
+                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
+                        .padding(14)
+                }
+                .frame(height: 210)
+                .clipped()
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(name).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(summary(path)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right").font(.headline).foregroundStyle(Theme.muted)
+                    }
+                    MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
+                    HStack {
+                        Text(path.stepLine).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Spacer(minLength: 6)
+                        if path.planned > 0 {
+                            Text(String(format: "%@ из %@".tr, LiveHomeMoney.short(path.spent), LiveHomeMoney.short(path.planned)))
+                                .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18).padding(.top, 14)
+            }
+            .buttonStyle(PremiumCardPressStyle())
+            .accessibilityLabel(Text(verbatim: name + ", " + path.stepLine))
+            .accessibilityHint(Text("Открыть объект"))
+
+            Button {
+                if let next { run(next.action) } else { openObject(workspace) }
+            } label: {
+                HStack(spacing: 12) {
+                    MaketIcon(asset: (path.current ?? .priemka).asset, symbol: (path.current ?? .priemka).symbol, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Дальше").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        Text(next?.item.title ?? (path.current?.title.tr ?? "Открыть объект".tr))
+                            .font(.headline).foregroundStyle(next?.item.alert == true ? Theme.danger : Theme.ink).lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                }
+                .padding(10)
+                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .padding(14)
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
+        .shadow(color: Theme.raisedShadow, radius: 18, x: 0, y: 12)
+    }
+
+    /// «74 м² · комнат: 3» или «Новый объект».
+    private func summary(_ path: MaketPath) -> String {
+        guard path.rooms > 0 else { return "Новый объект · пока без комнат".tr }
+        return String(format: "%@ · комнат: %lld".tr, Units.area(path.area, digits: 0), path.rooms)
+    }
+
+    private var newObjectCard: some View {
+        Button { Haptics.tap(); newObject = true } label: {
+            VStack(spacing: 12) {
+                Image(systemName: "plus").font(.title.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .frame(width: 60, height: 60)
+                    .background(Theme.accentTint, in: Circle())
+                Text("Новый объект").font(.headline).foregroundStyle(Theme.ink)
+                Text("Квартира, дом или комната").font(.footnote).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 360)
+            .background {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .accessibilityLabel(Text("Новый объект"))
+    }
+
+    private func openObject(_ workspace: ProjectWorkspace) {
+        Haptics.tap()
+        if workspace.id != store.activeProjectID { store.selectProject(workspace.id) }
+        showObject = true
+    }
+
+    // MARK: Быстрые входы: прогулка, 3D‑студия, смета, траты, задачи
+
+    private func quickRow(blank: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                quick("Прогулка", symbol: "figure.walk") { openWalk() }
+                quick("3D‑студия", symbol: "cube") {
+                    if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
+                }
+                quick("Смета", symbol: "doc.text") {
+                    if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
+                }
+                quick("Траты", symbol: "creditcard") { MoneyHubSection.spending.open(in: store) }
+                quick("Задачи", symbol: "checklist") { showTasks = true }
+                quick("Скан", symbol: "viewfinder") { scan() }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 4)
+        }
+        .padding(.horizontal, -20)
+    }
+
+    private func quick(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 40)
+            .background(Theme.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+    }
+
+    // MARK: «Создать»
+
+    /// ИИ выключен (человек не дал согласия): только бесплатные способы, крупно.
+    private var aiOff: Bool { consent.record?.granted == false }
+
+    private var createSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Создать").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            if aiOff {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                    welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
+                    welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
+                }
+            } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { scan() }
+                    createTile("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "по фото плана", ai: true) { showPlanFromImage = true }
+                    createTile("По размерам", asset: "i3d_dims", symbol: "ruler", note: "бесплатно", ai: false) { showManualRoom = true }
+                    createTile("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "новый стиль", ai: true) { showPhotoDesign = true }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+            }
+            .padding(.horizontal, -20)
+            }
         }
     }
 
-    /// Лучшее, что есть у объекта: рендер → 3D‑модель последней комнаты (снимок из кэша или рисуется вне главного
-    /// потока, а пока — чертёж плана) → ничего (пример).
-    private func loadHero() async {
-        if let render = await ObjectVisuals.latestRender(object: store.activeProjectID, plans: store.floorPlans) {
-            withAnimation(.easeInOut(duration: 0.3)) { visual = ObjectHeroVisual(image: render, kind: .render) }
-            return
+    private func createTile(_ title: String, asset: String, symbol: String, note: String, ai: Bool, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 8) {
+                MaketIcon(asset: asset, symbol: symbol, size: 84)
+                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                aiNote(note, ai: ai).font(.footnote)
+            }
+            .frame(width: 96)
         }
-        guard let plan = latestPlan else {
-            withAnimation(.easeInOut(duration: 0.3)) { visual = ObjectHeroVisual(image: nil, kind: .empty) }
-            return
-        }
-        if let cached = ObjectModelSnapshot.cached(plan) {
-            visual = ObjectHeroVisual(image: cached, kind: .model)
-            return
-        }
-        visual = ObjectHeroVisual(image: ObjectVisuals.planDrawing(plan), kind: .plan)
-        let model = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
-        guard !Task.isCancelled, let model else { return }
-        withAnimation(.easeInOut(duration: 0.45)) { visual = ObjectHeroVisual(image: model, kind: .model) }
+        .buttonStyle(TiltPressStyle(haptic: false))
     }
 
-    /// Герой: есть комната — 3D‑студия; нет — прогулка (пример).
-    private func openHero() {
-        if let plan = latestPlan { openStudio(plan) } else { open("walk") }
+    /// «ИИ · по фото плана» — «ИИ» фиолетовым, как на макете.
+    private func aiNote(_ note: String, ai: Bool) -> Text {
+        if ai { return Text("ИИ").foregroundColor(Theme.assistant).bold() + Text(verbatim: " · ").foregroundColor(Theme.muted) + Text(note.tr).foregroundColor(Theme.muted) }
+        return Text(note.tr).foregroundColor(Theme.muted)
     }
+
+    // MARK: Первый запуск: «Добро пожаловать»
+
+    private var welcomeGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+            welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
+            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "читает план", ai: true) { showPlanFromImage = true }
+            welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
+            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "подберёт стиль", ai: true) { showPhotoDesign = true }
+        }
+    }
+
+    private func welcomeCard(_ title: String, asset: String, symbol: String, note: String, ai: Bool, badge: String? = nil,
+                             action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    MaketIcon(asset: asset, symbol: symbol, size: 64)
+                    Spacer(minLength: 4)
+                    if let badge {
+                        Text(badge.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Theme.accentTint, in: Capsule())
+                    }
+                }
+                Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                aiNote(note, ai: ai).font(.footnote).lineLimit(2)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+            .softCard(radius: 26)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+    }
+
+    // MARK: «Попробуйте на примере» — «Дом в соснах»
+
+    private func exampleSection(first: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text((first ? "Или попробуйте на примере" : "Попробуйте на примере").tr)
+                .font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                Button { Haptics.tap(); showDemo = true } label: {
+                    ZStack(alignment: .topLeading) {
+                        PinesHeroVisual(paused: false)
+                        Label("Пример", systemImage: "play.fill")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+                            .padding(.horizontal, 12).frame(minHeight: 34)
+                            .background(Theme.heroShade, in: Capsule())
+                            .padding(14)
+                    }
+                    .frame(height: 190)
+                    .clipped()
+                }
+                .buttonStyle(PremiumCardPressStyle())
+                .accessibilityLabel(Text("Дом в соснах — пример всех функций"))
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Дом в соснах").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Готовый объект: макет, смета, этапы и ремонт. Нажимайте что угодно — ничего не сломается.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        MaketButton(title: "Открыть пример", icon: "play.fill", fill: true) { showDemo = true }
+                        MaketButton(title: "Смета", primary: false) { showPinesEstimate = true }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
+        }
+    }
+
+    // MARK: «Идеи»
+
+    private var ideaPictures: [UIImage] {
+        var out: [UIImage] = []
+        if let demo = DemoRenders.apartment { out += demo.frames.prefix(4).map(\.image) }
+        if out.count < 4, let house = DemoRenders.house { out += house.prefix(4 - out.count).map(\.image) }
+        return out
+    }
+
+    private var ideasSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Идеи").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Все идеи") { showIdeas = true }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(ideaPictures.enumerated()), id: \.offset) { _, image in
+                        Button { Haptics.tap(); showIdeas = true } label: {
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: 150, height: 190)
+                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 5)
+                        }
+                        .buttonStyle(PremiumCardPressStyle())
+                        .accessibilityLabel(Text("Идеи для ремонта"))
+                    }
+                    if ideaPictures.isEmpty {
+                        Button { showIdeas = true } label: {
+                            MaketRow(asset: "i3d_gallery", symbol: "photo.on.rectangle", title: "Галерея идей".tr,
+                                     subtitle: "Фотореалистичные кадры и стили".tr) { EmptyView() }
+                                .padding(.horizontal, 14).softCard()
+                        }
+                        .buttonStyle(PremiumCardPressStyle())
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+            }
+            .padding(.horizontal, -20)
+        }
+    }
+
+    // MARK: «Все возможности»
+
+    private var allFeaturesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Все возможности").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                featureRow("Размеры по фото", subtitle: "Без лидара, любой iPhone", asset: "i3d_photo_measure", symbol: "camera.aperture") { showPhotoRoom = true }
+                Divider().padding(.leading, 82)
+                featureRow("Дом целиком", subtitle: "Скан дома снаружи и внутри", asset: "i3d_house_scan", symbol: "house") { store.showHouseScan = true }
+                Divider().padding(.leading, 82)
+                featureRow("Смета по площади", subtitle: "Типовая смета без документов", asset: "i3d_template", symbol: "square.grid.2x2") { open("fullEstimate") }
+                Divider().padding(.leading, 82)
+                featureRow("С чего начать", subtitle: "Приложение поведёт по шагам", asset: "i3d_ai", symbol: "sparkles") { showStart = true }
+                Divider().padding(.leading, 82)
+                featureRow("Все функции", subtitle: "Каталог: обмер, дизайн, смета, приёмка", asset: "i3d_magic", symbol: "square.grid.2x2") { showCatalog = true }
+            }
+            .padding(.horizontal, 14)
+            .softCard(radius: 26)
+        }
+    }
+
+    private func featureRow(_ title: String, subtitle: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle.tr) {
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    // MARK: Студия, прогулка
 
     private func openStudio(_ plan: FloorPlan) {
         if let apartment = apartment(of: plan) {
@@ -268,56 +617,6 @@ struct LiveHomeView: View {
         return store.apartments.first { $0.id == id }
     }
 
-    // MARK: Цифры проекта
-
-    private var showMetrics: Bool {
-        !store.floorPlans.isEmpty || store.budgetPlanned > 0 || store.budgetActual > 0
-            || (CalculationEngine.parse(store.passport.area) ?? 0) > 0
-    }
-
-    private var metricItems: [LiveHomeMetric] {
-        let plans = store.floorPlans
-        var area = plans.reduce(0) { $0 + $1.area }
-        if area < 0.5, let typed = CalculationEngine.parse(store.passport.area) { area = typed }
-        let planned = store.budgetPlanned
-        let spent = store.budgetActual
-        return [
-            LiveHomeMetric(id: "area", value: area >= 0.5 ? Units.area(area, digits: 0) : "—", title: "Площадь", tab: 2),
-            LiveHomeMetric(id: "rooms", value: plans.isEmpty ? "—" : String(plans.count), title: "Комнаты", tab: 2),
-            LiveHomeMetric(id: "budget", value: LiveHomeMoney.short(planned), title: "Бюджет", tab: 1),
-            LiveHomeMetric(id: "spent", value: LiveHomeMoney.short(spent), title: "Потрачено",
-                           alert: planned > 0 && spent > planned, tab: 1),
-        ]
-    }
-
-    @ViewBuilder private var metrics: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: sizeClass == .regular ? 4 : 2)
-        LazyVGrid(columns: columns, spacing: 10) {
-            ForEach(metricItems) { metric in
-                Button {
-                    Haptics.tap()
-                    if metric.tab == 1 { MoneyHubSection.spending.open(in: store) } else { store.tab = metric.tab }
-                } label: { LiveHomeMetricTile(metric: metric) }
-                    .buttonStyle(PremiumCardPressStyle())
-            }
-        }
-    }
-
-    // MARK: Три большие кнопки
-
-    @ViewBuilder private func bigActions(blank: Bool) -> some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        layout {
-            LiveHomeBigAction(title: "Прогулка", symbol: "figure.walk", palette: .blue) { openWalk() }
-            LiveHomeBigAction(title: "3D", symbol: "cube.fill", palette: .violet) {
-                if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
-            }
-            LiveHomeBigAction(title: "Смета", symbol: "rublesign", palette: .green) {
-                if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
-            }
-        }
-    }
-
     /// Прогулка по своему объекту; комнат нет — пример.
     private func openWalk() {
         guard let plan = latestPlan else { open("walk"); return }
@@ -328,9 +627,9 @@ struct LiveHomeView: View {
         }
     }
 
-    // MARK: «Сейчас» — одно дело
+    // MARK: «Дальше» — одно дело
 
-    /// Ближайшая открытая задача со сроком → иначе пустой объект — начать проект → иначе следующий шаг пути проекта.
+    /// Ближайшая открытая задача со сроком → иначе пустой объект — начать проект → иначе следующий этап пути.
     private func nowStep(blank: Bool) -> (item: LiveHomeNowItem, action: NowAction) {
         let dated = store.projectTasks.filter { $0.status != .done && $0.dueDate != nil }
         if let task = dated.min(by: { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }), let due = task.dueDate {
@@ -340,28 +639,20 @@ struct LiveHomeView: View {
                                     subtitle: String(format: "Срок: %@".tr, when), alert: overdue, button: "Открыть"), .tasks)
         }
         if blank {
-            return (LiveHomeNowItem(symbol: "sparkles", palette: .green, title: "Начать свой проект".tr,
-                                    subtitle: "Выберите, что у вас. Дальше приложение поведёт по шагам.".tr, button: "Начать"), .start)
-        }
-        let done = ProjectPath.done(store: store, links: links, smeta: smeta)
-        guard let step = ShowcaseStep.allCases.first(where: { !done.contains($0) }) else {
-            return (LiveHomeNowItem(symbol: "checkmark.seal.fill", palette: .green, title: "Все 4 шага пройдены — объект под контролем".tr,
-                                    subtitle: store.projectDisplayName, button: "Открыть проект"), .tab(3))
-        }
-        let title = String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)
-        switch step {
-        case .measure:
             return (LiveHomeNowItem(symbol: "viewfinder", palette: .blue, title: "Снимите первую комнату".tr,
-                                    subtitle: step.lead.tr, button: "Сканировать", buttonIcon: "viewfinder"), .scan)
-        case .design:
-            return (LiveHomeNowItem(symbol: "sparkles", palette: .violet, title: title,
-                                    subtitle: step.lead.tr, button: "Дизайн комнаты"), .feature("roomDesign"))
-        case .smeta:
-            return (LiveHomeNowItem(symbol: "rublesign", palette: .green, title: title,
-                                    subtitle: step.lead.tr, button: "Посчитать смету"), .tab(1))
-        case .object:
-            return (LiveHomeNowItem(symbol: "building.2.fill", palette: .amber, title: title,
-                                    subtitle: step.lead.tr, button: "Открыть проект"), .tab(3))
+                                    subtitle: "Выберите, что у вас. Дальше приложение поведёт по шагам.".tr, button: "Начать"), .scan)
+        }
+        let path = MaketPath.active(store)
+        guard let stage = path.current else {
+            return (LiveHomeNowItem(symbol: "checkmark.seal.fill", palette: .green, title: "Все этапы пройдены".tr,
+                                    subtitle: store.projectDisplayName, button: "Открыть проект"), .object)
+        }
+        let title = String(format: "%@ · %@".tr, stage.title.tr, path.detail(stage))
+        switch stage {
+        case .obmer: return (LiveHomeNowItem(symbol: "viewfinder", palette: .blue, title: title, subtitle: "", button: "Сканировать"), .scan)
+        case .dizain: return (LiveHomeNowItem(symbol: "sparkles", palette: .violet, title: title, subtitle: "", button: "Дизайн"), .feature("roomDesign"))
+        case .smeta: return (LiveHomeNowItem(symbol: "rublesign", palette: .green, title: title, subtitle: "", button: "Смета"), .tab(1))
+        default: return (LiveHomeNowItem(symbol: "building.2.fill", palette: .amber, title: title, subtitle: "", button: "Открыть"), .object)
         }
     }
 
@@ -369,48 +660,18 @@ struct LiveHomeView: View {
         switch action {
         case .tasks: showTasks = true
         case .start: showStart = true
-        case .scan: store.showRoomScan = true
+        case .scan: scan()
         case .feature(let id): open(id)
         case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
-        }
-    }
-
-    // MARK: Новый проект
-
-    private var newProjectSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader("Новый проект", actionTitle: "Все способы") { showCatalog = true }
-            LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                // Без лидара экран скана сам предложит контур камерой — как и раньше.
-                IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план", featured: true) {
-                    store.showRoomScan = true
-                }
-                .appearStagger(index: 0)
-                NavigationLink { PhotoRoomView() } label: {
-                    IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
-                }
-                .buttonStyle(TiltPressStyle(haptic: true))
-                .appearStagger(index: 1)
-                NavigationLink { PhotoDesignView() } label: {
-                    IconTileLabel(title: "Дизайн по фото", symbol: "photo.artframe", palette: .violet, lead: "1 фото", caption: "новый стиль")
-                }
-                .buttonStyle(TiltPressStyle(haptic: true))
-                // Долгое нажатие — «живое фото» функции.
-                .livePeek(clip: "clip-design", title: "Дизайн по фото")
-                .appearStagger(index: 2)
-                IconTileButton("Шаблон", symbol: "square.grid.2x2.fill", palette: .green, lead: "Смета", caption: "по площади") {
-                    open("fullEstimate")
-                }
-                .appearStagger(index: 3)
-            }
+        case .object: showObject = true
         }
     }
 
     private var unsentBanner: some View {
         Button { store.showHouseScan = true } label: {
             HStack(spacing: 12) {
-                GradientIconTile("icloud.and.arrow.up", palette: .amber, size: 40)
-                Text(unsentScans == 1 ? "Скан дома не отправлен — продолжить загрузку" : "Есть неотправленные сканы дома — продолжить загрузку")
+                MaketIcon(asset: "i3d_house_scan", symbol: "icloud.and.arrow.up", size: 44)
+                Text((unsentScans == 1 ? "Скан дома не отправлен — продолжить загрузку" : "Есть неотправленные сканы дома — продолжить загрузку").tr)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -420,6 +681,11 @@ struct LiveHomeView: View {
             .softCard(radius: 20)
         }
         .buttonStyle(PremiumPressStyle())
+    }
+
+    /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
+    private func scan() {
+        if MaketCamera.blocked { cameraBlocked = true } else { store.showRoomScan = true }
     }
 
     // MARK: Пульт функций
@@ -443,5 +709,34 @@ struct LiveHomeView: View {
         guard let id, let item = ShowcaseItem.all.first(where: { $0.id == id }) else { return }
         helper.pendingFeature = nil
         launch = item
+    }
+}
+
+/// Пустой участок под будущую квартиру: гипсовая плита с пунктиром и сканом в центре.
+struct MaketEmptyPlot: View {
+    var size: CGFloat = 220
+
+    var body: some View {
+        ZStack {
+            Diamond().fill(Theme.Model.wallTop)
+                .shadow(color: Theme.Model.shadow, radius: 10, x: 0, y: 10)
+            Diamond().fill(Theme.Model.floor).padding(size * 0.06)
+            Diamond().stroke(Theme.Model.edge, style: StrokeStyle(lineWidth: 2, dash: [8, 7])).padding(size * 0.2)
+            MaketIcon(asset: "i3d_scan", symbol: "viewfinder", size: size * 0.34)
+        }
+        .frame(width: size * 1.6, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private struct Diamond: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+            p.closeSubpath()
+            return p
+        }
     }
 }

@@ -7,6 +7,8 @@ import Combine
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
+        // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
+        AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
         if !AppLanguage.isRussian {
             ParcelRules.locale = .current; RoomMaterials.locale = .current
@@ -410,10 +412,10 @@ struct RootView: View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
-                Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorkHubView() } }
+                Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
-                Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { ProfileTabView() } }
+                Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
             }
             .tabViewStyle(.sidebarAdaptable)
@@ -422,7 +424,7 @@ struct RootView: View {
                 tabStack { LiveHomeView() }
                     .tabItem { Label("Дом", systemImage: "house.fill") }
                     .tag(0)
-                tabStack { WorkHubView() }
+                tabStack { WorksTabView() }
                     .tabItem { Label("Работы", systemImage: "hammer.fill") }
                     .tag(3)
                 tabStack { MoneyHubView() }
@@ -431,7 +433,7 @@ struct RootView: View {
                 tabStack(chrome: false) { FloorPlansView() }
                     .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
-                tabStack(chrome: false) { ProfileTabView() }
+                tabStack(chrome: false) { MaketProfileView() }
                     .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                     .badge(support.unread)
                     .tag(4)
@@ -567,7 +569,7 @@ struct RootView: View {
     /// Профиль на iPhone — лист с кнопкой «Готово».
     private var profileSheet: some View {
         NavigationStack {
-            ProfileTabView()
+            MaketProfileView()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Готово") { store.tab = lastMainTab } }
                 }

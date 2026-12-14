@@ -715,7 +715,7 @@ struct StudioRenderResult: View {
 
     @ViewBuilder private var picture: some View {
         if comparing, let before {
-            BeforeAfterSlider(before: before, after: image)
+            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft)
                 .aspectRatio(image.size.width / max(1, image.size.height), contentMode: .fit)
                 .padding(.horizontal, 8)
         } else {
@@ -728,6 +728,9 @@ struct StudioRenderResult: View {
                 .simultaneousGesture(panWhenZoomed)
                 .onTapGesture(count: 2) { toggleZoom() }
                 .accessibilityLabel(Text((kind == .draft ? "Черновик" : "Рендер HD").tr))
+                .overlay(alignment: .bottomLeading) {
+                    if kind != .draft { MadeByAIBadge().padding(10) }
+                }
                 .accessibilityAddTraits(.isImage)
         }
     }
