@@ -104,6 +104,7 @@ struct ObjectScreenView: View {
     @State private var newObject = false
     @State private var newName = ""
     @State private var export = false
+    @State private var joining = false
 
     private var path: MaketPath { MaketPath.active(store) }
     private var rooms: [MaketRoomInfo] { MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks) }
@@ -162,6 +163,7 @@ struct ObjectScreenView: View {
         // «Экспорт и отправка» — листом поверх экрана, а не переходом.
         .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
         .sheet(isPresented: $export) { ExportSendSheet(planID: selected) }
+        .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .fullScreenCover(item: $liveWalk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
@@ -195,6 +197,7 @@ struct ObjectScreenView: View {
             Button { route = .team } label: { Label("Команда", systemImage: "person.2") }
             Divider()
             Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
+            Button { joining = true } label: { Label("Открыть по коду", systemImage: "key") }
         }
     }
 

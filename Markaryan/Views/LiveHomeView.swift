@@ -32,6 +32,7 @@ struct LiveHomeView: View {
     @State private var showSearch = false
     @State private var showDemo = false
     @State private var showMedia = false
+    @State private var joining = false
     @ObservedObject private var billing = BillingCenter.shared
     @State private var cameraBlocked = false
     @ObservedObject private var network = MaketNetwork.shared
@@ -125,6 +126,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
         .navigationDestination(isPresented: $showMedia) { ObjectMediaView() }
+        .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
@@ -346,14 +348,20 @@ struct LiveHomeView: View {
     }
 
     private var newObjectCard: some View {
-        Button { Haptics.tap(); newObject = true } label: {
             VStack(spacing: 12) {
                 Image(systemName: "plus").font(.title.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(width: 60, height: 60)
                     .background(Theme.accentTint, in: Circle())
                 Text("Новый объект").font(.headline).foregroundStyle(Theme.ink)
-                Text("Квартира, дом или комната").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Скан, фото или размеры").font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
+                Button { Haptics.tap(); joining = true } label: {
+                    Label("Открыть по коду", systemImage: "key")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                        .padding(.horizontal, 14).frame(height: 36)
+                        .background(Theme.accentTint, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 360)
@@ -362,9 +370,10 @@ struct LiveHomeView: View {
                     .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
             }
             .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
-        .accessibilityLabel(Text("Новый объект"))
+            // Вся карточка — «Новый объект»; кнопка «Открыть по коду» внутри — своё касание.
+            .onTapGesture { Haptics.tap(); newObject = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isButton)
     }
 
     private func openObject(_ workspace: ProjectWorkspace) {

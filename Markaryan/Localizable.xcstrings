@@ -82303,6 +82303,29 @@
         }
       }
     },
+    "Код даёт хозяин объекта — в «Доступ» на объекте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The owner shares the code — under “Access” in the project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El código lo da el dueño, en «Acceso» del proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码由项目所有者在“访问”中提供"
+          }
+        }
+      }
+    },
     "Код объекта": {
       "extractionState": "manual",
       "localizations": {
@@ -129321,6 +129344,29 @@
         }
       }
     },
+    "Открываем…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abriendo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开…"
+          }
+        }
+      }
+    },
     "Открывает выбор города": {
       "localizations": {
         "en": {
@@ -172537,6 +172583,29 @@
         }
       }
     },
+    "Роль задаёт хозяин: семья видит всё, прораб — работы, приёмку и фото, без бюджета.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The owner sets your role: family sees everything, a foreman sees work, handover and photos — no budget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El dueño define tu rol: la familia ve todo; el encargado, obras, recepción y fotos, sin presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "角色由所有者设定：家人可见全部，工长可见施工、验收和照片，不含预算。"
+          }
+        }
+      }
+    },
     "Роскошь и геометрия": {
       "extractionState": "manual",
       "localizations": {
@@ -181926,6 +181995,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描 → 测量 → 选风格 → 按实测空间结构生成照片级效果图和 PDF。"
+          }
+        }
+      }
+    },
+    "Скан, фото или размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan, photo or measurements"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo, foto o medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、照片或尺寸"
           }
         }
       }
@@ -224095,6 +224187,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费内容、点数功能、订阅和套餐——一屏看清"
+          }
+        }
+      }
+    },
+    "Что вам будет видно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you’ll see"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué verás"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您能看到什么"
           }
         }
       }
