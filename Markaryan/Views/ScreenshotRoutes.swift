@@ -28,6 +28,25 @@ enum ScreenshotRoute {
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route == "maket-works" || route == "maket-money" {
+            // Вкладки «Работы» (3) и «Деньги» (1) целиком, с панелью вкладок и шаром Ники — для сверки с макетом.
+            MaketTabRoute(tab: route == "maket-works" ? 3 : 1)
+        } else if route == "maket-object" {
+            ObjectScreenView()
+        } else if route.hasPrefix("maket-onboarding") {
+            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+        } else if route == "maket-join" {
+            MaketJoinByCodeSheet()
+        } else if route == "maket-profile" {
+            MaketProfileView()
+        } else if route == "maket-measure" {
+            MeasureHubView()
+        } else if route == "maket-payments" {
+            PaymentsMaketView()
+        } else if route == "maket-smeta" {
+            SmetaMaketView()
+        } else if route == "maket-team" {
+            WorksTeamMaketView()
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {
@@ -874,3 +893,15 @@ struct LiveActivityPreviewRoute: View {
         return (attributes, state)
     }
 }
+
+#if DEBUG
+/// Корневой экран с выбранной вкладкой (снимки «Работ» и «Денег» по макету).
+private struct MaketTabRoute: View {
+    let tab: Int
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        RootView().onAppear { store.tab = tab }
+    }
+}
+#endif
