@@ -52,6 +52,9 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     private var floors: [Int: SCNNode] = [:]
     private var facades: [Int: SCNNode] = [:]
     private var site: SCNNode?
+    /// Деревья участка (без леса за ним): в разрезе дерево между камерой и домом уходит — дом виден с любой стороны.
+    private var plotTrees: [(node: SCNNode, radius: Float, top: Float)] = []
+    private var clearedFrom: SIMD3<Float>?
     /// Рамка всех этажей на плане.
     private(set) var bounds = (minX: 0.0, minY: 0.0, maxX: 1.0, maxY: 1.0)
     private(set) var isBuilt = false
@@ -94,6 +97,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         floors.values.forEach { $0.removeFromParentNode() }
         facades.removeAll()
         cutMaterials.removeAll()
+        plotTrees.removeAll()
+        clearedFrom = nil
         floors.removeAll()
         site?.removeFromParentNode()
         site = nil
@@ -179,6 +184,61 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         built.root.addChildNode(meadowNode)
         root.addChildNode(built.root)
         site = built.root
+        var trees: [(node: SCNNode, radius: Float, top: Float)] = []
+        built.root.enumerateHierarchy { node, _ in
+            guard node.name == "tree", let geometry = node.geometry else { return }
+            let (lo, hi) = geometry.boundingBox
+            let scale = node.simdScale.x
+            trees.append((node: node, radius: max(1.2, max(hi.x - lo.x, hi.z - lo.z) / 2 * scale), top: hi.y * scale))
+        }
+        plotTrees = trees
+    }
+
+    /// Рамка видимых этажей (с кровлей, если она видна) в координатах сцены — по ней камера облетает дом и считает
+    /// приближение; участок и трава до горизонта в неё не входят. nil — дом не построен.
+    func houseBox() -> CameraRigMath.Box? {
+        var parts = floors.values.filter { !$0.isHidden }
+        if let site { parts += site.childNodes.filter { $0.name == "roof" && !$0.isHidden } }
+        var result: CameraRigMath.Box?
+        for part in parts {
+            guard let box = StudioCameraRig.worldBox(of: part) else { continue }
+            result = result.map { CameraRigMath.Box(min: pointwiseMin($0.min, box.min), max: pointwiseMax($0.max, box.max)) } ?? box
+        }
+        return result
+    }
+
+    /// Разрез: деревья участка, что стоят между камерой `eye` и домом (крона выше линии взгляда), тают; остальные —
+    /// на месте. nil — все деревья видны (снаружи, сверху). Считается, когда камера сдвинулась хотя бы на 30 см.
+    func clearTrees(from eye: SIMD3<Float>?) {
+        guard !plotTrees.isEmpty else { return }
+        if let eye, let last = clearedFrom, simd_distance(eye, last) < 0.3 { return }
+        if eye == nil, clearedFrom == nil { return }
+        clearedFrom = eye
+        let targets: [SIMD3<Float>] = [
+            SIMD3(Float(bounds.minX + bounds.maxX) / 2, 1, Float(bounds.minY + bounds.maxY) / 2),
+            SIMD3(Float(bounds.minX), 1, Float(bounds.minY)), SIMD3(Float(bounds.maxX), 1, Float(bounds.minY)),
+            SIMD3(Float(bounds.minX), 1, Float(bounds.maxY)), SIMD3(Float(bounds.maxX), 1, Float(bounds.maxY)),
+        ]
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.35
+        for tree in plotTrees {
+            var blocks = false
+            if let eye {
+                let p = tree.node.simdWorldPosition
+                let top = p.y + tree.top
+                for target in targets {
+                    let a = SIMD2<Float>(eye.x, eye.z), b = SIMD2<Float>(target.x, target.z), c = SIMD2<Float>(p.x, p.z)
+                    let ab = b - a
+                    let t = min(1, max(0, simd_dot(c - a, ab) / max(simd_length_squared(ab), 1e-4)))
+                    guard t > 0, t < 1, simd_distance(a + ab * t, c) < tree.radius + 0.6 else { continue }
+                    // Высота линии взгляда над деревом: камера выше кроны — дерево не мешает.
+                    if eye.y + (target.y - eye.y) * t < top { blocks = true; break }
+                }
+            }
+            let opacity: CGFloat = blocks ? 0 : 1
+            if tree.node.opacity != opacity { tree.node.opacity = opacity }
+        }
+        SCNTransaction.commit()
     }
 
     /// Этаж целиком: каждая комната — оболочка одной геометрией (стены во всю высоту, потолок) и предметы отдельно
@@ -246,8 +306,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         }
         // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
-        // Лес за участком в разрезе заслонял бы дом сверху: остаются газон, забор, кусты и дорога.
-        site?.childNode(withName: "tree-forest", recursively: true)?.isHidden = preset == .cutaway
+        if preset != .cutaway { clearTrees(from: nil) }
         setFurniture(furniture)
         SCNTransaction.commit()
     }

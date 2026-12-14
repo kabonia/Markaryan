@@ -2660,6 +2660,8 @@ final class ProStudioController: NSObject, ObservableObject {
         guard let view, view.bounds.width > 0 else { labels.selection = nil; labels.measure = nil; publishAnchor(nil); return }
         scaleScreenMarks(in: view)
         showHandles()
+        // Разрез дома: дерево между камерой и домом тает.
+        if dollhouse { houseStage.clearTrees(from: camera.presentation.simdWorldPosition) }
         var box: CGRect?
         if mode != .outside, let s = selection, rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) {
             let room = rooms[s.room], item = room.furniture[s.item]
