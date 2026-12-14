@@ -682,6 +682,114 @@ enum AssistantToolCatalog {
     ]
 }
 
+// MARK: - План просьбы: шаги и цена до запуска
+
+/// Шаг плана в панели («Поняла так: 1… 2… 3…»): что будет сделано и сколько стоит.
+struct AssistantPlanStep: Equatable, Sendable {
+    var title: String
+    /// Цена шага в кредитах: nil — бесплатно, 0 — из пакета.
+    var credits: Int?
+    /// Шаг делает нейросеть (рендер, кино‑прогулка) — помечен «Сделает ИИ».
+    var byAI: Bool
+}
+
+enum AssistantStepPlan {
+    /// Шаги по действиям ответа: рискованное — словами вопроса (`phrase`), остальное — как в панели, иначе описание
+    /// инструмента. Цена — у рендера (`renderCredits`), остальное бесплатно.
+    static func steps(_ actions: [AssistantAction], context: AssistantContext, tools: [AssistantTool], renderCredits: Int?,
+                      phrase: (AssistantRisk) -> String) -> [AssistantPlanStep] {
+        actions.map { action in
+            let risk = AssistantRisk.of(action, context: context)
+            let title: String
+            if let risk {
+                title = upperFirst(phrase(risk))
+            } else if let command = AssistantActionMapper.command(action, context: context) {
+                title = AssistantTitles.title(command, en: context.english, imperial: context.imperial)
+            } else if let tool = tools.first(where: { $0.name == action.name }) {
+                title = tool.description
+            } else {
+                title = action.name
+            }
+            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true)
+        }
+    }
+
+    /// Сколько кредитов спишется за весь план.
+    static func total(_ steps: [AssistantPlanStep]) -> Int { steps.compactMap(\.credits).reduce(0, +) }
+
+    /// Карточка плана — когда шагов больше одного или есть работа нейросети; один простой шаг — обычный вопрос.
+    static func showsCard(_ steps: [AssistantPlanStep]) -> Bool { steps.count > 1 || steps.contains { $0.byAI } }
+
+    /// Сколько останется после плана; nil — баланс не знаем.
+    static func left(balance: Int?, steps: [AssistantPlanStep]) -> Int? { balance.map { $0 - total(steps) } }
+
+    private static func upperFirst(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+}
+
+// MARK: - Что видит Ника и что она запоминает (Профиль → Помощник)
+
+/// Какие разделы открытого объекта помощник получает в запросе. Выключенное не уходит ни в сводку, ни в описание экрана:
+/// помощник честно скажет, что не видит, и где это включить.
+struct AssistantAccess: Equatable, Sendable {
+    /// Смета, бюджет, траты, платежи по договору и закупка.
+    var money = true
+    /// Фото объекта (подписи) и акты.
+    var photos = true
+    /// Команда (только роли) и дневник объекта.
+    var team = true
+
+    /// Экраны, где на виду деньги: смета, закупка, сводка объекта (бюджет и платежи).
+    static let moneyScreens: Set<String> = ["shopping", "estimate", "object"]
+
+    /// Описание экрана для запроса: без доступа к деньгам у экранов денег — пусто (название экрана остаётся).
+    func screenDetails(id: String, details: String) -> String {
+        !money && Self.moneyScreens.contains(id) ? "" : details
+    }
+
+    /// Строка сводки о скрытом; nil — видно всё.
+    var hiddenNote: String? {
+        var parts: [String] = []
+        if !money { parts.append("смета, бюджет, траты, платежи и закупка") }
+        if !photos { parts.append("фото и акты") }
+        if !team { parts.append("команда и дневник") }
+        guard !parts.isEmpty else { return nil }
+        return "Человек скрыл от помощника: " + parts.joined(separator: "; ")
+            + ". Об этом не гадай: скажи, что не видишь, и что включить можно в Профиль → Помощник → «Что видит»."
+    }
+}
+
+/// «Запомнить это?»: факты, которые помощник хочет запомнить, сначала показываются человеку. Попросил сам («запомни…») —
+/// запоминаются сразу.
+enum AssistantMemoryOffer {
+    static let limit = 3
+
+    private static let askWords = ["запомни", "запиши себе", "не забудь", "remember", "keep in mind", "don't forget", "dont forget",
+                                   "recuerda", "no olvides", "记住", "别忘"]
+
+    /// Человек сам попросил запомнить.
+    static func asked(_ said: String) -> Bool {
+        let text = said.lowercased()
+        return askWords.contains { text.contains($0) }
+    }
+
+    /// Что предложить: уже предложенное — первым, без повторов и без того, что уже в памяти; не больше `limit`.
+    static func offer(_ facts: [String], pending: [String], known: [String]) -> [String] {
+        let knownKeys = Set(known.map(AssistantMemoryStore.normalized))
+        var out: [String] = []
+        var keys: [String] = []
+        for fact in pending + facts {
+            let text = fact.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = AssistantMemoryStore.normalized(text)
+            guard !key.isEmpty, text.count <= 300, !knownKeys.contains(key),
+                  !keys.contains(where: { $0 == key || AssistantMemoryStore.sameFact($0, key) }) else { continue }
+            out.append(text)
+            keys.append(key)
+            if out.count == limit { break }
+        }
+        return out
+    }
+}
+
 // MARK: - «Что делал ИИ»: какие действия помощника попадают в журнал
 
 /// Журнал на устройстве (AIActionLog, «История кредитов» → «ИИ») — о том, что помощник поменял за человека: бюджет,

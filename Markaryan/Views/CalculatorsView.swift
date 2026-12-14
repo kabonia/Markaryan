@@ -1100,7 +1100,8 @@ struct HouseEstimateView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background).navigationTitle(kind.screenTitle).helperScreen(kind.screenTitle, details: report).navigationBarTitleDisplayMode(.inline)
             .assistantScreen("estimate", title: kind.screenTitle.tr, tools: assistantTools,
-                             details: { AssistantScreenText.clip(report) }, handle: { action in voiceHandle(action) })
+                             details: { AssistantScreenText.clip(report) }, snapshot: { voiceSnapshot() },
+                             restore: { voiceRestore($0) }, handle: { action in voiceHandle(action) })
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -2871,6 +2872,26 @@ extension HouseEstimateView {
             AssistantTool("estimate.section", "Включить или убрать раздел сметы. Разделы: \(sections.map { $0.tr }.joined(separator: ", "))",
                           args: ["section": "string — название раздела", "include": "bool — true включить, false убрать"]),
         ]
+    }
+
+    /// Снимок полей сметы для «Вернуть» после действия Ники: площадь, этажи, запас и выключенные разделы живут в экране.
+    @MainActor func voiceSnapshot() -> Data? {
+        var fields = settingsSnapshot
+        fields["area"] = area
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(fields)
+    }
+
+    @MainActor func voiceRestore(_ data: Data) -> Bool {
+        guard let fields = try? JSONDecoder().decode([String: String].self, from: data) else { return false }
+        withAnimation(.snappy) {
+            if let value = fields["area"] { area = value }
+            if let value = fields["floors"] { floors = value }
+            if let value = fields["reserve"] { reserve = value }
+            if let value = fields["excluded"] { excluded = Set(value.split(separator: "\n").map(String.init)) }
+        }
+        return true
     }
 
     @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {

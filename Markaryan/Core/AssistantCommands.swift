@@ -2989,7 +2989,7 @@ enum AssistantVocabulary {
 
 // MARK: - Подписи шагов
 
-private enum AssistantTitles {
+enum AssistantTitles {
     static let featureNames: [String: (String, String)] = [
         "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("3D‑обмер дома", "3D house survey"),
         "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Фото‑3D скан", "Photo 3D scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),
