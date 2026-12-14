@@ -692,7 +692,7 @@ struct SketchCoach: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: done)
+            Theme.heroShade.opacity(0.5).ignoresSafeArea().onTapGesture(perform: done)
             VStack(alignment: .leading, spacing: 14) {
                 Text("Рисуйте, как на бумаге").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 row("scribble.variable", "Обведите комнату пальцем", "Стены выпрямятся, углы станут прямыми. Не страшно, если криво.")
