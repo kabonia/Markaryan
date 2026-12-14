@@ -64,6 +64,7 @@
 		C1052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */; };
 		C1F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */; };
 		C1C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */; };
+		C1CB693E19B5BE49AEF1E220 /* Markaryan/Views/NikaSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CB693E19B5BE49AEF1E220 /* Markaryan/Views/NikaSheet.swift */; };
 		C1FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */; };
 		C171BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */; };
 		61784222C0B589865CEAE1C0 /* Markaryan/Core/AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EA438EC5FCD030E16558C5 /* Markaryan/Core/AppStore.swift */; };
@@ -437,6 +438,7 @@
 		C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HelpCenterView.swift; sourceTree = "<group>"; };
 		C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/VoiceAssistant.swift; sourceTree = "<group>"; };
 		C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FloatingTabBar.swift; sourceTree = "<group>"; };
+		C2CB693E19B5BE49AEF1E220 /* Markaryan/Views/NikaSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaSheet.swift; sourceTree = "<group>"; };
 		C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignSystem.swift; sourceTree = "<group>"; };
 		C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AssistantBus.swift; sourceTree = "<group>"; };
 		49AD955F8784D5FA0FDEC1F2 /* Markaryan/Core/MeasurementGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MeasurementGeometry.swift; sourceTree = "<group>"; };
@@ -1087,6 +1089,7 @@
 				C2052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift */,
 				C2F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift */,
 				C2C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift */,
+				C2CB693E19B5BE49AEF1E220 /* Markaryan/Views/NikaSheet.swift */,
 				C2FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift */,
 				C271BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift */,
 				C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */,
@@ -1428,6 +1431,7 @@
 				C1052332C339E122F0299BB0 /* Markaryan/Views/HelpCenterView.swift in Sources */,
 				C1F9A7779593E228558E6681 /* Markaryan/Views/VoiceAssistant.swift in Sources */,
 				C1C8EF951463378679AC597D /* Markaryan/Views/FloatingTabBar.swift in Sources */,
+				C1CB693E19B5BE49AEF1E220 /* Markaryan/Views/NikaSheet.swift in Sources */,
 				C1FECB9E0992491A0484F01D /* Markaryan/Views/DesignSystem.swift in Sources */,
 				C171BF02B5CB8EC6861DD2B8 /* Markaryan/Views/AssistantBus.swift in Sources */,
 				A1B2C3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift in Sources */,

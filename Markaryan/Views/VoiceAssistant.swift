@@ -67,6 +67,9 @@ import Network
     @Published private(set) var focusCleared = false
     /// «Запомнить это?»: что помощник хочет запомнить — ждёт «Да» человека (не больше трёх фактов).
     @Published private(set) var memoryOffer: [String] = []
+    /// Лист Ники в голосовом режиме (большой шар): с микрофона и до ответа. Ответ приходит текстом в переписке; дальше
+    /// «слушать после ответа» слушает прямо в переписке, не возвращая большой шар.
+    @Published private(set) var voiceScreen = false
 
     /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
     nonisolated static let continuousKey = "assistant.continuous"
@@ -97,7 +100,14 @@ import Network
     private var collapseTask: Task<Void, Never>?
     /// Нить текущего разговора: каждая реплика сохраняется в `conversations` (разговор можно продолжить, начать новый,
     /// удалить).
-    private var history: [AssistantTurn] = [] { didSet { conversationChanged() } }
+    @Published private(set) var history: [AssistantTurn] = [] { didSet { conversationChanged() } }
+    /// С какой реплики лист Ники показывает переписку: с открытия листа (прежние — в «Разговорах»), у продолженного
+    /// разговора — с начала.
+    private var sheetFrom = 0
+    private var keepSheetTurns = false
+
+    /// Реплики для листа Ники.
+    var sheetTurns: [AssistantTurn] { Array(history.dropFirst(min(sheetFrom, history.count))) }
     /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone.
     @Published private(set) var conversations: [AssistantConversation] = AssistantConversation.load()
     /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
@@ -219,6 +229,7 @@ import Network
         guard !sampleMode else { return }
         collapseTask?.cancel()
         openPanel()
+        voiceScreen = true
         ignoredInARow = 0
         needsTopUp = false
         if !bus.assistantOpen { bus.assistantOpen = true }
@@ -227,6 +238,17 @@ import Network
         turn += 1
         voice.stop()
         Task { await beginListening() }
+    }
+
+    /// Касание шара Ники: лист «Чем помочь?» без микрофона — голос включает кнопка микрофона в листе.
+    func openSheet() {
+        guard !sampleMode else { return }
+        Haptics.tap()
+        collapseTask?.cancel()
+        openPanel()
+        voiceScreen = false
+        if !bus.assistantOpen { bus.assistantOpen = true }
+        Task { await BillingCenter.shared.refresh() }
     }
 
     /// «Спросить Нику про …» (поиск): панель открывается без микрофона, фраза уходит как написанная.
@@ -245,6 +267,8 @@ import Network
             panelOpen = true
             // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
             if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
+            if !keepSheetTurns { sheetFrom = history.count }
+            keepSheetTurns = false
             outcome = nil
             usedStudio = false
             offline = false
@@ -288,6 +312,7 @@ import Network
         needsTopUp = false
         phase = .idle
         typing = true
+        voiceScreen = false
         lastSpokeAt = Date()
     }
 
@@ -356,6 +381,8 @@ import Network
         if !panelOpen {
             panelOpen = true
             if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
+            if !keepSheetTurns { sheetFrom = history.count }
+            keepSheetTurns = false
             outcome = nil
             usedStudio = false
             offline = false
@@ -415,6 +442,7 @@ import Network
         phase = .idle
         panelOpen = false
         typing = false
+        voiceScreen = false
         awaitingReply = false
         dropHeld()
         paidAgreed = nil
@@ -1582,6 +1610,8 @@ import Network
     }
 
     private func remember(user: String, assistant: String) {
+        // Ответ есть — лист Ники показывает его перепиской (большой шар — только пока слушает и думает).
+        if !assistant.isEmpty { voiceScreen = false }
         // Без согласия на обработку нейросетью реплики не копятся в нити: она уходит на сервер с будущими запросами.
         if noConsent {
             lastActivity = Date()
@@ -1593,8 +1623,13 @@ import Network
 
     /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
     private func appendAssistant(_ text: String) {
+        if !text.isEmpty { voiceScreen = false }
         if !text.isEmpty, !noConsent { history.append(AssistantTurn(role: "assistant", text: text)) }
-        if history.count > 100 { history.removeFirst(history.count - 100) }
+        if history.count > 100 {
+            let extra = history.count - 100
+            history.removeFirst(extra)
+            sheetFrom = max(0, sheetFrom - extra)
+        }
         lastActivity = Date()
     }
 
@@ -2190,6 +2225,29 @@ import Network
         top.present(sheet, animated: true)
     }
 
+    /// «Что помнит и что видит» (кнопка в шапке листа Ники): листом поверх приложения.
+    func openMemory() {
+        Haptics.tap()
+        endConversation()
+        guard let top = AssistantOverlay.shared.appTopController() else { return }
+        // «Что помнит и что видит» по макету; голос, имя и приватность — в его меню «Ещё».
+        let holder = PresentedSheetHolder()
+        let sheet = UIHostingController(rootView: NavigationStack {
+            NikaMemoryView { holder.controller?.dismiss(animated: true) }
+        }.tint(Theme.accent))
+        holder.controller = sheet
+        top.present(sheet, animated: true)
+    }
+
+    /// «Позвать человека»: «Поддержка» листом поверх приложения.
+    func openSupport() {
+        Haptics.tap()
+        endConversation()
+        guard let top = AssistantOverlay.shared.appTopController() else { return }
+        let sheet = UIHostingController(rootView: NavigationStack { SupportView() }.tint(Theme.accent))
+        top.present(sheet, animated: true)
+    }
+
     // MARK: Кнопки панели
 
     /// Можно отменить последнее действие в студии.
@@ -2499,9 +2557,13 @@ final class VoiceTap: @unchecked Sendable {
 
 struct VoiceAssistantSheet: View {
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Theme.background.ignoresSafeArea()
-            AssistantPanel()
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                Theme.background.ignoresSafeArea()
+                NikaSheet(maxHeight: max(220, geo.size.height - 16))
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+            }
         }
     }
 }
@@ -2733,6 +2795,8 @@ extension VoiceAssistantModel {
         Haptics.tap()
         currentConversation = id
         history = Array(saved.turns.suffix(100))
+        sheetFrom = 0
+        keepSheetTurns = true
         outcome = nil
         lastActivity = Date()
     }

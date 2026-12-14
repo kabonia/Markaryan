@@ -1056,6 +1056,28 @@
         }
       }
     },
+    "%@ · по данным объекта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · from the project data"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · según los datos de la obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 根据项目数据"
+          }
+        }
+      }
+    },
     "%@ · по размерам": {
       "extractionState": "manual",
       "localizations": {
@@ -1420,6 +1442,28 @@
         }
       }
     },
+    "%@ думает…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is thinking…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está pensando…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在思考…"
+          }
+        }
+      }
+    },
     "%@ за кр.": {
       "extractionState": "manual",
       "localizations": {
@@ -1717,6 +1761,28 @@
         }
       }
     },
+    "%@ предложит похожее в других комнатах": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ will suggest similar things for other rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ te propondrá algo parecido para otras habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 会为其他房间推荐类似的方案"
+          }
+        }
+      }
+    },
     "%@ спросит «Запомнить это?» и запомнит только после «Да».": {
       "localizations": {
         "en": {
@@ -1988,6 +2054,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@已添加到墙 %lld。"
+          }
+        }
+      }
+    },
+    "%@ — посветлее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — lighter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: más claro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 更亮一些"
           }
         }
       }
@@ -13402,29 +13490,6 @@
         }
       }
     },
-    "«Убери ковёр в спальне»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Remove the rug in the bedroom”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Quita la alfombra del dormitorio»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“把卧室的地毯移走”"
-          }
-        }
-      }
-    },
     "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом": {
       "extractionState": "manual",
       "localizations": {
@@ -13467,6 +13532,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "“房间 360° 照片”——照片级房间；在室外，“街景 360° 照片”绘制外立面、露台和院子。“3D 模型 / 360° 照片”切换视图。"
+          }
+        }
+      }
+    },
+    "«Хочу ремонт в ванной»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“I want to renovate the bathroom”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Quiero reformar el baño»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“我想装修浴室”"
           }
         }
       }
@@ -19546,6 +19633,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费 · 即刻"
+          }
+        }
+      }
+    },
+    "Бесплатно сегодня: %lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free today: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis hoy: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日免费：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Бесплатно: %lld вопросов в день": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: %lld questions a day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis: %lld preguntas al día"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费：每天 %lld 个问题"
           }
         }
       }
@@ -38165,6 +38296,28 @@
         }
       }
     },
+    "Выключить микрофон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off the mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar el micrófono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭麦克风"
+          }
+        }
+      }
+    },
     "Выключить совместный доступ?": {
       "extractionState": "manual",
       "localizations": {
@@ -41717,25 +41870,24 @@
         }
       }
     },
-    "Говорите — я слушаю": {
-      "extractionState": "manual",
+    "Говорите как с человеком: «когда привезут смеситель», «сколько осталось заплатить»": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Go ahead — I'm listening"
+            "value": "Talk like you would to a person: “when will the faucet arrive”, “how much is left to pay”"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Habla, te escucho"
+            "value": "Habla como con una persona: «cuándo llega el grifo», «cuánto queda por pagar»"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请说，我在听"
+            "value": "像跟人说话一样：“水龙头什么时候到”、“还剩多少要付”"
           }
         }
       }
@@ -41759,52 +41911,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请说话…"
-          }
-        }
-      }
-    },
-    "Говорить": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speak"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hablar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话"
-          }
-        }
-      }
-    },
-    "Говорю…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speaking…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hablando…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在说…"
           }
         }
       }
@@ -41896,6 +42002,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "只有一种声音——真人语音，由我们的服务器生成：每句新话计入助手每日免费回答（每天 %lld 次），之后每句 %lld 点；常用语免费。离线、点数不足或服务器响应过慢时，以文字回答——助手绝不会换成别的声音。"
+          }
+        }
+      }
+    },
+    "Голос, имя и ответы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice, name and replies"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz, nombre y respuestas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音、名字和回答"
           }
         }
       }
@@ -45987,29 +46115,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "是"
-          }
-        }
-      }
-    },
-    "Да или нет — кнопки ниже": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yes or no — buttons below"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sí o no: botones abajo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "是或否——按下方按钮"
           }
         }
       }
@@ -63279,29 +63384,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "结束并提问"
-          }
-        }
-      }
-    },
-    "Закончить фразу": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finish the phrase"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminar la frase"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说完了"
           }
         }
       }
@@ -83051,6 +83133,28 @@
         }
       }
     },
+    "Когда ближайшая доставка?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When is the next delivery?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cuándo es la próxima entrega?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一次送货是什么时候？"
+          }
+        }
+      }
+    },
     "Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».": {
       "extractionState": "manual",
       "localizations": {
@@ -87947,29 +88051,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "买好后点一下该行——它会被划掉。"
-          }
-        }
-      }
-    },
-    "Коснитесь шара, чтобы сказать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the orb to speak"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca la esfera para hablar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点一下球体说话"
           }
         }
       }
@@ -107913,29 +107994,6 @@
         }
       }
     },
-    "Напишите «да» или «нет»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type “yes” or “no”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe «sí» o «no»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请输入“是”或“不”"
-          }
-        }
-      }
-    },
     "Напишите в поддержку — проверим и вернём кредиты": {
       "extractionState": "manual",
       "localizations": {
@@ -108004,6 +108062,28 @@
         }
       }
     },
+    "Напишите или скажите…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type or say…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe o di…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入或说出…"
+          }
+        }
+      }
+    },
     "Напишите менеджеру": {
       "extractionState": "manual",
       "localizations": {
@@ -108027,29 +108107,6 @@
         }
       }
     },
-    "Напишите — я отвечу голосом и здесь": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type it — I'll answer out loud and here"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escríbelo: te responderé en voz alta y aquí"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打字告诉我——我会语音回答，也会显示在这里"
-          }
-        }
-      }
-    },
     "Напишите, что изменить, или выберите стиль": {
       "extractionState": "manual",
       "localizations": {
@@ -108069,29 +108126,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请描述修改内容或选择风格"
-          }
-        }
-      }
-    },
-    "Напишите, что сделать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type what to do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe qué hacer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入要做的事"
           }
         }
       }
@@ -108684,29 +108718,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "例如：「在 ПГС 上做 ЦПС М150 找平层 t=50 mm……业主材料……或同等品」"
-          }
-        }
-      }
-    },
-    "Например: «сколько я уже потратил на отделку»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For example: “how much have I spent on finishing?”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Por ejemplo: «¿cuánto llevo gastado en acabados?»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：“我在装修上已经花了多少？”"
           }
         }
       }
@@ -129611,6 +129622,28 @@
         }
       }
     },
+    "Отделка посветлее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lighter finishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabados más claros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修颜色更亮一些"
+          }
+        }
+      }
+    },
     "Отделка сохраняется сразу, расстановка мебели — кнопкой «Сохранить» вверху.": {
       "extractionState": "manual",
       "localizations": {
@@ -130313,6 +130346,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁"
+          }
+        }
+      }
+    },
+    "Откроется «Чем помочь?»: подсказки, поле и микрофон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens “How can I help?”: suggestions, a text field and the mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre «¿En qué te ayudo?»: sugerencias, un campo de texto y el micrófono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“需要什么帮助？”：建议、输入框和麦克风"
           }
         }
       }
@@ -137834,29 +137889,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "一分钟内即可得到第一个结果。"
-          }
-        }
-      }
-    },
-    "Перебить и сказать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interrupt and speak"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interrumpir y hablar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打断并说话"
           }
         }
       }
@@ -149327,6 +149359,28 @@
         }
       }
     },
+    "Позвать человека": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk to a person"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hablar con una persona"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "联系真人"
+          }
+        }
+      }
+    },
     "Позвони прорабу": {
       "extractionState": "manual",
       "localizations": {
@@ -153205,29 +153259,6 @@
         }
       }
     },
-    "Помощник сразу начнёт слушать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The assistant starts listening right away"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El asistente empezará a escuchar al instante"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "助手会立即开始聆听"
-          }
-        }
-      }
-    },
     "Помощник — кнопка со звёздочкой — подскажет на любом шаге.": {
       "extractionState": "stale",
       "localizations": {
@@ -154275,29 +154306,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "试听"
-          }
-        }
-      }
-    },
-    "Посмотреть вживую": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See it live"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlo en directo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实时查看"
           }
         }
       }
@@ -182530,24 +182538,24 @@
         }
       }
     },
-    "Синий шар над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю.": {
+    "Синий шар над вкладками — голосовой помощник. Нажмите, затем напишите или скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The blue orb above the tabs is the voice assistant. Tap it and just say what to do: “put the sofa by the window”, “count tiles for the bathroom”. You can drag the orb to the other edge."
+            "value": "The blue orb above the tabs is the voice assistant. Tap it, then type or say what to do: “put the sofa by the window”, “count tiles for the bathroom”. You can drag the orb to the other edge."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La esfera azul sobre las pestañas es el asistente de voz. Tócala y di qué hacer: «pon el sofá junto a la ventana», «calcula los azulejos del baño». Puedes arrastrar la esfera al otro borde."
+            "value": "La esfera azul sobre las pestañas es el asistente de voz. Tócala y luego escribe o di qué hacer: «pon el sofá junto a la ventana», «calcula los azulejos del baño». Puedes arrastrar la esfera al otro borde."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "标签栏上方的蓝色圆球就是语音助手。点一下，直接说要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。圆球可以拖到另一侧。"
+            "value": "标签栏上方的蓝色圆球就是语音助手。点一下，然后输入或说出要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。圆球可以拖到另一侧。"
           }
         }
       }
@@ -182850,6 +182858,28 @@
         }
       }
     },
+    "Скажите Максу:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell Max:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile a Max:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对 Max 说："
+          }
+        }
+      }
+    },
     "Скажите Нике, что сделать": {
       "extractionState": "manual",
       "localizations": {
@@ -182869,6 +182899,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "告诉妮卡要做什么"
+          }
+        }
+      }
+    },
+    "Скажите Нике:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell Nika:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile a Nika:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对 Nika 说："
           }
         }
       }
@@ -183011,6 +183063,28 @@
         }
       }
     },
+    "Скажите помощнику:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell the assistant:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dile al asistente:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对助手说："
+          }
+        }
+      }
+    },
     "Скажите — Ника сделает": {
       "extractionState": "manual",
       "localizations": {
@@ -183080,29 +183154,6 @@
         }
       }
     },
-    "Скажите, например: «убери ковёр в спальне»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Say, for example: “remove the rug in the bedroom”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Di, por ejemplo: «quita la alfombra del dormitorio»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如说：“把卧室的地毯移走”"
-          }
-        }
-      }
-    },
     "Скажите, например: ширина 1,8 метра": {
       "extractionState": "manual",
       "localizations": {
@@ -183145,29 +183196,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "告诉我要做什么"
-          }
-        }
-      }
-    },
-    "Скажите:": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Say:"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Di:"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "试着说："
           }
         }
       }
@@ -185279,6 +185307,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "发电量与回本时间 →"
+          }
+        }
+      }
+    },
+    "Сколько осталось заплатить?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How much is left to pay?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cuánto queda por pagar?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还剩多少要付？"
           }
         }
       }
@@ -195412,6 +195462,28 @@
         }
       }
     },
+    "Спросите ещё…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask something else…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta algo más…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再问点什么…"
+          }
+        }
+      }
+    },
     "Спросите или скажите голосом": {
       "extractionState": "manual",
       "localizations": {
@@ -195928,6 +196000,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "对比渲染引擎"
+          }
+        }
+      }
+    },
+    "Сравнить магазины": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare stores"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar tiendas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比较商店"
           }
         }
       }
@@ -228106,6 +228200,28 @@
         }
       }
     },
+    "Что сегодня на объекте?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's happening on site today?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué pasa hoy en la obra?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天工地上有什么安排？"
+          }
+        }
+      }
+    },
     "Что сейчас происходит": {
       "extractionState": "manual",
       "localizations": {
@@ -237801,6 +237917,28 @@
         }
       }
     },
+    "включено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "activado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启"
+          }
+        }
+      }
+    },
     "включите свет, откройте двери — затем «Начать сканирование»": {
       "extractionState": "manual",
       "localizations": {
@@ -239312,6 +239450,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "衣帽间"
+          }
+        }
+      }
+    },
+    "где купить · бесплатно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "where to buy · free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dónde comprar · gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在哪买 · 免费"
           }
         }
       }
@@ -253588,25 +253748,24 @@
         }
       }
     },
-    "плитка, обои, стяжка и ещё 19": {
-      "extractionState": "manual",
+    "плитка, обои, стяжка и ещё %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "tiles, wallpaper, screed and 19 more"
+            "value": "tiles, wallpaper, screed and %lld more"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "azulejos, papel pintado, solera y 19 más"
+            "value": "azulejos, papel pintado, solera y %lld más"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "瓷砖、壁纸、找平等19项"
+            "value": "瓷砖、壁纸、找平及另外%lld项"
           }
         }
       }
@@ -254848,6 +255007,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "按项目数量计价，启动前显示价格"
+          }
+        }
+      }
+    },
+    "по шагам · смотреть вживую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by step · watch live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por pasos · verlas en vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按步骤 · 实时观看"
           }
         }
       }
@@ -258979,6 +259160,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "9:00 起"
+          }
+        }
+      }
+    },
+    "с ИИ · %lld кр.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with AI · %lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con IA · %lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %lld 积分"
           }
         }
       }
@@ -266602,6 +266805,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "读取平面图 · %@"
+          }
+        }
+      }
+    },
+    "что помнит и что видит": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what it remembers and sees"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "qué recuerda y qué ve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住了什么、能看到什么"
           }
         }
       }
