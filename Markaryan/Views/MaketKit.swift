@@ -641,7 +641,7 @@ struct MaketRoomInfo: Identifiable, Equatable {
         var counts: [String: Int] = [:]
         for base in bases where !base.isEmpty { counts[base, default: 0] += 1 }
         let texts = tasks.map { LiveHomeTaskText($0) }
-        return rooms.enumerated().map { index, plan in
+        return rooms.enumerated().map { index, plan -> MaketRoomInfo in
             let base = bases[index]
             let full = plan.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             let unique = !base.isEmpty && counts[base] == 1

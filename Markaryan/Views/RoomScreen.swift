@@ -122,7 +122,7 @@ struct RoomScreenView: View {
         guard outline.count >= 3 else { return [] }
         let b = plan.bounds
         let center = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-        return remarks.prefix(6).enumerated().map { index, task in
+        return remarks.prefix(6).enumerated().map { index, task -> MaketPin in
             let corner = outline[(index * 2) % outline.count]
             let point = center + (corner - center) * 0.5
             return MaketPin(id: index + 1, point: point, title: task.title)
