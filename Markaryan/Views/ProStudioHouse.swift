@@ -306,6 +306,12 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         }
         // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
+        // Стёкла окон и стеклянные двери фасада — отдельно от этажей (у участка): в разрезе стекло этажей выше не висит
+        // в воздухе — режется на той же высоте.
+        let cutHeight = preset == .cutaway ? (stack.floor(active)?.height ?? 2.7) + 0.005 : nil
+        for name in ["windowPanes", "door-garage"] {
+            if let node = site?.childNode(withName: name, recursively: false) { setCut(cutHeight, facade: node, level: active) }
+        }
         if preset != .cutaway { clearTrees(from: nil) }
         setFurniture(furniture)
         SCNTransaction.commit()
