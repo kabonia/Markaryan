@@ -21,10 +21,13 @@ enum PhotoTourMath {
 
     /// Какой кадр идёт в момент t, доля внутри кадра и примесь следующего (перетекание последние `fade` секунд).
     static func position(_ t: Double, count: Int, duration: Double, fade: Double, loop: Bool = true) -> (i: Int, next: Int, u: Double, mix: Double) {
-        guard count > 0 else { return (0, 0, 0, 0) }
+        guard count > 0, duration > 0, t.isFinite else { return (0, 0, 0, 0) }
         let cycle = Double(count) * duration
-        let local = loop ? t.truncatingRemainder(dividingBy: cycle) : min(t, cycle - 0.001)
-        let i = min(count - 1, Int(local / duration))
+        var local = loop ? t.truncatingRemainder(dividingBy: cycle) : min(t, cycle - 0.001)
+        // Часы ленты могут отставать от `start`: после паузы лента отдаёт прежнее время, а `start` уже обновился.
+        // Минус — не кадр «−2», а начало круга.
+        if local < 0 { local = loop ? local + cycle : 0 }
+        let i = max(0, min(count - 1, Int(local / duration)))
         let u = (local - Double(i) * duration) / duration
         let start = 1 - fade / duration
         let last = !loop && i == count - 1

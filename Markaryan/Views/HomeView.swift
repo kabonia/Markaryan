@@ -1407,7 +1407,7 @@ struct ProjectPlanView: View {
     var body: some View {
         List {
             Section { Text("Отмечайте закрытые этапы. Карточка «Мой проект» покажет общий прогресс и поможет не потерять следующий шаг.").font(.footnote).foregroundStyle(Theme.muted) }
-            Section("Дорожная карта") { ForEach($store.milestones) { $milestone in
+            Section("Дорожная карта") { ForEach(rows: $store.milestones) { $milestone in
                 Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.caption).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
             } }
         }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("План стройки").helperScreen("План стройки")

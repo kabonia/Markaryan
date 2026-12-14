@@ -192,7 +192,7 @@ struct DocEstimateNewView: View {
                 .padding(12).softCard(radius: 18)
 
                 SectionHeader("Документы").padding(.top, 6)
-                ForEach($docs) { $doc in
+                ForEach(rows: $docs) { $doc in
                     HStack(spacing: 12) {
                         Group {
                             if let preview = doc.preview { Image(uiImage: preview).resizable().scaledToFill() }

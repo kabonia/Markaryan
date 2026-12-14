@@ -744,7 +744,7 @@ struct ContractRiskView: View {
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            ForEach($model.workspace.deliveries) { $delivery in
+            ForEach(rows: $model.workspace.deliveries) { $delivery in
                 DeliveryEditor(delivery: $delivery, today: today, linkedParty: parties[delivery.id],
                                setLinkedParty: { model.workspace.overrides[delivery.id] = $0 }) {
                     model.workspace.deliveries.removeAll { $0.id == delivery.id }

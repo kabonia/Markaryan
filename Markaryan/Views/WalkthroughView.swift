@@ -1178,8 +1178,11 @@ extension WalkthroughStage {
         // срабатывает с первого касания, анимация открытия не замирает.
         let input = HouseBuildBox(value: (map: map, bodies: bodies, house: house, level: level))
         let prebuilt = await Task.detached(priority: .userInitiated) {
-            HouseBuildBox(value: WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
-                                                          house: input.value.house, level: input.value.level))
+            let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies,
+                                                 house: input.value.house, level: input.value.level)
+            // Изменения SceneKit — применить здесь, до показа: иначе он дописывает их в своём потоке, когда прогулка уже рисуется.
+            SCNTransaction.flush()
+            return HouseBuildBox(value: made)
         }.value.value
         // Закрыли, пока строилось, или сцену уже поставил другой вызов.
         guard stage == nil, !Task.isCancelled else { return }
