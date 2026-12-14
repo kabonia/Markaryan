@@ -117,6 +117,10 @@ struct ProjectWorkspace: Codable, Identifiable {
     var paymentStages: [PaymentStage]? = nil
     /// Сумма договора для графика платежей, ₽.
     var paymentContractSum: Double? = nil
+    /// «Работы и приёмка»: график объекта, замечания, отчёты мастера, акты с подписями (ObjectWorks.swift).
+    var works: ObjectWorks? = nil
+    /// «Деньги»: чеки объекта с фото и данными QR (ObjectMoney.swift).
+    var money: ObjectMoney? = nil
 
     init(
         id: UUID = UUID(),
@@ -145,6 +149,7 @@ struct ProjectWorkspace: Codable, Identifiable {
         case priceSettings
         case team, budgetLimit, roomWorks, stamps, deletedIDs
         case paymentStages, paymentContractSum
+        case works, money
     }
 
     init(from decoder: Decoder) throws {
@@ -168,6 +173,8 @@ struct ProjectWorkspace: Codable, Identifiable {
         deletedIDs = (try? values.decodeIfPresent([String: Date].self, forKey: .deletedIDs)) ?? nil
         paymentStages = LossyDecoding.list(values, .paymentStages)
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
+        works = (try? values.decodeIfPresent(ObjectWorks.self, forKey: .works)) ?? nil
+        money = (try? values.decodeIfPresent(ObjectMoney.self, forKey: .money)) ?? nil
     }
 
     var displayName: String {
@@ -232,6 +239,13 @@ struct ProjectPhoto: Codable, Identifiable {
     let createdAt: Date
     var caption: String
     let filename: String
+    // Привязка к месту («Фото и файлы»): Optional — старые сохранения и соавторы на старой версии читаются как раньше.
+    /// Комната (id плана); nil — фото объекта целиком.
+    var roomID: UUID? = nil
+    /// Стена комнаты: номер стороны контура пола (0 — «Стена А»); nil — комната целиком.
+    var wall: Int? = nil
+    /// Скрытые работы — снято до закрытия стены или пола (трассы, гидроизоляция, армирование).
+    var hidden: Bool? = nil
 }
 struct PriceLine: Codable, Identifiable {
     let code: String
@@ -594,7 +608,7 @@ extension ProjectWorkspace {
         static let task = "task:", budget = "budget:", diary = "diary:", milestone = "milestone:", plan = "plan:"
         static let check = "check:", team = "team:", works = "works:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
-        static let payments = "payments"
+        static let payments = "payments", worksBook = "worksBook", moneyBook = "moneyBook"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -648,6 +662,8 @@ extension ProjectWorkspace {
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
+        if old.works != works { touch(SyncKey.worksBook, at: now) }
+        if old.money != money { touch(SyncKey.moneyBook, at: now) }
         if old.roomWorks != roomWorks {
             let before = old.roomWorks ?? [:], after = roomWorks ?? [:]
             for (planID, works) in after where before[planID] != works { touch(SyncKey.works + planID, at: now) }
@@ -811,6 +827,9 @@ extension ProjectWorkspace {
         let payments = pick(SyncKey.payments, localPayments, remotePayments) { l, r in r.0 == nil && r.1 == nil ? l : r }
         out.paymentStages = payments.0
         out.paymentContractSum = payments.1
+        // «Работы и приёмка» — целиком, более поздняя правка (без отметок — версия сервера, если в ней они есть).
+        out.works = pick(SyncKey.worksBook, local.works, remote.works) { l, r in r == nil ? l : r }
+        out.money = pick(SyncKey.moneyBook, local.money, remote.money) { l, r in r == nil ? l : r }
         out.stamps = stamps.isEmpty ? nil : stamps
         out.deletedIDs = deleted.isEmpty ? nil : deleted
         return out
@@ -894,6 +913,18 @@ extension ProjectWorkspace {
             out.diary = []
             out.checklistDone = []
             out.projectPhotos = []
+            out.money = nil
+            // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
+            out.works = works.map { book in
+                var clean = ObjectWorks()
+                clean.schedule = book.schedule.map { item in
+                    var reset = item
+                    reset.status = .waiting
+                    reset.progress = 0
+                    return reset
+                }
+                return clean
+            }
             // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item

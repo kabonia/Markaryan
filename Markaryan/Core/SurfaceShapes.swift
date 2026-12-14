@@ -1,6 +1,7 @@
 import Foundation
 
-// MARK: - Поверхности любой формы: дуга, свод, полукруг, купол, конус, шатёр, волна, контур по точкам.
+// MARK: - Поверхности любой формы: дуга, свод, полукруг, купол, конус, шатёр, волна, колонна, изогнутая стена, контур.
+// Дуга, свод, купол и конус бывают и прогибом вниз (тент, чаша, воронка): площадь та же, меняются картинка и подписи.
 // Вся логика здесь, без экранов: площадь развёртки (сколько материала ляжет на поверхность), площадь проекции
 // (сколько места занимает в плане), длины дуг и кромок, торцы и объём под формой. Экран выбора формы —
 // Views/SurfaceShapeSheet.swift; его легко перенести в новый дизайн, расчёт от него не зависит.
@@ -15,7 +16,7 @@ struct SurfaceParam: Identifiable, Equatable {
 
 enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
     /// Кривые поверхности.
-    case vault, semicircleVault, dome, cone, hipRoof, wave
+    case vault, semicircleVault, dome, cone, hipRoof, wave, cylinder, curvedWall
     /// Плоские фигуры не прямоугольной формы.
     case rectangle, triangle, trapezoid, circle, sector, segment, polygon
 
@@ -23,10 +24,13 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
 
     var isCurved: Bool {
         switch self {
-        case .vault, .semicircleVault, .dome, .cone, .hipRoof, .wave: return true
+        case .vault, .semicircleVault, .dome, .cone, .hipRoof, .wave, .cylinder, .curvedWall: return true
         case .rectangle, .triangle, .trapezoid, .circle, .sector, .segment, .polygon: return false
         }
     }
+
+    /// Форма бывает и прогибом вниз: провисший тент, чаша, воронка, арка вниз. Площадь от этого не меняется.
+    var canSag: Bool { [.vault, .semicircleVault, .segment, .dome, .cone].contains(self) }
 
     var title: String {
         switch self {
@@ -36,6 +40,8 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
         case .cone: return "Конус"
         case .hipRoof: return "Шатёр на 4 ската"
         case .wave: return "Волна"
+        case .cylinder: return "Колонна, труба"
+        case .curvedWall: return "Изогнутая стена"
         case .rectangle: return "Прямоугольник"
         case .triangle: return "Треугольник"
         case .trapezoid: return "Трапеция"
@@ -48,10 +54,12 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
 
     var summary: String {
         switch self {
-        case .vault: return "Арочный навес, теплица, свод: пролёт, подъём, длина"
+        case .vault: return "Арочный навес, теплица, свод, гнутый потолок, провисший тент"
         case .semicircleVault: return "Полукруг по ширине пролёта: ангар, теплица, бочка"
-        case .dome: return "Купол или полусфера: диаметр основания и высота"
-        case .cone: return "Круглая крыша беседки, башенка"
+        case .dome: return "Купол, полусфера или чаша: диаметр и высота (глубина)"
+        case .cone: return "Круглая крыша беседки, башенка, воронка"
+        case .cylinder: return "Круглая колонна, труба, бочка: обхват и высота — боковая поверхность"
+        case .curvedWall: return "Эркер, полукруглая стена, изогнутая перегородка: дуга по полу и высота"
         case .hipRoof: return "Четырёхскатная шатровая крыша над прямоугольником"
         case .wave: return "Волнистый навес или стена: ширина, высота волны, число волн"
         case .rectangle: return "Длина × ширина"
@@ -72,6 +80,8 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
         case .cone: return "cone"
         case .hipRoof: return "pyramid"
         case .wave: return "water.waves"
+        case .cylinder: return "cylinder"
+        case .curvedWall: return "arrow.turn.up.right"
         case .rectangle: return "rectangle"
         case .triangle: return "triangle"
         case .trapezoid: return "trapezoid.and.line.horizontal"
@@ -87,10 +97,12 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
             SurfaceParam(id: id, title: title, unit: unit, initial: initial)
         }
         switch self {
-        case .vault: return [p("span", "Пролёт (ширина по низу)", "м", "4"), p("rise", "Подъём дуги (стрела)", "м", "1"), p("length", "Длина свода", "м", "6")]
+        case .vault: return [p("span", "Ширина между краями дуги", "м", "4"), p("rise", "Высота дуги (вверх или вниз)", "м", "1"), p("length", "Длина", "м", "6")]
         case .semicircleVault: return [p("span", "Пролёт (диаметр)", "м", "6"), p("length", "Длина свода", "м", "12")]
-        case .dome: return [p("diameter", "Диаметр основания", "м", "4"), p("rise", "Высота купола", "м", "2")]
-        case .cone: return [p("diameter", "Диаметр основания", "м", "4"), p("rise", "Высота конуса", "м", "1,5")]
+        case .dome: return [p("diameter", "Диаметр по краю", "м", "4"), p("rise", "Высота (или глубина чаши)", "м", "2")]
+        case .cone: return [p("diameter", "Диаметр по краю", "м", "4"), p("rise", "Высота (или глубина воронки)", "м", "1,5")]
+        case .cylinder: return [p("girth", "Обхват (рулеткой вокруг)", "м", "1,2"), p("height", "Высота", "м", "3")]
+        case .curvedWall: return [p("span", "Ширина по полу (от края до края)", "м", "3"), p("rise", "Выгиб посередине", "м", "0,8"), p("height", "Высота стены", "м", "2,7")]
         case .hipRoof: return [p("length", "Длина основания", "м", "6"), p("width", "Ширина основания", "м", "4"), p("rise", "Высота шатра", "м", "1,5")]
         case .wave: return [p("span", "Ширина по прямой", "м", "6"), p("amplitude", "Высота волны (от низа до верха)", "м", "0,5"), p("waves", "Число волн", "шт.", "2"), p("length", "Длина", "м", "4")]
         case .rectangle: return [p("length", "Длина", "м", "5"), p("width", "Ширина", "м", "3")]
@@ -98,8 +110,36 @@ enum SurfaceShapeKind: String, CaseIterable, Codable, Identifiable {
         case .trapezoid: return [p("bottom", "Нижнее основание", "м", "6"), p("top", "Верхнее основание", "м", "3"), p("height", "Высота", "м", "2")]
         case .circle: return [p("diameter", "Диаметр", "м", "3")]
         case .sector: return [p("radius", "Радиус", "м", "2"), p("angle", "Угол сектора", "°", "90")]
-        case .segment: return [p("span", "Хорда (ширина по низу)", "м", "4"), p("rise", "Подъём дуги", "м", "1")]
+        case .segment: return [p("span", "Ширина между краями дуги", "м", "4"), p("rise", "Высота дуги (вверх или вниз)", "м", "1")]
         case .polygon: return []
+        }
+    }
+}
+
+/// Пояснения на экране «Площадь по форме»: зачем он и как мерить, если наверх не попасть.
+enum SurfaceGuide {
+    static let purpose = "Для любой поверхности, которая не прямоугольник: навес, арка, свод, купол, крыша беседки, колонна, изогнутая стена, клумба, фронтон. Посчитаем её площадь — и калькулятор сразу посчитает по ней материал и работу."
+    static let steps = ["Выберите форму, похожую на вашу", "Введите размеры или измерьте камерой — можно стоя на земле", "Нажмите «Подставить площадь» — она встанет в калькулятор"]
+    static let areaHint = "Развёртка — сколько материала ляжет на саму поверхность: кровля, краска, плитка, утеплитель."
+    static let projectionHint = "В плане — сколько места форма занимает, если смотреть сверху: площадка, фундамент, водосток."
+
+    /// Как снять размеры снизу, без доступа к самой поверхности.
+    static func fromGround(_ kind: SurfaceShapeKind) -> String {
+        switch kind {
+        case .vault, .semicircleVault, .segment:
+            return "Наверх не попасть? Ширину и длину измерьте рулеткой по низу, высоту дуги — лазерной рулеткой снизу. Или камерой: отметьте края и несколько точек дуги, стоя на земле."
+        case .dome, .cone:
+            return "Наверх не попасть? Диаметр измерьте по краю внизу, высоту — лазерной рулеткой снизу. Или камерой: отметьте точки края и верх (дно), стоя на земле."
+        case .hipRoof:
+            return "Наверх не попасть? Длину и ширину измерьте по низу, высоту — лазерной рулеткой. Или камерой: отметьте 4 угла и вершину, стоя на земле."
+        case .wave:
+            return "Ширину и длину измерьте по низу, высоту волны — от впадины до гребня, глядя с торца."
+        case .cylinder:
+            return "Обхват — оберните колонну рулеткой. Не дотянуться до верха — высоту измерьте лазерной рулеткой от пола."
+        case .curvedWall:
+            return "Натяните нить по полу от края до края дуги: это ширина. Выгиб — от нити до стены посередине."
+        case .rectangle, .triangle, .trapezoid, .circle, .sector, .polygon:
+            return "До краёв не достать? Измерьте камерой: отметьте углы с того места, где стоите."
         }
     }
 }
@@ -209,7 +249,7 @@ enum SurfaceGeometry {
         case .vault, .semicircleVault:
             let span = try v("span"), length = try v("length")
             let rise = kind == .semicircleVault ? span / 2 : try v("rise")
-            guard rise <= span * 2 else { throw SurfaceShapeError(message: "Подъём дуги больше двух пролётов — проверьте размеры.") }
+            guard rise <= span * 2 else { throw SurfaceShapeError(message: "Высота дуги больше двух ширин — проверьте размеры.") }
             let arc = arcLength(chord: span, rise: rise), segment = segmentArea(chord: span, rise: rise)
             return SurfaceMeasure(area: arc * length, projection: span * length, perimeter: 2 * arc + 2 * length,
                                   arcLength: arc, endsArea: 2 * segment, volume: segment * length, radius: arcRadius(chord: span, rise: rise))
@@ -240,6 +280,17 @@ enum SurfaceGeometry {
             }
             let profile = waveLength(span: span, amplitude: amplitude, waves: waves)
             return SurfaceMeasure(area: profile * length, projection: span * length, perimeter: 2 * profile + 2 * length, arcLength: profile)
+        case .cylinder:
+            // Боковая поверхность: обхват × высота; круг в плане — по обхвату, без деления на π человеком.
+            let girth = try v("girth"), h = try v("height")
+            let r = girth / (2 * Double.pi)
+            return SurfaceMeasure(area: girth * h, projection: Double.pi * r * r, perimeter: 2 * girth, volume: Double.pi * r * r * h, radius: r)
+        case .curvedWall:
+            let chord = try v("span"), bulge = try v("rise"), h = try v("height")
+            guard bulge <= chord * 2 else { throw SurfaceShapeError(message: "Выгиб больше двух ширин — проверьте размеры.") }
+            let arc = arcLength(chord: chord, rise: bulge)
+            return SurfaceMeasure(area: arc * h, projection: segmentArea(chord: chord, rise: bulge), perimeter: 2 * arc + 2 * h,
+                                  arcLength: arc, radius: arcRadius(chord: chord, rise: bulge))
         case .rectangle:
             let a = try v("length"), b = try v("width")
             return SurfaceMeasure(area: a * b, projection: a * b, perimeter: 2 * (a + b))
@@ -264,7 +315,7 @@ enum SurfaceGeometry {
             return SurfaceMeasure(area: area, projection: area, perimeter: r * t + (angle < 360 ? 2 * r : 0), arcLength: r * t, radius: r)
         case .segment:
             let chord = try v("span"), rise = try v("rise")
-            guard rise <= chord * 2 else { throw SurfaceShapeError(message: "Подъём дуги больше двух хорд — проверьте размеры.") }
+            guard rise <= chord * 2 else { throw SurfaceShapeError(message: "Высота дуги больше двух ширин — проверьте размеры.") }
             let area = segmentArea(chord: chord, rise: rise), arc = arcLength(chord: chord, rise: rise)
             return SurfaceMeasure(area: area, projection: area, perimeter: arc + chord, arcLength: arc, radius: arcRadius(chord: chord, rise: rise))
         case .polygon:

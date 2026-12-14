@@ -68,7 +68,7 @@ struct ObjectDashboard: View {
         .task(id: factsKey) { await loadFacts() }
         .assistantScreen("object", title: store.projectDisplayName, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
-        .navigationDestination(isPresented: $manualRoom) { ManualRoomView() }
+        .navigationDestination(isPresented: $manualRoom) { MaketManualRoomView() }
         // Полосы «Пути объекта» растут при появлении (раньше их запускала карточка денег).
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.15)) { barsShown = true } }
     }
@@ -1015,7 +1015,7 @@ struct ObjectShareCard: View {
                             .textSelection(.enabled)
                     }
                     Spacer()
-                    ShareLink(item: String(format: "Откройте СтройПлан 3D → Работы → Команда → «Открыть объект по коду» и введите код %@".tr, code)) {
+                    ShareLink(item: String(format: "Откройте %1$@ → Работы → Команда → «Открыть объект по коду» и введите код %2$@".tr, Brand.name, code)) {
                         Image(systemName: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.accent)
                             .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
                     }

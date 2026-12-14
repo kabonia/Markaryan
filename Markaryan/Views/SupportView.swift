@@ -407,7 +407,10 @@ struct SupportTicketView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var photo: UIImage?
     @State private var sending = false
+    /// «Помогли?» уже ответили для последнего ответа оператора.
+    @State private var rated = false
     private var ticket: SupportTicket? { support.tickets.first { $0.id == ticketID } }
+    private var rateKey: String { "support.rated.\(ticketID).\(ticket?.messages.count ?? 0)" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -422,6 +425,15 @@ struct SupportTicketView: View {
                                 Text(ticket.statusTitle.tr).font(.caption.weight(.bold)).foregroundStyle(ticket.statusColor)
                             }
                             ForEach(ticket.messages) { m in SupportBubble(message: m).id(m.id) }
+                            if ticket.messages.last?.isManager == true && !rated {
+                                HStack {
+                                    Text("Помогли?").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Button("Нет") { rate(false) }.buttonStyle(.bordered)
+                                    Button("Да") { rate(true) }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                                }
+                                .padding(.top, 6)
+                            }
                         }
                     }
                     .padding(16)
@@ -461,13 +473,30 @@ struct SupportTicketView: View {
         .onChange(of: pickerItem) { _, item in
             Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
         }
-        .onChange(of: ticket) { _, t in if let t { support.markSeen(t) } }
+        .onChange(of: ticket) { _, t in
+            if let t { support.markSeen(t) }
+            rated = UserDefaults.standard.bool(forKey: rateKey)
+        }
+        .onAppear { rated = UserDefaults.standard.bool(forKey: rateKey) }
         .task {
             if let ticket { support.markSeen(ticket) }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 await support.refresh()
             }
+        }
+    }
+
+    /// «Да» — короткое «помогли» оператору; «Нет» — поле ответа с началом фразы.
+    private func rate(_ helped: Bool) {
+        Haptics.selection()
+        UserDefaults.standard.set(true, forKey: rateKey)
+        rated = true
+        if helped {
+            text = "Помогли, спасибо!".tr
+            Task { await send() }
+        } else {
+            text = "Не помогло: ".tr
         }
     }
 

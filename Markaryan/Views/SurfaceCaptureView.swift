@@ -357,7 +357,7 @@ struct SurfaceCaptureView: View {
 
     /// «Пролёт 4,00 м · подъём 1,00 м · длина 6,00 м».
     private func summary(_ result: CaptureResult) -> String {
-        let names: [(String, String)] = [("span", "Пролёт"), ("rise", "подъём"), ("length", "длина"), ("width", "ширина"), ("diameter", "диаметр")]
+        let names: [(String, String)] = [("span", "Пролёт"), ("rise", result.downward ? "прогиб вниз" : "подъём"), ("length", "длина"), ("width", "ширина"), ("diameter", "диаметр")]
         let parts = names.compactMap { id, title in result.values[id].map { "\(title.tr) \(Units.length($0))" } }
         if parts.isEmpty { return String(format: "Контур: %d точек".tr, result.points.count) }
         return parts.joined(separator: " · ")

@@ -246,7 +246,7 @@ struct FloorPlansView: View {
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
                 Button { store.showRoomScan = true } label: { createTile("Скан", symbol: "viewfinder", palette: .blue) }
                     .buttonStyle(TiltPressStyle(haptic: true))
-                NavigationLink { ManualRoomView() } label: { createTile("Нарисовать", symbol: "pencil.and.ruler", palette: .orange) }
+                NavigationLink { PlanSketchView() } label: { createTile("Нарисовать", symbol: "pencil.and.ruler", palette: .orange) }
                     .buttonStyle(TiltPressStyle(haptic: true))
                 NavigationLink { RoomTemplatesView() } label: { createTile("Шаблон", symbol: "square.grid.2x2.fill", palette: .green) }
                     .buttonStyle(TiltPressStyle(haptic: true))
@@ -271,12 +271,12 @@ struct FloorPlansView: View {
         .tileScope("design")
     }
 
-    /// Все способы взять комнату: пять способов, у каждого одна строка «что это».
+    /// Все способы взять комнату: шесть способов, у каждого одна строка «что это».
     private var newRoom: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Откуда взять комнату")
             StepsBar(steps: ["Комната", "Дизайн", "3D, прогулка и смета"], current: 0,
-                     hint: "выберите, откуда взять комнату: скан, камера, размеры, картинка плана или готовая.")
+                     hint: "выберите, откуда взять комнату: скан, камера, рисунок пальцем, размеры, картинка плана или готовая.")
             VStack(spacing: 0) {
                 Button { store.showRoomScan = true } label: {
                     startRow(icon: "cube.transparent", palette: .blue, title: "Сканировать", lead: "За минуту", subtitle: "стены, окна, двери и мебель · iPhone Pro")
@@ -284,6 +284,10 @@ struct FloorPlansView: View {
                 Divider().padding(.leading, 76)
                 Button { store.showAR = true } label: {
                     startRow(icon: "point.topleft.down.to.point.bottomright.curvepath", palette: .teal, title: "Обвести камерой", lead: "Любой iPhone", subtitle: "отметьте углы пола")
+                }
+                Divider().padding(.leading, 76)
+                NavigationLink { PlanSketchView() } label: {
+                    startRow(icon: "scribble.variable", palette: .pink, title: "Нарисовать пальцем", lead: "Как на бумаге", subtitle: "комната, квартира или дом — стены выпрямятся, размеры впишете")
                 }
                 Divider().padding(.leading, 76)
                 NavigationLink { ManualRoomView() } label: {

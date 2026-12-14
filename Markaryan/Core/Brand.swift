@@ -17,6 +17,12 @@ enum Brand {
         if code.hasPrefix("zh") { return "建筑规划" }
         return "BuildPlan"
     }
+    /// Стиль «Макет» в документах, чертежах и водяных знаках: белый гипс и одна зелёная деталь.
+    /// `markGreen` (#1FA67F) — знаки, линии и крупные заголовки; `markGreenText` (#138566) — мелкий текст на белом
+    /// (у #1FA67F контраст с белым около 3:1 — для строк в 7–9 пт мало).
+    static let markGreen = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)
+    static let markGreenText = UIColor(red: 0.075, green: 0.522, blue: 0.400, alpha: 1)
+    static let markInk = UIColor(red: 0.09, green: 0.12, blue: 0.15, alpha: 1)
     static var tagline: String { "Сметы, замеры и дизайн для стройки и ремонта".tr }
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
@@ -37,8 +43,10 @@ enum Brand {
 
 // MARK: - Theme
 
-/// Две темы. «День» — светлая, как была: страница #F4F5F9, белые карточки, изумруд #0E8F6E. «Вечер» — тёмная, по макету
-/// «Живой дом»: страница #0A0E13, карточки #161D26, светлый текст #F3F5F8, изумруд светлее (4.5:1 на тёмных карточках).
+/// Стиль «Макет»: белый гипс, одна зелёная деталь, мягкие тени. Две темы. «День»: страница #F5F2ED, белые карточки,
+/// подставка #EFEBE5, текст #17191C / #585D64, зелёный #0E8F6E. «Вечер»: страница #121315, карточки #1C1E21, текст
+/// #F3F1ED / #AEB1B6, зелёный #1FA67F (фирменный, 4.5:1 под белой подписью кнопок). Статусы: «в работе» янтарь,
+/// «проблема» красный, ИИ фиолетовый — всегда цвет вместе со значком и словом.
 /// Токены — динамические цвета UIKit: каждый экран на `Theme` переключается сам по `colorScheme` окружения. Тему выбирает
 /// `AppearanceCenter` (Views/AppChrome.swift). Всё, что уходит в файлы, картинки и 3D (PDF, КП, чертежи, подписи и
 /// материалы сцен, ImageRenderer), берёт неизменные цвета `Theme.Day` или рисуется с `.environment(\.colorScheme, .light)`.
@@ -56,41 +64,41 @@ enum Theme {
 
     /// «День» в UIKit — ровно прежние значения светлой темы.
     private enum DayUI {
-        static let background = UIColor(red: 0.957, green: 0.961, blue: 0.976, alpha: 1)     // #F4F5F9
-        static let panel = UIColor.white                                                        // #FFFFFF
-        static let panelRaised = UIColor(red: 0.933, green: 0.941, blue: 0.957, alpha: 1)    // #EEF0F4
-        static let stroke = UIColor(white: 0, alpha: 0.07)
-        static let hairline = UIColor(white: 0, alpha: 0.05)
-        static let ink = UIColor(red: 0.078, green: 0.086, blue: 0.102, alpha: 1)            // #14161A
+        static let background = UIColor(red: 0.961, green: 0.949, blue: 0.929, alpha: 1)        // #F5F2ED — белый гипс
+        static let panel = UIColor.white        // #FFFFFF
+        static let panelRaised = UIColor(red: 0.937, green: 0.922, blue: 0.898, alpha: 1)        // #EFEBE5 — подставка
+        static let stroke = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.16)        // линия rgba(52,40,24,.16)
+        static let hairline = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.09)
+        static let ink = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 1)        // #17191C
         static let accent = UIColor(red: 0.055, green: 0.561, blue: 0.431, alpha: 1)         // #0E8F6E
         static let accentDeep = UIColor(red: 0.039, green: 0.420, blue: 0.325, alpha: 1)     // #0A6B53
         static let orangeSoft = UIColor(red: 0.098, green: 0.706, blue: 0.549, alpha: 1)     // #19B48C
         static let accentTint = UIColor(red: 0.886, green: 0.957, blue: 0.925, alpha: 1)     // #E2F4EC
-        static let muted = UIColor(red: 0.420, green: 0.435, blue: 0.471, alpha: 1)          // #6B6F78
+        static let muted = UIColor(red: 0.345, green: 0.365, blue: 0.392, alpha: 1)        // #585D64 — текст 2, 6.3:1 на фоне
         static let success = UIColor(red: 0.071, green: 0.631, blue: 0.314, alpha: 1)        // #12A150
-        static let danger = UIColor(red: 0.898, green: 0.282, blue: 0.302, alpha: 1)         // #E5484D
-        static let warning = UIColor(red: 0.722, green: 0.431, blue: 0.000, alpha: 1)        // #B86E00
+        static let danger = UIColor(red: 0.824, green: 0.247, blue: 0.247, alpha: 1)        // #D23F3F — проблема
+        static let warning = UIColor(red: 0.659, green: 0.384, blue: 0.000, alpha: 1)        // #A86200 — «в работе» в тексте (4.6:1 на белом); заливка — #D98200
         static let sky = UIColor(red: 0.184, green: 0.420, blue: 1.000, alpha: 1)            // #2F6BFF
         static let sage = UIColor(red: 0.369, green: 0.620, blue: 0.227, alpha: 1)           // #5E9E3A
         static let assistant = UIColor(red: 0.357, green: 0.247, blue: 0.851, alpha: 1)      // #5B3FD9
         static let assistantTint = UIColor(red: 0.945, green: 0.937, blue: 1.000, alpha: 1)  // #F1EFFF
-        static let inkSecondary = UIColor(red: 0.247, green: 0.263, blue: 0.294, alpha: 1)   // #3F434B
-        static let tabInactive = UIColor(red: 0.490, green: 0.506, blue: 0.545, alpha: 1)    // #7D818B
-        static let faint = UIColor(red: 0.604, green: 0.616, blue: 0.647, alpha: 1)          // #9A9DA5
-        static let segmentLabel = UIColor(red: 0.365, green: 0.380, blue: 0.420, alpha: 1)   // #5D616B
-        static let segmentTrack = UIColor(red: 0.463, green: 0.463, blue: 0.502, alpha: 0.12)
+        static let inkSecondary = UIColor(red: 0.247, green: 0.263, blue: 0.290, alpha: 1)        // #3F434A
+        static let tabInactive = UIColor(red: 0.431, green: 0.447, blue: 0.478, alpha: 1)        // #6E727A
+        static let faint = UIColor(red: 0.557, green: 0.569, blue: 0.596, alpha: 1)        // #8E9198
+        static let segmentLabel = UIColor(red: 0.345, green: 0.365, blue: 0.392, alpha: 1)        // #585D64
+        static let segmentTrack = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.08)
         static let segmentThumb = UIColor.white
-        static let meshBase = UIColor(red: 0.961, green: 0.965, blue: 0.980, alpha: 1)       // #F5F6FA
-        static let meshBlue = UIColor(red: 0.471, green: 0.706, blue: 1.000, alpha: 1)
-        static let meshPeach = UIColor(red: 1.000, green: 0.690, blue: 0.471, alpha: 1)
-        static let meshMint = UIColor(red: 0.431, green: 0.863, blue: 0.706, alpha: 1)
-        static let meshLilac = UIColor(red: 0.745, green: 0.627, blue: 1.000, alpha: 1)
-        static let cardShadowTight = UIColor(white: 0, alpha: 0.05)
-        static let cardShadow = UIColor(red: 0.063, green: 0.094, blue: 0.157, alpha: 0.08)
-        static let raisedShadowTight = UIColor(red: 0.063, green: 0.094, blue: 0.157, alpha: 0.08)
-        static let raisedShadow = UIColor(red: 0.063, green: 0.094, blue: 0.157, alpha: 0.14)
-        static let glassStroke = UIColor(white: 1, alpha: 0.78)
-        static let glassShadow = UIColor(red: 0.078, green: 0.118, blue: 0.235, alpha: 0.10)
+        static let meshBase = UIColor(red: 0.961, green: 0.949, blue: 0.929, alpha: 1)        // #F5F2ED — гипс
+        static let meshBlue = UIColor(red: 0.902, green: 0.882, blue: 0.851, alpha: 1)        // тёплая тень гипса
+        static let meshPeach = UIColor(red: 0.953, green: 0.894, blue: 0.824, alpha: 1)        // тёплый свет
+        static let meshMint = UIColor(red: 0.863, green: 0.922, blue: 0.890, alpha: 1)        // зелёная деталь
+        static let meshLilac = UIColor(red: 0.914, green: 0.898, blue: 0.933, alpha: 1)
+        static let cardShadowTight = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.06)
+        static let cardShadow = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.09)
+        static let raisedShadowTight = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.10)
+        static let raisedShadow = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.16)
+        static let glassStroke = UIColor(white: 1, alpha: 0.85)
+        static let glassShadow = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.10)
         /// Главные кнопки: #0F8467 → #0A7458 — белый текст читается (не меньше 4.5:1).
         static let buttonTop = UIColor(red: 0.059, green: 0.518, blue: 0.404, alpha: 1)      // #0F8467
         static let buttonBottom = UIColor(red: 0.039, green: 0.455, blue: 0.345, alpha: 1)   // #0A7458
@@ -98,35 +106,35 @@ enum Theme {
 
     /// «Вечер» в UIKit: тёмная страница, карточки светлее страницы, светлые чернила, изумруд и статусы светлее.
     private enum EveningUI {
-        static let background = UIColor(red: 0.039, green: 0.055, blue: 0.075, alpha: 1)     // #0A0E13
-        static let panel = UIColor(red: 0.086, green: 0.114, blue: 0.149, alpha: 1)          // #161D26
-        static let panelRaised = UIColor(red: 0.106, green: 0.137, blue: 0.176, alpha: 1)    // #1B232D
-        static let stroke = UIColor(white: 1, alpha: 0.10)
-        static let hairline = UIColor(white: 1, alpha: 0.07)
-        static let ink = UIColor(red: 0.953, green: 0.961, blue: 0.973, alpha: 1)            // #F3F5F8
+        static let background = UIColor(red: 0.071, green: 0.075, blue: 0.082, alpha: 1)        // #121315
+        static let panel = UIColor(red: 0.110, green: 0.118, blue: 0.129, alpha: 1)        // #1C1E21
+        static let panelRaised = UIColor(red: 0.149, green: 0.161, blue: 0.176, alpha: 1)        // #26292D
+        static let stroke = UIColor(white: 1, alpha: 0.13)        // линия rgba(255,255,255,.13)
+        static let hairline = UIColor(white: 1, alpha: 0.08)
+        static let ink = UIColor(red: 0.953, green: 0.945, blue: 0.929, alpha: 1)        // #F3F1ED
         static let accent = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)         // #1FA67F — 5.5:1 на #161D26
         static let accentDeep = UIColor(red: 0.075, green: 0.522, blue: 0.400, alpha: 1)     // #138566
-        static let orangeSoft = UIColor(red: 0.173, green: 0.780, blue: 0.604, alpha: 1)     // #2CC79A
+        static let orangeSoft = UIColor(red: 0.239, green: 0.863, blue: 0.592, alpha: 1)        // #3DDC97 — светлый зелёный «Вечера»
         static let accentTint = UIColor(red: 0.075, green: 0.165, blue: 0.141, alpha: 1)     // #132A24
-        static let muted = UIColor(red: 0.541, green: 0.580, blue: 0.639, alpha: 1)          // #8A94A3
+        static let muted = UIColor(red: 0.682, green: 0.694, blue: 0.714, alpha: 1)        // #AEB1B6 — текст 2
         static let success = UIColor(red: 0.122, green: 0.702, blue: 0.369, alpha: 1)        // #1FB35E
-        static let danger = UIColor(red: 0.949, green: 0.353, blue: 0.373, alpha: 1)         // #F25A5F
-        static let warning = UIColor(red: 0.878, green: 0.627, blue: 0.188, alpha: 1)        // #E0A030
+        static let danger = UIColor(red: 1.000, green: 0.420, blue: 0.420, alpha: 1)        // #FF6B6B
+        static let warning = UIColor(red: 1.000, green: 0.710, blue: 0.278, alpha: 1)        // #FFB547
         static let sky = UIColor(red: 0.357, green: 0.549, blue: 1.000, alpha: 1)            // #5B8CFF
         static let sage = UIColor(red: 0.490, green: 0.745, blue: 0.345, alpha: 1)           // #7DBE58
-        static let assistant = UIColor(red: 0.584, green: 0.502, blue: 1.000, alpha: 1)      // #9580FF
+        static let assistant = UIColor(red: 0.710, green: 0.612, blue: 1.000, alpha: 1)        // #B59CFF
         static let assistantTint = UIColor(red: 0.133, green: 0.114, blue: 0.231, alpha: 1)  // #221D3B
-        static let inkSecondary = UIColor(red: 0.655, green: 0.690, blue: 0.741, alpha: 1)   // #A7B0BD
+        static let inkSecondary = UIColor(red: 0.788, green: 0.796, blue: 0.812, alpha: 1)        // #C9CBCF
         static let tabInactive = UIColor(red: 0.545, green: 0.565, blue: 0.600, alpha: 1)    // #8B9099
         static let faint = UIColor(red: 0.431, green: 0.451, blue: 0.490, alpha: 1)          // #6E737D
         static let segmentLabel = UIColor(red: 0.663, green: 0.682, blue: 0.718, alpha: 1)   // #A9AEB7
         static let segmentTrack = UIColor(white: 1, alpha: 0.10)
         static let segmentThumb = UIColor(red: 0.227, green: 0.247, blue: 0.286, alpha: 1)   // #3A3F49
         static let meshBase = background
-        static let meshBlue = UIColor(red: 0.176, green: 0.329, blue: 0.588, alpha: 1)       // #2D5496
-        static let meshPeach = UIColor(red: 0.478, green: 0.290, blue: 0.157, alpha: 1)      // #7A4A28
-        static let meshMint = UIColor(red: 0.110, green: 0.420, blue: 0.322, alpha: 1)       // #1C6B52
-        static let meshLilac = UIColor(red: 0.333, green: 0.255, blue: 0.600, alpha: 1)      // #554199
+        static let meshBlue = UIColor(red: 0.102, green: 0.110, blue: 0.122, alpha: 1)
+        static let meshPeach = UIColor(red: 0.133, green: 0.118, blue: 0.102, alpha: 1)
+        static let meshMint = UIColor(red: 0.078, green: 0.133, blue: 0.110, alpha: 1)
+        static let meshLilac = UIColor(red: 0.110, green: 0.102, blue: 0.133, alpha: 1)
         static let cardShadowTight = UIColor(white: 0, alpha: 0.30)
         static let cardShadow = UIColor(white: 0, alpha: 0.35)
         static let raisedShadowTight = UIColor(white: 0, alpha: 0.40)
@@ -246,6 +254,48 @@ enum Theme {
     static let darkGlass = Color(red: 0.094, green: 0.102, blue: 0.118).opacity(0.48)
     /// Затемнение снизу фото‑героя (#060E16 72 %) — одно в обеих темах.
     static let heroShade = Color(red: 0.024, green: 0.055, blue: 0.086).opacity(0.72)
+
+    // MARK: Стиль «Макет»: белый гипс, одна зелёная деталь, мягкие тени.
+
+    /// Фирменный зелёный приложения #1FA67F — «одна зелёная деталь»: точка статуса, полоска пути, значок на гипсе.
+    /// Один в обеих темах. Для текста и кнопок с белой подписью — `accent` (днём темнее ради контраста).
+    static let brandGreen = Color(red: 0.122, green: 0.651, blue: 0.498)        // #1FA67F
+    /// Подставка объёмных иконок «Макет» — светлый гипс в обеих темах (вечером плитка остаётся светлой, как на макете).
+    static let gypsum = adaptive(UIColor(red: 0.937, green: 0.922, blue: 0.898, alpha: 1),     // #EFEBE5
+                                 UIColor(red: 0.906, green: 0.890, blue: 0.863, alpha: 1))     // #E7E3DC
+    /// Шторка снизу на экранах объекта и комнаты: днём чуть теплее белого, вечером — карточка.
+    static let sheet = adaptive(UIColor(red: 0.988, green: 0.984, blue: 0.976, alpha: 1),      // #FCFBF9
+                                UIColor(red: 0.110, green: 0.118, blue: 0.129, alpha: 1))      // #1C1E21
+    /// Пустая часть полосок прогресса и путей.
+    static let track = adaptive(UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.12),
+                                UIColor(white: 1, alpha: 0.12))
+    /// «В работе» — заливка точек и значков (в тексте — `warning`): днём #D98200, вечером #FFB547.
+    static let progressFill = adaptive(UIColor(red: 0.851, green: 0.510, blue: 0.000, alpha: 1),
+                                       UIColor(red: 1.000, green: 0.710, blue: 0.278, alpha: 1))
+    /// Выбранная комната на макете: тёмная капсула днём, светлая вечером.
+    static let selectedChip = adaptive(UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 1),
+                                       UIColor(red: 0.953, green: 0.945, blue: 0.929, alpha: 1))
+    static let onSelectedChip = adaptive(UIColor.white, UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 1))
+
+    /// Гипсовый макет квартиры (экран объекта, этапы, комната): пол, торцы стен и две грани стен под светом.
+    /// Макет одинаково белый в обеих темах — вечером темнеет только фон вокруг.
+    enum Model {
+        static let floor = Color(red: 0.929, green: 0.914, blue: 0.886)          // #EDE9E2
+        static let floorSelected = Color(red: 0.851, green: 0.933, blue: 0.894)  // #D9EEE4
+        static let wallTop = Color(red: 0.988, green: 0.984, blue: 0.976)        // #FCFBF9
+        static let wallLit = Color(red: 0.957, green: 0.945, blue: 0.925)        // #F4F1EC
+        static let wallShade = Color(red: 0.855, green: 0.835, blue: 0.800)      // #DAD5CC
+        static let edge = Color(red: 0.204, green: 0.157, blue: 0.094).opacity(0.18)
+        static let shadow = Color(red: 0.090, green: 0.098, blue: 0.110).opacity(0.18)
+        /// Трассы под плиткой: горячая и холодная вода, слив, кабель; запретная полоса сверления.
+        static let hot = Color(red: 0.937, green: 0.553, blue: 0.157)            // #EF8D28
+        static let cold = Color(red: 0.149, green: 0.396, blue: 0.808)           // #2665CE
+        static let drain = Color(red: 0.533, green: 0.545, blue: 0.565)          // #888B90
+        static let cable = Color(red: 0.090, green: 0.098, blue: 0.110)          // #17191C
+        static let noDrill = Color(red: 0.824, green: 0.247, blue: 0.247).opacity(0.16)
+        static let tileLine = Color(red: 0.204, green: 0.157, blue: 0.094).opacity(0.10)
+        static let tileFill = Color(red: 0.984, green: 0.980, blue: 0.973)       // #FBFAF8
+    }
 
     /// Радиусы скругления.
     enum Radius {
@@ -388,16 +438,26 @@ enum BrandGraphics {
             image.draw(in: CGRect(origin: .zero, size: size))
             let fontSize = max(12, size.width * 0.026)
             let text = "\(Brand.name)" as NSString
+            // Стиль «Макет»: белая «гипсовая» плашка с мягкой тенью, одна зелёная точка и тёмная надпись.
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
-                .foregroundColor: UIColor.white
+                .foregroundColor: Brand.markInk
             ]
             let textSize = text.size(withAttributes: attributes)
             let padding = fontSize * 0.7
-            let badge = CGRect(x: size.width - textSize.width - padding * 3, y: size.height - textSize.height - padding * 3, width: textSize.width + padding * 2, height: textSize.height + padding)
-            UIColor.black.withAlphaComponent(0.45).setFill()
-            UIBezierPath(roundedRect: badge, cornerRadius: badge.height / 2).fill()
-            text.draw(at: CGPoint(x: badge.minX + padding, y: badge.minY + padding / 2), withAttributes: attributes)
+            let dot = fontSize * 0.5, gap = fontSize * 0.4
+            let width = textSize.width + dot + gap + padding * 2
+            let badge = CGRect(x: size.width - width - padding, y: size.height - textSize.height - padding * 3, width: width, height: textSize.height + padding)
+            if let cg = UIGraphicsGetCurrentContext() {
+                cg.saveGState()
+                cg.setShadow(offset: CGSize(width: 0, height: fontSize * 0.12), blur: fontSize * 0.5, color: UIColor.black.withAlphaComponent(0.22).cgColor)
+                UIColor.white.withAlphaComponent(0.94).setFill()
+                UIBezierPath(roundedRect: badge, cornerRadius: badge.height / 2).fill()
+                cg.restoreGState()
+            }
+            Brand.markGreen.setFill()
+            UIBezierPath(ovalIn: CGRect(x: badge.minX + padding, y: badge.midY - dot / 2, width: dot, height: dot)).fill()
+            text.draw(at: CGPoint(x: badge.minX + padding + dot + gap, y: badge.minY + padding / 2), withAttributes: attributes)
         }
     }
 }
