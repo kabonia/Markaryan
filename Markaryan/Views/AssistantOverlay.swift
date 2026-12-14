@@ -486,9 +486,12 @@ struct AssistantOverlayRoot: View {
         .onReceive(VoiceAssistantModel.shared.$typing.removeDuplicates()) { typing = $0 }
         .onReceive(AssistantKeyboard.shared.$height.removeDuplicates()) { keyboard = $0 }
         .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { open in
+            // Подписка повторяется при каждой перерисовке и сразу отдаёт текущее значение: новый `flightID` — только
+            // когда лист действительно закрыли (было открыто → закрыто), иначе перерисовка зацикливается.
+            let wasOpen = panelOpen
             panelOpen = open
             // Закрыли — шар на экране всплывает на месте, а не летит из шапки обратно.
-            if !open { flightID = UUID() }
+            if wasOpen && !open { flightID = UUID() }
         }
         .onReceive(AssistantBus.shared.$hideFloatingOrb.removeDuplicates()) { hideOrb = $0 }
         .onReceive(HelperCenter.shared.$tourStep.removeDuplicates()) { tourStep = $0 }
