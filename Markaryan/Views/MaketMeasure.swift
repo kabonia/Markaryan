@@ -186,7 +186,7 @@ enum MaketMeasureText {
 
 // MARK: Цифровая клавиатура «Макета»
 
-struct MaketKeypad: View {
+@MainActor struct MaketKeypad: View {
     @Binding var text: String
 
     private let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"]

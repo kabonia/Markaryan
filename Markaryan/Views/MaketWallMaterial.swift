@@ -337,7 +337,7 @@ struct WallMaterialCard: View {
 }
 
 /// «Своё фото»: ИИ узнаёт материал по фото (цена до запуска), упаковку и цену можно поправить.
-struct WallOwnMaterialCard: View {
+@MainActor struct WallOwnMaterialCard: View {
     let room: String
     let added: (WallMaterial) -> Void
 
