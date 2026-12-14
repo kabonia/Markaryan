@@ -8,7 +8,7 @@ import UIKit
 
 /// Куда ведут экраны «Макет» (объект, этапы, комната).
 enum MaketRoute: Hashable, Identifiable {
-    case tasks, shopping, team, project, media, export, manualRoom, planFromImage
+    case tasks, shopping, team, project, media, export, manualRoom, planFromImage, camera
     case stage(MaketStage)
     case room(UUID)
     case roomDetail(UUID)
@@ -37,7 +37,8 @@ struct MaketRouteScreen: View {
         case .export: ProjectsTabView()
         case .manualRoom: ManualRoomView()
         case .planFromImage: PlanFromImageView()
-        case .stage: ProjectsTabView()
+        case .camera: MaketCameraScreen()
+        case .stage(let stage): StageScreenView(stage: stage)
         case .room(let id): FloorPlanDetailView(planID: id)
         case .roomDetail(let id): FloorPlanDetailView(planID: id)
         }
@@ -58,7 +59,9 @@ struct MaketStageAction {
                      push: @escaping (MaketRoute) -> Void, studio: @escaping () -> Void) -> (MaketStageAction, MaketStageAction) {
         switch stage {
         case .obmer:
-            return (MaketStageAction(title: "Снять комнату", icon: "viewfinder") { store.showRoomScan = true },
+            return (MaketStageAction(title: "Снять комнату", icon: "viewfinder") {
+                        if MaketCamera.blocked { push(.camera) } else { store.showRoomScan = true }
+                    },
                     MaketStageAction(title: "Ввести размеры", icon: "ruler") { push(.manualRoom) })
         case .dizain:
             return (MaketStageAction(title: "Примерить стиль", icon: "sparkles") { open("roomDesign") },
@@ -84,6 +87,7 @@ struct ObjectScreenView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var smeta = DocEstimateCenter.shared
     @ObservedObject private var links = ObjectLinks.shared
+    @ObservedObject private var network = MaketNetwork.shared
 
     enum SheetTab: Hashable { case stages, rooms, team }
 
@@ -128,6 +132,7 @@ struct ObjectScreenView: View {
                     if !layout.isEmpty {
                         MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", "cube")])
                     }
+                    if !network.online && !expanded { MaketOfflineBanner() }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
@@ -285,7 +290,7 @@ struct ObjectScreenView: View {
                 Text("шаг 1 · Обмер").font(.subheadline).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 12) {
-                Button { store.showRoomScan = true } label: { startChip("Скан камерой", asset: "i3d_scan") }
+                Button { scan() } label: { startChip("Скан камерой", asset: "i3d_scan") }
                 Button { route = .manualRoom } label: { startChip("Ввести размеры", asset: "i3d_dims") }
                 Button { route = .planFromImage } label: { startChip("План по фото", asset: "i3d_plan_image") }
             }
@@ -393,7 +398,7 @@ struct ObjectScreenView: View {
                     Button { route = .room(room.id) } label: { MaketRoomCard(room: room) }
                         .buttonStyle(PremiumCardPressStyle())
                 }
-                Button { store.showRoomScan = true } label: {
+                Button { scan() } label: {
                     VStack(spacing: 8) {
                         Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
                         Text("Добавить комнату").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -443,6 +448,11 @@ struct ObjectScreenView: View {
     // MARK: Пульт
 
     private func open(_ id: String) { launch = ShowcaseItem.all.first { $0.id == id } }
+
+    /// Скан комнаты; камера запрещена — экран «Нет доступа к камере».
+    private func scan() {
+        if MaketCamera.blocked { route = .camera } else { store.showRoomScan = true }
+    }
 
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
@@ -575,7 +585,7 @@ struct MaketAfterSheet: View {
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 30)
             } else {
-                ProgressView().tint(Theme.accent).frame(maxWidth: .infinity, minHeight: 200)
+                MaketStateView(kind: .loading) { dismiss() }
             }
             Spacer(minLength: 0)
             MaketButton(title: image == nil ? "Подобрать стиль" : "Дизайн комнаты", icon: "sparkles", fill: true) {

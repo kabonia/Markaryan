@@ -30,6 +30,9 @@ struct LiveHomeView: View {
     @State private var showPhotoDesign = false
     @State private var showPhotoRoom = false
     @State private var showSearch = false
+    @State private var showDemo = false
+    @State private var cameraBlocked = false
+    @ObservedObject private var network = MaketNetwork.shared
     @State private var newObject = false
     @State private var newName = ""
     @State private var unsentScans = 0
@@ -75,6 +78,7 @@ struct LiveHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header(first: first).wowRise(index: 0, key: "liveHome")
+                if !network.online { MaketOfflineBanner() }
 
                 if first {
                     welcomeGrid.wowRise(index: 1, key: "liveHome")
@@ -119,6 +123,8 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showPhotoDesign) { PhotoDesignView() }
         .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
+        .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
+        .modifier(MaketScanGate(blocked: $cameraBlocked) { showManualRoom = true })
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
         .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
@@ -372,7 +378,7 @@ struct LiveHomeView: View {
                 }
                 quick("Траты", symbol: "creditcard") { MoneyHubSection.spending.open(in: store) }
                 quick("Задачи", symbol: "checklist") { showTasks = true }
-                quick("Скан", symbol: "viewfinder") { store.showRoomScan = true }
+                quick("Скан", symbol: "viewfinder") { scan() }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 4)
@@ -402,7 +408,7 @@ struct LiveHomeView: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
-                    createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { store.showRoomScan = true }
+                    createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { scan() }
                     createTile("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "по фото плана", ai: true) { showPlanFromImage = true }
                     createTile("По размерам", asset: "i3d_dims", symbol: "ruler", note: "бесплатно", ai: false) { showManualRoom = true }
                     createTile("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "новый стиль", ai: true) { showPhotoDesign = true }
@@ -437,7 +443,7 @@ struct LiveHomeView: View {
 
     private var welcomeGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-            welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { store.showRoomScan = true }
+            welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
             welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "читает план", ai: true) { showPlanFromImage = true }
             welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
             welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "подберёт стиль", ai: true) { showPhotoDesign = true }
@@ -475,7 +481,7 @@ struct LiveHomeView: View {
                 .font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
-                Button { Haptics.tap(); MaketDemo.open() } label: {
+                Button { Haptics.tap(); showDemo = true } label: {
                     ZStack(alignment: .topLeading) {
                         PinesHeroVisual(paused: false)
                         Label("Пример", systemImage: "play.fill")
@@ -495,7 +501,7 @@ struct LiveHomeView: View {
                         .font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        MaketButton(title: "Открыть пример", icon: "play.fill", fill: true) { MaketDemo.open() }
+                        MaketButton(title: "Открыть пример", icon: "play.fill", fill: true) { showDemo = true }
                         MaketButton(title: "Смета", primary: false) { showPinesEstimate = true }
                     }
                 }
@@ -643,7 +649,7 @@ struct LiveHomeView: View {
         switch action {
         case .tasks: showTasks = true
         case .start: showStart = true
-        case .scan: store.showRoomScan = true
+        case .scan: scan()
         case .feature(let id): open(id)
         case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
         case .object: showObject = true
@@ -664,6 +670,11 @@ struct LiveHomeView: View {
             .softCard(radius: 20)
         }
         .buttonStyle(PremiumPressStyle())
+    }
+
+    /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
+    private func scan() {
+        if MaketCamera.blocked { cameraBlocked = true } else { store.showRoomScan = true }
     }
 
     // MARK: Пульт функций
