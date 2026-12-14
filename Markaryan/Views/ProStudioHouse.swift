@@ -321,8 +321,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     /// комнаты. Фасад этажа склеен в одну геометрию вместе с перекрытием — режет шейдер, у копий материалов (те же
     /// материалы у участка и других этажей). nil — фасад целиком, родные материалы.
     private func setCut(_ height: Double?, facade: SCNNode, level: Int) {
-        facade.enumerateHierarchy { node, _ in
-            guard let geometry = node.geometry else { return }
+        for node in Self.subtree(facade) {
+            guard let geometry = node.geometry else { continue }
             let key = ObjectIdentifier(geometry)
             if let height {
                 if cutMaterials[key] == nil {
@@ -343,6 +343,14 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         }
     }
     private var cutMaterials: [ObjectIdentifier: [SCNMaterial]] = [:]
+
+    /// Узел и все его потомки. Фасад этажа дома в несколько этажей склеен в одну геометрию у самого узла (детей нет) —
+    /// обход только по детям его бы пропустил.
+    private static func subtree(_ node: SCNNode) -> [SCNNode] {
+        var nodes = [node]
+        node.enumerateChildNodes { child, _ in nodes.append(child) }
+        return nodes
+    }
 
     /// Отбросить всё выше `cutHeight` (мировая высота точки — из видовых координат).
     private static let cutShader = """
