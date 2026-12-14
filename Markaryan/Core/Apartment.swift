@@ -16,6 +16,7 @@ extension FloorPlan {
         plan.columns = columns.map { $0.moved(turn: turn, shift: shift) }
         plan.features = features.map { $0.mapped(move, turn: turn) }
         plan.survey = survey?.mapped(move, turn: turn)
+        plan.scan3D = scan3D?.moved(turn: turn, shift: shift)
         plan.proposals = proposals.map { proposal in
             var moved = proposal
             moved.furniture = proposal.furniture.map { item in

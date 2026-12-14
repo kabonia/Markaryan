@@ -22,6 +22,10 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" 
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"
+# «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
+"$OUT/markaryan-plan-sketch-tests"
 # Pro-экспорт (CAD): стены комнат → стены здания для plan.json — общие стены, наружные, частичные перекрытия.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swift -o "$OUT/markaryan-cad-tests"
@@ -42,6 +46,13 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 # LiDAR‑скан: куски сетки в мире, цвет из кадров, закрытые кадры не красят.
 swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" Tests/Lidar/main.swift -o "$OUT/markaryan-lidar-tests"
 "$OUT/markaryan-lidar-tests"
+# «3D‑модель как есть»: сетка лидара + план + кадры → комната по слоям (мебель, техника, часть здания), без людей и «призраков».
+swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" Tests/RoomModel/main.swift -o "$OUT/markaryan-room-model-tests"
+"$OUT/markaryan-room-model-tests"
+# План комнаты → вход сборщика; модель остаётся на стенах, когда план поворачивают и сдвигают.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/RoomModelPlan.swift" Tests/RoomModel/Plan/main.swift -o "$OUT/markaryan-room-model-plan-tests"
+"$OUT/markaryan-room-model-plan-tests"
 
 # Готовые комнаты: строятся, мебель стоит по правилам (проходы, двери, окна), отделка и материалы читаются.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/RoomTemplates.swift" Tests/Templates/main.swift -o "$OUT/markaryan-templates-tests"

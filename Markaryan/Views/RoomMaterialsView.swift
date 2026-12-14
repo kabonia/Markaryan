@@ -485,6 +485,7 @@ struct RoomMaterialsView: View {
                 } else {
                     Button { openedRender = true } label: {
                         Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay(alignment: .bottomLeading) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PremiumCardPressStyle())
                 }

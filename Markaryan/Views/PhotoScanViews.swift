@@ -5,7 +5,7 @@ import ModelIO
 import QuickLook
 import QuickLookThumbnailing
 
-// MARK: - «Фото‑3D скан»: фотореалистичная 3D‑копия чего угодно (Apple Object Capture, сборка прямо на iPhone),
+// MARK: - «Скан предметов и участка» (раньше «Фото‑3D скан»): фотореалистичная 3D‑копия предмета, кучи, двора (Apple Object Capture, сборка прямо на iPhone),
 // а дальше — польза: замеры пальцем, объём кучи по касанию, тонны и рейсы вывоза, AR, выгрузка в Unreal/Blender, ИИ‑стили.
 
 struct PhotoScanItem: Codable, Identifiable, Hashable {
@@ -54,7 +54,7 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
     }
     /// Удалить модель: оплаченная 3D‑модель уходит в «Оплаченные» (Профиль → История кредитов).
     static func delete(_ id: UUID) {
-        DataDeletion.remove(.photoScan, key: id.uuidString, title: item(id.uuidString)?.title ?? "Фото‑3D модель")
+        DataDeletion.remove(.photoScan, key: id.uuidString, title: item(id.uuidString)?.title ?? "3D‑модель")
         ObjectLinks.shared.unlink(.photoScan, id: id.uuidString)
     }
 
@@ -77,42 +77,65 @@ struct PhotoScanHubView: View {
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
     @State private var lidar = false
-    struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool }
+    /// Куча или яма: после сборки модель открывается сразу с инструментом «Объём».
+    @State private var openTool: PhotoModelView.Tool = .look
+    struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool; var heap = false }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
                 StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
-                         hint: items.isEmpty ? "выберите «Предмет» или «Территорию» и обойдите объект" : "откройте модель — меряйте, правьте, выгружайте")
+                         hint: items.isEmpty ? "выберите ниже, что снимаете, и обойдите это по кругу" : "откройте модель — меряйте, правьте, выгружайте")
                     .padding(14).softCard(radius: 22)
                 FeatureGuideCard(.photoScan)
-                if PhotoScanStore.captureSupported {
-                    HStack(spacing: 10) {
-                        startTile(icon: "cube.fill", title: "Предмет", text: "Куча, мебель, деталь, техника", area: false)
-                        startTile(icon: "map.fill", title: "Территория", text: PhotoScanStore.areaSupported ? "Двор, комната, фасад" : "Нужна iOS 18", area: true)
-                            .disabled(!PhotoScanStore.areaSupported).opacity(PhotoScanStore.areaSupported ? 1 : 0.5)
-                    }
-                } else {
-                    InfoNote(text: "Фото‑3D скан снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
+                // Что снимаем: у каждого входа — что это и зачем в жизни.
+                SectionHeader("Что снимаем")
+                if !PhotoScanStore.captureSupported {
+                    InfoNote(text: "Предметы и участок в 3D снимает iPhone Pro (12 Pro и новее). Готовые модели можно открыть на любом iPhone; на этом доступны «Скан комнаты» и «Размеры по фото».")
                 }
-                // LiDAR‑скан за минуту: сетка на глазах, цвет с кадров (iPhone/iPad с лидаром).
-                if LidarScanModel.supported {
-                    Button { Haptics.tap(); lidar = true } label: {
-                        HStack(spacing: 14) {
-                            GradientIconTile("dot.radiowaves.left.and.right", palette: .violet, size: 50)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("LiDAR‑скан").font(.cardTitle).foregroundStyle(Theme.ink)
-                                Text("3D‑модель комнаты или предмета с цветом").font(.caption).foregroundStyle(Theme.muted)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
+                VStack(spacing: 10) {
+                    if PhotoScanStore.captureSupported {
+                        startRow(icon: "cube.fill", palette: .blue, title: "Предмет", what: "Мебель, техника, деталь, декор.",
+                                 why: "Зачем: примерить в комнате через камеру, показать покупателю или мастеру, отдать в 3D‑редактор.") {
+                            capture = CaptureRequest(area: false)
                         }
-                        .padding(14).softCard(radius: 22)
+                        startRow(icon: "cube.transparent", palette: .orange, title: "Куча или яма", what: "Песок, щебень, грунт, мусор, котлован.",
+                                 why: "Зачем: узнать кубометры и тонны, сколько нужно машин и сколько стоит вывоз.") {
+                            capture = CaptureRequest(area: false, heap: true)
+                        }
+                        startRow(icon: "map.fill", palette: .green, title: "Территория",
+                                 what: PhotoScanStore.areaSupported ? "Двор, участок, фасад, площадка." : "Нужна iOS 18.",
+                                 why: "Зачем: замеры и перепады высот, план работ, показать место подрядчику.") {
+                            capture = CaptureRequest(area: true)
+                        }
+                        .disabled(!PhotoScanStore.areaSupported).opacity(PhotoScanStore.areaSupported ? 1 : 0.5)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .accessibilityLabel("LiDAR‑скан: 3D‑модель комнаты или предмета с цветом")
+                    // Быстрый скан лидаром: сетка на глазах, цвет с кадров (iPhone/iPad с лидаром).
+                    if LidarScanModel.supported {
+                        startRow(icon: "dot.radiowaves.left.and.right", palette: .violet, title: "Быстрый скан лидаром",
+                                 what: "Цветная 3D‑модель за минуту: сетка растёт на глазах.",
+                                 why: "Зачем: когда нужно быстро — крупный предмет, уголок двора, фрагмент фасада.") {
+                            lidar = true
+                        }
+                    }
                 }
+                // Комнаты — не сюда: у них свой скан с точным планом и цветной моделью.
+                Button { Haptics.tap(); store.showRoomScan = true } label: {
+                    HStack(alignment: .top, spacing: 14) {
+                        GradientIconTile("camera.metering.matrix", palette: .slate, size: 42)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Комнату, квартиру или дом внутри снимайте в «Скане комнаты»").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Text("Там точный план с размерами и цветная 3D‑модель комнаты как есть.").font(.caption).foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
+                    }
+                    .padding(14).softCard(radius: 22)
+                }
+                .buttonStyle(PremiumCardPressStyle())
                 // Панорама 360° — на любом iPhone (как у 3D‑сканеров): комната, двор, объект из одной точки.
                 PanoramaSection()
                 uses
@@ -120,7 +143,7 @@ struct PhotoScanHubView: View {
                     SectionHeader("Мои 3D‑модели")
                     LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            Button { opened = item } label: { PhotoScanTile(item: item) }
+                            Button { openTool = .look; opened = item } label: { PhotoScanTile(item: item) }
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
                                 .contextMenu {
@@ -135,11 +158,12 @@ struct PhotoScanHubView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle("Фото‑3D скан").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Скан предметов и участка").navigationBarTitleDisplayMode(.inline)
         .featureIntro(.photoScan)
         .fullScreenCover(item: $capture) { req in
             PhotoCaptureView(area: req.area) { item in
                 items = PhotoScanStore.list()
+                openTool = req.heap ? .volume : .look
                 opened = item
                 store.registerMeaningfulAction()
             }
@@ -147,12 +171,13 @@ struct PhotoScanHubView: View {
         .fullScreenCover(isPresented: $lidar) {
             LidarScanView { item in
                 items = PhotoScanStore.list()
+                openTool = .look
                 opened = item
                 store.registerMeaningfulAction()
                 store.track("lidar_scan_saved")
             }
         }
-        .navigationDestination(item: $opened) { item in PhotoModelView(item: item) { items = PhotoScanStore.list() } }
+        .navigationDestination(item: $opened) { item in PhotoModelView(item: item, initialTool: openTool) { items = PhotoScanStore.list() } }
         .onAppear { items = PhotoScanStore.list() }
     }
 
@@ -160,8 +185,8 @@ struct PhotoScanHubView: View {
         ZStack(alignment: .bottomLeading) {
             FeatureScene(kind: .capture, fps: 24).frame(height: 240)
             VStack(alignment: .leading, spacing: 6) {
-                HeroTag(title: "Фото‑3D скан")
-                Text("Живая 3D‑копия чего угодно").font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(.white)
+                HeroTag(title: "Скан предметов и участка")
+                Text("3D‑копия предмета, кучи или двора").font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(.white)
                 Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
@@ -203,18 +228,23 @@ struct PhotoScanHubView: View {
         }
     }
 
-    private func startTile(icon: String, title: String, text: String, area: Bool) -> some View {
-        Button { Haptics.tap(); capture = CaptureRequest(area: area) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                GradientIconTile(icon, palette: area ? .green : .blue, size: 50)
-                Text(title.tr).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(text.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
-                Text("Снять в 3D").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule())
+    /// Вход в съёмку: что снимаем и зачем это в жизни.
+    private func startRow(icon: String, palette: IconPalette, title: String, what: String, why: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(alignment: .top, spacing: 14) {
+                GradientIconTile(icon, palette: palette, size: 50)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(what.tr).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(why.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 4)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         }
         .buttonStyle(PremiumCardPressStyle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1094,7 +1124,7 @@ struct PhotoModelView: View {
         let money: String = CalculationEngine.money(Double(trucks) * tripPrice)
         let truck: String = "\(trucks) × " + Self.truckLabel(small: true)
         let haul: String = "Вывоз".tr + ": " + truck + " ≈ " + money
-        let footer: String = "Посчитано по фото‑3D модели в".tr + " " + Brand.name
+        let footer: String = "Посчитано по 3D‑модели в".tr + " " + Brand.name
         return [head, volume, base + ", " + size, haul, footer].joined(separator: "\n")
     }
 

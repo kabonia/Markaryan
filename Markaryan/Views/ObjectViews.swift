@@ -17,7 +17,7 @@ struct ObjectPickerSheet: View {
                 Section {
                     HStack(spacing: 12) {
                         GradientIconTile(ProjectKind.house.symbolFill, palette: ProjectKind.house.palette, size: 34)
-                        Text("Обмер дома — создать объект «Дом»?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Макет дома — создать объект «Дом»?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer(minLength: 0)
                         Button("Создать") {
                             let id = store.addObject(name: "Дом", kind: .house)

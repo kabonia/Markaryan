@@ -306,7 +306,7 @@ struct BillingView: View {
     /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
     static func packKey(_ kind: String) -> String { kind == "priceEstimate25" ? "priceEstimateItem" : kind }
     static let functions: [(key: String, title: String, note: String, icon: String)] = [
-        ("houseScan", "3D‑обмер дома", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
+        ("houseScan", "Макет дома снаружи", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
         ("json", "Дизайн‑проект комнаты", "стиль, мебель, отделка по скану", "paintpalette.fill"),
         ("json", "План квартиры по картинке", "комнаты, стены, двери и окна по фото плана", "doc.viewfinder"),
         ("imageEdit", "Визуализация", "1 фотореалистичный кадр", "photo.fill"),
@@ -405,7 +405,7 @@ struct BillingView: View {
         HStack(alignment: .top, spacing: 10) {
             perk("photo.fill", .violet, "Визуализация")
             perk("doc.text.fill", .blue, "Смета по документам")
-            perk("house.lodge.fill", .green, "3D‑обмер дома")
+            perk("house.lodge.fill", .green, "Макет дома снаружи")
         }
     }
 

@@ -10,6 +10,8 @@ struct PaymentStagesCard: View {
     @State private var composing = false
     @State private var paying: PaymentStage?
     @State private var amountText = ""
+    /// «Когда и кому»: дата оплаты, получатель и напоминание.
+    @State private var when: PaymentStage?
 
     var body: some View {
         card(stages: store.paymentStages, total: store.paymentContractSum)
@@ -24,6 +26,7 @@ struct PaymentStagesCard: View {
             } message: { stage in
                 Text(String(format: "«%@» — оплата уйдёт в траты бюджета объекта.".tr, stage.title.tr))
             }
+            .sheet(item: $when) { PaymentWhenSheet(stage: $0).environmentObject(store) }
     }
 
     private func card(stages: [PaymentStage], total: Double) -> some View {
@@ -110,6 +113,12 @@ struct PaymentStagesCard: View {
                     }
                 }
                 Text(Self.conditionLine(stage)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Button { when = stage } label: {
+                    Label(Self.whenLine(stage), systemImage: stage.remind ? "bell.fill" : "calendar")
+                        .font(.caption.weight(.semibold)).foregroundStyle(stage.due == nil ? Theme.accent : Theme.inkSecondary)
+                        .frame(minHeight: 30)
+                }
+                .buttonStyle(.plain)
                 if let paid {
                     Menu {
                         Button("Изменить сумму", systemImage: "pencil") { startPaying(stage, amount: paid) }
@@ -133,6 +142,15 @@ struct PaymentStagesCard: View {
         }
         .padding(12)
         .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// «пт, 19 дек · Олег К. · напомню» или «Когда и кому платить».
+    static func whenLine(_ stage: PaymentStage) -> String {
+        var parts: [String] = []
+        if let due = stage.due { parts.append(due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) }
+        if !stage.payee.isEmpty { parts.append(stage.payee) }
+        if stage.remind && stage.due != nil { parts.append("напомню".tr) }
+        return parts.isEmpty ? "Когда и кому платить".tr : parts.joined(separator: " · ")
     }
 
     /// «30 % · до начала работ — на закупку материалов».

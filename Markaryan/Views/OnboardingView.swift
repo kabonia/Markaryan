@@ -62,7 +62,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
             ("checkmark.shield.fill", "Без переплат", "Смета по ценам вашего города, проверка сметы подрядчика и бюджет."),
         ]
         case .house: [
-            ("house.lodge.fill", "3D‑обмер дома", "Стены, крыша, окна, площади кровли и фасада — за один обход."),
+            ("house.lodge.fill", "Макет дома снаружи", "Стены, крыша, окна, площади кровли и фасада — за один обход."),
             ("sun.max.fill", "Цифровой двойник", "Солнце и тени, теплопотери, солнечные панели и рельеф участка."),
             ("list.bullet.rectangle.fill", "Ведомость и тендер", "Материалы для кровельщика и фасадчика, цены бригад по точной смете."),
         ]
@@ -86,7 +86,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable {
     var action: String {
         switch self {
         case .apartment: "Отсканировать комнату"
-        case .house: "Обмерить дом"
+        case .house: "Снять дом снаружи"
         case .contractor: "Посчитать смету"
         case .designer: "Отсканировать помещение"
         case .browse: "Посмотреть пример"
@@ -462,7 +462,7 @@ struct OnboardingView: View {
                     .symbolEffect(.bounce, value: notifications == true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notifications == true ? "Уведомления включены" : "Сообщать, когда готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Смета считается 5–15 минут, обмер дома — 1–3 минуты. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Смета считается 5–15 минут, макет дома — 1–3 минуты. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }

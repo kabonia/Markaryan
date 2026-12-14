@@ -35,6 +35,8 @@ struct FloorPlan: Codable, Identifiable {
     /// Геометрия по сетке лидара: неровности и уклон пола, потолка и стен, завал стен, углы, средняя высота
     /// (см. `RoomSurvey`, `ScanSurvey`). nil — комната не со скана или скан до этой версии.
     var survey: RoomSurvey? = nil
+    /// «3D‑модель как есть»: цветная модель комнаты по слоям (см. `RoomScan3D`, `RoomModelBuilder`). nil — не снималась.
+    var scan3D: RoomScan3D? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -189,6 +191,7 @@ extension FloorPlan {
         columns = try c.decodeIfPresent([PlanColumn].self, forKey: .columns) ?? []
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
+        scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -213,6 +216,7 @@ enum FloorPlanBuilder {
             plan.columns = plan.columns.map { $0.moved(turn: angle, shift: PlanPoint(x: 0, y: 0)) }
             plan.features = plan.features.map { $0.mapped(rotate, turn: angle) }
             plan.survey = plan.survey?.mapped(rotate, turn: angle)
+            plan.scan3D = plan.scan3D?.moved(turn: angle, shift: PlanPoint(x: 0, y: 0))
         }
         let b = plan.bounds
         let shift = PlanPoint(x: -b.minX, y: -b.minY)
@@ -222,6 +226,7 @@ enum FloorPlanBuilder {
         plan.columns = plan.columns.map { var column = $0; column.center = column.center + shift; return column }
         plan.features = plan.features.map { feature in feature.mapped({ point in point + shift }) }
         plan.survey = plan.survey?.mapped { point in point + shift }
+        plan.scan3D = plan.scan3D?.moved(turn: 0, shift: shift)
         plan.placement = (plan.placement ?? .identity).undoing(rotation: angle, thenShift: shift)
         // Стена 1 без дверей — верхняя: после поворота она может стать другой.
         if !plan.features.isEmpty { plan.features = PlanFeatures.renumbered(plan.features, in: plan) }
@@ -316,7 +321,7 @@ enum FloorPlanBuilder {
     }
 
     @available(iOS 17.0, *)
-    private static func objectName(_ category: CapturedRoom.Object.Category) -> String {
+    static func objectName(_ category: CapturedRoom.Object.Category) -> String {
         switch category {
         case .bed: return "Кровать"
         case .sofa: return "Диван"

@@ -274,7 +274,14 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let indices: [UInt32] = (0..<count).map { i in
             faces.bytesPerIndex == 2 ? UInt32(raw.load(fromByteOffset: i * 2, as: UInt16.self)) : raw.load(fromByteOffset: i * 4, as: UInt32.self)
         }
-        return LidarChunk(vertices: points(geometry.vertices), normals: points(geometry.normals), faces: indices, transform: flat(anchor.transform))
+        // Класс каждого треугольника (стол, сиденье, стена…) — если сессия строит сетку с классами.
+        var classes: [UInt8] = []
+        if let source = geometry.classification, source.count == faces.count, source.stride > 0 {
+            let base = source.buffer.contents().advanced(by: source.offset)
+            classes = (0..<source.count).map { base.load(fromByteOffset: $0 * source.stride, as: UInt8.self) }
+        }
+        return LidarChunk(vertices: points(geometry.vertices), normals: points(geometry.normals), faces: indices, transform: flat(anchor.transform),
+                          classes: classes)
     }
 
     /// Модель SceneKit с цветом в текстуре: у каждого треугольника — своя клетка в общей картинке. Есть клетки
@@ -283,6 +290,16 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude), upper = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
         for p in mesh.positions { lower = simd_min(lower, p); upper = simd_max(upper, p) }
         let shift = SIMD3<Float>(-(lower.x + upper.x) / 2, -lower.y, -(lower.z + upper.z) / 2)
+        let scene = SCNScene()
+        let node = SCNNode(geometry: geometry(mesh, shift: shift))
+        node.name = "lidar-scan"
+        scene.rootNode.addChildNode(node)
+        return scene
+    }
+
+    /// Геометрия сетки с цветом в текстуре (клетка на треугольник). `shift` — сдвиг всех точек; `lit` — материал
+    /// с освещением сцены; без него цвет остаётся таким, как на кадрах (3D‑модель комнаты «как есть»).
+    static func geometry(_ mesh: LidarMesh, shift: SIMD3<Float> = SIMD3<Float>(0, 0, 0), lit: Bool = true) -> SCNGeometry {
         let count = mesh.indices.count / 3
         let textured = mesh.cell >= 2 && mesh.texels.count >= count * mesh.cell * mesh.cell * 3
         let cell = textured ? mesh.cell : 4
@@ -341,17 +358,13 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
                                              SCNGeometrySource(textureCoordinates: coords)],
                                    elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
         let material = SCNMaterial()
-        material.lightingModel = .physicallyBased
+        material.lightingModel = lit ? .physicallyBased : .constant
         material.diffuse.contents = image ?? UIColor.lightGray
         material.diffuse.mipFilter = .linear
         material.roughness.contents = 0.9
         material.isDoubleSided = true
         geometry.materials = [material]
-        let scene = SCNScene()
-        let node = SCNNode(geometry: geometry)
-        node.name = "lidar-scan"
-        scene.rootNode.addChildNode(node)
-        return scene
+        return geometry
     }
 
     /// Собрать модель с цветом и сохранить в «Мои 3D‑модели».

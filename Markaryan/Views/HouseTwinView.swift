@@ -34,7 +34,7 @@ struct HouseTwinEntry: View {
             HouseTwinView(twin: twin, look: Self.look(result), initialTab: initialTab) { revision += 1 }
                 .id(revision)
         } else {
-            ContentUnavailableView("Мало данных для модели", systemImage: "house.lodge", description: Text("Обмер без контура стен — доснимите дом со всех сторон."))
+            ContentUnavailableView("Мало данных для модели", systemImage: "house.lodge", description: Text("Макет без контура стен — доснимите дом со всех сторон."))
         }
     }
 
@@ -70,6 +70,24 @@ struct HouseTwinView: View {
             case .takeoff: return "list.bullet.clipboard"
             case .energy: return "bolt.fill"
             case .drawings: return "pencil.and.ruler"
+            }
+        }
+        /// Что делает вкладка — одной строкой под переключателем.
+        var what: String {
+            switch self {
+            case .model: return "Конструктор: меняйте фасад, кровлю и окна, ставьте предметы на участок, смотрите тени по часам."
+            case .takeoff: return "Список материалов по размерам вашего дома — с количеством и ценами."
+            case .energy: return "Теплопотери дома и выработка солнечных панелей на вашей крыше."
+            case .drawings: return "План, фасады и план кровли в PDF со штампом."
+            }
+        }
+        /// Зачем это в жизни.
+        var why: String {
+            switch self {
+            case .model: return "Зачем: выбрать отделку до покупки и показать дом семье или подрядчику."
+            case .takeoff: return "Зачем: знать, сколько купить, и сравнить цены подрядчиков."
+            case .energy: return "Зачем: понять, что утеплить в первую очередь и окупятся ли панели."
+            case .drawings: return "Зачем: отдать строителям, приложить к согласованию или к объявлению о продаже."
             }
         }
     }
@@ -165,6 +183,20 @@ struct HouseTwinView: View {
         }
     }
 
+    /// Что делает открытая вкладка и зачем она в жизни.
+    private var tabNote: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tab.icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.what.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(tab.why.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private var twinNotes: some View {
         if !twin.notes.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -181,6 +213,7 @@ struct HouseTwinView: View {
                     hero.id("hero").appearStagger(index: 0)
                     PillSegmented(selection: $tab, segments: tabItems.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
                         .id("tabs").appearStagger(index: 1)
+                    tabNote
                     tabContent
                         .id(tab)
                         .transition(.opacity.combined(with: .offset(y: 12)))
@@ -227,7 +260,7 @@ struct HouseTwinView: View {
                 Button("Сделать фото 360°") { Task { await makeLive360() } }
             }
             Button("Отмена", role: .cancel) {}
-        } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично из пяти точек — со всех сторон и сверху, на все 360° — строго по 3D‑модели обмера; iPhone проверяет каждый кадр по линиям модели. В каждой точке можно осмотреться вокруг: ничего не гнётся и не растягивается. Оплата один раз.") }
+        } message: { Text("ИИ нарисует ваш дом с этой отделкой фотореалистично из пяти точек — со всех сторон и сверху, на все 360° — строго по 3D‑модели дома; iPhone проверяет каждый кадр по линиям модели. В каждой точке можно осмотреться вокруг: ничего не гнётся и не растягивается. Оплата один раз.") }
         .overlay {
             if let p = live360Progress {
                 VStack(spacing: 14) {
@@ -428,7 +461,7 @@ struct HouseTwinView: View {
         }
         card("ОКНА") {
             swatches(TwinLook.frameColors.map(\.1), selected: scene.look.frameColor) { scene.look.frameColor = $0 }
-            Text("Окна и двери — на своих местах из обмера: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
+            Text("Окна и двери — на своих местах из скана: \(twin.openings.filter { !$0.isDoor }.count) окон, \(twin.openings.filter(\.isDoor).count) дверей.")
                 .font(.caption).foregroundStyle(Theme.muted)
             openingsEditor
         }
@@ -552,7 +585,7 @@ struct HouseTwinView: View {
                 Text("Восход \(rise.formatted(date: .omitted, time: .shortened)) · закат \(set.formatted(date: .omitted, time: .shortened)) · световой день \(dayLength(rise, set))")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
-            Text("Тени — по настоящему положению дома (компас при обмере) и солнца над вашим участком. Смотрите, где будет тень на террасе, грядках или машине в нужный час.")
+            Text("Тени — по настоящему положению дома (компас при обходе) и солнца над вашим участком. Смотрите, где будет тень на террасе, грядках или машине в нужный час.")
                 .font(.caption2).foregroundStyle(Theme.muted)
         }
     }
@@ -568,12 +601,12 @@ struct HouseTwinView: View {
                     Label("Земля понижается к дому — вода пойдёт к стенам. Нужен дренаж или отмостка с уклоном от дома.", systemImage: "drop.triangle.fill")
                         .font(.caption).foregroundStyle(Theme.danger)
                 }
-                Text("Рельеф — по 3D‑обмеру: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».")
+                Text("Рельеф — по скану дома: зелёная поверхность на 3D повторяет вашу землю. Объём грунта и дренаж — на вкладке «Ведомость».")
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
             if twin.surroundingObjects.isEmpty {
                 Text(twin.terrainStats == nil
-                     ? "Новые обмеры показывают рельеф и всё вокруг: машины, деревья, людей. В конце обхода пройдите ещё раз, наклонив телефон к земле в 2–3 м от стен."
+                     ? "Новые макеты показывают рельеф и всё вокруг: машины, деревья, людей. В конце обхода пройдите ещё раз, наклонив телефон к земле в 2–3 м от стен."
                      : "Рядом с домом предметов не найдено.")
                     .font(.caption).foregroundStyle(Theme.muted)
             } else {
@@ -1178,7 +1211,7 @@ struct HouseTwinView: View {
                 if let p = parcelPerimeter {
                     Toggle("Забор по границе участка (\(HouseTakeoff.fmt(p, 0)) м)", isOn: $withFence).font(.subheadline).tint(Theme.orange)
                 }
-                Text("Посчитано по размерам 3D‑обмера: листы по длине ската, планки по длинам конька и карнизов, водосток по карнизам, сайдинг за вычетом окон.")
+                Text("Посчитано по размерам макета дома: листы по длине ската, планки по длинам конька и карнизов, водосток по карнизам, сайдинг за вычетом окон.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             let lines = takeoffLines
@@ -1209,7 +1242,7 @@ struct HouseTwinView: View {
             }
             if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             TenderStartButton(title: "Кровля и фасад · \(store.projectDisplayName)",
-                              about: "Дом \(HouseTakeoff.fmt(twin.footprintArea, 0)) м² по 3D‑обмеру: кровля «\(scene.look.covering.title)» \(HouseTakeoff.fmt(twin.roofArea, 0)) м², уклон \(HouseTakeoff.fmt(twin.pitchDeg, 0))°; фасад «\(scene.look.facade.title)» \(HouseTakeoff.fmt(twin.wallNet, 0)) м².") {
+                              about: "Дом \(HouseTakeoff.fmt(twin.footprintArea, 0)) м² по макету дома: кровля «\(scene.look.covering.title)» \(HouseTakeoff.fmt(twin.roofArea, 0)) м², уклон \(HouseTakeoff.fmt(twin.pitchDeg, 0))°; фасад «\(scene.look.facade.title)» \(HouseTakeoff.fmt(twin.wallNet, 0)) м².") {
                 HouseTakeoff.works(twin, covering: scene.look.covering, facade: scene.look.facade).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity) }
             }
             ShareLink(item: HouseTakeoff.text(lines, title: "Ведомость материалов · \(store.projectDisplayName)") + priceText) {
@@ -1290,10 +1323,10 @@ struct HouseTwinView: View {
                 HStack { Text("Вентиляция и щели").font(.footnote.weight(.semibold)); Spacer(); Text("\(Int(report.ventilationKWh / total * 100)) %").font(.footnote.monospacedDigit()) }
                 // Формулы и нормы — по кнопке: сначала человек видит деньги и доли, цифры теплотехники — кому нужно.
                 if heatDetails {
-                    Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из обмера.")
+                    Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из макета дома.")
                         .font(.caption2).foregroundStyle(Theme.muted)
                 } else {
-                    Text("Расчёт ориентировочный — по наружным размерам из обмера.")
+                    Text("Расчёт ориентировочный — по наружным размерам из макета дома.")
                         .font(.caption2).foregroundStyle(Theme.muted)
                 }
                 heatDetailsButton
@@ -1494,7 +1527,7 @@ struct HouseTwinCard: View {
                 GradientIconTile("cube.transparent.fill", palette: .teal, size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ЦИФРОВОЙ ДВОЙНИК ДОМА").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
-                    Text("Всё о доме из одного обмера").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
+                    Text("Всё о доме из одного обхода").font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").foregroundStyle(Theme.goldLight)

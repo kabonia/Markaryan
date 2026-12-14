@@ -261,6 +261,10 @@ struct ManualRoomView: View {
                          hint: plan == nil ? "впишите ширину, длину и высоту потолка" : "отметьте дверь и окно — затем «Создать комнату»")
                 Text("Без скана: задайте размеры рулеткой или из плана — получите план, 3D, дизайн и расчёт материалов.")
                     .font(.footnote).foregroundStyle(Theme.muted)
+                NavigationLink { PlanSketchView() } label: {
+                    Label("Сложная форма или вся квартира? Нарисуйте пальцем", systemImage: "scribble.variable")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
                 StepCard(number: 1, title: "Форма комнаты") {
                     TextField("Название, например «Спальня»", text: $name)
                         .padding(12).fieldSurface()

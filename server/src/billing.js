@@ -81,8 +81,8 @@ export const PRICES = {
   json: 7,            // дизайн‑концепция комнаты и план по картинке: 27 ₽ → 70 ₽, +159 %
   smeta: 18,          // смета по документам до 2 листов / 6 000 знаков: ≈ 90 ₽ → 180 ₽, +100 %
   smetaPage: 8,       // каждый следующий лист: ≈ 40 ₽ → 80 ₽, +100 %
-  houseRoof: 1,       // только прямой вызов API: в приложении крыша по фото входит в «3D‑обмер дома» (2,7 ₽)
-  houseScan: 7,       // 3D‑обмер дома с крышей по фото: с GPU ≈ 26 ₽ → 70 ₽, +169 % (без GPU ≈ 3 ₽); при неудаче — возврат
+  houseRoof: 1,       // только прямой вызов API: в приложении крыша по фото входит в «Макет дома снаружи» (2,7 ₽)
+  houseScan: 7,       // макет дома снаружи (раньше «3D‑обмер дома») с крышей по фото: с GPU ≈ 26 ₽ → 70 ₽, +169 % (без GPU ≈ 3 ₽); при неудаче — возврат
   // Видеокарта RTX 4090 ≈ 90 ₽/ч = 1,5 ₽/мин (посекундно). Себестоимость — время задания + передача кадров.
   photo3d: 6,         // фото‑3D скан на видеокарте: 10–13 мин ≈ 15–19 ₽ → 60 ₽ (×3,2–4); при неудаче — возврат
   walk4: 1,           // «Кино‑прогулка»: 1 кредит за каждые 4 кадра (≈ 0,5 ₽/кадр + 1,5 ₽ на задание): 8 кадров ≈ 5,5 ₽ → 20 ₽ (×3,6)
@@ -141,7 +141,7 @@ export const PACKS = [
  * но в списке товаров их нет.
  */
 export const RETIRED_PACKS = [
-  { id: 'pack_house', title: '3D‑обмер дома', titleEn: '3D house measurement', rub: 390, usd: 5.49, apple: 'smetapro.pack.house',
+  { id: 'pack_house', title: 'Макет дома снаружи', titleEn: 'House exterior model', rub: 390, usd: 5.49, apple: 'smetapro.pack.house',
     grants: { houseScan: 1, imageEdit: 6, chat: 3 } },
   { id: 'pack_room', title: 'Дизайн комнаты', titleEn: 'Room design', rub: 790, usd: 10.99, apple: 'smetapro.pack.room',
     grants: { json: 3, imageEdit: 10, priceEstimateItem: 30, material: 5 } },
@@ -1060,7 +1060,7 @@ export function history(installId, limit = 5) {
 export const KIND_TITLES = {
   helper: 'Помощник', assistant: 'Голосовой помощник', tts: 'Озвучка', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
   imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
-  houseRoof: 'Крыша по фото', houseScan: '3D‑обмер дома', photo3d: 'Фото‑3D скан', walk: 'Кино‑прогулка',
+  houseRoof: 'Крыша по фото', houseScan: 'Макет дома снаружи', photo3d: 'Скан предметов и участка', walk: 'Кино‑прогулка',
   enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
 };
 /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */

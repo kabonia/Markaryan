@@ -897,6 +897,8 @@ struct PhotoQualityBanner: View {
 struct BeforeAfterSlider: View {
     let before: UIImage
     let after: UIImage
+    /// Картинка «как станет» нарисована ИИ — метка «Сделано ИИ» в углу (правило «Макета»: ИИ‑результат всегда подписан).
+    var madeByAI = true
     @State private var split: CGFloat = 0.5
 
     var body: some View {
@@ -910,17 +912,35 @@ struct BeforeAfterSlider: View {
                 Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                     .frame(width: 34, height: 34).background(.white, in: Circle()).shadow(color: Theme.raisedShadow, radius: 8, y: 3)
                     .offset(x: width * split - 17)
-                Text("БЫЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
+                Text("Сейчас").font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
                     .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark)
                     .frame(maxHeight: .infinity, alignment: .top).padding(10)
-                Text("СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent)
+                Text("Как станет").font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                    .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
+                if madeByAI {
+                    MadeByAIBadge()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(10)
+                }
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                 split = min(1, max(0, value.location.x / max(1, width)))
             })
         }
+    }
+}
+
+/// Метка «Сделано ИИ» на картинках, которые нарисовал ИИ (дизайн по фото, рендер, примерка, план по фото).
+struct MadeByAIBadge: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "sparkles").font(.caption2.weight(.bold))
+            Text("Сделано ИИ").font(.caption.weight(.bold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .glassSurface(in: Capsule(), tone: .dark)
+        .accessibilityElement(children: .combine)
     }
 }
