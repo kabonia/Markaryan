@@ -51,6 +51,113 @@ enum NikaInk {
     static let w750: CGFloat = 0.48
 }
 
+// MARK: - Движение: шар Ники перелетает
+
+/// Общее пространство перелётов шара: с экрана — в шапку листа, из голосового режима — в подпись ответа. Задаёт
+/// корень окна помощника; `id` меняется при каждом закрытии листа, чтобы шар на экране не летел обратно, а всплывал.
+struct NikaOrbFlight: Equatable {
+    let space: Namespace.ID
+    let id: UUID
+}
+
+private struct NikaOrbFlightKey: EnvironmentKey {
+    static let defaultValue: NikaOrbFlight? = nil
+}
+
+extension EnvironmentValues {
+    var nikaOrbFlight: NikaOrbFlight? {
+        get { self[NikaOrbFlightKey.self] }
+        set { self[NikaOrbFlightKey.self] = newValue }
+    }
+}
+
+private struct NikaFlightModifier: ViewModifier {
+    let key: String
+    @Environment(\.nikaOrbFlight) private var flight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let flight, !reduceMotion {
+            content.matchedGeometryEffect(id: key + "." + flight.id.uuidString, in: flight.space)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Шар, который перелетает: одинаковый `key` у шара, который уходит, и у шара, который появляется
+    /// («orb» — плавающий шар и шапка листа, «answer» — большой шар голоса и подпись ответа). При «Уменьшении движения» — нет.
+    func nikaFlight(_ key: String) -> some View { modifier(NikaFlightModifier(key: key)) }
+}
+
+/// Три кольца расходятся от большого шара, пока Ника слушает.
+private struct NikaListenRings: View {
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    ForEach(0..<3, id: \.self) { index in
+                        ring(progress: ((time / 2.4) + Double(index) / 3).truncatingRemainder(dividingBy: 1))
+                    }
+                }
+            }
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func ring(progress: Double) -> some View {
+        Circle()
+            .stroke(Theme.assistant.opacity(0.45 * (1 - progress)), lineWidth: 2)
+            .frame(width: size, height: size)
+            .scaleEffect(0.62 + 0.6 * progress)
+    }
+}
+
+/// Фраза человека проявляется по слову: новое слово — из прозрачного за 0,25 с, несколько сразу — по очереди.
+private struct NikaRevealText: View {
+    let text: String
+    @State private var shownAt: [Date] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var words: [String] { text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+            line(at: timeline.date)
+        }
+        .onAppear(perform: sync)
+        .onChange(of: text) { _, _ in sync() }
+        .accessibilityLabel(Text(verbatim: text))
+    }
+
+    private func line(at now: Date) -> Text {
+        var result = Text(verbatim: "")
+        for (index, word) in words.enumerated() {
+            let since = shownAt.indices.contains(index) ? now.timeIntervalSince(shownAt[index]) : 1
+            let alpha = reduceMotion ? 1 : min(max(since / 0.25, 0), 1)
+            result = result + Text(verbatim: index == 0 ? word : " " + word).foregroundStyle(Theme.ink.opacity(0.1 + 0.9 * alpha))
+        }
+        return result
+    }
+
+    private func sync() {
+        let count = words.count
+        if shownAt.count > count { shownAt.removeLast(shownAt.count - count) }
+        var next = max(Date(), (shownAt.last ?? .distantPast).addingTimeInterval(0.06))
+        while shownAt.count < count {
+            shownAt.append(next)
+            next = next.addingTimeInterval(0.06)
+        }
+    }
+}
+
 // MARK: - Лист
 
 struct NikaSheet: View {
@@ -111,7 +218,7 @@ struct NikaSheet: View {
                 .fill(Theme.panel)
                 .shadow(color: Color.black.opacity(0.2), radius: 20, x: 0, y: -10)
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.88), value: mode)
+        .animation(MaketMotion.resolved(.spring(response: 0.56, dampingFraction: 0.86), reduceMotion: reduceMotion), value: mode)
         .accessibilityElement(children: .contain)
     }
 }
@@ -127,6 +234,7 @@ private struct NikaSheetHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             NikaOrb(size: 36, isOff: consent.record?.granted == false)
+                .nikaFlight("orb")
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: memory.name)
                     .font(.system(size: 17, weight: .bold))
@@ -233,7 +341,7 @@ private struct NikaHomeContent: View {
                 .padding(.horizontal, 2)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 7) {
-                ForEach(suggestions) { item in row(item) }
+                ForEach(suggestions) { item in row(item).maketAppear(item.id + 1) }
             }
         }
     }
@@ -415,13 +523,16 @@ private struct NikaVoiceContent: View {
         VStack(spacing: 0) {
             Spacer(minLength: 20).frame(maxHeight: 70)
             NikaVoiceOrb(size: 200, isSpeaking: talking)
+                .background { if model.phase == .listening { NikaListenRings(size: 200) } }
+                .nikaFlight("answer")
+                .transition(.scale(scale: 0.2).combined(with: .opacity))
                 .frame(maxWidth: .infinity)
             Text(verbatim: status)
                 .font(NikaInk.font(15, NikaInk.w650))
                 .foregroundStyle(Theme.muted)
                 .padding(.top, 46)
                 .contentTransition(.opacity)
-            Text(verbatim: model.transcript)
+            NikaRevealText(text: model.transcript)
                 .font(.system(size: 24, weight: .bold))
                 .tracking(-0.24)
                 .lineSpacing(1)
@@ -433,7 +544,6 @@ private struct NikaVoiceContent: View {
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .top)
                 .padding(.top, 10)
                 .padding(.horizontal, 18)
-                .animation(.easeOut(duration: 0.15), value: model.transcript)
             Text("Говорите как с человеком: «когда привезут смеситель», «сколько осталось заплатить»")
                 .font(.system(size: 13.5))
                 .lineSpacing(2)
@@ -493,11 +603,12 @@ private struct NikaChatContent: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
+                    ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
                         if turn.role == "user" {
                             NikaUserBubble(text: turn.text)
                         } else {
-                            NikaAnswer(text: turn.text)
+                            // Большой шар голосового режима улетает в подпись последнего ответа.
+                            NikaAnswer(text: turn.text, flies: index == turns.count - 1)
                         }
                     }
                     if let pending = pendingSaid(turns) {
@@ -575,13 +686,18 @@ private struct NikaUserBubble: View {
 /// Ответ Ники: «шар 18 · Ника · по данным объекта», под ним текст 15 / 21,5; **жирное** из ответа — жирным.
 private struct NikaAnswer: View {
     let text: String
+    var flies = false
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var memory = AssistantMemory.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                NikaOrb(size: 18)
+                if flies {
+                    NikaOrb(size: 18).nikaFlight("answer")
+                } else {
+                    NikaOrb(size: 18)
+                }
                 Text(verbatim: model.focusTitle == nil ? memory.name : String(format: "%@ · по данным объекта".tr, memory.name))
                     .font(NikaInk.font(12, NikaInk.w650))
                     .foregroundStyle(Theme.muted)

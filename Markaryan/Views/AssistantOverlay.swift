@@ -375,7 +375,12 @@ struct AssistantOverlayRoot: View {
     @State private var keyboard: CGFloat = 0
     /// Где шар Ники сейчас (зона нажатия, координаты окна) — над ним подсказка.
     @State private var orbFrame: CGRect?
+    /// Где шар стоял в последний раз — оттуда он всплывает, когда лист закрыли.
+    @State private var lastOrbFrame: CGRect?
     @State private var showsHint = false
+    /// Перелёт шара в шапку листа: новый номер после каждого закрытия — шар не летит обратно, а всплывает на месте.
+    @Namespace private var orbSpace
+    @State private var flightID = UUID()
 
     /// Подсказка над шаром — не чаще раза за запуск.
     private static var hintShownThisLaunch = false
@@ -432,7 +437,7 @@ struct AssistantOverlayRoot: View {
                     // В экскурсии шар только показывают: касания уходят экскурсии.
                     .allowsHitTesting(!touring)
                     .transformPreference(NikaOrbFrameKey.self) { if touring { $0 = nil } }
-                    .transition(.opacity)
+                    .transition(orbTransition(geo.size))
                 }
                 hintBubble(geo.size)
                 if showsPanel {
@@ -447,17 +452,20 @@ struct AssistantOverlayRoot: View {
                     // строкой состояния.
                     let bottom = (typing && keyboard > 0 ? keyboard : 0) + 8
                     let full = geo.size.height - overlay.safeInsets.top - 8 - bottom
+                    // Лист поднимается над экраном, а шар в это время перелетает в его шапку (`nikaFlight`).
                     NikaSheet(maxHeight: max(220, full))
                         .assistantHitArea()
                         .padding(.horizontal, 8)
                         .padding(.bottom, bottom)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity
+                                    : .offset(y: 40).combined(with: .scale(scale: 0.97, anchor: .bottom)).combined(with: .opacity))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86), value: showsPanel)
+        .environment(\.nikaOrbFlight, NikaOrbFlight(space: orbSpace, id: flightID))
+        .animation(MaketMotion.resolved(showsPanel ? Self.sheetIn : MaketMotion.sheetOut, reduceMotion: reduceMotion), value: showsPanel)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsOrb)
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: keyboard)
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: typing)
@@ -467,6 +475,7 @@ struct AssistantOverlayRoot: View {
         .onPreferenceChange(NikaOrbFrameKey.self) { rect in
             MainActor.assumeIsolated {
                 orbFrame = rect
+                if let rect { lastOrbFrame = rect }
                 AssistantOverlay.shared.setOrbRect(rect)
             }
         }
@@ -476,9 +485,27 @@ struct AssistantOverlayRoot: View {
         .onChange(of: panelOpen && !showsPanel) { _, hidden in VoiceAssistantModel.shared.panelHidden(hidden) }
         .onReceive(VoiceAssistantModel.shared.$typing.removeDuplicates()) { typing = $0 }
         .onReceive(AssistantKeyboard.shared.$height.removeDuplicates()) { keyboard = $0 }
-        .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { panelOpen = $0 }
+        .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { open in
+            panelOpen = open
+            // Закрыли — шар на экране всплывает на месте, а не летит из шапки обратно.
+            if !open { flightID = UUID() }
+        }
         .onReceive(AssistantBus.shared.$hideFloatingOrb.removeDuplicates()) { hideOrb = $0 }
         .onReceive(HelperCenter.shared.$tourStep.removeDuplicates()) { tourStep = $0 }
+    }
+
+    /// Шар перелетает в шапку листа за 0,56 с.
+    private static let sheetIn = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56)
+
+    /// Шар уходит в лист (перелёт делает `nikaFlight`) и всплывает на своём месте, когда лист закрыли.
+    private func orbTransition(_ size: CGSize) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let frame = lastOrbFrame ?? CGRect(x: size.width - 72, y: size.height - 160, width: 60, height: 60)
+        let anchor = UnitPoint(x: frame.midX / max(size.width, 1), y: frame.midY / max(size.height, 1))
+        return .asymmetric(
+            insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity)
+                .animation(.spring(response: 0.42, dampingFraction: 0.62).delay(0.12)),
+            removal: .opacity)
     }
 
     // MARK: Первая подсказка над шаром

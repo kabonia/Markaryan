@@ -154,6 +154,7 @@ struct NikaFloatingOrb: View {
                 : rest
 
             NikaOrb(size: orb, isOff: isOff)
+                .nikaFlight("orb")
                 .frame(width: touch, height: touch)
                 .contentShape(Circle())
                 .scaleEffect(dragging ? 1.1 : 1)
