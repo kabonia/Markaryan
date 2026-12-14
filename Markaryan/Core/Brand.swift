@@ -17,6 +17,12 @@ enum Brand {
         if code.hasPrefix("zh") { return "建筑规划" }
         return "BuildPlan"
     }
+    /// Стиль «Макет» в документах, чертежах и водяных знаках: белый гипс и одна зелёная деталь.
+    /// `markGreen` (#1FA67F) — знаки, линии и крупные заголовки; `markGreenText` (#138566) — мелкий текст на белом
+    /// (у #1FA67F контраст с белым около 3:1 — для строк в 7–9 пт мало).
+    static let markGreen = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)
+    static let markGreenText = UIColor(red: 0.075, green: 0.522, blue: 0.400, alpha: 1)
+    static let markInk = UIColor(red: 0.09, green: 0.12, blue: 0.15, alpha: 1)
     static var tagline: String { "Сметы, замеры и дизайн для стройки и ремонта".tr }
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
@@ -432,16 +438,26 @@ enum BrandGraphics {
             image.draw(in: CGRect(origin: .zero, size: size))
             let fontSize = max(12, size.width * 0.026)
             let text = "\(Brand.name)" as NSString
+            // Стиль «Макет»: белая «гипсовая» плашка с мягкой тенью, одна зелёная точка и тёмная надпись.
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
-                .foregroundColor: UIColor.white
+                .foregroundColor: Brand.markInk
             ]
             let textSize = text.size(withAttributes: attributes)
             let padding = fontSize * 0.7
-            let badge = CGRect(x: size.width - textSize.width - padding * 3, y: size.height - textSize.height - padding * 3, width: textSize.width + padding * 2, height: textSize.height + padding)
-            UIColor.black.withAlphaComponent(0.45).setFill()
-            UIBezierPath(roundedRect: badge, cornerRadius: badge.height / 2).fill()
-            text.draw(at: CGPoint(x: badge.minX + padding, y: badge.minY + padding / 2), withAttributes: attributes)
+            let dot = fontSize * 0.5, gap = fontSize * 0.4
+            let width = textSize.width + dot + gap + padding * 2
+            let badge = CGRect(x: size.width - width - padding, y: size.height - textSize.height - padding * 3, width: width, height: textSize.height + padding)
+            if let cg = UIGraphicsGetCurrentContext() {
+                cg.saveGState()
+                cg.setShadow(offset: CGSize(width: 0, height: fontSize * 0.12), blur: fontSize * 0.5, color: UIColor.black.withAlphaComponent(0.22).cgColor)
+                UIColor.white.withAlphaComponent(0.94).setFill()
+                UIBezierPath(roundedRect: badge, cornerRadius: badge.height / 2).fill()
+                cg.restoreGState()
+            }
+            Brand.markGreen.setFill()
+            UIBezierPath(ovalIn: CGRect(x: badge.minX + padding, y: badge.midY - dot / 2, width: dot, height: dot)).fill()
+            text.draw(at: CGPoint(x: badge.minX + padding + dot + gap, y: badge.minY + padding / 2), withAttributes: attributes)
         }
     }
 }

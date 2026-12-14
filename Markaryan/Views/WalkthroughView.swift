@@ -3487,7 +3487,11 @@ enum WalkthroughVideo {
         let unit = size.width / (vertical ? 1080 : 1920)
         let mark = NSAttributedString(string: "\(Brand.name) · \(title)", attributes: [.font: UIFont.systemFont(ofSize: 24 * unit, weight: .semibold), .foregroundColor: UIColor.white.withAlphaComponent(0.8)])
         let markSize = mark.size()
-        mark.draw(at: CGPoint(x: size.width - markSize.width - 44 * unit, y: size.height - markSize.height - (vertical ? 140 : 40) * unit))
+        let markAt = CGPoint(x: size.width - markSize.width - 44 * unit, y: size.height - markSize.height - (vertical ? 140 : 40) * unit)
+        mark.draw(at: markAt)
+        // Одна зелёная деталь стиля «Макет» — точка перед названием.
+        Brand.markGreen.setFill()
+        UIBezierPath(ovalIn: CGRect(x: markAt.x - 22 * unit, y: markAt.y + markSize.height / 2 - 6 * unit, width: 12 * unit, height: 12 * unit)).fill()
         if dark > 0.001 {
             cg.setFillColor(UIColor.black.withAlphaComponent(CGFloat(min(1, dark))).cgColor)
             cg.fill(CGRect(origin: .zero, size: size))
@@ -3527,7 +3531,11 @@ enum WalkthroughVideo {
         // Знак приложения и название объекта.
         let mark = NSAttributedString(string: "\(Brand.name) · \(title)", attributes: [.font: UIFont.systemFont(ofSize: 24 * unit, weight: .semibold), .foregroundColor: UIColor.white.withAlphaComponent(0.8)])
         let markSize = mark.size()
-        mark.draw(at: CGPoint(x: size.width - markSize.width - 44 * unit, y: size.height - markSize.height - (vertical ? 140 : 40) * unit))
+        let markAt = CGPoint(x: size.width - markSize.width - 44 * unit, y: size.height - markSize.height - (vertical ? 140 : 40) * unit)
+        mark.draw(at: markAt)
+        // Одна зелёная деталь стиля «Макет» — точка перед названием.
+        Brand.markGreen.setFill()
+        UIBezierPath(ovalIn: CGRect(x: markAt.x - 22 * unit, y: markAt.y + markSize.height / 2 - 6 * unit, width: 12 * unit, height: 12 * unit)).fill()
         if dark > 0.001 {
             cg.setFillColor(UIColor.black.withAlphaComponent(CGFloat(min(1, dark))).cgColor)
             cg.fill(CGRect(origin: .zero, size: size))
