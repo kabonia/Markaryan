@@ -2424,6 +2424,13 @@ struct WalkthroughView: View {
             cineReady = CineWalkStore.ready(key)
             // Прогулка открывается сразу с джойстиком; кино‑прогулка снимается отдельно, из меню «Снять».
             await model.build()
+            // Закрыли на экране сборки — поверх ушедшего экрана ничего не открываем (кино, остановку маршрута), просьбы гасим.
+            if Task.isCancelled {
+                Self.startStop = nil
+                Self.startCine = false
+                Self.startEvening = false
+                return
+            }
             // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
             CineWalkPipeline.liveStage = model.stage
             // Открыли у окна («Вид из окна») или на остановке маршрута — там и остаёмся, 360° не перехватывает вход.
