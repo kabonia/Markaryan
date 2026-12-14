@@ -2601,8 +2601,8 @@ enum EstimatePDFRenderer {
     private static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
     private static let left: CGFloat = 32
     private static let width: CGFloat = 531
-    private static let accent = UIColor(red: 0.95, green: 0.42, blue: 0.22, alpha: 1)
-    private static let accentDark = UIColor(red: 0.75, green: 0.29, blue: 0.12, alpha: 1)
+    private static let accent = Brand.markGreen
+    private static let accentDark = Brand.markGreenText
     private static let columnsX: [CGFloat] = [left, left + 22, left + 210, left + 252, left + 310, left + 385, left + 458]
     private static let columnsWidth: [CGFloat] = [20, 184, 40, 55, 70, 70, 73]
     private static let contentBottom: CGFloat = 770

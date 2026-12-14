@@ -903,7 +903,7 @@ private final class ProposalLayout {
 
     // «Изумруд с золотом» — the app's palette on white paper.
     private let ink = UIColor(red: 0.086, green: 0.141, blue: 0.122, alpha: 1)
-    private let emerald = UIColor(red: 0.059, green: 0.420, blue: 0.333, alpha: 1)
+    private let emerald = Brand.markGreenText
     private let gold = UIColor(red: 0.580, green: 0.435, blue: 0.157, alpha: 1)
     private let muted = UIColor(red: 0.400, green: 0.392, blue: 0.361, alpha: 1)
     private let goldTint = UIColor(red: 0.965, green: 0.925, blue: 0.835, alpha: 1)
