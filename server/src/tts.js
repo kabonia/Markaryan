@@ -135,21 +135,48 @@ const PROVIDERS = {
 export const activeProviders = () => config.tts.providers.filter((name) => PROVIDERS[name]?.ready());
 export const available = () => activeProviders().length > 0;
 
-/** OpenRouter: модели по очереди; ключ или деньги кончились — дальше другие модели не пробуем. */
-async function speakOpenRouter(input, { deadline }) {
-  let lastError;
-  for (const model of config.openrouter.ttsModels) {
-    const left = deadline - Date.now();
-    if (left < 1_500) break;
-    try {
-      return await openrouter.speech({ ...input, model, timeoutMs: Math.min(config.tts.attemptMs, left) });
-    } catch (error) {
-      lastError = error;
-      console.warn(`[tts] openrouter ${model}: ${error.message}`);
-      if (error.stopProvider || error.outOfFunds) break;
-    }
-  }
-  throw lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true });
+/**
+ * OpenRouter: модели по очереди; ключ или деньги кончились — дальше другие модели не пробуем. Модель упала — сразу
+ * следующая; молчит дольше TTS_HEDGE_MS — следующая запускается рядом, отвечает первая успевшая (вторая оплачивается
+ * только в такие медленные разы).
+ */
+function speakOpenRouter(input, { deadline }) {
+  const models = config.openrouter.ttsModels;
+  const hedge = config.tts.hedgeMs;
+  return new Promise((resolve, reject) => {
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let stop = false;
+    let lastError;
+    let timer;
+    const finish = (settle, value) => { if (done) return; done = true; clearTimeout(timer); settle(value); };
+    const launch = () => {
+      clearTimeout(timer);
+      if (done) return;
+      const left = deadline - Date.now();
+      if (stop || next >= models.length || left < 1_500) {
+        if (!running) finish(reject, lastError || new ApiError(504, 'Озвучка не успела. Попробуйте ещё раз.', { retryable: true }));
+        return;
+      }
+      const model = models[next];
+      next += 1;
+      running += 1;
+      if (hedge > 0 && next < models.length) timer = setTimeout(launch, hedge);
+      openrouter.speech({ ...input, model, timeoutMs: Math.min(config.tts.attemptMs, left) }).then(
+        (result) => { running -= 1; finish(resolve, result); },
+        (error) => {
+          running -= 1;
+          if (done) return;
+          lastError = error;
+          console.warn(`[tts] openrouter ${model}: ${error.message}`);
+          if (error.stopProvider || error.outOfFunds) stop = true;
+          launch();
+        },
+      );
+    };
+    launch();
+  });
 }
 
 async function synthesize(input) {
