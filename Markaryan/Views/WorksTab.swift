@@ -47,6 +47,7 @@ struct WorksTabView: View {
     @State private var newObject = false
     @State private var newName = ""
     @State private var newTask = false
+    @State private var success = false
 
     private var book: ObjectWorks { store.objectWorks }
 
@@ -60,10 +61,10 @@ struct WorksTabView: View {
                     Button("График работ") { route = .schedule }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
-                weekStrip
-                onSite
-                waiting
-                sections
+                weekStrip.maketAppear(1)
+                onSite.maketAppear(2)
+                waiting.maketAppear(3)
+                sections.maketAppear(4)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -78,8 +79,10 @@ struct WorksTabView: View {
         .sheet(isPresented: $newTask) {
             NewProjectTaskSheet { title, assignee, dueDate, notes in
                 store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
+                success = true
             }
         }
+        .overlay { MaketSuccess(isPresented: $success) }
         .alert("Новый объект", isPresented: $newObject) {
             TextField("Например, дача", text: $newName)
             Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
@@ -114,7 +117,7 @@ struct WorksTabView: View {
                     .background(on ? Theme.accent : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .buttonStyle(MaketPressStyle(scale: 0.95))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -338,7 +341,7 @@ struct WorksTabView: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 }
 
@@ -375,8 +378,8 @@ struct WorkScheduleMaketView: View {
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 } else {
-                    summary(items)
-                    moved(items)
+                    summary(items).maketAppear(1)
+                    moved(items).maketAppear(2)
                     HStack(spacing: 8) {
                         MaketButton(title: "Работа", icon: "plus", primary: false) { creating = true }
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", primary: false) { fromEstimate() }
@@ -384,6 +387,7 @@ struct WorkScheduleMaketView: View {
                     WorkGantt(items: items) { opened = $0.id }
                         .padding(14)
                         .softCard(radius: 26)
+                        .maketAppear(3)
                     legend
                 }
             }

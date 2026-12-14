@@ -9,6 +9,8 @@ import CoreImage.CIFilterBuiltins
 /// or changes only what the user wrote. Nothing starts until the user has chosen and pressed «Сгенерировать».
 /// Every result is saved on the iPhone and can be corrected again in plain words.
 struct PhotoDesignView: View {
+    /// Дизайн готов — галочка и конфетти (на списании и ошибке их нет).
+    @State private var celebrate = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var billing = BillingCenter.shared
@@ -88,6 +90,7 @@ struct PhotoDesignView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
+        .overlay { MaketSuccess(isPresented: $celebrate) }
         .navigationTitle("Дизайн по фото").helperScreen("Дизайн по фото").featureIntro(.photoDesign)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
@@ -659,7 +662,7 @@ struct PhotoDesignView: View {
                 persist(result.image, model: result.title)
                 store.track("photo_design")
                 store.registerMeaningfulAction()
-                Haptics.success()
+                celebrate = true
             } catch {
                 self.error = error.localizedDescription; HelperCenter.shared.failed(error)
                 Haptics.warning()

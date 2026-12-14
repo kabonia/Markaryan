@@ -19,8 +19,8 @@ struct SupportView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                nikaRow
-                topicGrid
+                nikaRow.maketAppear(0)
+                topicGrid.maketAppear(1)
                 sectionTitle("Нужен человек?")
                 Button { compose(topic: presetTopic ?? "broken", feature: presetFeature) } label: {
                     HStack(spacing: 12) {
