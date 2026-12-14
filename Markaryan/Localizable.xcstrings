@@ -136752,6 +136752,28 @@
         }
       }
     },
+    "Переставить к другому краю": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the other edge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover al otro borde"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到另一侧"
+          }
+        }
+      }
+    },
     "Пересчитать по свежим ценам": {
       "extractionState": "manual",
       "localizations": {
@@ -178989,6 +179011,28 @@
         }
       }
     },
+    "Синий шар над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The blue orb above the tabs is the voice assistant. Tap it and just say what to do: “put the sofa by the window”, “count tiles for the bathroom”. You can drag the orb to the other edge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La esfera azul sobre las pestañas es el asistente de voz. Tócala y di qué hacer: «pon el sofá junto a la ventana», «calcula los azulejos del baño». Puedes arrastrar la esfera al otro borde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签栏上方的蓝色圆球就是语音助手。点一下，直接说要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。圆球可以拖到另一侧。"
+          }
+        }
+      }
+    },
     "Синхронизация": {
       "localizations": {
         "en": {
@@ -179264,52 +179308,6 @@
         }
       }
     },
-    "Скажите Максу, что сделать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tell Max what to do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dile a Max qué hacer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "告诉马克斯要做什么"
-          }
-        }
-      }
-    },
-    "Скажите Нике, что сделать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tell Nika what to do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dile a Nika qué hacer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "告诉妮卡要做什么"
-          }
-        }
-      }
-    },
     "Скажите голосом: «Потратил 20 тысяч на плитку» или «Задача купить клей».": {
       "extractionState": "manual",
       "localizations": {
@@ -179421,29 +179419,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "告诉助手"
-          }
-        }
-      }
-    },
-    "Скажите помощнику, что сделать": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tell the assistant what to do"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dile al asistente qué hacer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "告诉助手要做什么"
           }
         }
       }
@@ -197557,29 +197532,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "条目：%lld · 报价：%lld"
-          }
-        }
-      }
-    },
-    "Строка «Скажите…» над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The “Tell…” bar above the tabs is the voice assistant. Tap it and just say what to do: “put the sofa by the window”, “count tiles for the bathroom”."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La barra «Dile…» sobre las pestañas es el asistente de voz. Tócala y di qué hacer: «pon el sofá junto a la ventana», «calcula los azulejos del baño»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标签栏上方的“告诉……”长条就是语音助手。点一下，直接说要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。"
           }
         }
       }

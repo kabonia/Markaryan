@@ -369,7 +369,7 @@ struct InfoNote: View {
     }
 }
 
-/// Корень приложения: вкладки, плавающая панель со строкой помощника, листы и полноэкранные окна поверх всего.
+/// Корень приложения: вкладки, плавающая панель вкладок, листы и полноэкранные окна поверх всего (шар Ники — в окне помощника).
 ///
 /// Почему одна TabView и на iPhone: стеки NavigationStack всех вкладок живут всё время (TabView хранит их стек экранов,
 /// прокрутку и состояние, как раньше), работают onAppear/onDisappear вкладок (помощник знает экран,
@@ -462,7 +462,6 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .overlay { floatingBar }
-        .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
         .onChange(of: helper.tourStep) { _, step in tourChanged(step) }
@@ -546,24 +545,19 @@ struct RootView: View {
         }
     }
 
-    /// Плавающая панель вкладок со строкой помощника — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
+    /// Плавающая панель вкладок — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
             // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
             // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
-                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+                FloatingTabBar(selection: tabSelection)
                     // Настоящий верх панели (без сдвига при скрытии) — по нему вкладки оставляют место внизу прокрутки.
                     .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
-    }
-
-    /// Шар помощника на широком экране: плавает внизу справа (над системной полосой вкладок iOS 17).
-    @ViewBuilder private var regularOrb: some View {
-        if !compact { RegularOrb() }
     }
 
     /// Профиль на iPhone — лист с кнопкой «Готово».
@@ -578,38 +572,17 @@ struct RootView: View {
     }
 }
 
-/// Шар помощника на широком экране (iPad): внизу справа. Экраны со своим нижним доком (`.hidesFloatingTabBar()`)
-/// и клавиатура прячут его так же, как панель на iPhone, — чтобы шар не закрывал инструменты.
-private struct RegularOrb: View {
-    @ObservedObject private var bar = FloatingTabBarState.shared
-
-    var body: some View {
-        let visible = bar.isVisible
-        VoiceOrbButton(size: 60, tracksVisibility: false)
-            .padding(.trailing, 28)
-            .padding(.bottom, bottom)
-            .opacity(visible ? 1 : 0)
-            .scaleEffect(visible ? 1 : 0.6)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: visible)
-    }
-
-    private var bottom: CGFloat {
-        if #available(iOS 18.0, *) { return 24 }
-        return 64
-    }
-}
-
-/// TaskPill над плавающей панелью (выше строки помощника); когда панель спрятана — у нижнего края.
+/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
+/// ему место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
         TaskPill()
-            .padding(.leading, 12)
-            .padding(.trailing, compact ? 12 : 100)
+            .padding(.leading, orbOnLeft ? 84 : 12)
+            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
             .padding(.bottom, bottom)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
     }

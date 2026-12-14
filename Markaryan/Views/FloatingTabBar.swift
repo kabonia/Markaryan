@@ -210,40 +210,32 @@ extension View {
 
 // MARK: - Панель вкладок
 
-/// Плавающая стеклянная панель узкого экрана (iPhone), пристыкована к низу во всю ширину, скруглён только верх.
-/// Сверху — строка голосового помощника во всю ширину («Скажите Нике, что сделать»): касание — сразу голос (панель
-/// разговора поверх экрана), шар в строке слушает и говорит, как прежний шар. Под ней — три вкладки: Дом, Работы, Деньги.
-/// Студии (вкладка 2) и Профиля (4) в панели нет: Студию открывают ссылки и экраны, Профиль — аватар в шапке; пока
-/// открыты они, ни одна вкладка не подсвечена. Выбранная вкладка — акцентный текст на капсуле акцента 10 %.
-/// Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`. Первые два запуска над строкой помощника
-/// появляется подсказка «Скажите: …» (на «Доме», после онбординга и экскурсии). Текстовый чат — в Профиле → Поддержка.
+/// Плавающая стеклянная панель узкого экрана (iPhone), пристыкована к низу во всю ширину, скруглён только верх:
+/// вкладки Дом, Студия, Работы, Деньги. Профиля (4) в панели нет — он под аватаром в шапке; пока он открыт, ни одна
+/// вкладка не подсвечена. Выбранная вкладка — акцентный текст на капсуле акцента 10 %.
+/// Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`. Помощника в панели нет: шар Ники
+/// (`NikaFloatingOrb`) плавает над ней в окне помощника — на всех экранах один. Текстовый чат — в Профиле → Поддержка.
 struct FloatingTabBar: View {
     @Binding var selection: Int
-    /// Можно показать подсказку над строкой помощника (RootView: не во время экскурсии).
-    var allowsHint = true
 
     /// Вкладки панели по порядку — номера `store.tab`: Дом, Студия, Работы, Деньги.
     static let tabOrder = [0, 2, 3, 1]
 
-    /// От верха стекла до строки помощника.
-    static let capsuleTop: CGFloat = 8
-    /// Высота строки помощника.
-    static let capsuleHeight: CGFloat = 46
-    /// Зазор между строкой помощника и вкладками.
-    static let capsuleGap: CGFloat = 4
+    /// От верха стекла до ряда вкладок.
+    static let topPadding: CGFloat = 8
     /// Высота ряда вкладок.
     static let rowHeight: CGFloat = 54
-    /// Отступ строки помощника и ряда вкладок от краёв экрана.
+    /// Отступ ряда вкладок от краёв экрана.
     static let horizontalPadding: CGFloat = 12
-    /// Высота панели над нижним отступом (`bottomPadding`): строка помощника, зазор и вкладки.
-    static let height: CGFloat = capsuleTop + capsuleHeight + capsuleGap + rowHeight
+    /// Высота панели над нижним отступом (`bottomPadding`): отступ сверху и вкладки.
+    static let height: CGFloat = topPadding + rowHeight
     static let cornerRadius: CGFloat = 26
     /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
     static let sideMargin: CGFloat = 0
-    /// Шар помощника в строке «Скажите…».
-    static let orbSize: CGFloat = 30
-    /// На сколько что‑то выступает над верхом панели: ничего — шар живёт в строке помощника.
+    /// На сколько что‑то выступает над верхом панели: ничего — шар Ники плавает отдельно, в окне помощника.
     static let orbLift: CGFloat = 0
+    /// Шар Ники над вкладками, пока его не двигали: от низа безопасной зоны до шара.
+    static let nikaOrbBottom: CGFloat = 70
 
     /// Нижняя безопасная зона окна (полоска «домой»); 0 — у iPhone с кнопкой «Домой».
     static var windowSafeBottom: CGFloat {
@@ -279,59 +271,39 @@ struct FloatingTabBar: View {
         return CGPoint(x: x, y: size.height - bottomPadding - rowHeight / 2)
     }
 
-    /// Рамка строки помощника на экране размера `size` (вырез экскурсии).
+    /// Рамка шара Ники на экране размера `size` (вырез экскурсии): там, где он стоит над вкладками.
     static func assistantFrame(in size: CGSize) -> CGRect {
-        let inset = sideMargin + horizontalPadding
-        let top = size.height - bottomPadding - height + capsuleTop
-        return CGRect(x: inset, y: top, width: max(size.width - inset * 2, 0), height: capsuleHeight)
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let insets = (windows.first { $0.isKeyWindow } ?? windows.first)?.safeAreaInsets ?? .zero
+        return NikaFloatingOrb.restFrame(screen: size, insets: insets, defaultBottom: nikaOrbBottom)
     }
 
-    /// Подсказка над строкой помощника — не чаще раза за запуск.
-    private static var hintShownThisLaunch = false
-
     @ObservedObject private var state = FloatingTabBarState.shared
-    /// Своё имя помощника (пустое — «Ника» или «Макс» по голосу) — для «Скажите Нике…».
-    @ObservedObject private var memory = AssistantMemory.shared
-    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
-    @AppStorage("onboardingCompleted") private var onboardingCompleted = false
-    @AppStorage("onboardingVersion") private var onboardingVersion = 0
-    /// Сколько раз уже показали подсказку над строкой помощника (всего не больше двух).
-    @AppStorage("voiceHintShows") private var hintShows = 0
-    @State private var showsHint = false
-    /// Помощник слушает — в строке «Слушаю…» (своя копия флага шины: громкость меняется 15–20 раз в секунду).
-    @State private var listening = false
     @State private var bounces = [0, 0, 0, 0, 0]
     @Namespace private var namespace
 
     var body: some View {
         let visible = state.isVisible
-        VStack(spacing: Self.capsuleGap) {
-            assistantCapsule
-                .frame(height: Self.capsuleHeight)
-            HStack(spacing: 0) {
-                tab(0, "Дом", "house.fill")
-                tab(2, "Студия", "paintbrush.pointed.fill")
-                tab(3, "Работы", "hammer.fill")
-                tab(1, "Деньги", "rublesign.circle.fill")
-            }
-            .frame(height: Self.rowHeight)
+        HStack(spacing: 0) {
+            tab(0, "Дом", "house.fill")
+            tab(2, "Студия", "paintbrush.pointed.fill")
+            tab(3, "Работы", "hammer.fill")
+            tab(1, "Деньги", "rublesign.circle.fill")
         }
-        .padding(.top, Self.capsuleTop)
+        .frame(height: Self.rowHeight)
+        .padding(.top, Self.topPadding)
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.bottom, Self.bottomPadding)
         .glassSurface(in: UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: 0,
                                                  bottomTrailingRadius: 0, topTrailingRadius: Self.cornerRadius,
                                                  style: .continuous))
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
-        .overlay(alignment: .top) { hintBubble }
         .padding(.horizontal, Self.sideMargin)
         .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .accessibilityHidden(!visible)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: visible)
-        .task(id: hintAllowed) { await runHint() }
-        .onReceive(AssistantBus.shared.$assistantListening.removeDuplicates()) { listening = $0 }
     }
 
     // MARK: Вкладки
@@ -368,118 +340,6 @@ struct FloatingTabBar: View {
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
-    }
-
-    // MARK: Строка помощника
-
-    /// «Скажите Нике, что сделать» — имя в дательном падеже; своё имя помощника не склоняем — «помощнику».
-    private var prompt: Text {
-        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
-        case .nika: return Text("Скажите Нике, что сделать")
-        case .max: return Text("Скажите Максу, что сделать")
-        case .custom: return Text("Скажите помощнику, что сделать")
-        }
-    }
-
-    /// «Спросить Нику» / «Спросить Макса»; своё имя помощника не склоняем — «Спросить помощника».
-    private var askTitle: Text {
-        if AIConsent.shared.record?.granted == false { return Text("Ника недоступна") }
-        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
-        case .nika: return Text("Спросить Нику")
-        case .max: return Text("Спросить Макса")
-        case .custom: return Text("Спросить помощника")
-        }
-    }
-
-    /// «Спросить Нику» (стиль «Макет»): капсула справа над вкладками — шар и подпись. Касание — панель разговора,
-    /// помощник слушает. Место по высоте — прежнее (рамка строки помощника не меняется).
-    private var assistantCapsule: some View {
-        Button {
-            dismissHint()
-            VoiceOrbButton.openVoice()
-        } label: {
-            HStack(spacing: 8) {
-                CapsuleOrb(size: Self.orbSize)
-                Group {
-                    if listening { Text("Слушаю…") } else { askTitle }
-                }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(listening ? Theme.assistant : Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .contentTransition(.opacity)
-            }
-            .padding(.leading, 6).padding(.trailing, 16)
-            .frame(maxHeight: .infinity)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
-            .contentShape(Capsule())
-            .animation(.easeInOut(duration: 0.2), value: listening)
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .buttonStyle(PressScaleStyle(scale: 0.97))
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(prompt)
-        .accessibilityHint(Text("Голосовой помощник сразу начнёт слушать"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityShowsLargeContentViewer {
-            Label { prompt } icon: { Image(systemName: "mic.fill") }
-        }
-    }
-
-    /// Подсказка над строкой помощника (хвостик — вниз, к строке).
-    @ViewBuilder private var hintBubble: some View {
-        if showsHint {
-            VoiceHintBubble()
-                .onTapGesture { dismissHint() }
-                .alignmentGuide(.top) { d in d[.bottom] + 10 }
-                .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
-        }
-    }
-
-    // MARK: Подсказка над строкой помощника
-
-    private var hintAllowed: Bool {
-        allowsHint && state.isVisible && selection == 0
-            && onboardingCompleted && onboardingVersion >= LaunchGateView.onboardingCurrent
-    }
-
-    private func runHint() async {
-        guard hintAllowed else {
-            dismissHint()
-            return
-        }
-        guard !Self.hintShownThisLaunch, hintShows < 2 else { return }
-        try? await Task.sleep(nanoseconds: 1_600_000_000)
-        guard !Task.isCancelled, hintAllowed, !FeatureIntro.presenting else { return }
-        Self.hintShownThisLaunch = true
-        hintShows += 1
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { showsHint = true }
-        try? await Task.sleep(nanoseconds: 7_000_000_000)
-        guard !Task.isCancelled else { return }
-        dismissHint()
-    }
-
-    private func dismissHint() {
-        guard showsHint else { return }
-        withAnimation(.easeOut(duration: 0.25)) { showsHint = false }
-    }
-}
-
-/// Шар в строке помощника: волны идут за голосом, пока помощник слушает или говорит. Наблюдает шину сам — громкость
-/// меняется 15–20 раз в секунду и не должна перерисовывать всю панель.
-private struct CapsuleOrb: View {
-    let size: CGFloat
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    init(size: CGFloat) { self.size = size }
-
-    var body: some View {
-        VoiceOrb(size: size, listening: bus.assistantListening || voice.isSpeaking,
-                 level: bus.assistantListening ? bus.assistantLevel : voice.level)
     }
 }
 
@@ -655,36 +515,4 @@ struct VoiceOrbButton: View {
 
     /// Одно касание: открыть панель разговора и слушать (если панель открыта — как касание её шара).
     static func openVoice() { VoiceAssistantModel.shared.orbTapped() }
-}
-
-/// Первая подсказка над строкой помощника: тёмный пузырь «Скажите: «Убери ковёр в спальне»» с хвостиком вниз
-/// (тёмный и днём, и вечером).
-struct VoiceHintBubble: View {
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(OrbPalette.hintMint)
-            Text("Скажите:")
-                .foregroundStyle(Color.white)
-            Text("«Убери ковёр в спальне»")
-                .fontWeight(.heavy)
-                .foregroundStyle(OrbPalette.hintMint)
-        }
-        .font(.footnote.weight(.semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Theme.Day.ink)
-                .frame(width: 14, height: 14)
-                .rotationEffect(.degrees(45))
-                .offset(y: 6)
-        }
-        .background(Theme.Day.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 15, x: 0, y: 14)
-        .accessibilityElement(children: .combine)
-    }
 }
