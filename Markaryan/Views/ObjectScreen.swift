@@ -33,13 +33,13 @@ struct MaketRouteScreen: View {
         case .shopping: ShoppingListView()
         case .team: ScrollView { ObjectTeamCard().padding(20) }.background { Theme.background.ignoresSafeArea() }
         case .project: ProjectsTabView()
-        case .media: ProjectPhotoDiaryView()
-        case .export: ProjectsTabView()
+        case .media: ObjectMediaView()
+        case .export: ExportSendSheet(planID: nil)
         case .manualRoom: ManualRoomView()
         case .planFromImage: PlanFromImageView()
         case .camera: MaketCameraScreen()
         case .stage(let stage): StageScreenView(stage: stage)
-        case .room(let id): FloorPlanDetailView(planID: id)
+        case .room(let id): RoomScreenView(planID: id)
         case .roomDetail(let id): FloorPlanDetailView(planID: id)
         }
     }
@@ -102,6 +102,7 @@ struct ObjectScreenView: View {
     @State private var switching = false
     @State private var newObject = false
     @State private var newName = ""
+    @State private var export = false
 
     private var path: MaketPath { MaketPath.active(store) }
     private var rooms: [MaketRoomInfo] { MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks) }
@@ -157,6 +158,9 @@ struct ObjectScreenView: View {
         .hidesFloatingTabBar()
         .helperScreen("Объект")
         .navigationDestination(item: $route) { MaketRouteScreen(route: $0) }
+        // «Экспорт и отправка» — листом поверх экрана, а не переходом.
+        .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
+        .sheet(isPresented: $export) { ExportSendSheet(planID: selected) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .fullScreenCover(item: $liveWalk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }

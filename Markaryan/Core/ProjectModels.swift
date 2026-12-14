@@ -232,6 +232,13 @@ struct ProjectPhoto: Codable, Identifiable {
     let createdAt: Date
     var caption: String
     let filename: String
+    // Привязка к месту («Фото и файлы»): Optional — старые сохранения и соавторы на старой версии читаются как раньше.
+    /// Комната (id плана); nil — фото объекта целиком.
+    var roomID: UUID? = nil
+    /// Стена комнаты: номер стороны контура пола (0 — «Стена А»); nil — комната целиком.
+    var wall: Int? = nil
+    /// Скрытые работы — снято до закрытия стены или пола (трассы, гидроизоляция, армирование).
+    var hidden: Bool? = nil
 }
 struct PriceLine: Codable, Identifiable {
     let code: String

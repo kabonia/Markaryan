@@ -904,9 +904,15 @@ extension SmetaProBackup {
     /// Фото в объект: уменьшается до 2560 px по длинной стороне и пишется не на главном потоке — снимок 24/48 Мп
     /// больше не «замораживает» экран и не отклоняется как слишком большой. В списке фото появляется, когда файл записан.
     func addProjectPhoto(_ image: UIImage, caption: String) throws {
+        try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
+    }
+
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены).
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
-        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename)
+        let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
+                                 roomID: roomID, wall: wall, hidden: hidden)
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
@@ -955,6 +961,17 @@ extension SmetaProBackup {
         let url = folder.appendingPathComponent(photo.filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
+    /// Перепривязать фото: комната, стена, «скрытые работы», подпись.
+    func updateProjectPhoto(_ id: UUID, roomID: UUID?, wall: Int?, hidden: Bool?, caption: String? = nil) {
+        guard let index = projectPhotos.firstIndex(where: { $0.id == id }) else { return }
+        var photo = projectPhotos[index]
+        photo.roomID = roomID
+        photo.wall = wall
+        photo.hidden = hidden
+        if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        projectPhotos[index] = photo
+    }
+
     func deleteProjectPhotos(at offsets: IndexSet) {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)

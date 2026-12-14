@@ -715,6 +715,8 @@ struct MaketModelView: View {
     var chipIDs: Set<UUID>? = nil
     /// false — макет только смотрят (карточка на главной): без касаний и поворота.
     var interactive = true
+    /// Замечания на макете: красные номера с подписью.
+    var pins: [MaketPin] = []
     /// Отступы, чтобы макет не прятался под шапку и шторку.
     var insets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
 
@@ -735,6 +737,9 @@ struct MaketModelView: View {
                     ForEach(layout.rooms.filter { chipIDs?.contains($0.id) ?? true }) { room in
                         chip(room, at: projection.point(room.label, z: 0))
                     }
+                }
+                ForEach(pins) { pin in
+                    MaketPinView(pin: pin).position(projection.point(pin.point, z: 0))
                 }
             }
             .contentShape(Rectangle())
@@ -938,5 +943,79 @@ struct MaketRow<Trailing: View>: View {
 @MainActor enum MaketDemo {
     static func open() {
         AssistantBus.shared.openStudio(demo: true, mode: .inside)
+    }
+}
+
+// MARK: - Замечания на макете
+
+struct MaketPin: Identifiable {
+    let id: Int
+    let point: PlanPoint
+    /// Уже переведённая подпись.
+    let title: String
+}
+
+/// Красный номер с подписью над точкой на полу.
+struct MaketPinView: View {
+    let pin: MaketPin
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(verbatim: "\(pin.id)").font(.caption.weight(.heavy)).foregroundStyle(Color.white)
+                    .frame(width: 22, height: 22).background(Theme.danger, in: Circle())
+                Text(pin.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink).lineLimit(1)
+            }
+            .padding(.leading, 5).padding(.trailing, 12)
+            .frame(minHeight: 32)
+            .background(Color.white, in: Capsule())
+            .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
+            Rectangle().fill(Color.white).frame(width: 2, height: 14)
+            Circle().fill(Theme.danger).frame(width: 10, height: 10).overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+        }
+        .fixedSize()
+        .offset(y: -28)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(pin.id). " + pin.title))
+    }
+}
+
+/// Стены комнаты: стороны контура пола с буквами «Стена А», «Стена Б»…
+enum MaketWalls {
+    static func letter(_ index: Int) -> String {
+        let ru = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З", "И", "К", "Л", "М", "Н", "О", "П", "Р"]
+        let en = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"]
+        let list = AppLanguage.isRussian ? ru : en
+        return index >= 0 && index < list.count ? list[index] : "\(index + 1)"
+    }
+
+    /// «Стена Б» (переведено).
+    static func title(_ index: Int) -> String { String(format: "Стена %@".tr, letter(index)) }
+
+    /// Стороны контура: начало, конец, длина.
+    static func sides(_ plan: FloorPlan) -> [(a: PlanPoint, b: PlanPoint, length: Double)] {
+        let outline = plan.outline
+        guard outline.count >= 3 else { return [] }
+        return outline.indices.map { i in
+            let a = outline[i], b = outline[(i + 1) % outline.count]
+            return (a, b, a.distance(to: b))
+        }
+    }
+}
+
+extension MaketRoomInfo {
+    /// Задачи комнаты: в тексте задачи упомянута комната (как у статусов на макете).
+    static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
+        let rooms = plans.sorted { $0.createdAt < $1.createdAt }
+        guard let plan = rooms.first(where: { $0.id == planID }) else { return [] }
+        let bases = rooms.map { LiveHomeRooms.firstWord($0.name) }
+        var counts: [String: Int] = [:]
+        for base in bases where !base.isEmpty { counts[base, default: 0] += 1 }
+        let base = LiveHomeRooms.firstWord(plan.name)
+        let full = plan.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let unique = !base.isEmpty && counts[base] == 1
+        return tasks.map { LiveHomeTaskText($0) }
+            .filter { unique ? $0.mentions(base) : (full.count >= 3 && $0.text.contains(full)) }
+            .map(\.task)
     }
 }

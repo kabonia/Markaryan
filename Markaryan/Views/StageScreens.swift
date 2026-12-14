@@ -19,6 +19,7 @@ struct StageScreenView: View {
     @State private var launch: ShowcaseItem?
     @State private var watch: ShowcaseStart?
     @State private var askAI = false
+    @State private var export = false
 
     var body: some View {
         let path = MaketPath.active(store)
@@ -75,6 +76,8 @@ struct StageScreenView: View {
         .hidesFloatingTabBar()
         .helperScreen(stage.title)
         .navigationDestination(item: $route) { MaketRouteScreen(route: $0) }
+        .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
+        .sheet(isPresented: $export) { ExportSendSheet(planID: nil) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .sheet(isPresented: $askAI) {
             MaketAIPriceSheet(title: "Примерить другой стиль", subtitle: "ИИ нарисует комнату по вашему плану и фото",
