@@ -608,6 +608,7 @@ struct MaketPhotoViewer: View {
     @State private var wall: Int?
     @State private var hidden = false
     @State private var confirmDelete = false
+    @State private var openWall = false
 
     var body: some View {
         NavigationStack {
@@ -620,6 +621,31 @@ struct MaketPhotoViewer: View {
                 Section {
                     if !photo.caption.isEmpty { Text(photo.caption).foregroundStyle(Theme.ink) }
                     Text(photo.createdAt.formatted(date: .long, time: .shortened)).foregroundStyle(Theme.muted)
+                    if photo.roomID != nil, let index = photo.wall {
+                        Button { openWall = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "square.3.layers.3d").foregroundStyle(Theme.ink)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(String(format: "%@ в макете".tr, MaketWalls.title(index))).foregroundStyle(Theme.ink)
+                                    Text("где трубы и где можно сверлить").font(.footnote).foregroundStyle(Theme.muted)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    HStack(spacing: 0) {
+                        if let url = store.projectPhotoURL(photo) {
+                            ShareLink(item: url) { action("square.and.arrow.up", "Поделиться") }
+                                .buttonStyle(.plain)
+                        }
+                        Button { hidden.toggle(); Haptics.selection() } label: {
+                            action(hidden ? "eye.slash" : "square.3.layers.3d", hidden ? "Не скрытые" : "Скрытые")
+                        }
+                        .buttonStyle(.plain)
+                        Button { confirmDelete = true } label: { action("trash", "Удалить") }
+                            .buttonStyle(.plain)
+                    }
                 }
                 Section {
                     Picker("Комната", selection: $room) {
@@ -638,17 +664,14 @@ struct MaketPhotoViewer: View {
                 } header: {
                     Text("Где снято")
                 }
-                Section {
-                    if let url = store.projectPhotoURL(photo) {
-                        ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
-                    }
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить фото", systemImage: "trash") }
-                }
             }
             .scrollContentBackground(.hidden)
             .background { Theme.background.ignoresSafeArea() }
             .navigationTitle(Text("Фото"))
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $openWall) {
+                if let room = photo.roomID, let index = photo.wall { WallUnderTileView(planID: room, wall: index) }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Готово") {
@@ -671,5 +694,14 @@ struct MaketPhotoViewer: View {
             wall = photo.wall
             hidden = photo.hidden == true
         }
+    }
+
+    private func action(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .contentShape(Rectangle())
     }
 }

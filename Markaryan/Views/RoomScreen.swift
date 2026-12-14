@@ -434,7 +434,7 @@ struct MaketAfterInline: View {
                             Text("по фото этой комнаты").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 6)
-                        Text("ИИ · " + MaketPrice.label(MaketPrice.credits(.photoDesignStyle)))
+                        Text(String(format: "ИИ · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesignStyle))))
                             .font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Theme.assistantTint, in: Capsule())

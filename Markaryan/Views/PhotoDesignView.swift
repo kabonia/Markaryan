@@ -284,34 +284,62 @@ struct PhotoDesignView: View {
         return nil
     }
 
+    /// Цена следующего варианта: новый стиль к уже сделанному дизайну — «другой стиль», иначе — вариант (цены — с сервера).
+    private var variantPrice: Int? {
+        if let record, mode == .redesign, let style, let made = record.style, made != style.id {
+            return MaketPrice.credits(.photoDesignStyle)
+        }
+        return MaketPrice.credits(.photoDesign)
+    }
+
+    /// Остался пакет картинок — платится из него, а не кредитами.
+    private var packLeft: Int {
+        guard billing.me?.enabled == true else { return 0 }
+        return billing.me?.packs?[BillingView.packKey("imageEdit")] ?? 0
+    }
+
+    /// Цена варианта на кнопке и в блоке: «4 кр.», «бесплатно» или «Из пакета».
+    private var variantLabel: String { packLeft > 0 ? "Из пакета".tr : MaketPrice.label(variantPrice) }
+
+    /// Блок цены до запуска: «4 кр. | за один вариант · ≈ 30 секунд / У вас 38 кр. · не выйдет — вернём».
+    private var priceBox: some View {
+        HStack(spacing: 12) {
+            Text(variantLabel)
+                .font(.system(size: 26, weight: .heavy)).tracking(-0.5).monospacedDigit()
+                .foregroundStyle(Theme.assistant).lineLimit(1).minimumScaleFactor(0.6)
+            Rectangle().fill(Theme.hairline).frame(width: 1, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("за один вариант · ≈ 30 секунд").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                Group {
+                    if let balance = MaketPrice.balance {
+                        Text(String(format: "У вас %lld кр. · не выйдет — вернём".tr, balance))
+                    } else {
+                        Text("Не выйдет — кредиты вернутся сами")
+                    }
+                }
+                .font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+    }
+
+    /// «Показать · 4 кр.» и «Отменить» — как в макете; пока не всё выбрано, подсказка над кнопкой.
     private var generateButton: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PrimaryButton(title: isLoading ? "ИИ работает…" : (results.isEmpty ? "Сгенерировать" : "Сгенерировать ещё вариант"), icon: "wand.and.stars") { generate() }
-                .disabled(isLoading || missingChoice != nil)
-                .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
+        VStack(alignment: .leading, spacing: 10) {
+            priceBox
             if let missingChoice, !isLoading {
                 Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     .symbolEffect(.bounce, value: missingChoice)
             }
-            if !isLoading { PaidNote(kind: "imageEdit") }
-        }
-    }
-
-    /// Следующий шаг после результата: ремонт по этому же фото — размеры комнаты → материалы, цены, смета (без лидара).
-    private func nextStep(source: UIImage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KickerLabel("Что дальше", icon: "arrow.right.circle.fill")
-            NavigationLink { PhotoRoomView(initialPhotos: [source]) } label: {
-                HStack(spacing: 8) {
-                    Text("Размеры и материалы по этому фото").font(.headline).multilineTextAlignment(.center)
-                    Image(systemName: "ruler").font(.subheadline.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
-                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            HStack(spacing: 10) {
+                MaketButton(title: isLoading ? "ИИ работает…" : String(format: "Показать · %@".tr, variantLabel), icon: "wand.and.stars", fill: true) { generate() }
+                    .disabled(isLoading || missingChoice != nil)
+                    .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
+                MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
-            .buttonStyle(PremiumPressStyle())
-            Text("ИИ оценит размеры комнаты по фото и посчитает материалы и смету.").font(.caption).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -349,66 +377,126 @@ struct PhotoDesignView: View {
     }
 
     private func resultCard(before: UIImage, after: UIImage) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    KickerLabel("Результат", icon: "sparkles")
-                    Text("\(room?.title ?? "Дизайн")\(style.map { " · \($0.title)" } ?? "")").font(.cardTitle).foregroundStyle(Theme.ink)
-                }
-                Spacer()
-                if results.count > 1 {
-                    Text("Вариант \(shown + 1) из \(results.count)").font(.caption).foregroundStyle(Theme.muted)
-                        .contentTransition(.numericText(value: Double(shown)))
-                }
+        let fixPrice = packLeft > 0 ? "Из пакета".tr : MaketPrice.label(MaketPrice.credits(.photoDesign))
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(format: "%@ · как станет".tr, (room ?? .other).title.tr)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text([style?.title.tr, String(format: "вариант %lld из %lld".tr, shown + 1, results.count)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
+            // Шторка «Сейчас / Как станет» с меткой «Сделано ИИ».
             BeforeAfterSlider(before: before, after: after)
-                .frame(height: 320)
+                .frame(height: 300)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .onTapGesture(count: 2) { opened = FloorPlanDetailView.PhotoSheetItem(image: after) }
-            Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.caption2).foregroundStyle(Theme.muted)
             if resultModels.indices.contains(shown) {
                 Label("Сделано: \(resultModels[shown])", systemImage: "cpu").font(.caption).foregroundStyle(Theme.muted)
             }
-            if results.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(results.enumerated()), id: \.offset) { index, image in
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 84, height: 62).clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(index == shown ? Theme.accent : .clear, lineWidth: 2.5))
-                                .scaleEffect(index == shown ? 1.05 : 1)
-                                .onTapGesture { Haptics.selection(); withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shown = index } }
-                        }
+            // Варианты, а рядом сразу «Ещё вариант» и «Поправить» — с ценой до запуска.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(results.enumerated()), id: \.offset) { index, image in
+                        Image(uiImage: image).resizable().scaledToFill().frame(width: 84, height: 64).clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(index == shown ? Theme.accent : .clear, lineWidth: 2))
+                            .overlay(alignment: .topLeading) {
+                                Text(verbatim: "\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(.black.opacity(0.55), in: Capsule()).padding(5)
+                            }
+                            .onTapGesture { Haptics.selection(); withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shown = index } }
+                            .accessibilityLabel(Text(String(format: "вариант %lld из %lld".tr, index + 1, results.count)))
+                            .accessibilityAddTraits(.isButton)
                     }
+                    variantTile("Ещё вариант", icon: "sparkles", price: variantLabel, color: Theme.assistant) { generate() }
+                        .disabled(isLoading || missingChoice != nil)
+                    variantTile("Поправить", icon: "pencil", price: fixPrice, color: Theme.inkSecondary) { correctionFocused = true }
+                        .disabled(isLoading)
                 }
+                .padding(.vertical, 2)
             }
             VStack(alignment: .leading, spacing: 8) {
-                KickerLabel("Внести правку", icon: "text.bubble.fill")
-                TextField("Например: сделай стены темнее, убери люстру, добавь растения", text: $correction, axis: .vertical)
+                TextField("Что поправить: сделай стены темнее, убери люстру, добавь растения", text: $correction, axis: .vertical)
+                    .focused($correctionFocused)
                     .lineLimit(1...4).padding(12).fieldSurface()
-                Button { correct(after) } label: {
-                    Label("Применить к этому варианту", systemImage: "wand.and.rays").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(14).foregroundStyle(Theme.onAccent)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                if correctionFocused || !correction.isEmpty {
+                    MaketButton(title: String(format: "Поправить этот вариант · %@".tr, fixPrice), icon: "wand.and.rays", fill: true) { correct(after) }
+                        .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                PaidNote(kind: "imageEdit")
             }
+            if let style { styleContents(style) }
+            // Главные действия, как в макете: «В смету» (размеры и материалы по этому фото → смета) и «Отправить».
+            HStack(spacing: 10) {
+                NavigationLink { PhotoRoomView(initialPhotos: [before]) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.subheadline.weight(.bold))
+                        Text("В смету").font(.headline).lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Capsule().fill(Theme.accentGradient).shadow(color: Theme.accent.opacity(0.32), radius: 12, x: 0, y: 8))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                MaketButton(title: "Отправить", icon: "square.and.arrow.up", primary: false) { share(after) }
+            }
+            Text("«В смету»: ИИ оценит размеры комнаты по этому фото и посчитает материалы и смету.").font(.caption).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button { saveToPhotos(after) } label: { SecondaryActionLabel(title: saved ? "В Фото ✓" : "В Фото", icon: "square.and.arrow.down") }
                     .buttonStyle(PremiumPressStyle())
                 Button { addToProject(after) } label: { SecondaryActionLabel(title: addedToProject ? "В проекте" : "В проект", icon: addedToProject ? "checkmark" : "folder.badge.plus") }
                     .buttonStyle(PremiumPressStyle())
-                Button { share(after) } label: { SecondaryActionLabel(title: "", icon: "square.and.arrow.up") }
-                    .buttonStyle(PremiumPressStyle())
-                    .frame(width: 64)
-                    .accessibilityLabel("Поделиться")
             }
-            nextStep(source: before)
+            Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.caption2).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .softCard()
+    }
+
+    /// Плитка в ряду вариантов: «Ещё вариант · 4 кр.», «Поправить · 4 кр.».
+    private func variantTile(_ title: String, icon: String, price: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.subheadline.weight(.bold))
+                Text(title.tr).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            .foregroundStyle(color)
+            .frame(width: 96, height: 64)
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+    }
+
+    /// «Что в этом дизайне»: палитра и материалы выбранного стиля.
+    private func styleContents(_ style: DesignStyle) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Что в этом дизайне").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                Spacer()
+                Text("цены — в смете по обмеру").font(.caption).foregroundStyle(Theme.muted)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(style.materials.enumerated()), id: \.offset) { index, name in
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(style.palette.indices.contains(index) ? (Color(hex: style.palette[index]) ?? Theme.panelRaised) : Theme.panelRaised)
+                            .frame(width: 34, height: 34)
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+                        Text(name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer()
+                    }
+                    .padding(.vertical, 7)
+                    if index < style.materials.count - 1 { Divider().overlay(Theme.hairline).padding(.leading, 46) }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+        }
     }
 
     // MARK: Actions
@@ -554,7 +642,11 @@ struct PhotoDesignView: View {
         isLoading = true
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
-            let english = wishes.isEmpty ? "" : await store.englishPrompt(wishes)
+            var english = wishes.isEmpty ? "" : await store.englishPrompt(wishes)
+            let kept = PhotoDesignKeep.allCases.filter { keep.contains($0) }.map(\.english)
+            if !kept.isEmpty {
+                english += (english.isEmpty ? "" : ". ") + "Keep exactly as in the photo: " + kept.joined(separator: ", ")
+            }
             let prompt = mode.prompt(room: room ?? .other, style: style, wishesEnglish: english)
             let samples = await materials.preparedForRender(store)
             do {
@@ -956,5 +1048,52 @@ struct MadeByAIBadge: View {
         .padding(.horizontal, 9).padding(.vertical, 5)
         .glassSurface(in: Capsule(), tone: .dark)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Оставить как есть» в дизайне по фото: что ИИ не трогает.
+enum PhotoDesignKeep: String, CaseIterable, Identifiable {
+    case openings, pipes, floor
+    var id: String { rawValue }
+
+    /// Русский ключ.
+    var title: String {
+        switch self {
+        case .openings: "Окно и дверь"
+        case .pipes: "Трубы и розетки"
+        case .floor: "Пол"
+        }
+    }
+
+    var english: String {
+        switch self {
+        case .openings: "windows and doors (position, size, frames)"
+        case .pipes: "pipes, risers, sockets and switches"
+        case .floor: "the floor covering"
+        }
+    }
+}
+
+/// Стиль в ряду «Дизайн по фото»: квадрат 86 pt с картинкой стиля и галочкой, подпись снизу.
+struct PhotoDesignStyleTile: View {
+    let style: DesignStyle
+    let selected: Bool
+
+    var body: some View {
+        VStack(spacing: 5) {
+            StyleRoomIllustration(palette: style.palette)
+                .frame(width: 86, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2))
+                .overlay(alignment: .topTrailing) {
+                    if selected {
+                        Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                            .frame(width: 22, height: 22).background(Theme.accent, in: Circle()).padding(5)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+            Text(style.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 86)
+        }
     }
 }
