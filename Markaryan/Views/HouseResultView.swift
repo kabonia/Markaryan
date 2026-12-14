@@ -20,7 +20,7 @@ struct HouseScansView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
                     if loaded && scans.isEmpty {
-                        InfoNote(text: "Обмеров пока нет. Обойдите дом в разделе «3D‑обмер дома» — макет появится здесь через пару минут.")
+                        InfoNote(text: "Макетов пока нет. Обойдите дом в разделе «Макет дома снаружи» — он появится здесь через пару минут.")
                     }
                     ForEach(scans) { scan in
                         HStack(spacing: 10) {
@@ -38,7 +38,7 @@ struct HouseScansView: View {
                             }
                         }
                         .contextMenu {
-                            Button(role: .destructive) { toDelete = scan } label: { Label("Удалить обмер", systemImage: "trash") }
+                            Button(role: .destructive) { toDelete = scan } label: { Label("Удалить макет", systemImage: "trash") }
                         }
                     }
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
@@ -47,7 +47,7 @@ struct HouseScansView: View {
                 .readableWidth()
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Мои обмеры")
+            .navigationTitle("Мои макеты дома")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -55,7 +55,7 @@ struct HouseScansView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() } }
             }
-            .confirmationDialog("Удалить обмер? Макет и 3D‑модель удалятся с сервера.", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
+            .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель удалятся с сервера.", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
                 Button("Удалить", role: .destructive) { if let scan = toDelete { Task { await delete(scan) } } }
                 Button("Отмена", role: .cancel) { toDelete = nil }
             } message: {
@@ -99,7 +99,7 @@ struct HouseScansView: View {
             let fresh = try await uploader.list()
             for scan in fresh where waiting.contains(scan.id) && scan.status == "ready" {
                 Haptics.success()
-                BackgroundAI.notify(title: "Макет дома готов", body: "Откройте «Мои обмеры», чтобы посмотреть размеры и 3D‑модель.")
+                BackgroundAI.notify(title: "Макет дома готов", body: "Откройте «Мои макеты дома», чтобы посмотреть размеры и 3D‑модель.")
             }
             waiting = Set(fresh.filter { $0.status == "queued" || $0.status == "processing" }.map(\.id))
             let hidden = DataLedger.hiddenKeys(.houseScan)
@@ -122,7 +122,7 @@ struct HouseScanRow: View {
 
     private var statusText: String {
         switch scan.status {
-        case "uploading": return "Загрузка не закончена — откройте «3D‑обмер дома» и нажмите «Отправить»"
+        case "uploading": return "Загрузка не закончена — откройте «Макет дома снаружи» и нажмите «Отправить»"
         case "queued": return scan.queuePosition.map { $0 > 1 ? "В очереди: \($0)-й" : "Скоро начнём" } ?? "В очереди"
         case "processing": return scan.message ?? "Обрабатываем…"
         case "ready":
@@ -202,13 +202,13 @@ struct HouseResultView: View {
             .buttonStyle(PremiumCardPressStyle())
             .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
         HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
-        SaveToObjectButton(kind: .houseScan, id: scan.id, title: "3D‑обмер дома",
+        SaveToObjectButton(kind: .houseScan, id: scan.id, title: "Макет дома снаружи",
                            subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
     }
 
     /// Цифры обмера — по вкладкам, а не четырьмя карточками подряд.
     @ViewBuilder private var measuresBlock: some View {
-        SectionTitle(eyebrow: "Из обмера", title: "Размеры дома").padding(.top, 6).id("measures")
+        SectionTitle(eyebrow: "Из скана", title: "Размеры дома").padding(.top, 6).id("measures")
         PillSegmented(selection: $section.animation(.spring(response: 0.4, dampingFraction: 0.86)),
                       segments: sectionTabs.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
         sectionContent
@@ -231,7 +231,7 @@ struct HouseResultView: View {
                     model.appearStagger(index: 1)
                     statsRow.appearStagger(index: 2)
                     actionsGrid(proxy).appearStagger(index: 3)
-                    StepsBar(steps: ["Обмер", "Макет", "3D и рендер", "Смета"], current: 1,
+                    StepsBar(steps: ["Обход", "Макет", "3D и рендер", "Смета"], current: 1,
                              hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
                     FeatureGuideCard(.houseResult)
                     nextBlock
@@ -304,7 +304,7 @@ struct HouseResultView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            KickerLabel("3D‑обмер дома", icon: "house.lodge.fill")
+            KickerLabel("Макет дома снаружи", icon: "house.lodge.fill")
             Text(result.shapeTitle.map { "\($0.tr) дом" } ?? "Макет дома".tr).screenTitleStyle()
             Text(result.roofTitle.tr).captionStyle()
         }
@@ -384,7 +384,7 @@ struct HouseResultView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(result.roofTitle.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-            Text("Входит в этот обмер: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
+            Text("Входит в этот макет: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
             MeasureRow(title: "Уклон", measure: result.roof?.pitchDeg, unit: "°", digits: 1)

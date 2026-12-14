@@ -201,7 +201,7 @@ struct HouseScanView: View {
 
     private var title: String {
         switch phase {
-        case .intro: return "3D‑ОБМЕР ДОМА"
+        case .intro: return "МАКЕТ ДОМА СНАРУЖИ"
         case .scanning: return "ОБХОД ДОМА"
         case .control: return "КОНТРОЛЬНЫЙ РАЗМЕР"
         case .uploading: return "ОТПРАВКА"
@@ -214,23 +214,22 @@ struct HouseScanView: View {
     private var intro: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("3D‑обмер дома").screenTitleStyle().appearStagger(index: 0)
+                Text("Макет дома снаружи").screenTitleStyle().appearStagger(index: 0)
                 HeroImageCard(image: Image("DemoPinesHero"), title: "Обойдите дом с iPhone",
                               subtitle: "Точный 3D‑макет: стены, окна и крыша с размерами", tag: "Пример: «Дом в соснах»", height: 250)
                     .appearStagger(index: 1)
                 StepsBar(steps: ["Участок", "Обход дома", "Макет"], current: 0, hint: "по желанию впишите участок — затем «Начать обход»")
                     .padding(14).softCard(radius: 22)
                 FeatureGuideCard(.houseScan)
-                Text("Обойдите дом с iPhone — получите точный 3D‑макет дома с размерами стен, окон и крыши. Потом в нём можно менять крышу, фасад и окна и сразу видеть смету.")
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if HouseScanRecorder.canScanHouse { accuracyNote.appearStagger(index: 2) }
+                usesCard.appearStagger(index: 2)
+                if HouseScanRecorder.canScanHouse { accuracyNote.appearStagger(index: 3) }
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
                     Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                walkSteps.appearStagger(index: 3)
-                parcelCard.appearStagger(index: 4)
+                walkSteps.appearStagger(index: 4)
+                parcelCard.appearStagger(index: 5)
                 if HouseScanRecorder.canScanHouse {
                     PaidNote(kind: "houseScan")
                     PrimaryButton(title: "Начать обход", icon: "viewfinder") { beginScan() }
@@ -245,9 +244,9 @@ struct HouseScanView: View {
                     }
                 } else if HouseScanRecorder.isSupported {
                     // Без LiDAR макет не собрать (сервер откажет): не даём 10 минут ходить и грузить сотни МБ впустую.
-                    InfoNote(text: "Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro, начиная с iPhone 12 Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».")
+                    InfoNote(text: "Чтобы снять макет дома снаружи, нужен iPhone с LiDAR (модели Pro, начиная с iPhone 12 Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».")
                 } else {
-                    InfoNote(text: "На этом устройстве нет AR‑камеры. 3D‑обмер работает на iPhone XS и новее.")
+                    InfoNote(text: "На этом устройстве нет AR‑камеры. Дом снимается на iPhone XS и новее.")
                 }
                 if !pending.isEmpty { pendingList }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger) }
@@ -257,6 +256,33 @@ struct HouseScanView: View {
             .readableWidth()
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// Что получится из одного обхода и зачем это в жизни: по строке на каждую функцию макета.
+    private static let uses: [(icon: String, palette: IconPalette, title: String, text: String)] = [
+        ("cube.fill", .blue, "3D‑макет дома с размерами", "Длины стен, высоты, окна, двери и площадь крыши — без рулетки и лестницы."),
+        ("paintbrush.pointed.fill", .violet, "Примерка отделки", "Поменяйте кровлю, фасад и окна на своём доме и посмотрите результат до покупки."),
+        ("list.bullet.clipboard.fill", .orange, "Ведомость материалов и смета", "Сколько кровли, сайдинга и водостока купить и сколько это стоит. Можно разослать подрядчикам и сравнить цены."),
+        ("sun.max.fill", .amber, "Солнце, тени и тепло", "Где будет тень на террасе и грядках по часам, что утеплить в первую очередь, окупятся ли солнечные панели."),
+        ("pencil.and.ruler.fill", .teal, "Чертежи в PDF", "План, фасады и кровля — отдать строителям, приложить к согласованию или к объявлению о продаже.")
+    ]
+
+    private var usesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Что получится и зачем").font(.cardTitle).foregroundStyle(Theme.ink)
+            ForEach(Self.uses.indices, id: \.self) { index in
+                let use = Self.uses[index]
+                HStack(alignment: .top, spacing: 14) {
+                    GradientIconTile(use.icon, palette: use.palette, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(use.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(use.text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
     }
 
     private static let walkTips: [(String, String, IconPalette)] = [

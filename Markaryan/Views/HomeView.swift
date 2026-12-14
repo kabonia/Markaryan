@@ -395,8 +395,8 @@ struct HomeView: View {
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))
                 .livePeek(clip: "clip-docs", title: "Смета по документам")
-                IconTileButton("3D‑обмер дома", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
-                    .livePeek(clip: "clip-house", title: "3D‑обмер дома") { store.showHouseScan = true }
+                IconTileButton("Макет дома снаружи", symbol: "house.lodge.fill", palette: .amber, lead: "Обход", caption: "стены и крыша") { store.showHouseScan = true }
+                    .livePeek(clip: "clip-house", title: "Макет дома снаружи") { store.showHouseScan = true }
                 NavigationLink { PhotoRoomView() } label: {
                     IconTileLabel(title: "Размеры по фото", symbol: "camera.aperture", palette: .pink, lead: "Без лидара", caption: "любой iPhone")
                 }
@@ -456,7 +456,7 @@ struct HomeView: View {
         case .smeta(let title): return title
         case .plan(let plan): return plan.name
         case .walk(let walk): return walk.title
-        case .house: return "Обмер дома".tr
+        case .house: return "Макет дома".tr
         }
     }
 
@@ -479,7 +479,7 @@ struct HomeView: View {
         case .walk(let walk):
             HomeRecentCard(title: walk.title, subtitle: "Прогулка сохранена — гулять бесплатно", symbol: "figure.walk", palette: .violet, walk: walk)
         case .house:
-            HomeRecentCard(title: "Обмер дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green)
+            HomeRecentCard(title: "Макет дома", subtitle: "3D‑модель и размеры готовы — открыть", symbol: "house.lodge.fill", palette: .green)
         }
     }
 
@@ -508,14 +508,14 @@ struct HomeView: View {
     private var toolsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader("Инструменты")
-            // Карусель инструментов: 3D‑обмер дома, смета по документам, фото‑3D скан, дизайн по фото.
+            // Карусель инструментов: макет дома снаружи, смета по документам, скан предметов и участка, дизайн по фото.
             ToolsCarousel(paused: !visible) { slide in
                 launch = ShowcaseItem.all.first { $0.id == slide.featureID }
             }
             // Один список вместо сетки высоких карточек: объёмный значок, название, одна строка пользы.
             VStack(spacing: 0) {
                 NavigationLink { PhotoScanHubView() } label: {
-                    HomeToolRow(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
+                    HomeToolRow(icon: "rotate.3d", title: "Скан предметов и участка", text: "3D‑копия предмета, кучи или двора: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
                 }
                 Button { store.showAR = true } label: {
                     HomeToolRow(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success, palette: .teal)
@@ -1593,7 +1593,7 @@ struct ProjectPhotoDiaryView: View {
     }
 }
 
-/// Главная: крупная карточка «3D‑обмер дома» с живой анимацией и описанием под ней.
+/// Главная: крупная карточка «Макет дома снаружи» с живой анимацией и описанием под ней.
 struct HouseScanHomeCard: View {
     var paused = false
 
@@ -1611,7 +1611,7 @@ struct HouseScanHomeCard: View {
                 HStack(spacing: 12) {
                     GradientIconTile("house.lodge.fill", palette: .green, size: 40)
                         .tileFeatured()
-                    Text("3D‑обмер дома").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                    Text("Макет дома снаружи").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                         .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
@@ -1702,11 +1702,11 @@ struct HomeShowcaseCarousel: View {
             case .cinema: "КИНО‑ПРОГУЛКА"
             case .live360: "ЖИВОЙ РЕНДЕР 360°"
             case .studio: "3D‑СТУДИЯ НА ВЕСЬ ЭКРАН"
-            case .house: "3D‑ОБМЕР ДОМА"
+            case .house: "МАКЕТ ДОМА СНАРУЖИ"
             case .design: "ДИЗАЙН ПО ФОТО"
             case .finish: "ПРИМЕРКА ОТДЕЛКИ"
             case .documents: "СМЕТА ПО ДОКУМЕНТАМ"
-            case .capture: "ФОТО‑3D СКАН"
+            case .capture: "СКАН ПРЕДМЕТОВ И УЧАСТКА"
             case .count: "ПОДСЧЁТ ПО ФОТО"
             }
         }

@@ -456,8 +456,8 @@ enum ProjectKindDetector {
         if let floor = s.floor {
             if floor >= 2 { t.add(.apartment, 3, "этаж квартиры в паспорте") } else if floor == 1 { t.add(.apartment, 1, "этаж в паспорте") }
         }
-        // 4. 3D‑обмер дома снаружи.
-        if s.houseScans > 0 { t.add(.house, 4, "есть 3D‑обмер дома") }
+        // 4. макет дома снаружи.
+        if s.houseScans > 0 { t.add(.house, 4, "есть макет дома снаружи") }
         // 5. Этажи и лестница.
         if s.levels >= 2 || s.hasStairs {
             if apartmentWords {

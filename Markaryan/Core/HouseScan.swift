@@ -765,7 +765,7 @@ enum HouseScanStore {
         }
     }
 
-    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные смотрим в «Мои обмеры».
+    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные смотрим в «Мои макеты дома».
     static func pending() -> [Pending] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in state(of: folder).map { Pending(folder: folder, state: $0) } }

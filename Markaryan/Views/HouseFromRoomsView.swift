@@ -1104,7 +1104,7 @@ private struct HouseRoomsFacadeStep: View {
             Image(systemName: model.progress.scanID == scan.id ? "checkmark.circle.fill" : "house.lodge.fill")
                 .foregroundStyle(model.progress.scanID == scan.id ? Theme.success : Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text("3D‑обмер дома").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("Макет дома снаружи").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let area = scan.result?.footprintArea {
                     Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.caption).foregroundStyle(Theme.muted)
                 }

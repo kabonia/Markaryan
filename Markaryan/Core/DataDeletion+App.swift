@@ -169,12 +169,12 @@ struct ProjectDeletionPreview: Identifiable {
         case .photoDesign(let id):
             DataDeletion.remove(.photoDesign, key: id.uuidString, title: "Дизайн по фото")
         case .photoScan(let id):
-            DataDeletion.remove(.photoScan, key: id.uuidString, title: "Фото‑3D модель")
+            DataDeletion.remove(.photoScan, key: id.uuidString, title: "3D‑модель")
             ObjectLinks.shared.unlink(.photoScan, id: id.uuidString)
         case .docEstimate(let id, _):
             DocEstimateCenter.shared.delete(id)
         case .houseScan(let id, let result):
-            archiveHouseScan(id: id, result: result, title: "3D‑обмер дома", projectName: nil)
+            archiveHouseScan(id: id, result: result, title: "Макет дома снаружи", projectName: nil)
             for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
             DataLedger.hide(.houseScan, key: id)
             ObjectLinks.shared.unlink(.houseScan, id: id)
@@ -196,7 +196,7 @@ struct ProjectDeletionPreview: Identifiable {
 
     /// Оплаченный обмер дома — в «Оплаченные» перед удалением с сервера: 3D‑модель (если скачана) и размеры (JSON).
     /// Уже в архиве (повторная попытка после ошибки сети) — второй раз не кладётся.
-    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "3D‑обмер дома", projectName: String? = nil) {
+    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "Макет дома снаружи", projectName: String? = nil) {
         guard !PaidArchive.list().contains(where: { $0.kind == "houseScan" && $0.ref == id }) else { return }
         var files = UserDataPaths.paidFiles(.houseScan, key: id)
         var temporary: URL?

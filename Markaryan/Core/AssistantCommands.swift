@@ -265,6 +265,10 @@ enum AssistantParser {
         if let special = AssistantRules.questionFeature(all) { return single(.openFeature(special), 0.85) }
         if AssistantRules.isQuestion(all) { return single(.ask(clean), 0.3) }
 
+        // «Скан предметов и участка» — название раздела целиком: «и» здесь не делит фразу на два шага.
+        if all.t.count <= 6, all.has(["скан", "сканир", "отскан"]), all.has(["предмет"]), all.has(["участ", "территор", "двор"]) {
+            return single(.scan(.photo), 0.9)
+        }
         // Деление на части; часть, которая сама по себе не команда, приклеивается к предыдущей.
         let parts = AssistantText.split(normalized)
         var groups: [AssistantGroup] = []
@@ -1239,6 +1243,8 @@ private enum AssistantRules {
         for (id, alternatives) in featuresA where alternatives.contains(where: { w.all($0) }) {
             if id == "receipt", !w.word(["чек", "чека", "чеки", "чеком", "чеков", "чеку", "receipt", "receipts"]) { continue }
             if id == "live360", w.has(["поверн", "разверн", "rotate", "turn"]) { continue }
+            // «Скан предметов и участка», «отсканируй участок» — это съёмка в 3D, а не проверка участка по ЕГРН.
+            if id == "parcel", w.has(["скан", "сканир", "отскан", "проскан", "scan"]), !w.has(["егрн", "кадастр", "registry"]) { continue }
             return id
         }
         return nil
@@ -1260,10 +1266,16 @@ private enum AssistantRules {
             || w.all(["photo", "3d"]) || w.all(["object", "scan"]) || w.all(["3d", "копи"]) || w.all(["3d", "copy"]) {
             return .scan(.photo)
         }
+        // «Макет дома снаружи» (раньше «3D‑обмер дома»): само название и «сними / сделай макет дома».
+        if w.has(["макет"]) && w.has(["дом", "коттедж", "здани"]) && w.has(["снаруж", "сним", "снять", "сдела", "обойд", "обойт", "нов"])
+            || w.all(["house", "exterior"]) && w.has(["model", "scan", "captur"]) {
+            return .scan(.house)
+        }
         if w.has(scanVerbs) || w.phrase("3d обмер") {
             if w.has(["дом", "house", "крыш", "кровл", "roof", "здани", "building", "коттедж"]) { return .scan(.house) }
             if w.has(["рулетк", "tape"]) { return .scan(.ar) }
-            if w.has(["предмет", "object", "мебел"]) { return .scan(.photo) }
+            // Предметы, кучи и территория — «Скан предметов и участка»; комнаты — «Скан комнаты».
+            if w.has(["предмет", "object", "мебел", "куч", "котлован", "двор", "участ", "территор", "pile", "heap", "yard"]) { return .scan(.photo) }
             if w.has(["дизайн", "design"]) { return nil }
             return .scan(.room)
         }
@@ -2991,8 +3003,8 @@ enum AssistantVocabulary {
 
 private enum AssistantTitles {
     static let featureNames: [String: (String, String)] = [
-        "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("3D‑обмер дома", "3D house survey"),
-        "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Фото‑3D скан", "Photo 3D scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),
+        "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("Макет дома снаружи", "House exterior model"),
+        "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Скан предметов и участка", "Object and yard scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),
         "houseRooms": ("Дом из комнат", "House from rooms"),
         "apartment": ("Квартира целиком", "Whole apartment"), "design": ("Дизайн по фото", "Design from photo"), "roomDesign": ("Дизайн по скану", "Design from scan"),
         "studio": ("3D‑студия", "3D studio"), "live360": ("Фото 360°", "360° photo"), "walk": ("Видеоролик прогулки", "Walk video"),
@@ -3107,9 +3119,9 @@ private enum AssistantTitles {
         case .scan(let scan):
             switch scan {
             case .room: return en ? "Starting a room scan" : "Запускаю скан комнаты"
-            case .house: return en ? "Starting a 3D house survey" : "Запускаю 3D‑обмер дома"
+            case .house: return en ? "Starting the house exterior scan" : "Запускаю скан дома снаружи"
             case .ar: return en ? "Opening the AR tape" : "Открываю AR‑рулетку"
-            case .photo: return en ? "Starting a photo 3D scan" : "Запускаю фото‑3D скан"
+            case .photo: return en ? "Opening the object and yard scan" : "Открываю скан предметов и участка"
             }
         case .calculator(let kind, let values):
             let name = calcNames[kind] ?? (kind, kind)

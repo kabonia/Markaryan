@@ -858,8 +858,8 @@ async function handle(req, res) {
       const again = houseScans.findByKey(installId, input?.clientKey);
       if (again) return send(res, 200, again);
       // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
-      if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для 3D‑обмера дома нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
-      if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, '3D‑обмер дома сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
+      if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для макета дома снаружи нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
+      if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, 'Макет дома снаружи сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
       const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
       const credits = charged.credits;
       let scan;
