@@ -124,16 +124,25 @@ private struct NikaListenRings: View {
 private struct NikaRevealText: View {
     let text: String
     @State private var shownAt: [Date] = []
+    /// Все слова уже проявились — часы анимации стоят, экран не перерисовывается впустую.
+    @State private var settled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var words: [String] { text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || settled)) { timeline in
             line(at: timeline.date)
         }
         .onAppear(perform: sync)
         .onChange(of: text) { _, _ in sync() }
+        .task(id: shownAt.last) {
+            // Последнее слово проявится за 0,25 с — после этого часы можно остановить.
+            guard let last = shownAt.last else { settled = true; return }
+            let wait = last.addingTimeInterval(0.3).timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            if !Task.isCancelled { settled = true }
+        }
         .accessibilityLabel(Text(verbatim: text))
     }
 
@@ -151,6 +160,7 @@ private struct NikaRevealText: View {
         let count = words.count
         if shownAt.count > count { shownAt.removeLast(shownAt.count - count) }
         var next = max(Date(), (shownAt.last ?? .distantPast).addingTimeInterval(0.06))
+        if shownAt.count < count { settled = false }
         while shownAt.count < count {
             shownAt.append(next)
             next = next.addingTimeInterval(0.06)
