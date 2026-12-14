@@ -14,7 +14,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "PlanObra 3D"
           }
         },
         "ru": {
@@ -26,7 +26,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "建筑规划 3D"
           }
         }
       }
@@ -44,7 +44,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "PlanObra 3D"
           }
         },
         "ru": {
@@ -56,7 +56,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "建筑规划 3D"
           }
         }
       }

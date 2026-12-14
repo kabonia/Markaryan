@@ -19287,13 +19287,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imágenes fotorrealistas hechas en BuildPlan 3D y estilos para tu habitación. ¿Te gusta? Toca «Hacerlo en mi casa»."
+            "value": "Imágenes fotorrealistas hechas en PlanObra 3D y estilos para tu habitación. ¿Te gusta? Toca «Hacerlo en mi casa»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D 制作的写实效果图和适合您房间的风格。喜欢就点“在我家这样做”。"
+            "value": "建筑规划 3D 制作的写实效果图和适合您房间的风格。喜欢就点“在我家这样做”。"
           }
         }
       }
@@ -23734,13 +23734,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te damos la bienvenida a BuildPlan 3D"
+            "value": "Te damos la bienvenida a PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "欢迎使用 BuildPlan 3D"
+            "value": "欢迎使用建筑规划 3D"
           }
         }
       }
@@ -64650,13 +64650,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calculado en la app BuildPlan 3D"
+            "value": "Calculado en la app PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 BuildPlan 3D 计算"
+            "value": "使用建筑规划 3D 计算"
           }
         }
       }
@@ -72834,13 +72834,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "HECHO EN BUILDPLAN 3D"
+            "value": "HECHO EN PLANOBRA 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BUILDPLAN 3D 作品"
+            "value": "建筑规划 3D 作品"
           }
         }
       }
@@ -73017,13 +73017,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "BUILDPLAN 3D · CÁLCULO DE OBRA"
+            "value": "PLANOBRA 3D · CÁLCULO DE OBRA"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D · 建筑工程计算"
+            "value": "建筑规划 3D · 建筑工程计算"
           }
         }
       }
@@ -78040,13 +78040,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D"
+            "value": "建筑规划 3D"
           }
         }
       }
@@ -84553,13 +84553,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los planes y créditos se pagan en el sitio web de BuildPlan 3D mediante SBP (sistema de pagos rápidos de Rusia) o con tarjeta bancaria. Indica allí tu número de cuenta: los créditos aparecerán aquí justo después del pago."
+            "value": "Los planes y créditos se pagan en el sitio web de PlanObra 3D mediante SBP (sistema de pagos rápidos de Rusia) o con tarjeta bancaria. Indica allí tu número de cuenta: los créditos aparecerán aquí justo después del pago."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 BuildPlan 3D 官网通过俄罗斯快速支付系统（SBP）或银行卡购买套餐和积分。付款时请填写账户编号，支付成功后积分将立即到账。"
+            "value": "请在建筑规划 3D 官网通过俄罗斯快速支付系统（SBP）或银行卡购买套餐和积分。付款时请填写账户编号，支付成功后积分将立即到账。"
           }
         }
       }
@@ -93617,13 +93617,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que hace BuildPlan 3D, con un tour fotorrealista"
+            "value": "Lo que hace PlanObra 3D, con un tour fotorrealista"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "BuildPlan 3D能做什么——附照片级导览"
+            "value": "建筑规划 3D能做什么——附照片级导览"
           }
         }
       }
@@ -137989,13 +137989,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hecho en BuildPlan 3D"
+            "value": "Hecho en PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 BuildPlan 3D 制作"
+            "value": "用建筑规划 3D 制作"
           }
         }
       }
@@ -158896,13 +158896,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activa las Live Activities de BuildPlan 3D en los Ajustes de iOS"
+            "value": "Activa las Live Activities de PlanObra 3D en los Ajustes de iOS"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 iOS 设置中为 BuildPlan 3D 开启实时活动"
+            "value": "请在 iOS 设置中为建筑规划 3D 开启实时活动"
           }
         }
       }
@@ -189279,13 +189279,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre BuildPlan 3D → Proyecto → «Abrir un proyecto por código» e introduce el código %@"
+            "value": "Abre PlanObra 3D → Proyecto → «Abrir un proyecto por código» e introduce el código %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 BuildPlan 3D → 项目 → “通过代码打开项目”，然后输入代码 %@"
+            "value": "打开建筑规划 3D → 项目 → “通过代码打开项目”，然后输入代码 %@"
           }
         }
       }
@@ -189969,13 +189969,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo está dañado o se creó con una versión más reciente de BuildPlan 3D"
+            "value": "El archivo está dañado o se creó con una versión más reciente de PlanObra 3D"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件已损坏，或由更新版本的 BuildPlan 3D 创建"
+            "value": "文件已损坏，或由更新版本的建筑规划 3D 创建"
           }
         }
       }
@@ -217224,13 +217224,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta compra está vinculada a otra cuenta de BuildPlan 3D. Escribe a soporte y la transferiremos."
+            "value": "Esta compra está vinculada a otra cuenta de PlanObra 3D. Escribe a soporte y la transferiremos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此购买绑定在另一个 BuildPlan 3D 账户。请联系客服，我们会为您转移。"
+            "value": "此购买绑定在另一个建筑规划 3D 账户。请联系客服，我们会为您转移。"
           }
         }
       }
@@ -217316,13 +217316,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La suscripción está a nombre de otra cuenta de BuildPlan 3D (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
+            "value": "La suscripción está a nombre de otra cuenta de PlanObra 3D (por ejemplo, en tu iPhone anterior). Escribe a soporte y la transferiremos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "订阅属于另一个 BuildPlan 3D 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
+            "value": "订阅属于另一个建筑规划 3D 账户（例如旧 iPhone 上的账户）。请联系客服，我们会为您转移。"
           }
         }
       }
@@ -239311,13 +239311,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre BuildPlan 3D → Trabajos → Equipo → «Abrir un proyecto por código» e introduce el código %@"
+            "value": "Abre PlanObra 3D → Trabajos → Equipo → «Abrir un proyecto por código» e introduce el código %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 BuildPlan 3D → 施工 → 团队 → “通过代码打开项目”，然后输入代码 %@"
+            "value": "打开建筑规划 3D → 施工 → 团队 → “通过代码打开项目”，然后输入代码 %@"
           }
         }
       }

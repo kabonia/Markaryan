@@ -94,137 +94,59 @@ import Combine
     }
 }
 
-/// Продолжение экрана запуска — «ночной чертёж». Сначала ровно то же, что системный экран запуска (LaunchBackground +
-/// LaunchLogo по центру экрана), затем проявляются градиент как у значка, сетка чертежа от центра и мятное свечение, по
-/// домику сверху вниз проходит луч сканера, появляются «СтройПлан 3D» и подпись, линейка «измеряет» загрузку.
-/// Тайминг прежний. Экран всегда тёмный, как значок: цвета свои (`SplashPalette`), не из темы.
+/// Продолжение экрана запуска в стиле «Макет»: сначала ровно то же, что системный экран запуска (тёплый фон
+/// LaunchBackground и плитка значка LaunchLogo по центру экрана), затем плитка мягко «взлетает» — как живые иконки
+/// «Макета»: приподнимается, под ней проявляется мягкая тень; появляются «СтройПлан 3D» («3D» — единственная зелёная
+/// деталь) и подпись, зелёная линейка «измеряет» загрузку. Тайминг прежний. Всегда «День» — как системный экран.
 struct SplashView: View {
     let revealed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var measured = false
-    @State private var scanned = false
-    private let logoSide: CGFloat = 240
+    private let tileSide: CGFloat = 168
 
     var body: some View {
         ZStack {
             Color("LaunchBackground")
-            LinearGradient(colors: [SplashPalette.navy, SplashPalette.night, SplashPalette.emerald],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            // Мягкий светлый ореол за плиткой — как студийный свет на макете.
+            RadialGradient(colors: [Color.white.opacity(0.9), Color.white.opacity(0)], center: .center, startRadius: 0, endRadius: 240)
                 .opacity(revealed ? 1 : 0)
-            // Сетка «разворачивается» от домика к краям экрана.
-            BlueprintGrid()
-                .mask {
-                    RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: 440)
-                        .scaleEffect(revealed ? 1 : 0.2)
-                }
-                .opacity(revealed ? 1 : 0)
-            RadialGradient(colors: [SplashPalette.mint.opacity(0.28), SplashPalette.mint.opacity(0)],
-                           center: .center, startRadius: 0, endRadius: 220)
-                .opacity(revealed ? 1 : 0)
-            ZStack {
-                Image("LaunchLogo").resizable().frame(width: logoSide, height: logoSide)
-                SplashScanBeam(progress: scanned ? 1 : 0, side: logoSide)
-            }
-            .scaleEffect(revealed ? 1.04 : 1)
+            Image("LaunchLogo").resizable().frame(width: tileSide, height: tileSide)
+                .shadow(color: SplashPalette.shadow.opacity(revealed ? 0.10 : 0), radius: 2, x: 0, y: 1)
+                .shadow(color: SplashPalette.shadow.opacity(revealed ? 0.18 : 0), radius: 28, x: 0, y: 18)
+                .scaleEffect(revealed ? 1.03 : 1)
+                .offset(y: revealed && !reduceMotion ? -6 : 0)
             VStack(spacing: 10) {
                 title.font(.system(size: 34, weight: .heavy)).tracking(-1.1)
-                Text("Планировка · 3D · смета").font(.subheadline.weight(.medium)).foregroundStyle(Color.white.opacity(0.64))
+                Text("Планировка · 3D · смета").font(.subheadline.weight(.medium)).foregroundStyle(SplashPalette.ink2)
                 SplashRuler(progress: measured ? 1 : 0).frame(width: 200, height: 18).padding(.top, 14)
             }
-            .offset(y: 190)
+            .offset(y: 165)
             .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
         }
-        // Как системный экран запуска (UIImageRespectsSafeAreaInsets = false): домик — точно в центре всего экрана.
+        // Как системный экран запуска (UIImageRespectsSafeAreaInsets = false): плитка — точно в центре всего экрана.
         .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, .light)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.1).delay(0.1)) { measured = true }
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.05).delay(0.15)) { scanned = true }
-        }
+        .onAppear { withAnimation(.easeInOut(duration: 1.1).delay(0.1)) { measured = true } }
     }
 
-    /// «СтройПлан» белым, «3D» — мятно‑золотым градиентом, как неон и крыша на значке.
+    /// «СтройПлан» — цветом текста, «3D» — единственная зелёная деталь, как на значке.
     private var title: Text {
-        let accent = LinearGradient(colors: [SplashPalette.mint, SplashPalette.gold], startPoint: .leading, endPoint: .trailing)
-        return Text(Brand.wordmark).foregroundStyle(Color.white) + Text(verbatim: " 3D").foregroundStyle(accent)
+        Text(Brand.wordmark).foregroundStyle(SplashPalette.ink) + Text(verbatim: " 3D").foregroundStyle(SplashPalette.green)
     }
 }
 
-/// Цвета экрана запуска — из значка: ночной синий → тёмная бирюза → изумруд, мятный неон, золото крыши.
+/// Цвета экрана запуска — из стиля «Макет» (тема «День»): тёплый фон, белый гипс, тёмный текст, один зелёный.
 enum SplashPalette {
-    static let navy = Color(red: 0.043, green: 0.071, blue: 0.145)     // #0B1225
-    static let night = Color(red: 0.039, green: 0.106, blue: 0.169)    // #0A1B2B — как LaunchBackground
-    static let emerald = Color(red: 0.051, green: 0.263, blue: 0.220)  // #0D4338
-    static let mint = Color(red: 0.204, green: 0.941, blue: 0.706)     // #34F0B4
-    static let gold = Color(red: 0.906, green: 0.714, blue: 0.353)     // #E7B65A
+    static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)      // #17191C — «Текст»
+    static let ink2 = Color(red: 0.345, green: 0.365, blue: 0.392)     // #585D64 — «Текст 2»
+    static let green = Color(red: 0.055, green: 0.561, blue: 0.431)    // #0E8F6E — «Зелёный»
+    static let line = Color(red: 0.204, green: 0.157, blue: 0.094).opacity(0.16)  // «Линия» rgba(52,40,24,.16)
+    static let shadow = Color(red: 0.204, green: 0.157, blue: 0.094)   // тёплая тень, как у карточек «Макета»
 }
 
-/// Сетка чертежа: тонкие мятные линии через 28 pt, каждая четвёртая ярче. Привязана к центру экрана, где стоит домик.
-struct BlueprintGrid: View {
-    var spacing: CGFloat = 28
-    var body: some View {
-        Canvas { context, size in
-            var minor = Path()
-            var major = Path()
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let columns = Int((size.width / 2 / spacing).rounded(.up))
-            let rows = Int((size.height / 2 / spacing).rounded(.up))
-            for i in -columns...columns {
-                let x = center.x + CGFloat(i) * spacing
-                var line = Path()
-                line.move(to: CGPoint(x: x, y: 0))
-                line.addLine(to: CGPoint(x: x, y: size.height))
-                if i % 4 == 0 { major.addPath(line) } else { minor.addPath(line) }
-            }
-            for j in -rows...rows {
-                let y = center.y + CGFloat(j) * spacing
-                var line = Path()
-                line.move(to: CGPoint(x: 0, y: y))
-                line.addLine(to: CGPoint(x: size.width, y: y))
-                if j % 4 == 0 { major.addPath(line) } else { minor.addPath(line) }
-            }
-            context.stroke(minor, with: .color(SplashPalette.mint.opacity(0.07)), lineWidth: 0.5)
-            context.stroke(major, with: .color(SplashPalette.mint.opacity(0.15)), lineWidth: 0.8)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Луч сканера по домику: progress 0 → 1 — сверху вниз. Светлая полоса видна только на самом домике (маска — его же
-/// картинка), тонкая лазерная линия шире домика — как на значке. У начала и конца пути луч плавно гаснет.
-struct SplashScanBeam: View, Animatable {
-    var progress: Double
-    let side: CGFloat
-    var animatableData: Double { get { progress } set { progress = newValue } }
-    var body: some View {
-        let y = side * CGFloat(progress - 0.5) * 0.9
-        let fade = max(0, min(1, min(progress, 1 - progress) * 6))
-        ZStack {
-            LinearGradient(colors: [.clear, SplashPalette.mint.opacity(0.8), .white, SplashPalette.mint.opacity(0.8), .clear],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(width: side, height: 28)
-                .offset(y: y)
-                .frame(width: side, height: side)
-                .mask { Image("LaunchLogo").resizable().frame(width: side, height: side) }
-                .blendMode(.plusLighter)
-                .opacity(0.75)
-            LinearGradient(colors: [SplashPalette.mint.opacity(0), SplashPalette.mint, SplashPalette.mint.opacity(0)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: side * 1.4, height: 1.5)
-                .shadow(color: SplashPalette.mint, radius: 6)
-                .offset(y: y)
-                .opacity(0.85)
-        }
-        .opacity(fade)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Тонкая линейка на тёмном фоне, которая заполняется мятно‑золотым светом как полоса загрузки.
+/// Тонкая линейка, которая заполняется зелёным как полоса загрузки.
 struct SplashRuler: View, Animatable {
     var progress: Double
     var animatableData: Double { get { progress } set { progress = newValue } }
@@ -232,14 +154,11 @@ struct SplashRuler: View, Animatable {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12)).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                Capsule().fill(LinearGradient(colors: [SplashPalette.mint, SplashPalette.gold], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: w * progress, height: 3)
-                    .shadow(color: SplashPalette.mint.opacity(0.6), radius: 4)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                Capsule().fill(SplashPalette.line).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
+                Capsule().fill(SplashPalette.green).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
                 ForEach(0...20, id: \.self) { i in
                     let x = w * Double(i) / 20
-                    Rectangle().fill(Double(i) / 20 <= progress ? SplashPalette.mint : Color.white.opacity(0.22))
+                    Rectangle().fill(Double(i) / 20 <= progress ? SplashPalette.green : SplashPalette.ink.opacity(0.18))
                         .frame(width: 1, height: i % 5 == 0 ? 12 : 6)
                         .position(x: x, y: geo.size.height - 3 - (i % 5 == 0 ? 6 : 3))
                 }

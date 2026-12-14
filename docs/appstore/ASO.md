@@ -9,9 +9,9 @@
 |---|---|---|---|
 | Русский | СтройПлан 3D: смета, дизайн | Ремонт квартиры и дома с ИИ | интерьер, планировка, стройка, прораб, рулетка, замер, обмер, калькулятор, материалы, кровля, лидар, сканер |
 | English (U.S.) | BuildPlan 3D: Estimate & Scan | AI Interior Design, Floor Plan | measure, tape, ruler, lidar, 3d, room, planner, remodel, renovation, contractor, roof, calculator, cost, house, ar |
-| Español (México) | BuildPlan 3D: presupuesto | Diseño de interiores con IA | medir, casa, plano, remodelacion, obra, regla, metro, escaner, techo, calculadora + blueprint, estimator, takeoff |
-| Español (España) | BuildPlan 3D: presupuesto | Diseño de interiores con IA | medir, casa, plano, reforma, obra, regla, metro, escaner, tejado, calculadora, interiorismo, vivienda, cinta |
-| 简体中文 | BuildPlan 3D：装修估价与扫描 | AI室内设计与户型平面图 | 测量, 房屋, 预算, 激光雷达, 卷尺, 屋顶, 施工, 计算器, 户型设计… |
+| Español (México) | PlanObra 3D: presupuesto | Diseño de interiores con IA | medir, casa, plano, remodelacion, obra, regla, metro, escaner, techo, calculadora + blueprint, estimator, takeoff |
+| Español (España) | PlanObra 3D: presupuesto | Diseño de interiores con IA | medir, casa, plano, reforma, obra, regla, metro, escaner, tejado, calculadora, interiorismo, vivienda, cinta |
+| 简体中文 | 建筑规划 3D：装修估价与扫描 | AI室内设计与户型平面图 | 测量, 房屋, 预算, 激光雷达, 卷尺, 屋顶, 施工, 计算器, 户型设计… |
 
 Плюс для каждого языка: рекламный текст (≤170, меняется без новой версии), описание (≤4000) и «Что нового».
 

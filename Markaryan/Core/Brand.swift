@@ -6,10 +6,17 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Brand constants
 
 enum Brand {
-    /// Как на экране «Домой» (CFBundleDisplayName): «СтройПлан 3D» по‑русски, «BuildPlan 3D» на других языках.
+    /// Как на экране «Домой» (CFBundleDisplayName в InfoPlist.xcstrings): «СтройПлан 3D» по‑русски, «PlanObra 3D»
+    /// по‑испански, «建筑规划 3D» по‑китайски, «BuildPlan 3D» на английском и других языках.
     static var name: String { "\(wordmark) 3D" }
-    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, мятно‑золотым градиентом.
-    static var wordmark: String { AppLanguage.isRussian ? "СтройПлан" : "BuildPlan" }
+    /// Имя без «3D»: на экране запуска «3D» рисуется отдельно, зелёным — единственная цветная деталь, как на значке.
+    static var wordmark: String {
+        let code = AppLanguage.code
+        if code.hasPrefix("ru") { return "СтройПлан" }
+        if code.hasPrefix("es") { return "PlanObra" }
+        if code.hasPrefix("zh") { return "建筑规划" }
+        return "BuildPlan"
+    }
     static var tagline: String { "Сметы, замеры и дизайн для стройки и ремонта".tr }
     /// City used until the user picks one (prices and partners need some city).
     static let city = "Сочи"
@@ -330,7 +337,7 @@ extension View {
     }
 }
 
-/// Логотип приложения — плитка значка: стеклянный домик над светящимся планом (BrandMark).
+/// Логотип приложения — плитка значка «Макет»: белый гипсовый дом с зелёной крышей на гипсовом плане (BrandMark).
 struct AppMark: View {
     var size: CGFloat = 40
     var body: some View {
