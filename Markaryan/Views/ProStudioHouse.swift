@@ -209,32 +209,37 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         return result
     }
 
-    /// Разрез: деревья участка, что стоят между камерой `eye` и домом (крона выше линии взгляда), тают; остальные —
-    /// на месте. nil — все деревья видны (снаружи, сверху). Считается, когда камера сдвинулась хотя бы на 30 см.
+    /// Разрез: деревья участка между камерой `eye` и домом тают — те, что в «конусе» от камеры до пятна дома и выше
+    /// линии взгляда на пол дома; остальные (сбоку, за домом, ниже взгляда) — на месте. nil — все деревья видны
+    /// (снаружи, сверху). Считается, когда камера сдвинулась хотя бы на 30 см.
     func clearTrees(from eye: SIMD3<Float>?) {
         guard !plotTrees.isEmpty else { return }
         if let eye, let last = clearedFrom, simd_distance(eye, last) < 0.3 { return }
         if eye == nil, clearedFrom == nil { return }
         clearedFrom = eye
-        let targets: [SIMD3<Float>] = [
-            SIMD3(Float(bounds.minX + bounds.maxX) / 2, 1, Float(bounds.minY + bounds.maxY) / 2),
-            SIMD3(Float(bounds.minX), 1, Float(bounds.minY)), SIMD3(Float(bounds.maxX), 1, Float(bounds.minY)),
-            SIMD3(Float(bounds.minX), 1, Float(bounds.maxY)), SIMD3(Float(bounds.maxX), 1, Float(bounds.maxY)),
-        ]
+        let center = SIMD2<Float>(Float(bounds.minX + bounds.maxX) / 2, Float(bounds.minY + bounds.maxY) / 2)
+        let reach = simd_length(SIMD2<Float>(Float(bounds.maxX - bounds.minX), Float(bounds.maxY - bounds.minY))) / 2
+        let floorY = root.simdWorldPosition.y + Float(stack.elevation(stack.levels.first ?? 0))
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.35
         for tree in plotTrees {
             var blocks = false
             if let eye {
                 let p = tree.node.simdWorldPosition
-                let top = p.y + tree.top
-                for target in targets {
-                    let a = SIMD2<Float>(eye.x, eye.z), b = SIMD2<Float>(target.x, target.z), c = SIMD2<Float>(p.x, p.z)
-                    let ab = b - a
-                    let t = min(1, max(0, simd_dot(c - a, ab) / max(simd_length_squared(ab), 1e-4)))
-                    guard t > 0, t < 1, simd_distance(a + ab * t, c) < tree.radius + 0.6 else { continue }
-                    // Высота линии взгляда над деревом: камера выше кроны — дерево не мешает.
-                    if eye.y + (target.y - eye.y) * t < top { blocks = true; break }
+                let from = SIMD2<Float>(eye.x, eye.z)
+                let toHouse = center - from
+                let length = simd_length(toHouse)
+                if length > 0.5 {
+                    let direction = toHouse / length
+                    let offset = SIMD2<Float>(p.x, p.z) - from
+                    let along = simd_dot(offset, direction)
+                    let side = simd_length(offset - direction * along)
+                    // Конус: у камеры — точка, у дома — во всё пятно дома (плюс крона).
+                    if along > 0, along < length, side < reach * along / length + tree.radius {
+                        // Линия взгляда на пол дома над деревом: камера выше кроны — дерево не мешает.
+                        let sight = eye.y + (floorY - eye.y) * along / length
+                        blocks = p.y + tree.top > sight
+                    }
                 }
             }
             let opacity: CGFloat = blocks ? 0 : 1
