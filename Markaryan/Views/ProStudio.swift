@@ -1599,6 +1599,14 @@ extension ProStudioView {
                 // Комнаты, снятые с 3D‑моделью: поверх макета — цветной скан, как комната выглядела при съёмке.
                 if studio.rooms.contains(where: { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }) {
                     Toggle(isOn: $studio.layers.scan) { Label("Скан как есть", systemImage: "cube.transparent") }
+                    // Мебель, техника и прочее со скана — убрать или вернуть здесь же, у всех снятых комнат этажа.
+                    if studio.layers.scan {
+                        ForEach(studio.scanLayers, id: \.layer) { state in
+                            Toggle(isOn: scanLayer(state.layer)) {
+                                Label(LocalizedStringKey(state.layer.studioTitle), systemImage: state.layer.icon)
+                            }
+                        }
+                    }
                 }
                 // Привязки, замок стен, единицы — в одном листе.
                 Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки…", systemImage: "slider.horizontal.3") }
@@ -1614,6 +1622,13 @@ extension ProStudioView {
         let index = (studio.levels.firstIndex(of: studio.level) ?? 0) + 1
         if studio.setting.kind.hasExterior { return String(format: "Этаж %lld из %lld".tr, index, max(1, studio.levels.count)) }
         return String(format: "Уровень %lld".tr, index)
+    }
+
+    /// Слой предметов «Скана как есть» в «Этажах» — то же, что переключатель в просмотре модели комнаты.
+    private func scanLayer(_ layer: RoomModelItem.Layer) -> Binding<Bool> {
+        let studio = studio
+        return Binding(get: { studio.scanLayers.first { $0.layer == layer }?.on ?? false },
+                       set: { on in studio.setScanLayer(layer, on: on) })
     }
 
     /// «Размеры» в «Этажах» — те же подписи, что «Размеры внутри / снаружи» в «Вид и привязки»: выключить — убрать обе,

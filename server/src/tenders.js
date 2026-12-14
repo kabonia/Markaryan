@@ -344,7 +344,7 @@ export function page(id) {
 <title>${esc(t.title)} — тендер СтройПлан 3D</title>${style}</head><body><header><small>ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ</small><h1>${esc(t.title)}</h1>
 <div>${esc(t.city)}${t.closed ? ' · <b>подрядчик уже выбран</b>' : ''}</div></header><main>
 ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : ''}
-<div class="card muted">Объёмы посчитаны по 3D‑обмеру объекта в приложении СтройПлан 3D. Впишите вашу цену за единицу (работа + материалы, если покупаете вы) — заказчик сравнит предложения. Ваш рейтинг строится по замерам приёмки, а не по отзывам.</div>
+<div class="card muted">Объёмы посчитаны по 3D‑скану объекта в приложении СтройПлан 3D. Впишите вашу цену за единицу (работа + материалы, если покупаете вы) — заказчик сравнит предложения. Ваш рейтинг строится по замерам приёмки, а не по отзывам.</div>
 <form method="post" action="/t/${t.id}"><div class="card">${rows}<div class="row"><div class="name"><b>Итого</b></div><div class="total" id="total">0 ₽</div></div></div>
 <div class="card"><div class="grid"><div><label>Имя или бригада*</label><input name="name" required></div><div><label>Компания</label><input name="company"></div>
 <div><label>Телефон*</label><input name="phone" inputmode="tel" required></div><div><label>Срок работ, дней</label><input name="days" inputmode="numeric"></div>
