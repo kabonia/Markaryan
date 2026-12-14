@@ -123,22 +123,25 @@ struct MaketProfileView: View {
                     }
                     Spacer()
                 }
-                creditsCard
+                creditsCard.maketAppear(1)
                 group {
                     link("house", "Мои объекты", nil, "\(store.objects.count)") { ProjectsTabView() }
                     link("person.2", "Мастера и магазины", nil, "\(contacts.contacts.count)") { ContactsBookView() }
                     link("folder", "Мои файлы", "акты, чеки, PDF", "\(store.projectPhotos.count)") { ObjectMediaView() }
                 }
+                .maketAppear(2)
                 group {
                     link("gearshape", "Настройки", "регион, единицы, тема, Ника", nil) { MaketSettingsView() }
                     link("bell", "Уведомления", "платежи, доставки, фото дня", nil) { MaketNotificationsView() }
                     link("lock", "Данные и аккаунт", "выгрузить, удалить", nil) { MaketDataAccountView() }
                 }
+                .maketAppear(3)
                 group {
                     link("headphones", "Поддержка", unread.map { String(format: "ответ по обращению №%lld".tr, $0.number) }, nil, dot: unread != nil) { SupportView() }
                     link("questionmark.circle", "Что умеет приложение", nil, nil) { MaketCapabilitiesView() }
                     link("slider.horizontal.3", "Все настройки", "подробный профиль, как раньше", nil) { ProfileTabView() }
                 }
+                .maketAppear(4)
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
         }
@@ -156,7 +159,10 @@ struct MaketProfileView: View {
         return HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("КРЕДИТЫ").font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(.white.opacity(0.85))
-                Text(credits.map { "\($0)" } ?? "—").font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
+                Group {
+                    if let credits { MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" } } else { Text(verbatim: "—") }
+                }
+                .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
                 if let credits, design > 0 {
                     Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(.white.opacity(0.85))
                 }
@@ -248,8 +254,10 @@ struct MaketCreditsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Button { history = true } label: {
                     VStack(spacing: 2) {
-                        Text(credits.map { "\($0)" } ?? "—").font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                            .contentTransition(.numericText())
+                        Group {
+                            if let credits { MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" } } else { Text(verbatim: "—") }
+                        }
+                        .font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                         Text("кредитов на балансе").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity)
@@ -305,6 +313,7 @@ struct MaketCreditsView: View {
                 MaketButton(title: buyTitle(product), icon: billing.busy ? nil : "sparkles", fill: true) {
                     Task { await billing.buy(product) }
                 }
+                .maketShine()
                 .disabled(billing.busy)
                 .overlay { if billing.busy { ProgressView().tint(Theme.onAccent) } }
                 .padding(.horizontal, 16).padding(.bottom, 8)

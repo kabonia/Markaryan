@@ -409,6 +409,8 @@ struct WallMaterialCard: View {
 // MARK: «Примерка»: площадь, запас, упаковки — и в смету и закупку одним шагом
 
 struct WallMaterialApplySheet: View {
+    /// «В смету и закупку» прошло — галочка и конфетти поверх листа.
+    @State private var celebrate = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let material: WallMaterial
@@ -503,15 +505,16 @@ struct WallMaterialApplySheet: View {
             HStack(spacing: 10) {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
                     WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
-                    Haptics.success()
                     done = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { dismiss() }
+                    celebrate = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { dismiss() }
                 }
                 .disabled(packs == 0)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
         }
+        .overlay { MaketSuccess(isPresented: $celebrate) }
         .presentationDetents([.large])
         .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
         .sheet(isPresented: $areaSheet) {
