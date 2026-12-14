@@ -339,7 +339,7 @@ struct ShoppingListView: View {
         let content = UNMutableNotificationContent()
         content.title = list.reminderTitle + (list.title.isEmpty ? "" : " · " + list.title)
         content.body = list.reminderBody()
-        content.sound = .default
+        NotifyPrefs.configure(content, .deliveries, at: date)
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let request = UNNotificationRequest(identifier: reminderID, content: content,
                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))

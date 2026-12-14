@@ -38,7 +38,7 @@ enum PaymentReminders {
                         let content = UNMutableNotificationContent()
                         content.title = String(format: "Оплата: %@".tr, stage.title.tr)
                         content.body = name + who + amount
-                        content.sound = .default
+                        guard NotifyPrefs.configure(content, .payments, at: moment) else { continue }
                         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
                         center.add(UNNotificationRequest(identifier: id, content: content,
                                                          trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
