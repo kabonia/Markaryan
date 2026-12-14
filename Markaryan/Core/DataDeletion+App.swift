@@ -90,7 +90,7 @@ struct ProjectDeletionPreview: Identifiable {
         var f = ProjectFootprint(id: workspace.id, name: name.isEmpty ? "Мой объект" : name)
         f.planIDs = plans.map(\.id)
         f.proposalIDs = plans.flatMap { $0.proposals.map(\.id) }
-        f.roomScanFiles = plans.compactMap(\.modelFilename)
+        f.roomScanFiles = plans.compactMap(\.modelFilename) + plans.compactMap { $0.scan3D?.folder }
         f.photoFiles = workspace.projectPhotos.map(\.filename)
         let keys = derivedKeys(plans)
         f.walkKeys = keys.walks
@@ -139,6 +139,7 @@ struct ProjectDeletionPreview: Identifiable {
             targets.append(DeletionTarget(kind: .presentation, key: proposal.id.uuidString, title: "Презентация · " + plan.name))
         }
         if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
+        if let folder = plan.scan3D?.folder { targets.append(DeletionTarget(kind: .roomScan, key: folder, title: "3D‑модель · " + plan.name)) }
         let keys = derivedKeys([plan])
         targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
         targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }

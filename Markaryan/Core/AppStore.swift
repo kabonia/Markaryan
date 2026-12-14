@@ -1194,7 +1194,9 @@ extension SmetaProBackup {
             for photo in copy.projectPhotos { try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename)) }
         }
         if let folder = try? Self.planModelFolder() {
-            for file in copy.floorPlans.compactMap(\.modelFilename) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            for file in copy.floorPlans.compactMap(\.modelFilename) + copy.floorPlans.compactMap({ $0.scan3D?.folder }) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+            }
         }
         for plan in copy.floorPlans {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
@@ -1226,6 +1228,16 @@ extension SmetaProBackup {
             let name = "copy-\(copy.id.uuidString)" + (ext.isEmpty ? "" : "." + ext)
             if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(file), to: folder.appendingPathComponent(name))) != nil {
                 copy.modelFilename = name
+            }
+        }
+        // «3D‑модель как есть» — своя папка у копии.
+        copy.scan3D = nil
+        if let scan = plan.scan3D, let folder = try? Self.planModelFolder() {
+            let name = "copy-\(copy.id.uuidString).scan3d"
+            if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(scan.folder), to: folder.appendingPathComponent(name))) != nil {
+                var fresh = scan
+                fresh.folder = name
+                copy.scan3D = fresh
             }
         }
         return copy
@@ -1278,6 +1290,8 @@ extension SmetaProBackup {
                 return fresh
             }
             copy.modelFilename = plan.modelFilename.flatMap { unpacked.scans[$0] }
+            // Цветная 3D‑модель в копию объекта не входит (сотни мегабайт): её снимают заново.
+            copy.scan3D = nil
             return copy
         }, photo: { photo in
             guard let filename = unpacked.photos[photo.filename] else { return nil }

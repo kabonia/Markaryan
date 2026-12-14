@@ -425,6 +425,26 @@ struct PlanPlacement: Codable, Hashable {
     }
 }
 
+/// «3D‑модель как есть»: цветная модель комнаты со скана. Файлы лежат в папке `folder` рядом со сканами комнат;
+/// модель записана в координатах плана на момент сборки, `pose` переводит её в нынешние (план могли повернуть или сдвинуть).
+struct RoomScan3D: Codable, Hashable {
+    var folder: String
+    var pose: PlanPlacement = .identity
+    var createdAt = Date()
+    /// Доля стен, пола и потолка, снятая в цвете, 0…1.
+    var seen: Double = 0
+    /// Сколько предметов в слоях (мебель, техника, сантехника, остальное) — для подписи без чтения файла.
+    var items: Int = 0
+
+    /// Та же модель после того, как координаты плана повернули на `turn` и сдвинули на `shift`.
+    func moved(turn: Double, shift: PlanPoint) -> RoomScan3D {
+        let c = cos(turn), s = sin(turn)
+        var copy = self
+        copy.pose = PlanPlacement(x: pose.x * c - pose.y * s + shift.x, y: pose.x * s + pose.y * c + shift.y, rotation: pose.rotation + turn)
+        return copy
+    }
+}
+
 struct PlanObject: Codable, Identifiable {
     var id = UUID()
     var name: String

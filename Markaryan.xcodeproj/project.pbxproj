@@ -180,6 +180,9 @@
 		C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */; };
 		C13C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */; };
 		C1442304E7E2E3F62399949E /* Markaryan/Core/LidarMesher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2442304E7E2E3F62399949E /* Markaryan/Core/LidarMesher.swift */; };
+		C16A2AE834E972F95BF026A6 /* Markaryan/Core/RoomModelPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26A2AE834E972F95BF026A6 /* Markaryan/Core/RoomModelPlan.swift */; };
+		C1C99B021234EEE3FA80D7E2 /* Markaryan/Core/RoomModelBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C99B021234EEE3FA80D7E2 /* Markaryan/Core/RoomModelBuilder.swift */; };
+		C1527F3569574D3B506757E5 /* Markaryan/Core/RoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2527F3569574D3B506757E5 /* Markaryan/Core/RoomModel.swift */; };
 		C158F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */; };
 		C197E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */; };
 		C139265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */; };
@@ -467,6 +470,9 @@
 		C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserMaterials.swift; sourceTree = "<group>"; };
 		C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/LidarScanView.swift; sourceTree = "<group>"; };
 		C2442304E7E2E3F62399949E /* Markaryan/Core/LidarMesher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LidarMesher.swift; sourceTree = "<group>"; };
+		C26A2AE834E972F95BF026A6 /* Markaryan/Core/RoomModelPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomModelPlan.swift; sourceTree = "<group>"; };
+		C2C99B021234EEE3FA80D7E2 /* Markaryan/Core/RoomModelBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomModelBuilder.swift; sourceTree = "<group>"; };
+		C2527F3569574D3B506757E5 /* Markaryan/Core/RoomModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomModel.swift; sourceTree = "<group>"; };
 		C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomTemplatesView.swift; sourceTree = "<group>"; };
 		C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomTemplates.swift; sourceTree = "<group>"; };
 		C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SurfaceFinishes.swift; sourceTree = "<group>"; };
@@ -778,6 +784,9 @@
 				C2078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift */,
 				C23C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift */,
 				C2442304E7E2E3F62399949E /* Markaryan/Core/LidarMesher.swift */,
+				C26A2AE834E972F95BF026A6 /* Markaryan/Core/RoomModelPlan.swift */,
+				C2C99B021234EEE3FA80D7E2 /* Markaryan/Core/RoomModelBuilder.swift */,
+				C2527F3569574D3B506757E5 /* Markaryan/Core/RoomModel.swift */,
 				C258F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift */,
 				C297E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift */,
 				C239265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift */,
@@ -1384,6 +1393,9 @@
 				C1078E15F86FF593B5A0893F /* Markaryan/Core/UserMaterials.swift in Sources */,
 				C13C8A184A6FFE1985A9DA50 /* Markaryan/Views/LidarScanView.swift in Sources */,
 				C1442304E7E2E3F62399949E /* Markaryan/Core/LidarMesher.swift in Sources */,
+				C16A2AE834E972F95BF026A6 /* Markaryan/Core/RoomModelPlan.swift in Sources */,
+				C1C99B021234EEE3FA80D7E2 /* Markaryan/Core/RoomModelBuilder.swift in Sources */,
+				C1527F3569574D3B506757E5 /* Markaryan/Core/RoomModel.swift in Sources */,
 				C158F9A5A7405007917F9ED2 /* Markaryan/Views/RoomTemplatesView.swift in Sources */,
 				C197E3FF14001CA9B6C6967C /* Markaryan/Core/RoomTemplates.swift in Sources */,
 				C139265DB0F5AD6F4FF94547 /* Markaryan/Core/SurfaceFinishes.swift in Sources */,
