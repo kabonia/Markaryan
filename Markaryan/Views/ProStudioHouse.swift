@@ -160,6 +160,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             WalkExteriorBuilder.Level(map: WalkMap(layout: entry.layout), bodies: entry.layout.wallBodies(), base: stack.elevation(entry.level))
         }
         let built = WalkExteriorBuilder.build(map: groundMap, bodies: ground.layout.wallBodies(), site: walkSite, upper: Array(upper))
+        // Склейку фасадов этажей SceneKit доделывает у себя: до неё у склеенной геометрии нет материалов (срез разреза).
+        SCNTransaction.flush()
         built.lamps.isHidden = true
         for (index, facade) in built.floors.enumerated() where layouts.indices.contains(index) {
             let level = layouts[index].level
@@ -302,30 +304,49 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             }
             let cut = preset == .cutaway && level == active
             for child in node.childNodes where child.name?.hasPrefix("hroom-") == true { child.isHidden = cut }
-            if let facade = facades[level] { setCut(cut ? (stack.floor(level)?.height ?? 2.7) + 0.005 : nil, facade: facade, level: level) }
         }
         // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
-        // Стёкла окон и стеклянные двери фасада — отдельно от этажей (у участка): в разрезе стекло этажей выше не висит
-        // в воздухе — режется на той же высоте.
-        let cutHeight = preset == .cutaway ? (stack.floor(active)?.height ?? 2.7) + 0.005 : nil
-        for name in ["windowPanes", "door-garage"] {
-            if let node = site?.childNode(withName: name, recursively: false) { setCut(cutHeight, facade: node, level: active) }
-        }
+        applyCut(active: active, cutaway: preset == .cutaway)
         if preset != .cutaway { clearTrees(from: nil) }
         setFurniture(furniture)
         SCNTransaction.commit()
     }
 
+    /// Срез: фасад активного этажа и стёкла (окна и стеклянные двери фасада — у участка, отдельно от этажей: стекло
+    /// этажей выше не висит в воздухе) — по потолку активного этажа; остальные фасады — целиком. Склеенная геометрия
+    /// фасада получает материалы не сразу (SceneKit доделывает склейку у себя): пока их нет — срез ещё раз чуть позже.
+    private func applyCut(active: Int, cutaway: Bool, tries: Int = 0) {
+        let height = cutaway ? (stack.floor(active)?.height ?? 2.7) + 0.005 : nil
+        var done = true
+        for (level, facade) in facades { done = setCut(level == active ? height : nil, facade: facade) && done }
+        for name in ["windowPanes", "door-garage"] {
+            if let node = site?.childNode(withName: name, recursively: false) { done = setCut(height, facade: node) && done }
+        }
+        cutRetry += 1
+        guard !done, tries < 40 else { return }
+        let attempt = cutRetry
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            // Раскладку с тех пор меняли — у неё свой срез.
+            guard let self, self.cutRetry == attempt else { return }
+            self.applyCut(active: active, cutaway: cutaway, tries: tries + 1)
+        }
+    }
+    private var cutRetry = 0
+
     /// Срез фасада этажа по высоте (в координатах сцены: пол активного этажа — ноль): выше — не рисуется, сверху видно
     /// комнаты. Фасад этажа склеен в одну геометрию вместе с перекрытием — режет шейдер, у копий материалов (те же
     /// материалы у участка и других этажей). nil — фасад целиком, родные материалы.
-    private func setCut(_ height: Double?, facade: SCNNode, level: Int) {
+    /// false — у какой-то геометрии материалов ещё нет (её не трогали: пустой список рисуется белым и без среза).
+    @discardableResult private func setCut(_ height: Double?, facade: SCNNode) -> Bool {
+        var done = true
         for node in Self.subtree(facade) {
             guard let geometry = node.geometry else { continue }
             let key = ObjectIdentifier(geometry)
             if let height {
                 if cutMaterials[key] == nil {
+                    guard !geometry.materials.isEmpty else { done = false; continue }
                     cutMaterials[key] = geometry.materials
                     geometry.materials = geometry.materials.map { original in
                         let copy = (original.copy() as? SCNMaterial) ?? original
@@ -341,6 +362,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
                 geometry.materials = originals
             }
         }
+        return done
     }
     private var cutMaterials: [ObjectIdentifier: [SCNMaterial]] = [:]
 
