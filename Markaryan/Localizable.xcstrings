@@ -2151,6 +2151,29 @@
         }
       }
     },
+    "%d см": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d cm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d cm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d cm"
+          }
+        }
+      }
+    },
     "%lld %% · задач готово: %lld из %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -10838,6 +10861,29 @@
         }
       }
     },
+    "«%@» — %@. Нажмите на стену, чтобы вписать точную длину.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” — %@. Tap a wall to enter its exact length."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: %@. Toca una pared para escribir su longitud exacta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”——%@。点墙即可输入精确长度。"
+          }
+        }
+      }
+    },
     "«%@» — в избранном": {
       "extractionState": "manual",
       "localizations": {
@@ -17329,6 +17375,29 @@
         }
       }
     },
+    "Без двери: %d — дизайну и прогулке нужен вход.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without a door: %d — design and walkthrough need an entrance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin puerta: %d. El diseño y el recorrido necesitan una entrada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有门：%d——设计和漫游需要入口。"
+          }
+        }
+      }
+    },
     "Без дизайна": {
       "extractionState": "manual",
       "localizations": {
@@ -22504,6 +22573,29 @@
         }
       }
     },
+    "В соседней комнате такой проём не помещается — там мешает угол или другая дверь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opening doesn’t fit in the adjacent room — a corner or another door is in the way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta abertura no cabe en la habitación contigua: estorba una esquina u otra puerta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相邻房间放不下这个门洞——有墙角或另一扇门挡着。"
+          }
+        }
+      }
+    },
     "В списке нет: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -25093,6 +25185,29 @@
         }
       }
     },
+    "Вверх": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向上"
+          }
+        }
+      }
+    },
     "Ввести данные": {
       "localizations": {
         "en": {
@@ -26558,6 +26673,29 @@
         }
       }
     },
+    "Вернуться к рисунку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the sketch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al dibujo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回草图"
+          }
+        }
+      }
+    },
     "Вернётесь — скан начнётся сам": {
       "extractionState": "manual",
       "localizations": {
@@ -26988,6 +27126,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "整个项目"
+          }
+        }
+      }
+    },
+    "Весь рисунок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole sketch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo el dibujo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整个草图"
           }
         }
       }
@@ -29687,6 +29848,75 @@
         }
       }
     },
+    "Влево": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izquierda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向左"
+          }
+        }
+      }
+    },
+    "Влево‑вверх": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up-left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba a la izquierda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左上"
+          }
+        }
+      }
+    },
+    "Влево‑вниз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down-left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo a la izquierda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左下"
+          }
+        }
+      }
+    },
     "Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.": {
       "extractionState": "manual",
       "localizations": {
@@ -29729,6 +29959,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "修改"
+          }
+        }
+      }
+    },
+    "Вниз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向下"
           }
         }
       }
@@ -31106,6 +31359,52 @@
         }
       }
     },
+    "Впишите высоту числом, например 2,7.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the height as a number, e.g., 2.7."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la altura con un número, por ejemplo 2,7."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请以数字输入高度，例如 2.7。"
+          }
+        }
+      }
+    },
+    "Впишите длину числом, например 3,45.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the length as a number, e.g., 3.45."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la longitud con un número, por ejemplo 3,45."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请以数字输入长度，例如 3.45。"
+          }
+        }
+      }
+    },
     "Впишите комнату и выберите, что проверяете: стену, пол или потолок.": {
       "extractionState": "manual",
       "localizations": {
@@ -31174,6 +31473,29 @@
         }
       }
     },
+    "Впишите настоящую длину линии, которую вы провели по фото, — рисунок встанет в масштаб.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the real length of the line you drew over the photo, and the sketch will be to scale."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la longitud real de la línea que trazaste sobre la foto y el dibujo quedará a escala."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入您在照片上划的线的实际长度，草图就会按比例显示。"
+          }
+        }
+      }
+    },
     "Впишите сумму с чека": {
       "extractionState": "manual",
       "localizations": {
@@ -31193,6 +31515,121 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入收据总额"
+          }
+        }
+      }
+    },
+    "Впишите точный размер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the exact size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la medida exacta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入精确尺寸"
+          }
+        }
+      }
+    },
+    "Впишите ширину числом, например 0,8.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the width as a number, e.g., 0.8."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe el ancho con un número, por ejemplo 0,8."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请以数字输入宽度，例如 0.8。"
+          }
+        }
+      }
+    },
+    "Вправо": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derecha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右"
+          }
+        }
+      }
+    },
+    "Вправо‑вверх": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up-right"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arriba a la derecha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上"
+          }
+        }
+      }
+    },
+    "Вправо‑вниз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down-right"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo a la derecha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右下"
           }
         }
       }
@@ -32703,6 +33140,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "整套公寓 3D：家具、墙面、饰面、灯光和测量——同时编辑所有房间。"
+          }
+        }
+      }
+    },
+    "Вся комната": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toda la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整个房间"
           }
         }
       }
@@ -35570,6 +36030,29 @@
         }
       }
     },
+    "Выбрать фото плана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a plan photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir foto del plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择平面图照片"
+          }
+        }
+      }
+    },
     "Выбрать этот вариант": {
       "extractionState": "manual",
       "localizations": {
@@ -36440,6 +36923,29 @@
         }
       }
     },
+    "Выпрямлено углов: %d.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corners squared: %d."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquinas enderezadas: %d."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已调直墙角：%d。"
+          }
+        }
+      }
+    },
     "Выпрямлено углов: %lld.": {
       "extractionState": "manual",
       "localizations": {
@@ -37146,6 +37652,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "室内净高"
+          }
+        }
+      }
+    },
+    "Высота потолка — от %@ до %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling height must be between %@ and %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La altura del techo debe estar entre %@ y %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天花板高度须在 %@ 到 %@ 之间。"
           }
         }
       }
@@ -39467,6 +39996,29 @@
         }
       }
     },
+    "Глубина новой комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth of the new room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fondo de la nueva habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新房间的进深"
+          }
+        }
+      }
+    },
     "Глубина откоса": {
       "extractionState": "manual",
       "localizations": {
@@ -39486,6 +40038,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "窗套深度"
+          }
+        }
+      }
+    },
+    "Глубина — от 0,5 м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth must be at least 0.5 m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El fondo debe ser de al menos 0,5 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进深至少 0.5 m。"
           }
         }
       }
@@ -44923,6 +45498,29 @@
         }
       }
     },
+    "Два пальца": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two fingers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos dedos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两根手指"
+          }
+        }
+      }
+    },
     "Два пальца — повернуть": {
       "extractionState": "manual",
       "localizations": {
@@ -45565,6 +46163,29 @@
         }
       }
     },
+    "Дверь между комнатами — она в обеих, в смете одна.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A door between rooms — it’s in both, counted once in the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puerta entre habitaciones: está en ambas y cuenta una sola vez en el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两个房间之间的门——两边都有，预算中只算一次。"
+          }
+        }
+      }
+    },
     "Дверь межкомнатная, экошпон (полотно, коробка, наличники)": {
       "extractionState": "manual",
       "localizations": {
@@ -46089,6 +46710,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖动滑块：左侧为扫描的3D视图，右侧为装修效果。点击“打开”可放大。"
+          }
+        }
+      }
+    },
+    "Двигать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动"
           }
         }
       }
@@ -49761,6 +50405,29 @@
         }
       }
     },
+    "Длина задана: дальняя часть комнаты сдвинулась, прямые углы на месте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length set: the far part of the room moved, and the right angles stayed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud fijada: la parte lejana de la habitación se movió y los ángulos rectos se mantienen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长度已设定：房间较远的部分已移动，直角保持不变。"
+          }
+        }
+      }
+    },
     "Длина конька": {
       "extractionState": "manual",
       "localizations": {
@@ -50562,6 +51229,29 @@
         }
       }
     },
+    "Для всех": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For all"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para todas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于全部"
+          }
+        }
+      }
+    },
     "Для дома: сделайте 3D‑обмер — здесь появятся фасад, кровля, окна, забор, участок и солнце.": {
       "extractionState": "manual",
       "localizations": {
@@ -50740,6 +51430,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "适用于任何非矩形的表面：雨棚、拱、拱顶、穹顶、凉亭屋顶、柱子、弧形墙、花坛、山墙。我们算出它的面积，计算器再据此算出材料和人工。"
+          }
+        }
+      }
+    },
+    "Для новых комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For new rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para habitaciones nuevas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于新房间"
           }
         }
       }
@@ -51726,6 +52439,29 @@
         }
       }
     },
+    "Добавить на рисунок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to sketch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir al dibujo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到草图"
+          }
+        }
+      }
+    },
     "Добавить на участок": {
       "extractionState": "manual",
       "localizations": {
@@ -52065,6 +52801,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加收据"
+          }
+        }
+      }
+    },
+    "Добавить этаж": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir planta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加楼层"
           }
         }
       }
@@ -57013,6 +57772,29 @@
         }
       }
     },
+    "Есть комнаты, наложенные друг на друга.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some rooms overlap each other."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay habitaciones superpuestas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有房间相互重叠。"
+          }
+        }
+      }
+    },
     "Есть лидар: точность до сантиметров": {
       "localizations": {
         "en": {
@@ -57535,6 +58317,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多联系方式"
+          }
+        }
+      }
+    },
+    "Ещё стена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再加一面墙"
           }
         }
       }
@@ -59478,6 +60283,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "给师傅的任务单"
+          }
+        }
+      }
+    },
+    "Задать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fijar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设定"
+          }
+        }
+      }
+    },
+    "Задать масштаб": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set scale"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fijar escala"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设定比例"
           }
         }
       }
@@ -61759,6 +62610,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "问题 → 施工队任务"
+          }
+        }
+      }
+    },
+    "Замкнуть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闭合"
           }
         }
       }
@@ -64238,6 +65112,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "冬天"
+          }
+        }
+      }
+    },
+    "Знаете размеры по рулетке или по плану БТИ — впишите их, комната встанет на рисунок рядом с остальными.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Know the sizes from a tape measure or a floor plan? Enter them, and the room is placed next to the others."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Conoces las medidas por la cinta métrica o el plano oficial? Escríbelas y la habitación se colocará junto a las demás."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道卷尺测量或户型图上的尺寸？输入后，房间会放到其他房间旁边。"
           }
         }
       }
@@ -67735,6 +68632,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "灵感与户型"
+          }
+        }
+      }
+    },
+    "Идите вдоль стен по кругу: длина каждой стены и куда она идёт. Последняя стена замкнётся сама.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go around the walls in order: each wall’s length and its direction. The last wall closes on its own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre las paredes en orden: la longitud de cada una y hacia dónde va. La última pared se cierra sola."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿墙依次绕一圈：每面墙的长度和方向。最后一面墙会自动闭合。"
           }
         }
       }
@@ -73905,6 +74825,29 @@
         }
       }
     },
+    "Как на бумаге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like on paper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como en papel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如在纸上"
+          }
+        }
+      }
+    },
     "Как назвать комнату?": {
       "extractionState": "manual",
       "localizations": {
@@ -77249,6 +78192,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "多层住宅楼中的公寓，%lld 层，窗外是庭院"
+          }
+        }
+      }
+    },
+    "Квартира и дом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartment and house"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartamento y casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓和住宅"
           }
         }
       }
@@ -80644,6 +81610,29 @@
         }
       }
     },
+    "Комнат: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitaciones: %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间：%d"
+          }
+        }
+      }
+    },
     "Комнат: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -80732,6 +81721,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间"
+          }
+        }
+      }
+    },
+    "Комната %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间 %d"
           }
         }
       }
@@ -80988,6 +82000,29 @@
         }
       }
     },
+    "Комната наложилась на соседнюю — передвиньте её инструментом «Двигать».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room overlaps its neighbor — move it with the Move tool."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación se superpone a la vecina: muévela con la herramienta «Mover»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间与相邻房间重叠——请用“移动”工具挪开。"
+          }
+        }
+      }
+    },
     "Комната по нескольким фото — дальше материалы, цены и визуализация": {
       "extractionState": "manual",
       "localizations": {
@@ -81053,6 +82088,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间会自动吸附到相邻墙面——你会感到一下震动。"
+          }
+        }
+      }
+    },
+    "Комната разделена стеной. Нажмите на часть, чтобы назвать её.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room is split by a wall. Tap a part to name it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación quedó dividida por una pared. Toca una parte para ponerle nombre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间已用墙分隔。点某一部分即可命名。"
           }
         }
       }
@@ -82929,6 +83987,29 @@
         }
       }
     },
+    "Копия справа — перетащите её на место инструментом «Двигать».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is on the right — drag it into place with the Move tool."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia está a la derecha: llévala a su sitio con la herramienta «Mover»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副本在右侧——请用“移动”工具拖到位置。"
+          }
+        }
+      }
+    },
     "Копия: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -84072,6 +85153,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点以解锁"
+          }
+        }
+      }
+    },
+    "Котельная": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boiler room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sala de calderas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锅炉房"
           }
         }
       }
@@ -92325,6 +93429,52 @@
         }
       }
     },
+    "Масштаб фото задан. Обводите комнаты поверх него.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo scale set. Trace the rooms over it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escala de la foto fijada. Traza las habitaciones encima."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片比例已设定。请在其上描出房间。"
+          }
+        }
+      }
+    },
+    "Масштаб: проведите пальцем по стене на фото и впишите её настоящую длину.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale: drag along a wall in the photo and enter its real length."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escala: pasa el dedo por una pared de la foto y escribe su longitud real."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比例：沿照片中的一面墙划线并输入其实际长度。"
+          }
+        }
+      }
+    },
     "Материал": {
       "localizations": {
         "en": {
@@ -94280,6 +95430,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "铜芯电缆，阻燃、低烟"
+          }
+        }
+      }
+    },
+    "Между двумя комнатами: правка и удаление — сразу в обеих.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between two rooms: edits and deletion apply to both."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre dos habitaciones: los cambios y el borrado se aplican en ambas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于两个房间之间：修改和删除会同时作用于两边。"
           }
         }
       }
@@ -101454,6 +102627,75 @@
         }
       }
     },
+    "Нажмите на стену и впишите длину по рулетке — план подстроится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a wall and enter its tape-measured length — the plan adjusts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una pared y escribe la longitud medida con cinta: el plano se ajusta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点墙并输入卷尺量得的长度——平面图会随之调整。"
+          }
+        }
+      }
+    },
+    "Нажмите на стену на рисунке — впишете её точную длину, пристроите к ней комнату или поставите дверь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a wall in the sketch to enter its exact length, add a room onto it, or place a door."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una pared en el dibujo para escribir su longitud exacta, añadirle una habitación o poner una puerta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点草图中的墙即可输入精确长度、在其旁加建房间或放置门。"
+          }
+        }
+      }
+    },
+    "Нажмите на стену — там встанет дверь или окно. Между комнатами дверь появится в обеих.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a wall to place a door or window there. Between two rooms, the door appears in both."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una pared para poner ahí una puerta o ventana. Entre dos habitaciones, la puerta aparece en ambas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点墙即可在该处放置门或窗。两个房间之间的门会同时出现在两边。"
+          }
+        }
+      }
+    },
     "Нажмите на шар на любом экране и скажите своими словами — точные фразы не нужны. Помощника можно перебить голосом.": {
       "extractionState": "manual",
       "localizations": {
@@ -101473,6 +102715,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "在任何页面点一下球体，用自己的话说就行——不需要固定句式。说话即可打断助手。"
+          }
+        }
+      }
+    },
+    "Нажмите прямо на стену — туда встанет проём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap right on a wall — the opening goes there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca justo sobre una pared: ahí irá el vano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请直接点在墙上——门窗洞口会放在那里。"
           }
         }
       }
@@ -101677,6 +102942,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "公寓名称"
+          }
+        }
+      }
+    },
+    "Название квартиры или дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartment or house name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del apartamento o la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓或住宅名称"
           }
         }
       }
@@ -103441,6 +104729,29 @@
         }
       }
     },
+    "Направление": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向"
+          }
+        }
+      }
+    },
     "Например, 1 500 000": {
       "extractionState": "manual",
       "localizations": {
@@ -104298,6 +105609,29 @@
         }
       }
     },
+    "Нарисовать пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sketch with your finger"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar con el dedo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指绘制"
+          }
+        }
+      }
+    },
     "Нарисовать план": {
       "extractionState": "manual",
       "localizations": {
@@ -104569,6 +105903,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "价目表设置"
+          }
+        }
+      }
+    },
+    "Настройки рисунка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sketch settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes del dibujo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草图设置"
           }
         }
       }
@@ -106431,6 +107788,29 @@
         }
       }
     },
+    "Не получилось задать масштаб — впишите длину числом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t set the scale — enter the length as a number."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo fijar la escala: escribe la longitud con un número."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法设定比例——请以数字输入长度。"
+          }
+        }
+      }
+    },
     "Не получилось заменить предмет": {
       "extractionState": "manual",
       "localizations": {
@@ -107438,6 +108818,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "未拍到"
+          }
+        }
+      }
+    },
+    "Не похоже на комнату — обведите её целиком, чтобы конец линии пришёл к началу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That doesn’t look like a room — trace all the way around so the line ends where it started."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No parece una habitación: trázala entera para que la línea termine donde empezó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不像一个房间——请完整描一圈，让线的终点回到起点。"
           }
         }
       }
@@ -109719,6 +111122,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "不可预见费:%lld%%"
+          }
+        }
+      }
+    },
+    "Несколько комнат сохранятся одной квартирой (домом — если есть этажи) с этим названием.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several rooms are saved as one apartment (or a house, if there are floors) under this name."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varias habitaciones se guardan como un solo apartamento (o casa, si hay plantas) con este nombre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多个房间将以此名称保存为一套公寓（如有多层则为住宅）。"
           }
         }
       }
@@ -112819,6 +114245,29 @@
         }
       }
     },
+    "Новый этаж: обводите комнаты поверх нижнего — он виден пунктиром.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New floor: trace rooms over the one below — it’s shown dashed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva planta: traza las habitaciones sobre la de abajo, que se ve punteada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新楼层：在下层之上描出房间——下层以虚线显示。"
+          }
+        }
+      }
+    },
     "Новых ответов поддержки: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -114188,6 +115637,75 @@
         }
       }
     },
+    "Обведите комнату пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace a room with your finger"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traza una habitación con el dedo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指描出房间"
+          }
+        }
+      }
+    },
+    "Обведите комнату пальцем — стены выпрямятся сами. Линия поперёк комнаты разделит её стеной.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace the room with your finger — the walls straighten themselves. A line across a room splits it with a wall."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traza la habitación con el dedo: las paredes se enderezan solas. Una línea a través de una habitación la divide con una pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指描出房间——墙会自动变直。在房间中划一条线即可用墙将其一分为二。"
+          }
+        }
+      }
+    },
+    "Обведите комнату пальцем. Двумя пальцами — сдвиг и масштаб.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace a room with one finger. Use two fingers to pan and zoom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traza una habitación con un dedo. Con dos dedos, desplaza y haz zoom."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用一根手指描出房间。两根手指可平移和缩放。"
+          }
+        }
+      }
+    },
     "Обвести камерой": {
       "extractionState": "manual",
       "localizations": {
@@ -114207,6 +115725,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "用相机描边"
+          }
+        }
+      }
+    },
+    "Обвести план с фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace a plan from a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcar un plano desde una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从照片描绘平面图"
           }
         }
       }
@@ -116377,6 +117918,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "绕房扫描"
+          }
+        }
+      }
+    },
+    "Обход не сходится на %@ — последняя стена дорисована до начала.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walls are %@ off from closing — the last wall was drawn to the start."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El recorrido no cierra por %@: la última pared se trazó hasta el inicio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闭合误差 %@——最后一面墙已连到起点。"
           }
         }
       }
@@ -125134,6 +126698,29 @@
         }
       }
     },
+    "Открывать в другую сторону": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swing the other way"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir hacia el otro lado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反向开启"
+          }
+        }
+      }
+    },
     "Открываю «Дом в соснах»": {
       "extractionState": "manual",
       "localizations": {
@@ -133066,6 +134653,29 @@
         }
       }
     },
+    "Перетащите комнату — она примагнитится к соседней через толщину стены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a room — it snaps to its neighbor, one wall thickness apart."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra una habitación: se ajusta a la vecina a un grosor de pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动房间——它会隔着一道墙厚吸附到相邻房间。"
+          }
+        }
+      }
+    },
     "Перечень работ и объёмов без цен — основа сметы и тендера.": {
       "localizations": {
         "en": {
@@ -134249,6 +135859,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "明天的计划"
+          }
+        }
+      }
+    },
+    "План пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sketch a Plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手绘平面图"
           }
         }
       }
@@ -146462,6 +148095,29 @@
         }
       }
     },
+    "Понятно, рисую": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it, let’s draw"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendido, a dibujar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明白了，开始画"
+          }
+        }
+      }
+    },
     "Поперечина": {
       "extractionState": "manual",
       "localizations": {
@@ -148725,6 +150381,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "层高 %@ 米…"
+          }
+        }
+      }
+    },
+    "Потолок %@ — у всех комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling set to %@ in all rooms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo de %@ en todas las habitaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有房间的天花板高度已设为 %@。"
+          }
+        }
+      }
+    },
+    "Потолок %@ — у новых комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling set to %@ for new rooms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo de %@ para las habitaciones nuevas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新房间的天花板高度设为 %@。"
           }
         }
       }
@@ -152746,6 +154448,75 @@
         }
       }
     },
+    "Пристроенные и примагниченные комнаты встают через такую стену; дверь между ними — одна на обе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added and snapped rooms are placed one such wall apart; a door between them counts once for both."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las habitaciones añadidas y ajustadas quedan separadas por una pared así; la puerta entre ellas cuenta una sola vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加建和吸附的房间之间隔着这样一道墙；它们之间的门两边只算一扇。"
+          }
+        }
+      }
+    },
+    "Пристроить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加建"
+          }
+        }
+      }
+    },
+    "Пристроить комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加建房间"
+          }
+        }
+      }
+    },
     "Прихожая": {
       "extractionState": "manual",
       "localizations": {
@@ -153362,6 +155133,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "沿着天花板和地面移动相机——我会找出梁、包管、台阶和各种细节"
+          }
+        }
+      }
+    },
+    "Проведите пальцем по стене на фото, длину которой знаете.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag along a wall in the photo whose length you know."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasa el dedo por una pared de la foto cuya longitud conozcas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿照片中一面已知长度的墙划一条线。"
           }
         }
       }
@@ -155247,6 +157041,29 @@
         }
       }
     },
+    "Продолжаем ваш рисунок — он сохраняется сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picking up your sketch — it saves automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguimos con tu dibujo: se guarda solo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续您的草图——它会自动保存。"
+          }
+        }
+      }
+    },
     "Продолжаем расчёт": {
       "extractionState": "manual",
       "localizations": {
@@ -155583,6 +157400,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "透明报价"
+          }
+        }
+      }
+    },
+    "Прозрачность": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opacity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opacidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不透明度"
           }
         }
       }
@@ -156361,6 +158201,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "测试电路、给水和排水"
+          }
+        }
+      }
+    },
+    "Протяните пальцем от угла до угла.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag from one corner to the opposite one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra el dedo de una esquina a la opuesta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指从一个角拖到对角。"
           }
         }
       }
@@ -157738,6 +159601,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "矩形"
+          }
+        }
+      }
+    },
+    "Прямоугольник маловат — от 0,5 м по стороне.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rectangle is too small — sides must be at least 0.5 m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El rectángulo es demasiado pequeño: cada lado debe medir al menos 0,5 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩形太小——每边至少 0.5 m。"
+          }
+        }
+      }
+    },
+    "Прямые углы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Square corners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ángulos rectos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直角"
           }
         }
       }
@@ -165464,6 +167373,29 @@
         }
       }
     },
+    "Рисовать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绘制"
+          }
+        }
+      }
+    },
     "Рисовая бумага": {
       "extractionState": "manual",
       "localizations": {
@@ -165897,6 +167829,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "绘制中……"
+          }
+        }
+      }
+    },
+    "Рисуйте следующую комнату рядом — она примагнитится через стену. Этажи — кнопкой сверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw the next room alongside — it snaps on across a wall. Floors are in the button at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuja la siguiente habitación al lado: se ajusta a través de una pared. Las plantas, con el botón de arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在旁边绘制下一个房间——它会隔墙吸附。楼层通过顶部按钮切换。"
+          }
+        }
+      }
+    },
+    "Рисуйте, как на бумаге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw like on paper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuja como en papel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像在纸上一样绘制"
           }
         }
       }
@@ -172005,6 +173983,29 @@
         }
       }
     },
+    "Сдвиг и масштаб. Отмена — стрелкой сверху.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pan and zoom. Undo is the arrow at the top."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplazar y hacer zoom. Deshacer, con la flecha de arriba."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平移和缩放。撤销请点顶部的箭头。"
+          }
+        }
+      }
+    },
     "Сдвинуто: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -176706,6 +178707,29 @@
         }
       }
     },
+    "Сколько от этой стены до дальней стены новой комнаты. Ширина — во всю стену, её потом можно поправить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The distance from this wall to the far wall of the new room. Its width spans the whole wall; you can adjust it later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Distancia desde esta pared hasta la pared del fondo de la nueva habitación. El ancho ocupa toda la pared; podrás ajustarlo después."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从这面墙到新房间对面墙的距离。宽度为整面墙，之后可以调整。"
+          }
+        }
+      }
+    },
     "Сколько плитки на санузел 4 м²?": {
       "extractionState": "manual",
       "localizations": {
@@ -176932,6 +178956,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "花费多少——按本市价格"
+          }
+        }
+      }
+    },
+    "Сколько это на самом деле?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long is it in reality?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cuánto mide en realidad?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实际长度是多少？"
           }
         }
       }
@@ -177781,6 +179828,29 @@
         }
       }
     },
+    "Слишком маленькая комната — нарисуйте крупнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room is too small — draw it bigger."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación es demasiado pequeña: dibújala más grande."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间太小——请画大一些。"
+          }
+        }
+      }
+    },
     "Слишком много запросов к ИИ. Подождите минуту.": {
       "extractionState": "manual",
       "localizations": {
@@ -177914,6 +179984,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "预算员词典"
+          }
+        }
+      }
+    },
+    "Сложная форма или вся квартира? Нарисуйте пальцем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complex shape or a whole apartment? Sketch it with your finger"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Forma compleja o todo el apartamento? Dibújalo con el dedo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形状复杂或整套公寓？用手指画出来"
           }
         }
       }
@@ -187782,6 +189875,29 @@
         }
       }
     },
+    "Ставьте углы по очереди — магнит держит прямые углы. Нажмите на первую точку, чтобы замкнуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place the corners one by one — the magnet keeps right angles. Tap the first point to close the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coloca las esquinas una a una: el imán mantiene los ángulos rectos. Toca el primer punto para cerrar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依次放置墙角——磁吸会保持直角。点第一个点即可闭合。"
+          }
+        }
+      }
+    },
     "Стадия": {
       "extractionState": "manual",
       "localizations": {
@@ -188931,6 +191047,29 @@
         }
       }
     },
+    "Стен: %d · потолок %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls: %d · ceiling %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paredes: %d · techo %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙：%d · 层高 %@"
+          }
+        }
+      }
+    },
     "Стен: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -189018,6 +191157,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙 %d"
+          }
+        }
+      }
+    },
+    "Стена %d · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall %d · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared %d · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %d · %@"
           }
         }
       }
@@ -189457,6 +191619,29 @@
         }
       }
     },
+    "Стена за стеной": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall by wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pared a pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐面墙"
+          }
+        }
+      }
+    },
     "Стена короче 30 см — так её не поставить.": {
       "extractionState": "manual",
       "localizations": {
@@ -189870,6 +192055,29 @@
         }
       }
     },
+    "Стены выпрямятся, углы станут прямыми. Не страшно, если криво.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walls straighten and the corners become square. It’s fine if it’s wobbly."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las paredes se enderezan y las esquinas quedan rectas. No pasa nada si sale torcido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙会变直，角会变成直角。画歪了也没关系。"
+          }
+        }
+      }
+    },
     "Стены закреплены": {
       "extractionState": "manual",
       "localizations": {
@@ -190237,6 +192445,29 @@
         }
       }
     },
+    "Стены пересекаются — обведите комнату по кругу, не перекрещивая линии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The walls cross — trace around the room without crossing the lines."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las paredes se cruzan: traza la habitación alrededor sin cruzar las líneas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙体相交——请沿房间绕一圈，线条不要交叉。"
+          }
+        }
+      }
+    },
     "Стены правятся на плане": {
       "extractionState": "manual",
       "localizations": {
@@ -190325,6 +192556,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙面已扫描 %lld%%%@%@。这些位置的模型会有空洞。"
+          }
+        }
+      }
+    },
+    "Стены уже нет на рисунке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This wall is no longer in the sketch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta pared ya no está en el dibujo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这面墙已不在草图中。"
           }
         }
       }
@@ -190600,6 +192854,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "擦除"
+          }
+        }
+      }
+    },
+    "Стереть весь рисунок?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase the whole sketch?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Borrar todo el dibujo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除整个草图？"
           }
         }
       }
@@ -193535,6 +195812,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍下厨房或卫生间，AI 一分钟内展示新设计。"
+          }
+        }
+      }
+    },
+    "Сфотографируйте план БТИ, эвакуационную схему или рисунок от руки — он ляжет под рисунок, обводите поверх.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of an official floor plan, an evacuation map, or a hand drawing — it goes under the sketch, and you trace over it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía el plano oficial, un plano de evacuación o un dibujo a mano: quedará debajo del dibujo y lo calcas encima."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下官方户型图、疏散图或手绘草图——它会放在草图下方，您在上面描绘即可。"
           }
         }
       }
@@ -196735,6 +199035,29 @@
         }
       }
     },
+    "Тип двери или окна, высоту и подоконник уточните потом в плане — для сметы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the door or window type, height, and sill later in the plan — for the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precisa después en el plano el tipo de puerta o ventana, la altura y el alféizar, para el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗类型、高度和窗台可稍后在平面图中细化——用于预算。"
+          }
+        }
+      }
+    },
     "Тип документа: %@": {
       "localizations": {
         "en": {
@@ -197645,6 +199968,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "层厚"
+          }
+        }
+      }
+    },
+    "Толщина стен между комнатами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall thickness between rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grosor de las paredes entre habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间之间的墙厚"
           }
         }
       }
@@ -198770,6 +201116,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "根据扫描生成的精确 3D 模型：墙体、洞口及布置与实测平面图 1:1 对应"
+          }
+        }
+      }
+    },
+    "Точная длина (рулеткой)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact length (tape measure)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud exacta (con cinta métrica)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确长度（卷尺）"
+          }
+        }
+      }
+    },
+    "Точная длина последней стены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact length of the last wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud exacta de la última pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后一面墙的精确长度"
           }
         }
       }
@@ -199981,6 +202373,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管道 — m"
+          }
+        }
+      }
+    },
+    "Туалет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toilet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卫生间"
           }
         }
       }
@@ -201773,6 +204188,29 @@
         }
       }
     },
+    "Убрать точку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove point"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar punto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除点"
+          }
+        }
+      }
+    },
     "Убрать фото": {
       "localizations": {
         "en": {
@@ -202111,6 +204549,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "转角数（内角和外角）"
+          }
+        }
+      }
+    },
+    "Углов: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corners: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquinas: %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙角：%d"
           }
         }
       }
@@ -211856,6 +214317,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "冷阁楼"
+          }
+        }
+      }
+    },
+    "Холст рисунка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sketch canvas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lienzo del dibujo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草图画布"
           }
         }
       }
@@ -222158,6 +224642,29 @@
         }
       }
     },
+    "Этаж %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planta %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 层"
+          }
+        }
+      }
+    },
     "Этаж %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -223530,6 +226037,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "平面图上已没有这个洞口。"
+          }
+        }
+      }
+    },
+    "Этого проёма уже нет на рисунке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opening is no longer in the sketch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vano ya no está en el dibujo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个门窗洞口已不在草图中。"
           }
         }
       }
@@ -227642,6 +230172,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择房间来源：扫描、相机、尺寸、平面图图片或现成房间。"
+          }
+        }
+      }
+    },
+    "выберите, откуда взять комнату: скан, камера, рисунок пальцем, размеры, картинка плана или готовая.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "choose how to add a room: scan, camera, finger sketch, dimensions, a plan image, or a ready-made one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elige cómo añadir la habitación: escaneo, cámara, dibujo con el dedo, medidas, imagen del plano o una ya hecha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择房间来源：扫描、相机、手指绘制、尺寸、平面图图片或现成房间。"
           }
         }
       }
@@ -233251,6 +235804,29 @@
         }
       }
     },
+    "комната, квартира или дом — стены выпрямятся, размеры впишете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a room, apartment, or house — walls straighten, you enter sizes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "habitación, apartamento o casa: las paredes se enderezan y tú escribes las medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间、公寓或住宅——墙会变直，尺寸可手动输入"
+          }
+        }
+      }
+    },
     "комната: ": {
       "extractionState": "manual",
       "localizations": {
@@ -237219,6 +239795,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "会提醒"
+          }
+        }
+      }
+    },
+    "например, 12 ft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g., 12 ft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por ejemplo, 12 ft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如 12 ft"
+          }
+        }
+      }
+    },
+    "например, 3,5 м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g., 3.5 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por ejemplo, 3,5 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如 3.5 m"
           }
         }
       }

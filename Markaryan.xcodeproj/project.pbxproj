@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA1000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */; };
+		AA1000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */; };
+		AA1000000000000000005C01 /* Markaryan/Core/PlanSketch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005C01 /* Markaryan/Core/PlanSketch.swift */; };
 		4615D1345C6188DF0EDD7134 /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		C1B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */; };
 		C171FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */; };
@@ -366,6 +369,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PlanSketchPanels.swift; sourceTree = "<group>"; };
+		AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PlanSketchView.swift; sourceTree = "<group>"; };
+		AA2000000000000000005C01 /* Markaryan/Core/PlanSketch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanSketch.swift; sourceTree = "<group>"; };
 		0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveActivityViews.swift; sourceTree = "<group>"; };
 		C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaketMeasureCore.swift; sourceTree = "<group>"; };
 		C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectMoney.swift; sourceTree = "<group>"; };
@@ -837,6 +843,8 @@
 				C2B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift */,
 				C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */,
 				C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */,
+				AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */,
+				AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */,
 				C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */,
 				C2BC39E90ABC9AD3E58C6E57 /* Markaryan/Views/CIChecksStudio.swift */,
 				C6F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage */,
@@ -937,6 +945,7 @@
 				AA2000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift */,
 				AA2000000000000000000D08 /* Markaryan/Core/PlanFlow.swift */,
 				AA2000000000000000000D09 /* Markaryan/Core/PlanEditor.swift */,
+				AA2000000000000000005C01 /* Markaryan/Core/PlanSketch.swift */,
 				C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */,
 				C27F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift */,
 				C29CAAD964A8DA24EAAE5C1E /* Markaryan/Core/HouseStack.swift */,
@@ -1459,6 +1468,8 @@
 				C1B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift in Sources */,
 				C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */,
 				C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */,
+				AA1000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift in Sources */,
+				AA1000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift in Sources */,
 				C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */,
 				C1BC39E90ABC9AD3E58C6E57 /* Markaryan/Views/CIChecksStudio.swift in Sources */,
 				C5F8E299A983C83132D9FCC7 /* Markaryan/ML/RoomSegmentation.mlpackage in Sources */,
@@ -1558,6 +1569,7 @@
 				AA1000000000000000000D07 /* Markaryan/Core/LayoutEngine.swift in Sources */,
 				AA1000000000000000000D08 /* Markaryan/Core/PlanFlow.swift in Sources */,
 				AA1000000000000000000D09 /* Markaryan/Core/PlanEditor.swift in Sources */,
+				AA1000000000000000005C01 /* Markaryan/Core/PlanSketch.swift in Sources */,
 				C1D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift in Sources */,
 				C17F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift in Sources */,
 				C19CAAD964A8DA24EAAE5C1E /* Markaryan/Core/HouseStack.swift in Sources */,
