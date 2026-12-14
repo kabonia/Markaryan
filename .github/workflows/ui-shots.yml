@@ -85,14 +85,19 @@ jobs:
           cp ~/Library/Logs/DiagnosticReports/*.ips shots/ 2>/dev/null || true
           ls -la shots ~/Library/Logs/DiagnosticReports || true
           for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
+          echo "===== PS"; cat shots/ps-first.txt shots/ps-second.txt shots/running.txt || true
+          for f in shots/sample-first.txt shots/sample-second.txt; do
+            echo "===== MAIN THREAD $f"
+            awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>220{exit}' | cut -c1-230 || true
+          done
+          echo "===== LOG ERRORS"; grep -i "Markaryan" shots/log-errors.txt | grep -iv "sandbox\|entitlement" | cut -c1-260 | sort | uniq -c | sort -rn | head -60 || true
       - name: В ветку
         if: always()
         run: |
           git config user.name "ui-shots"; git config user.email "ui-shots@users.noreply.github.com"
           TARGET="${{ github.event.inputs.target }}"
-          mkdir -p /tmp/out && cp -R shots/. /tmp/out/ 2>/dev/null || true
-          git checkout -q --orphan "$TARGET"
-          git rm -rfq . >/dev/null 2>&1 || true
-          cp -R /tmp/out/. . 2>/dev/null || true
-          git add -A && git commit -qm "Проверка запуска" || true
+          rm -rf /tmp/out && mkdir -p /tmp/out && cp shots/*.jpg shots/*.txt /tmp/out/ 2>/dev/null || true
+          cd /tmp/out && git init -q && git checkout -q -b "$TARGET"
+          git config user.name "ui-shots"; git config user.email "ui-shots@users.noreply.github.com"
+          git add -A && git commit -qm "Проверка запуска"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
