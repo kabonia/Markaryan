@@ -283,7 +283,9 @@ struct PhotoScanTile: View {
     /// «Собрать ещё раз»: по уже снятым кадрам, без новой съёмки.
     func rebuild() {
         if case .processing = phase { return }
-        guard canRebuild, photogrammetry == nil else { return }
+        guard photogrammetry == nil else { return }
+        // Кадров меньше 20 — собрать нельзя: говорим об этом, а не оставляем пустой экран с одним крестиком.
+        guard canRebuild else { phase = .failed("Не хватило кадров — снимите ещё круг медленнее и с разной высоты."); return }
         cancelling = false
         session = nil
         phase = .processing(0)

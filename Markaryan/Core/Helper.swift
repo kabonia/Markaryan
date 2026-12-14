@@ -169,7 +169,7 @@ struct HelperMessage: Identifiable {
     }
 
     /// Открыть функцию витрины: чат поддержки закрывается, функцию открывает Главная своим пультом.
-    private func openFeature(_ id: String) {
+    func openFeature(_ id: String) {
         guard let store, ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
         isOpen = false
         closeRequest &+= 1

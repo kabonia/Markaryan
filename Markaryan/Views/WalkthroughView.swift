@@ -2404,6 +2404,10 @@ struct WalkthroughView: View {
                     ProgressView().tint(.white)
                     Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 }
+                // Пока строится — тоже можно выйти: большой дом на старом iPhone строится долго, а смахнуть экран нельзя.
+                CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.horizontal, 16).padding(.top, 8)
             }
             Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
