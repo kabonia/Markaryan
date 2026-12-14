@@ -1010,6 +1010,29 @@
         }
       }
     },
+    "%@ · как станет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · how it will look"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · cómo quedará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 改造效果"
+          }
+        }
+      }
+    },
     "%@ · комнат: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -1052,6 +1075,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · 按尺寸"
+          }
+        }
+      }
+    },
+    "%@ · сейчас": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ahora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 现在"
           }
         }
       }
@@ -1262,6 +1308,29 @@
         }
       }
     },
+    "%@ в макете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in the model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ en la maqueta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型中的%@"
+          }
+        }
+      }
+    },
     "%@ до %@": {
       "localizations": {
         "en": {
@@ -1347,6 +1416,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@房屋：边长 %@ m"
+          }
+        }
+      }
+    },
+    "%@ за кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ per cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ por cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每积分 %@"
           }
         }
       }
@@ -1602,6 +1694,29 @@
         }
       }
     },
+    "%@ по плану": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ per plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ según plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按平面图 %@"
+          }
+        }
+      }
+    },
     "%@ спросит «Запомнить это?» и запомнит только после «Да».": {
       "localizations": {
         "en": {
@@ -1666,6 +1781,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 已有"
+          }
+        }
+      }
+    },
+    "%@ целиком, с работами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in full, with labour"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ completo, con mano de obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 全部，含人工"
           }
         }
       }
@@ -1735,6 +1873,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@——将添加"
+          }
+        }
+      }
+    },
+    "%@ — как измерить?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — how to measure?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: ¿cómo medir?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 如何测量？"
           }
         }
       }
@@ -2333,6 +2494,29 @@
         }
       }
     },
+    "%lld · все": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · all"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · todos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · 全部"
+          }
+        }
+      }
+    },
     "%lld × %lld мм": {
       "extractionState": "manual",
       "localizations": {
@@ -2622,6 +2806,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 帧 · %@"
+          }
+        }
+      }
+    },
+    "%lld кадров · 2–5 минут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld frames · 2–5 minutes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fotogramas · 2–5 minutos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 帧 · 2–5 分钟"
           }
         }
       }
@@ -11914,6 +12121,29 @@
         }
       }
     },
+    "«В смету»: ИИ оценит размеры комнаты по этому фото и посчитает материалы и смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“To estimate”: AI estimates the room size from this photo and calculates materials and the estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Al presupuesto»: la IA estima las medidas de la habitación por esta foto y calcula materiales y presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“加入预算”：AI 根据这张照片估算房间尺寸，并计算材料和预算。"
+          }
+        }
+      }
+    },
     "«Ведомость» — материалы и объёмы по вашему дому.": {
       "extractionState": "manual",
       "localizations": {
@@ -13466,6 +13696,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "±5 厘米"
+          }
+        }
+      }
+    },
+    "· знает ваш объект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· knows your project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· conoce tu obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 了解您的项目"
           }
         }
       }
@@ -18082,6 +18335,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "未命名"
+          }
+        }
+      }
+    },
+    "Без комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未指定房间"
           }
         }
       }
@@ -23279,6 +23555,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "预算中：%@"
+          }
+        }
+      }
+    },
+    "В смету": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入预算"
           }
         }
       }
@@ -33283,6 +33582,29 @@
         }
       }
     },
+    "Все способы оплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All payment options"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las formas de pago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部支付方式"
+          }
+        }
+      }
+    },
     "Все способы узнать стоимость работ и материалов: по документам, по площади или по сохранённым расчётам.": {
       "extractionState": "manual",
       "localizations": {
@@ -37426,6 +37748,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "中间的弧度"
+          }
+        }
+      }
+    },
+    "Выгоднее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best value"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más rentable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更划算"
           }
         }
       }
@@ -57016,6 +57361,29 @@
         }
       }
     },
+    "Доработать мой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refine mine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejorar el mío"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优化我的"
+          }
+        }
+      }
+    },
     "Доработать текущий": {
       "extractionState": "manual",
       "localizations": {
@@ -57630,6 +57998,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "配送"
+          }
+        }
+      }
+    },
+    "Доступ бригады": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crew access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceso del equipo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "施工队访问"
           }
         }
       }
@@ -67563,6 +67954,29 @@
         }
       }
     },
+    "ИИ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IA · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI · %@"
+          }
+        }
+      }
+    },
     "ИИ · %@ за вариант": {
       "extractionState": "manual",
       "localizations": {
@@ -76839,6 +77253,29 @@
         }
       }
     },
+    "Как вернуть кредиты?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How do I get credits back?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo recupero los créditos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何退回积分？"
+          }
+        }
+      }
+    },
     "Как включить — 3 касания": {
       "extractionState": "manual",
       "localizations": {
@@ -76950,6 +77387,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "如何漫游？"
+          }
+        }
+      }
+    },
+    "Как дать доступ бригаде?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How do I give the crew access?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo doy acceso al equipo de obra?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何给施工队开通访问？"
           }
         }
       }
@@ -77476,6 +77936,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "联系方式"
+          }
+        }
+      }
+    },
+    "Как сделать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to make it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo hacerlo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作方式"
           }
         }
       }
@@ -90247,6 +90730,29 @@
         }
       }
     },
+    "Кто видит объект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who can see the project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién ve la obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁能查看项目"
+          }
+        }
+      }
+    },
     "Кто и когда": {
       "extractionState": "manual",
       "localizations": {
@@ -90584,6 +91090,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "购买"
+          }
+        }
+      }
+    },
+    "Купить %lld кр. · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy %lld cr. · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar %lld cr. · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买 %lld 积分 · %@"
           }
         }
       }
@@ -110167,6 +110696,29 @@
         }
       }
     },
+    "Не выйдет — кредиты вернутся сами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If it fails, credits come back automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si falla, los créditos se devuelven solos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败时积分自动退还"
+          }
+        }
+      }
+    },
     "Не вышло": {
       "extractionState": "manual",
       "localizations": {
@@ -111935,6 +112487,29 @@
         }
       }
     },
+    "Не понравится — перерисуем бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't like it? We'll redraw it for free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No te gusta? Lo rehacemos gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不满意？免费重画"
+          }
+        }
+      }
+    },
     "Не попало в кадр": {
       "extractionState": "manual",
       "localizations": {
@@ -112114,6 +112689,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "不是矩形？按形状计算"
+          }
+        }
+      }
+    },
+    "Не работает скан": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan doesn't work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo no funciona"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描无法使用"
           }
         }
       }
@@ -112363,6 +112961,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "以后再说"
+          }
+        }
+      }
+    },
+    "Не скрытые": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not hidden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ocultas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非隐蔽"
           }
         }
       }
@@ -124821,6 +125442,29 @@
         }
       }
     },
+    "Окно и дверь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window and door"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana y puerta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗"
+          }
+        }
+      }
+    },
     "Окно из тёплого алюминия": {
       "extractionState": "manual",
       "localizations": {
@@ -125914,6 +126558,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "付款和退款"
+          }
+        }
+      }
+    },
+    "Оплата и подписка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment and subscription"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pago y suscripción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支付与订阅"
           }
         }
       }
@@ -128692,6 +129359,29 @@
         }
       }
     },
+    "Отделка · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishes · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabados · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修 · %@"
+          }
+        }
+      }
+    },
     "Отделка · рисунок %@ × %@ см": {
       "extractionState": "manual",
       "localizations": {
@@ -130702,6 +131392,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开"
+          }
+        }
+      }
+    },
+    "Открыть 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 360°"
           }
         }
       }
@@ -139526,6 +140239,29 @@
         }
       }
     },
+    "План в 3D‑студии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan in 3D studio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano en el estudio 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 3D 工作室中查看平面图"
+          }
+        }
+      }
+    },
     "План дома": {
       "extractionState": "manual",
       "localizations": {
@@ -146001,6 +146737,29 @@
         }
       }
     },
+    "Поделиться · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir · %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 · %lld"
+          }
+        }
+      }
+    },
     "Поделиться видео": {
       "extractionState": "manual",
       "localizations": {
@@ -149794,6 +150553,29 @@
         }
       }
     },
+    "Показать · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 · %@"
+          }
+        }
+      }
+    },
     "Показать в 3D": {
       "extractionState": "manual",
       "localizations": {
@@ -152692,6 +153474,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "可在此页面充值或订阅。"
+          }
+        }
+      }
+    },
+    "Поправить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整"
+          }
+        }
+      }
+    },
+    "Поправить этот вариант · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust this variant · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar esta variante · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整此方案 · %@"
           }
         }
       }
@@ -159486,6 +160314,29 @@
         }
       }
     },
+    "Приёмка %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceptance %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recepción %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收 %@"
+          }
+        }
+      }
+    },
     "Приёмка без приёмщика": {
       "extractionState": "manual",
       "localizations": {
@@ -159872,6 +160723,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "选定承包商 %lld 天后（工程完工时）才能提交验收。"
+          }
+        }
+      }
+    },
+    "Про — %lld кр. каждый месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro — %lld cr. every month"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro — %lld cr. cada mes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro — 每月 %lld 积分"
           }
         }
       }
@@ -182643,6 +183517,29 @@
         }
       }
     },
+    "Скан бесплатный · точность около 1 см": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan is free · accuracy about 1 cm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo gratis · precisión de 1 cm aprox."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描免费 · 精度约 1 厘米"
+          }
+        }
+      }
+    },
     "Скан готовой комнаты": {
       "extractionState": "manual",
       "localizations": {
@@ -184841,6 +185738,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐形门 80×210"
+          }
+        }
+      }
+    },
+    "Скрытые": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐蔽"
           }
         }
       }
@@ -189834,6 +190754,29 @@
         }
       }
     },
+    "Снимите стены: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photograph walls: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografíe las paredes: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请拍摄墙面：%@"
+          }
+        }
+      }
+    },
     "Снимки остаются в вашем объекте. Спросим один раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -193828,6 +194771,29 @@
         }
       }
     },
+    "Списались кредиты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits were charged"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cobraron créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分被扣除"
+          }
+        }
+      }
+    },
     "Списались кредиты, а результата нет?": {
       "extractionState": "manual",
       "localizations": {
@@ -193847,6 +194813,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "扣了积分却没有结果？"
+          }
+        }
+      }
+    },
+    "Списались, а результата нет?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charged but no result?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Se cobró y no hay resultado?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已扣费但没有结果？"
           }
         }
       }
@@ -198076,6 +199065,29 @@
         }
       }
     },
+    "Стены %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walls %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paredes %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %lld/%lld"
+          }
+        }
+      }
+    },
     "Стены %lld нет — их %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -199194,6 +200206,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "风格"
+          }
+        }
+      }
+    },
+    "Стиль %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estilo %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风格 %@"
           }
         }
       }
@@ -208766,6 +209801,29 @@
         }
       }
     },
+    "Трубы и розетки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipes and sockets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuberías y enchufes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管道和插座"
+          }
+        }
+      }
+    },
     "Трубы из сшитого полиэтилена": {
       "localizations": {
         "en": {
@@ -209679,6 +210737,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "你有 %lld 积分"
+          }
+        }
+      }
+    },
+    "У вас %lld кр. · не выйдет — вернём": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %lld cr. · refunded if it fails"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %lld cr. · si falla, se devuelven"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %lld 积分 · 失败将退还"
           }
         }
       }
@@ -225953,6 +227034,29 @@
         }
       }
     },
+    "Что в этом дизайне": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's in this design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué hay en este diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设计包含"
+          }
+        }
+      }
+    },
     "Что вам будет видно": {
       "extractionState": "manual",
       "localizations": {
@@ -226769,6 +227873,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "助手按你的要求完成的操作。记录仅保存在这台 iPhone 上，保留 90 天；在助手设置中点“全部忘记”即可清除。"
+          }
+        }
+      }
+    },
+    "Что поправить: сделай стены темнее, убери люстру, добавь растения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to adjust: darker walls, remove the chandelier, add plants"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ajustar: paredes más oscuras, quitar la lámpara, añadir plantas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要调整什么：墙面更深、去掉吊灯、加些绿植"
           }
         }
       }
@@ -235846,6 +236973,29 @@
         }
       }
     },
+    "вариант %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "variant %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "variante %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案 %lld / %lld"
+          }
+        }
+      }
+    },
     "вароч": {
       "extractionState": "manual",
       "localizations": {
@@ -236279,6 +237429,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "通风格栅"
+          }
+        }
+      }
+    },
+    "вернули": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "refunded"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退回"
           }
         }
       }
@@ -237363,6 +238536,29 @@
         }
       }
     },
+    "вы, команда — по ссылкам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you and your team — via links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tú y tu equipo — por enlaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您和团队 — 通过链接"
+          }
+        }
+      }
+    },
     "выберите": {
       "extractionState": "manual",
       "localizations": {
@@ -238097,6 +239293,29 @@
         }
       }
     },
+    "где трубы и где можно сверлить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "where the pipes are and where it is safe to drill"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dónde están las tuberías y dónde se puede taladrar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管线位置及可钻孔区域"
+          }
+        }
+      }
+    },
     "геленджик": {
       "extractionState": "manual",
       "localizations": {
@@ -238368,6 +239587,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成"
+          }
+        }
+      }
+    },
+    "готово сразу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ready instantly"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listo al instante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即可用"
           }
         }
       }
@@ -240670,6 +241912,29 @@
         }
       }
     },
+    "за один вариант · ≈ 30 секунд": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "per variant · ≈ 30 seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por variante · ≈ 30 segundos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个方案 · 约 30 秒"
+          }
+        }
+      }
+    },
     "за пог. м": {
       "extractionState": "manual",
       "localizations": {
@@ -241542,6 +242807,52 @@
         }
       }
     },
+    "и все функции · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and all features · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y todas las funciones · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以及全部功能 · %@"
+          }
+        }
+      }
+    },
+    "и все функции · неделя бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and all features · one week free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y todas las funciones · una semana gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以及全部功能 · 免费试用一周"
+          }
+        }
+      }
+    },
     "и ещё %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -241653,6 +242964,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "本阶段共 %@"
+          }
+        }
+      }
+    },
+    "из %@ измерено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of %@ measured"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de %@ medidos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %@ 已测量"
           }
         }
       }
@@ -242322,6 +243656,29 @@
         }
       }
     },
+    "кадры по прогулке · 2–5 минут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frames along the walk · 2–5 minutes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotogramas del recorrido · 2–5 minutos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿漫游路线的帧 · 2–5 分钟"
+          }
+        }
+      }
+    },
     "каждые 2 недели — за фактически выполненные работы по акту": {
       "extractionState": "manual",
       "localizations": {
@@ -242433,6 +243790,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone原始扫描"
+          }
+        }
+      }
+    },
+    "как фото · около минуты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "photo-like · about a minute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "como una foto · un minuto aprox."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级 · 约一分钟"
           }
         }
       }
@@ -244340,6 +245720,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "积分余额"
+          }
+        }
+      }
+    },
+    "кредиты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分"
           }
         }
       }
@@ -246892,6 +248295,29 @@
         }
       }
     },
+    "на балансе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "balance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en el saldo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额"
+          }
+        }
+      }
+    },
     "набор": {
       "extractionState": "manual",
       "localizations": {
@@ -248384,6 +249810,29 @@
         }
       }
     },
+    "нет фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有照片"
+          }
+        }
+      }
+    },
     "нет цены": {
       "extractionState": "manual",
       "localizations": {
@@ -248678,6 +250127,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "新西伯利亚"
+          }
+        }
+      }
+    },
+    "новый ответ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nueva respuesta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新回复"
           }
         }
       }
@@ -249392,6 +250864,29 @@
         }
       }
     },
+    "окно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "window"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ventana"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗"
+          }
+        }
+      }
+    },
     "окно %@": {
       "extractionState": "manual",
       "localizations": {
@@ -249411,6 +250906,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "窗 %@"
+          }
+        }
+      }
+    },
+    "окон и дверей нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no windows or doors"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin ventanas ni puertas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有门窗"
           }
         }
       }
@@ -249480,6 +250998,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "一次付费"
+          }
+        }
+      }
+    },
+    "оплата через App Store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paid via the App Store"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pago a través de App Store"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 App Store 支付"
           }
         }
       }
@@ -250140,6 +251681,29 @@
         }
       }
     },
+    "ответ обычно за 2 часа · 9:00–21:00": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usually replies within 2 hours · 9:00–21:00"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "respuesta habitual en 2 horas · 9:00–21:00"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常 2 小时内回复 · 9:00–21:00"
+          }
+        }
+      }
+    },
     "ответ по обращению №%lld": {
       "extractionState": "manual",
       "localizations": {
@@ -250159,6 +251723,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "工单 #%lld 有回复"
+          }
+        }
+      }
+    },
+    "ответит сразу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replies right away"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "responde al instante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即回复"
           }
         }
       }
@@ -251308,6 +252895,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "超支 · %@"
+          }
+        }
+      }
+    },
+    "периметр %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "perimeter %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "perímetro %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周长 %@"
           }
         }
       }
@@ -252920,6 +254530,29 @@
         }
       }
     },
+    "по точкам прогулки · цена на шаге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by walk points · price at that step"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por puntos del recorrido · precio en ese paso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按漫游点位 · 价格在该步骤显示"
+          }
+        }
+      }
+    },
     "по углам и стыкам": {
       "extractionState": "manual",
       "localizations": {
@@ -253054,6 +254687,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "根据平面图照片"
+          }
+        }
+      }
+    },
+    "по фото этой комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from a photo of this room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con una foto de esta habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据此房间的照片"
           }
         }
       }
@@ -253675,6 +255331,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已签字 %@"
+          }
+        }
+      }
+    },
+    "подписка, восстановить покупки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "subscription, restore purchases"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "suscripción, restaurar compras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅、恢复购买"
           }
         }
       }
@@ -255444,6 +257123,29 @@
         }
       }
     },
+    "проверить рулеткой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "check with a tape"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "comprobar con cinta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用卷尺核对"
+          }
+        }
+      }
+    },
     "проверьте город и настройки — затем «Рассчитать смету»": {
       "extractionState": "manual",
       "localizations": {
@@ -255854,6 +257556,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "从平面图照片或截图中识别房间"
+          }
+        }
+      }
+    },
+    "проём": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "opening"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门洞"
           }
         }
       }
@@ -259853,6 +261578,29 @@
         }
       }
     },
+    "сразу · без ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "instant · no AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "al instante · sin IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即时 · 无 AI"
+          }
+        }
+      }
+    },
     "средизем": {
       "extractionState": "manual",
       "localizations": {
@@ -261963,6 +263711,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管道"
+          }
+        }
+      }
+    },
+    "трубы и кабель — пока их видно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pipes and cables — while they are visible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tuberías y cables, mientras se ven"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "趁管线还看得见时拍下"
           }
         }
       }
@@ -264287,6 +266058,29 @@
         }
       }
     },
+    "цена — до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price shown before start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precio antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前显示价格"
+          }
+        }
+      }
+    },
     "цена?": {
       "extractionState": "manual",
       "localizations": {
@@ -264375,6 +266169,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已找到价格——点击来源即可核对"
+          }
+        }
+      }
+    },
+    "цены — в смете по обмеру": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prices — in the estimate from measurements"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precios — en el presupuesto según medición"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格见按测量生成的预算"
           }
         }
       }

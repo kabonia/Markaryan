@@ -10,32 +10,76 @@ struct SupportView: View {
     @State private var autoOpened = false
     /// Вопрос из подсказки под карточкой помощника ("" — просто открыть чат).
     @State private var ask: String?
+    @State private var history = false
+    @State private var composeTopic = "broken"
+    @State private var composeFeature: String?
     var presetTopic: String? = nil
     var presetFeature: String? = nil
 
-    private static let examples = ["Списались кредиты, а результата нет?", "Как сделать смету по чертежам?", "Не работает скан комнаты"]
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                assistantCard.appearStagger(index: 0)
-                operatorCard.appearStagger(index: 1)
+            VStack(alignment: .leading, spacing: 14) {
+                nikaRow
+                topicGrid
+                sectionTitle("Нужен человек?")
+                Button { compose(topic: presetTopic ?? "broken", feature: presetFeature) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "headphones").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .frame(width: 44, height: 44).background(Theme.panelRaised, in: Circle())
+                            .symbolEffect(.bounce, value: support.unread)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Написать оператору").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("ответ обычно за 2 часа · 9:00–21:00").font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                    .padding(14)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
 
                 if support.tickets.isEmpty {
                     if support.loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
                 } else {
-                    SectionHeader("Мои обращения").padding(.top, 6)
-                    ForEach(Array(support.tickets.enumerated()), id: \.element.id) { index, ticket in
-                        NavigationLink { SupportTicketView(ticketID: ticket.id) } label: { SupportTicketRow(ticket: ticket, unread: support.isUnread(ticket)) }
-                            .buttonStyle(PremiumCardPressStyle())
-                            .appearStagger(index: index + 2)
+                    sectionTitle("Мои обращения")
+                    VStack(spacing: 0) {
+                        ForEach(support.tickets) { ticket in
+                            NavigationLink { SupportTicketView(ticketID: ticket.id) } label: { ticketLine(ticket) }
+                                .buttonStyle(.plain)
+                            if ticket.id != support.tickets.last?.id { Divider().overlay(Theme.hairline).padding(.leading, 14) }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+                }
+
+                HStack(alignment: .firstTextBaseline) {
+                    sectionTitle("Частые вопросы")
+                    Spacer()
+                    NavigationLink { MaketCapabilitiesView() } label: {
+                        Text("Все").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                 }
+                VStack(spacing: 0) {
+                    ForEach(Self.faq, id: \.self) { question in
+                        Button { Haptics.tap(); ask = question.tr } label: {
+                            MaketProfileRow(symbol: "questionmark.circle", title: question)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
-            .padding(20)
+            .padding(16)
             .readableWidth()
         }
-        .screenBackground()
+        .scrollIndicators(.hidden)
+        .background { Theme.background.ignoresSafeArea() }
         .navigationTitle("Поддержка")
         // Пришли с плашки ошибки — сразу форма обращения, без памятки поверх.
         .featureIntro(.support, auto: presetTopic == nil)
@@ -45,95 +89,93 @@ struct SupportView: View {
             await support.refresh()
             if presetTopic != nil && support.tickets.isEmpty && !autoOpened {
                 autoOpened = true
-                composing = true
+                compose(topic: presetTopic ?? "broken", feature: presetFeature)
             }
         }
         .navigationDestination(item: $ask) { question in SupportAssistantChat(question: question.isEmpty ? nil : question) }
+        .navigationDestination(isPresented: $history) { CreditsHistoryView(filter: .all) }
         .sheet(isPresented: $composing) {
-            NavigationStack { SupportComposeView(topic: presetTopic ?? "broken", feature: presetFeature) }
+            NavigationStack { SupportComposeView(topic: composeTopic, feature: composeFeature) }
         }
     }
 
-    /// «Помощник поддержки — ответит сразу, 24/7»: переход в чат; подсказки сразу задают вопрос.
-    private var assistantCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { Haptics.tap(); ask = "" } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                LiveDot(color: Theme.mint, size: 7)
-                                Text("Ответит сразу, 24/7").textCase(.uppercase).font(.caption.weight(.heavy)).tracking(1.0)
-                                    .foregroundStyle(Color.white.opacity(0.9))
-                            }
-                            Text("Помощник поддержки").font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Color.white)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "lifepreserver.fill").font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.9))
-                    }
-                    Text("Подскажет, как пользоваться приложением и где что найти, поможет, если что‑то не работает, объяснит оплату и кредиты. Не справится — позовёт оператора.")
-                        .font(.footnote).foregroundStyle(Color.white.opacity(0.88)).multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Text("Опишите вопрос или проблему…").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
-                            .frame(width: 38, height: 38).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .padding(.leading, 16).padding(.trailing, 6).frame(height: 50)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.top, 2)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressScale)
-            .accessibilityLabel("Помощник поддержки")
-            .accessibilityHint(Text("Ответит сразу, 24/7"))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.examples, id: \.self) { example in
-                        Button { Haptics.tap(); ask = example.tr } label: {
-                            Text(example.tr).font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(Color.white.opacity(0.16), in: Capsule())
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                        }
-                        .buttonStyle(.pressScale)
-                    }
-                }
-            }
-        }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                Theme.heroGradient
-                Circle().fill(Theme.mint.opacity(0.3)).frame(width: 200, height: 200).blur(radius: 55).offset(x: 60, y: -70)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 20, y: 12)
+    private static let faq = ["Как вернуть кредиты?", "Как дать доступ бригаде?"]
+
+    private func compose(topic: String, feature: String?) {
+        composeTopic = topic
+        composeFeature = feature
+        composing = true
     }
 
-    /// Оператор — живой человек: видит аккаунт и списания, ответ приходит сюда.
-    private var operatorCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 4)
+    }
+
+    /// «Спросить Нику — ответит сразу · знает ваш объект»: чат помощника поддержки.
+    private var nikaRow: some View {
+        Button { Haptics.tap(); ask = "" } label: {
             HStack(spacing: 12) {
-                GradientIconTile("headphones", palette: .green, size: 44)
-                    .symbolEffect(.bounce, value: support.unread)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Нужен человек?").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("Обычно отвечаем в течение часа в рабочее время").font(.footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                VoiceOrb(size: 40, listening: false, level: 0).frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Спросить Нику").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
+                    HStack(spacing: 5) {
+                        LiveDot(color: Theme.accent, size: 7)
+                        Text("ответит сразу").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text("· знает ваш объект").font(.footnote).foregroundStyle(Theme.muted)
+                    }
                 }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
-            Text("Что‑то не работает, оплатили функцию и не получили результат или не разобрались — опишите, что случилось. Менеджер видит ваш аккаунт и списания, ответ придёт сюда. Если функция сломалась по нашей вине — вернём кредиты.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: "Написать оператору", icon: "square.and.pencil") { composing = true }
+            .padding(14)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityHint(Text("Ответит сразу, 24/7"))
+    }
+
+    /// Частые темы — сразу видны: каждая ведёт туда, где её решают.
+    private var topicGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            topic("rublesign.circle", "Списались кредиты") { history = true }
+            topic("viewfinder", "Не работает скан") { compose(topic: "broken", feature: "Скан комнаты") }
+            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Оплата и баланс") }
+            topic("person.2", "Доступ бригады") { ask = "Как дать доступ бригаде?".tr }
+        }
+    }
+
+    private func topic(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: symbol).font(.subheadline.weight(.semibold))
+                Text(title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12).frame(height: 44)
+            .background(Theme.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+    }
+
+    /// Обращение одной строкой: номер и тема, последний ответ, статус справа («новый ответ» / «решено»).
+    private func ticketLine(_ ticket: SupportTicket) -> some View {
+        let unread = support.isUnread(ticket)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("№\(ticket.number) · \(ticket.topicTitle.tr)").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(ticket.messages.last?.text ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Text(unread ? "новый ответ".tr : ticket.statusTitle.tr).font(.caption.weight(.bold))
+                .foregroundStyle(unread ? Theme.onAccent : ticket.statusColor)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(unread ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(ticket.statusColor.opacity(0.12)), in: Capsule())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .contentShape(Rectangle())
     }
 }
 
