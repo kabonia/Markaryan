@@ -350,9 +350,7 @@ struct LiveHomeView: View {
 
     private var newObjectCard: some View {
             VStack(spacing: 12) {
-                Image(systemName: "plus").font(.title.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(width: 60, height: 60)
-                    .background(Theme.accentTint, in: Circle())
+                MaketIcon(asset: "i3d_studio", symbol: "plus", size: 92)
                 Text("Новый объект").font(.headline).foregroundStyle(Theme.ink)
                 Text("Скан, фото или размеры").font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -367,10 +365,10 @@ struct LiveHomeView: View {
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 360)
             .background {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
             }
-            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             // Вся карточка — «Новый объект»; кнопка «Открыть по коду» внутри — своё касание.
             .onTapGesture { Haptics.tap(); newObject = true }
             .accessibilityElement(children: .contain)
