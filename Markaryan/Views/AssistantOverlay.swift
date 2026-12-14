@@ -12,8 +12,8 @@ import Combine
 //   место запоминается.
 // • Панель разговора — компактная карточка внизу (~35 % высоты, не лист): «Смотрю на: …» с крестиком, большой шар, живая
 //   подпись того, что говорит человек, слова помощника по мере речи, план с ценой перед «Выполнить», «Запомнить это?»,
-//   кнопки «Вернуть» и «Показать в 3D». Шумно или рядом люди — кнопка с
-//   клавиатурой в шапке: вместо шара строка ввода над клавиатурой, помощник отвечает голосом и текстом.
+//   кнопки «Вернуть» и «Показать в 3D». Шумно или рядом люди — кнопка с клавиатурой в шапке: вместо шара строка ввода
+//   над клавиатурой, помощник отвечает голосом и текстом.
 
 /// Окно помощника: пропускает касания мимо шара и панели.
 final class AssistantPassthroughWindow: UIWindow {
@@ -448,7 +448,7 @@ struct AssistantPanel: View {
                 }
                 PanelCaptions()
                     .frame(maxHeight: .infinity, alignment: .top)
-                if !model.memoryOffer.isEmpty, model.confirmQuestion == nil, !model.typing {
+                if !model.memoryOffer.isEmpty, model.confirmQuestion == nil {
                     PanelMemoryOffer()
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
@@ -637,7 +637,6 @@ struct AssistantPanel: View {
     }
 }
 
-/// План отложенной просьбы: шаги по порядку, у каждого — цена или «бесплатно»; внизу — итог и сколько останется.
 /// «Запомнить это?»: что помощник хочет запомнить о человеке — только после «Да».
 private struct PanelMemoryOffer: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
@@ -683,6 +682,7 @@ private struct PanelMemoryOffer: View {
     }
 }
 
+/// План отложенной просьбы: шаги по порядку, у каждого — цена или «бесплатно»; внизу — итог и сколько останется.
 private struct PanelPlan: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var billing = BillingCenter.shared
