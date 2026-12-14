@@ -685,7 +685,7 @@ struct LiveHomeView: View {
 
     /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
     private func scan() {
-        if MaketCamera.blocked { cameraBlocked = true } else { store.showRoomScan = true }
+        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
     }
 
     // MARK: Пульт функций
@@ -706,6 +706,14 @@ struct LiveHomeView: View {
     }
 
     private func openPending(_ id: String?) {
+        // Первое дело из знакомства («С чего начнём?»): экраны «Макета», которых нет в витрине.
+        switch id {
+        case "maket.planPhoto": helper.pendingFeature = nil; showPlanFromImage = true; return
+        case "maket.manual": helper.pendingFeature = nil; showManualRoom = true; return
+        case "maket.demo": helper.pendingFeature = nil; showDemo = true; return
+        case "maket.camera": helper.pendingFeature = nil; cameraBlocked = true; return
+        default: break
+        }
         guard let id, let item = ShowcaseItem.all.first(where: { $0.id == id }) else { return }
         helper.pendingFeature = nil
         launch = item

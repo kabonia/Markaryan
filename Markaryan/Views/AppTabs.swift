@@ -1026,7 +1026,7 @@ struct ProfileTabView: View {
         .navigationTitle("Профиль").helperScreen("Профиль")
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $pickRegion) { RegionPickerView() }
-        .fullScreenCover(isPresented: $showOnboarding) { OnboardingView { showOnboarding = false }.environmentObject(store) }
+        .fullScreenCover(isPresented: $showOnboarding) { MaketOnboardingView { showOnboarding = false }.environmentObject(store) }
         .alert("Подсказки снова появятся", isPresented: $hintsReset) {
             Button("Хорошо", role: .cancel) {}
         } message: {

@@ -61,7 +61,7 @@ struct MaketStageAction {
         switch stage {
         case .obmer:
             return (MaketStageAction(title: "Снять комнату", icon: "viewfinder") {
-                        if MaketCamera.blocked { push(.camera) } else { store.showRoomScan = true }
+                        if MaketCamera.gate { push(.camera) } else { store.showRoomScan = true }
                     },
                     MaketStageAction(title: "Ввести размеры", icon: "ruler") { push(.manualRoom) })
         case .dizain:
@@ -456,7 +456,7 @@ struct ObjectScreenView: View {
 
     /// Скан комнаты; камера запрещена — экран «Нет доступа к камере».
     private func scan() {
-        if MaketCamera.blocked { route = .camera } else { store.showRoomScan = true }
+        if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
     }
 
     private var latestPlan: FloorPlan? {
