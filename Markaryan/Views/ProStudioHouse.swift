@@ -93,6 +93,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     func build(plans: [FloorPlan], chosen: [UUID: UUID], prebuilt: [Int: SCNNode] = [:]) {
         floors.values.forEach { $0.removeFromParentNode() }
         facades.removeAll()
+        cutMaterials.removeAll()
         floors.removeAll()
         site?.removeFromParentNode()
         site = nil
@@ -138,6 +139,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         if wallsDirty {
             facades.values.forEach { $0.removeFromParentNode() }
             facades.removeAll()
+            cutMaterials.removeAll()
             site?.removeFromParentNode()
             buildExterior(layouts)
             wallsDirty = false
@@ -240,24 +242,52 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             }
             let cut = preset == .cutaway && level == active
             for child in node.childNodes where child.name?.hasPrefix("hroom-") == true { child.isHidden = cut }
-            if let facade = facades[level] { setSlabHidden(cut, facade: facade, ceiling: stack.floor(level)?.height ?? 2.7) }
+            if let facade = facades[level] { setCut(cut ? (stack.floor(level)?.height ?? 2.7) + 0.005 : nil, facade: facade, level: level) }
         }
         // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
+        // Лес за участком в разрезе заслонял бы дом сверху: остаются газон, забор, кусты и дорога.
+        site?.childNode(withName: "tree-forest", recursively: true)?.isHidden = preset == .cutaway
         setFurniture(furniture)
         SCNTransaction.commit()
     }
 
-    /// Перекрытие над этажом в фасаде (плиты выше потолка комнат): в разрезе прячется — сверху видно комнаты.
-    /// Наличники, перемычки и стены фасада ниже потолка остаются.
-    private func setSlabHidden(_ hidden: Bool, facade: SCNNode, ceiling: Double) {
-        let limit = Float(max(2.2, ceiling) - 0.02)
-        for child in facade.childNodes {
-            let (low, high) = child.boundingBox
-            let a = child.convertPosition(low, to: facade).y, b = child.convertPosition(high, to: facade).y
-            if min(a, b) >= limit { child.isHidden = hidden }
+    /// Срез фасада этажа по высоте (в координатах сцены: пол активного этажа — ноль): выше — не рисуется, сверху видно
+    /// комнаты. Фасад этажа склеен в одну геометрию вместе с перекрытием — режет шейдер, у копий материалов (те же
+    /// материалы у участка и других этажей). nil — фасад целиком, родные материалы.
+    private func setCut(_ height: Double?, facade: SCNNode, level: Int) {
+        facade.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry else { return }
+            let key = ObjectIdentifier(geometry)
+            if let height {
+                if cutMaterials[key] == nil {
+                    cutMaterials[key] = geometry.materials
+                    geometry.materials = geometry.materials.map { original in
+                        let copy = (original.copy() as? SCNMaterial) ?? original
+                        // Свой шейдер поверхности у материала фасада — не трогаем (два набора #pragma не склеить).
+                        var modifiers = copy.shaderModifiers ?? [:]
+                        if modifiers[.surface] == nil { modifiers[.surface] = Self.cutShader }
+                        copy.shaderModifiers = modifiers
+                        return copy
+                    }
+                }
+                for material in geometry.materials { material.setValue(NSNumber(value: Float(height)), forKey: "cutHeight") }
+            } else if let originals = cutMaterials.removeValue(forKey: key) {
+                geometry.materials = originals
+            }
         }
     }
+    private var cutMaterials: [ObjectIdentifier: [SCNMaterial]] = [:]
+
+    /// Отбросить всё выше `cutHeight` (мировая высота точки — из видовых координат).
+    private static let cutShader = """
+    #pragma arguments
+    float cutHeight;
+    #pragma body
+    float4 cutWorld = scn_frame.inverseViewTransform * float4(_surface.position, 1.0);
+    if (cutWorld.y > cutHeight) { discard_fragment(); }
+
+    """
 
     /// Слой «Мебель»: предметы на всех этажах.
     func setFurniture(_ visible: Bool) {
@@ -439,7 +469,8 @@ extension ProStudioController {
     /// Облёт снаружи: весь дом с кровлей в кадре, взгляд чуть сверху, из угла участка. `cut` — разрез: дом до
     /// активного этажа, взгляд круче сверху (видно комнаты и мебель), чуть ближе.
     private func frameWholeHouse(aspect: CGFloat, cut: Bool = false) {
-        let b = houseStage.bounds
+        // Разрез — по комнатам активного этажа (координаты сцены), снаружи — по рамке всех этажей.
+        let b = cut ? bounds : houseStage.bounds
         let floor = Float(-houseStage.stack.elevation(level))
         // В разрезе видно дом от земли до потолка активного этажа (выше — убрано).
         let cutHeight = houseStage.stack.elevation(level) + (houseStage.stack.floor(level)?.height ?? 2.7)
