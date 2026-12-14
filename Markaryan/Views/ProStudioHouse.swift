@@ -209,40 +209,61 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         return result
     }
 
-    /// Разрез: деревья участка между камерой `eye` и домом тают — те, что в «конусе» от камеры до пятна дома и выше
-    /// линии взгляда на пол дома; остальные (сбоку, за домом, ниже взгляда) — на месте. nil — все деревья видны
-    /// (снаружи, сверху). Считается, когда камера сдвинулась хотя бы на 30 см.
-    func clearTrees(from eye: SIMD3<Float>?) {
+    /// Разрез: деревья участка, что на экране закрывают дом и стоят ближе к камере, чем он, тают; остальные (сбоку,
+    /// за домом) — на месте. `view` nil — все деревья видны (снаружи, сверху). Считается, когда камера сдвинулась
+    /// хотя бы на 30 см или повернулась.
+    func clearTrees(in view: SCNView?) {
         guard !plotTrees.isEmpty else { return }
-        if let eye, let last = clearedFrom, simd_distance(eye, last) < 0.3 { return }
-        if eye == nil, clearedFrom == nil { return }
-        clearedFrom = eye
-        let center = SIMD2<Float>(Float(bounds.minX + bounds.maxX) / 2, Float(bounds.minY + bounds.maxY) / 2)
-        let reach = simd_length(SIMD2<Float>(Float(bounds.maxX - bounds.minX), Float(bounds.maxY - bounds.minY))) / 2
+        guard let view, let pov = view.pointOfView, view.bounds.width > 10 else {
+            guard clearedFrom != nil else { return }
+            clearedFrom = nil
+            setTrees { _ in false }
+            return
+        }
+        let pose = pov.presentation.simdWorldTransform
+        let eye = SIMD3<Float>(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
+        let forward = -SIMD3<Float>(pose.columns.2.x, pose.columns.2.y, pose.columns.2.z)
+        let key = eye + forward * 2
+        if let last = clearedFrom, simd_distance(key, last) < 0.3 { return }
+        clearedFrom = key
+        // Дом на экране: рамка углов пятна дома от пола нижнего этажа до потолка активного.
         let floorY = root.simdWorldPosition.y + Float(stack.elevation(stack.levels.first ?? 0))
+        let topY = cutTop
+        var house = CGRect.null
+        for x in [bounds.minX, bounds.maxX] {
+            for z in [bounds.minY, bounds.maxY] {
+                for y in [floorY, topY] {
+                    let corner = SIMD3<Float>(Float(x), y, Float(z))
+                    guard simd_dot(corner - eye, forward) > 0.1 else { continue }
+                    let p = view.projectPoint(SCNVector3(corner))
+                    house = house.union(CGRect(x: CGFloat(p.x), y: CGFloat(p.y), width: 0, height: 0))
+                }
+            }
+        }
+        let center = SIMD3<Float>(Float(bounds.minX + bounds.maxX) / 2, floorY + 1, Float(bounds.minY + bounds.maxY) / 2)
+        let houseDistance = simd_distance(center, eye)
+        let right = SIMD3<Float>(pose.columns.0.x, pose.columns.0.y, pose.columns.0.z)
+        setTrees { tree in
+            guard !house.isNull else { return false }
+            let base = tree.node.simdWorldPosition
+            let crown = base + SIMD3<Float>(0, tree.top * 0.62, 0)
+            // Дальше середины дома или за камерой — не мешает.
+            guard simd_dot(crown - eye, forward) > 0.3, simd_distance(crown, eye) < houseDistance else { return false }
+            let c = view.projectPoint(SCNVector3(crown))
+            let edge = view.projectPoint(SCNVector3(crown + right * tree.radius))
+            let top = view.projectPoint(SCNVector3(base + SIMD3<Float>(0, tree.top, 0)))
+            let foot = view.projectPoint(SCNVector3(base))
+            let r = CGFloat(hypot(edge.x - c.x, edge.y - c.y))
+            let shape = CGRect(x: CGFloat(c.x) - r, y: CGFloat(min(top.y, foot.y)), width: 2 * r, height: CGFloat(abs(foot.y - top.y)))
+            return shape.insetBy(dx: r * 0.15, dy: 0).intersects(house)
+        }
+    }
+
+    private func setTrees(_ blocks: ((node: SCNNode, radius: Float, top: Float)) -> Bool) {
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.35
         for tree in plotTrees {
-            var blocks = false
-            if let eye {
-                let p = tree.node.simdWorldPosition
-                let from = SIMD2<Float>(eye.x, eye.z)
-                let toHouse = center - from
-                let length = simd_length(toHouse)
-                if length > 0.5 {
-                    let direction = toHouse / length
-                    let offset = SIMD2<Float>(p.x, p.z) - from
-                    let along = simd_dot(offset, direction)
-                    let side = simd_length(offset - direction * along)
-                    // Конус: у камеры — точка, у дома — во всё пятно дома (плюс крона).
-                    if along > 0, along < length, side < reach * along / length + tree.radius {
-                        // Линия взгляда на пол дома над деревом: камера выше кроны — дерево не мешает.
-                        let sight = eye.y + (floorY - eye.y) * along / length
-                        blocks = p.y + tree.top > sight
-                    }
-                }
-            }
-            let opacity: CGFloat = blocks ? 0 : 1
+            let opacity: CGFloat = blocks(tree) ? 0 : 1
             if tree.node.opacity != opacity { tree.node.opacity = opacity }
         }
         SCNTransaction.commit()
@@ -313,7 +334,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
         applyCut(active: active, cutaway: preset == .cutaway)
-        if preset != .cutaway { clearTrees(from: nil) }
+        if preset != .cutaway { clearTrees(in: nil) }
         setFurniture(furniture)
         SCNTransaction.commit()
     }
@@ -323,6 +344,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     /// фасада получает материалы не сразу (SceneKit доделывает склейку у себя): пока их нет — срез ещё раз чуть позже.
     private func applyCut(active: Int, cutaway: Bool, tries: Int = 0) {
         let height = cutaway ? (stack.floor(active)?.height ?? 2.7) + 0.005 : nil
+        cutTop = Float(height ?? 2.7)
         var done = true
         for (level, facade) in facades { done = setCut(level == active ? height : nil, facade: facade) && done }
         for name in ["windowPanes", "door-garage"] {
@@ -339,6 +361,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
         }
     }
     private var cutRetry = 0
+    /// Высота среза (потолок активного этажа) в координатах сцены.
+    private var cutTop: Float = 2.7
 
     /// Срез фасада этажа по высоте (в координатах сцены: пол активного этажа — ноль): выше — не рисуется, сверху видно
     /// комнаты. Фасад этажа склеен в одну геометрию вместе с перекрытием — режет шейдер, у копий материалов (те же
