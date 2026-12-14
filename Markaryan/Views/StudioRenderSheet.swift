@@ -363,6 +363,7 @@ struct StudioRenderCard: View {
         case .live360:
             label = "Открыть 360°".tr
         }
+        let isEnabled = enabled
         return Button { run() } label: {
             HStack(spacing: 6) {
                 if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.onAccent) }
@@ -373,11 +374,11 @@ struct StudioRenderCard: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Theme.accent, in: Capsule())
-            .opacity(enabled ? 1 : 0.6)
+            .opacity(isEnabled ? 1 : 0.6)
             .contentShape(Capsule())
         }
         .buttonStyle(.pressScale)
-        .disabled(!enabled)
+        .disabled(!isEnabled)
     }
 
     private func run() {
