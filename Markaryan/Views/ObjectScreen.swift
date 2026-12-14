@@ -560,10 +560,11 @@ struct ObjectScreenView: View {
                     Button { route = .team } label: {
                         HStack(spacing: 12) {
                             let tint = tints[index % tints.count]
+                            let roleText: String = Self.roleLine(member)
                             Text(Self.initials(member.name)).font(.subheadline.weight(.bold)).foregroundStyle(tint.1)
                                 .frame(width: 44, height: 44).background(tint.0, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(member.name + (ContactRole(rawValue: member.role).map { " · " + $0.title.tr.lowercased() } ?? (member.role.isEmpty ? "" : " · " + member.role)))
+                                Text(member.name + roleText)
                                     .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                 Text(member.note ?? member.phone ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                             }
@@ -588,6 +589,12 @@ struct ObjectScreenView: View {
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
+    }
+
+    /// « · плиточник» — роль участника строчными (своя подпись — как есть).
+    static func roleLine(_ member: ObjectTeamMember) -> String {
+        if let role = ContactRole(rawValue: member.role) { return " · " + role.title.tr.lowercased() }
+        return member.role.isEmpty ? "" : " · " + member.role
     }
 
     static func initials(_ name: String) -> String {
