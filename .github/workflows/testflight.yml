@@ -19,6 +19,9 @@ on:
       mode:
         description: "upload — сразу в App Store Connect; ipa — только файл .ipa (загрузите сами через Transporter)"
         default: upload
+      skip_tests:
+        description: "yes — не прогонять тесты (они уже прошли на этом же коде)"
+        default: "no"
   # Выпуск из main без кнопки: коммит с пометкой [testflight], меняющий .github/release.request.
   push:
     branches: [main]
@@ -215,6 +218,7 @@ jobs:
           fi
 
       - name: Тесты калькуляторов и планировок
+        if: github.event.inputs.skip_tests != 'yes'
         run: sh Tests/run.sh
 
       - name: Старые сертификаты разработки (лимит Apple)
