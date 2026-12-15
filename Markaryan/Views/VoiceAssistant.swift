@@ -124,6 +124,8 @@ import os
     private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
     /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
     private var recognizerCache: SFSpeechRecognizer?
+    /// Текущее распознавание идёт на устройстве: слова приходят сразу (на сервере Apple — с запаздыванием, пауза длиннее).
+    private var recognizingOnDevice = true
     private var watchdog: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
     /// Нить текущего разговора: каждая реплика сохраняется в `conversations` (разговор можно продолжить, начать новый,
@@ -274,6 +276,12 @@ import os
         guard !sampleMode else { return }
         collapseTask?.cancel()
         openPanel()
+        // Звонок начинается: соединение с сервером и распознаватель — заранее, пока человек только начинает говорить.
+        if !voiceScreen {
+            AssistantClient.warmUp()
+            _ = speechRecognizer()
+            Haptics.selection()
+        }
         voiceScreen = true
         callSuspended = false
         callNote = nil
@@ -513,6 +521,12 @@ import os
 
     // MARK: Звонок: «Чат», перерывы, возвращение
 
+    /// Касание затемнения над листом закрывает лист — кроме звонка: его кончают только «Чат» и «Завершить».
+    func scrimTapped() {
+        guard !voiceScreen || typing else { return }
+        endConversation()
+    }
+
     /// «Чат» в голосовом режиме: микрофон и речь — стоп, та же беседа перепиской (реплики звонка уже в ней).
     func switchToChat() {
         guard voiceScreen else { return }
@@ -640,6 +654,7 @@ import os
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = onDevice
+        recognizingOnDevice = onDevice
         request.addsPunctuation = true
         request.taskHint = .dictation
         request.contextualStrings = contextualStrings()
@@ -669,7 +684,8 @@ import os
         guard isFinal || failed else { return }
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         // Человек ещё говорит (распознавание оборвалось само, а пауза не кончилась) — слушаем дальше, сказанное копим.
-        let stillTalking = !said.isEmpty && Date().timeIntervalSince(lastChangeAt) < Self.endPause(for: said)
+        let stillTalking = !said.isEmpty
+            && Date().timeIntervalSince(lastChangeAt) < AssistantPhraseEnd.pause(for: said, call: voiceScreen, onDevice: recognizingOnDevice)
         if !said.isEmpty && !stillTalking {
             finishUtterance()
             return
@@ -757,23 +773,12 @@ import os
             return
         }
         if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 && request != nil { carried = said; restartRecognition(); return }
-        let sinceChange = now.timeIntervalSince(lastChangeAt)
-        if voiceScreen {
-            // Звонок: ~0,7 с тишины после последнего слова — конец фразы (оборвалась на «и», «в» — 1,3 с). Распознавание
-            // не меняет текст 0,7 с, а громкость тише речи хотя бы 0,42 с; шумно вокруг — 1,3 с без новых слов.
-            let pause = Self.callEndPause(for: said)
-            if (sinceChange >= pause && quiet >= pause * 0.6) || sinceChange >= pause + 0.6 { finishUtterance() }
-            return
+        // Звонок: ~0,7 с тишины после последнего слова — конец фразы (оборвалась на «и», «в» — 1,3 с); обычный разговор —
+        // 1,7–2,9 с. Правило и его проверки — `AssistantPhraseEnd` (Tests/AssistantBrain).
+        if AssistantPhraseEnd.isEnd(said, call: voiceScreen, onDevice: recognizingOnDevice,
+                                    sinceChange: now.timeIntervalSince(lastChangeAt), quiet: quiet) {
+            finishUtterance()
         }
-        let pause = Self.endPause(for: said)
-        if (sinceChange >= pause && quiet >= 0.45) || sinceChange >= pause + 1.3 { finishUtterance() }
-    }
-
-    /// Звонок: сколько ждать тишины после последнего слова — 0,7 с; фраза оборвалась на «и», «в», «потом» — 1,3 с.
-    static func callEndPause(for text: String) -> Double {
-        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
-        guard let last = words.last else { return 0.7 }
-        return hangingWords.contains(String(last)) ? 1.3 : 0.7
     }
 
     /// Долгая тишина в звонке: распознавание останавливается, микрофон и громкость остаются.
@@ -798,22 +803,6 @@ import os
         lastChangeAt = Date()
         startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer), replay: true)
     }
-
-    /// Сколько ждать тишины после последнего слова.
-    static func endPause(for text: String) -> Double {
-        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
-        guard let last = words.last else { return 2.0 }
-        if hangingWords.contains(String(last)) { return 2.9 }
-        if words.count <= 2 { return 2.2 }
-        if let end = text.last, ".?!".contains(end) { return 1.7 }
-        return 2.0
-    }
-
-    private static let hangingWords: Set<String> = [
-        "и", "в", "во", "на", "к", "ко", "с", "со", "у", "за", "по", "а", "но", "или", "потом", "затем", "ещё", "еще", "чтобы", "что",
-        "из", "от", "до", "для", "про", "над", "под", "это", "эту", "этот", "мне", "где", "как", "and", "to", "in", "on", "the", "a",
-        "of", "with", "or", "then", "y", "de", "en", "con", "para", "el", "la", "que",
-    ]
 
     private func finishUtterance() {
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -957,9 +946,11 @@ import os
             let shown = (level * 20).rounded() / 20
             if bus.assistantLevel != shown { bus.assistantLevel = shown }
             let threshold = max(0.38, ambient + 0.15)
+            // Дремлющее распознавание будит и тихий голос (порог ниже): лишнее пробуждение (кашель, дверь) само
+            // задремлет через 8 с, а пропущенное слово — потеря.
+            if dozing, level > max(0.3, ambient + 0.1) { wake() }
             if level > threshold {
                 lastLoudAt = Date()
-                if dozing { wake() }
             } else {
                 ambient = ambient * 0.96 + level * 0.04
             }

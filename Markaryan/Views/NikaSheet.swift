@@ -121,53 +121,6 @@ private struct NikaListenRings: View {
     }
 }
 
-/// Фраза человека проявляется по слову: новое слово — из прозрачного за 0,25 с, несколько сразу — по очереди.
-private struct NikaRevealText: View {
-    let text: String
-    @State private var shownAt: [Date] = []
-    @State private var settled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var words: [String] { text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) }
-
-    var body: some View {
-        // Часы идут, только пока проявляются слова: дальше текст неподвижен, лишние 30 перерисовок в секунду не нужны.
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || settled)) { timeline in
-            line(at: timeline.date)
-        }
-        .onAppear(perform: sync)
-        .onChange(of: text) { _, _ in sync() }
-        .task(id: shownAt.last) {
-            guard let last = shownAt.last else { settled = true; return }
-            settled = false
-            try? await Task.sleep(for: .seconds(max(last.timeIntervalSinceNow, 0) + 0.3))
-            if !Task.isCancelled { settled = true }
-        }
-        .accessibilityLabel(Text(verbatim: text))
-    }
-
-    private func line(at now: Date) -> Text {
-        var result = Text(verbatim: "")
-        for (index, word) in words.enumerated() {
-            let since = shownAt.indices.contains(index) ? now.timeIntervalSince(shownAt[index]) : 1
-            let alpha = reduceMotion ? 1 : min(max(since / 0.25, 0), 1)
-            result = result + Text(verbatim: index == 0 ? word : " " + word).foregroundStyle(Theme.ink.opacity(0.1 + 0.9 * alpha))
-        }
-        return result
-    }
-
-    private func sync() {
-        let count = words.count
-        if shownAt.count > count { shownAt.removeLast(shownAt.count - count) }
-        var next = max(Date(), (shownAt.last ?? .distantPast).addingTimeInterval(0.06))
-        if shownAt.count < count { settled = false }
-        while shownAt.count < count {
-            shownAt.append(next)
-            next = next.addingTimeInterval(0.06)
-        }
-    }
-}
-
 // MARK: - Лист
 
 struct NikaSheet: View {
@@ -199,7 +152,7 @@ struct NikaSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 4)
                 .accessibilityHidden(true)
-            NikaSheetHeader()
+            NikaSheetHeader(inCall: mode == .voice)
             switch mode {
             case .home: NikaHomeContent().transition(.opacity)
             case .voice: NikaVoiceContent().transition(.opacity)
@@ -240,6 +193,8 @@ struct NikaSheet: View {
 // MARK: - Шапка: шар 36, имя, «Смотрю на: …», «Что помнит», закрыть
 
 private struct NikaSheetHeader: View {
+    /// Голосовой режим: только шар и имя — без «Смотрю на» и кнопок (звонок кончают «Чат» и «Завершить» внизу).
+    var inCall = false
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var memory = AssistantMemory.shared
     @ObservedObject private var screens = AssistantScreens.shared
@@ -254,12 +209,16 @@ private struct NikaSheetHeader: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                focusLine
+                if !inCall { focusLine }
             }
             Spacer(minLength: 8)
-            NikaRoundButton(icon: "sun.max", label: "Что помнит и что видит") { model.openMemory() }
-            NikaRoundButton(icon: "xmark", label: "Закрыть") { model.endConversation() }
+            if !inCall {
+                NikaRoundButton(icon: "sun.max", label: "Что помнит и что видит") { model.openMemory() }
+                NikaRoundButton(icon: "xmark", label: "Закрыть") { model.endConversation() }
+            }
         }
+        // Высота шапки та же, что с кнопками: лист не прыгает, когда звонок переходит в чат.
+        .frame(minHeight: 40)
         .padding(.top, 4)
     }
 
@@ -403,9 +362,6 @@ private struct NikaInputRow: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    /// Из голосового режима — «написать»: поле, которое сейчас появится, сразу с клавиатурой.
-    static var focusRequest: Date?
-
     private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -454,10 +410,6 @@ private struct NikaInputRow: View {
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Отправить"))
             }
-        }
-        .onAppear {
-            if let asked = Self.focusRequest, Date().timeIntervalSince(asked) < 1.5 { activate() }
-            Self.focusRequest = nil
         }
         .onChange(of: focused) { _, now in if !now { AssistantOverlay.shared.endTyping() } }
         .onDisappear { AssistantOverlay.shared.endTyping() }
@@ -603,11 +555,6 @@ private struct NikaCallOrb: View {
         NikaVoiceOrb(size: 200, isSpeaking: speaking || listening && bus.assistantLevel > 0.15)
             .background { if listening { NikaListenRings(size: 200) } }
     }
-}
-
-/// «Написать» из голосового режима: поле следующего экрана листа открывается с клавиатурой.
-private enum NikaInputRowFocus {
-    @MainActor static func request() { NikaInputRow.focusRequest = Date() }
 }
 
 // MARK: - Переписка: ответ, действия, «Запомнить это?»

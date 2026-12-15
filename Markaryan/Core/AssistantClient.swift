@@ -156,6 +156,15 @@ enum AssistantClient {
     static let askTimeout: TimeInterval = 25
     static let speechTimeout: TimeInterval = 15
 
+    @MainActor private static var warmedAt = Date.distantPast
+
+    /// Голосовой режим начинается: соединение с сервером помощника и голоса — заранее, не чаще раза в 20 с.
+    @MainActor static func warmUp() {
+        guard let base = AIServerConfig.baseURL, Date().timeIntervalSince(warmedAt) > 20 else { return }
+        warmedAt = Date()
+        Task.detached(priority: .utility) { await ServerAIClient.warmUp(base) }
+    }
+
     /// Понять фразу и ответить. Действия — только из присланных инструментов (имена приводятся к именам каталога).
     /// Ошибка — приложение разбирает фразу своими правилами (AssistantParser).
     static func ask(_ request: AssistantRequest) async throws -> AssistantReply {

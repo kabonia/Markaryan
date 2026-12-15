@@ -289,6 +289,41 @@ enum AssistantSpeech {
     ]
 }
 
+// MARK: - Конец фразы: сколько ждать тишины
+
+/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова; голосовой режим (звонок) —
+/// 0,7 с, фраза оборвалась на «и», «в», «потом» — 1,3 с. Распознавание на сервере Apple присылает слова с запаздыванием —
+/// тогда звонок ждёт 1,0 / 1,5 с, иначе обрезал бы фразу посередине.
+enum AssistantPhraseEnd {
+    /// Сколько секунд ждать тишины после последнего слова.
+    static func pause(for text: String, call: Bool, onDevice: Bool = true) -> Double {
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+        let hanging = words.last.map { hangingWords.contains(String($0)) } ?? false
+        if call { return onDevice ? (hanging ? 1.3 : 0.7) : (hanging ? 1.5 : 1.0) }
+        guard !words.isEmpty else { return 2.0 }
+        if hanging { return 2.9 }
+        if words.count <= 2 { return 2.2 }
+        if let end = text.last, ".?!".contains(end) { return 1.7 }
+        return 2.0
+    }
+
+    /// Фраза кончилась: распознавание не меняло текст `pause` секунд и громкость ниже речи (звонок — 0,6 паузы, обычный
+    /// разговор — 0,45 с); или текст не меняется заметно дольше — шумно (телевизор, улица), тишины не дождаться.
+    /// `sinceChange` — секунд без новых слов, `quiet` — секунд без громкого звука.
+    static func isEnd(_ text: String, call: Bool, onDevice: Bool = true, sinceChange: Double, quiet: Double) -> Bool {
+        let wait = pause(for: text, call: call, onDevice: onDevice)
+        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + (onDevice ? 0.6 : 1.0) }
+        return (sinceChange >= wait && quiet >= 0.45) || sinceChange >= wait + 1.3
+    }
+
+    /// Фраза оборвалась на них — человек, скорее всего, ещё говорит.
+    static let hangingWords: Set<String> = [
+        "и", "в", "во", "на", "к", "ко", "с", "со", "у", "за", "по", "а", "но", "или", "потом", "затем", "ещё", "еще", "чтобы", "что",
+        "из", "от", "до", "для", "про", "над", "под", "это", "эту", "этот", "мне", "где", "как", "and", "to", "in", "on", "the", "a",
+        "of", "with", "or", "then", "y", "de", "en", "con", "para", "el", "la", "que",
+    ]
+}
+
 // MARK: - «Да» или «нет» на вопрос «делаем?»
 
 /// Ответ на подтверждение (трата, бюджет, удаление, платное) — разбирается на телефоне, без сервера и кредитов.

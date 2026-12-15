@@ -575,5 +575,25 @@ let kept = AssistantMemoryOffer.offer(["Без глянца на полу", "Д�
 check(kept.count == AssistantMemoryOffer.limit && kept.first == "Кухня — светлое и подешевле", "memory offer: pending first, at most three")
 check(AssistantMemoryOffer.offer(["  "], pending: [], known: []).isEmpty, "memory offer: empty facts dropped")
 
+// Конец фразы: обычный разговор — как раньше (1,7–2,9 с), звонок — 0,7 с, на «и», «в» — 1,3 с; шумно — без тишины чуть дольше.
+check(AssistantPhraseEnd.pause(for: "Поставь диван у окна", call: true) == 0.7, "phrase end: call waits 0.7 s")
+check(AssistantPhraseEnd.pause(for: "Поставь диван и", call: true) == 1.3, "phrase end: call, hanging word — 1.3 s")
+check(AssistantPhraseEnd.pause(for: "Поставь диван у окна", call: true, onDevice: false) == 1.0, "phrase end: server recognition lags — 1.0 s")
+check(AssistantPhraseEnd.pause(for: "", call: true) == 0.7, "phrase end: call, nothing said yet")
+check(AssistantPhraseEnd.pause(for: "Сколько осталось заплатить?", call: false) == 1.7, "phrase end: chat, question — unchanged 1.7 s")
+check(AssistantPhraseEnd.pause(for: "покажи кухню и", call: false) == 2.9, "phrase end: chat, hanging word — unchanged 2.9 s")
+check(AssistantPhraseEnd.pause(for: "привет", call: false) == 2.2, "phrase end: chat, short phrase — unchanged 2.2 s")
+check(AssistantPhraseEnd.pause(for: "открой смету кухни", call: false) == 2.0, "phrase end: chat, plain phrase — unchanged 2.0 s")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.75, quiet: 0.75), "phrase end: call ends 0.7 s after the last word")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.5, quiet: 0.5), "phrase end: call, 0.5 s is mid-phrase")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.8, quiet: 0.1), "phrase end: call, still loud — wait")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 1.35, quiet: 0), "phrase end: call, noisy room — 1.3 s without new words")
+check(!AssistantPhraseEnd.isEnd("Поставь диван и", call: true, sinceChange: 0.8, quiet: 0.8), "phrase end: call, hanging word — keep listening")
+check(AssistantPhraseEnd.isEnd("Поставь диван и", call: true, sinceChange: 1.35, quiet: 1.35), "phrase end: call, hanging word — 1.3 s")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 0.8, quiet: 0.8), "phrase end: chat, 0.8 s is not the end")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 2.0, quiet: 0.5), "phrase end: chat ends after 2 s")
+check(AssistantSpeech.known == AssistantSpeech.capabilities + ["brief"], "capabilities: brief is known, but not sent by default")
+check(!AssistantSpeech.capabilities.contains("brief"), "capabilities: chat requests stay without brief")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
