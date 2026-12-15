@@ -13,6 +13,9 @@ struct ObjectMediaView: View {
     enum Filter: Hashable { case all, photos, hidden, after, docs }
 
     @State private var filter: Filter = .all
+
+    /// `filter` — с какого фильтра открыть (с главной «Документы» — сразу документы).
+    init(filter: Filter = .all) { _filter = State(initialValue: filter) }
     @State private var room: UUID?
     @State private var viewing: ProjectPhoto?
     @State private var pickerItem: PhotosPickerItem?
