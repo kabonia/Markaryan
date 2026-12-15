@@ -198,6 +198,8 @@ enum AssistantClient {
         if let emotion, AssistantReply.emotions.contains(emotion) { payload["emotion"] = emotion }
         // Голос, которым идёт разговор (X-TTS-Voice прошлого ответа): сервер говорит им, пока может.
         if let prefer, !prefer.isEmpty, prefer.count <= 32 { payload["prefer"] = prefer }
+        // Только голос помощника: ни запасной модели, ни другого провайдера — голос не меняется никогда.
+        payload["lock"] = true
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, response) = try await ServerAIClient.send(base, "v1/ai/tts", body: body, timeout: speechTimeout,
                                                              accept: "audio/mpeg, audio/wav;q=0.9, audio/*;q=0.8")
