@@ -332,6 +332,12 @@ enum RenderRefund {
         var attempt = 1
         // Общий срок кадра на все попытки (`RenderPolicy.frameLimit`): перерисовки не растягивают кадр на полчаса.
         let started = Date()
+        // Журнал скорости: когда пришёл первый ответ ИИ.
+        var firstAnswer: Date?
+        func perf(_ outcome: PerfOutcome, engine: String?) {
+            PerfTrack.frameFinished(job: jobID, feature: request.recipe.feature, started: started, firstAnswer: firstAnswer, attempts: made,
+                                    engine: engine, credits: chargeUnknown ? nil : charged, outcome: outcome)
+        }
         step(.drawing)
         do {
             attempts: while attempt <= maxAttempts {
@@ -383,6 +389,7 @@ enum RenderRefund {
                     throw error
                 }
                 made += 1
+                if firstAnswer == nil { firstAnswer = Date() }
                 if billed {
                     if let cost = rendered.chargedCredits { charged = (charged ?? 0) + max(0, cost) } else { chargeUnknown = true }
                 }
@@ -409,6 +416,7 @@ enum RenderRefund {
             }
         } catch {
             step(nil)
+            perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
             throw error
         }
 
@@ -425,6 +433,7 @@ enum RenderRefund {
                 else if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
             }
             step(.done)
+            perf(.best, engine: nil)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
                                       engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged)
         }
@@ -441,6 +450,7 @@ enum RenderRefund {
             Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
         }
         step(.done)
+        perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
                                   engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged)
     }

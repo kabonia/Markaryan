@@ -652,6 +652,7 @@ struct PhotoDesignView: View {
         let token = photoToken
         // Ключ задачи: обрыв связи или возврат из фона — повтор с тем же ключом, сервер отдаёт готовый кадр без второй оплаты.
         let requestKey = "photodesign:\(token.uuidString.prefix(8)):\(results.count)\(RenderJobKey.nonce())"
+        let started = Date()
         Task {
             var english = wishes.isEmpty ? "" : await store.englishPrompt(wishes)
             let kept = PhotoDesignKeep.allCases.filter { keep.contains($0) }.map(\.english)
@@ -664,6 +665,8 @@ struct PhotoDesignView: View {
                 let result = try await RenderRetry.run(track: false) {
                     try await store.photorealRender(base, prompt: prompt, references: samples, requestKey: requestKey)
                 }
+                let seconds = Date().timeIntervalSince(started)
+                PerfLog.record(kind: .photoDesign, seconds: seconds, firstFrame: seconds, engine: result.title, credits: result.chargedCredits, started: started)
                 guard token == photoToken else {
                     isLoading = false
                     UIApplication.shared.isIdleTimerDisabled = false
@@ -671,7 +674,8 @@ struct PhotoDesignView: View {
                 }
                 withAnimation(.snappy) {
                     results.append(result.image)
-                    resultModels.append(result.title)
+                    // «Сделано: Seedream · Готово за 47 с».
+                    resultModels.append(result.title + " · " + PerfText.done(seconds))
                     shown = results.count - 1
                 }
                 persist(result.image, model: result.title)
@@ -679,6 +683,8 @@ struct PhotoDesignView: View {
                 store.registerMeaningfulAction()
                 celebrate = true
             } catch {
+                let stopped = error is CancellationError || (error as? RenderStop) == .cancelled
+                PerfLog.record(kind: .photoDesign, seconds: Date().timeIntervalSince(started), outcome: stopped ? .stopped : .failed, started: started)
                 self.error = error.localizedDescription; HelperCenter.shared.failed(error)
                 Haptics.warning()
             }

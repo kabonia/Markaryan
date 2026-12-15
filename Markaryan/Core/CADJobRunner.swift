@@ -106,6 +106,7 @@ final class CADJobRunner: ObservableObject {
     }
 
     private func run(_ quote: CADExport.Quote) async {
+        let began = Date()
         working = true
         error = nil
         let current = generation, key = self.key, payload = self.payload, formats = self.formats, title = self.title
@@ -130,6 +131,9 @@ final class CADJobRunner: ObservableObject {
         guard !Task.isCancelled, current == generation else { working = false; return }
         job = started
         await watch(started)
+        // Журнал скорости: от «Оплатить и собрать» до файлов (лист закрыли раньше — «остановлено»).
+        let outcome: PerfOutcome = !files.isEmpty ? .done : (Task.isCancelled || closed ? .stopped : .failed)
+        PerfLog.record(kind: .cad, seconds: Date().timeIntervalSince(began), outcome: outcome, credits: quote.credits > 0 ? quote.credits : nil, started: began)
     }
 
     /// Ждём готовности (не дольше 15 минут на одно открытие листа) и скачиваем файлы. Сбой сети не обрывает слежение:

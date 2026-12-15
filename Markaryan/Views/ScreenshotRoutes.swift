@@ -212,6 +212,8 @@ enum ScreenshotRoute {
             CIStudioCheck()
         } else if route == "frames:perf" {
             CIPerfCheck()
+        } else if route == "perf-timings" {
+            NavigationStack { PerfTimingsView(demo: PerfTimingsView.demoEntries()) }
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
         } else if route == "showcase" {

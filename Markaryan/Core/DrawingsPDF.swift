@@ -48,11 +48,17 @@ enum DrawingsPDF {
     /// Чертежи вне главного потока: 8–10 листов A3 на комнату (раскладка плитки, развёртки, электрика) — на главном
     /// потоке экран замирал на время сборки, а индикатор «Собираем» даже не успевал появиться.
     static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName) }.value
+        let started = Date()
+        let url = try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName) }.value
+        PerfLog.record(kind: .drawings, seconds: Date().timeIntervalSince(started), engine: "PDF", started: started)
+        return url
     }
 
     static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName) }.value
+        let started = Date()
+        let url = try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName) }.value
+        PerfLog.record(kind: .drawings, seconds: Date().timeIntervalSince(started), engine: "PDF", started: started)
+        return url
     }
 
     static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String) throws -> URL {
@@ -2291,5 +2297,22 @@ enum DoorGlyph {
         let wing = side * 0.045
         return [Part(points: [start, end], stroke: .arrow),
                 Part(points: [end + back + wing, end, end + back - wing], stroke: .arrow)]
+    }
+}
+
+extension PlanDXF {
+    /// То же вне главного потока: квартира из многих комнат не подвешивает экран.
+    static func fileAsync(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) async throws -> URL {
+        let started = Date()
+        let url = try await Task.detached(priority: .userInitiated) { try file(plan: plan, proposal: proposal, room: room) }.value
+        PerfLog.record(kind: .drawings, seconds: Date().timeIntervalSince(started), engine: "DXF", started: started)
+        return url
+    }
+
+    static func fileAsync(apartment: ApartmentLayout, name: String) async throws -> URL {
+        let started = Date()
+        let url = try await Task.detached(priority: .userInitiated) { try file(apartment: apartment, name: name) }.value
+        PerfLog.record(kind: .drawings, seconds: Date().timeIntervalSince(started), engine: "DXF", started: started)
+        return url
     }
 }

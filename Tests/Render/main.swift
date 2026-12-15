@@ -374,4 +374,31 @@ check(RenderPolicy.attemptLimit(spent: 800, hasResult: true) == nil, "мало �
 check(RenderPolicy.attemptLimit(spent: 2000, hasResult: false) == RenderPolicy.minFixWindow, "кадра нет — короткая последняя попытка")
 check(RenderPolicy.frameLimit < 3 * RenderPolicy.jobLimit, "кадр короче трёх полных попыток")
 
+// Журнал скорости: последние 200 записей, итоги по виду, виды задач по номеру плашки, накопление кадров задачи.
+PerfLog.file = FileManager.default.temporaryDirectory.appendingPathComponent("perf-\(UUID().uuidString).json")
+PerfLog.clear()
+for i in 0..<205 { PerfLog.record(kind: .room, seconds: Double(i % 10 + 1)) }
+check(PerfLog.entries().count == PerfLog.limit, "журнал — последние 200")
+PerfLog.clear()
+PerfLog.record(kind: .room, seconds: 40)
+PerfLog.record(kind: .room, seconds: 80, outcome: .best)
+PerfLog.record(kind: .room, seconds: 500, outcome: .failed)
+PerfLog.record(kind: .voice, seconds: 0.8, firstFrame: 0.8)
+let roomStats = PerfLog.stats(PerfLog.entries()).first { $0.kind == .room }
+check(roomStats?.count == 3 && roomStats?.failures == 1, "ошибка — в счётчике")
+check(roomStats?.last == 80 && roomStats?.average == 60 && roomStats?.worst == 80, "последний, средний, худший — без ошибок")
+check(PerfLog.stats(PerfLog.entries()).contains { $0.kind == .voice }, "голос в итогах")
+check(PerfLog.parts(680).minutes == 11 && PerfLog.parts(680).seconds == 20, "11 мин 20 с")
+check(PerfLog.parts(42).minutes == 0 && PerfLog.parts(42).seconds == 42, "42 с")
+check(PerfKind.task("render-materials-1") == .materials && PerfKind.task("render-studio-x") == .studio, "вид задачи: отделка, студия")
+check(PerfKind.task("render-abc") == .room && PerfKind.task("render-abc", edit: true) == .roomEdit, "вид задачи: комната и правка")
+check(PerfKind.task("street360-k") == .street360 && PerfKind.task("smeta-1") == nil, "улица 360; смета — не рендер")
+check(PerfKind(feature: .windowPlate) == .window, "вид из окна")
+PerfLog.accumulate(job: "j", firstFrame: 30, attempts: 2, engine: "a", credits: 4)
+PerfLog.accumulate(job: "j", firstFrame: 20, attempts: 1, engine: "b", credits: 2)
+let acc = PerfLog.take(job: "j")
+check(acc?.attempts == 3 && acc?.credits == 6 && acc?.firstFrame == 20 && acc?.engine == "b", "кадры задачи складываются")
+check(PerfLog.take(job: "j") == nil, "накопленное забирается один раз")
+PerfLog.clear()
+
 print("Render tests passed: \(passed)")
