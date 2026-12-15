@@ -30,6 +30,9 @@ struct PhotoDesignView: View {
     @State private var library: [PhotoDesignRecord] = []
     @State private var confirmDelete: PhotoDesignRecord?
     @State private var isLoading = false
+    /// Какое фото сейчас на экране: сменили фото или открыли другой дизайн во время рендера — готовый кадр прежнего фото
+    /// не ляжет к новому (он уже в «Мои файлы»).
+    @State private var photoToken = UUID()
     @State private var error: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
@@ -505,6 +508,7 @@ struct PhotoDesignView: View {
     // MARK: Actions
 
     private func start(with image: UIImage) {
+        photoToken = UUID()
         source = image
         results = []
         resultModels = []
@@ -562,6 +566,7 @@ struct PhotoDesignView: View {
             error = "Файлы этого дизайна не найдены на iPhone."
             return
         }
+        photoToken = UUID()
         Haptics.tap()
         withAnimation(.snappy) {
             source = photo
@@ -644,6 +649,9 @@ struct PhotoDesignView: View {
         addedToProject = false
         isLoading = true
         UIApplication.shared.isIdleTimerDisabled = true
+        let token = photoToken
+        // Ключ задачи: обрыв связи или возврат из фона — повтор с тем же ключом, сервер отдаёт готовый кадр без второй оплаты.
+        let requestKey = "photodesign:\(token.uuidString.prefix(8)):\(results.count)\(RenderJobKey.nonce())"
         Task {
             var english = wishes.isEmpty ? "" : await store.englishPrompt(wishes)
             let kept = PhotoDesignKeep.allCases.filter { keep.contains($0) }.map(\.english)
@@ -653,7 +661,14 @@ struct PhotoDesignView: View {
             let prompt = mode.prompt(room: room ?? .other, style: style, wishesEnglish: english)
             let samples = await materials.preparedForRender(store)
             do {
-                let result = try await store.photorealRender(base, prompt: prompt, references: samples)
+                let result = try await RenderRetry.run(track: false) {
+                    try await store.photorealRender(base, prompt: prompt, references: samples, requestKey: requestKey)
+                }
+                guard token == photoToken else {
+                    isLoading = false
+                    UIApplication.shared.isIdleTimerDisabled = false
+                    return
+                }
                 withAnimation(.snappy) {
                     results.append(result.image)
                     resultModels.append(result.title)

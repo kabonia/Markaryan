@@ -324,11 +324,14 @@ enum RenderRefund {
         var useAuto = false
         var pinnedMisses = 0
         var attempt = 1
+        // Общий срок кадра на все попытки (`RenderPolicy.frameLimit`): перерисовки не растягивают кадр на полчаса.
+        let started = Date()
         step(.drawing)
         do {
             attempts: while attempt <= maxAttempts {
                 if RenderJobs.isStopped(jobID) { throw RenderStop.cancelled }
                 try Task.checkCancellation()
+                guard let limit = RenderPolicy.attemptLimit(spent: Date().timeIntervalSince(started), hasResult: best != nil) else { break attempts }
                 var recipe = request.recipe
                 recipe.attempt = attempt
                 recipe.fix = fix
@@ -344,7 +347,7 @@ enum RenderRefund {
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
-                    rendered = try await RenderRetry.run(job: jobID, item: item, title: context.title, track: false) {
+                    rendered = try await RenderRetry.run(limit: limit, job: jobID, item: item, title: context.title, track: false) {
                         try await store.recipeRender(beauty, recipe: sent, facts: facts, references: roles, products: products,
                                                      engine: engine, seed: seed, library: nil, requestKey: key)
                     }

@@ -792,7 +792,14 @@ struct StudioRenderResult: View {
                 case .draft, .fallback:
                     secondary("Поделиться", icon: "square.and.arrow.up") { share() }
                 case .hd:
-                    if let redraw {
+                    if busy {
+                        // Перерисовка идёт: видно, что работа есть (кнопка лишь гасла — казалось, что всё зависло).
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Перерисовываем…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    } else if let redraw {
                         secondary("Перерисовать бесплатно", icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
                     } else {
                         secondary(hdLine("Ещё вариант"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }

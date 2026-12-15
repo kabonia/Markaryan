@@ -21,6 +21,19 @@ enum RenderPolicy {
     static let resumeAfterBackground: TimeInterval = 20
     /// Попыток при обрыве связи (возврат из фона попыткой не считается — он ограничен общим сроком).
     static let attempts = 3
+    /// Общий срок одного кадра со всеми перерисовками после проверки геометрии (`GeometryLockedRender`): без него
+    /// кадр мог идти до трёх попыток по 10 минут — полчаса на кадр, час на несколько кадров без единого результата.
+    static let frameLimit: TimeInterval = 900
+    /// Меньше этого остатка срока кадра — перерисовку «точнее» не начинаем: отдаём лучший готовый кадр.
+    static let minFixWindow: TimeInterval = 150
+
+    /// Срок следующей попытки кадра; nil — новую попытку не начинать (готовый кадр уже есть, а времени мало).
+    /// `spent` — сколько кадр уже идёт, `hasResult` — есть ли нарисованный кадр, который можно отдать.
+    static func attemptLimit(spent: TimeInterval, hasResult: Bool, frameLimit: TimeInterval = frameLimit) -> TimeInterval? {
+        let left = frameLimit - max(0, spent)
+        if hasResult, left < minFixWindow { return nil }
+        return min(jobLimit, max(left, minFixWindow))
+    }
 
     /// Чем кончилась попытка.
     enum Failure: Equatable {

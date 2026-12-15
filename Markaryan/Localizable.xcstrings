@@ -69116,6 +69116,29 @@
         }
       }
     },
+    "ИИ не ответил.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI did not respond."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no respondió."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 没有回应。"
+          }
+        }
+      }
+    },
     "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение.": {
       "extractionState": "manual",
       "localizations": {
@@ -85036,6 +85059,29 @@
         }
       }
     },
+    "Комната с отделкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room with finishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación con acabados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带装修的房间"
+          }
+        }
+      }
+    },
     "Комната целиком": {
       "extractionState": "manual",
       "localizations": {
@@ -96985,6 +97031,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙面材料"
+          }
+        }
+      }
+    },
+    "Материал пола не найден на iPhone — выберите другой или добавьте его фото заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The floor material is not on this iPhone — pick another one or add its photo again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El material del suelo no está en el iPhone: elige otro o vuelve a añadir su foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 上找不到该地板材料——请选择其他材料或重新添加其照片。"
           }
         }
       }
@@ -113939,6 +114008,29 @@
         }
       }
     },
+    "Не удалось снять 3D для части кадров — нажмите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some 3D views could not be captured — tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron capturar algunas vistas 3D: pulsa de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分 3D 视角未能拍摄——请再点一次。"
+          }
+        }
+      }
+    },
     "Не удалось собрать PDF. Попробуйте ещё раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -114256,6 +114348,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法删除扫描。"
+          }
+        }
+      }
+    },
+    "Не удаётся узнать, готов ли файл: %@ Задача на сервере сохранена — загляните чуть позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't check whether the file is ready: %@ The job is saved on the server — check back a bit later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede comprobar si el archivo está listo: %@ La tarea está guardada en el servidor; vuelve un poco más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认文件是否已就绪：%@ 任务已保存在服务器上——请稍后再来查看。"
           }
         }
       }
@@ -115958,6 +116073,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器无响应。请检查网络并再次点按“开始”——不会重复扣费。"
+          }
+        }
+      }
+    },
+    "Нет ответа сервера: %@ Продолжаем спрашивать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No response from the server: %@ Still checking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no responde: %@ Seguimos consultando."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器无响应：%@ 正在继续查询。"
           }
         }
       }
@@ -139288,6 +139426,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在更精确地重绘"
+          }
+        }
+      }
+    },
+    "Перерисовываем…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redrawing…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redibujando…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新绘制…"
           }
         }
       }
@@ -173135,6 +173296,29 @@
         }
       }
     },
+    "Рендер этой комнаты ещё идёт — он появится в «Мои файлы».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room is still rendering — it will appear in My Files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El render de esta habitación sigue en curso: aparecerá en Mis archivos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此房间仍在渲染——完成后将出现在“我的文件”中。"
+          }
+        }
+      }
+    },
     "Рендеры": {
       "extractionState": "manual",
       "localizations": {
@@ -173794,6 +173978,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在绘制画面…"
+          }
+        }
+      }
+    },
+    "Рисуем комнату… обычно 1–2 минуты, иногда дольше. Остановить — на плашке задачи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendering the room… usually 1–2 minutes, sometimes longer. Stop it from the task banner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujando la habitación… normalmente 1–2 minutos, a veces más. Puedes detenerlo desde el aviso de la tarea."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制房间……通常需要 1–2 分钟，有时更久。可在任务横幅中停止。"
           }
         }
       }
@@ -181846,6 +182053,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 服务器无响应，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Сервер ИИ недоступен — проверьте интернет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI server is unavailable — check your internet connection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de IA no está disponible: comprueba tu conexión a internet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 服务器不可用——请检查网络连接。"
           }
         }
       }
@@ -220162,6 +220392,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间和房屋的照片、扫描帧、平面图、文档（预算、合同、验收单），问题和语音指令的文字及最近几轮对话，项目或预算的名称和数据，城市以及你填写的项目地址。语音助手还会发送当前屏幕的描述、你的项目简要概况（名称、城市、面积、预算、任务和阶段）以及它记住的关于你的信息：姓名、称呼、项目类型和喜好。"
+          }
+        }
+      }
+    },
+    "Фото презентации не получились: %@ Прежняя презентация сохранена — нажмите «Обновить», чтобы попробовать ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The presentation photos failed: %@ The previous presentation is kept — tap “Update” to try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fotos de la presentación no salieron: %@ Se conserva la presentación anterior; pulsa «Actualizar» para intentarlo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示照片生成失败：%@ 已保留之前的演示——点击“更新”重试。"
           }
         }
       }

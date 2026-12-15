@@ -46,7 +46,7 @@ struct CADExportSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(StudioChromeMetrics.cardRadius)
         .task { await runner.prepare(payload: CADExport.planJSON(plans: plans, name: title), formats: [format.rawValue], title: title) }
-        .onDisappear { runner.cancel() }
+        .onDisappear { runner.close() }
     }
 }
 

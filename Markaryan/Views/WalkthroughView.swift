@@ -3380,8 +3380,11 @@ struct WalkthroughView: View {
         do {
             let result = try await GeometryLockedRender.render(request, job: RenderJobState.shared(model.lookKey), store: store)
             aiShot = result.image
-            if result.fallback { note = GeometryLockedRender.fallbackNote } else { Haptics.success() }
-        } catch { note = error.localizedDescription }
+            if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
+        } catch {
+            note = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
     }
 }
 

@@ -367,4 +367,11 @@ check(!winterPrompt.contains("no haze"), "скан в образе: дымка �
 let plainScan = RenderRecipe(feature: .scan, view: .interior).fallbackPrompt(facts: "")
 check(plainScan.contains("architectural photographer"), "скан без образа — прежняя просьба")
 
+// Общий срок кадра на все попытки проверки геометрии: не 3 × 10 минут.
+check(RenderPolicy.attemptLimit(spent: 0, hasResult: false) == RenderPolicy.jobLimit, "первая попытка — полный срок")
+check(RenderPolicy.attemptLimit(spent: 500, hasResult: true) == 400, "перерисовка — остаток срока кадра")
+check(RenderPolicy.attemptLimit(spent: 800, hasResult: true) == nil, "мало времени и кадр есть — отдаём лучший")
+check(RenderPolicy.attemptLimit(spent: 2000, hasResult: false) == RenderPolicy.minFixWindow, "кадра нет — короткая последняя попытка")
+check(RenderPolicy.frameLimit < 3 * RenderPolicy.jobLimit, "кадр короче трёх полных попыток")
+
 print("Render tests passed: \(passed)")
