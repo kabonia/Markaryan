@@ -1739,7 +1739,7 @@ extension ProStudioView {
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
             // Дом снаружи: касание этажа открывает разрез, рулетке там нечего мерить — сначала внутрь.
-            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(studio.houseCutPreset) }
             studio.tool = .measure
         }
     }
@@ -2734,7 +2734,7 @@ extension ProStudioView {
             studio.planTool = .measure
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
-            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(studio.houseCutPreset) }
             studio.measureLongestWall()
         }
         reply(String(format: "Самая длинная стена — %@ м".tr, ProStudioController.metres(longest)), detail: room.plan.name.tr)
@@ -3114,7 +3114,7 @@ extension ProStudioView {
     /// Камера плавно опускается к глазам (как ползунок «Глаза»); из плана — сначала в 3D.
     private func cameraToEyes() {
         guard !studio.rooms.isEmpty else { return }
-        if studio.wholeHouse, studio.housePreset == .outside { withAnimation(modeAnimation) { studio.enterHouse(.inside) } }
+        if studio.wholeHouse, studio.housePreset == .outside { withAnimation(modeAnimation) { studio.enterHouse(studio.houseCutPreset) } }
         let rig = studio.cameraRig
         inThreeD {
             rig.finishHeightChange()
