@@ -1111,7 +1111,8 @@ private struct StudioNavButton: View {
 extension ProStudioController {
     /// Габариты для рига: «Весь дом» — весь дом; иначе квартира (стены до 2,8 м).
     func cameraBox() -> CameraRigMath.Box? {
-        if wholeHouse, let box = StudioCameraRig.worldBox(of: houseStage.root) { return box }
+        // Весь дом — по этажам (и кровле), без участка: трава до горизонта и лес не раздувают рамку облёта.
+        if wholeHouse, let box = houseStage.houseBox() { return box }
         guard !rooms.isEmpty else { return nil }
         let b = bounds
         return CameraRigMath.Box(min: CameraRigMath.V3(b.minX, 0, b.minY), max: CameraRigMath.V3(b.maxX, 2.8, b.maxY))

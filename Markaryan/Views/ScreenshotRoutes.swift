@@ -342,6 +342,12 @@ enum ScreenshotRoute {
             StudioDemoRoute(state: "house")
         } else if route == "studio-house-cut" {
             StudioDemoRoute(state: "house-cut")
+        } else if route == "studio-house-cut-level2" {
+            StudioDemoRoute(state: "house-cut-level2")
+        } else if route == "studio-house-cut-turn" {
+            StudioDemoRoute(state: "house-cut-turn")
+        } else if route == "studio-house-cut-sofa" {
+            StudioDemoRoute(state: "house-cut-sofa")
         } else if route == "studio-2d" {
             StudioDemoRoute(state: "2d")
         } else if route == "studio-2d-walls" {
