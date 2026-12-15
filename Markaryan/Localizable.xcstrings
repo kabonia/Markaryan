@@ -197047,6 +197047,29 @@
         }
       }
     },
+    "Справа — последний раз; ниже — среднее, худшее и сколько ждали первый кадр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the right — the latest run; below — average, worst and the wait for the first frame."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la derecha, la última vez; debajo, la media, el peor caso y la espera hasta el primer fotograma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右侧为最近一次；下方为平均、最差以及等待首帧的时间。"
+          }
+        }
+      }
+    },
     "Справка о стоимости выполненных работ": {
       "localizations": {
         "en": {
@@ -244820,6 +244843,29 @@
         }
       }
     },
+    "замеров: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "measurements: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mediciones: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量：%lld"
+          }
+        }
+      }
+    },
     "заметно": {
       "extractionState": "manual",
       "localizations": {
@@ -251822,29 +251868,6 @@
         }
       }
     },
-    "не вышло: %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "failed: %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "fallidas: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "失败：%lld"
-          }
-        }
-      }
-    },
     "не доверяем": {
       "extractionState": "manual",
       "localizations": {
@@ -254242,6 +254265,29 @@
         }
       }
     },
+    "остановлено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detenidas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止：%lld"
+          }
+        }
+      }
+    },
     "от ": {
       "extractionState": "manual",
       "localizations": {
@@ -254284,6 +254330,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 积分起"
+          }
+        }
+      }
+    },
+    "от конца фразы до первого звука": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the end of your phrase to the first sound"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde el final de la frase hasta el primer sonido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从说完话到第一个声音"
           }
         }
       }
@@ -255184,6 +255253,29 @@
         }
       }
     },
+    "ошибок: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "errors: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "errores: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误：%lld"
+          }
+        }
+      }
+    },
     "павильон": {
       "extractionState": "manual",
       "localizations": {
@@ -255479,6 +255571,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "首帧 %@"
+          }
+        }
+      }
+    },
+    "первый кадр ≈ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "first frame ≈ %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primer fotograma ≈ %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首帧 ≈ %@"
           }
         }
       }

@@ -226,6 +226,7 @@ extension AppStore {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
         try Self.beginKeyedRender(requestKey)
         let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
+        PerfTrack.answer(requestKey: requestKey, engine: result.title, credits: result.chargedCredits)
         track("live360_pano")
         registerMeaningfulAction()
         let raw = result.image, title = "Рендер 360°".tr

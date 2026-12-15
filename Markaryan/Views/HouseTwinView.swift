@@ -1485,7 +1485,11 @@ struct HouseTwinView: View {
             }
             .font(.footnote)
             PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
-                if let url = HouseDrawings.pdf(twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address) { shareFile = SharedFile(url: url); Haptics.success() }
+                let started = Date()
+                let url = HouseDrawings.pdf(twin, title: store.inObject ? store.projectDisplayName : "Дом", address: store.passport.address)
+                PerfLog.record(kind: .drawings, seconds: Date().timeIntervalSince(started), outcome: url == nil ? .failed : .done,
+                               engine: "PDF", started: started)
+                if let url { shareFile = SharedFile(url: url); Haptics.success() }
             }
         }
     }

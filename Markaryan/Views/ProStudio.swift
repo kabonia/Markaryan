@@ -129,6 +129,8 @@ struct ProStudioView: View {
     @State private var renderRefunded = 0
     /// Списано за показанный кадр по чеку сервера (`LockedRenderResult.chargedCredits`); nil — не сообщал.
     @State private var renderCharged: Int?
+    /// Сколько шёл показанный кадр (`LockedRenderResult.seconds`): «Готово за 58 с»; у черновика — nil.
+    @State private var renderSeconds: Double?
     /// Последний запрос HD — для бесплатной перерисовки того же кадра.
     @State private var renderRun: StudioRenderRun?
     /// Точный 3D‑кадр того же вида — сравнение «3D / рендер».
@@ -1870,7 +1872,8 @@ extension ProStudioView {
                                   before: renderKind == .draft ? nil : renderBefore,
                                   diary: diary,
                                   refunded: renderKind == .fallback ? renderRefunded : 0,
-                                  charged: renderKind == .draft ? nil : renderCharged)
+                                  charged: renderKind == .draft ? nil : renderCharged,
+                                  seconds: renderKind == .draft ? nil : renderSeconds)
     }
 
     private func closeResult() {
@@ -1998,6 +2001,7 @@ extension ProStudioView {
         renderKind = .draft
         renderRefunded = 0
         renderCharged = nil
+        renderSeconds = nil
         renderBefore = nil
         renderPending = nil
         withAnimation(.easeInOut(duration: 0.3)) { render = image }
@@ -2034,6 +2038,7 @@ extension ProStudioView {
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
+                renderSeconds = result.seconds
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -2054,6 +2059,7 @@ extension ProStudioView {
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
+                renderSeconds = result.seconds
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -3152,6 +3158,7 @@ extension ProStudioView {
         renderKind = .hd
         renderRefunded = 0
         renderCharged = nil
+        renderSeconds = nil
         renderRun = nil
         renderBefore = studio.snapshot()
         withAnimation(.easeInOut(duration: 0.3)) { render = image }

@@ -84,6 +84,16 @@ enum PerfOutcome: String, Codable, Sendable {
     case failed
     case stopped
 
+    /// Для итога задачи из кадров: какой «хуже».
+    var rank: Int {
+        switch self {
+        case .done: return 0
+        case .best: return 1
+        case .failed: return 2
+        case .stopped: return 3
+        }
+    }
+
     var title: String {
         switch self {
         case .done: return "готово"
@@ -110,73 +120,107 @@ struct PerfEntry: Codable, Identifiable, Equatable, Sendable {
     var points: Int?
 }
 
-/// Последний, средний и худший по виду.
+/// Последний, средний и худший по виду (по задачам, что дали результат); ошибки и остановки — счётчиками.
 struct PerfStats: Equatable, Sendable {
     let kind: PerfKind
+    /// Всего задач этого вида в журнале.
     let count: Int
+    /// Сколько дали результат (готово или лучший вариант) — по ним время.
+    let timed: Int
     let last: Double
     let average: Double
     let worst: Double
-    let failures: Int
+    let failed: Int
+    let stopped: Int
+    /// Среднее время до первого кадра (грани, точки), если его мерили.
+    let firstFrame: Double?
+}
+
+/// Кадры конвейера рендера внутри задачи на плашке: копятся до её конца и уходят в её запись.
+struct PerfFrames: Equatable, Sendable {
+    /// Когда пришёл первый ответ ИИ (кадр, грань, панорама).
+    var firstAnswer: Date?
+    var attempts = 0
+    var engine: String?
+    var credits: Int?
+    /// Худший итог кадров: остановлено > ошибка > лучший вариант > готово.
+    var outcome: PerfOutcome = .done
 }
 
 enum PerfLog {
     static let limit = 200
     private static let lock = NSLock()
-    /// Файл журнала; тесты подменяют.
-    static var file: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-        .appendingPathComponent("perf-log.json")
-    /// Кадры конвейера внутри задачи на плашке: попытки, движок, кредиты, первый ответ — к записи задачи.
-    private static var pending: [String: PerfEntry] = [:]
+    /// Файл пишется по очереди и не на главном потоке; журнал в памяти — сразу.
+    private static let disk = DispatchQueue(label: "perf-log", qos: .utility)
+    private static var storedFile: URL? = defaultFile()
+    private static var cache: [PerfEntry]?
+
+    private static func defaultFile() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("perf-log.json")
+    }
+
+    /// Файл журнала; тесты подменяют (журнал в памяти перечитывается из нового файла).
+    static var file: URL? {
+        get { lock.lock(); defer { lock.unlock() }; return storedFile }
+        set { lock.lock(); storedFile = newValue; cache = nil; lock.unlock() }
+    }
+    private static var pending: [String: PerfFrames] = [:]
 
     // MARK: Запись
 
     /// Записать замер. Можно звать из любого потока.
     static func record(_ entry: PerfEntry) {
-        lock.lock(); defer { lock.unlock() }
-        var list = readLocked()
+        lock.lock()
+        var list = loadedLocked()
         list.append(entry)
         if list.count > limit { list.removeFirst(list.count - limit) }
-        writeLocked(list)
+        cache = list
+        let target = storedFile
+        lock.unlock()
+        disk.async { write(list, to: target) }
     }
 
-    /// Короткая запись: вид и секунды (голос, чертежи). `firstFrame` у голоса — то же время до первого звука.
+    /// Короткая запись: вид и секунды. Голос: `PerfLog.record(kind: .voice, seconds: задержка, firstFrame: задержка)` —
+    /// от конца фразы до первого звука ответа.
     static func record(kind: PerfKind, seconds: Double, firstFrame: Double? = nil, outcome: PerfOutcome = .done,
                        engine: String? = nil, attempts: Int = 1, credits: Int? = nil, points: Int? = nil, started: Date? = nil) {
-        record(PerfEntry(kind: kind, started: started ?? Date().addingTimeInterval(-seconds), firstFrame: firstFrame, total: max(0, seconds),
-                         attempts: attempts, engine: engine, outcome: outcome, credits: credits, points: points))
+        record(PerfEntry(kind: kind, started: started ?? Date().addingTimeInterval(-max(0, seconds)), firstFrame: firstFrame,
+                         total: max(0, seconds), attempts: attempts, engine: engine, outcome: outcome, credits: credits, points: points))
     }
 
-    /// Кадр конвейера, который идёт внутри задачи `job`: копится до её конца (`take`).
-    /// `best` — кадр отдан лучшим вариантом (не прошёл строгую проверку или точный 3D‑кадр): итог задачи — «лучший вариант».
-    static func accumulate(job: String, firstFrame: Double?, attempts: Int, engine: String?, credits: Int?, best: Bool = false) {
+    /// Кадр конвейера, который шёл внутри задачи `job` (часть ключа запроса): копится до её конца (`take`).
+    static func accumulate(job: String, firstAnswer: Date?, attempts: Int, engine: String?, credits: Int?, outcome: PerfOutcome = .done) {
         lock.lock(); defer { lock.unlock() }
-        var entry = pending[job] ?? PerfEntry(kind: .room, started: Date(), total: 0, attempts: 0, outcome: .done)
-        if best { entry.outcome = .best }
-        if let firstFrame { entry.firstFrame = min(entry.firstFrame ?? firstFrame, firstFrame) }
-        entry.attempts += attempts
-        if let engine { entry.engine = engine }
-        if let credits { entry.credits = (entry.credits ?? 0) + credits }
-        pending[job] = entry
+        var frames = pending[job] ?? PerfFrames()
+        if let firstAnswer { frames.firstAnswer = min(frames.firstAnswer ?? firstAnswer, firstAnswer) }
+        frames.attempts += max(0, attempts)
+        if let engine, !engine.isEmpty { frames.engine = engine }
+        if let credits { frames.credits = (frames.credits ?? 0) + max(0, credits) }
+        if outcome.rank > frames.outcome.rank { frames.outcome = outcome }
+        pending[job] = frames
     }
 
     /// Накопленное по кадрам задачи `job` (и забыть).
-    static func take(job: String) -> PerfEntry? {
+    static func take(job: String) -> PerfFrames? {
         lock.lock(); defer { lock.unlock() }
         return pending.removeValue(forKey: job)
     }
 
+    /// Очистить журнал (тесты).
     static func clear() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         pending = [:]
-        writeLocked([])
+        cache = []
+        let target = storedFile
+        lock.unlock()
+        disk.sync { write([], to: target) }
     }
 
     // MARK: Чтение
 
     static func entries() -> [PerfEntry] {
         lock.lock(); defer { lock.unlock() }
-        return readLocked()
+        return loadedLocked()
     }
 
     /// По каждому виду, что есть в журнале: последний, средний и худший (по общему времени удачных и лучших по сроку;
@@ -184,12 +228,14 @@ enum PerfLog {
     static func stats(_ list: [PerfEntry]) -> [PerfStats] {
         PerfKind.allCases.compactMap { kind in
             let mine = list.filter { $0.kind == kind }
-            let timed = mine.filter { $0.outcome == .done || $0.outcome == .best }.map(\.total)
-            guard let last = timed.last else {
-                return mine.isEmpty ? nil : PerfStats(kind: kind, count: mine.count, last: 0, average: 0, worst: 0, failures: mine.count)
-            }
-            return PerfStats(kind: kind, count: mine.count, last: last, average: timed.reduce(0, +) / Double(timed.count),
-                             worst: timed.max() ?? last, failures: mine.count - timed.count)
+            guard !mine.isEmpty else { return nil }
+            let good = mine.filter { $0.outcome == .done || $0.outcome == .best }
+            let times = good.map(\.total)
+            let firsts = good.compactMap(\.firstFrame)
+            return PerfStats(kind: kind, count: mine.count, timed: times.count, last: times.last ?? 0,
+                             average: times.isEmpty ? 0 : times.reduce(0, +) / Double(times.count), worst: times.max() ?? 0,
+                             failed: mine.filter { $0.outcome == .failed }.count, stopped: mine.filter { $0.outcome == .stopped }.count,
+                             firstFrame: firsts.isEmpty ? nil : firsts.reduce(0, +) / Double(firsts.count))
         }
     }
 
@@ -201,14 +247,19 @@ enum PerfLog {
 
     // MARK: Файл
 
-    private static func readLocked() -> [PerfEntry] {
-        guard let file, let data = try? Data(contentsOf: file) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([PerfEntry].self, from: data)) ?? []
+    private static func loadedLocked() -> [PerfEntry] {
+        if let cache { return cache }
+        var list: [PerfEntry] = []
+        if let file = storedFile, let data = try? Data(contentsOf: file) {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            list = (try? decoder.decode([PerfEntry].self, from: data)) ?? []
+        }
+        cache = list
+        return list
     }
 
-    private static func writeLocked(_ list: [PerfEntry]) {
+    private static func write(_ list: [PerfEntry], to file: URL?) {
         guard let file else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -216,4 +267,7 @@ enum PerfLog {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }
+
+    /// Дождаться записи файла (тесты).
+    static func flush() { disk.sync {} }
 }

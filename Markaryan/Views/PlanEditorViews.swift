@@ -1031,6 +1031,7 @@ struct FurnitureEditorView: View {
                         if best == nil { throw error }
                         break attempts
                     }
+                    PerfTrack.answer(requestKey: key, engine: rendered.title, credits: rendered.chargedCredits)
                     // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
                     let result = rendered.image
                     let check = await Task.detached(priority: .userInitiated) {
@@ -1050,6 +1051,8 @@ struct FurnitureEditorView: View {
                     attempt += 1
                 }
                 guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
+                // Правка не легла точно — в журнале скорости итог «лучший вариант».
+                if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
                 renderUndo.append(current)
                 renders[renderIndex] = picture
                 renderFOV[ObjectIdentifier(picture)] = fov

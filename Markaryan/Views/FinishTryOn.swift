@@ -274,7 +274,8 @@ struct FinishTryOnView: View {
             BeforeAfterSlider(before: before, after: after)
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text(chosenSummary + (resultTime.map { " · " + $0 } ?? "")).font(.caption).foregroundStyle(Theme.muted)
+            Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
+            if let resultTime { PerfDoneLabel(text: resultTime) }
             HStack(spacing: 10) {
                 Button { save(after) } label: {
                     Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))
@@ -408,6 +409,7 @@ struct FinishTryOnView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
         let started = Date()
+        resultTime = nil
         var choice = FinishChoice()
         choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
         choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }

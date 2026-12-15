@@ -70,6 +70,8 @@ struct LockedRenderResult {
     /// Списано за кадр по ответам сервера — сумма всех попыток (перерисовки после проверки сервер не берёт, если
     /// `redrawsFree`). nil — хоть по одной попытке сервер суммы не сообщил, оплата выключена или кадр не рисовали.
     var chargedCredits: Int? = nil
+    /// Сколько шёл кадр со всеми попытками, секунд («Готово за 42 с» под результатом).
+    var seconds: Double? = nil
 }
 
 extension LockedRenderResult {
@@ -335,8 +337,10 @@ enum RenderRefund {
         // Журнал скорости: когда пришёл первый ответ ИИ.
         var firstAnswer: Date?
         func perf(_ outcome: PerfOutcome, engine: String?) {
+            // Движок — названием («Seedream 4»), как в списке моделей, а не номером сервера.
+            let title = engine.map { id in store.imageEngines.first { $0.id == id }?.title ?? id }
             PerfTrack.frameFinished(job: jobID, feature: request.recipe.feature, started: started, firstAnswer: firstAnswer, attempts: made,
-                                    engine: engine, credits: chargeUnknown ? nil : charged, outcome: outcome)
+                                    engine: title, credits: chargeUnknown ? nil : charged, outcome: outcome)
         }
         step(.drawing)
         do {
@@ -433,9 +437,10 @@ enum RenderRefund {
                 else if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
             }
             step(.done)
-            perf(.best, engine: nil)
+            perf(.best, engine: best?.engine)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
-                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged)
+                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged,
+                                      seconds: Date().timeIntervalSince(started))
         }
         // Якорь манеры — только у кадров, что его посылают (`useAnchor`), и только дневной/закатный: вечерний кадр
         // передал бы сумерки дневным кадрам дома. Хранится сжатым (JPEG до 1536 px — столько и уходит образцом),
@@ -452,7 +457,8 @@ enum RenderRefund {
         step(.done)
         perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
-                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged)
+                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
+                                  seconds: Date().timeIntervalSince(started))
     }
 
     private static func isStop(_ error: Error) -> Bool {
