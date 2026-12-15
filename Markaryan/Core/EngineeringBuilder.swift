@@ -761,16 +761,17 @@ enum EngElectric {
             from = fromCeiling ? MEPNode(device.position, z: router.rooms[deviceRoom].ceiling) : MEPNode(device.position, z: zone)
             fromRoom = deviceRoom
         }
-        // Тёплый пол: от терморегулятора вниз и в полу к мату.
-        if let thermostat = members.first(where: { $0.kind == .thermostat }) {
-            for mat in members where mat.kind == .floorHeating {
-                let nodes = MEPGeometry.dedupe([thermostat.node, MEPNode(thermostat.position, z: 0), MEPNode(mat.position, z: 0)])
-                guard nodes.count >= 2 else { continue }
-                var run = EngRun(id: "el-\(circuit.number)-mat", layer: .power, roomID: mat.roomID, level: level, nodes: nodes, size: circuit.cable,
-                                 target: mat.purpose, circuit: circuit.number)
-                run.inFloor = true
-                runs.append(run)
-            }
+        // Тёплый пол: от своего терморегулятора вниз и в полу к мату (в Испании все маты — на одной цепи C8).
+        let thermostats = members.filter { $0.kind == .thermostat }
+        for (index, mat) in members.filter({ $0.kind == .floorHeating }).enumerated() {
+            let own = mat.id.replacingOccurrences(of: "-floorHeating-", with: "-thermostat-")
+            guard let thermostat = thermostats.first(where: { $0.id == own }) ?? thermostats.first else { continue }
+            let nodes = MEPGeometry.dedupe([thermostat.node, MEPNode(thermostat.position, z: 0), MEPNode(mat.position, z: 0)])
+            guard nodes.count >= 2 else { continue }
+            var run = EngRun(id: "el-\(circuit.number)-mat" + (index == 0 ? "" : "-\(index + 1)"), layer: .power, roomID: mat.roomID, level: level,
+                             nodes: nodes, size: circuit.cable, target: mat.purpose, circuit: circuit.number)
+            run.inFloor = true
+            runs.append(run)
         }
         return runs
     }

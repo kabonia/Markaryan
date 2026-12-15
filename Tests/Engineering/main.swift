@@ -329,6 +329,19 @@ check(spanishPanel.mainBreaker == 40 && !spanishPanel.voltageRelay, "Spain: rais
 check(!spain.issues.contains { ["noRCD", "breakerCable", "socketNoRCD"].contains($0.code) }, "Spain: protection and conductors pass")
 check(spain.issues.compactMap(\.norm).allSatisfy { !$0.document.hasPrefix("ПУЭ") && !$0.document.hasPrefix("ГОСТ") && !$0.document.hasPrefix("СП") },
       "Spain: no Russian documents in the check")
+// Два санузла: оба мата — на одной цепи C8, каждый — от своего терморегулятора.
+let hallTwo = place(room("Прихожая", 0, 0, 3, 2, openings: [door(pt(1.0, 2), pt(1.9, 2)), door(pt(3, 0.6), pt(3, 1.4)), door(pt(1.0, 0), pt(1.8, 0)),
+                                                            door(pt(0, 0.6), pt(0, 1.4))]), 1)
+let toilet = place(room("Туалет", -2.12, 0, -0.12, 2, openings: [door(pt(-0.12, 0.6), pt(-0.12, 1.4))]), 4,
+                   concept([item("Унитаз", "toilet", -1.5, 1.6, 0.4, 0.6, 180)], .bathroom))
+let spainTwo = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hallTwo, toilet], kind: .apartment, standard: .es))
+let spanishMats = spainTwo.devices.filter { $0.kind == .floorHeating }
+let spanishMatRuns = spainTwo.runs.filter { $0.inFloor && $0.layer == .power }
+check(spanishMats.count == 2 && Set(spanishMats.compactMap(\.circuit)).count == 1, "Spain: both mats on one C8 circuit")
+check(spanishMatRuns.count == 2 && Set(spanishMatRuns.map(\.id)).count == 2 && spanishMats.allSatisfy { mat in
+    guard let own = spainTwo.device(mat.id.replacingOccurrences(of: "-floorHeating-", with: "-thermostat-")) else { return false }
+    return spanishMatRuns.contains { $0.nodes.last?.plan == mat.position && $0.nodes.first?.plan == own.position }
+}, "Spain: each mat wired from its own thermostat")
 
 // США: GFCI и AFCI, две группы 20 А на кухне, 240 В для варочной, розетки вдоль стен по NEC 210.52(A).
 let usFlat = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .us))
