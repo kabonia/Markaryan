@@ -131,7 +131,11 @@ struct MaketNikaHint: View {
         return store.projectTasks
             .filter { $0.status != .done && !$0.assignee.trimmingCharacters(in: .whitespaces).isEmpty && !closed.contains($0.id.uuidString) }
             .filter { ($0.dueDate ?? .distantFuture) > now && ($0.dueDate ?? .distantFuture) <= limit }
-            .min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+            // Как «Дальше»: сначала то, что ещё не начато (идущее — в «Сейчас на объекте»).
+            .min { a, b in
+                if (a.status == .inProgress) != (b.status == .inProgress) { return b.status == .inProgress }
+                return (a.dueDate ?? .distantFuture) < (b.dueDate ?? .distantFuture)
+            }
     }
 
     var body: some View {

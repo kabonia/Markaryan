@@ -931,20 +931,27 @@ private struct MaketA2Route: View {
         .onAppear(perform: seed)
     }
 
+    /// Пример кладётся как объект целиком (`replaceWorkspace`) — как при загрузке объекта, без системного вопроса
+    /// про уведомления, который всплывал бы поверх снимков (его задаёт только правка срока человеком).
     private func seed() {
         guard !seeded else { return }
         if store.floorPlans.isEmpty {
-            store.passport.name = "Квартира на Лесной"
-            for plan in ScreenshotRoute.sampleApartment().rooms.reversed() { store.savePlan(plan) }
-            let calendar = Calendar.current
-            let now = Date()
-            store.projectTeam = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
-            store.projectTasks = [
-                ProjectTask(title: "Плитка в санузле", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 2, to: now), status: .inProgress),
-                ProjectTask(title: "Приёмка санузла", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 3, to: now)),
-                ProjectTask(title: "Покраска стен в спальне", assignee: "Игорь", dueDate: calendar.date(byAdding: .day, value: 12, to: now)),
-                ProjectTask(title: "Демонтаж", assignee: "Олег", status: .done),
-            ]
+            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Квартира на Лесной", address: ""))
+                                    : store.createProject(name: "Квартира на Лесной", address: "")
+            if var workspace = store.workspaceSnapshot(id) {
+                let calendar = Calendar.current
+                let now = Date()
+                workspace.passport.name = "Квартира на Лесной"
+                workspace.floorPlans = ScreenshotRoute.sampleApartment().rooms
+                workspace.team = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
+                workspace.tasks = [
+                    ProjectTask(title: "Плитка в санузле", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 2, to: now), status: .inProgress),
+                    ProjectTask(title: "Приёмка санузла", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 3, to: now)),
+                    ProjectTask(title: "Покраска стен в спальне", assignee: "Игорь", dueDate: calendar.date(byAdding: .day, value: 12, to: now)),
+                    ProjectTask(title: "Демонтаж", assignee: "Олег", status: .done),
+                ]
+                store.replaceWorkspace(workspace)
+            }
             UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
         }
         seeded = true

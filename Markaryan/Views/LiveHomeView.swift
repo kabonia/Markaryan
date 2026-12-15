@@ -342,7 +342,7 @@ struct LiveHomeView: View {
 
     private func nextCard(blank: Bool) -> some View {
         let next = nowStep(blank: blank)
-        let due = store.projectTasks.filter { $0.status != .done }.compactMap(\.dueDate).min()
+        let due = Self.nextTask(store.projectTasks)?.dueDate
         let kicker = due.map { String(format: "Дальше · %@".tr, $0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) } ?? "Дальше".tr
         return Button { Haptics.tap(); run(next.action) } label: {
             HStack(spacing: 12) {
@@ -590,8 +590,7 @@ struct LiveHomeView: View {
 
     /// Ближайшая открытая задача со сроком → иначе пустой объект — начать проект → иначе следующий этап пути.
     private func nowStep(blank: Bool) -> (item: LiveHomeNowItem, action: NowAction) {
-        let dated = store.projectTasks.filter { $0.status != .done && $0.dueDate != nil }
-        if let task = dated.min(by: { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }), let due = task.dueDate {
+        if let task = Self.nextTask(store.projectTasks), let due = task.dueDate {
             let overdue = due < Calendar.current.startOfDay(for: .now)
             let when = Calendar.current.isDateInToday(due) ? "Сегодня".tr.lowercased() : due.formatted(date: .abbreviated, time: .omitted)
             return (LiveHomeNowItem(symbol: "checklist", palette: .orange, title: task.title,
@@ -613,6 +612,13 @@ struct LiveHomeView: View {
         case .smeta: return (LiveHomeNowItem(symbol: "rublesign", palette: .green, title: title, subtitle: "", button: "Смета"), .tab(1))
         default: return (LiveHomeNowItem(symbol: "building.2.fill", palette: .amber, title: title, subtitle: "", button: "Открыть"), .object)
         }
+    }
+
+    /// Ближайшее дело со сроком: сначала ещё не начатые (то, что уже идёт, — в строке «Сейчас на объекте»).
+    static func nextTask(_ tasks: [ProjectTask]) -> ProjectTask? {
+        let dated = tasks.filter { $0.status != .done && $0.dueDate != nil }
+        let planned = dated.filter { $0.status != .inProgress }
+        return (planned.isEmpty ? dated : planned).min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
     }
 
     private func run(_ action: NowAction) {
