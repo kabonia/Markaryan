@@ -69277,6 +69277,29 @@
         }
       }
     },
+    "ИИ не успел нарисовать кадр за 3 минуты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI didn't finish the frame within 3 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no terminó el fotograma en 3 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能在 3 分钟内画完这一帧。"
+          }
+        }
+      }
+    },
     "ИИ ответил без данных. Попробуйте ещё раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -181938,6 +181961,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 服务器无响应，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Сервер ИИ не ответил вовремя ни по одной грани. Нажмите «Фото 360°» ещё раз — дорисуем недостающие точки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI server didn't answer in time for any side. Tap \"360° photo\" again and we'll finish the missing points."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de IA no respondió a tiempo en ninguna cara. Pulsa «Foto 360°» otra vez y completaremos los puntos que faltan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 服务器未能及时完成任何一个面。请再次点按“360° 照片”，我们将补画缺少的点位。"
           }
         }
       }

@@ -34,6 +34,10 @@ struct LockedRenderRequest {
     var useAnchor = true
     /// Попыток на кадр (1…3).
     var maxAttempts = 3
+    /// Общий срок кадра со всеми попытками, секунды (nil — срок каждой попытки `RenderPolicy.jobLimit`, как раньше).
+    /// Вышел — новая попытка не начинается, идущая обрывается: берётся лучшая готовая, а без неё — ошибка
+    /// `RenderStop.timedOut` (грань 360° тогда показывает точный 3D, и точка не ждёт одну грань десятки минут).
+    var timeBudget: TimeInterval? = nil
     /// Запуск функции, к которому относится кадр (`RenderJobState.begin`): его запас перерисовок. nil — последний
     /// начатый запуск этого дома.
     var run: RenderRun? = nil
@@ -242,6 +246,8 @@ enum RenderRefund {
 @MainActor enum GeometryLockedRender {
     /// Запас на перерисовки — четверть кадров задачи: цена на экране подтверждения включает его.
     nonisolated static let retryShare = 0.25
+    /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
+    nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
     static let fallbackNote: String = "ИИ исказил геометрию — показан точный 3D‑кадр"
 
@@ -324,10 +330,21 @@ enum RenderRefund {
         var useAuto = false
         var pinnedMisses = 0
         var attempt = 1
+        let started = Date()
         step(.drawing)
         do {
             attempts: while attempt <= maxAttempts {
                 if RenderJobs.isStopped(jobID) { throw RenderStop.cancelled }
+                // Срок кадра: на новую попытку нужно хоть полминуты; не хватает — лучшая готовая или ошибка срока.
+                var attemptLimit = RenderPolicy.jobLimit
+                if let budget = request.timeBudget {
+                    let remaining = budget - Date().timeIntervalSince(started)
+                    if remaining < Self.minAttemptTime {
+                        if best != nil { break attempts }
+                        if attempt > 1 || remaining <= 0 { throw RenderStop.timedOut }
+                    }
+                    attemptLimit = min(attemptLimit, max(Self.minAttemptTime, remaining))
+                }
                 try Task.checkCancellation()
                 var recipe = request.recipe
                 recipe.attempt = attempt
@@ -344,7 +361,7 @@ enum RenderRefund {
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
-                    rendered = try await RenderRetry.run(job: jobID, item: item, title: context.title, track: false) {
+                    rendered = try await RenderRetry.run(limit: attemptLimit, job: jobID, item: item, title: context.title, track: false) {
                         try await store.recipeRender(beauty, recipe: sent, facts: facts, references: roles, products: products,
                                                      engine: engine, seed: seed, library: nil, requestKey: key)
                     }

@@ -3075,6 +3075,9 @@ struct WalkthroughView: View {
         func stopped(_ error: Error) -> Bool {
             error is CancellationError || (error as? RenderStop) == .cancelled || (error as? URLError)?.code == .cancelled
         }
+        // Сервер не нарисовал ни одной грани точки (не отвечает, кредиты кончились, нет сети): остальные точки не начинаем —
+        // каждая ждала бы тот же срок впустую; готовое сохранено, «Фото 360°» ещё раз продолжит с недостающих.
+        var unanswered = false
 
         // 1. Квартира: вид из окна — шесть граней только фона за окнами, проверка по самой картинке.
         if missing.plate, !RenderJobs.isStopped(key) {
@@ -3092,6 +3095,7 @@ struct WalkthroughView: View {
                     if WalkthroughModel.needsPlate(key: key) { exact = true } else { done += 1 }
                 } catch {
                     if failure == nil { failure = error.localizedDescription }
+                    if error is Live360Unanswered { unanswered = true }
                 }
             } else if failure == nil {
                 failure = "Не удалось снять 3D для рендера.".tr
@@ -3103,7 +3107,7 @@ struct WalkthroughView: View {
         // отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
         func renderPoints(_ points: [CapturePoint], feature: RenderFeature) async {
             for p in points {
-                guard !RenderJobs.isStopped(key), !Task.isCancelled else { return }
+                guard !RenderJobs.isStopped(key), !Task.isCancelled, !unanswered else { return }
                 let point = model.live360Point(p)
                 let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
                     stage.withCaptureState(room: p.room, eye: point.eye) { body() }
@@ -3130,7 +3134,8 @@ struct WalkthroughView: View {
                 } catch {
                     if failure == nil { failure = error.localizedDescription }
                     progressed(point.title, force: true)
-                    if stopped(error) { return }
+                    if error is Live360Unanswered { unanswered = true }
+                    if stopped(error) || unanswered { return }
                 }
             }
         }
