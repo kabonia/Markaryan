@@ -117,10 +117,10 @@ jobs:
             hot=0; samples=0; seen=""; starts=0
             while true; do
               PID=$(pgrep -f "$EXE.app/$EXE" | head -1)
-              # Новый процесс — стек главного потока за первые 3 с запуска (до трёх запусков).
+              # Новый процесс — стек главного потока за первые 6 с запуска (до трёх запусков): заставка и сборка главной.
               if [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
                 seen="$PID"; starts=$((starts+1))
-                sample "$PID" 3 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
+                sample "$PID" 6 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
               fi
               # Тест просит стек (файл sample-request-<имя>): sample на 5 с, например в простое на главной.
               for req in "$OUT"/sample-request-*; do
@@ -241,6 +241,11 @@ jobs:
             awk '/Sort by top of stack/{p=1} p' "$f" | head -45 | cut -c1-200
             echo "===== ПРОСТОЙ: главный поток ($f)"
             awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>120{exit}' | cut -c1-220 || true
+          done
+          for f in "$OUT"/launch-sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "===== ЗАПУСК: самое частое на вершине стека ($f)"
+            awk '/Sort by top of stack/{p=1} p' "$f" | head -35 | cut -c1-200
           done
           for f in "$OUT"/launch-sample-1.txt "$OUT"/sample-*.txt; do
             [ -f "$f" ] || continue
