@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 
-/// «3D‑обмер дома» → «Участок»: два шага — данные из выписки ЕГРН и проверка, можно ли строить жилой дом.
+/// «Макет дома снаружи» → «Участок»: два шага — данные из выписки ЕГРН и проверка, можно ли строить жилой дом.
 /// Участок сохраняется и уходит в пакет скана. Кадастровую карту убрали: Росреестр не отвечает приложениям.
 struct ParcelView: View {
     @Environment(\.dismiss) private var dismiss
@@ -109,7 +109,7 @@ struct ParcelView: View {
                 }
             }
             ForEach(ParcelRules.check(parcel: parcel, buildings: [])) { finding in FindingRow(finding: finding) }
-            Text("Отступы дома от границ и процент застройки посчитаются после 3D‑обмера дома.")
+            Text("Отступы дома от границ и процент застройки посчитаются, когда снимете макет дома снаружи.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
     }

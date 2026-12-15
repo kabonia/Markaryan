@@ -122,4 +122,12 @@ check(CalculationKind.archRoof.category == .roof, "Arch roof in roof category")
 do { _ = try calc(["rise": "9"]); fatalError("Accepted rise over two spans") } catch { passed += 1 }
 do { _ = try calc(["sheetWidth": "0"]); fatalError("Accepted zero sheet width") } catch { passed += 1 }
 
+// Колонна: обхват × высота; изогнутая стена: длина дуги × высота.
+let column = try SurfaceGeometry.measure(.cylinder, ["girth": 1.2, "height": 3])
+near(column.area, 3.6, "Column side = girth × height"); near(column.radius!, 1.2 / (2 * Double.pi), "Column radius from girth")
+let bay = try SurfaceGeometry.measure(.curvedWall, ["span": 3, "rise": 1.5, "height": 2.7])
+near(bay.area, Double.pi * 1.5 * 2.7, "Half-round wall = half circle × height", 1e-9); near(bay.projection, Double.pi * 1.5 * 1.5 / 2, "Bay floor")
+check(SurfaceShapeKind.allCases.filter(\.canSag) == [.vault, .semicircleVault, .dome, .cone, .segment], "Shapes that can sag")
+check(SurfaceShapeKind.allCases.allSatisfy { !SurfaceGuide.fromGround($0).isEmpty }, "Every shape says how to measure from the ground")
+
 print("Surface shape tests passed: \(passed)")

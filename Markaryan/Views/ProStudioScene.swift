@@ -241,6 +241,15 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var planTool: StudioPlanTool = .select { didSet { if planTool != .select, planTool != oldValue { selection = nil } } }
     @Published var openingTemplate = PlanEditor.OpeningSpec.window(wall: 0, from: 0)
     @Published var layers = StudioLayers() { didSet { if layers != oldValue { applyLayers() } } }
+    /// «Скан как есть»: готовые узлы цветных моделей комнат (по папке модели) и те, что сейчас читаются с диска.
+    private var scanNodes: [String: SCNNode] = [:]
+    /// Предметы сканов (без сеток): по ним слой показывает то же, что выбрано в просмотре модели.
+    private var scanItems: [String: [RoomModelItem]] = [:]
+    /// Что показано в каждом скане: как выбрано в просмотре модели или здесь, в «Этажах».
+    private var scanShown: [String: RoomScan3DStore.Shown] = [:]
+    private var scanLoading: Set<String> = []
+    /// «Этажи» → под «Скан как есть»: слои предметов, что есть в показанных сканах этажа, и включён ли каждый.
+    @Published private(set) var scanLayers: [StudioScanLayer] = []
     @Published var panel: StudioPanel?
     @Published var finishSurface: AssistantSurface = .floor
     @Published var brush = false
@@ -1164,6 +1173,111 @@ final class ProStudioController: NSObject, ObservableObject {
         // «Потолок и крыша» снаружи — крыша дома.
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
         if wholeHouse { houseStage.setFurniture(shown) }
+        applyScanLayer()
+    }
+
+    /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
+    private struct ScanNodeBox: @unchecked Sendable {
+        let node: SCNNode
+        let items: [RoomModelItem]
+    }
+
+    /// «Скан как есть»: цветная 3D‑модель комнаты, как снята, — поверх макета, на месте комнаты. Стены скана видны
+    /// только изнутри и стоят на сантиметр ближе к комнате, чем стены макета; слои и скрытые предметы — как выбраны
+    /// в просмотре модели. Узел читается с диска один раз на комнату.
+    private func applyScanLayer() {
+        defer { refreshScanLayers() }
+        for (index, room) in rooms.enumerated() {
+            guard let group = roomsNode.childNode(withName: "room-\(index)", recursively: false) else { continue }
+            let existing = group.childNode(withName: "scan3d", recursively: false)
+            guard layers.scan, let link = room.plan.scan3D, RoomScan3DStore.ready(link.folder) else {
+                existing?.isHidden = true
+                continue
+            }
+            let pose = link.matrix
+            let transform = simd_float4x4(SIMD4(pose[0], pose[1], pose[2], pose[3]), SIMD4(pose[4], pose[5], pose[6], pose[7]),
+                                          SIMD4(pose[8], pose[9], pose[10], pose[11]), SIMD4(pose[12], pose[13], pose[14], pose[15]))
+            if let existing {
+                existing.simdTransform = transform
+                // Слой включили снова: слои и скрытые предметы могли поменять в просмотре модели.
+                if existing.isHidden, let items = scanItems[link.folder] {
+                    let shown = RoomScan3DStore.shown(link.folder)
+                    scanShown[link.folder] = shown
+                    RoomScan3DScene.apply(shown, to: existing, items: items)
+                }
+                existing.isHidden = false
+                continue
+            }
+            if let cached = scanNodes[link.folder] {
+                cached.removeFromParentNode()
+                cached.simdTransform = transform
+                if let items = scanItems[link.folder] {
+                    let shown = RoomScan3DStore.shown(link.folder)
+                    scanShown[link.folder] = shown
+                    RoomScan3DScene.apply(shown, to: cached, items: items)
+                }
+                cached.isHidden = false
+                group.addChildNode(cached)
+                continue
+            }
+            guard !scanLoading.contains(link.folder) else { continue }
+            scanLoading.insert(link.folder)
+            let folder = link.folder
+            Task { [weak self] in
+                let loaded = await Task.detached(priority: .userInitiated) { () -> ScanNodeBox? in
+                    guard let model = RoomScan3DStore.load(folder) else { return nil }
+                    let node = RoomScan3DScene.node(model, folder: folder, lift: 0.012)
+                    // Тени от скана не нужны: на его кадрах свет уже есть.
+                    node.enumerateHierarchy { child, _ in child.castsShadow = false }
+                    let items = model.items.map { item -> RoomModelItem in
+                        var light = item
+                        light.mesh = LidarMesh()
+                        return light
+                    }
+                    return ScanNodeBox(node: node, items: items)
+                }.value
+                guard let self else { return }
+                self.scanLoading.remove(folder)
+                guard let loaded else { return }
+                self.scanNodes[folder] = loaded.node
+                self.scanItems[folder] = loaded.items
+                self.applyScanLayer()
+            }
+        }
+    }
+
+    /// Показанные сканы этажа (уже прочитанные с диска) — по папке модели.
+    private var scanFolders: [String] {
+        rooms.compactMap { room in room.plan.scan3D?.folder }.filter { folder in scanItems[folder] != nil }
+    }
+
+    /// «Этажи»: какие слои предметов есть в показанных сканах этажа и включён ли каждый (хоть у одной комнаты).
+    private func refreshScanLayers() {
+        var states: [StudioScanLayer] = []
+        if layers.scan {
+            let folders = scanFolders
+            for layer in RoomModelItem.Layer.switchable {
+                let having = folders.filter { folder in scanItems[folder]?.contains { item in item.layer == layer } ?? false }
+                guard !having.isEmpty else { continue }
+                let on = having.contains { folder in (scanShown[folder] ?? RoomScan3DStore.Shown()).layerOn(layer) }
+                states.append(StudioScanLayer(layer: layer, on: on))
+            }
+        }
+        if states != scanLayers { scanLayers = states }
+    }
+
+    /// «Этажи»: убрать или вернуть мебель, технику и прочее со скана — у всех снятых комнат этажа сразу. Выбор хранится
+    /// у модели, как переключатели в просмотре модели: там будет то же. Поштучные решения в этом слое сбрасываются.
+    func setScanLayer(_ layer: RoomModelItem.Layer, on: Bool) {
+        for folder in scanFolders {
+            guard let items = scanItems[folder], items.contains(where: { item in item.layer == layer }) else { continue }
+            var shown = scanShown[folder] ?? RoomScan3DStore.shown(folder)
+            shown.set(layer, on: on, items: items)
+            scanShown[folder] = shown
+            RoomScan3DStore.save(shown, folder: folder)
+            if let node = scanNodes[folder] { RoomScan3DScene.apply(shown, to: node, items: items) }
+        }
+        refreshScanLayers()
     }
 
     /// «Вид и привязки»: «Скрыть мебель» включили или выключили — предметы прячутся и появляются, скрытые не выбраны.

@@ -466,7 +466,7 @@ struct TilesWowShowcase: View {
         ("Дизайн по фото", "photo.artframe", .violet, "1 фото", "новый стиль"),
         ("Готовый шаблон", "square.grid.2x2.fill", .green, "Смета", "по площади"),
         ("Смета по документам", "doc.text.magnifyingglass", .teal, "PDF, DWG", "объёмы и цены"),
-        ("3D‑обмер дома", "house.lodge.fill", .amber, "Обход", "стены и крыша"),
+        ("Макет дома снаружи", "house.lodge.fill", .amber, "Обход", "стены и крыша"),
         ("Размеры по фото", "camera.aperture", .pink, "Без лидара", "любой iPhone"),
         ("AR‑рулетка", "ruler", .slate, "Камерой", "длина и площадь")
     ]
@@ -483,7 +483,7 @@ struct TilesWowShowcase: View {
                 }
                 SectionHeader("Инструменты")
                 VStack(spacing: 0) {
-                    HomeToolRow(icon: "rotate.3d", title: "Фото‑3D скан", text: "Живая 3D‑копия чего угодно: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
+                    HomeToolRow(icon: "rotate.3d", title: "Скан предметов и участка", text: "3D‑копия предмета, кучи или двора: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
                     HomeToolRow(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.orange, badge: "НОВОЕ", palette: .green, last: true)
                 }
                 .softCard()

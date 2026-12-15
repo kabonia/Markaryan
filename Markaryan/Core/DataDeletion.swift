@@ -30,11 +30,11 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case panorama
     /// Дизайн по фото: PhotoDesigns/<id>.
     case photoDesign
-    /// Фото‑3D модель: PhotoScans/<id>.
+    /// 3D‑модель предмета или участка: PhotoScans/<id>.
     case photoScan
     /// Смета по документам: Documents/doc-estimates/<id>.json.
     case docEstimate
-    /// 3D‑обмер дома: модель на iPhone HouseScans/models/<id>.obj; сам скан — на сервере (скрывается).
+    /// макет дома снаружи: модель на iPhone HouseScans/models/<id>.obj; сам скан — на сервере (скрывается).
     case houseScan
 
     /// Вид в архиве «Оплаченные» — как у операции в истории кредитов; nil — бесплатное, просто удаляется.
@@ -111,7 +111,7 @@ enum DeletionGroup: String, CaseIterable, Sendable {
         case .walks: return "Прогулки, кадры и видео"
         case .panoramas: return "Панорамы 360°"
         case .estimates: return "Сметы и расчёты"
-        case .scans: return "3D‑обмеры и сканы"
+        case .scans: return "Макеты дома и сканы"
         case .photos: return "Фото объекта"
         case .work: return "Задачи, бюджет и дневник"
         }
@@ -245,7 +245,9 @@ extension UserDataPaths {
 
     /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
     /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
-    static var personal: [URL] { [assistantMemory, assistantSpeechCache] }
+    /// Сохранённые разговоры с помощником.
+    static var assistantConversations: URL { base.appendingPathComponent("assistant-conversations.json") }
+    static var personal: [URL] { [assistantMemory, assistantConversations, assistantSpeechCache] }
 }
 
 extension DataDeletion {
@@ -466,9 +468,9 @@ enum DataDeletion {
         case .live360: return "Рендер 360° · " + name
         case .myFile: return "Файл · " + name
         case .photoDesign: return "Дизайн по фото · " + name
-        case .photoScan: return "Фото‑3D · " + name
+        case .photoScan: return "3D‑скан · " + name
         case .docEstimate: return "Смета · " + name
-        case .houseScan: return "3D‑обмер дома · " + name
+        case .houseScan: return "Макет дома · " + name
         case .panorama: return "Панорама · " + name
         default: return name
         }

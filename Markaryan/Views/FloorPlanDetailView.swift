@@ -315,6 +315,8 @@ struct FloorPlanDetailView: View {
             Button { Haptics.tap(); show3D = true } label: { ToolTileLabel(title: "3D‑вид", icon: "rotate.3d", palette: .violet) }
         }
         .buttonStyle(PremiumPressStyle())
+        // Цветная 3D‑модель комнаты как есть («Скан комнаты» → «План + 3D как есть»): собирается в фоне, открывается здесь.
+        RoomScan3DTile(plan: plan)
         mainButton(flow.main(on: .measure), plan: plan)
         Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
             .font(.caption).foregroundStyle(Theme.muted)

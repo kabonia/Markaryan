@@ -381,38 +381,43 @@ struct FloatingTabBar: View {
         }
     }
 
-    /// Строка голосового помощника во всю ширину: шар, призыв и микрофон. Касание — панель разговора, помощник слушает.
+    /// «Спросить Нику» / «Спросить Макса»; своё имя помощника не склоняем — «Спросить помощника».
+    private var askTitle: Text {
+        if AIConsent.shared.record?.granted == false { return Text("Ника недоступна") }
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return Text("Спросить Нику")
+        case .max: return Text("Спросить Макса")
+        case .custom: return Text("Спросить помощника")
+        }
+    }
+
+    /// «Спросить Нику» (стиль «Макет»): капсула справа над вкладками — шар и подпись. Касание — панель разговора,
+    /// помощник слушает. Место по высоте — прежнее (рамка строки помощника не меняется).
     private var assistantCapsule: some View {
         Button {
             dismissHint()
             VoiceOrbButton.openVoice()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 CapsuleOrb(size: Self.orbSize)
-                    .padding(.leading, 8)
                 Group {
-                    if listening { Text("Слушаю…") } else { prompt }
+                    if listening { Text("Слушаю…") } else { askTitle }
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(listening ? Theme.assistant : Theme.inkSecondary)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(listening ? Theme.assistant : Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentTransition(.opacity)
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.assistant)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.assistantTint, in: Circle())
-                    .padding(.trailing, 6)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.leading, 6).padding(.trailing, 16)
+            .frame(maxHeight: .infinity)
             .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.assistant.opacity(0.22), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
             .contentShape(Capsule())
             .animation(.easeInOut(duration: 0.2), value: listening)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .buttonStyle(PressScaleStyle(scale: 0.97))
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .ignore)

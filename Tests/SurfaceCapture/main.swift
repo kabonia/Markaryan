@@ -49,7 +49,12 @@ let rT = (1.0 + 1.6 * 1.6) / 3.2, kT = 1.6 - rT
 let horseshoe = [0.0, 1.0, 2.0, 2.4].map { t in p(1 + rT * sin(t), kT + rT * cos(t), 0) }.filter { $0.y > 0.05 }
 near(try SurfaceCapture.solve(.segment, [.leftBase: [p(0, 0, 0)], .rightBase: [p(2, 0, 0)], .arc: horseshoe]).values["rise"]!, 1.6, "Horseshoe arch")
 // Ошибки.
-fails("Arc points below bases") { _ = try SurfaceCapture.solve(.segment, [.leftBase: [p(0, 0, 0)], .rightBase: [p(4, 0, 0)], .arc: [p(2, -1, 0)]]) }
+// Прогиб вниз (тент, арка вниз): та же дуга, отмеченная ниже краёв.
+let sag = try SurfaceCapture.solve(.segment, [.leftBase: [p(0, 0, 0)], .rightBase: [p(4, 0, 0)], .arc: [p(2, -1, 0), p(1, 1.5 - 5.25.squareRoot(), 0)]])
+check(sag.downward, "Points below the edges: a sag"); near(sag.values["rise"]!, 1, "Sag depth"); near(sag.values["span"]!, 4, "Sag width")
+let sagVault = try SurfaceCapture.solve(.vault, [.leftBase: [left], .rightBase: [right], .arc: arc.map { p($0.x, 2 * left.y - $0.y, $0.z) }, .end: [end]])
+near(sagVault.values["rise"]!, 1, "Mirrored vault: same depth", 1e-6); check(sagVault.downward && !vault.downward, "Only the mirrored one sags")
+fails("Arc points on both sides of the edges") { _ = try SurfaceCapture.solve(.segment, [.leftBase: [p(0, 0, 0)], .rightBase: [p(4, 0, 0)], .arc: [p(2, -1, 0), p(1, 0.7, 0)]]) }
 fails("Bases on top of each other") { _ = try SurfaceCapture.solve(.segment, [.leftBase: [p(0, 0, 0)], .rightBase: [p(0, 3, 0)], .arc: [p(1, 2, 0)]]) }
 fails("End at the arch") { _ = try SurfaceCapture.solve(.vault, [.leftBase: [left], .rightBase: [right], .arc: arc, .end: [left]]) }
 fails("Missing step") { _ = try SurfaceCapture.solve(.vault, [.leftBase: [left], .rightBase: [right], .arc: arc]) }
@@ -58,7 +63,10 @@ fails("Missing step") { _ = try SurfaceCapture.solve(.vault, [.leftBase: [left],
 let rim = (0..<5).map { i -> P3 in let a = Double(i) * 1.1; return p(3 + 2 * cos(a), 2.5, 1 + 2 * sin(a)) }
 let dome = try SurfaceCapture.solve(.dome, [.rim: rim, .top: [p(3.1, 3.7, 1)]])
 near(dome.values["diameter"]!, 4, "Dome diameter"); near(dome.values["rise"]!, 1.2, "Dome rise")
-fails("Top below rim") { _ = try SurfaceCapture.solve(.cone, [.rim: rim, .top: [p(3, 2.0, 1)]]) }
+let funnel = try SurfaceCapture.solve(.cone, [.rim: rim, .top: [p(3, 2.0, 1)]])
+check(funnel.downward, "Bottom below the rim: a funnel"); near(funnel.values["rise"]!, 0.5, "Funnel depth")
+fails("Top level with the rim") { _ = try SurfaceCapture.solve(.dome, [.rim: rim, .top: [p(3, 2.52, 1)]]) }
+check(SurfaceCapture.steps(for: .cylinder) == nil && SurfaceCapture.steps(for: .curvedWall) == nil, "Column and curved wall: by tape")
 // Круглое окно на стене (вертикальная плоскость).
 let window = (0..<4).map { i -> P3 in let a = Double(i) * 1.5; return p(0.5 * cos(a), 1.5 + 0.5 * sin(a), 0) }
 near(try SurfaceCapture.solve(.circle, [.rim: window]).values["diameter"]!, 1, "Vertical circle")

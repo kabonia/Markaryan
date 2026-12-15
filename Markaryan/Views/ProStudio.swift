@@ -451,7 +451,7 @@ extension ProStudioView {
         leave()
     }
 
-    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «3D‑обмер»): удалённые комнаты —
+    /// Выход из студии — любым путём (крестик, «Выйти» у примера, «Свой проект», «Снять дом»): удалённые комнаты —
     /// насовсем, замыкания контроллера отпущены (иначе закрытая студия вместе со сценой держится в памяти через
     /// `onRoomMenu` и `onDelete`, захватившие этот экран), потом `next` — когда студия уже ушла с экрана.
     private func leave(then next: (() -> Void)? = nil) {
@@ -875,7 +875,8 @@ extension ProStudioView {
                     StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
                     StudioVoiceCapsule(saved: savedShown, compact: true)
                 } else {
-                    StudioVoiceCapsule(saved: savedShown)
+                    // Ника — капсулой «Спросить Нику» внизу справа; здесь только шар (и галочка «Сохранено»).
+                    StudioVoiceCapsule(saved: savedShown, compact: true)
                     Spacer(minLength: 0)
                 }
             }
@@ -1219,6 +1220,14 @@ extension ProStudioView {
                     .padding(.leading, chipLeading)
                     .padding(.bottom, leftBottomBlock + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .transition(.opacity)
+            }
+            // «Спросить Нику» — внизу справа, над «Отменить / Вернуть», пока лист не поднят и нет кадра рендера.
+            if !sheetExpanded, render == nil, !renderCardOpen, !renderModeTopRow {
+                NikaCapsule()
+                    .padding(.trailing, 12)
+                    .padding(.bottom, bottomBlock + 10 + (showsUndo ? StudioChromeMetrics.button + 12 : 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.opacity)
             }
             if showsUndo {
@@ -1587,6 +1596,18 @@ extension ProStudioView {
                 Toggle(isOn: furnitureLayer) { Label("Мебель", systemImage: "sofa") }
                 Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
                 Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
+                // Комнаты, снятые с 3D‑моделью: поверх макета — цветной скан, как комната выглядела при съёмке.
+                if studio.rooms.contains(where: { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }) {
+                    Toggle(isOn: $studio.layers.scan) { Label("Скан как есть", systemImage: "cube.transparent") }
+                    // Мебель, техника и прочее со скана — убрать или вернуть здесь же, у всех снятых комнат этажа.
+                    if studio.layers.scan {
+                        ForEach(studio.scanLayers, id: \.layer) { state in
+                            Toggle(isOn: scanLayer(state.layer)) {
+                                Label(LocalizedStringKey(state.layer.studioTitle), systemImage: state.layer.icon)
+                            }
+                        }
+                    }
+                }
                 // Привязки, замок стен, единицы — в одном листе.
                 Button { afterPanel { settingsOpen = true } } label: { Label("Вид и привязки…", systemImage: "slider.horizontal.3") }
             }
@@ -1601,6 +1622,13 @@ extension ProStudioView {
         let index = (studio.levels.firstIndex(of: studio.level) ?? 0) + 1
         if studio.setting.kind.hasExterior { return String(format: "Этаж %lld из %lld".tr, index, max(1, studio.levels.count)) }
         return String(format: "Уровень %lld".tr, index)
+    }
+
+    /// Слой предметов «Скана как есть» в «Этажах» — то же, что переключатель в просмотре модели комнаты.
+    private func scanLayer(_ layer: RoomModelItem.Layer) -> Binding<Bool> {
+        let studio = studio
+        return Binding(get: { studio.scanLayers.first { $0.layer == layer }?.on ?? false },
+                       set: { on in studio.setScanLayer(layer, on: on) })
     }
 
     /// «Размеры» в «Этажах» — те же подписи, что «Размеры внутри / снаружи» в «Вид и привязки»: выключить — убрать обе,
@@ -3440,7 +3468,7 @@ extension ProStudioView {
     private var sampleBanner: some View {
         HStack(spacing: 8) {
             Text("Пример дома — снимите свой, и здесь будет он").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-            Button("3D‑обмер") { leave { store.showHouseScan = true } }
+            Button("Снять дом") { leave { store.showHouseScan = true } }
                 .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -3611,7 +3639,7 @@ extension ProStudioView {
             }
         } else {
             header("Снаружи".tr)
-            sub("Для дома: сделайте 3D‑обмер — здесь появятся фасад, кровля, окна, забор, участок и солнце.")
+            sub("Для дома: снимите макет дома снаружи — здесь появятся фасад, кровля, окна, забор, участок и солнце.")
         }
     }
 
