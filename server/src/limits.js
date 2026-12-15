@@ -40,10 +40,16 @@ const IP_MULTIPLIER = { tts: 1 };
 /** Оплаченных вызовов в минуту с одной установки — защита от зацикливания (бот, ошибка в приложении), не лимит. */
 const PER_MINUTE_PAID = Number(process.env.LIMIT_PER_MINUTE_PAID || 60);
 
+/** Пределы «в минуту» для приложения (/v1/ai/capabilities → rate): оно держит темп кадров рендера ниже них. */
+export function perMinuteLimits() {
+  return { perMinute: config.limits.perMinute, perMinutePaid: PER_MINUTE_PAID };
+}
+
 function burst(installId, max) {
   const now = Date.now();
   const recent = (minute.get(installId) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= max) throw new ApiError(429, 'Слишком много запросов подряд. Подождите минуту.');
+  // code 'busy' — приложение подождёт и повторит тем же ключом задачи (кадр рендера не станет точным 3D).
+  if (recent.length >= max) throw new ApiError(429, 'Слишком много запросов подряд. Подождите минуту.', { code: 'busy', retryable: true });
   recent.push(now);
   minute.set(installId, recent);
 }

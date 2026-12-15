@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { pipeline } from 'node:stream';
 import { config } from './config.js';
 import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
-import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining } from './limits.js';
+import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining, perMinuteLimits } from './limits.js';
 import * as billing from './billing.js';
 import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
@@ -795,6 +795,8 @@ async function handle(req, res) {
       imageEdit: legacyEditEngines(), imageEngines: engines, providers, remaining: remaining(installId),
       // What the app offers to choose on the «Дизайн» step.
       designModels: providers.includes('openrouter') ? designChoices() : [], renderModels: renderChoices(),
+      // Пределы «запросов в минуту с установки»: приложение держит темп параллельных кадров рендера ниже них.
+      rate: perMinuteLimits(),
       photo3d: photo3d.available(),
       // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
       // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
