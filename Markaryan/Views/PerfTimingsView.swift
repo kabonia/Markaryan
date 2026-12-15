@@ -5,19 +5,22 @@ import SwiftUI
 
 /// Тексты длительности на языке приложения.
 enum PerfText {
-    /// «42 с», «11 мин 20 с», «0,8 с» (меньше 10 секунд — с десятыми).
+    /// «42 с», «11 мин 20 с», «7 мин», «0,8 с» (меньше 10 секунд — с десятыми).
     static func duration(_ seconds: Double) -> String {
         if seconds < 10 { return String(format: "%@ с".tr, String(format: "%.1f", max(0, seconds)).replacingOccurrences(of: ".", with: decimalSeparator)) }
         let parts = PerfLog.parts(seconds)
         if parts.minutes == 0 { return String(format: "%lld с".tr, parts.seconds) }
+        if parts.seconds == 0 { return String(format: "%lld мин".tr, parts.minutes) }
         return String(format: "%lld мин %lld с".tr, parts.minutes, parts.seconds)
     }
 
     private static var decimalSeparator: String { Locale.current.decimalSeparator ?? "." }
 
-    /// «Готово за 42 с» или «точек 9 · 11 мин 20 с».
-    static func done(_ seconds: Double, points: Int? = nil) -> String {
-        if let points, points > 0 { return String(format: "точек %lld · %@".tr, points, duration(seconds)) }
+    /// «Готово за 42 с», «точек 9 · 11 мин 20 с» (360°) или «кадров 3 · 2 мин 34 с» (фото дома, прогулка).
+    static func done(_ seconds: Double, points: Int? = nil, frames: Bool = false) -> String {
+        if let points, points > 0 {
+            return String(format: (frames ? "кадров %lld · %@" : "точек %lld · %@").tr, points, duration(seconds))
+        }
         return String(format: "Готово за %@".tr, duration(seconds))
     }
 }
@@ -74,7 +77,7 @@ struct PerfDoneLabel: View {
         let count = kind.countsPoints ? points[id] : nil
         record(kind, item: item, total: total, frames: frames, outcome: outcome, points: count)
         guard !failed else { return stage }
-        return stage + " · " + PerfText.done(total, points: count)
+        return stage + " · " + PerfText.done(total, points: count, frames: kind.countsFrames)
     }
 
     /// «Остановить» на плашке.
@@ -186,7 +189,8 @@ struct PerfTimingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(String(format: "Голос: ответ через %@".tr, voice.timed > 0 ? PerfText.duration(voice.last) : "—"))
                     .font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(voiceLine(voice)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("от конца фразы до первого звука").font(.footnote).foregroundStyle(Theme.muted)
+                Text(voiceNumbers(voice)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
         }
@@ -194,14 +198,19 @@ struct PerfTimingsView: View {
         .softCard()
     }
 
-    /// «от конца фразы до первого звука · среднее 1,1 с · худшее 1,3 с · замеров: 2».
-    private func voiceLine(_ voice: PerfStats) -> String {
-        var parts = ["от конца фразы до первого звука".tr]
+    /// «среднее 1,1 с · худшее 1,3 с · замеров: 2».
+    private func voiceNumbers(_ voice: PerfStats) -> String {
+        var parts: [String] = []
         if voice.timed > 1 {
             parts.append(String(format: "среднее %@ · худшее %@".tr, PerfText.duration(voice.average), PerfText.duration(voice.worst)))
         }
         parts.append(String(format: "замеров: %lld".tr, voice.count))
         return parts.joined(separator: " · ")
+    }
+
+    /// «от конца фразы до первого звука · среднее 1,1 с · …» — строка отчёта.
+    private func voiceLine(_ voice: PerfStats) -> String {
+        "от конца фразы до первого звука".tr + " · " + voiceNumbers(voice)
     }
 
     // MARK: По видам
@@ -301,12 +310,13 @@ struct PerfTimingsView: View {
 
     /// «42 с» или «точек 9 · 11 мин 20 с».
     static func time(_ entry: PerfEntry) -> String {
-        entry.points.map { PerfText.done(entry.total, points: $0) } ?? PerfText.duration(entry.total)
+        entry.points.map { PerfText.done(entry.total, points: $0, frames: entry.kind.countsFrames) } ?? PerfText.duration(entry.total)
     }
 
     /// «15 дек., 18:40 · первый кадр 38 с · попыток 2 · Seedream · готово · списано 4».
     static func detail(_ entry: PerfEntry) -> String {
-        var parts = [entry.started.formatted(date: .abbreviated, time: .shortened)]
+        // «15 дек., 20:27» — без года: журнал хранит последние задачи.
+        var parts = [entry.started.formatted(.dateTime.day().month(.abbreviated).hour().minute())]
         if let first = entry.firstFrame, entry.kind != .voice { parts.append(String(format: "первый кадр %@".tr, PerfText.duration(first))) }
         if entry.attempts > 1 { parts.append(String(format: "попыток %lld".tr, entry.attempts)) }
         if let engine = entry.engine, !engine.isEmpty { parts.append(engine) }

@@ -401,6 +401,8 @@ check(PerfKind.task("render-abc") == .room && PerfKind.task("render-abc", edit: 
 check(PerfKind.task("street360-k") == .street360 && PerfKind.task("smeta-1") == nil, "улица 360; смета — не рендер")
 check(PerfKind.task("design-pres-1") == .design && PerfKind.task("housephotos-h") == .housePhotos, "презентация, фото дома")
 check(PerfKind(feature: .windowPlate) == .window && PerfKind(feature: .housePhotos) == .houseShot, "вид из окна, кадр дома")
+check(PerfKind.housePhotos.countsFrames && PerfKind.walk.countsFrames && !PerfKind.street360.countsFrames && PerfKind.street360.countsPoints,
+      "фото дома и прогулка — кадры, улица 360 — точки")
 let t0 = Date()
 PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(30), attempts: 2, engine: "a", credits: 4)
 PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(20), attempts: 1, engine: "b", credits: 2, outcome: .best)

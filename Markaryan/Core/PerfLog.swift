@@ -74,6 +74,9 @@ enum PerfKind: String, Codable, CaseIterable, Sendable {
 
     /// Виды, у которых итог — набор точек или кадров («точек 9 · 11 мин 20 с»).
     var countsPoints: Bool { [.live360, .street360, .house360, .housePhotos, .walk].contains(self) }
+
+    /// Набор — кадры, а не точки 360° («кадров 3 · 2 мин 34 с»): фото дома, прогулка и кино.
+    var countsFrames: Bool { self == .housePhotos || self == .walk }
 }
 
 enum PerfOutcome: String, Codable, Sendable {
