@@ -41163,6 +41163,29 @@
         }
       }
     },
+    "Высота потолка по сетке лидара: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling height from the LiDAR mesh: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altura del techo según la malla LiDAR: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按激光雷达网格测得的天花板高度：%@。"
+          }
+        }
+      }
+    },
     "Высота потолка — от %@ до %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -50170,6 +50193,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "门窗——件"
+          }
+        }
+      }
+    },
+    "Двери по открытому полотну — петли и сторона открывания: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doors from the open leaf — hinge side and swing direction: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puertas según la hoja abierta (lado de las bisagras y sentido de apertura): %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按打开的门扇确定合页侧和开启方向的门：%lld。"
           }
         }
       }
@@ -87862,6 +87908,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "柱子和壁柱保持原位——家具摆放在它们周围。"
+          }
+        }
+      }
+    },
+    "Колонны и пилоны прибавляют к стенам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to walls by columns and pilasters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que columnas y pilastras suman a las paredes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子和壁柱增加的墙面面积"
           }
         }
       }
@@ -210433,29 +210502,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法到达这一侧"
-          }
-        }
-      }
-    },
-    "Стороны колонн и пилонов под отделку": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Column and pilaster sides to finish"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Caras de columnas y pilastras a revestir"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需装修的柱子和壁柱侧面"
           }
         }
       }
