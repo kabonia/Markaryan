@@ -1,0 +1,40 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		96/178	419	
+01-launch	4	ok	21/56	466	
+02-onboarding-last	4	ok	25/136	452	
+03-after-onboarding	4	ok	11/24	453	
+03-demo-object	4	ok	21/28	458	
+04-nika-object	4	ok	24/26	458	
+04-nika-object-5s	4	ok	24/44	458	
+04-nika-object-closed	4	ok	22/46	467	
+05-demo-exit	4	ok	45/74	468	
+ensureTabBar-exit-demo	4	MISS Выйти	34/106	475	
+06-tab-Работы	4	ok	16/25	476	
+06-tab-Работы-scrolled	4	ok	33/125	486	
+06-tab-Деньги	4	ok	14/23	486	
+06-tab-Деньги-scrolled	4	ok	20/46	488	
+06-tab-Дом	4	ok	27/35	492	
+06-tab-Дом-scrolled	4	ok	33/103	498	
+07-profile	4	ok	23/50	500	
+07-profile-scrolled	4	ok	88/147	501	
+07-profile-closed	4	ok	47/90	538	
+08-search	4	ok	48/117	554	
+08-search-typed	4	ok	36/55	560	
+08-search-closed	4	ok	32/77	560	
+09-object-open	4	MISS Открыть пример	14/51	511	
+09-tour-offer	4	MISS Не сейчас	0/0	0	
+09-object	4	ok	41/118	513	
+09-object-estimate	4	ok	23/41	514	
+09-object-back	4	ok	31/48	512	
+10-nika-home	4	ok	30/38	512	
+10-nika-home-5s	4	ok	22/36	512	
+10-nika-home-closed	4	ok	0/0	0	
+11-relaunch-start	4		132/172	414	
+11-relaunch-2s	4	ok	16/21	414	
+11-relaunch-5s	4	ok	11/11	414	
+11-relaunch-10s	4	ok	10/13	414	
+12-idle-20s	4	ok	25/25	418	
+END	4		13/13	418	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: нет
