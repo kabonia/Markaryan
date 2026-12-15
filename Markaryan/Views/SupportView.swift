@@ -35,7 +35,7 @@ struct SupportView: View {
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                     .padding(14)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -52,7 +52,7 @@ struct SupportView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
 
@@ -72,14 +72,14 @@ struct SupportView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
             .padding(16)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle("Поддержка")
         // Пришли с плашки ошибки — сразу форма обращения, без памятки поверх.
         .featureIntro(.support, auto: presetTopic == nil)
@@ -128,7 +128,7 @@ struct SupportView: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(14)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -154,7 +154,7 @@ struct SupportView: View {
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12).frame(height: 44)
-            .background(Theme.panel, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -401,7 +401,7 @@ struct SupportComposeView: View {
             if let error = support.error { Section { Text(error).foregroundStyle(Theme.danger).font(.footnote) } }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle(fromAssistant ? Text("Обращение к оператору") : Text("Новое обращение"))
         .navigationBarTitleDisplayMode(.inline)
@@ -494,7 +494,7 @@ struct SupportTicketView: View {
                 }
                 .accessibilityLabel("Приложить снимок")
                 TextField("Сообщение менеджеру", text: $text, axis: .vertical).lineLimit(1...5)
-                    .padding(10).background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(10).glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                 Button { Task { await send() } } label: {
                     if sending { ProgressView().frame(width: 40, height: 40) } else {
@@ -508,7 +508,7 @@ struct SupportTicketView: View {
             .padding(12).background(.ultraThinMaterial)
             .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .hidesFloatingTabBar()
         .navigationTitle("Обращение №\(ticket?.number ?? 0)")
         .navigationBarTitleDisplayMode(.inline)

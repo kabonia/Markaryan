@@ -332,7 +332,7 @@ struct CreditsSummaryCard: View {
                 .contentTransition(.numericText(value: Double(balance ?? 0)))
         }
         .padding(.vertical, 14)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         .accessibilityElement(children: .combine)
     }

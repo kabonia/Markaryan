@@ -140,7 +140,7 @@ struct RemarksListView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             MWFooterBar(primary: "Новое замечание".tr, primaryIcon: "plus", primaryAction: { creating = true },
                         secondary: "Акт".tr, secondaryIcon: "doc.text", secondaryAction: { openActs = true })
@@ -275,7 +275,7 @@ struct RemarkEditor: View {
                 }
                 .padding(20)
             }
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .safeAreaInset(edge: .bottom) {
                 MaketButton(title: saveTitle, icon: "paperplane", fill: true) { save() }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -381,7 +381,7 @@ struct RemarkDetailView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             if !remark.isClosed {
                 HStack(alignment: .bottom) {
@@ -397,7 +397,7 @@ struct RemarkDetailView: View {
                                 .padding(.horizontal, 16).frame(minHeight: 52)
                         }
                     }
-                    .padding(6).background(Theme.panel, in: Capsule())
+                    .padding(6).glassPanel(in: Capsule(), chip: true)
                     .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                     Spacer(minLength: 8)
                     NikaOrbButton()
@@ -564,7 +564,7 @@ struct DailyReportsView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Отчёты мастера")
@@ -655,7 +655,7 @@ struct DailyReportView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .bottom) {
                 HStack(spacing: 6) {
@@ -676,7 +676,7 @@ struct DailyReportView: View {
                             .padding(.horizontal, 16).frame(minHeight: 52)
                     }
                 }
-                .padding(6).background(Theme.panel, in: Capsule())
+                .padding(6).glassPanel(in: Capsule(), chip: true)
                 .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                 Spacer(minLength: 8)
                 NikaOrbButton()
@@ -761,7 +761,7 @@ struct DailyReportEditor: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Отчёт за день"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -834,7 +834,7 @@ struct AcceptanceHubView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Приёмка")
@@ -954,7 +954,7 @@ struct AcceptanceActView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .bottom) {
                 HStack(spacing: 6) {
@@ -967,7 +967,7 @@ struct AcceptanceActView: View {
                         Label("PDF", systemImage: "doc").font(.headline).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 52)
                     }
                 }
-                .padding(6).background(Theme.panel, in: Capsule())
+                .padding(6).glassPanel(in: Capsule(), chip: true)
                 .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                 Spacer(minLength: 8)
                 NikaOrbButton()
@@ -1072,7 +1072,7 @@ struct SignatureSheet: View {
                 Button("Стереть") { strokes = []; current = [] }.foregroundStyle(Theme.danger)
             }
             .padding(20)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

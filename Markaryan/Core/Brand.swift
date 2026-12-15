@@ -235,6 +235,33 @@ enum Theme {
     static let meshMint = adaptive(DayUI.meshMint, EveningUI.meshMint)              // мятное внизу
     static let meshLilac = adaptive(DayUI.meshLilac, EveningUI.meshLilac)           // сиреневое справа
 
+    // Стиль «Стекло»: живой фон с пятнами, полупрозрачные карточки с белой кромкой, стеклянные плитки.
+    /// Пятна фона: мята слева вверху, небо справа, персик внизу, сирень в углу (днём светлые, вечером глубокие).
+    static let liquidMint = adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),     // #A8E6CC
+                                     UIColor(red: 0.059, green: 0.361, blue: 0.278, alpha: 0.70))     // #0F5C47
+    static let liquidSky = adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),      // #CFE0FA
+                                    UIColor(red: 0.133, green: 0.220, blue: 0.420, alpha: 0.65))      // #22386B
+    static let liquidPeach = adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),    // #F9D9C2
+                                      UIColor(red: 0.369, green: 0.227, blue: 0.118, alpha: 0.50))    // #5E3A1E
+    static let liquidLilac = adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),    // #DCD3FF
+                                      UIColor(red: 0.227, green: 0.173, blue: 0.431, alpha: 0.55))    // #3A2C6E
+    /// Стеклянная карточка: заливка 160° (днём белый 78 → 56 %, вечером графит 64 → 52 %) …
+    static let glassFillTop = adaptive(UIColor(white: 1, alpha: 0.78),
+                                       UIColor(red: 0.173, green: 0.188, blue: 0.212, alpha: 0.64))    // #2C3036
+    static let glassFillBottom = adaptive(UIColor(white: 1, alpha: 0.56),
+                                          UIColor(red: 0.110, green: 0.122, blue: 0.137, alpha: 0.52)) // #1C1F23
+    /// … кромка с бликом сверху …
+    static let glassRimTop = adaptive(UIColor(white: 1, alpha: 0.95), UIColor(white: 1, alpha: 0.16))
+    static let glassRimBottom = adaptive(UIColor(white: 1, alpha: 0.42), UIColor(white: 1, alpha: 0.05))
+    /// … и мягкая зеленовато‑серая тень (вечером — чёрная).
+    static let glassDrop = adaptive(UIColor(red: 0.133, green: 0.235, blue: 0.196, alpha: 0.11),      // #223C32
+                                    UIColor(white: 0, alpha: 0.45))
+    /// Стеклянная плитка без картинки: светлое матовое стекло (вечером — графитовое, как у шара Ники).
+    static let glassTileTop = adaptive(UIColor(white: 1, alpha: 0.94),
+                                       UIColor(red: 0.275, green: 0.298, blue: 0.376, alpha: 0.80))    // #464C60
+    static let glassTileBottom = adaptive(UIColor(red: 0.925, green: 0.965, blue: 0.949, alpha: 0.80), // #ECF6F2
+                                          UIColor(red: 0.157, green: 0.173, blue: 0.235, alpha: 0.70)) // #282C3C
+
     // Тени (значения для SwiftUI .shadow: радиус = размытие CSS / 2). Вечером — плотнее: на тёмном слабая тень не видна.
     /// Карточка: плотный слой (днём чёрный 5 %, r 1, y 1) …
     static let cardShadowTight = adaptive(DayUI.cardShadowTight, EveningUI.cardShadowTight)
@@ -347,7 +374,9 @@ struct PanelCardModifier: ViewModifier {
 
     @ViewBuilder private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if fill == Theme.panel {
+        if fill == Theme.panel && GlassStyle.on {
+            GlassPanelBackground(shape: shape)
+        } else if fill == Theme.panel {
             shape.fill(fill)
                 .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
                 .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)

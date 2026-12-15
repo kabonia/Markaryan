@@ -410,7 +410,7 @@ struct ShoppingListView: View {
                                 .accessibilityLabel("Скрыть подсказку")
                             }
                             .padding(.horizontal, 12).frame(height: 38)
-                            .background(Theme.panel, in: Capsule())
+                            .glassPanel(in: Capsule(), chip: true)
                             .overlay(Capsule().strokeBorder(Theme.hairline))
                         }
                     }
@@ -1073,7 +1073,7 @@ private struct ShoppingItemEditor: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1228,7 +1228,7 @@ private struct ShoppingAddSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Новая позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1689,7 +1689,7 @@ private struct StoreRequestSheet: View {
                 sendSection
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Заявка в магазин")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

@@ -228,7 +228,7 @@ struct WallMaterialView: View {
                 if searching {
                     TextField("Название материала", text: $search)
                         .padding(12)
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -256,7 +256,7 @@ struct WallMaterialView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
                 MaketButton(title: "Примерить", icon: "checkmark", fill: true) {
@@ -327,7 +327,7 @@ struct WallMaterialCard: View {
             }
             .padding(10)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75)
@@ -370,7 +370,7 @@ struct WallMaterialCard: View {
             .disabled(busy)
         }
         .padding(14)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onChange(of: item) { _, picked in
             guard let picked else { return }
             Task { await recognize(picked) }
@@ -474,7 +474,7 @@ struct WallMaterialApplySheet: View {
                     .padding(.vertical, 12)
                 }
                 .padding(.horizontal, 14)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 ForEach(material.companions, id: \.name) { extra in
                     let exists = have.contains { $0.name == extra.name }
                     HStack(spacing: 10) {
@@ -500,7 +500,7 @@ struct WallMaterialApplySheet: View {
             .padding(20)
             .padding(.bottom, 80)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {

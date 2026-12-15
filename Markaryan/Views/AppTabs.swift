@@ -486,7 +486,7 @@ struct NewProjectSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Добавить объект").helperScreen("Добавить объект")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
@@ -583,7 +583,7 @@ struct ProjectTasksView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .navigationTitle("Задачи команды").helperScreen("Задачи команды")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -810,7 +810,7 @@ struct ProjectTaskEditor: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Изменить задачу")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -944,7 +944,7 @@ struct NewProjectTaskSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Новая задача").helperScreen("Новая задача")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

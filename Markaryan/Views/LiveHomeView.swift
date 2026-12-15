@@ -503,7 +503,7 @@ struct LiveHomeView: View {
                 }
                 .padding(16)
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)

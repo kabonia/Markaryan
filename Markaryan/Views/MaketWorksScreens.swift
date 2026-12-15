@@ -108,7 +108,7 @@ struct WorkItemDetailView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .center, spacing: 10) {
                 if let phone = member?.phone, !phone.isEmpty, let member {
@@ -121,7 +121,7 @@ struct WorkItemDetailView: View {
                 PhotoPickMenu(pick: { image in addPhoto(image, item: item) }) {
                     Label("Фото", systemImage: "camera").font(.headline).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 18).frame(minHeight: 52)
-                        .background(Theme.panel, in: Capsule())
+                        .glassPanel(in: Capsule(), chip: true)
                         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
                 Spacer(minLength: 0)
@@ -237,7 +237,7 @@ struct WorksTeamMaketView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Команда")

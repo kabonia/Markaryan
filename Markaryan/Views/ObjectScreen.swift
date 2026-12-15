@@ -31,7 +31,7 @@ struct MaketRouteScreen: View {
         switch route {
         case .tasks: ProjectTasksView()
         case .shopping: ShoppingListView()
-        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { Theme.background.ignoresSafeArea() }
+        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { MeshBackground() }
         case .project: ProjectsTabView()
         case .media: ObjectMediaView()
         case .export: ExportSendSheet(planID: nil)
@@ -118,7 +118,7 @@ struct ObjectScreenView: View {
         GeometryReader { geo in
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.62 : (selectedPlan != nil ? 290 : 200)
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 if layout.isEmpty {
                     emptyModel
                         .frame(maxWidth: .infinity)
@@ -313,7 +313,7 @@ struct ObjectScreenView: View {
                          price: "ИИ · " + MaketPrice.label(MaketPrice.credits(.planPhoto))) { route = .planFromImage }
             }
             .padding(.horizontal, 12)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -532,7 +532,7 @@ struct ObjectScreenView: View {
                 }
             }
             .padding(14)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -585,7 +585,7 @@ struct ObjectScreenView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -614,7 +614,7 @@ struct ObjectScreenView: View {
                 fileRow("doc.text", "Договоры и акты", "акты приёмки, договоры, КП") { route = .project }
             }
             .padding(.horizontal, 14)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -752,7 +752,7 @@ struct MaketRoomCard: View {
                     Text(room.statusTitle.tr).font(.caption.weight(.bold)).foregroundStyle(room.status.ink).lineLimit(1)
                 }
                 .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .padding(8)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -819,7 +819,7 @@ struct MaketAfterSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .task {
             if let look = RoomLookStore.load(plan.id) { image = look }
             else { image = await ObjectVisuals.latestRender(object: nil, plans: [plan]) }

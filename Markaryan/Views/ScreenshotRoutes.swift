@@ -623,7 +623,7 @@ struct LiveActivityPreviewRoute: View {
             .padding(.horizontal, 12)
             .padding(.top, 6)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .environment(\.colorScheme, .dark)
         .environment(\.processStaticGhost, true)
     }

@@ -88,7 +88,7 @@ struct PaymentsMaketView: View {
                 }
             }
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Платежи")
@@ -213,7 +213,7 @@ struct SmetaMaketView: View {
                         }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 46)
-                    .background(Theme.panel, in: Capsule())
+                    .glassPanel(in: Capsule(), chip: true)
                     .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     CalculatorsContent(search: search, tucksCaption: false)
                 case .estimates:
@@ -224,7 +224,7 @@ struct SmetaMaketView: View {
             .readableWidth()
         }
         .scrollDismissesKeyboard(.immediately)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             MWFooterBar(primary: "Статья".tr, primaryIcon: "plus", primaryAction: { newItem = true },
                         secondary: "Экспорт".tr, secondaryIcon: "square.and.arrow.up",

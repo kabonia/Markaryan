@@ -112,7 +112,7 @@ struct ExportSendSheet: View {
                 if !chosenRecipient, let first = store.projectTeam.first { recipient = .member(first.id) }
                 chosenRecipient = true
             }
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .toolbar(.hidden, for: .navigationBar)
         }
         .presentationDetents([.large])

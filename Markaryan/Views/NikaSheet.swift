@@ -959,7 +959,7 @@ private struct NikaPlanContent: View {
                     }
                     .padding(.vertical, 4)
                     .padding(.horizontal, 12)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
                     .padding(.top, 8)
                     if total > 0 { price(total).padding(.top, 10) }

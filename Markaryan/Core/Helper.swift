@@ -594,7 +594,7 @@ struct HelperChatContent: View {
             Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.panel, in: Capsule())
+                    .glassPanel(in: Capsule(), chip: true)
                     .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(.pressScale)
@@ -813,7 +813,7 @@ struct HelperTourOverlay: View {
                         .offset(x: arrowX, y: 9)
                 }
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
             .padding(.bottom, bottom)
