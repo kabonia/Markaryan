@@ -419,6 +419,14 @@ enum EngElectric {
         return (devices, duties, wet)
     }
 
+    /// Комната, которую греет точка тёплого пола: у мата — своя, у терморегулятора — комната его мата
+    /// (сам терморегулятор обычно снаружи санузла, у выключателя за дверью).
+    static func heatedRoom(of device: EngDevice, in devices: [EngDevice]) -> UUID? {
+        guard device.kind == .thermostat else { return device.roomID }
+        let matID = device.id.replacingOccurrences(of: "-thermostat-", with: "-floorHeating-")
+        return devices.first { $0.id == matID && $0.kind == .floorHeating }?.roomID ?? device.roomID
+    }
+
     /// Соседняя комната, на стене которой стоит точка «снаружи у двери».
     static func outside(_ p: PlanPoint, facing: PlanPoint, from room: EngRoom, rooms: [EngRoom]) -> EngRoom? {
         guard !room.contains(p) else { return nil }
@@ -535,7 +543,11 @@ enum EngElectric {
             case .washer: add("wash-" + device.id, "Стиральная машина", nil, .washer, level: device.level, wet: true, device.id)
             case .boiler: add("boiler-" + device.id, "Водонагреватель", nil, .boiler, level: device.level, wet: true, device.id)
             case .airConditioner: add("ac-" + device.id, "кондиционер", name, .airConditioner, level: device.level, wet: false, device.id)
-            case .floorHeating: add("floor-" + roomKey, "тёплый пол", name, .floorHeating, level: device.level, wet: true, device.id)
+            case .floorHeating:
+                // Терморегулятор стоит снаружи у двери санузла (на стене прихожей), но линия одна — по комнате мата.
+                let heated = heatedRoom(of: device, in: devices)
+                add("floor-" + (heated?.uuidString ?? roomKey), "тёплый пол", heated.flatMap { roomByID[$0]?.name } ?? name, .floorHeating,
+                    level: device.level, wet: true, device.id)
             }
         }
         // Большие группы — на части (по нормам страны: свет — до 20, в Испании C1 — до 30; розетки — до 10, C2 — до 20,

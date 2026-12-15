@@ -181,6 +181,12 @@ check(panel.circuits.contains { $0.duty == .kitchen && $0.place == "Кухня" 
 check(panel.circuits.contains { $0.duty == .bathroom && $0.title == "Ванная — розетки" }, "«Ванная — розетки»")
 check(panel.circuits.contains { $0.duty == .oven } && panel.circuits.contains { $0.duty == .dishwasher }, "Oven and dishwasher — own lines")
 check(panel.circuits.contains { $0.duty == .floorHeating }, "Floor heating in the bathroom — own line")
+let floorLines = panel.circuits.filter { $0.duty == .floorHeating }
+let thermostat = flat.devices.first { $0.kind == .thermostat }, mat = flat.devices.first { $0.kind == .floorHeating }
+check(floorLines.count == 1 && floorLines.first?.title == "Ванная — тёплый пол", "One floor-heating line, named after the bathroom")
+check(thermostat?.roomID == hallRoom.id && thermostat?.circuit != nil && thermostat?.circuit == mat?.circuit,
+      "Thermostat outside the bathroom shares the line with its mat")
+check(flat.runs.contains { $0.inFloor && $0.circuit == mat?.circuit && $0.roomID == bathRoom.id }, "Mat wired from its thermostat, in the floor")
 check(panel.enclosure >= Int((Double(panel.modules) * 1.2).rounded(.up)) && EngPanel.sizes.contains(panel.enclosure), "Enclosure with reserve")
 check(Set(panel.circuits.map(\.number)) == Set(1...panel.circuits.count), "Groups numbered 1…N")
 let outsideSwitch = flat.devices.first { $0.kind.isSwitch && $0.circuit == wetLight?.number && $0.kind != .thermostat }
