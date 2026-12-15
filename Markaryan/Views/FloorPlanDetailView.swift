@@ -1015,7 +1015,8 @@ struct FloorPlanDetailView: View {
         let engineering = DrawingsPDF.engineeringPicture(plan: plan, proposal: proposal)
         let content = DesignPresentationContent(projectName: store.projectDisplayName, plan: plan, proposal: proposal, roomKind: room, measuredPlan: measured, planImage: layout, engineering: engineering, topRender: nil, isoRender: nil, interiorPhotos: interiors)
         do {
-            let url = try DesignPresentationPDF.render(content)
+            // PDF презентации (фото 2K, планы) — вне главного потока: в конце сборки экран больше не замирает.
+            let url = try await Task.detached(priority: .userInitiated) { try DesignPresentationPDF.render(content) }.value
             let gallery = interiors
             // Kept with the concept: next time the plan opens with this presentation, without new renders.
             var pdf = url
@@ -1156,28 +1157,36 @@ struct FloorPlanDetailView: View {
         }
     }
 
-    private func drawingsURL(_ plan: FloorPlan) -> URL? {
-        do { return try DrawingsPDF.render(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
+    /// Чертежи собираются вне главного потока (8–10 листов A3): экран не замирает.
+    private func drawingsURL(_ plan: FloorPlan) async -> URL? {
+        do { return try await DrawingsPDF.renderAsync(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
         catch { self.error = "Не удалось сделать чертежи: \(error.localizedDescription)"; return nil }
     }
     private func openDrawings(_ plan: FloorPlan) {
-        guard let url = drawingsURL(plan) else { return }
-        store.track("drawings_open")
-        modelURL = url
+        Task {
+            guard let url = await drawingsURL(plan) else { return }
+            store.track("drawings_open")
+            modelURL = url
+        }
     }
     private func shareDrawings(_ plan: FloorPlan) {
-        guard let url = drawingsURL(plan) else { return }
-        store.track("drawings_share")
-        shareFile = SharedFile(url: url)
+        Task {
+            guard let url = await drawingsURL(plan) else { return }
+            store.track("drawings_share")
+            shareFile = SharedFile(url: url)
+        }
     }
 
     /// The plan for CAD: walls, openings, furniture, electrics and tiles on separate layers, in millimetres.
     private func shareDXF(_ plan: FloorPlan) {
-        do {
-            let url = try PlanDXF.file(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
-            store.track("drawings_dxf")
-            shareFile = SharedFile(url: url)
-        } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        let proposal = proposal
+        Task {
+            do {
+                let url = try await PlanDXF.fileAsync(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
+                store.track("drawings_dxf")
+                shareFile = SharedFile(url: url)
+            } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        }
     }
 
     private func sharePlan(_ plan: FloorPlan) {

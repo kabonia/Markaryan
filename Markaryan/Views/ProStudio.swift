@@ -2417,19 +2417,34 @@ extension ProStudioView {
         }
     }
 
+    /// Чертежи и DXF собираются вне главного потока: студия не замирает на время сборки.
+    private func shareFilesAsync(_ build: @escaping () async throws -> [Any]) {
+        Task {
+            do {
+                let items = try await build()
+                guard !items.isEmpty else { studio.toast = "Не получилось подготовить файл".tr; return }
+                afterPanel { share = StudioShareItem(items: items) }
+            } catch {
+                studio.toast = error.localizedDescription
+            }
+        }
+    }
+
     private func exportDrawings() {
-        shareFiles {
-            if let layout = exportApartment { return [try DrawingsPDF.render(apartment: layout, name: studio.title, projectName: studio.title)] }
-            guard let plan = exportPlans().first else { return [] }
-            return [try DrawingsPDF.render(plan: plan, proposal: plan.proposals.first, projectName: studio.title)]
+        let layout = exportApartment, plan = exportPlans().first, title = studio.title
+        shareFilesAsync {
+            if let layout { return [try await DrawingsPDF.renderAsync(apartment: layout, name: title, projectName: title)] }
+            guard let plan else { return [] }
+            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.first, projectName: title)]
         }
     }
 
     private func exportDXF() {
-        shareFiles {
-            if let layout = exportApartment { return [try PlanDXF.file(apartment: layout, name: studio.title)] }
-            guard let plan = exportPlans().first else { return [] }
-            return [try PlanDXF.file(plan: plan, proposal: plan.proposals.first, room: RoomKind.detect(plan: plan, proposal: plan.proposals.first))]
+        let layout = exportApartment, plan = exportPlans().first, title = studio.title
+        shareFilesAsync {
+            if let layout { return [try await PlanDXF.fileAsync(apartment: layout, name: title)] }
+            guard let plan else { return [] }
+            return [try await PlanDXF.fileAsync(plan: plan, proposal: plan.proposals.first, room: RoomKind.detect(plan: plan, proposal: plan.proposals.first))]
         }
     }
 

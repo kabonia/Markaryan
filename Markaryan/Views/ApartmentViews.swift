@@ -312,17 +312,22 @@ struct ApartmentView: View {
         .buttonStyle(PremiumCardPressStyle())
     }
 
+    // Чертёж и DXF всей квартиры — вне главного потока: на многих комнатах экран замирал на время сборки.
     private func openDrawings(_ layout: ApartmentLayout, name: String) {
-        do {
-            modelURL = try DrawingsPDF.render(apartment: layout, name: name, projectName: store.projectDisplayName)
-            store.track("apartment_drawings")
-        } catch { self.error = "Не удалось сделать чертёж: \(error.localizedDescription)" }
+        Task {
+            do {
+                modelURL = try await DrawingsPDF.renderAsync(apartment: layout, name: name, projectName: store.projectDisplayName)
+                store.track("apartment_drawings")
+            } catch { self.error = "Не удалось сделать чертёж: \(error.localizedDescription)" }
+        }
     }
 
     private func shareDXF(_ layout: ApartmentLayout, name: String) {
-        do {
-            shareFile = SharedFile(url: try PlanDXF.file(apartment: layout, name: name))
-            store.track("apartment_dxf")
-        } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        Task {
+            do {
+                shareFile = SharedFile(url: try await PlanDXF.fileAsync(apartment: layout, name: name))
+                store.track("apartment_dxf")
+            } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        }
     }
 }

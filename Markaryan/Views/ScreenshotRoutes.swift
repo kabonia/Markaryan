@@ -210,6 +210,8 @@ enum ScreenshotRoute {
             CIModelImportCheck()
         } else if route == "frames:studio" {
             CIStudioCheck()
+        } else if route == "frames:perf" {
+            CIPerfCheck()
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
         } else if route == "showcase" {

@@ -29,7 +29,7 @@ enum DesignPresentationPDF {
 
     static func render(_ content: DesignPresentationContent) throws -> URL {
         let safe = content.proposal.title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-").prefix(40)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Дизайн-проект-\(safe.isEmpty ? Brand.name : String(safe)).pdf")
+        let url = ExportFiles.url("Дизайн-проект-\(safe.isEmpty ? Brand.name : String(safe)).pdf")
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: content.proposal.title, kCGPDFContextAuthor as String: Brand.name]
         let renderer = UIGraphicsPDFRenderer(bounds: page, format: format)
