@@ -259,7 +259,7 @@ jobs:
       - name: В ветку
         if: always()
         run: |
-          rm -rf /tmp/out && mkdir -p /tmp/out && cp shots/*.jpg shots/*.txt shots/*.tsv /tmp/out/ 2>/dev/null || true
+          rm -rf /tmp/out && mkdir -p /tmp/out && cp shots/*.jpg shots/*.txt shots/*.tsv shots/*.log /tmp/out/ 2>/dev/null || true
           cd /tmp/out && git init -q && git checkout -q -b "$TARGET"
           git config user.name "qa-launch"; git config user.email "qa-launch@users.noreply.github.com"
           git add -A && git commit -qm "Проверка запуска и прохода по экранам"

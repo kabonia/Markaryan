@@ -18,7 +18,7 @@ final class LaunchTourTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-qaPerf", "YES"]
     }
 
-    func test1UserTour() {
+    func test1FirstLaunch() {
         // Холодный запуск (первый после установки) — до первого экрана знакомства.
         mark("00-launch-start")
         timed("01-cold-launch-first-screen", until: { self.app.buttons["Дальше"].firstMatch }, timeout: 30) { self.app.launch() }
@@ -49,6 +49,11 @@ final class LaunchTourTests: XCTestCase {
         _ = tap(["Понятно, начнём"], step: "05-welcome", timeout: 3)
         sleep(1)
         check("05-demo-exit", tree: true)
+    }
+
+    /// Вкладки и «Объекты» → свой объект. Запуск — уже со знакомством (данные приложения остаются между тестами).
+    func test2Tabs() {
+        startWarm("tabs")
 
         // Накладные расходы замера: касание уже выбранной вкладки «Дом».
         ensureTabBar()
@@ -80,6 +85,11 @@ final class LaunchTourTests: XCTestCase {
             check("07-objects-open-object", tree: true)
         }
 
+    }
+
+    /// Профиль и поиск.
+    func test3ProfileSearch() {
+        startWarm("profile")
         // Профиль (лист).
         ensureTabBar()
         timed("08-profile", until: { self.heading("Профиль") }) { _ = self.tap(["Профиль"], step: "08-profile") }
@@ -106,6 +116,11 @@ final class LaunchTourTests: XCTestCase {
         for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
         check("09-search-closed")
 
+    }
+
+    /// Пример с главной и Ника с главной.
+    func test4ExampleNika() {
+        startWarm("example")
         // Пример с главной: секция «Попробуйте на примере» внизу — прокрутить, пока «Открыть пример» не станет
         // доступна для касания (касание только видимой кнопки: раньше касание по координатам попадало в шар Ники).
         ensureTabBar()
@@ -137,6 +152,10 @@ final class LaunchTourTests: XCTestCase {
         ensureTabBar()
         openNika("11-nika-home")
 
+    }
+
+    /// Повторный запуск и простой на главной.
+    func test5RelaunchIdle() {
         // Повторный запуск — знакомство пройдено, сразу главная.
         mark("12-relaunch-start")
         app.terminate()
@@ -153,7 +172,7 @@ final class LaunchTourTests: XCTestCase {
     }
 
     /// Рывки при прокрутке главной: доля времени рывков (Hitch Time Ratio) и длительность — в журнале xcodebuild.
-    func test2HomeScroll() {
+    func test6HomeScroll() {
         app.launch()
         _ = app.buttons["Работы"].firstMatch.waitForExistence(timeout: 20)
         _ = tap(["Дом"], step: "20-scroll-home", timeout: 5)
@@ -165,6 +184,18 @@ final class LaunchTourTests: XCTestCase {
             app.swipeDown(velocity: .fast)
         }
         mark("20-scroll-end")
+    }
+
+    /// Тёплый запуск (знакомство уже пройдено): до панели вкладок; лист «Добро пожаловать» — закрыть.
+    private func startWarm(_ name: String) {
+        mark("start-" + name)
+        app.launch()
+        _ = app.buttons["Работы"].firstMatch.waitForExistence(timeout: 30)
+        // Первый тест оборвался посреди знакомства — пропустить его, чтобы дойти до главной.
+        if app.buttons["Пропустить"].exists { app.buttons["Пропустить"].tap(); sleep(3) }
+        sleep(2)
+        ensureTabBar()
+        check("start-" + name)
     }
 
     // MARK: Замер
