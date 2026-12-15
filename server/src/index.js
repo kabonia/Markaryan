@@ -41,6 +41,7 @@ import * as materials from './materials.js';
 import * as roof from './roof.js';
 import * as houseScans from './house-scans.js';
 import * as houseWorker from './house-worker.js';
+import * as cad from './cad.js';
 import { metered, record as recordCost, owner as costOwner } from './costs.js';
 import * as assistant from './assistant.js';
 import * as tts from './tts.js';
@@ -682,6 +683,9 @@ async function handle(req, res) {
     && !attest.allow(installId, req.headers['x-app-session'])) {
     return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
   }
+  // Выгрузка в CAD (IFC/STEP, расчёт навеса): цена, задание, ход, файлы — server/src/cad.js. Без этого приложение
+  // на «Оплатить и собрать» получало 404 «Не найдено».
+  if (await cad.route(req, res, url, { installId, ip, attested, consume, refund, markRefunded, send, readBody })) return;
 
   // Balance, plan and purchases of this installation.
   if (req.method === 'GET' && url.pathname === '/v1/billing/me') {
@@ -794,7 +798,7 @@ async function handle(req, res) {
       photo3d: photo3d.available(),
       // Аварийный выключатель: false — функция выключена, приложение прячет кнопку (сервер всё равно ответит 503).
       // Без обработчика сканов дома (HOUSE_WORKER off или нет Python) 3D‑обмер дома не продаётся.
-      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }) },
+      features: { ...aiSwitch.features(), ...(houseWorker.accepting() ? {} : { houseScan: false }), ...cad.featureFlags() },
       media: media.available(),
       // Рендер по рецепту (правила собирает сервер, до 8 образцов с ролями, seed).
       recipe: 1,
@@ -1352,6 +1356,8 @@ const server = http.createServer((req, res) => {
   });
 });
 // ЮKassa autopay of plans: checked every hour.
+// Очередь CAD после перезапуска, возврат кредитов при сбое обработчика, уборка старых заданий.
+cad.start({ refund });
 setInterval(() => payments.renewPlans().catch((error) => console.warn('[pay]', error.message)), 3_600_000).unref();
 server.requestTimeout = 300_000;
 server.headersTimeout = 60_000;
