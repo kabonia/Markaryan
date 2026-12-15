@@ -324,6 +324,39 @@ enum AssistantPhraseEnd {
     ]
 }
 
+// MARK: - На какой экран смотрит помощник
+
+/// Экраны, которые сейчас открыты (`helperScreen`), по порядку появления. Ушёл верхний (закрыли лист, вернулись назад) —
+/// текущим снова становится экран под ним; ушёл экран под листом — текущий не меняется.
+struct AssistantScreenStack {
+    struct Entry: Equatable {
+        var id: UUID
+        var title: String
+        var details: String
+    }
+
+    /// Экран, ушедший без onDisappear, не копится бесконечно.
+    static let limit = 40
+    private(set) var entries: [Entry] = []
+
+    /// Текущий экран (nil — ни одного).
+    var current: Entry? { entries.last }
+
+    /// Экран появился — он текущий (тот же экран ещё раз — наверх, без повтора).
+    mutating func show(_ entry: Entry) {
+        entries.removeAll { $0.id == entry.id }
+        entries.append(entry)
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    }
+
+    /// Экран ушёл. true — ушёл текущий: теперь текущий — экран под ним (`current`, nil — экранов не осталось).
+    @discardableResult mutating func hide(_ id: UUID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        entries.remove(at: index)
+        return index == entries.count
+    }
+}
+
 // MARK: - «Да» или «нет» на вопрос «делаем?»
 
 /// Ответ на подтверждение (трата, бюджет, удаление, платное) — разбирается на телефоне, без сервера и кредитов.

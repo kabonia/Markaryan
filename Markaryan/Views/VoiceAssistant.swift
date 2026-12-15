@@ -30,7 +30,9 @@ import os
 
     enum Phase: Equatable { case idle, listening, thinking, speaking }
 
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle { didSet { if phase != oldValue { orbMotionChanged() } } }
+    /// Звонок ждёт в долгой тишине (распознавание задремало): большой шар движется реже, колец нет.
+    @Published private(set) var resting = false
     /// Что человек говорит — живая подпись (последняя фраза остаётся, пока помощник отвечает). В звонке текста на экране
     /// нет: частичные результаты распознавания (несколько в секунду) лист не перерисовывают.
     private(set) var transcript: String {
@@ -88,16 +90,33 @@ import os
     @Published private(set) var voiceScreen = false
     /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
     @Published private(set) var callNote: String?
-    /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка).
-    @Published private(set) var latency: VoiceLatency? = VoiceLatency.history.last
+    /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
+    @Published private(set) var latency: VoiceLatency?
 
     /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
     nonisolated static let continuousKey = "assistant.continuous"
     static var continuous: Bool { UserDefaults.standard.object(forKey: continuousKey) as? Bool ?? true }
 
     private let bus = AssistantBus.shared
-    private let voice = HumanVoice.shared
-    private let engine = AVAudioEngine()
+    /// Голос — при первом обращении (замер «первый звук» подключается тут же).
+    private lazy var voice: HumanVoice = {
+        let voice = HumanVoice.shared
+        voice.onFirstSound = { [weak self] in self?.firstSound() }
+        return voice
+    }()
+    /// Аудио‑движок — при первом разговоре голосом, а не при запуске приложения: создание трогает звуковую систему.
+    private var engineStorage: AVAudioEngine?
+    private var engine: AVAudioEngine {
+        if let engineStorage { return engineStorage }
+        let created = AVAudioEngine()
+        engineStorage = created
+        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
+        observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: created,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
+        })
+        return created
+    }
     private let tap = VoiceTap()
     private var engineRunning = false
     private var voiceProcessing = false
@@ -117,7 +136,13 @@ import os
     private var lastSpokeAt = Date()
     private var ambient = 0.2
     /// Звонок в долгой тишине: распознавание остановлено, микрофон меряет только громкость; голос — будит.
-    private var dozing = false
+    private var dozing = false {
+        didSet {
+            guard dozing != oldValue else { return }
+            resting = dozing
+            orbMotionChanged()
+        }
+    }
     /// Звонок прерван (звонок телефона, Siri, приложение ушло в фон): микрофон отпущен, вернёмся — слушает снова.
     private var callSuspended = false
     /// Перебили голосом: новое распознавание получит и звук до срабатывания перебивания (первые слова не теряются).
@@ -141,7 +166,14 @@ import os
     /// Реплики для листа Ники.
     var sheetTurns: [AssistantTurn] { Array(history.dropFirst(min(sheetFrom, history.count))) }
     /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone.
-    @Published private(set) var conversations: [AssistantConversation] = AssistantConversation.load()
+    /// Читаются с диска в фоне после запуска (`AssistantConversation.loadInBackground`), не на главном потоке.
+    @Published private(set) var conversations: [AssistantConversation] = []
+    /// Сохранённые разговоры уже прочитаны с диска. До этого «Удалить» и «Забыть всё» запоминаются и применяются к ним.
+    private var conversationsLoaded = false
+    private var conversationsCleared = false
+    private var conversationsDeleted: Set<UUID> = []
+    /// Сеть, замер и прочее для разговора подготовлены (первое открытие Ники).
+    private var prepared = false
     /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
     @Published private(set) var currentConversation: UUID?
     private var lastActivity = Date.distantPast
@@ -225,12 +257,9 @@ import os
         tap.onLevel = { [weak self] level in
             Task { @MainActor in self?.receive(level: level) }
         }
-        voice.onFirstSound = { [weak self] in self?.firstSound() }
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let ok = path.status == .satisfied
-            Task { @MainActor in self?.online = ok }
-        }
-        pathMonitor.start(queue: DispatchQueue(label: "assistant.network"))
+        // Ника создаётся вместе с окном помощника, на первом кадре: здесь — только подписки. Разговоры — с диска в фоне,
+        // аудио‑движок и голос — при первом разговоре, сеть и замер — при первом открытии (`prepare`).
+        AssistantConversation.loadInBackground { [weak self] stored in self?.conversationsDidLoad(stored) }
         let center = NotificationCenter.default
         // В фоне не слушаем: звонок замирает (микрофон отпущен), вернулись — слушает снова; обычный разговор кончается.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -250,15 +279,13 @@ import os
                 }
             }
         })
-        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
-        })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.engineRunning = false
                 self.voiceProcessing = false
+                // Прежний движок после сброса звука не годится — следующий разговор создаст новый.
+                self.engineStorage = nil
                 // Звук перезапустила система: звонок поднимает микрофон заново, обычный разговор кончается.
                 self.interrupted()
                 Task { @MainActor [weak self] in
@@ -320,6 +347,7 @@ import os
 
     /// Открыть панель: новый разговор после 15 минут тишины, прежние итоги и вопросы — прочь.
     private func openPanel() {
+        prepare()
         if !panelOpen {
             panelOpen = true
             // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
@@ -434,6 +462,7 @@ import os
 
     /// Панель для фразы из Siri: новая или продолженная беседа, фраза в панели, помощник «думает». Возвращает номер хода.
     private func openForSiri(said: String) -> Int {
+        prepare()
         collapseTask?.cancel()
         if !panelOpen {
             panelOpen = true
@@ -527,6 +556,28 @@ import os
     func scrimTapped() {
         guard !voiceScreen || typing else { return }
         endConversation()
+    }
+
+    /// Первое открытие Ники: следить за сетью (распознавание и ответы без связи) и прочитать последний замер скорости.
+    private func prepare() {
+        guard !prepared else { return }
+        prepared = true
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in self?.online = ok }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "assistant.network"))
+        loadLatency()
+    }
+
+    /// Последний замер скорости — и для настроек помощника, если их открыли до первого разговора.
+    func loadLatency() {
+        if latency == nil { latency = VoiceLatency.history.last }
+    }
+
+    /// Шары Ники движутся, пока она слушает речь (или говорит — это `NikaMotion` узнаёт от голоса сам).
+    private func orbMotionChanged() {
+        NikaMotion.shared.setListening(phase == .listening && !dozing)
     }
 
     /// «Чат» в голосовом режиме: микрофон и речь — стоп, та же беседа перепиской (реплики звонка уже в ней).
@@ -3063,6 +3114,15 @@ struct AssistantConversation: Codable, Identifiable, Hashable {
         return list
     }
 
+    /// Прочитать с диска не на главном потоке — на очереди записи: чтение встаёт в очередь раньше любой записи этого
+    /// запуска, поэтому ни одна запись не попадёт в файл до него. Готово — на главном потоке.
+    static func loadInBackground(_ done: @escaping @MainActor ([AssistantConversation]) -> Void) {
+        disk.async {
+            let list = load()
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(list) } }
+        }
+    }
+
     /// Записи по очереди; файл не попадает в резервную копию (как память помощника).
     static func save(_ list: [AssistantConversation]) {
         let url = UserDataPaths.assistantConversations
@@ -3079,6 +3139,19 @@ struct AssistantConversation: Codable, Identifiable, Hashable {
 }
 
 extension VoiceAssistantModel {
+    /// Разговоры прочитаны с диска: к ним — то, что появилось за эти миллисекунды (новые — сверху), без удалённых и без
+    /// всего, если успели «Забыть всё». Что-то менялось до чтения — список записывается заново целиком.
+    fileprivate func conversationsDidLoad(_ stored: [AssistantConversation]) {
+        let changed = !conversations.isEmpty || conversationsCleared || !conversationsDeleted.isEmpty
+        let known = Set(conversations.map(\.id))
+        let kept = conversationsCleared ? [] : stored.filter { !known.contains($0.id) && !conversationsDeleted.contains($0.id) }
+        conversationsLoaded = true
+        conversationsCleared = false
+        conversationsDeleted = []
+        conversations = Array((conversations + kept).prefix(50))
+        if changed { AssistantConversation.save(conversations) }
+    }
+
     /// Нить поменялась — в сохранённый разговор (первая реплика начинает новый); не больше 50 разговоров.
     private func conversationChanged() {
         guard !history.isEmpty else { return }
@@ -3125,12 +3198,14 @@ extension VoiceAssistantModel {
     func deleteConversation(_ id: UUID) {
         if currentConversation == id { startFreshConversation() }
         conversations.removeAll { $0.id == id }
+        if !conversationsLoaded { conversationsDeleted.insert(id) }
         AssistantConversation.save(conversations)
     }
 
     func removeAllConversations() {
         startFreshConversation()
         conversations.removeAll()
+        if !conversationsLoaded { conversationsCleared = true }
         AssistantConversation.save(conversations)
     }
 }

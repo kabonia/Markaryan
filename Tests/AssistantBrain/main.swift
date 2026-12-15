@@ -595,5 +595,24 @@ check(AssistantPhraseEnd.isEnd("Сколько осталось заплатит
 check(AssistantSpeech.known == AssistantSpeech.capabilities + ["brief"], "capabilities: brief is known, but not sent by default")
 check(!AssistantSpeech.capabilities.contains("brief"), "capabilities: chat requests stay without brief")
 
+// На какой экран смотрит помощник: закрыли лист — снова экран под ним («Смотрю на: Профиль» после закрытия профиля).
+var screensShown = AssistantScreenStack()
+let homeScreen = AssistantScreenStack.Entry(id: UUID(), title: "Главная", details: "")
+let profileScreen = AssistantScreenStack.Entry(id: UUID(), title: "Профиль", details: "")
+screensShown.show(homeScreen)
+screensShown.show(profileScreen)
+check(screensShown.current?.title == "Профиль", "screen stack: the sheet on top is current")
+check(screensShown.hide(profileScreen.id) && screensShown.current?.title == "Главная", "screen stack: sheet closed — back to the screen below")
+screensShown.show(profileScreen)
+check(!screensShown.hide(homeScreen.id) && screensShown.current?.title == "Профиль", "screen stack: the screen below goes — current stays")
+check(screensShown.hide(profileScreen.id) && screensShown.current == nil, "screen stack: nothing left — no stale screen")
+check(!screensShown.hide(UUID()), "screen stack: unknown screen — nothing changes")
+screensShown.show(homeScreen)
+screensShown.show(profileScreen)
+screensShown.show(homeScreen)
+check(screensShown.entries.count == 2 && screensShown.current?.title == "Главная", "screen stack: the same screen again — to the top, no repeat")
+for _ in 0..<60 { screensShown.show(.init(id: UUID(), title: "Экран", details: "")) }
+check(screensShown.entries.count == AssistantScreenStack.limit, "screen stack: bounded")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

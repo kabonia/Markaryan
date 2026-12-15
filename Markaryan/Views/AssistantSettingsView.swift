@@ -32,6 +32,7 @@ struct AssistantLatencySection: View {
             Text("От конца вашей фразы до первого звука ответа. Пауза — сколько помощник ждёт тишины, сервер — ответ нейросети, голос — первое предложение озвучки.")
         }
         .monospacedDigit()
+        .onAppear { assistant.loadLatency() }
     }
 }
 

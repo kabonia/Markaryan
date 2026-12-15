@@ -92,14 +92,15 @@ extension View {
     func nikaFlight(_ key: String) -> some View { modifier(NikaFlightModifier(key: key)) }
 }
 
-/// Три кольца расходятся от большого шара, пока Ника слушает.
+/// Три кольца расходятся от большого шара, пока Ника слушает (в фоне и под системным окном — стоят).
 private struct NikaListenRings: View {
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = NikaMotion.shared
 
     var body: some View {
         if !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            TimelineView(.animation(minimumInterval: motion.frameInterval, paused: !motion.onScreen)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     ForEach(0..<3, id: \.self) { index in
@@ -484,11 +485,21 @@ private struct NikaVoiceContent: View {
         }
     }
 
+    /// Шар в полную силу, пока Ника слушает речь или говорит; в долгой тишине и пока думает — реже, на паузе — стоит.
+    private var pace: NikaMotion.Pace {
+        switch model.phase {
+        case .listening: return model.resting ? .calm : .full
+        case .speaking: return .full
+        case .thinking: return .calm
+        case .idle: return .still
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 20)
             Button { model.orbTapped() } label: {
-                NikaCallOrb(listening: model.phase == .listening, speaking: model.phase == .speaking)
+                NikaCallOrb(listening: model.phase == .listening && !model.resting, speaking: model.phase == .speaking, pace: pace)
             }
             .buttonStyle(.plain)
             .nikaFlight("answer")
@@ -545,14 +556,16 @@ private struct NikaVoiceContent: View {
     }
 }
 
-/// Шар звонка: один он читает громкость микрофона (AssistantBus) — человек говорит громче, шар «дышит» чаще.
+/// Шар звонка: один он читает громкость микрофона (AssistantBus) — человек говорит громче, шар «дышит» чаще. Кольца —
+/// пока Ника слушает речь (в долгой тишине их нет: шар отдыхает).
 private struct NikaCallOrb: View {
     var listening: Bool
     var speaking: Bool
+    var pace: NikaMotion.Pace
     @ObservedObject private var bus = AssistantBus.shared
 
     var body: some View {
-        NikaVoiceOrb(size: 200, isSpeaking: speaking || listening && bus.assistantLevel > 0.15)
+        NikaVoiceOrb(size: 200, isSpeaking: speaking || listening && bus.assistantLevel > 0.15, pace: pace)
             .background { if listening { NikaListenRings(size: 200) } }
     }
 }
