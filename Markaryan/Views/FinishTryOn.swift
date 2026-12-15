@@ -55,6 +55,8 @@ struct FinishTryOnView: View {
     @State private var addingMaterial = false
     @State private var ceiling: FinishSwatch?
     @State private var result: UIImage?
+    /// «Готово за 3,4 с» под результатом примерки.
+    @State private var resultTime: String?
     @State private var progress: Double?
     @State private var stage = ""
     @State private var error: String?
@@ -273,6 +275,7 @@ struct FinishTryOnView: View {
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
+            if let resultTime { PerfDoneLabel(text: resultTime) }
             HStack(spacing: 10) {
                 Button { save(after) } label: {
                     Label(saved ? "Сохранено" : "В Фото", systemImage: saved ? "checkmark" : "square.and.arrow.down").font(.subheadline.weight(.semibold))
@@ -405,6 +408,8 @@ struct FinishTryOnView: View {
         stage = "Нейросеть находит стены, пол и потолок".tr
         UIApplication.shared.isIdleTimerDisabled = true
         defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
+        let started = Date()
+        resultTime = nil
         var choice = FinishChoice()
         choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
         choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
@@ -416,6 +421,9 @@ struct FinishTryOnView: View {
             }
             // Во время примерки выбрали другое фото — результат прежнего к нему не прикладываем.
             guard self.source === source else { return }
+            let seconds = Date().timeIntervalSince(started)
+            PerfLog.record(kind: .finishTryOn, seconds: seconds, firstFrame: seconds, started: started)
+            resultTime = PerfText.done(seconds)
             withAnimation(.snappy) { result = output.image }
             var missing: [String] = []
             if choice.wall != nil && !output.found.walls { missing.append("стены".tr) }
@@ -425,6 +433,7 @@ struct FinishTryOnView: View {
             Haptics.success()
             store.registerMeaningfulAction()
         } catch {
+            PerfLog.record(kind: .finishTryOn, seconds: Date().timeIntervalSince(started), outcome: .failed, started: started)
             self.error = error.localizedDescription
             HelperCenter.shared.failed(error, action: "Примерка отделки")
         }

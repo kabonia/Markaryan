@@ -130,7 +130,7 @@ swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"
 # Долгие рендеры ИИ: срок по активному времени, повторы и возврат из фона, ключ задачи ↔ плашка, ход по этапам (RenderPolicy).
-swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift" "$CORE/RenderVerifier.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
+swiftc -swift-version 5 -O "$CORE/RenderPolicy.swift" "$CORE/RenderRecipe.swift" "$CORE/RenderVerifier.swift" "$CORE/PerfLog.swift" Tests/Render/main.swift -o "$OUT/markaryan-render-tests"
 "$OUT/markaryan-render-tests"
 echo "== HouseStack (whole house: floors, stairs) =="
 swiftc -swift-version 5 -O \

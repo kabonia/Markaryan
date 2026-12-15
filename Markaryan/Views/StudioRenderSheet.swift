@@ -672,6 +672,8 @@ struct StudioRenderResult: View {
     let refunded: Int
     /// Списано за кадр по чеку сервера (`LockedRenderResult.chargedCredits`): «Списано: N» под кадром; nil — строки нет.
     let charged: Int?
+    /// Сколько шёл кадр (`LockedRenderResult.seconds`): «Готово за 58 с» под кадром; nil — строки нет.
+    let seconds: Double?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -684,7 +686,7 @@ struct StudioRenderResult: View {
     init(image: UIImage, kind: Kind, hdPrice: StudioPrice, busy: Bool,
          makeHD: @escaping () -> Void, redraw: (() -> Void)?, share: @escaping () -> Void, close: @escaping () -> Void,
          before: UIImage? = nil, diary: (() -> Bool)? = nil, topInset: CGFloat = StudioChromeMetrics.topReserve,
-         refunded: Int = 0, charged: Int? = nil) {
+         refunded: Int = 0, charged: Int? = nil, seconds: Double? = nil) {
         self.image = image
         self.kind = kind
         self.hdPrice = hdPrice
@@ -698,14 +700,16 @@ struct StudioRenderResult: View {
         self.topInset = topInset
         self.refunded = refunded
         self.charged = charged
+        self.seconds = seconds
     }
 
     private var caption: String {
         switch kind {
         case .draft: return "Черновик этого вида · сохранён в «Мои файлы»".tr
-        case .hd: return ["Рендер HD · сохранён в «Мои файлы»".tr, RenderCharge.note(charged: charged, refunded: 0)].compactMap { $0 }.joined(separator: "\n")
+        case .hd: return ["Рендер HD · сохранён в «Мои файлы»".tr, RenderCharge.note(charged: charged, refunded: 0),
+                          seconds.map { PerfText.done($0) }].compactMap { $0 }.joined(separator: "\n")
         case .fallback: return [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refunded),
-                                RenderCharge.note(charged: charged, refunded: refunded)].compactMap { $0 }.joined(separator: "\n")
+                                RenderCharge.note(charged: charged, refunded: refunded), seconds.map { PerfText.done($0) }].compactMap { $0 }.joined(separator: "\n")
         }
     }
 

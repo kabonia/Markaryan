@@ -2279,6 +2279,8 @@ struct WalkthroughView: View {
     @State private var video: SharedFile?
     @State private var saved: SavedNotice?
     @State private var aiShot: UIImage?
+    /// «Готово за 41 с» на экране ИИ‑кадра.
+    @State private var aiShotTime: String?
     @State private var aiBusy = false
     @State private var note: String?
     @State private var controlsHidden = false
@@ -2457,7 +2459,7 @@ struct WalkthroughView: View {
         .onReceive(TaskCenter.shared.$items.map { items in Set(items.lazy.filter { !$0.finished }.map(\.id)) }.removeDuplicates()) { tasksChanged($0) }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
-            if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title) } }
+            if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title, done: aiShotTime) } }
         }
         // Открыли ради кино‑прогулки — сразу её окно, памятка не всплывает поверх.
         .featureIntro(.walkthrough, auto: !Self.startCine)
@@ -3097,13 +3099,19 @@ struct WalkthroughView: View {
                 recipe.outside = .sketch
                 recipe.allowDecor = false
                 let point = Live360Point(id: "plate", title: "Вид из окна".tr, eye: stage.plateEye, view: .exterior, facts: stage.promptContext)
+                // Журнал скорости: вид из окна — отдельной строкой (его грани и кредиты — в записи задачи 360°).
+                let plateStarted = Date()
                 do {
                     let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
                                                           composeOutside: false, run: run, nonce: nonce, report: { _ in })
                     let stored = await Live360V2.loadAsync("plate", key: key)
                     await stage.applyPlate(stored ?? cube)
-                    if WalkthroughModel.needsPlate(key: key) { exact = true } else { done += 1 }
+                    let exactPlate = WalkthroughModel.needsPlate(key: key)
+                    if exactPlate { exact = true } else { done += 1 }
+                    PerfLog.record(kind: .window, seconds: Date().timeIntervalSince(plateStarted), outcome: exactPlate ? .best : .done, started: plateStarted)
                 } catch {
+                    PerfLog.record(kind: .window, seconds: Date().timeIntervalSince(plateStarted), outcome: stopped(error) ? .stopped : .failed,
+                                   started: plateStarted)
                     if failure == nil { failure = error.localizedDescription }
                     if error is Live360Unanswered { unanswered = true }
                 }
@@ -3428,6 +3436,7 @@ struct WalkthroughView: View {
         request.library = .walks
         do {
             let result = try await GeometryLockedRender.render(request, job: RenderJobState.shared(model.lookKey), store: store)
+            aiShotTime = result.seconds.map { PerfText.done($0) }
             aiShot = result.image
             if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
         } catch {

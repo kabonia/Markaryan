@@ -3220,6 +3220,52 @@
         }
       }
     },
+    "%lld мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟"
+          }
+        }
+      }
+    },
+    "%lld мин %lld с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min %lld s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min %lld s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分 %lld 秒"
+          }
+        }
+      }
+    },
     "%lld мм": {
       "extractionState": "manual",
       "localizations": {
@@ -3353,6 +3399,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个工作日"
+          }
+        }
+      }
+    },
+    "%lld с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 秒"
           }
         }
       }
@@ -8976,6 +9045,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "C16 + 30 mA 漏电保护器"
+          }
+        }
+      }
+    },
+    "CAD (IFC/STEP)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAD (IFC/STEP)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAD (IFC/STEP)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAD (IFC/STEP)"
           }
         }
       }
@@ -42396,6 +42488,29 @@
         }
       }
     },
+    "Голос: ответ через %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice: reply in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz: respuesta en %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音：%@ 后回应"
+          }
+        }
+      }
+    },
     "Голосовой помощник": {
       "extractionState": "manual",
       "localizations": {
@@ -43759,6 +43874,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成 · 退还 %lld"
+          }
+        }
+      }
+    },
+    "Готово за %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo en %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用时 %@ 完成"
           }
         }
       }
@@ -56940,6 +57078,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "房屋1比1.usdz"
+          }
+        }
+      }
+    },
+    "Дом 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋 360°"
           }
         }
       }
@@ -77154,6 +77315,29 @@
         }
       }
     },
+    "Кадр ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI shot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toma de IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 画面"
+          }
+        }
+      }
+    },
     "Кадр дома": {
       "extractionState": "manual",
       "localizations": {
@@ -96255,6 +96439,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "最高质量"
+          }
+        }
+      }
+    },
+    "Максимум качества": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum quality"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad máxima"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最高画质"
           }
         }
       }
@@ -145856,6 +146063,29 @@
         }
       }
     },
+    "По видам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By type"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por tipo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按类型"
+          }
+        }
+      }
+    },
     "По видам работ: штроба, кабель, подрозетник": {
       "extractionState": "manual",
       "localizations": {
@@ -148073,6 +148303,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享模型"
+          }
+        }
+      }
+    },
+    "Поделиться отчётом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir informe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享报告"
           }
         }
       }
@@ -151250,6 +151503,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称为空时,报价将以“%@”名义发出。文档样式不变,只更改抬头数据和落款。"
+          }
+        }
+      }
+    },
+    "Пока нет замеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No measurements yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay mediciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无测量"
           }
         }
       }
@@ -155430,6 +155706,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "粗装完成后"
+          }
+        }
+      }
+    },
+    "Последние задачи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent tasks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tareas recientes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的任务"
           }
         }
       }
@@ -163758,6 +164057,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "漫游和实景 360° 渲染"
+          }
+        }
+      }
+    },
+    "Прогулка и кино": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walkthrough and film"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorrido y vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游与影片"
           }
         }
       }
@@ -174189,6 +174511,29 @@
         }
       }
     },
+    "Рендер студии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render del estudio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作室渲染"
+          }
+        }
+      }
+    },
     "Рендер улицы 360°": {
       "extractionState": "manual",
       "localizations": {
@@ -181736,6 +182081,29 @@
         }
       }
     },
+    "Сделайте рендер — его время появится здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a render — its time will appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz un render: su tiempo aparecerá aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行一次渲染——用时会显示在这里。"
+          }
+        }
+      }
+    },
     "Сделайте рендер, видеоролик прогулки или видео — файлы появятся здесь.": {
       "extractionState": "manual",
       "localizations": {
@@ -184967,6 +185335,29 @@
         }
       }
     },
+    "Скан в образе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styled scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo con estilo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风格化扫描"
+          }
+        }
+      }
+    },
     "Скан готовой комнаты": {
       "extractionState": "manual",
       "localizations": {
@@ -186480,6 +186871,29 @@
         }
       }
     },
+    "Сколько идут рендеры, чертежи и ответ голоса на этом iPhone. Журнал хранится только здесь — последние 200 задач.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long renders, drawings and voice replies take on this iPhone. The log stays only here — the last 200 tasks."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuánto tardan los renders, los planos y la respuesta de voz en este iPhone. El registro se guarda solo aquí: las últimas 200 tareas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 上渲染、图纸和语音回应所需的时间。日志仅保存在本机——最近 200 个任务。"
+          }
+        }
+      }
+    },
     "Сколько клея на куб газобетона?": {
       "extractionState": "manual",
       "localizations": {
@@ -186962,6 +187376,29 @@
         }
       }
     },
+    "Сколько шёл каждый рендер, чертёж и ответ голоса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long each render, drawing and voice reply took"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuánto tardó cada render, plano y respuesta de voz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次渲染、图纸和语音回应的用时"
+          }
+        }
+      }
+    },
     "Сколько это на самом деле?": {
       "extractionState": "manual",
       "localizations": {
@@ -187118,6 +187555,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "回答速度"
+          }
+        }
+      }
+    },
+    "Скорость рендеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render speed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocidad de renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染速度"
           }
         }
       }
@@ -196928,6 +197388,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "右侧是工具栏：“2D / 3D”切换平面图和 3D，“渲染”生成照片级图片；下方是楼层、预算和“更多”：漫游、灯光和视角。"
+          }
+        }
+      }
+    },
+    "Справа — последний раз; ниже — среднее, худшее и сколько ждали первый кадр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the right — the latest run; below — average, worst and the wait for the first frame."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la derecha, la última vez; debajo, la media, el peor caso y la espera hasta el primer fotograma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右侧为最近一次；下方为平均、最差以及等待首帧的时间。"
           }
         }
       }
@@ -209917,6 +210400,29 @@
         }
       }
     },
+    "Точки 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° points"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 点位"
+          }
+        }
+      }
+    },
     "Точки = розетки + выключатели + светильники. Кабель = точки × кабеля на точку × запас. Подрозетники и механизмы = розетки + выключатели": {
       "extractionState": "manual",
       "localizations": {
@@ -216780,6 +217286,29 @@
         }
       }
     },
+    "Улица 360°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Street 360°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calle 360°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "街道 360°"
+          }
+        }
+      }
+    },
     "Улица в 360°": {
       "extractionState": "manual",
       "localizations": {
@@ -222568,6 +223097,29 @@
         }
       }
     },
+    "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин, можно свернуть. Оплата один раз: потом открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal walk: in every room AI draws a 360° view from capture points exactly over your 3D model. You stand at a point, look around and walk with the joystick from point to point. Takes about %lld min, you can minimise. Paid once: afterwards it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo fotorrealista: en cada habitación la IA dibuja una vista 360° desde puntos de captura según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto. Unos %lld min, puede minimizar. Se paga una vez: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级漫游：AI 严格按您的 3D 模型在每个房间的拍摄点绘制 360° 视图。站在点上环顾，用摇杆在点之间移动。约 %lld 分钟，可最小化。一次付费，之后免费打开。"
+          }
+        }
+      }
+    },
     "Фотореалистичные кадры и стили": {
       "extractionState": "manual",
       "localizations": {
@@ -228267,6 +228819,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "图纸 PDF"
+          }
+        }
+      }
+    },
+    "Чертежи PDF/DXF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF/DXF drawings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos PDF/DXF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF/DXF 图纸"
           }
         }
       }
@@ -244454,6 +245029,29 @@
         }
       }
     },
+    "задач: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tasks: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tareas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务：%lld"
+          }
+        }
+      }
+    },
     "задача": {
       "extractionState": "manual",
       "localizations": {
@@ -244655,6 +245253,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "测量"
+          }
+        }
+      }
+    },
+    "замеров: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "measurements: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mediciones: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量：%lld"
           }
         }
       }
@@ -245873,6 +246494,29 @@
         }
       }
     },
+    "кадров %lld · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frames %lld · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fotogramas %lld · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面 %lld · %@"
+          }
+        }
+      }
+    },
     "кадров: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -246076,6 +246720,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone原始扫描"
+          }
+        }
+      }
+    },
+    "как фото · 15–30 с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "photo-like · 15–30 s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "como una foto · 15–30 s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级 · 15–30 秒"
           }
         }
       }
@@ -249020,6 +249687,29 @@
         }
       }
     },
+    "лучший вариант": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "best result"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mejor resultado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最佳结果"
+          }
+        }
+      }
+    },
     "любой iPhone": {
       "extractionState": "manual",
       "localizations": {
@@ -249864,6 +250554,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "家具和门贴靠墙面"
+          }
+        }
+      }
+    },
+    "медленнее · 30–60 с на кадр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slower · 30–60 s per frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "más lento · 30–60 s por imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较慢 · 每帧 30–60 秒"
           }
         }
       }
@@ -254012,6 +254725,52 @@
         }
       }
     },
+    "остановлено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detenido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        }
+      }
+    },
+    "остановлено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detenidas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止：%lld"
+          }
+        }
+      }
+    },
     "от ": {
       "extractionState": "manual",
       "localizations": {
@@ -254054,6 +254813,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 积分起"
+          }
+        }
+      }
+    },
+    "от конца фразы до первого звука": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the end of your phrase to the first sound"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde el final de la frase hasta el primer sonido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从说完话到第一个声音"
           }
         }
       }
@@ -254908,6 +255690,29 @@
         }
       }
     },
+    "ошибка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误"
+          }
+        }
+      }
+    },
     "ошибка потока": {
       "extractionState": "manual",
       "localizations": {
@@ -254927,6 +255732,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "流错误"
+          }
+        }
+      }
+    },
+    "ошибок: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "errors: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "errores: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误：%lld"
           }
         }
       }
@@ -255203,6 +256031,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "奔萨"
+          }
+        }
+      }
+    },
+    "первый кадр %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "first frame %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primer fotograma %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首帧 %@"
+          }
+        }
+      }
+    },
+    "первый кадр ≈ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "first frame ≈ %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primer fotograma ≈ %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首帧 ≈ %@"
           }
         }
       }
@@ -258877,6 +259751,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "修正数字，然后点按“创建房间并计算”"
+          }
+        }
+      }
+    },
+    "попыток %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "attempts %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "intentos %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尝试 %lld 次"
           }
         }
       }
@@ -264317,6 +265214,29 @@
         }
       }
     },
+    "списано %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "charged %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cobrado %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扣除 %lld"
+          }
+        }
+      }
+    },
     "список": {
       "extractionState": "manual",
       "localizations": {
@@ -264474,6 +265394,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "地中海风"
+          }
+        }
+      }
+    },
+    "среднее %@ · худшее %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "average %@ · worst %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "media %@ · peor %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均 %@ · 最差 %@"
           }
         }
       }
@@ -266059,6 +267002,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "落地灯"
+          }
+        }
+      }
+    },
+    "точек %lld · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "points %lld · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "puntos %lld · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点位 %lld · %@"
           }
         }
       }
@@ -271977,98 +272943,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "⧉ 复制"
-          }
-        }
-      }
-    },
-    "Максимум качества": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maximum quality"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calidad máxima"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最高画质"
-          }
-        }
-      }
-    },
-    "медленнее · 30–60 с на кадр": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "slower · 30–60 s per frame"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "más lento · 30–60 s por imagen"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "较慢 · 每帧 30–60 秒"
-          }
-        }
-      }
-    },
-    "как фото · 15–30 с": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "photo-like · 15–30 s"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "como una foto · 15–30 s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片级 · 15–30 秒"
-          }
-        }
-      }
-    },
-    "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин, можно свернуть. Оплата один раз: потом открывается бесплатно.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A photoreal walk: in every room AI draws a 360° view from capture points exactly over your 3D model. You stand at a point, look around and walk with the joystick from point to point. Takes about %lld min, you can minimise. Paid once: afterwards it opens for free."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paseo fotorrealista: en cada habitación la IA dibuja una vista 360° desde puntos de captura según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto. Unos %lld min, puede minimizar. Se paga una vez: después se abre gratis."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片级漫游：AI 严格按您的 3D 模型在每个房间的拍摄点绘制 360° 视图。站在点上环顾，用摇杆在点之间移动。约 %lld 分钟，可最小化。一次付费，之后免费打开。"
           }
         }
       }

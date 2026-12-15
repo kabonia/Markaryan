@@ -2465,6 +2465,8 @@ struct RenderResultView: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     let title: String
+    /// «Готово за 42 с» под заголовком; nil — строки нет.
+    var done: String? = nil
     @State private var shareFile: SharedFile?
     @State private var saved = false
 
@@ -2482,6 +2484,7 @@ struct RenderResultView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
                     Text("Фото создано ИИ по 3D‑макету").captionStyle()
+                    if let done { PerfDoneLabel(text: done) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appearStagger(index: 1)

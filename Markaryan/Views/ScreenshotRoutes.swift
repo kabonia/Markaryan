@@ -210,6 +210,12 @@ enum ScreenshotRoute {
             CIModelImportCheck()
         } else if route == "frames:studio" {
             CIStudioCheck()
+        } else if route == "frames:perf" {
+            CIPerfCheck()
+        } else if route == "perf-timings" {
+            NavigationStack { PerfTimingsView(demo: PerfTimingsView.demoEntries()) }
+        } else if route == "perf-timings-recent" {
+            NavigationStack { PerfTimingsView(demo: PerfTimingsView.demoEntries(), showRecent: true) }
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
         } else if route == "showcase" {

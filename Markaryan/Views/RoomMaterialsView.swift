@@ -21,6 +21,8 @@ struct RoomMaterialsView: View {
     @State private var look = RoomLook()
     @State private var rendering = false
     @State private var render: UIImage?
+    /// «Готово за 49 с» под визуализацией (только что нарисованной).
+    @State private var renderTime: String?
     @State private var renderError: String?
     @State private var openedRender = false
     @State private var before: UIImage?
@@ -493,6 +495,7 @@ struct RoomMaterialsView: View {
                     SecondaryActionLabel(title: "Отправить картинку", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())
+                if let renderTime { PerfDoneLabel(text: renderTime) }
                 SavePictureToObjectButton(image: render, title: "Комната «\(plan.name)» с отделкой")
             }
             if rendering {
@@ -525,7 +528,7 @@ struct RoomMaterialsView: View {
         let dressed = look.proposal(plan: plan, works: works, room: room)
         // Кнопка гаснет сразу: съёмка эскиза тоже идёт под индикатором, второе нажатие не начнёт второй запуск.
         guard !RoomMaterialsRender.running.contains(plan.id) else { return }
-        rendering = true; renderError = nil
+        rendering = true; renderError = nil; renderTime = nil
         let planID = plan.id
         RoomMaterialsRender.running.insert(planID)
         defer { rendering = false; RoomMaterialsRender.running.remove(planID) }
@@ -548,6 +551,7 @@ struct RoomMaterialsView: View {
             let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, requestKey: requestKey,
                                                       library: .renders, useAnchor: false, job: job, store: store)
             render = result.image
+            renderTime = result.seconds.map { PerfText.done($0) }
             if result.fallback {
                 // Точный 3D‑кадр — только на этот раз и с пометкой: облик комнаты (картинка объекта, его галерея) не
                 // заменяется им, прежний одобренный облик остаётся; «Нарисовать заново» доступно. Шторка «до/после»

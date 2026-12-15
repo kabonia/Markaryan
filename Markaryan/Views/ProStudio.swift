@@ -129,6 +129,8 @@ struct ProStudioView: View {
     @State private var renderRefunded = 0
     /// Списано за показанный кадр по чеку сервера (`LockedRenderResult.chargedCredits`); nil — не сообщал.
     @State private var renderCharged: Int?
+    /// Сколько шёл показанный кадр (`LockedRenderResult.seconds`): «Готово за 58 с»; у черновика — nil.
+    @State private var renderSeconds: Double?
     /// Последний запрос HD — для бесплатной перерисовки того же кадра.
     @State private var renderRun: StudioRenderRun?
     /// Точный 3D‑кадр того же вида — сравнение «3D / рендер».
@@ -1870,7 +1872,8 @@ extension ProStudioView {
                                   before: renderKind == .draft ? nil : renderBefore,
                                   diary: diary,
                                   refunded: renderKind == .fallback ? renderRefunded : 0,
-                                  charged: renderKind == .draft ? nil : renderCharged)
+                                  charged: renderKind == .draft ? nil : renderCharged,
+                                  seconds: renderKind == .draft ? nil : renderSeconds)
     }
 
     private func closeResult() {
@@ -1998,6 +2001,7 @@ extension ProStudioView {
         renderKind = .draft
         renderRefunded = 0
         renderCharged = nil
+        renderSeconds = nil
         renderBefore = nil
         renderPending = nil
         withAnimation(.easeInOut(duration: 0.3)) { render = image }
@@ -2034,6 +2038,7 @@ extension ProStudioView {
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
+                renderSeconds = result.seconds
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -2054,6 +2059,7 @@ extension ProStudioView {
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
+                renderSeconds = result.seconds
                 presentRender(result.image)
             } catch {
                 StudioRenderRun.failed(error)
@@ -2417,19 +2423,34 @@ extension ProStudioView {
         }
     }
 
+    /// Чертежи и DXF собираются вне главного потока: студия не замирает на время сборки.
+    private func shareFilesAsync(_ build: @escaping () async throws -> [Any]) {
+        Task {
+            do {
+                let items = try await build()
+                guard !items.isEmpty else { studio.toast = "Не получилось подготовить файл".tr; return }
+                afterPanel { share = StudioShareItem(items: items) }
+            } catch {
+                studio.toast = error.localizedDescription
+            }
+        }
+    }
+
     private func exportDrawings() {
-        shareFiles {
-            if let layout = exportApartment { return [try DrawingsPDF.render(apartment: layout, name: studio.title, projectName: studio.title)] }
-            guard let plan = exportPlans().first else { return [] }
-            return [try DrawingsPDF.render(plan: plan, proposal: plan.proposals.first, projectName: studio.title)]
+        let layout = exportApartment, plan = exportPlans().first, title = studio.title
+        shareFilesAsync {
+            if let layout { return [try await DrawingsPDF.renderAsync(apartment: layout, name: title, projectName: title)] }
+            guard let plan else { return [] }
+            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.first, projectName: title)]
         }
     }
 
     private func exportDXF() {
-        shareFiles {
-            if let layout = exportApartment { return [try PlanDXF.file(apartment: layout, name: studio.title)] }
-            guard let plan = exportPlans().first else { return [] }
-            return [try PlanDXF.file(plan: plan, proposal: plan.proposals.first, room: RoomKind.detect(plan: plan, proposal: plan.proposals.first))]
+        let layout = exportApartment, plan = exportPlans().first, title = studio.title
+        shareFilesAsync {
+            if let layout { return [try await PlanDXF.fileAsync(apartment: layout, name: title)] }
+            guard let plan else { return [] }
+            return [try await PlanDXF.fileAsync(plan: plan, proposal: plan.proposals.first, room: RoomKind.detect(plan: plan, proposal: plan.proposals.first))]
         }
     }
 
@@ -3137,6 +3158,7 @@ extension ProStudioView {
         renderKind = .hd
         renderRefunded = 0
         renderCharged = nil
+        renderSeconds = nil
         renderRun = nil
         renderBefore = studio.snapshot()
         withAnimation(.easeInOut(duration: 0.3)) { render = image }

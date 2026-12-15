@@ -45,11 +45,21 @@ enum DrawingsPDF {
 
     // MARK: Entry point
 
+    /// Чертежи вне главного потока: 8–10 листов A3 на комнату (раскладка плитки, развёртки, электрика) — на главном
+    /// потоке экран замирал на время сборки, а индикатор «Собираем» даже не успевал появиться.
+    static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName) }.value
+    }
+
+    static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName) }.value
+    }
+
     static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String) throws -> URL {
         let proposal = original?.placed(in: plan)
         let room = RoomKind.detect(plan: plan, proposal: proposal)
         let safe = plan.name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("АР-\(safe.isEmpty ? "помещение" : safe).pdf")
+        let url = ExportFiles.url("АР-\(safe.isEmpty ? "помещение" : safe).pdf")
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: "Раздел АР · \(plan.name)", kCGPDFContextAuthor as String: Brand.name]
 
@@ -250,7 +260,7 @@ enum DrawingsPDF {
     /// and areas, the overall dimensions and the room schedule (экспликация помещений).
     static func render(apartment: ApartmentLayout, name: String, projectName: String) throws -> URL {
         let safe = name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("АР-\(safe.isEmpty ? "квартира" : safe).pdf")
+        let url = ExportFiles.url("АР-\(safe.isEmpty ? "квартира" : safe).pdf")
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: "Раздел АР · \(name)", kCGPDFContextAuthor as String: Brand.name]
         let frame = CGRect(x: mm(20), y: mm(5), width: sheet.width - mm(25), height: sheet.height - mm(10))

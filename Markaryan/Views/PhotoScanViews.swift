@@ -864,6 +864,8 @@ struct PhotoModelView: View {
     @State private var styled: UIImage?
     @State private var styling = false
     @State private var note: String?
+    /// «Готово за 40 с» под сканом в образе.
+    @State private var styledTime: String?
     @State private var title: String
     @State private var renaming = false
     @State private var newTitle = ""
@@ -927,6 +929,7 @@ struct PhotoModelView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     ShareLink(item: Image(uiImage: styled), preview: SharePreview(title, image: Image(uiImage: styled))) { SecondaryActionLabel(title: "Отправить картинку", icon: "square.and.arrow.up") }
                         .buttonStyle(PremiumPressStyle())
+                    if let styledTime { PerfDoneLabel(text: styledTime) }
                     SavePictureToObjectButton(image: styled, title: title)
                 }
                 if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.danger) }
@@ -1224,7 +1227,7 @@ struct PhotoModelView: View {
     /// разрешая менять свет, погоду и сезон при том же замке геометрии.
     private func restyle(_ look: String) async {
         guard let view = controller.view, let full = LockedShots.snapshot(view) else { return }
-        styling = true; note = nil
+        styling = true; note = nil; styledTime = nil
         defer { styling = false }
         let aspect = Double(full.size.width / max(1, full.size.height))
         let lens = view.pointOfView?.camera.map { RenderSketch.horizontalFOV($0, aspect: aspect) } ?? 74
@@ -1244,6 +1247,7 @@ struct PhotoModelView: View {
             let requestKey = "render:scan-\(item.id):\(UUID().uuidString.prefix(8))"
             let result = try await LockedShots.render(sketch, recipe: recipe, facts: "", requestKey: requestKey, library: .renders,
                                                       useAnchor: false, job: job, store: store)
+            styledTime = result.seconds.map { PerfText.done($0) }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { styled = result.image }
             if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
         } catch {
