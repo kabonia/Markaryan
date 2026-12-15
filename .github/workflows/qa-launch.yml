@@ -131,7 +131,9 @@ jobs:
               done
               if [ -n "$PID" ]; then
                 CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
-                echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID" >> "$OUT/cpu.tsv"
+                # Главный поток отдельно (первая строка потоков ps -M): отличить работу интерфейса от фоновой.
+                MAIN=$(ps -M -p "$PID" 2>/dev/null | awk 'NR==2{print $4}')
+                echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID ${MAIN:-0}" >> "$OUT/cpu.tsv"
                 if [ "${CPU%.*}" -gt 85 ] 2>/dev/null; then hot=$((hot+1)); else hot=0; fi
                 if [ $hot -ge 6 ] && [ $samples -lt 4 ]; then
                   samples=$((samples+1)); hot=0
@@ -172,7 +174,9 @@ jobs:
           cpu = []
           for line in open(os.path.join(out, 'cpu.tsv')) if os.path.exists(os.path.join(out, 'cpu.tsv')) else []:
               p = line.split()
-              if len(p) >= 3 and p[1] != '-': cpu.append((int(p[0]), float(p[1]), int(p[2])))
+              if len(p) >= 3 and p[1] != '-':
+                  main = float(p[4]) if len(p) >= 5 and p[4].replace('.', '', 1).isdigit() else 0.0
+                  cpu.append((int(p[0]), float(p[1]), int(p[2]), main))
           crashes = [(os.path.getmtime(f), os.path.basename(f)) for f in glob.glob(os.path.join(out, 'crash-*'))]
           samples = [os.path.basename(f) for f in glob.glob(os.path.join(out, 'sample-*'))]
           rows = ['шаг\tсостояние\tпримечание\tCPU ср/макс %\tпамять МБ\tвылеты']
@@ -230,8 +234,11 @@ jobs:
           # Простой на главной: CPU между отметками 13-idle-start и 13-idle-20s (20 с без касаний).
           marks = {name: t for (t, name, st, note) in steps}
           if '13-idle-start' in marks and '13-idle-20s' in marks:
-              w = [c[1] for c in cpu if marks['13-idle-start'] <= c[0] <= marks['13-idle-20s']]
-              if w: extra.append(f"простой на главной 20 с: CPU ср {sum(w)/len(w):.0f} %, макс {max(w):.0f} % ({len(w)} замеров)")
+              w = [c for c in cpu if marks['13-idle-start'] <= c[0] <= marks['13-idle-20s']]
+              if w:
+                  tot = [c[1] for c in w]; mn = [c[3] for c in w]
+                  extra.append(f"простой на главной 20 с (через 40 с после запуска): CPU приложения ср {sum(tot)/len(tot):.0f} %, макс {max(tot):.0f} %; "
+                               f"главный поток ср {sum(mn)/len(mn):.0f} %, макс {max(mn):.0f} % ({len(w)} замеров)")
           s = '\n'.join(rows) + '\n' + '\n'.join(extra) + '\n'
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
