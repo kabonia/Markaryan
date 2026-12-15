@@ -970,6 +970,22 @@ extension EngElectric {
                 if next - door.end > 0.01 { spaces.append((door.end, next)) }
             }
         }
+        // Куда новую розетку не ставить: под окном (спуск кабеля из зоны под потолком прошёл бы через проём) и ближе
+        // 100 мм к углу или краю окна — как в проверке трасс.
+        let clear = EngChecks.cornerGap + 0.02
+        var blocked: [(start: Double, end: Double)] = starts.map { (start: $0 - clear, end: $0 + clear) } + [(start: total - clear, end: total + clear)]
+        for window in room.plan.windows {
+            var a = arc(window.start), b = arc(window.end)
+            if a > b { swap(&a, &b) }
+            if b - a > total / 2 { (a, b) = (b, a + total) }
+            blocked.append((start: a - clear, end: b + clear))
+        }
+        func blocker(_ x: Double) -> (start: Double, end: Double)? {
+            for shift in [-total, 0, total] {
+                if let hit = blocked.first(where: { x + shift > $0.start && x + shift < $0.end }) { return (start: hit.start - shift, end: hit.end - shift) }
+            }
+            return nil
+        }
         let marks = receptacles.map(arc)
         var out: [PlanPoint] = []
         for space in spaces where space.end - space.start >= EngRules.shortWall - 1e-9 {
@@ -987,7 +1003,17 @@ extension EngElectric {
                     cursor = reach + spacing
                     continue
                 }
-                let place = min(max(cursor + spacing, space.start + margin), space.end - margin)
+                // Как можно дальше, но не дальше `spacing` от `cursor`; под окном или у угла — назад, к курсору (не меньше
+                // чем на 0,3 м впереди прежнего покрытия, чтобы обход шёл вперёд). Свободного места нет — остаётся как есть.
+                let farthest = min(max(cursor + spacing, space.start + margin), space.end - margin)
+                let lowest = max(cursor - spacing + 0.3, space.start + margin)
+                var place = farthest
+                var candidate = farthest
+                while let hit = blocker(candidate) {
+                    candidate = hit.start - 0.01
+                    if candidate < lowest { break }
+                }
+                if candidate >= lowest && blocker(candidate) == nil { place = candidate }
                 inside.append(place)
                 out.append(point(place))
                 cursor = place + spacing

@@ -360,6 +360,10 @@ let livingReceptacles = usLiving.devices.filter { $0.roomID == livingRoom.id && 
 check(EngElectric.receptacleGaps(room: livingRoom, receptacles: livingReceptacles, spacing: 1.8).isEmpty
       && !usLiving.issues.contains { $0.code == "wallSpacing" }, "US: a receptacle within 1.8 m of every point of the walls")
 check(usLiving.devices.contains { $0.id.hasPrefix("nec-") && $0.circuit != nil }, "US: added receptacles are on a circuit")
+let necPoints = usLiving.devices.filter { $0.id.hasPrefix("nec-") }.map(\.position)
+check(necPoints.allSatisfy { p in livingRoom.plan.windows.allSatisfy { MEPGeometry.distance(p, toSegment: $0.start, $0.end) > EngChecks.cornerGap } }
+      && necPoints.allSatisfy { p in livingRoom.outline.allSatisfy { $0.distance(to: p) > EngChecks.cornerGap } },
+      "US: added receptacles not under windows or in corners")
 
 // Китай: УЗО на розеточных группах, ответвления не тоньше 2,5 мм².
 let china = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .cn))
