@@ -451,7 +451,7 @@ struct SketchDimensionsSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Идите вдоль стен по кругу: длина каждой стены и куда она идёт. Последняя стена замкнётся сама.")
                 .font(.caption).foregroundStyle(Theme.muted)
-            ForEach($rows) { $row in
+            ForEach(rows: $rows) { $row in
                 HStack(spacing: 8) {
                     Text(String(format: "Стена %d".tr, (rows.firstIndex { $0.id == row.id } ?? 0) + 1))
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 64, alignment: .leading)

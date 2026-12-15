@@ -32,7 +32,7 @@ enum AssistantValue: Codable, Hashable, Sendable {
     var string: String? {
         switch self {
         case .string(let s): return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
-        case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+        case .number(let n): return Int(exactly: n).map(String.init) ?? String(n)
         case .bool(let b): return b ? "true" : "false"
         }
     }

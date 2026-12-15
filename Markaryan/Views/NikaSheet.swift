@@ -124,16 +124,24 @@ private struct NikaListenRings: View {
 private struct NikaRevealText: View {
     let text: String
     @State private var shownAt: [Date] = []
+    @State private var settled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var words: [String] { text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        // Часы идут, только пока проявляются слова: дальше текст неподвижен, лишние 30 перерисовок в секунду не нужны.
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || settled)) { timeline in
             line(at: timeline.date)
         }
         .onAppear(perform: sync)
         .onChange(of: text) { _, _ in sync() }
+        .task(id: shownAt.last) {
+            guard let last = shownAt.last else { settled = true; return }
+            settled = false
+            try? await Task.sleep(for: .seconds(max(last.timeIntervalSinceNow, 0) + 0.3))
+            if !Task.isCancelled { settled = true }
+        }
         .accessibilityLabel(Text(verbatim: text))
     }
 
@@ -165,7 +173,6 @@ struct NikaSheet: View {
     var maxHeight: CGFloat
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var screens = AssistantScreens.shared
-    @ObservedObject private var bus = AssistantBus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Mode { case home, voice, chat, plan }
@@ -212,12 +219,16 @@ struct NikaSheet: View {
         .padding(.bottom, 18)
         .frame(maxWidth: 600)
         .frame(height: mode == .home ? nil : maxHeight)
-        .frame(maxHeight: maxHeight, alignment: .bottom)
+        // Подложка — по самому листу, до рамки maxHeight: рамка с maxHeight растягивается на всю высоту, и «Чем помочь?»
+        // стоял внизу пустого белого листа во весь экран (ручка посередине).
         .background {
             RoundedRectangle(cornerRadius: NikaInk.sheetRadius, style: .continuous)
                 .fill(Theme.panel)
                 .shadow(color: Color.black.opacity(0.2), radius: 20, x: 0, y: -10)
         }
+        // Касания окно помощника берёт только в видимом листе; над ним — экран приложения.
+        .assistantHitArea()
+        .frame(maxHeight: maxHeight, alignment: .bottom)
         .animation(MaketMotion.resolved(.spring(response: 0.56, dampingFraction: 0.86), reduceMotion: reduceMotion), value: mode)
         .accessibilityElement(children: .contain)
     }
@@ -596,7 +607,6 @@ private enum NikaInputRowFocus {
 private struct NikaChatContent: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var voice = HumanVoice.shared
-    @ObservedObject private var bus = AssistantBus.shared
 
     var body: some View {
         let turns = model.sheetTurns
@@ -696,7 +706,7 @@ private struct NikaAnswer: View {
                 if flies {
                     NikaOrb(size: 18).nikaFlight("answer")
                 } else {
-                    NikaOrb(size: 18)
+                    NikaOrb(size: 18, animates: false)
                 }
                 Text(verbatim: model.focusTitle == nil ? memory.name : String(format: "%@ · по данным объекта".tr, memory.name))
                     .font(NikaInk.font(12, NikaInk.w650))

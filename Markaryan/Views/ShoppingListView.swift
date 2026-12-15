@@ -1168,7 +1168,7 @@ private struct ShoppingItemEditor: View {
         item.storeName = item.storeName.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
         item.article = item.article.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
         item.productURL = item.productURL.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        item.manualCount = CalculationEngine.parse(count).flatMap { $0 >= 0 ? $0 : nil }
+        item.manualCount = CalculationEngine.parse(count).flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil }
         item.plannedPrice = CalculationEngine.parse(planned).flatMap { $0 > 0 ? $0 : nil }
         item.actualPrice = CalculationEngine.parse(actual).flatMap { $0 > 0 ? $0 : nil }
         if item.isBought { item.boughtCount = manualOrAuto }

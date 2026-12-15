@@ -343,12 +343,12 @@ final class NikaOrbSlotView: UIView {
 
 // MARK: - Содержимое окна
 
-private struct HitRectsKey: PreferenceKey {
+struct HitRectsKey: PreferenceKey {
     static let defaultValue: [CGRect] = []
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
 }
 
-private extension View {
+extension View {
     /// Здесь окно помощника ловит касания.
     func assistantHitArea() -> some View {
         background(GeometryReader { geo in Color.clear.preference(key: HitRectsKey.self, value: [geo.frame(in: .global)]) })
@@ -454,7 +454,6 @@ struct AssistantOverlayRoot: View {
                     let full = geo.size.height - overlay.safeInsets.top - 8 - bottom
                     // Лист поднимается над экраном, а шар в это время перелетает в его шапку (`nikaFlight`).
                     NikaSheet(maxHeight: max(220, full))
-                        .assistantHitArea()
                         .padding(.horizontal, 8)
                         .padding(.bottom, bottom)
                         .transition(reduceMotion ? .opacity
