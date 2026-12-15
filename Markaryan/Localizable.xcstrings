@@ -69254,6 +69254,29 @@
         }
       }
     },
+    "ИИ не успел нарисовать кадр за 3 минуты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI didn't finish the frame within 3 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no terminó el fotograma en 3 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能在 3 分钟内画完这一帧。"
+          }
+        }
+      }
+    },
     "ИИ ответил без данных. Попробуйте ещё раз.": {
       "extractionState": "manual",
       "localizations": {

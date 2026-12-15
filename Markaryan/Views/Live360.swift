@@ -942,7 +942,7 @@ struct Live360Cube {
                     } catch {
                         // «Стоп» останавливает всю точку; срок грани и ошибка сервера — только эту грань: точный 3D.
                         if Self.isStop(error) { throw error }
-                        if firstError.text == nil { firstError.text = error.localizedDescription }
+                        if firstError.error == nil { firstError.error = error }
                         progress.step(k, .done)
                         return (k, LockedRenderResult(image: sent.sketch.beauty, verified: false, fallback: true, score: nil,
                                                       engine: nil, attempts: 0))
@@ -957,7 +957,7 @@ struct Live360Cube {
         // Ни одна грань не нарисована ИИ (сервер не отвечает, кредиты кончились): точку не сохраняем как готовую —
         // ошибка с причиной, «Фото 360°» ещё раз попробует её снова.
         if results.values.allSatisfy({ $0.fallback && $0.attempts == 0 }) {
-            throw ClaudeError.api(firstError.text ?? "Сервер ИИ не ответил вовремя ни по одной грани. Нажмите «Фото 360°» ещё раз — дорисуем недостающие точки.".tr)
+            throw Live360Unanswered(underlying: firstError.error)
         }
         report(.stitching)
         let ordered = (0..<6).compactMap { results[$0] }
@@ -1258,6 +1258,19 @@ enum Live360Pending {
 }
 
 /// Первая ошибка граней точки (грани рисуются параллельно на главном потоке).
+/// Ни одна из шести граней точки не нарисована ИИ (сервер не отвечает, кредиты кончились, нет сети): следующие точки
+/// не начинаем — каждая ждала бы тот же срок впустую. Текст — причина первой грани (кроме срока: он про 10 минут).
+struct Live360Unanswered: LocalizedError {
+    let underlying: Error?
+    var errorDescription: String? {
+        if let underlying, !(underlying is RenderStop) { return underlying.localizedDescription }
+        return "Сервер ИИ не ответил вовремя ни по одной грани. Нажмите «Фото 360°» ещё раз — дорисуем недостающие точки.".tr
+    }
+    /// Кончились кредиты — показать «Пополнить».
+    var needsTopUp: Bool { (underlying as? ClaudeError)?.needsTopUp ?? false }
+}
+
 @MainActor final class Live360FirstError {
-    var text: String?
+    /// Сама ошибка, а не текст: «не хватает кредитов» (`ClaudeError.credits`) несёт кнопку «Пополнить».
+    var error: Error?
 }

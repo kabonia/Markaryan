@@ -1038,6 +1038,8 @@ struct HouseTwinView: View {
                     if failure == nil { failure = error.localizedDescription }
                     // «Остановить» на плашке или уход с экрана — остальные точки не начинаем.
                     if error is CancellationError || (error as? RenderStop) == .cancelled { break }
+                    // Ни одной грани не нарисовано (сервер не отвечает, кредиты кончились): остальные точки ждали бы впустую.
+                    if error is Live360Unanswered { finished += 1; break }
                 }
                 finished += 1
                 live360Progress = (done, points.count)
