@@ -91,6 +91,11 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         #if DEBUG
         if ScreenshotRoute.current != nil { return }
         #endif
+        // Модель помощника (звук, сеть, история разговоров) — не на первом кадре, а чуть позже, когда главная уже на экране.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            _ = VoiceAssistantModel.shared
+        }
         guard let scene = Self.activeScene() else { return }
         if let window, window.windowScene === scene {
             window.isHidden = false
@@ -538,7 +543,7 @@ struct AssistantOverlayRoot: View {
         .task(id: hintAllowed) { await runHint() }
         // Панель открыта, но её спрятали (камера, системное окно) — помощник не слушает невидимо.
         .onChange(of: panelOpen && !showsPanel) { _, hidden in VoiceAssistantModel.shared.panelHidden(hidden) }
-        .onReceive(VoiceAssistantModel.shared.$typing.removeDuplicates()) { typing = $0 }
+        .onReceive(AssistantBus.shared.$assistantTyping.removeDuplicates()) { typing = $0 }
         .onReceive(AssistantKeyboard.shared.$height.removeDuplicates()) { keyboard = $0 }
         .onReceive(AssistantBus.shared.$assistantOpen.removeDuplicates()) { open in
             // Подписка повторяется при каждой перерисовке и сразу отдаёт текущее значение: новый `flightID` — только

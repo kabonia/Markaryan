@@ -237,15 +237,21 @@ extension SmetaProBackup {
     init() {
         favorites = Self.read("favorites") ?? []
         calculations = Self.readList("calculations") ?? []
-        passport = Self.read("passport") ?? ObjectPassport()
-        checklistDone = Self.read("checklistDone") ?? []
-        diary = Self.readList("diary") ?? []
-        milestones = Self.readList("milestones") ?? ProjectMilestone.defaults
-        budgetItems = Self.readList("budgetItems") ?? ProjectBudgetItem.defaults
-        projectPhotos = Self.readList("projectPhotos") ?? []
-        projectTasks = Self.readList("projectTasks") ?? []
+        // Рабочие места объектов — первыми: если они есть, поля открытого объекта (паспорт, дневник, этапы, бюджет, фото,
+        // задачи, планировки) берутся из них, и отдельные файлы читать незачем — раньше их декодировали при запуске
+        // на главном потоке и тут же затирали (планировки — дважды).
+        let savedWorkspaces: [ProjectWorkspace] = Self.readList("projectWorkspaces") ?? []
+        if savedWorkspaces.isEmpty {
+            passport = Self.read("passport") ?? ObjectPassport()
+            checklistDone = Self.read("checklistDone") ?? []
+            diary = Self.readList("diary") ?? []
+            milestones = Self.readList("milestones") ?? ProjectMilestone.defaults
+            budgetItems = Self.readList("budgetItems") ?? ProjectBudgetItem.defaults
+            projectPhotos = Self.readList("projectPhotos") ?? []
+            projectTasks = Self.readList("projectTasks") ?? []
+            floorPlans = Self.readList("floorPlans") ?? []
+        }
         lastInputs = Self.read("lastInputs") ?? [:]
-        floorPlans = Self.readList("floorPlans") ?? []
         aiPreference = AIPreference(rawValue: UserDefaults.standard.string(forKey: "aiPreference") ?? "") ?? .auto
         claudeModel = ClaudeModel(rawValue: UserDefaults.standard.string(forKey: "claudeModel") ?? "") ?? .sonnet
         UserDefaults.standard.removeObject(forKey: AIModelChoice.designKey)
@@ -261,7 +267,7 @@ extension SmetaProBackup {
         lastPriceSync = UserDefaults.standard.object(forKey: "lastPriceSync") as? Date
         HelperCenter.shared.store = self
 
-        if let savedWorkspaces: [ProjectWorkspace] = Self.readList("projectWorkspaces"), !savedWorkspaces.isEmpty {
+        if !savedWorkspaces.isEmpty {
             projectWorkspaces = savedWorkspaces
             let savedID = UserDefaults.standard.string(forKey: "activeProjectID").flatMap(UUID.init(uuidString:))
             let selected = savedWorkspaces.first(where: { $0.id == savedID }) ?? savedWorkspaces[0]
