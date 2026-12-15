@@ -311,3 +311,79 @@ extension MaketPath {
         return min(1, (Double(doneCount) + part) / count)
     }
 }
+
+// MARK: - Бейдж «Советуем»
+
+/// Бейдж в одну строку («Советуем», «Recommended», «Recomendado», «推荐»): никогда не переносится по слогам.
+struct MaketBadge: View {
+    /// Русский ключ.
+    let title: String
+    /// Залитый акцентом (белый текст) или мягкий (акцент на светлом).
+    var filled = false
+
+    var body: some View {
+        Text(title.tr)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(filled ? Theme.onAccent : Theme.accentDeep)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(filled ? Theme.accent : Theme.accentTint, in: Capsule())
+    }
+}
+
+/// Значок и бейдж рядом, а если в ширину не влезают (узкий iPhone, длинный язык, крупный шрифт) — бейдж под значком.
+struct MaketBadgedRow<Leading: View>: View {
+    let badge: String?
+    var filled = false
+    var spacing: CGFloat = 6
+    @ViewBuilder let leading: () -> Leading
+
+    var body: some View {
+        if let badge {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: spacing) {
+                    leading()
+                    Spacer(minLength: spacing)
+                    MaketBadge(title: badge, filled: filled)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    leading()
+                    MaketBadge(title: badge, filled: filled)
+                }
+            }
+        } else {
+            leading()
+        }
+    }
+}
+
+/// Название и бейдж в строку; не влезают — бейдж под названием (название не обрезается, бейдж не переносится).
+struct MaketTitleBadge: View {
+    /// Русские ключи.
+    let title: String
+    let badge: String?
+    var font: Font = .body.weight(.semibold)
+    var filled = false
+
+    var body: some View {
+        if let badge {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    titleText
+                    MaketBadge(title: badge, filled: filled)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    titleText
+                    MaketBadge(title: badge, filled: filled)
+                }
+            }
+        } else {
+            titleText
+        }
+    }
+
+    private var titleText: some View {
+        Text(title.tr).font(font).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+    }
+}

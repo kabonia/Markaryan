@@ -47,7 +47,13 @@ struct ExportSendSheet: View {
     enum Recipient: Hashable { case member(UUID), link, other }
 
     @State private var scope: Scope = .room
-    @State private var picked: Set<Format> = [.smeta, .act]
+    @State private var picked: Set<Format>
+
+    /// `formats` — что отмечено сразу (из «Документов» объекта — выбранный документ); nil — смета и акт.
+    init(planID: UUID?, formats: Set<Format>? = nil) {
+        self.planID = planID
+        _picked = State(initialValue: formats ?? [.smeta, .act])
+    }
     @State private var cad: CADExport.Format?
     @State private var chosenRecipient = false
     @State private var withoutPrices = false

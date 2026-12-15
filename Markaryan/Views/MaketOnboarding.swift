@@ -395,13 +395,7 @@ struct MaketOnboardingView: View {
             HStack(spacing: 12) {
                 MaketIcon(asset: asset, symbol: symbol, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(title.tr).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
-                        if recommended {
-                            Text("Советуем").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 7).padding(.vertical, 2).background(Theme.accent, in: Capsule())
-                        }
-                    }
+                    MaketTitleBadge(title: title, badge: recommended ? "Советуем" : nil, font: .body.weight(.bold), filled: true)
                     Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)

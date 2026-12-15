@@ -32,6 +32,9 @@ enum ScreenshotRoute {
             // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
             // для сверки с макетом.
             MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
+        } else if route.hasPrefix("maket-a2-") {
+            // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
+            MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
         } else if route == "maket-object" {
             ObjectScreenView()
         } else if route.hasPrefix("maket-onboarding") {
@@ -902,6 +905,52 @@ struct LiveActivityPreviewRoute: View {
 }
 
 #if DEBUG
+/// Пример для снимков зоны A2: квартира из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
+private struct MaketA2Route: View {
+    let route: String
+    @EnvironmentObject private var store: AppStore
+    @State private var seeded = false
+
+    var body: some View {
+        Group {
+            if !seeded {
+                Theme.background.ignoresSafeArea()
+            } else {
+                switch route {
+                case "home": RootView().onAppear { store.tab = 0 }
+                case "objects": RootView().onAppear { store.tab = 5 }
+                case "3d": MaketHome3DView(walk: {}, studio: { _ in })
+                case "docs": NavigationStack { MaketObjectDocsView() }
+                case "renders": NavigationStack { MaketObjectRendersView() }
+                case "variants": NavigationStack { MaketObjectVariantsView() }
+                case "search": NavigationStack { AppSearchView() }
+                default: RootView().onAppear { store.tab = 1 }
+                }
+            }
+        }
+        .onAppear(perform: seed)
+    }
+
+    private func seed() {
+        guard !seeded else { return }
+        if store.floorPlans.isEmpty {
+            store.passport.name = "Квартира на Лесной"
+            for plan in ScreenshotRoute.sampleApartment().rooms.reversed() { store.savePlan(plan) }
+            let calendar = Calendar.current
+            let now = Date()
+            store.projectTeam = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
+            store.projectTasks = [
+                ProjectTask(title: "Плитка в санузле", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 2, to: now), status: .inProgress),
+                ProjectTask(title: "Приёмка санузла", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 3, to: now)),
+                ProjectTask(title: "Покраска стен в спальне", assignee: "Игорь", dueDate: calendar.date(byAdding: .day, value: 12, to: now)),
+                ProjectTask(title: "Демонтаж", assignee: "Олег", status: .done),
+            ]
+            UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
+        }
+        seeded = true
+    }
+}
+
 /// Корневой экран с выбранной вкладкой (снимки «Работ» и «Денег» по макету).
 private struct MaketTabRoute: View {
     let tab: Int
