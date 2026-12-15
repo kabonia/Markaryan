@@ -298,7 +298,6 @@ struct FloatingTabBar: View {
                 }
                 .padding(5)
                 .glassSurface(in: Capsule())
-                .shadow(color: Theme.Glass.shadow, radius: 14, x: 0, y: 10)
                 Spacer(minLength: 0)
                 searchButton
             }
