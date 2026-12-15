@@ -1,57 +1,67 @@
 import XCTest
 
-/// Прогон «как у пользователя»: первый запуск → знакомство до конца → пример «Дом в соснах» → вкладки Дом/Работы/Деньги →
-/// профиль → поиск → экран объекта → Ника → повторный запуск. На каждом шаге: состояние процесса (вылет / ушло в фон),
-/// снимок экрана и отметка времени в steps.tsv — по ней workflow сопоставляет загрузку CPU и отчёты о вылетах.
-/// Шаги не обрывают прогон: не найденная кнопка пишется как MISS, вылет — как CRASH, затем приложение запускается снова.
+/// Прогон «как у пользователя» с замерами скорости. Тест 1 — первый запуск → знакомство → пример «Дом в соснах» →
+/// вкладки → профиль → поиск → объект → Ника → повторный запуск. Тест 2 — рывки прокрутки главной (XCTOSSignpostMetric).
+/// На каждом шаге: состояние процесса (вылет / ушло в фон), снимок, отметка времени в steps.tsv; замеры — в timings.tsv
+/// (начало, конец, шаг, секунды, ok/timeout). Время — от касания до появления элемента нового экрана (с ожиданием
+/// анимаций XCUITest); «00-baseline» — то же для касания, после которого ничего не меняется (накладные расходы теста).
 final class LaunchTourTests: XCTestCase {
     private var app: XCUIApplication!
     private let out = ProcessInfo.processInfo.environment["QA_OUT"] ?? NSTemporaryDirectory()
-    private let bundleID = ProcessInfo.processInfo.environment["QA_BID"] ?? "ru.smetapro.app"
+    private let bundleID = ProcessInfo.processInfo.environment["QA_BID"] ?? "com.sochiart.markaryan"
 
     override func setUp() {
         continueAfterFailure = true
         executionTimeAllowance = 40 * 60
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         app = XCUIApplication(bundleIdentifier: bundleID)
-        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-qaPerf", "YES"]
     }
 
-    func testUserTour() {
+    func test1UserTour() {
+        // Холодный запуск (первый после установки) — до первого экрана знакомства.
         mark("00-launch-start")
-        app.launch()
-        sleep(4)
+        timed("01-cold-launch-first-screen", until: { self.app.buttons["Дальше"].firstMatch }, timeout: 30) { self.app.launch() }
         check("01-launch", tree: true)
 
-        // Знакомство: 7 раз «Дальше», затем последняя страница — «Дом в соснах» (пример с данными для экрана объекта).
         for i in 1...7 {
             if !tap(["Дальше"], step: "02-onboarding-\(i)", timeout: 8) { break }
             sleep(1)
             shot("02-onboarding-\(i)")
         }
         check("02-onboarding-last", tree: true)
-        if !tap(["Дом в соснах"], step: "03-demo", timeout: 5) {
-            _ = tap(["Пропустить"], step: "03-skip", timeout: 3)
+        // Знакомство → пример «Дом в соснах» (экран объекта).
+        timed("03-onboarding-to-demo-object", until: { self.text(contains: "изменения не сохранятся") }, timeout: 20) {
+            if !self.tap(["Дом в соснах"], step: "03-demo", timeout: 5) { _ = self.tap(["Пропустить"], step: "03-skip", timeout: 3) }
         }
-        sleep(5)
-        check("03-after-onboarding", tree: true)
-        // Предложение экскурсии поверх примера.
         _ = tap(["Не сейчас"], step: "03-tour-offer", timeout: 4)
-        sleep(2)
+        sleep(1)
         check("03-demo-object", tree: true)
 
-        // Ника над экраном объекта (шар «Спросить Нику»).
+        // Ника над экраном объекта.
         openNika("04-nika-object")
 
-        // Выйти из примера — на главную с панелью вкладок.
-        _ = tap(["Выйти"], step: "05-demo-exit", timeout: 4)
-        sleep(3)
+        // Выйти из примера — на главную.
+        // После примера — лист «Добро пожаловать в СтройПлан 3D» («Понятно, начнём») или сразу главная.
+        timed("05-demo-exit", until: { self.firstHittable([self.app.buttons["Понятно, начнём"].firstMatch, self.app.buttons["Работы"].firstMatch]) }, timeout: 15) {
+            _ = self.tap(["Выйти"], step: "05-demo-exit", timeout: 4)
+        }
+        _ = tap(["Понятно, начнём"], step: "05-welcome", timeout: 3)
+        sleep(1)
         check("05-demo-exit", tree: true)
 
-        for name in ["Работы", "Деньги", "Дом"] {
+        // Накладные расходы замера: касание уже выбранной вкладки «Дом».
+        ensureTabBar()
+        timed("00-baseline-tap", until: { self.app.buttons["Работы"].firstMatch }) { _ = self.tap(["Дом"], step: "00-baseline") }
+
+        // Вкладки: заголовок вкладки вверху экрана.
+        for (name, heading) in [("Работы", "Работы"), ("Деньги", "Деньги"), ("Объекты", "Объекты"), ("Дом", "Добро пожаловать")] {
+            let homeHeadings = ["Мои объекты", "Мой объект"]
             ensureTabBar()
-            if tap([name], step: "06-tab-\(name)") {
-                sleep(2)
+            let ok = timed("06-tab-\(name)", until: { self.heading(heading, orAnyOf: name == "Дом" ? homeHeadings : []) }) {
+                _ = self.tap([name], step: "06-tab-\(name)")
+            }
+            if ok {
                 check("06-tab-\(name)", tree: true)
                 app.swipeUp(); sleep(1); app.swipeUp()
                 check("06-tab-\(name)-scrolled")
@@ -59,80 +69,160 @@ final class LaunchTourTests: XCTestCase {
             }
         }
 
+        // «Объекты» → карточка текущего объекта → главная.
         ensureTabBar()
-        if tap(["Профиль"], step: "07-profile") {
+        if tap(["Объекты"], step: "07-objects") {
             sleep(2)
-            check("07-profile", tree: true)
-            app.swipeUp(); app.swipeUp()
-            check("07-profile-scrolled")
-            closeSheet()
-            check("07-profile-closed")
-        }
-
-        ensureTabBar()
-        if tap(["Поиск"], step: "08-search") {
-            sleep(2)
-            check("08-search", tree: true)
-            if app.keyboards.count == 0 { _ = tapAny(app.searchFields.firstMatch, timeout: 2) || tapAny(app.textFields.firstMatch, timeout: 2) }
-            if app.keyboards.count > 0 {
-                app.typeText("смета")
-                sleep(2)
-                check("08-search-typed", tree: true)
-            } else {
-                mark("08-search-typed", "MISS keyboard")
+            let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Мой объект")).firstMatch
+            timed("07-objects-open-object", until: { self.app.buttons["Работы"].firstMatch.isHittable ? self.heading("Мой объект", orAnyOf: ["Добро пожаловать", "Мои объекты"]) : nil }) {
+                if !self.tapAny(card, timeout: 4) { self.mark("07-objects-open-object", "MISS card «Мой объект»") }
             }
-            closeSheet()
-            check("08-search-closed")
-            // «Закрыть» поиска возвращает на страницу каталога «Поиск» — назад на главную.
-            if app.navigationBars["Поиск"].exists || app.staticTexts["Что умеет приложение"].exists { goBack(); sleep(1) }
+            check("07-objects-open-object", tree: true)
         }
 
-        // Экран объекта с главной: карточка примера.
+        // Профиль (лист).
         ensureTabBar()
-        _ = tap(["Дом"], step: "09-home")
-        app.swipeDown(); sleep(1)
-        let object = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Дом в соснах")).firstMatch
-        if tap(["Открыть пример"], step: "09-object-open", timeout: 2) || tapAny(object, timeout: 4) {
-            sleep(4)
-            _ = tap(["Не сейчас"], step: "09-tour-offer", timeout: 2)
-            check("09-object", tree: true)
-            _ = tap(["Смета"], step: "09-object-estimate", timeout: 3)
-            sleep(3)
-            check("09-object-estimate", tree: true)
-            goBack()
-            check("09-object-back")
-            _ = tap(["Выйти"], step: "09-demo-exit", timeout: 4)
-            sleep(2)
+        timed("08-profile", until: { self.heading("Профиль") }) { _ = self.tap(["Профиль"], step: "08-profile") }
+        check("08-profile", tree: true)
+        app.swipeUp(); app.swipeUp()
+        check("08-profile-scrolled")
+        closeSheet()
+        check("08-profile-closed")
+
+        // Поиск: открытие и выдача по запросу.
+        ensureTabBar()
+        timed("09-search-open", until: { self.searchField() }) { _ = self.tap(["Поиск"], step: "09-search") }
+        check("09-search", tree: true)
+        if app.keyboards.count == 0, let field = searchField() { _ = tapAny(field, timeout: 2) }
+        if app.keyboards.count > 0 {
+            app.typeText("смет")
+            timed("09-search-results", until: { self.text(beginsWith: "Смета") }) { self.app.typeText("а") }
+            check("09-search-typed", tree: true)
         } else {
-            mark("09-object", "MISS card «Дом в соснах»")
+            mark("09-search-typed", "MISS keyboard")
+        }
+        closeSheet()
+        // «Закрыть» поиска оставляет страницу «Поиск» в стеке главной — назад.
+        for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
+        check("09-search-closed")
+
+        // Пример с главной: карточка «Дом в соснах» (прокрутить к ней).
+        ensureTabBar()
+        _ = tap(["Дом"], step: "10-home")
+        sleep(1)
+        let demoCard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Дом в соснах")).firstMatch
+        for _ in 0..<4 where !(demoCard.exists && demoCard.isHittable) && !(app.buttons["Открыть пример"].exists && app.buttons["Открыть пример"].isHittable) {
+            app.swipeUp(); sleep(1)
+        }
+        let opened = timed("10-object-open", until: { self.text(contains: "изменения не сохранятся") }, timeout: 15) {
+            if !self.tap(["Открыть пример"], step: "10-object-open", timeout: 2) { _ = self.tapAny(demoCard, timeout: 3) }
+        }
+        if opened {
+            _ = tap(["Не сейчас"], step: "10-tour-offer", timeout: 2)
+            check("10-object", tree: true)
+            timed("10-object-estimate", until: { self.text(contains: "Смета под ключ") }) { _ = self.tap(["Смета"], step: "10-object-estimate", timeout: 3) }
+            check("10-object-estimate", tree: true)
+            closeSheet()
+            _ = tap(["Выйти"], step: "10-demo-exit", timeout: 4)
+            sleep(2)
         }
 
         // Ника с главной.
         ensureTabBar()
-        openNika("10-nika-home")
+        openNika("11-nika-home")
 
-        // Второй запуск — знакомство уже пройдено, сразу главная (тот путь, где зависала сборка 274).
-        mark("11-relaunch-start")
+        // Повторный запуск — знакомство пройдено, сразу главная.
+        mark("12-relaunch-start")
         app.terminate()
-        app.launch()
-        for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("11-relaunch-\(t)s") }
+        sleep(2)
+        timed("12-relaunch-to-home", until: { self.app.buttons["Работы"].firstMatch }, timeout: 30) { self.app.launch() }
+        for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("12-relaunch-\(t)s") }
         sleep(10)
-        check("12-idle-20s", tree: true)
+        check("13-idle-20s", tree: true)
         mark("END")
+    }
+
+    /// Рывки при прокрутке главной: доля времени рывков (Hitch Time Ratio) и длительность — в журнале xcodebuild.
+    func test2HomeScroll() {
+        app.launch()
+        _ = app.buttons["Работы"].firstMatch.waitForExistence(timeout: 20)
+        _ = tap(["Дом"], step: "20-scroll-home", timeout: 5)
+        sleep(2)
+        mark("20-scroll-start")
+        let options = XCTMeasureOptions(); options.iterationCount = 3
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            app.swipeUp(velocity: .fast)
+            app.swipeDown(velocity: .fast)
+        }
+        mark("20-scroll-end")
+    }
+
+    // MARK: Замер
+
+    /// Действие → ждать элемент (существует и доступен для касания). Пишет строку в timings.tsv. true — дождались.
+    @discardableResult
+    private func timed(_ step: String, until expected: @escaping () -> XCUIElement?, timeout: TimeInterval = 10, _ action: () -> Void) -> Bool {
+        let start = Date()
+        action()
+        var ok = false
+        while Date().timeIntervalSince(start) < timeout {
+            if let e = expected(), e.exists, e.isHittable { ok = true; break }
+            usleep(50_000)
+        }
+        let end = Date()
+        let seconds = end.timeIntervalSince(start)
+        let line = String(format: "%.3f\t%.3f\t%@\t%.2f\t%@\n", start.timeIntervalSince1970, end.timeIntervalSince1970, step, seconds, ok ? "ok" : "timeout")
+        append("timings.tsv", line)
+        mark(step, String(format: "%.2f s %@", seconds, ok ? "" : "TIMEOUT"))
+        if !ok { shot(step + "-TIMEOUT") }
+        return ok
+    }
+
+    private func text(contains part: String) -> XCUIElement? {
+        let e = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", part)).firstMatch
+        return e.exists ? e : nil
+    }
+
+    private func text(beginsWith part: String) -> XCUIElement? {
+        let e = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", part)).firstMatch
+        return e.exists ? e : nil
+    }
+
+    /// Заголовок экрана: текст вверху (до 320 pt) — не подпись вкладки внизу.
+    private func heading(_ label: String, orAnyOf others: [String] = []) -> XCUIElement? {
+        for l in [label] + others {
+            let all = app.staticTexts.matching(NSPredicate(format: "label == %@", l)).allElementsBoundByIndex
+            if let top = all.first(where: { $0.frame.minY < 320 && $0.frame.minY >= 0 }) { return top }
+        }
+        return nil
+    }
+
+    private func firstHittable(_ elements: [XCUIElement]) -> XCUIElement? {
+        elements.first { $0.exists && $0.isHittable }
+    }
+
+    private func searchField() -> XCUIElement? {
+        if app.searchFields.firstMatch.exists { return app.searchFields.firstMatch }
+        if app.textFields.firstMatch.exists { return app.textFields.firstMatch }
+        return nil
     }
 
     // MARK: Помощники
 
-    /// Отметка шага: время (с), шаг, состояние процесса (4 — на экране), примечание.
-    private func mark(_ step: String, _ note: String = "") {
-        let line = "\(Date().timeIntervalSince1970)\t\(step)\t\(app.state.rawValue)\t\(note)\n"
-        NSLog("QA-STEP %@", line)
-        let path = out + "/steps.tsv"
+    private func append(_ file: String, _ line: String) {
+        let path = out + "/" + file
         if let h = FileHandle(forWritingAtPath: path) {
             h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
         } else {
             FileManager.default.createFile(atPath: path, contents: Data(line.utf8))
         }
+    }
+
+    /// Отметка шага: время (с), шаг, состояние процесса (4 — на экране), примечание.
+    private func mark(_ step: String, _ note: String = "") {
+        let line = "\(Date().timeIntervalSince1970)\t\(step)\t\(app.state.rawValue)\t\(note)\n"
+        NSLog("QA-STEP %@", line)
+        append("steps.tsv", line)
     }
 
     private func shot(_ name: String) {
@@ -172,7 +262,7 @@ final class LaunchTourTests: XCTestCase {
         return false
     }
 
-    /// Касание только видимого элемента: за краем экрана (спрятанная панель вкладок) — не касание, а MISS.
+    /// Касание только видимого элемента: за краем экрана (спрятанная панель вкладок) — не касание.
     private func tapAny(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         guard element.waitForExistence(timeout: timeout) else { return false }
         if element.isHittable { element.tap(); return true }
@@ -183,24 +273,31 @@ final class LaunchTourTests: XCTestCase {
         return true
     }
 
-    /// Открыть Нику шаром (или кнопкой «Помощник»), подождать, закрыть.
+    /// Открыть Нику шаром, замерить до «Чем помочь?», закрыть.
     private func openNika(_ step: String) {
-        guard tap(["Спросить Нику", "Помощник"], step: step, timeout: 6) else { return }
-        sleep(3)
+        let ok = timed(step + "-open", until: { self.text(contains: "Чем помочь") ?? self.text(contains: "Спросите ещё") }) {
+            _ = self.tap(["Спросить Нику", "Помощник"], step: step, timeout: 6)
+        }
+        guard ok else { return }
         allowSystemAlerts()
         check(step, tree: true)
-        sleep(5)
-        check(step + "-5s")
+        sleep(3)
+        check(step + "-3s")
         if !tap(["Закрыть", "Свернуть", "Готово"], step: step + "-close", timeout: 3) { closeSheet() }
         sleep(2)
         check(step + "-closed")
     }
 
-    /// Панель вкладок скрыта листом или полноэкранным окном — закрыть их (до трёх попыток).
+    /// Панель вкладок скрыта листом, примером или полноэкранным окном — закрыть их (до трёх попыток).
     private func ensureTabBar() {
         for _ in 0..<3 {
-            if app.buttons["Работы"].exists && app.buttons["Работы"].isHittable { return }
-            if tap(["Выйти"], step: "ensureTabBar-exit-demo", timeout: 1) { sleep(2); continue }
+            let tab = app.buttons["Работы"].firstMatch
+            if tab.exists && tab.isHittable { return }
+            for label in ["Выйти", "Понятно, начнём"] {
+                let b = app.buttons[label].firstMatch
+                if b.exists && b.isHittable { b.tap(); sleep(2) }
+            }
+            if tab.exists && tab.isHittable { return }
             closeSheet()
             sleep(1)
         }
@@ -218,6 +315,10 @@ final class LaunchTourTests: XCTestCase {
     }
 
     private func goBack() {
+        for label in ["Назад", "Back"] {
+            let b = app.buttons[label].firstMatch
+            if b.exists && b.isHittable { b.tap(); sleep(1); return }
+        }
         let back = app.navigationBars.buttons.element(boundBy: 0)
         if back.exists && back.isHittable { back.tap(); sleep(1); return }
         if !tap(["Назад", "Закрыть", "Готово"], step: "back", timeout: 2) {

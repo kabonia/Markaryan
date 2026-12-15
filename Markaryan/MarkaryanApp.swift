@@ -7,6 +7,7 @@ import Combine
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
+        QAPerf.start()  // замеры UI‑прогона: только Debug с -qaPerf YES
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
         AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
@@ -126,6 +127,7 @@ struct SplashView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear {
+            QAPerf.firstFrame("splash")
             if reduceMotion { built = true } else { withAnimation(.easeOut(duration: 1.0)) { built = true } }
             withAnimation(.easeInOut(duration: 1.2).delay(0.15)) { measured = true }
         }
@@ -522,6 +524,7 @@ struct RootView: View {
         // «Авто» в оформлении: восход и закат — в точке объекта или в городе проекта.
         .modifier(AppearancePlaceSync())
         .onAppear {
+            QAPerf.firstFrame("main")
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
             if store.tab != 4 { lastMainTab = store.tab }
