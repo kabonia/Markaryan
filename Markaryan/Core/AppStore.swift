@@ -140,7 +140,7 @@ extension SmetaProBackup {
     private static var mainInstance: AppStore?
 
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
-    @Published var tab = 0
+    @Published var tab = 0 { didSet { if tab != oldValue { QAPerf.step("tab \(tab)") } } }
     @Published var favorites: Set<String> = [] { didSet { scheduleSave(favorites, key: "favorites") } }
     @Published var calculations: [SavedCalculation] = [] { didSet { scheduleSave(calculations, key: "calculations") } }
     @Published private(set) var projectWorkspaces: [ProjectWorkspace] = []

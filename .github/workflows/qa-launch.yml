@@ -11,7 +11,7 @@ name: Проверка — запуск и проход по экранам
 # Или workflow_dispatch с теми же полями (когда файл есть в основной ветке).
 on:
   push:
-    branches: ['claude/qa-fixes', 'claude/qa-speed']
+    branches: ['claude/qa-fixes', 'claude/qa-speed', 'claude/qa-speed-base']
     paths: ['.github/qa-launch.request']
   workflow_dispatch:
     inputs:
@@ -137,6 +137,9 @@ jobs:
           tail -40 qa-test.log >> "$OUT/test-log.txt"
           # Рывки прокрутки главной (XCTOSSignpostMetric): строки «measured [...]».
           grep -E "measured \[|Scroll|Hitch" qa-test.log | cut -c1-300 > "$OUT/scroll.txt" || echo "нет данных" > "$OUT/scroll.txt"
+          # Замеры изнутри приложения (QAPerf, Debug + -qaPerf): первый кадр, переходы, зависания главного потока.
+          C=$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null || true)
+          [ -n "$C" ] && cp "$C/tmp/qa-perf.log" "$OUT/qa-perf.log" 2>/dev/null || echo "нет qa-perf.log" > "$OUT/qa-perf.log"
           # Отчёты о вылетах, появившиеся за прогон.
           ls ~/Library/Logs/DiagnosticReports > after-reports.txt 2>/dev/null || true
           comm -13 <(sort before-reports.txt) <(sort after-reports.txt) > new-reports.txt || true
@@ -182,7 +185,30 @@ jobs:
               limit = 2.0 if 'launch' in name else 0.5
               verdict = 'TIMEOUT' if st != 'ok' else ('медленно' if net > limit else 'ок')
               rows.append(f"{name}\t{sec:.2f}\t{net:.2f}\t{avg:.0f}/{mx:.0f}\t{verdict}")
-          s = '\n'.join(rows) + '\n'
+          # Изнутри приложения: зависания главного потока (>100 мс) за время каждого шага, переходы и первый кадр.
+          perf = []
+          pp = os.path.join(out, 'qa-perf.log')
+          for line in open(pp, encoding='utf-8') if os.path.exists(pp) else []:
+              p = line.split()
+              if len(p) >= 3:
+                  try: perf.append((float(p[0]), p[1], p[2:]))
+                  except ValueError: pass
+          hangs = [(t, float(a[0])) for (t, k, a) in perf if k == 'hang']
+          rows[0] += '\tзависания гл. потока: макс/сумма с'
+          for i, (a, b, name, sec, st) in enumerate(tim):
+              # Ответ главного потока приходит после зависания: окно шага + 1 с.
+              w = [h for (t, h) in hangs if a <= t <= b + 1.0]
+              rows[i + 1] += f"\t{max(w, default=0):.2f}/{sum(w):.2f}"
+          tabs = {'0': 'Дом', '1': 'Деньги', '2': 'Студия', '3': 'Работы', '4': 'Профиль', '5': 'Объекты'}
+          extra = ['', 'изнутри приложения:']
+          for (t, k, a) in perf:
+              if k == 'launch': extra.append(f"первый кадр «{a[0]}»: {float(a[1]):.2f} с от старта процесса")
+              if k == 'step':
+                  nm = a[0]
+                  if nm.startswith('tab_'): nm = 'вкладка ' + tabs.get(nm[4:], nm[4:])
+                  extra.append(f"переход {nm}: главный поток {float(a[1])*1000:.0f} мс")
+          extra.append(f"зависаний >100 мс: {len(hangs)}, сумма {sum(h for _, h in hangs):.2f} с, макс {max((h for _, h in hangs), default=0):.2f} с")
+          s = '\n'.join(rows) + '\n' + '\n'.join(extra) + '\n'
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
           PY

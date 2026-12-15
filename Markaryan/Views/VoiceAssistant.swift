@@ -245,6 +245,7 @@ import Network
     /// Касание шара Ники: лист «Чем помочь?» без микрофона — голос включает кнопка микрофона в листе.
     func openSheet() {
         guard !sampleMode else { return }
+        QAPerf.step("nika_sheet")
         Haptics.tap()
         collapseTask?.cancel()
         openPanel()
@@ -417,6 +418,7 @@ import Network
 
     /// Касание шара в панели или на экране.
     func orbTapped() {
+        QAPerf.step("nika_orb")
         Haptics.tap()
         guard panelOpen else { listen(); return }
         switch phase {

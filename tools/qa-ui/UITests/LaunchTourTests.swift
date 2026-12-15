@@ -15,7 +15,7 @@ final class LaunchTourTests: XCTestCase {
         executionTimeAllowance = 40 * 60
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         app = XCUIApplication(bundleIdentifier: bundleID)
-        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-qaPerf", "YES"]
     }
 
     func test1UserTour() {
@@ -42,9 +42,12 @@ final class LaunchTourTests: XCTestCase {
         openNika("04-nika-object")
 
         // Выйти из примера — на главную.
-        timed("05-demo-exit", until: { self.app.buttons["Работы"].firstMatch }, timeout: 15) {
+        // После примера — лист «Добро пожаловать в СтройПлан 3D» («Понятно, начнём») или сразу главная.
+        timed("05-demo-exit", until: { self.firstHittable([self.app.buttons["Понятно, начнём"].firstMatch, self.app.buttons["Работы"].firstMatch]) }, timeout: 15) {
             _ = self.tap(["Выйти"], step: "05-demo-exit", timeout: 4)
         }
+        _ = tap(["Понятно, начнём"], step: "05-welcome", timeout: 3)
+        sleep(1)
         check("05-demo-exit", tree: true)
 
         // Накладные расходы замера: касание уже выбранной вкладки «Дом».
@@ -99,7 +102,8 @@ final class LaunchTourTests: XCTestCase {
             mark("09-search-typed", "MISS keyboard")
         }
         closeSheet()
-        if app.navigationBars["Поиск"].exists || app.staticTexts["Что умеет приложение"].exists { goBack() }
+        // «Закрыть» поиска оставляет страницу «Поиск» в стеке главной — назад.
+        for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
         check("09-search-closed")
 
         // Пример с главной: карточка «Дом в соснах» (прокрутить к ней).
@@ -191,6 +195,10 @@ final class LaunchTourTests: XCTestCase {
             if let top = all.first(where: { $0.frame.minY < 320 && $0.frame.minY >= 0 }) { return top }
         }
         return nil
+    }
+
+    private func firstHittable(_ elements: [XCUIElement]) -> XCUIElement? {
+        elements.first { $0.exists && $0.isHittable }
     }
 
     private func searchField() -> XCUIElement? {
@@ -285,8 +293,11 @@ final class LaunchTourTests: XCTestCase {
         for _ in 0..<3 {
             let tab = app.buttons["Работы"].firstMatch
             if tab.exists && tab.isHittable { return }
-            let exit = app.buttons["Выйти"].firstMatch
-            if exit.exists && exit.isHittable { exit.tap(); sleep(2); continue }
+            for label in ["Выйти", "Понятно, начнём"] {
+                let b = app.buttons[label].firstMatch
+                if b.exists && b.isHittable { b.tap(); sleep(2) }
+            }
+            if tab.exists && tab.isHittable { return }
             closeSheet()
             sleep(1)
         }
@@ -304,6 +315,10 @@ final class LaunchTourTests: XCTestCase {
     }
 
     private func goBack() {
+        for label in ["Назад", "Back"] {
+            let b = app.buttons[label].firstMatch
+            if b.exists && b.isHittable { b.tap(); sleep(1); return }
+        }
         let back = app.navigationBars.buttons.element(boundBy: 0)
         if back.exists && back.isHittable { back.tap(); sleep(1); return }
         if !tap(["Назад", "Закрыть", "Готово"], step: "back", timeout: 2) {
