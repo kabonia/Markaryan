@@ -190,7 +190,7 @@ struct FloorPlanDetailView: View {
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(planID: planID, proposalID: proposal?.id) }
         .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
-        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address) }
+        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering) }
         .alert("Название плана", isPresented: $showRename) {
             TextField("Например, гостиная", text: $newName)
             Button("Сохранить") { rename() }
@@ -1161,14 +1161,14 @@ struct FloorPlanDetailView: View {
 
     /// Чертежи собираются вне главного потока (8–10 листов A3): экран не замирает.
     private func drawingsURL(_ plan: FloorPlan) async -> URL? {
-        do { return try await DrawingsPDF.renderAsync(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
+        do { return try await DrawingsPDF.renderAsync(plan: plan, proposal: proposal, projectName: store.projectDisplayName, engineering: DrawingExport.engineering(store)) }
         catch { self.error = "Не удалось сделать чертежи: \(error.localizedDescription)"; return nil }
     }
     /// Просмотр комплекта: листы, наборы «кому что надо», стандарт, выгрузка PDF/DXF/IFC и печать.
     private func openDrawings(_ plan: FloorPlan) {
         store.track("drawings_open")
         drawingRequest = DrawingRequest(source: .room(plan, proposal), name: [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "),
-                                        address: store.passport.address)
+                                        address: store.passport.address, engineering: DrawingExport.engineering(store))
     }
     private func shareDrawings(_ plan: FloorPlan) {
         Task {
@@ -1185,8 +1185,10 @@ struct FloorPlanDetailView: View {
             do {
                 let settings = DrawingExportSettings.load()
                 let info = DrawingExport.info(object: [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "), address: store.passport.address, settings: settings)
+                let engineering = DrawingExport.engineering(store)
                 let url = try await Task.detached(priority: .userInitiated) {
-                    try DrawingExport.write(project: DrawingProject(room: plan, proposal: proposal, info: info), std: settings.resolvedStandard(), dxf: true).dxf ?? URL(fileURLWithPath: "/")
+                    try DrawingExport.write(project: DrawingProject(room: plan, proposal: proposal, info: info, engineering: engineering), std: settings.resolvedStandard(),
+                                            dxf: true).dxf ?? URL(fileURLWithPath: "/")
                 }.value
                 store.track("drawings_dxf")
                 shareFile = SharedFile(url: url)

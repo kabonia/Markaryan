@@ -199,6 +199,82 @@ enum DrawingSymbols {
             items.poly([DPoint(-2.5, 0.3), DPoint(2.5, 0.3), DPoint(2.5, 2.3), DPoint(-2.5, 2.3)], closed: true, .ventilation)
             items.line(DPoint(-2.5, 0.3), DPoint(2.5, 2.3), .ventilation)
         }
+        // Электрика: терморегулятор тёплого пола, мат, вытяжной вентилятор, подъём кабелей на этаж.
+        add("EL_THERMO", paper: true, "Терморегулятор тёплого пола") { items in
+            items.poly([DPoint(-1.6, 0.2), DPoint(1.6, 0.2), DPoint(1.6, 3.4), DPoint(-1.6, 3.4)], closed: true, .power)
+            items.text("t", DPoint(0, 1.8), 2.5, .power, h: .center, v: .middle)
+        }
+        add("EL_HEATMAT", paper: true, "Нагревательный мат тёплого пола") { items in
+            items.poly([DPoint(-4, -2), DPoint(4, -2), DPoint(4, 2), DPoint(-4, 2)], closed: true, .power)
+            items.poly([DPoint(-3.2, -1.2), DPoint(-2.4, 1.2), DPoint(-1.6, -1.2), DPoint(-0.8, 1.2), DPoint(0, -1.2), DPoint(0.8, 1.2),
+                        DPoint(1.6, -1.2), DPoint(2.4, 1.2), DPoint(3.2, -1.2)], .power)
+        }
+        add("EL_FAN", paper: true, "Вентилятор вытяжной") { items in
+            items.circle(DPoint(0, 2.2), 2, .lighting)
+            items.fill([[DPoint(0, 2.2), DPoint(-1.4, 3.6), DPoint(-0.3, 3.9)], [DPoint(0, 2.2), DPoint(1.4, 0.8), DPoint(0.3, 0.5)]], gray: 0, .lighting)
+        }
+        add("EL_RISER", paper: true, "Подъём кабелей на этаж") { items in
+            items.circle(.zero, 1.4, .powerWire)
+            items.line(DPoint(0.99, 0.99), DPoint(3.2, 3.2), .powerWire)
+            items.poly([DPoint(2.0, 3.2), DPoint(3.2, 3.2), DPoint(3.2, 2.0)], .powerWire)
+        }
+        // Слаботочные сети: щит — прямоугольник с диагоналями; RJ45 — треугольник; ТВ — треугольник с точкой;
+        // домофон — трубка; датчик движения — полукруг с лучами; датчик открытия — пара прямоугольников.
+        add("SS_PANEL", paper: true, "Щит слаботочный") { items in
+            items.poly([DPoint(-4, 0), DPoint(4, 0), DPoint(4, 3.5), DPoint(-4, 3.5)], closed: true, .lowVoltage, pen: .medium)
+            items.line(DPoint(-4, 0), DPoint(4, 3.5), .lowVoltage)
+            items.line(DPoint(-4, 3.5), DPoint(4, 0), .lowVoltage)
+        }
+        add("SS_TV", paper: true, "Розетка телевизионная") { items in
+            items.poly([DPoint(-1.8, 0.4), DPoint(1.8, 0.4), DPoint(0, 3.4)], closed: true, .lowVoltage)
+            items.fill([DGeom.arcPoints(DPoint(0, 1.4), 0.55, 0, 360, step: 30)], gray: 0, .lowVoltage)
+        }
+        add("SS_INTERCOM", paper: true, "Трубка домофона") { items in
+            items.poly([DPoint(-1.8, 0.3), DPoint(1.8, 0.3), DPoint(1.8, 2.7), DPoint(-1.8, 2.7)], closed: true, .lowVoltage)
+            items.poly(DGeom.arcPoints(DPoint(0, 1.2), 1.1, 20, 160, step: 20), .lowVoltage)
+        }
+        add("SS_MOTION", paper: true, "Датчик движения") { items in
+            items.poly(DGeom.arcPoints(DPoint(0, 0.3), 1.6, 0, 180, step: 15), closed: true, .lowVoltage)
+            for a in [45.0, 90, 135] { items.line(DPoint(0, 0.3) + DPoint.polar(a) * 2.1, DPoint(0, 0.3) + DPoint.polar(a) * 3.1, .lowVoltage) }
+        }
+        add("SS_CONTACT", paper: true, "Датчик открытия двери") { items in
+            items.poly([DPoint(-2.2, 0.3), DPoint(-0.4, 0.3), DPoint(-0.4, 1.5), DPoint(-2.2, 1.5)], closed: true, .lowVoltage)
+            items.poly([DPoint(0.4, 0.3), DPoint(2.2, 0.3), DPoint(2.2, 1.5), DPoint(0.4, 1.5)], closed: true, .lowVoltage)
+        }
+        // Водопровод: коллектор — гребёнка с выходами.
+        add("VK_COLLECTOR", paper: true, "Коллектор ХВС и ГВС") { items in
+            items.poly([DPoint(-3.5, 0.4), DPoint(3.5, 0.4), DPoint(3.5, 1.8), DPoint(-3.5, 1.8)], closed: true, .plumbingFixture, pen: .medium)
+            for x in [-2.4, -0.8, 0.8, 2.4] { items.line(DPoint(x, 1.8), DPoint(x, 3.2), .plumbingFixture) }
+        }
+        // Отопление и вентиляция (ГОСТ 21.205, ГОСТ 21.602): стояк Т1 — кружок с точкой; коллектор — гребёнка; котёл —
+        // прямоугольник с диагоналями; полотенцесушитель — лесенка; приточный клапан — стрелка внутрь; вытяжка — зонт.
+        add("OV_RISER", paper: true, "Стояк отопления") { items in
+            items.circle(.zero, 1.6, .heating, pen: .medium)
+            items.fill([DGeom.arcPoints(.zero, 0.55, 0, 360, step: 30)], gray: 0, .heating)
+        }
+        add("OV_COLLECTOR", paper: true, "Коллектор отопления") { items in
+            items.poly([DPoint(-3.5, 0.4), DPoint(3.5, 0.4), DPoint(3.5, 1.8), DPoint(-3.5, 1.8)], closed: true, .radiator, pen: .medium)
+            for x in [-2.4, -0.8, 0.8, 2.4] { items.line(DPoint(x, 1.8), DPoint(x, 3.2), .radiator) }
+            items.line(DPoint(-3.5, 1.1), DPoint(3.5, 1.1), .radiator)
+        }
+        add("OV_BOILER", paper: true, "Котёл отопления") { items in
+            items.poly([DPoint(-2.5, 0.3), DPoint(2.5, 0.3), DPoint(2.5, 4.3), DPoint(-2.5, 4.3)], closed: true, .radiator, pen: .medium)
+            items.line(DPoint(-2.5, 0.3), DPoint(2.5, 4.3), .radiator)
+            items.line(DPoint(-2.5, 4.3), DPoint(2.5, 0.3), .radiator)
+        }
+        add("OV_TOWEL", paper: true, "Полотенцесушитель") { items in
+            items.poly([DPoint(-2.2, 0.3), DPoint(2.2, 0.3), DPoint(2.2, 1.9), DPoint(-2.2, 1.9)], closed: true, .radiator)
+            for x in [-1.1, 0, 1.1] { items.line(DPoint(x, 0.3), DPoint(x, 1.9), .radiator) }
+        }
+        add("OV_SUPPLY", paper: true, "Клапан приточный") { items in
+            items.poly([DPoint(-2.2, 0.3), DPoint(2.2, 0.3), DPoint(2.2, 1.5), DPoint(-2.2, 1.5)], closed: true, .ventilation)
+            items.line(DPoint(0, 1.5), DPoint(0, 3.6), .ventilation)
+            items.poly([DPoint(-0.7, 2.8), DPoint(0, 3.6), DPoint(0.7, 2.8)], .ventilation)
+        }
+        add("OV_HOOD", paper: true, "Вытяжка кухонная") { items in
+            items.poly([DPoint(-3, 0.3), DPoint(3, 0.3), DPoint(1.5, 3), DPoint(-1.5, 3)], closed: true, .ventilation)
+            items.line(DPoint(0, 3), DPoint(0, 0.3), .ventilation)
+        }
         // Ось (кружок с атрибутом марки).
         add("AXIS", paper: true, "Марка оси", { items in
             items.circle(.zero, std.axisBubble / 2, .axisBubble)

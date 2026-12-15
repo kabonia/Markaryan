@@ -169,7 +169,7 @@ struct ApartmentView: View {
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(apartmentID: apartmentID) }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($modelURL)
-        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address) }
+        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering) }
         .alert("Название квартиры", isPresented: $showRename) {
             TextField("Например, квартира на Ленина", text: $newName)
             Button("Сохранить") { store.renameApartment(apartmentID, to: newName) }
@@ -318,7 +318,7 @@ struct ApartmentView: View {
     /// Комплект квартиры этажом, как на экране: планы, разрезы, полы, потолки, ЭОМ, ВК — в просмотре чертежей.
     private func openDrawings(_ layout: ApartmentLayout, name: String) {
         store.track("apartment_drawings")
-        drawingRequest = DrawingRequest(source: .layout(layout, name), name: name, address: store.passport.address)
+        drawingRequest = DrawingRequest(source: .layout(layout, name), name: name, address: store.passport.address, engineering: DrawingExport.engineering(store))
     }
 
     private func shareDXF(_ layout: ApartmentLayout, name: String) {
@@ -326,8 +326,10 @@ struct ApartmentView: View {
             do {
                 let settings = DrawingExportSettings.load()
                 let info = DrawingExport.info(object: name, address: store.passport.address, settings: settings)
+                let engineering = DrawingExport.engineering(store)
                 let url = try await Task.detached(priority: .userInitiated) {
-                    try DrawingExport.write(project: DrawingProject(layout: layout, name: name, info: info), std: settings.resolvedStandard(), dxf: true).dxf ?? URL(fileURLWithPath: "/")
+                    try DrawingExport.write(project: DrawingProject(layout: layout, name: name, info: info, engineering: engineering), std: settings.resolvedStandard(),
+                                            dxf: true).dxf ?? URL(fileURLWithPath: "/")
                 }.value
                 shareFile = SharedFile(url: url)
                 store.track("apartment_dxf")

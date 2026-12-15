@@ -375,6 +375,7 @@
 		AA1000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */; };
 		AA1000000000000000D72001 /* Markaryan/Core/DrawingExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */; };
 		AA1000000000000000D71001 /* Markaryan/Core/DrawingSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */; };
+		AA1000000000000000D72201 /* Markaryan/Core/DrawingEngineering.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D72201 /* Markaryan/Core/DrawingEngineering.swift */; };
 		AA1000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */; };
 		AA1000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */; };
 		AA1000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */; };
@@ -728,6 +729,7 @@
 		AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DrawingSetView.swift; sourceTree = "<group>"; };
 		AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingExport.swift; sourceTree = "<group>"; };
 		AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingSet.swift; sourceTree = "<group>"; };
+		AA2000000000000000D72201 /* Markaryan/Core/DrawingEngineering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingEngineering.swift; sourceTree = "<group>"; };
 		AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingMEP.swift; sourceTree = "<group>"; };
 		AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingViews.swift; sourceTree = "<group>"; };
 		AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingPlans.swift; sourceTree = "<group>"; };
@@ -1101,6 +1103,7 @@
 				AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */,
 				AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */,
 				AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */,
+				AA2000000000000000D72201 /* Markaryan/Core/DrawingEngineering.swift */,
 				AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */,
 				AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */,
 				AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */,
@@ -1775,6 +1778,7 @@
 				AA1000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift in Sources */,
 				AA1000000000000000D72001 /* Markaryan/Core/DrawingExport.swift in Sources */,
 				AA1000000000000000D71001 /* Markaryan/Core/DrawingSet.swift in Sources */,
+				AA1000000000000000D72201 /* Markaryan/Core/DrawingEngineering.swift in Sources */,
 				AA1000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift in Sources */,
 				AA1000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift in Sources */,
 				AA1000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift in Sources */,

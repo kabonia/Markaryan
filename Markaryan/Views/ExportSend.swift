@@ -341,11 +341,15 @@ struct ExportSendSheet: View {
                                    header: ["Статья".tr, "План, ₽".tr, "Факт, ₽".tr], rows: rows)].compactMap { $0 }
         case .drawings:
             if !roomScope, let apartment = apartment(plans) {
-                return [try await DrawingsPDF.renderAsync(apartment: ApartmentLayout(apartment), name: apartment.name, projectName: store.projectDisplayName)]
+                return [try await DrawingsPDF.renderAsync(apartment: ApartmentLayout(apartment), name: apartment.name, projectName: store.projectDisplayName,
+                                                          engineering: DrawingExport.engineering(store))]
             }
             // Чертежи — вне главного потока, по комнате: экран не замирает, индикатор крутится.
             var urls: [URL] = []
-            for plan in plans { urls.append(try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.last, projectName: store.projectDisplayName)) }
+            let engineering = DrawingExport.engineering(store)
+            for plan in plans {
+                urls.append(try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.last, projectName: store.projectDisplayName, engineering: engineering))
+            }
             return urls
         case .dxf:
             if !roomScope, let apartment = apartment(plans) {

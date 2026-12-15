@@ -753,7 +753,9 @@ extension DrawingComposer {
             }
             // Выводы и электроточки на стене (кружки с высотой); у соседних точек — одна подпись.
             var labelled: [DPoint] = []
-            for p in points {
+            let wallKinds: Set<DrawingMEPPoint.Kind> = [.socket, .doubleSocket, .wetSocket, .powerOutlet, .switchOne, .switchTwo, .thermostat, .wallLight,
+                                                        .dataSocket, .tvOutlet, .intercom, .waterOutlet, .drainOutlet]
+            for p in points where wallKinds.contains(p.kind) && (p.room == nil || p.room == room.id) {
                 let rel = p.at - side.start
                 let along = rel.dot(side.direction), off = rel.dot(side.normal)
                 guard along >= 0, along <= side.length, abs(off) < 0.2, p.facing != nil || p.kind == .waterOutlet || p.kind == .drainOutlet else { continue }

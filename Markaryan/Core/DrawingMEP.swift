@@ -11,33 +11,89 @@ extension DrawingComposer {
         case .doubleSocket: return "EL_SOCKET2"
         case .wetSocket: return "EL_SOCKET_IP44"
         case .powerOutlet: return "EL_POWER"
-        case .dataSocket: return "EL_DATA"
         case .switchOne: return "EL_SWITCH"
         case .switchTwo: return "EL_SWITCH2"
+        case .thermostat: return "EL_THERMO"
+        case .heatingMat: return "EL_HEATMAT"
         case .ceilingLight: return "EL_LIGHT"
         case .downlight: return "EL_DOWNLIGHT"
         case .wallLight: return "EL_WALLLIGHT"
+        case .fan: return "EL_FAN"
         case .panel: return "EL_PANEL"
         case .junctionBox: return "EL_JBOX"
+        case .cableRiser: return "EL_RISER"
+        case .lowPanel: return "SS_PANEL"
+        case .dataSocket: return "EL_DATA"
+        case .tvOutlet: return "SS_TV"
+        case .intercom: return "SS_INTERCOM"
+        case .motionSensor: return "SS_MOTION"
+        case .doorContact: return "SS_CONTACT"
         case .waterOutlet, .drainOutlet: return "VK_OUTLET"
         case .riser: return "VK_RISER"
-        case .radiator: return "OV_RADIATOR"
-        case .grille: return "OV_GRILLE"
         case .valve: return "VK_VALVE"
+        case .collector: return "VK_COLLECTOR"
+        case .radiator: return "OV_RADIATOR"
+        case .towelRail: return "OV_TOWEL"
+        case .heatingRiser: return "OV_RISER"
+        case .heatingCollector: return "OV_COLLECTOR"
+        case .boiler: return "OV_BOILER"
+        case .grille: return "OV_GRILLE"
+        case .hood: return "OV_HOOD"
+        case .supplyValve: return "OV_SUPPLY"
         }
     }
 
     static func layer(_ k: DrawingMEPPoint.Kind) -> DLayer {
         switch k {
-        case .socket, .doubleSocket, .wetSocket, .powerOutlet: return .power
-        case .dataSocket: return .lowVoltage
+        case .socket, .doubleSocket, .wetSocket, .powerOutlet, .thermostat, .heatingMat: return .power
+        case .lowPanel, .dataSocket, .tvOutlet, .intercom, .motionSensor, .doorContact: return .lowVoltage
         case .switchOne, .switchTwo: return .switchDevice
-        case .ceilingLight, .downlight, .wallLight: return .lighting
-        case .panel, .junctionBox: return .panel
-        case .waterOutlet, .drainOutlet, .valve: return .plumbingFixture
+        case .ceilingLight, .downlight, .wallLight, .fan: return .lighting
+        case .panel, .junctionBox, .cableRiser: return .panel
+        case .waterOutlet, .drainOutlet, .valve, .collector: return .plumbingFixture
         case .riser: return .riser
-        case .radiator: return .radiator
-        case .grille: return .ventilation
+        case .radiator, .towelRail, .heatingRiser, .heatingCollector, .boiler: return .radiator
+        case .grille, .hood, .supplyValve: return .ventilation
+        }
+    }
+
+    /// Название знака для условных обозначений и спецификаций (ключ каталога строк).
+    static func title(_ k: DrawingMEPPoint.Kind) -> String {
+        switch k {
+        case .socket: return "Розетка с заземляющим контактом"
+        case .doubleSocket: return "Розетка двойная с заземляющим контактом"
+        case .wetSocket: return "Розетка влагозащищённая IP44"
+        case .powerOutlet: return "Вывод кабеля для стационарного электроприёмника"
+        case .switchOne: return "Выключатель одноклавишный"
+        case .switchTwo: return "Выключатель двухклавишный"
+        case .thermostat: return "Терморегулятор тёплого пола"
+        case .heatingMat: return "Электрический тёплый пол"
+        case .ceilingLight: return "Светильник потолочный"
+        case .downlight: return "Светильник точечный"
+        case .wallLight: return "Светильник настенный"
+        case .fan: return "Вытяжной вентилятор"
+        case .panel: return "Щит распределительный"
+        case .junctionBox: return "Коробка распаечная"
+        case .cableRiser: return "Подъём кабелей на этаж"
+        case .lowPanel: return "Слаботочный щит"
+        case .dataSocket: return "Розетка интернета RJ45"
+        case .tvOutlet: return "Розетка ТВ"
+        case .intercom: return "Трубка домофона"
+        case .motionSensor: return "Датчик движения"
+        case .doorContact: return "Датчик открытия двери"
+        case .waterOutlet: return "Вывод под прибор"
+        case .drainOutlet: return "Выпуск канализации"
+        case .riser: return "Стояк"
+        case .valve: return "Кран шаровой"
+        case .collector: return "Коллектор ХВС и ГВС"
+        case .radiator: return "Радиатор отопления"
+        case .towelRail: return "Полотенцесушитель"
+        case .heatingRiser: return "Стояк отопления"
+        case .heatingCollector: return "Коллектор отопления"
+        case .boiler: return "Котёл отопления"
+        case .grille: return "Решётка вытяжная"
+        case .hood: return "Кухонная вытяжка"
+        case .supplyValve: return "Приточный клапан"
         }
     }
 
@@ -51,6 +107,7 @@ extension DrawingComposer {
         case .hotWaterReturn: return (0.85, 0.4, 0.6)
         case .sewer: return (0.42, 0.28, 0.12)
         case .heating: return (0.8, 0.15, 0.15)
+        case .heatingReturn: return (0.2, 0.35, 0.8)
         case .heatingFloor: return (0.9, 0.4, 0.2)
         case .ventilation: return (0.1, 0.55, 0.45)
         }
@@ -71,40 +128,87 @@ extension DrawingComposer {
         var it = planItems(level, style: style, scale: scale)
         guard let src = project.engineering else { return it }
         let k = scale
+        // Занятые места листа: знаки и подписи — новые подписи их обходят.
+        var taken: [DRect] = []
+        let all = src.points(level: level.index)
+        // Мат тёплого пола модель ставит в точку подписи помещения — на плане он под названием помещения.
+        func spot(_ p: DrawingMEPPoint) -> DPoint { p.kind == .heatingMat ? m(p.at) + DPoint(0, -9 * k) : m(p.at) }
+        for p in all where kinds.contains(p.kind) {
+            let at = spot(p)
+            taken.append(DRect(minX: at.x - 3 * k, minY: at.y - 3 * k, maxX: at.x + 3 * k, maxY: at.y + 3 * k))
+        }
+        // Названия помещений (подложка плана) — тоже заняты.
+        for room in level.rooms {
+            taken.append(textBox(std.caps(room.name), at: m(room.label) + DPoint(0, 0.8 * k), height: std.hNormal, k: k, h: .center, v: .middle, angle: 0))
+        }
+        func free(_ r: DRect) -> Bool { !taken.contains { $0.intersects(r) } }
         // Трассы.
         var labelled = Set<String>()
         for run in src.runs(level: level.index) where systems.contains(run.system) {
+            // Т3 идёт рядом с В1, обратка Т2 — рядом с подачей Т1: сдвиг на 0,8 мм листа, чтобы линии не сливались.
+            let lines: [(DrawingSystem, DPoint)] = run.paired && run.system == .heating
+                ? [(.heating, .zero), (.heatingReturn, DPoint(1.0, 1.0) * k)]
+                : [(run.system, run.system == .hotWater || run.system == .heatingReturn ? DPoint(0.8, 0.8) * k : run.system == .hotWaterReturn ? DPoint(1.6, 1.6) * k : .zero)]
             var pts: [DPoint] = []
-            // Т3 идёт рядом с В1 — сдвиг на 0,8 мм листа, чтобы линии не сливались.
-            let shift = run.system == .hotWater ? DPoint(0.8, 0.8) * k : run.system == .hotWaterReturn ? DPoint(1.6, 1.6) * k : .zero
-            for (p, _) in run.path { let q = m(p) + shift; if pts.last.map({ $0.distance(q) > 5 }) ?? true { pts.append(q) } }
+            for (system, shift) in lines {
+                var line: [DPoint] = []
+                for (p, _) in run.path { let q = m(p) + shift; if line.last.map({ $0.distance(q) > 5 }) ?? true { line.append(q) } }
+                guard line.count >= 2 else { continue }
+                it.append(DItem(.polyline(line, closed: false), system.layer, pen: .medium, color: Self.color(system)))
+                if pts.isEmpty { pts = line }
+            }
             guard pts.count >= 2 else { continue }
-            let color = Self.color(run.system)
-            it.append(DItem(.polyline(pts, closed: false), run.system.layer, pen: .medium, color: color))
-            // Подпись: группа и кабель (ЭОМ) или «В1 Ø20», «К1 Ø110 i=0,02» (ВК) — у самого длинного отрезка.
-            var best = (0, 0.0)
-            for i in 0..<(pts.count - 1) { let l = pts[i].distance(pts[i + 1]); if l > best.1 { best = (i, l) } }
-            guard best.1 > 14 * k else { continue }
-            let a = pts[best.0], b = pts[best.0 + 1]
+            // Подпись: группа и кабель (ЭОМ), кабель слаботочки, «В1 Ø20», «К1 Ø110 i=0,02», «Т1, Т2 PEX 16×2,0» —
+            // у длинного отрезка, где свободно, один раз на группу (трубу) в помещении.
+            let segments = (0..<(pts.count - 1)).map { ($0, pts[$0].distance(pts[$0 + 1])) }.filter { $0.1 > 14 * k }.sorted { $0.1 > $1.1 }
+            guard !segments.isEmpty else { continue }
             var label: String
-            if run.system.section == "EOM" {
-                let key = "\(run.circuit ?? 0)"
-                if labelled.contains(key + "\(level.index)") { continue }
-                labelled.insert(key + "\(level.index)")
-                label = (run.circuit.map { std.t("гр.") + "\($0)" } ?? "") + " " + run.size
+            let key: String
+            let room = run.room?.uuidString ?? ""
+            if run.system == .power || run.system == .lighting {
+                key = "c\(run.circuit ?? 0)-\(level.index)"
+                label = (run.circuit.map { std.t("гр.") + "\($0)" } ?? "") + " " + std.cable(run.size)
+            } else if run.system == .lowVoltage {
+                key = "lv-" + run.size + room
+                label = std.cable(run.size)
             } else {
-                label = run.system.code + " " + run.size
+                key = "\(run.system.rawValue)-\(run.size)-\(run.paired)" + room
+                let code = run.paired ? std.pipeCode(.heating) + ", " + std.pipeCode(.heatingReturn) : std.pipeCode(run.system)
+                label = code + " " + std.cable(run.size)
                 if let s = run.slope { label += " i=" + std.decimal(s, 3) }
             }
-            let mid = (a + b) * 0.5
-            let ang = normalAngle((b - a).angle)
-            it.text(label.trimmingCharacters(in: .whitespaces), mid + DPoint.polar(ang).left * (1.6 * k), std.hSmall, .symbolText, h: .center, angle: ang)
+            if labelled.contains(key) { continue }
+            label = label.trimmingCharacters(in: .whitespaces)
+            let width = DrawingText.width(label, height: std.hSmall) * k
+            // Вдоль отрезка у линии; занято (кабели одной трассой) — дальше от линии на выноске; места нет — без подписи
+            // (номер группы есть у точек, кабель — в однолинейной схеме).
+            var placed: (at: DPoint, angle: Double, box: DRect, foot: DPoint?)?
+            search: for (i, length) in segments where length > width + 4 * k {
+                let a = pts[i], b = pts[i + 1]
+                let ang = normalAngle((b - a).angle)
+                for offset in [1.6, 5.5, 9.5] {
+                    for t in [0.5, 0.3, 0.7] {
+                        for side in [1.0, -1.0] {
+                            let base = a + (b - a) * t
+                            let at = base + DPoint.polar(ang).left * ((side > 0 ? offset : -offset - std.hSmall) * k)
+                            let box = textBox(label, at: at, height: std.hSmall, k: k, h: .center, v: .baseline, angle: ang)
+                            if free(box) { placed = (at, ang, box, offset > 2 ? base : nil); break search }
+                        }
+                    }
+                }
+            }
+            if let placed {
+                labelled.insert(key)
+                it.text(label, placed.at, std.hSmall, .symbolText, h: .center, angle: placed.angle)
+                if let foot = placed.foot { it.line(foot, placed.at - DPoint.polar(placed.angle).left * (0.6 * k), .symbolText, pen: .hair) }
+                taken.append(placed.box)
+            }
         }
         // Знаки.
-        let all = src.points(level: level.index)
         var groupsLabelled = Set<String>()
+        var heightNoted: [String: [PlanPoint]] = [:]
         for p in all where kinds.contains(p.kind) {
-            let at = m(p.at)
+            let at = spot(p)
             let kindShown = ceilingKind(p, level: level, points: all)
             var rot = 0.0
             if let f = p.facing { rot = DPoint(f.x, -f.y).angle - 90 }
@@ -113,72 +217,192 @@ extension DrawingComposer {
             let standardH: Double? = [.socket, .doubleSocket, .wetSocket].contains(p.kind) ? 0.3 : [.switchOne, .switchTwo].contains(p.kind) ? 0.9 : nil
             var note: [String] = []
             // Номер группы — у первой точки группы в помещении (дальше по шлейфу он тот же).
-            if let c = p.circuit, [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight].contains(p.kind) {
-                let key = "\(p.room?.uuidString ?? "")-\(c)-\(p.kind == .ceilingLight || p.kind == .downlight || p.kind == .wallLight)"
+            if let c = p.circuit, [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight, .fan, .heatingMat].contains(p.kind) {
+                let key = "\(p.room?.uuidString ?? "")-\(c)-\(p.system == .lighting)"
                 if !groupsLabelled.contains(key) { groupsLabelled.insert(key); note.append(std.t("гр.") + "\(c)") }
             }
-            if let sh = standardH, abs(p.height - sh) > 0.05 { note.append("h=" + std.length(p.height * 1000)) }
-            if p.kind == .panel { note.append(p.label) }
-            if p.kind == .riser { note.append(std.t("Ст") + " " + (p.system?.code ?? "К1") + "-1") }
+            if let sh = standardH, abs(p.height - sh) > 0.05 {
+                // Одинаковые розетки на одной высоте рядом (столешница) — высота один раз на группу знаков.
+                let key = "\(p.room?.uuidString ?? "")-\(p.kind.rawValue)-\(Int((p.height * 100).rounded()))"
+                if !(heightNoted[key] ?? []).contains(where: { $0.distance(to: p.at) < 1.6 }) { note.append("h=" + std.length(p.height * 1000)) }
+                heightNoted[key, default: []].append(p.at)
+            }
+            switch p.kind {
+            case .panel: note.append(std.panelTag(low: false))
+            case .lowPanel: note.append(std.panelTag(low: true))
+            case .riser, .heatingRiser: note.append(std.riserTag(p.label, system: p.system))
+            case .radiator, .grille, .supplyValve: if !p.label.isEmpty { note.append(std.data(p.label)) }
+            case .heatingMat: if p.value != nil { note.append(std.decimal((p.value ?? 0) / 1000, 2) + " " + std.t("кВт")) }
+            default: break
+            }
+            if p.assumed { note.append("*") }
             if !note.isEmpty {
+                // Подпись — от стены в помещение; занято — дальше, вбок, иначе на выноске.
+                let text = note.joined(separator: " ")
                 let dir = p.facing.map { DPoint($0.x, -$0.y) } ?? DPoint(1, 1).unit
-                it.text(note.joined(separator: " "), at + dir * (5.5 * k) + DPoint(1.2 * k, 0), std.hSmall, .symbolText, v: .middle)
+                let side = DPoint(-dir.y, dir.x)
+                var spot: (DPoint, DRect)?
+                let tries: [DPoint] = [dir * 5.5, dir * 5.5 + side * 4, dir * 5.5 - side * 4, dir * 9, dir * 9 + side * 5, dir * 9 - side * 5, dir * 12.5,
+                                       dir * 12.5 + side * 7, dir * 12.5 - side * 7, dir * 16]
+                for d in tries {
+                    let q = at + d * k + DPoint(1.2 * k, 0)
+                    let box = textBox(text, at: q, height: std.hSmall, k: k, h: .left, v: .middle, angle: 0)
+                    if free(box) { spot = (q, box); break }
+                }
+                let q = spot?.0 ?? at + dir * (16 * k) + DPoint(1.2 * k, 0)
+                let box = spot?.1 ?? textBox(text, at: q, height: std.hSmall, k: k, h: .left, v: .middle, angle: 0)
+                if q.distance(at) > 8 * k { it.line(at + (q - at).unit * (3 * k), q - DPoint(0.6 * k, 0), .symbolText, pen: .hair) }
+                it.text(text, q, std.hSmall, .symbolText, v: .middle)
+                taken.append(box)
             }
         }
         return it
     }
 
+    /// Рамка подписи в координатах модели (для обхода наложений): ширина по шрифту, поворот — по углу текста.
+    func textBox(_ s: String, at p: DPoint, height h: Double, k: Double, h align: DHAlign, v: DVAlign, angle: Double) -> DRect {
+        let w = DrawingText.width(s, height: h) * k
+        let hh = h * k
+        let x0: Double = align == .left ? 0 : align == .center ? -w / 2 : -w
+        let y0: Double
+        switch v {
+        case .baseline: y0 = -0.3 * hh
+        case .bottom: y0 = 0
+        case .middle: y0 = -0.65 * hh
+        case .top: y0 = -1.3 * hh
+        }
+        let corners = [DPoint(x0, y0), DPoint(x0 + w, y0), DPoint(x0 + w, y0 + 1.3 * hh), DPoint(x0, y0 + 1.3 * hh)]
+        let a = angle * .pi / 180, cs = cos(a), sn = sin(a)
+        var box = DRect.empty
+        for q in corners { box = box.union(DPoint(p.x + q.x * cs - q.y * sn, p.y + q.x * sn + q.y * cs)) }
+        // Зазор между подписями — 0,8 мм листа.
+        return DRect(minX: box.minX - 0.8 * k, minY: box.minY - 0.4 * k, maxX: box.maxX + 0.8 * k, maxY: box.maxY + 0.4 * k)
+    }
+
     // MARK: Однолинейная схема щита (ГОСТ 21.613, форма таблицы под схемой)
 
-    func singleLineDiagram(in area: DRect) -> [DItem] {
-        var it: [DItem] = []
-        guard let src = project.engineering else { return it }
+    /// Столбцы схемы: сначала группы без УЗО (освещение сухих комнат), потом группы за каждым УЗО, потом дифавтоматы.
+    func diagramColumns() -> [(circuit: DrawingCircuit, rcd: DrawingRCD?)] {
+        guard let src = project.engineering else { return [] }
         let groups = src.circuits()
-        guard !groups.isEmpty else { return it }
+        let rcds = src.rcds()
+        var out: [(circuit: DrawingCircuit, rcd: DrawingRCD?)] = groups.filter { $0.rcdNumber == nil && $0.leakage == nil }.map { ($0, nil) }
+        for r in rcds { out += groups.filter { $0.rcdNumber == r.number }.map { ($0, r) } }
+        out += groups.filter { g in !out.contains { $0.circuit.number == g.number } }.map { ($0, nil) }
+        return out
+    }
+
+    /// Сколько групп помещается на лист схемы.
+    func diagramCapacity(_ area: DRect) -> Int { max(4, Int((area.width - 40) / 13)) }
+
+    /// Однолинейная схема щита (ГОСТ 21.613; аппараты — ГОСТ 2.755): ввод и вводной аппарат, реле напряжения, шина,
+    /// групповые УЗО со своими группами, дифавтоматы, автоматы; под схемой — таблица групп. `columns` — часть групп
+    /// (большой щит — на нескольких листах), `first` — лист с вводом.
+    func singleLineDiagram(in area: DRect, columns: [(circuit: DrawingCircuit, rcd: DrawingRCD?)], first: Bool = true) -> [DItem] {
+        var it: [DItem] = []
+        guard let src = project.engineering, !columns.isEmpty else { return it }
+        let panel = src.panel
+        let three = (panel?.phases ?? 1) == 3
         let L = DLayer.powerWire
         let headW = 36.0
-        let colW = min(22, max(14, (area.width - headW) / Double(groups.count)))
-        let rows: [(String, Double)] = [("Обозначение", 8), ("Аппарат защиты", 12), ("Кабель, марка, сечение", 14), ("Длина, м", 8), ("Руст, кВт", 8), ("Наименование", 26)]
+        let colW = min(22, max(12, (area.width - headW - 4) / Double(columns.count)))
+        var rows: [(String, Double)] = [("Обозначение", 8), ("Аппарат защиты", 14), ("Кабель, марка, сечение", 14), ("Длина, м", 8),
+                                        ("Руст, кВт", 8), ("Iр, А", 8)]
+        if three { rows.append(("Фаза", 8)) }
+        rows.append(("Наименование", 26))
         let tableH = rows.reduce(0) { $0 + $1.1 }
-        // Схема по высоте — посередине поля: шина, аппараты, таблица.
-        let total = tableH + 52 + 32
+        // По высоте — посередине поля: таблица, аппараты групп, УЗО, шина, ввод.
+        let total = tableH + 62 + 36
         let tableTop = area.minY + max(2, (area.height - total) / 2) + tableH
-        let busY = tableTop + 52
+        let busY = tableTop + 62
         let x0 = area.minX + headW
-        // Ввод: вводной выключатель, шина.
-        it.line(DPoint(area.minX + 4, busY + 30), DPoint(area.minX + 4, busY), L, pen: .medium)
-        it.line(DPoint(area.minX + 4, busY), DPoint(x0 + colW * Double(groups.count), busY), L, pen: .thick)
-        breaker(at: DPoint(area.minX + 4, busY + 16), into: &it, layer: L)
-        it.text("QS1", DPoint(area.minX + 7, busY + 17), std.hSmall, .symbolText)
-        it.text(std.t("Ввод") + ": " + std.data(src.inlet), DPoint(area.minX + 7, busY + 27), std.hSmall, .symbolText, maxWidth: x0 + colW * Double(groups.count) - area.minX - 10)
-        it.text(std.t("Щит квартирный") + " ЩК", DPoint(area.minX + 7, busY + 4), std.hNormal, .symbolText)
-        for (i, g) in groups.enumerated() {
-            let x = x0 + colW * (Double(i) + 0.5)
-            it.line(DPoint(x, busY), DPoint(x, tableTop), L, pen: .medium)
-            breaker(at: DPoint(x, busY - 14), into: &it, layer: L)
-            if !g.rcd.isEmpty {
-                // УЗО/АВДТ: прямоугольник вокруг аппарата.
-                it.rect(DRect(x: x - 3.5, y: busY - 22, w: 7, h: 14), L, pen: .thin, type: .dashed)
+        let right = x0 + colW * Double(columns.count)
+        let tag = std.panelTag(low: false)
+        // Ввод: вводной аппарат, реле напряжения, шина.
+        if first {
+            let inX = area.minX + 6
+            it.line(DPoint(inX, busY + 34), DPoint(inX, busY), L, pen: .medium)
+            breaker(at: DPoint(inX, busY + 24), into: &it, layer: L)
+            it.text("QF1", DPoint(inX + 3, busY + 25), std.hSmall, .symbolText)
+            if let main = panel?.main { it.text(main, DPoint(inX + 3, busY + 21), std.hSmall, .symbolText) }
+            if panel?.voltageRelay == true {
+                it.rect(DRect(x: inX - 2.5, y: busY + 8, w: 5, h: 6), L, pen: .thin)
+                it.text("U", DPoint(inX, busY + 11), 2.5, .symbolText, h: .center, v: .middle)
+                it.text("KV1", DPoint(inX + 3.5, busY + 11), std.hSmall, .symbolText, v: .middle)
             }
-            // Нагрузка: стрелка вниз к таблице.
+            it.text(std.t("Ввод") + ": " + std.data(src.inlet), DPoint(inX + 3, busY + 31), std.hSmall, .symbolText, maxWidth: right - inX - 6)
+            var title = std.t("Щит квартирный") + " " + tag
+            if let p = panel {
+                title += ", " + (p.spaces ? std.t("мест") : std.t("модулей")) + " \(p.enclosure) (" + std.t("занято") + " \(p.modules))"
+            }
+            it.text(title, DPoint(area.minX + 1, busY + 39), std.hNormal, .symbolText, maxWidth: right - area.minX - 2)
+        } else {
+            it.text(std.t("Щит квартирный") + " " + tag + " (" + std.t("продолжение") + ")", DPoint(area.minX + 1, busY + 39), std.hNormal, .symbolText)
+        }
+        it.line(DPoint(first ? area.minX + 6 : x0 - 4, busY), DPoint(right, busY), L, pen: .thick)
+        // Группы: столбцы; у групп за общим УЗО — УЗО на отводе от шины и своя шинка.
+        let breakerY = busY - 34
+        var k = 0
+        while k < columns.count {
+            let rcd = columns[k].rcd
+            var end = k
+            while end + 1 < columns.count, let r = rcd, columns[end + 1].rcd?.number == r.number { end += 1 }
+            let xa = x0 + colW * (Double(k) + 0.5), xb = x0 + colW * (Double(end) + 0.5)
+            if let r = rcd {
+                let xm = (xa + xb) / 2
+                let subY = busY - 22
+                it.line(DPoint(xm, busY), DPoint(xm, subY), L, pen: .medium)
+                rcdSymbol(at: DPoint(xm, busY - 10), into: &it, layer: L)
+                it.text("QD\(r.number)", DPoint(xm + 3.6, busY - 8), std.hSmall, .symbolText)
+                it.text(std.data("\(r.rating) А, \(r.leakage) мА") + ", " + r.type, DPoint(xm + 3.6, busY - 12), std.hSmall, .symbolText,
+                        maxWidth: max(colW * Double(end - k + 1) - 5, 16))
+                it.line(DPoint(min(xa, xm), subY), DPoint(max(xb, xm), subY), L, pen: .medium)
+                for i in k...end {
+                    let x = x0 + colW * (Double(i) + 0.5)
+                    it.line(DPoint(x, subY), DPoint(x, tableTop), L, pen: .medium)
+                    breaker(at: DPoint(x, breakerY), into: &it, layer: L)
+                }
+            } else {
+                let x = xa
+                it.line(DPoint(x, busY), DPoint(x, tableTop), L, pen: .medium)
+                breaker(at: DPoint(x, breakerY), into: &it, layer: L)
+                if columns[k].circuit.rcdNumber == nil && (columns[k].circuit.leakage != nil || columns[k].circuit.gfci) {
+                    // Дифавтомат: знак дифференциального тока рядом с аппаратом.
+                    it.rect(DRect(x: x + 1.2, y: breakerY - 2, w: 3.2, h: 4), L, pen: .thin)
+                    it.line(DPoint(x, breakerY), DPoint(x + 1.2, breakerY), L, pen: .thin)
+                }
+            }
+            k = end + 1
+        }
+        for i in columns.indices {
+            let x = x0 + colW * (Double(i) + 0.5)
             it.poly([DPoint(x - 1.2, tableTop + 3), DPoint(x, tableTop), DPoint(x + 1.2, tableTop + 3)], L, pen: .thin)
         }
-        // Таблица.
+        // Таблица групп.
         var y = tableTop
-        it.line(DPoint(area.minX, y), DPoint(x0 + colW * Double(groups.count), y), .table, pen: .thick)
+        it.line(DPoint(area.minX, y), DPoint(right, y), .table, pen: .thick)
+        let phases = ["L1", "L2", "L3"]
         for (ri, row) in rows.enumerated() {
             let y1 = y - row.1
             it.text(std.t(row.0), DPoint(area.minX + 1.2, (y + y1) / 2), std.hSmall, .table, v: .middle, maxWidth: headW - 2.4)
-            for (i, g) in groups.enumerated() {
+            for (i, column) in columns.enumerated() {
+                let g = column.circuit
                 let cx = x0 + colW * (Double(i) + 0.5)
                 let value: String
-                switch ri {
-                case 0: value = (g.rcd.isEmpty ? "QF" : "QFD") + "\(g.number)"
-                case 1: value = std.data(g.rcd.isEmpty ? g.breaker : g.breaker + " " + g.rcd.replacingOccurrences(of: "УЗО ", with: ""))
-                case 2: value = g.cable
-                case 3: value = g.length > 0 ? std.decimal(g.length * 1.1, 0) : ""
-                case 4: value = g.power > 0 ? std.decimal(g.power, 2) : ""
-                default: value = std.t("гр.") + "\(g.number). " + std.data(g.title)
+                switch row.0 {
+                case "Обозначение": value = (column.rcd == nil && (g.leakage != nil || g.gfci) ? "QFD" : "QF") + "\(g.number + 1)"
+                case "Аппарат защиты":
+                    var v = g.breaker
+                    if let mA = g.leakage, column.rcd == nil, !g.gfci { v += ", \(mA) " + std.t("мА") }
+                    if g.gfci { v += " GFCI" }
+                    if g.afci { v += " AFCI" }
+                    value = std.data(v)
+                case "Кабель, марка, сечение": value = std.cable(g.cable)
+                case "Длина, м": value = g.length > 0 ? std.decimal(g.length * 1.15, 0) : ""
+                case "Руст, кВт": value = g.power > 0 ? std.decimal(g.power, 2) : ""
+                case "Iр, А": value = g.power > 0 ? std.decimal(g.power * 1000 / (g.voltage * 0.95), 1) : ""
+                case "Фаза": value = g.poles >= 2 ? "L1, L2" : phases[max(0, min(2, g.phase - 1))]
+                default: value = std.t("гр.") + "\(g.number). " + std.circuitTitle(g)
                 }
                 let lines = DrawingText.wrap(value, height: std.hSmall, maxWidth: colW - 1.6)
                 let n = Double(lines.count)
@@ -187,14 +411,29 @@ extension DrawingComposer {
                 }
             }
             y = y1
-            it.line(DPoint(area.minX, y), DPoint(x0 + colW * Double(groups.count), y), .table, pen: ri == rows.count - 1 ? .thick : .thin)
+            it.line(DPoint(area.minX, y), DPoint(right, y), .table, pen: ri == rows.count - 1 ? .thick : .thin)
         }
-        for i in 0...groups.count {
+        for i in 0...columns.count {
             let x = x0 + colW * Double(i)
-            it.line(DPoint(x, tableTop), DPoint(x, y), .table, pen: i == 0 || i == groups.count ? .thick : .thin)
+            it.line(DPoint(x, tableTop), DPoint(x, y), .table, pen: i == 0 || i == columns.count ? .thick : .thin)
         }
         it.line(DPoint(area.minX, tableTop), DPoint(area.minX, y), .table, pen: .thick)
+        // Примечания под таблицей: длина кабеля с запасом, разрешённая мощность.
+        var notes = [std.t("Длина кабеля — по трассам плана с запасом 15 %.")]
+        if panel?.powerAssumed == true { notes.append(std.t("Разрешённая мощность принята типовой — уточните по договору с сетевой компанией.")) }
+        for (i, line) in notes.enumerated() {
+            it.text("\(i + 1). " + line, DPoint(area.minX, y - 5 - Double(i) * 4.5), std.hSmall, .note, maxWidth: right - area.minX)
+        }
         return it
+    }
+
+    /// УЗО на линии (ГОСТ 2.755): контакт выключателя и знак дифференциального тока.
+    private func rcdSymbol(at p: DPoint, into it: inout [DItem], layer: DLayer) {
+        it.append(DItem(.fill([[p + DPoint(-0.9, -3), p + DPoint(0.9, -3), p + DPoint(0.9, 3), p + DPoint(-0.9, 3)]], gray: 1), layer))
+        it.line(p + DPoint(0, -3), p + DPoint(-3, 3), layer, pen: .medium)
+        it.rect(DRect(x: p.x - 3.4, y: p.y - 4.2, w: 6.8, h: 8.4), layer, pen: .thin, type: .dashed)
+        it.line(p + DPoint(-3.4, 0), p + DPoint(-5.2, 0), layer, pen: .thin)
+        it.circle(p + DPoint(-6.2, 0), 1, layer, pen: .thin)
     }
 
     /// Автоматический выключатель на вертикальной линии (ГОСТ 2.755: контакт с крестиком).
@@ -351,77 +590,49 @@ extension DrawingComposer {
 
     // MARK: Спецификации (ГОСТ 21.110: Поз. | Наименование и техническая характеристика | Тип, марка | Код | Завод | Ед. | Кол. | Масса | Прим.)
 
-    var specColumns: [Column] {
-        [Column(title: std.t("Поз."), width: 12, align: .center), Column(title: std.t("Наименование и техническая характеристика"), width: 78),
-         Column(title: std.t("Тип, марка, обозначение документа"), width: 36), Column(title: std.t("Ед. изм."), width: 12, align: .center),
-         Column(title: std.t("Кол."), width: 14, align: .center), Column(title: std.t("Примечание"), width: 24)]
+    /// Графы спецификации: СПДС — форма 1 ГОСТ 21.110 во всю ширину поля (код, поставщик и масса — пустые: их нет в модели);
+    /// ISO, США, КНР — позиция, наименование, тип, ед., кол., примечание.
+    func specColumns(width: Double) -> [Column] {
+        if std.kind == .spds {
+            return [Column(title: std.t("Поз."), width: 20, align: .center), Column(title: std.t("Наименование и техническая характеристика"), width: max(90, width - 265)),
+                    Column(title: std.t("Тип, марка, обозначение документа, опросного листа"), width: 60), Column(title: std.t("Код продукции"), width: 35, align: .center),
+                    Column(title: std.t("Поставщик"), width: 45), Column(title: std.t("Ед. измерения"), width: 20, align: .center),
+                    Column(title: std.t("Кол."), width: 20, align: .center), Column(title: std.t("Масса 1 ед., кг"), width: 25, align: .center),
+                    Column(title: std.t("Примечание"), width: 40)]
+        }
+        return [Column(title: std.t("Поз."), width: 15, align: .center), Column(title: std.t("Наименование и техническая характеристика"), width: max(90, width - 165)),
+                Column(title: std.t("Тип, марка, обозначение документа"), width: 60), Column(title: std.t("Ед. изм."), width: 18, align: .center),
+                Column(title: std.t("Кол."), width: 22, align: .center), Column(title: std.t("Примечание"), width: 50)]
     }
 
-    func eomSpecRows() -> [[String]] {
-        guard let src = project.engineering else { return [] }
-        var rows: [[String]] = []
-        let all = project.levels.flatMap { src.points(level: $0.index) }
-        let titles: [(DrawingMEPPoint.Kind, String, String)] = [
-            (.socket, "Розетка штепсельная с заземляющим контактом 16 А, скрытой установки", "IP20"),
-            (.doubleSocket, "Розетка штепсельная двойная с заземляющим контактом 16 А", "IP20"),
-            (.wetSocket, "Розетка с заземляющим контактом и крышкой 16 А", "IP44"),
-            (.powerOutlet, "Вывод кабеля для стационарного электроприёмника", ""),
-            (.switchOne, "Выключатель одноклавишный 10 А, скрытой установки", ""),
-            (.switchTwo, "Выключатель двухклавишный 10 А, скрытой установки", ""),
-            (.ceilingLight, "Светильник потолочный (по дизайн‑проекту)", ""),
-            (.downlight, "Светильник точечный встраиваемый (по дизайн‑проекту)", ""),
-            (.wallLight, "Светильник настенный (бра)", ""),
-            (.junctionBox, "Коробка распаечная для скрытой проводки", ""),
-            (.panel, "Щит квартирный распределительный ЩРВ", "")]
-        var pos = 0
-        for (kind, title, type) in titles {
-            let n = all.filter { $0.kind == kind }.count
-            guard n > 0 else { continue }
-            pos += 1
-            rows.append(["\(pos)", std.t(title), type, std.t("шт."), "\(n)", ""])
-        }
-        var cables: [String: Double] = [:]
-        for l in project.levels { for r in src.runs(level: l.index) where r.system.section == "EOM" { cables[r.size, default: 0] += pathLength(r) } }
-        for (size, len) in cables.sorted(by: { $0.key < $1.key }) {
-            pos += 1
-            rows.append(["\(pos)", std.t("Кабель") + " " + size, "", std.t("м"), "\(Int((len * 1.1).rounded(.up)))", std.t("с запасом 10 %")])
-        }
-        var breakers: [String: Int] = [:]
-        for g in src.circuits() { breakers[g.rcd.isEmpty ? g.breaker : g.breaker + " " + g.rcd, default: 0] += 1 }
-        for (b, n) in breakers.sorted(by: { $0.key < $1.key }) {
-            pos += 1
-            let isRcd = b.contains("мА")
-            rows.append(["\(pos)", std.t(isRcd ? "Автоматический выключатель дифференциального тока (АВДТ)" : "Автоматический выключатель") + " " + std.data(b), "", std.t("шт."), "\(n)", ""])
-        }
-        return rows
+    /// Строка спецификации под графы стандарта: [поз., наименование, тип, ед., кол., примечание].
+    func specRow(_ r: [String]) -> [String] {
+        guard std.kind == .spds, r.count == 6 else { return r }
+        return [r[0], r[1], r[2], "", "", r[3], r[4], "", r[5]]
     }
 
-    func vkSpecRows() -> [[String]] {
+    /// Строки спецификации раздела из модели: части раздела (электрика и слаботочка), группы («Кабель», «Щит»…), позиции.
+    func specRows(_ section: String) -> [[String]] {
         guard let src = project.engineering else { return [] }
+        let lines = src.spec(section)
         var rows: [[String]] = []
-        var pipes: [String: Double] = [:]
-        for l in project.levels {
-            for r in src.runs(level: l.index) where r.system.section == "VK" { pipes[r.system.code + "|" + r.size, default: 0] += pathLength(r) }
-        }
+        let parts = Set(lines.map(\.part))
+        var part = "", group = ""
         var pos = 0
-        for (key, len) in pipes.sorted(by: { $0.key < $1.key }) {
-            let parts = key.split(separator: "|").map(String.init)
-            let code = parts.first ?? "", size = parts.count > 1 ? parts[1] : ""
+        for line in lines {
+            if parts.count > 1 && line.part != part {
+                part = line.part
+                group = ""
+                rows.append(["", std.caps(std.t(part)), "", "", "", ""])
+            }
+            if line.group != group {
+                group = line.group
+                rows.append(["", std.t(group) + ":", "", "", "", ""])
+            }
             pos += 1
-            let title = code == "К1" ? std.t("Труба канализационная полипропиленовая") + " " + size : std.t("Трубопровод") + " " + code + " " + size
-            rows.append(["\(pos)", title, code == "К1" ? "ГОСТ 32414" : std.t("PP‑R PN20 / PEX — по выбору"), std.t("м"), "\(Int((len * 1.1).rounded(.up)))", std.t("с запасом 10 %")])
-        }
-        var fixtures: [String: Int] = [:]
-        for room in project.allRooms { for f in room.proposal?.furniture ?? [] { if let b = Self.fixtureBlock(f), b.hasPrefix("SAN") || b == "EQ_WASHER" { fixtures[b, default: 0] += 1 } } }
-        let names = ["SAN_WC": "Унитаз", "SAN_BASIN": "Умывальник", "SAN_BATH": "Ванна", "SAN_SHOWER": "Душевой поддон / трап", "SAN_SINK": "Мойка кухонная", "EQ_WASHER": "Стиральная машина (подключение)"]
-        for (b, n) in fixtures.sorted(by: { $0.key < $1.key }) {
-            pos += 1
-            rows.append(["\(pos)", std.t(names[b] ?? b), "", std.t("компл."), "\(n)", ""])
-        }
-        let outlets = project.levels.flatMap { src.points(level: $0.index) }.filter { $0.kind == .waterOutlet }.count
-        if outlets > 0 {
-            pos += 1
-            rows.append(["\(pos)", std.t("Кран шаровой на подводке к прибору"), "", std.t("шт."), "\(outlets)", ""])
+            let q = line.quantity
+            let quantity = abs(q - q.rounded()) < 1e-6 ? "\(Int(q.rounded()))" : std.decimal(q, 1)
+            rows.append(["\(pos)", std.t(line.name), std.data(line.variant), std.t(line.unit), quantity, line.note.isEmpty ? "" : std.t(line.note)])
         }
         return rows
     }

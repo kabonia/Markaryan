@@ -47,19 +47,20 @@ enum DrawingsPDF {
 
     /// Чертежи вне главного потока: 8–10 листов A3 на комнату (раскладка плитки, развёртки, электрика) — на главном
     /// потоке экран замирал на время сборки, а индикатор «Собираем» даже не успевал появиться.
-    static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName) }.value
+    static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName, engineering: engineering) }.value
     }
 
-    static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName) }.value
+    static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName, engineering: engineering) }.value
     }
 
-    /// Комплект листов комнаты новым движком (`DrawingSet`): стандарт, стадия и штамп — из настроек выгрузки и профиля.
-    static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String) throws -> URL {
+    /// Комплект листов комнаты новым движком (`DrawingSet`): стандарт, стадия и штамп — из настроек выгрузки и профиля;
+    /// инженерные сети — расчёт модели «Инженерных сетей» по комнатам объекта (`engineering`), иначе по самой комнате.
+    static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil) throws -> URL {
         let settings = DrawingExportSettings.load()
         let info = DrawingExport.info(object: [projectName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
-        let project = DrawingProject(room: plan, proposal: original, info: info)
+        let project = DrawingProject(room: plan, proposal: original, info: info, engineering: engineering)
         return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
     }
 
@@ -67,10 +68,10 @@ enum DrawingsPDF {
 
     /// The apartment on one sheet: every room where the scan saw it, partitions and doors once, room numbers, names
     /// and areas, the overall dimensions and the room schedule (экспликация помещений).
-    static func render(apartment: ApartmentLayout, name: String, projectName: String) throws -> URL {
+    static func render(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil) throws -> URL {
         let settings = DrawingExportSettings.load()
         let info = DrawingExport.info(object: [projectName, name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
-        let project = DrawingProject(layout: apartment, name: name, info: info)
+        let project = DrawingProject(layout: apartment, name: name, info: info, engineering: engineering)
         return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
     }
 

@@ -2,6 +2,7 @@ name: Образцы чертежей
 
 # Комплект чертежей демо‑объектов («Дом в соснах» и квартира) по стандартам РФ (СПДС), ISO, США и КНР:
 # PDF, DXF, IFC и PNG каждого листа — в ветку drawing-samples, чтобы посмотреть глазами до выкладки.
+# Листы ЭОМ, ВК, ОВ — из модели «Инженерных сетей» (Engineering*.swift), поэтому её правки тоже пересобирают образцы.
 # Работает на Ubuntu в контейнере Swift (Mac‑раннеры не нужны): движок чертежей — только Foundation.
 
 on:
@@ -10,6 +11,7 @@ on:
     branches: [claude/drawings-pro]
     paths:
       - Markaryan/Core/Drawing*.swift
+      - Markaryan/Core/Engineering*.swift
       - Tests/Drawings/**
       - Tests/DrawingSamples/**
       - tools/drawings/**
