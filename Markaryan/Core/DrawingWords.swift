@@ -43,6 +43,26 @@ extension DrawingStandard {
         }
     }
 
+    /// Данные инженерии (названия групп, ввод) — пословно на язык листа: «Розетки санузлов 1 эт.» → «Receptacles bathrooms fl. 1».
+    func data(_ text: String) -> String {
+        guard language != .ru else { return text }
+        let words: [(String, (String, String, String))] = [
+            ("Освещение", ("Lighting", "Alumbrado", "照明")), ("Розетки", ("Receptacles", "Enchufes", "插座")),
+            ("санузлов", ("bathrooms", "baños", "卫生间")), ("кухни", ("kitchen", "cocina", "厨房")),
+            ("Варочная панель", ("Cooktop", "Placa de cocción", "灶台")), ("Духовой шкаф", ("Oven", "Horno", "烤箱")),
+            ("Посудомоечная машина", ("Dishwasher", "Lavavajillas", "洗碗机")), ("Стиральная машина", ("Washing machine", "Lavadora", "洗衣机")),
+            ("Водонагреватель", ("Water heater", "Termo", "热水器")), ("эт.", ("fl.", "pl.", "层")),
+            ("Ввод", ("Service", "Acometida", "进线")), ("3ф 400 В", ("3-ph 400 V", "trifásica 400 V", "三相 400V")),
+            ("1ф 230 В", ("1-ph 230 V", "monofásica 230 V", "单相 230V")), ("Рр", ("P", "P", "P")), ("кВт", ("kW", "kW", "kW")),
+            ("УЗО", ("RCD", "Dif.", "漏保")), ("мА", ("mA", "mA", "mA"))]
+        var r = text
+        for (ru, tr) in words {
+            let v = language == .en ? tr.0 : language == .es ? tr.1 : tr.2
+            r = r.replacingOccurrences(of: ru, with: v)
+        }
+        return r
+    }
+
     func openingMark(_ n: Int) -> String {
         switch kind { case .spds: return "ПР‑\(n)"; case .gb: return "DK\(n)"; default: return "O\(n)" }
     }

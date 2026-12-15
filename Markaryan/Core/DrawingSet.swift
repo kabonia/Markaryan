@@ -223,6 +223,7 @@ extension DrawingComposer {
         switch std.kind {
         case .gb: return ["一", "二", "三", "四", "五"][min(4, level.index)] + "层"
         case .us: return ["FIRST", "SECOND", "THIRD", "FOURTH"][min(3, level.index)] + " FLOOR"
+        case .iso: return (std.language == .es ? "planta " : "level ") + "\(level.index + 1)"
         default: return "\(level.index + 1) " + std.t("этажа")
         }
     }
@@ -238,6 +239,8 @@ extension DrawingComposer {
                       "План расстановки мебели": "FURNITURE PLAN", "План монтажа перегородок": "NEW PARTITIONS PLAN", "План розеточной сети": "POWER PLAN",
                       "План сети освещения": "LIGHTING PLAN", "План сетей водопровода и канализации": "PLUMBING PLAN", "План отопления и вентиляции": "HVAC PLAN"]
             return levelName(level) + " " + (us[base] ?? std.t(base).uppercased())
+        case .iso:
+            return std.t(base) + (project.levels.count > 1 || project.kind == .house ? " — " + levelName(level) : "")
         default:
             return std.t(base) + " " + levelName(level)
         }
@@ -363,7 +366,7 @@ extension DrawingComposer {
                                          side: { f in tileTable(room, at: DPoint(f.side.minX, f.side.maxY), width: f.side.width) }) { sheets.append(s) }
                 }
                 if wet || kitchen {
-                    let probe = elevationItems(room, level: level, tiles: wet, kitchen: kitchen, scale: 50)
+                    let probe = elevationItems(room, level: level, tiles: wet, kitchen: kitchen, scale: 25)
                     let title = std.t("Развёртки стен") + ". " + room.number + " " + room.name
                     if let s = viewSheet(title: title, kind: kitchen && !wet ? "kitchen" : "elevation", viewTitle: title, model: probe.box, margin: (0, 0, 0, 0), sideWidth: 0,
                                          scales: std.imperial ? [24, 48, 96] : [25, 50, 75, 100], keepScale: false,

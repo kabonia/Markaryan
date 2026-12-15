@@ -665,7 +665,8 @@ extension DrawingComposer {
                 it.text(f.name, DPoint(fr.center.x, fr.maxY - 4 * k), std.hSmall, .text, h: .center, maxWidth: fr.width / k - 1)
                 items.append((fr.minX, fr.maxX))
             }
-            // Выводы и электроточки на стене (кружки с высотой).
+            // Выводы и электроточки на стене (кружки с высотой); у соседних точек — одна подпись.
+            var labelled: [DPoint] = []
             for p in points {
                 let rel = p.at - side.start
                 let along = rel.dot(side.direction), off = rel.dot(side.normal)
@@ -674,7 +675,10 @@ extension DrawingComposer {
                 let layer: DLayer = p.system?.layer ?? .power
                 it.circle(c, 1.2 * k, layer, pen: .thin)
                 if p.kind == .drainOutlet || p.kind == .waterOutlet { it.append(DItem(.fill([DGeom.arcPoints(c, 1.2 * k, 0, 360, step: 30)], gray: 0), layer)) }
-                it.text("h=" + std.length(p.height * 1000), c + DPoint(1.8 * k, 0.6 * k), std.hSmall, .text)
+                if !labelled.contains(where: { $0.distance(c) < 6 * k }) {
+                    labelled.append(c)
+                    it.text("h=" + std.length(p.height * 1000), c + DPoint(1.8 * k, 0.6 * k), std.hSmall, .text)
+                }
             }
             // Размеры: длина стены снизу, высота слева, цепочка проёмов и мебели сверху.
             it.dim(DPoint(r.minX, 0), DPoint(r.maxX, 0), line: DPoint(r.minX, -std.dim.firstOffset * k), angle: 0)

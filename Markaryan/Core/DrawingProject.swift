@@ -306,7 +306,12 @@ protocol DrawingEngineeringSource {
 struct DrawingAppEngineering: DrawingEngineeringSource {
     private var byLevel: [Int: ([DrawingMEPPoint], [DrawingMEPRun])] = [:]
     private var groups: [DrawingCircuit] = []
-    var inlet: String { "Ввод 1ф 230 В, Рр ≈ \(String(format: "%.1f", groups.reduce(0) { $0 + $1.power } * 0.6).replacingOccurrences(of: ".", with: ",")) кВт" }
+    /// Расчётная мощность с коэффициентом спроса 0,6; больше 15 кВт — трёхфазный ввод (СП 256.1325800, табл. 7.1 — ориентир).
+    var inlet: String {
+        let p = groups.reduce(0) { $0 + $1.power } * 0.6
+        let phase = p > 15 ? "3ф 400 В" : "1ф 230 В"
+        return "\(phase), Рр ≈ " + String(format: "%.1f", p).replacingOccurrences(of: ".", with: ",") + " кВт"
+    }
 
     init(levels: [DrawingProject.Level]) {
         // Группы щита на весь объект: освещение и розетки — по этажам, мокрые зоны — с УЗО, мощные — отдельными линиями.
@@ -336,7 +341,13 @@ struct DrawingAppEngineering: DrawingEngineeringSource {
                     let isLight = t.contains("освещ") || t.contains("свет")
                     let key: String, title: String, breaker: String, rcd: String
                     if isLight { key = "L\(level.index)"; title = "Освещение" + floorTag; breaker = "C10"; rcd = "" }
-                    else if dedicated { key = "D\(room.id)\(c.number)"; title = c.title + " (" + room.name + ")"; breaker = c.breaker; rcd = "УЗО 30 мА" }
+                    else if dedicated {
+                        key = "D\(room.id)\(c.number)"; title = c.title + " (" + room.name + ")"
+                        // «C16 + УЗО 30 мА» у планировщика — аппарат и УЗО уже в строке.
+                        let parts = c.breaker.components(separatedBy: " + ")
+                        breaker = parts.first ?? c.breaker
+                        rcd = parts.count > 1 ? parts[1] : "УЗО 30 мА"
+                    }
                     else if wet { key = "W\(level.index)"; title = "Розетки санузлов" + floorTag; breaker = "C16"; rcd = "УЗО 10 мА" }
                     else if room.kind == .kitchen { key = "K\(room.id)"; title = "Розетки кухни (" + room.name + ")"; breaker = "C16"; rcd = "УЗО 30 мА" }
                     else { key = "S\(level.index)\(groupIndex.keys.filter { $0.hasPrefix("S\(level.index)") }.count / 1)"; title = "Розетки" + floorTag; breaker = "C16"; rcd = "УЗО 30 мА" }
@@ -358,7 +369,7 @@ struct DrawingAppEngineering: DrawingEngineeringSource {
                     let g = map[p.circuit]
                     points.append(DrawingMEPPoint(kind: kind, level: level.index, at: p.position, facing: p.wall == nil ? nil : p.facing,
                                                   height: p.height, label: p.purpose, circuit: g, system: p.kind.isLight || p.kind.isSwitch ? .lighting : .power))
-                    if let g { groups[g - 1].power += p.kind == .powerSocket ? 3.5 : p.kind.isLight ? 0.05 : p.kind.isSocket ? 0.3 : 0 }
+                    if let g { groups[g - 1].power += p.kind == .powerSocket ? 3.5 : p.kind.isLight ? 0.012 : p.kind.isSocket ? 0.3 : 0 }
                 }
                 let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: furniture, room: room.kind)
                 for run in mep.runs {

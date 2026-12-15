@@ -133,7 +133,9 @@ extension DrawingComposer {
         let colW = min(22, max(14, (area.width - headW) / Double(groups.count)))
         let rows: [(String, Double)] = [("Обозначение", 8), ("Аппарат защиты", 12), ("Кабель, марка, сечение", 14), ("Длина, м", 8), ("Руст, кВт", 8), ("Наименование", 26)]
         let tableH = rows.reduce(0) { $0 + $1.1 }
-        let tableTop = area.minY + tableH + 2
+        // Схема по высоте — посередине поля: шина, аппараты, таблица.
+        let total = tableH + 52 + 32
+        let tableTop = area.minY + max(2, (area.height - total) / 2) + tableH
         let busY = tableTop + 52
         let x0 = area.minX + headW
         // Ввод: вводной выключатель, шина.
@@ -141,7 +143,7 @@ extension DrawingComposer {
         it.line(DPoint(area.minX + 4, busY), DPoint(x0 + colW * Double(groups.count), busY), L, pen: .thick)
         breaker(at: DPoint(area.minX + 4, busY + 16), into: &it, layer: L)
         it.text("QS1", DPoint(area.minX + 7, busY + 17), std.hSmall, .symbolText)
-        it.text(std.t("Ввод") + ": " + src.inlet, DPoint(area.minX + 7, busY + 27), std.hSmall, .symbolText, maxWidth: x0 + colW * Double(groups.count) - area.minX - 10)
+        it.text(std.t("Ввод") + ": " + std.data(src.inlet), DPoint(area.minX + 7, busY + 27), std.hSmall, .symbolText, maxWidth: x0 + colW * Double(groups.count) - area.minX - 10)
         it.text(std.t("Щит квартирный") + " ЩК", DPoint(area.minX + 7, busY + 4), std.hNormal, .symbolText)
         for (i, g) in groups.enumerated() {
             let x = x0 + colW * (Double(i) + 0.5)
@@ -165,11 +167,11 @@ extension DrawingComposer {
                 let value: String
                 switch ri {
                 case 0: value = (g.rcd.isEmpty ? "QF" : "QFD") + "\(g.number)"
-                case 1: value = g.rcd.isEmpty ? g.breaker : g.breaker + " " + g.rcd.replacingOccurrences(of: "УЗО ", with: "")
+                case 1: value = std.data(g.rcd.isEmpty ? g.breaker : g.breaker + " " + g.rcd.replacingOccurrences(of: "УЗО ", with: ""))
                 case 2: value = g.cable
                 case 3: value = g.length > 0 ? std.decimal(g.length * 1.1, 0) : ""
                 case 4: value = g.power > 0 ? std.decimal(g.power, 2) : ""
-                default: value = std.t("гр.") + "\(g.number). " + g.title
+                default: value = std.t("гр.") + "\(g.number). " + std.data(g.title)
                 }
                 let lines = DrawingText.wrap(value, height: std.hSmall, maxWidth: colW - 1.6)
                 let n = Double(lines.count)
@@ -275,7 +277,7 @@ extension DrawingComposer {
         for (b, n) in breakers.sorted(by: { $0.key < $1.key }) {
             pos += 1
             let isRcd = b.contains("мА")
-            rows.append(["\(pos)", std.t(isRcd ? "Автоматический выключатель дифференциального тока (АВДТ)" : "Автоматический выключатель") + " " + b, "", std.t("шт."), "\(n)", ""])
+            rows.append(["\(pos)", std.t(isRcd ? "Автоматический выключатель дифференциального тока (АВДТ)" : "Автоматический выключатель") + " " + std.data(b), "", std.t("шт."), "\(n)", ""])
         }
         return rows
     }
