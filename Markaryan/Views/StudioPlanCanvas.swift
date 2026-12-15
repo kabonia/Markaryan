@@ -930,6 +930,7 @@ private struct StudioOpeningsCard: View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                 .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: Capsule())
+                .tapArea(7)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label.tr))

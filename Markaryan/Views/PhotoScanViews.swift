@@ -1245,8 +1245,11 @@ struct PhotoModelView: View {
             let result = try await LockedShots.render(sketch, recipe: recipe, facts: "", requestKey: requestKey, library: .renders,
                                                       useAnchor: false, job: job, store: store)
             withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { styled = result.image }
-            if result.fallback { note = GeometryLockedRender.fallbackNote } else { Haptics.success() }
-        } catch { note = error.localizedDescription }
+            if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
+        } catch {
+            note = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
     }
 
     /// Копия модели с понятным именем — «Куча песка.usdz», а не model.usdz.

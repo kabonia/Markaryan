@@ -85,7 +85,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         guard let (data, response) = try? await URLSession.shared.data(for: request(base, "v1/support/tickets")),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return }
         struct List: Decodable { var tickets: [SupportTicket] }
-        if let list = try? JSONDecoder().decode(List.self, from: data) { tickets = list.tickets }
+        if let list = try? JSONDecoder().decode(List.self, from: data), list.tickets != tickets { tickets = list.tickets }  // без лишней перерисовки RootView
     }
 
     /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера

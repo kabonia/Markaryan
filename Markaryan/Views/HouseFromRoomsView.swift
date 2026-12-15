@@ -57,6 +57,8 @@ enum HouseFromRoomsStore {
     private var loaded = false
     /// Номер последнего расчёта фасада: устаревший (толщину стен меняли подряд) не перетирает новый.
     private var exteriorRun = 0
+    /// Фасад не построился (меньше трёх точек контура) — сообщение вместо вечного «Строим фасад…».
+    @Published private(set) var exteriorFailed = false
 
     init(demo: Bool) { self.demo = demo }
 
@@ -188,13 +190,14 @@ enum HouseFromRoomsStore {
     func buildExterior() {
         exteriorRun += 1
         let run = exteriorRun
+        exteriorFailed = false
         let box = HouseBuildBox(value: (included, progress.options))
         Task {
             let ext = await Task.detached(priority: .userInitiated) {
                 HouseBuildBox(value: HouseAssembly.exterior(box.value.0, options: box.value.1))
             }.value.value
             guard run == exteriorRun else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { exterior = ext }
+            withAnimation(.easeInOut(duration: 0.35)) { exterior = ext; exteriorFailed = ext == nil }
         }
     }
 
@@ -1138,6 +1141,14 @@ private struct HouseRoomsFacadeStep: View {
                 roofPicker
                 materialPicker
                 figures(exterior)
+            } else if model.exteriorFailed {
+                VStack(alignment: .leading, spacing: 8) {
+                    InfoNote(text: "Не удалось построить фасад: отметьте хотя бы одну комнату с контуром.")
+                    Button { model.buildExterior() } label: {
+                        Label("Повторить", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
             } else {
                 HStack(spacing: 10) { ProgressView(); Text("Строим фасад…").font(.subheadline).foregroundStyle(Theme.muted) }
             }
@@ -1427,10 +1438,10 @@ struct HouseFromRoomsNudge: View {
                     withAnimation(.snappy) { hidden += objectID.uuidString + ";" }
                 } label: {
                     Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
-                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                        .tapArea(4)
                 }
                 .accessibilityLabel(Text("Скрыть"))
-                .padding(4)
             }
             .fullScreenCover(isPresented: $open) {
                 NavigationStack {

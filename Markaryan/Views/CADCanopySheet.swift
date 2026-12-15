@@ -90,10 +90,10 @@ struct CADCanopySheet: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .onDisappear { runner.cancel() }
+        .onDisappear { runner.close() }
     }
 
     /// Итоги раскроя по профилям: метры, хлысты, отход, масса.

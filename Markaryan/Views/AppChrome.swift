@@ -344,7 +344,7 @@ struct DayEveningChip: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 .contentShape(Capsule())
@@ -391,7 +391,7 @@ struct BalanceChip: View {
             }
             .padding(.leading, 6).padding(.trailing, 11)
             .frame(minHeight: 34)
-            .background(Theme.panel, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
             .contentShape(Capsule())
@@ -472,7 +472,7 @@ struct AvatarButton: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.inkSecondary)
                 .frame(width: 36, height: 36)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
         } else {

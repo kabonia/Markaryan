@@ -74,7 +74,7 @@ struct FiscalQR: Equatable {
             guard parts.count == 2 else { continue }
             fields[parts[0].lowercased()] = parts[1]
         }
-        guard let rawSum = fields["s"], let sum = Double(rawSum.replacingOccurrences(of: ",", with: ".")), sum > 0,
+        guard let rawSum = fields["s"], let sum = Double(rawSum.replacingOccurrences(of: ",", with: ".")), sum > 0, sum.isFinite, sum < 1e12, // «s=inf», «s=1e30» из чужого QR — не сумма
               let fn = fields["fn"], !fn.isEmpty else { return nil }
         return FiscalQR(date: fields["t"].flatMap(date), sum: sum, fn: fn, fd: fields["i"] ?? "", fp: fields["fp"] ?? "",
                         kind: fields["n"].flatMap { Int($0) })
