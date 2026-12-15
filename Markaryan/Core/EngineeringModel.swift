@@ -543,7 +543,8 @@ struct EngPanel: Hashable {
 
     /// Полюсов у вводного: 2 (L+N) или 4 (3L+N).
     var mainPoles: Int { phases == 3 ? 4 : 2 }
-    var mainTitle: String { "\(mainPoles)P C\(mainBreaker)" }
+    /// «2P C50» — с характеристикой; в США у автоматов её нет: «2P 100 A».
+    var mainTitle: String { standard == .us ? "\(mainPoles)P \(mainBreaker) A" : "\(mainPoles)P C\(mainBreaker)" }
     /// Модулей DIN занято.
     var modules: Int {
         mainPoles + (voltageRelay ? (phases == 3 ? 4 : 2) : 0) + rcds.reduce(0) { $0 + $1.modules } + circuits.reduce(0) { $0 + $1.modules }

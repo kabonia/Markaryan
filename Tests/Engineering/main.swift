@@ -369,6 +369,7 @@ check(usPanel.circuits.filter { $0.duty == .lighting }.allSatisfy { $0.afci && $
 let usHob = usPanel.circuits.first { $0.duty == .hob }
 check(usHob?.poles == 2 && usHob?.voltage == 240 && usHob?.breaker == 40, "US: cooktop on a 240 V two-pole 40 A breaker")
 check(usPanel.rcds.isEmpty && !usPanel.voltageRelay && usPanel.mainBreaker == 100, "US: no group RCDs or voltage relay, 100 A service")
+check(usPanel.mainTitle == "2P 100 A" && panel.mainTitle == "2P C50", "Main breaker title: no curve letter in the US")
 check(!usFlat.issues.contains { ["noGFCI", "noAFCI", "breakerCable"].contains($0.code) }, "US: protection and conductors pass")
 check(usFlat.issues.compactMap(\.norm).allSatisfy { !$0.document.hasPrefix("ПУЭ") && !$0.document.hasPrefix("ГОСТ") && !$0.document.hasPrefix("СП") },
       "US: no Russian documents in the check")
