@@ -335,7 +335,7 @@ enum EngElectric {
         for room in rooms {
             let electric = ElectricPlanner.plan(for: room.plan, proposal: room.plan.proposals.last, room: room.kind)
             var counters: [String: Int] = [:]
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             for point in electric.points {
                 var kind = EngDevice.Kind(rawValue: point.kind.rawValue) ?? .socket
                 let title = electric.circuits.first { $0.number == point.circuit }?.title ?? ""
@@ -839,7 +839,7 @@ enum EngElectric {
             EngWalls.along(device.position, by: 0.15, in: room, avoid: taken + out.map(\.position)) ?? device.position
         }
         for room in rooms {
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             let mine = power.filter { $0.roomID == room.id }
             var n = 0
             func add(_ kind: EngDevice.Kind, at p: PlanPoint, height: Double, purpose: String) {

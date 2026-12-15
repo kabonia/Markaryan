@@ -53,7 +53,7 @@ enum Engineering {
             for room in rooms where room.living {
                 let existing = built.devices.filter { $0.roomID == room.id && EngElectric.isReceptacle($0.kind) }.map(\.position)
                 for (index, point) in EngElectric.receptacleGaps(room: room, receptacles: existing, spacing: spacing).enumerated() {
-                    let id = "nec-\(room.id.uuidString.prefix(8))-\(index)"
+                    let id = "nec-\(room.id.uuidString)-\(index)"
                     built.devices.append(EngDevice(id: id, kind: .socket, roomID: room.id, level: room.level, position: point,
                                                    height: ElectricPlanner.socketHeight, facing: EngWalls.side(at: point, in: room)?.inward,
                                                    purpose: "вдоль стены по NEC 210.52", movable: true,

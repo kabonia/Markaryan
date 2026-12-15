@@ -54,7 +54,7 @@ enum EngPlumbing {
             for f in source.plan.features where (f.kind == .riser || f.kind == .pipe) && MEPPlumbing.isWater(f.title)
                 && !MEPPlumbing.isGas(f.title) && !MEPPlumbing.isHeating(f.title) {
                 guard let center = f.center else { continue }
-                out.devices.append(EngDevice(id: "pl-water-\(f.id.uuidString.prefix(8))", kind: .waterRiser, roomID: source.id, level: level,
+                out.devices.append(EngDevice(id: "pl-water-\(f.id.uuidString)", kind: .waterRiser, roomID: source.id, level: level,
                                              position: center, height: 0, purpose: f.title ?? "стояк воды", detail: MEPPlumbing.isHot(f.title) ? "ГВС" : "ХВС"))
             }
             for room in wet where room.id != source.id {
@@ -77,7 +77,7 @@ enum EngPlumbing {
                     var nodes = [MEPNode(collector, z: band), MEPNode(collector, z: screed)]
                     nodes += path.map { MEPNode($0, z: screed) }
                     nodes += [MEPNode(entry, z: screed), MEPNode(entry, z: band)]
-                    var run = EngRun(id: "pl-main-\(system.rawValue)-\(room.id.uuidString.prefix(8))", layer: layer(system), roomID: room.id, level: level,
+                    var run = EngRun(id: "pl-main-\(system.rawValue)-\(room.id.uuidString)", layer: layer(system), roomID: room.id, level: level,
                                      nodes: MEPGeometry.dedupe(nodes), size: "Ø20", target: "Подводка от коллектора", diameter: 20)
                     run.inFloor = true
                     out.runs.append(run)
@@ -89,7 +89,7 @@ enum EngPlumbing {
 
     /// Трассы, выводы, замечания и допущения комнаты — в план объекта; стояк канализации — точкой.
     static func add(_ plan: MEPPlan, room: EngRoom, into out: inout Build) {
-        let prefix = String(room.id.uuidString.prefix(8))
+        let prefix = room.id.uuidString
         for run in plan.runs {
             out.runs.append(EngRun(id: "\(prefix)-\(run.id)", layer: layer(run.system), roomID: room.id, level: room.level, nodes: run.nodes,
                                    size: run.size, target: run.target, slope: run.slope, diameter: run.diameter))
@@ -190,7 +190,7 @@ enum EngHeating {
             }
         }
         for room in rooms {
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             // Полотенцесушитель из дизайна.
             for (k, item) in room.furniture.filter({ $0.model == "towel" }).enumerated() {
                 let back = item.footprint.center - item.footprint.axisY * (item.depth / 2)
@@ -331,7 +331,7 @@ enum EngVent {
     static func build(rooms: [EngRoom], risers: [UUID: PlanPoint], gas: Bool, rules: EngRules = EngRules(.ru)) -> Build {
         var out = Build()
         for room in rooms {
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             let feature = room.plan.features.first { $0.kind == .vent && $0.center != nil }?.center
             if room.isKitchen || room.wet {
                 let hob = room.isKitchen ? hobPoint(room) : nil
@@ -392,7 +392,7 @@ enum EngGas {
         var runs: [EngRun] = []
         var assumptions: [EngAssumption] = []
         for room in rooms where room.isKitchen {
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             let hob = EngVent.hobPoint(room)
             let marked = room.plan.features.first { ($0.kind == .pipe || $0.kind == .riser) && $0.center != nil && MEPPlumbing.isGas($0.title) }?.center
             let riser = marked.map { MEPGeometry.project($0, on: room.outline).point } ?? EngVent.corner(near: hob ?? room.label, in: room)

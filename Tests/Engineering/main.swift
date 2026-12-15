@@ -210,6 +210,19 @@ let forbidden: Set<String> = ["diagonal", "doorCrossing", "openingCrossing", "of
 let found = Set(flat.issues.map(\.code))
 check(found.isDisjoint(with: forbidden), "Generated plan meets its own rules: \(found.intersection(forbidden))")
 check(flat.issues.allSatisfy { $0.norm != nil || $0.code == "podium" || $0.code == "awayFromWall" }, "Every issue cites its rule")
+// id точек и трасс — по полному UUID комнаты: у комнат примера («Дом в соснах») UUID различаются только в конце.
+func sameStart(_ plan: FloorPlan, _ n: Int) -> FloorPlan {
+    var copy = plan
+    copy.id = UUID(uuidString: String(format: "D0A1C001-5E55-4A00-8000-0001%08X", n))!
+    return copy
+}
+let twins = Engineering.plan(EngineeringInput(plans: [sameStart(bath, 1), sameStart(kitchen, 2), sameStart(hall, 3)], kind: .apartment))
+check(Set(twins.devices.map(\.id)).count == twins.devices.count && Set(twins.runs.map(\.id)).count == twins.runs.count,
+      "Ids unique when room UUIDs share their first characters")
+check(twins.panel?.circuits.allSatisfy { c in twins.devices.contains { $0.circuit == c.number } } ?? false, "Every group has its points")
+check(twins.devices.filter { $0.circuit != nil }.allSatisfy { d in twins.runs.contains { $0.circuit == d.circuit } },
+      "Every grouped point has a route, shared UUID start")
+check(twins.panel?.circuits.count == panel.circuits.count, "Same groups as with random UUIDs")
 
 // Вода: кухня без своего стояка — подводка в полу от коллектора санузла; канализация — с уклоном.
 check(flat.devices.contains { $0.kind == .collector && $0.roomID == bathRoom.id }, "Collector in the bathroom")
