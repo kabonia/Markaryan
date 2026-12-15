@@ -35,76 +35,87 @@ final class LaunchTourTests: XCTestCase {
         }
         sleep(5)
         check("03-after-onboarding", tree: true)
+        // Предложение экскурсии поверх примера.
+        _ = tap(["Не сейчас"], step: "03-tour-offer", timeout: 4)
+        sleep(2)
+        check("03-demo-object", tree: true)
+
+        // Ника над экраном объекта (шар «Спросить Нику»).
+        openNika("04-nika-object")
+
+        // Выйти из примера — на главную с панелью вкладок.
+        _ = tap(["Выйти"], step: "05-demo-exit", timeout: 4)
+        sleep(3)
+        check("05-demo-exit", tree: true)
 
         for name in ["Работы", "Деньги", "Дом"] {
             ensureTabBar()
-            if tap([name], step: "04-tab-\(name)") {
+            if tap([name], step: "06-tab-\(name)") {
                 sleep(2)
-                check("04-tab-\(name)", tree: name != "Дом")
+                check("06-tab-\(name)", tree: true)
                 app.swipeUp(); sleep(1); app.swipeUp()
-                check("04-tab-\(name)-scrolled")
+                check("06-tab-\(name)-scrolled")
                 app.swipeDown(); app.swipeDown()
             }
         }
 
         ensureTabBar()
-        if tap(["Профиль"], step: "05-profile") {
+        if tap(["Профиль"], step: "07-profile") {
             sleep(2)
-            check("05-profile", tree: true)
+            check("07-profile", tree: true)
             app.swipeUp(); app.swipeUp()
-            check("05-profile-scrolled")
+            check("07-profile-scrolled")
             closeSheet()
+            check("07-profile-closed")
         }
 
         ensureTabBar()
-        if tap(["Поиск"], step: "06-search") {
+        if tap(["Поиск"], step: "08-search") {
             sleep(2)
-            check("06-search", tree: true)
+            check("08-search", tree: true)
             if app.keyboards.count == 0 { _ = tapAny(app.searchFields.firstMatch, timeout: 2) || tapAny(app.textFields.firstMatch, timeout: 2) }
             if app.keyboards.count > 0 {
                 app.typeText("смета")
                 sleep(2)
-                check("06-search-typed", tree: true)
+                check("08-search-typed", tree: true)
             } else {
-                mark("06-search-typed", "MISS keyboard")
+                mark("08-search-typed", "MISS keyboard")
             }
             closeSheet()
+            check("08-search-closed")
         }
 
+        // Экран объекта с главной: карточка примера.
         ensureTabBar()
-        _ = tap(["Дом"], step: "07-home")
-        sleep(1)
-        let object = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "сосн")).firstMatch
-        if tapAny(object, timeout: 6) {
+        _ = tap(["Дом"], step: "09-home")
+        app.swipeDown(); sleep(1)
+        let object = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Дом в соснах")).firstMatch
+        if tap(["Открыть пример"], step: "09-object-open", timeout: 2) || tapAny(object, timeout: 4) {
+            sleep(4)
+            _ = tap(["Не сейчас"], step: "09-tour-offer", timeout: 2)
+            check("09-object", tree: true)
+            _ = tap(["Смета"], step: "09-object-estimate", timeout: 3)
             sleep(3)
-            check("07-object", tree: true)
-            app.swipeUp(); sleep(1); app.swipeUp()
-            check("07-object-scrolled")
+            check("09-object-estimate", tree: true)
             goBack()
-            check("07-object-back")
+            check("09-object-back")
+            _ = tap(["Выйти"], step: "09-demo-exit", timeout: 4)
+            sleep(2)
         } else {
-            mark("07-object", "MISS card «Дом в соснах»")
+            mark("09-object", "MISS card «Дом в соснах»")
         }
 
+        // Ника с главной.
         ensureTabBar()
-        if tap(["Помощник"], step: "08-nika", timeout: 8) {
-            sleep(3)
-            allowSystemAlerts()
-            check("08-nika", tree: true)
-            sleep(5)
-            check("08-nika-5s")
-            if !tap(["Закрыть", "Свернуть", "Готово"], step: "08-nika-close", timeout: 3) { _ = tap(["Помощник"], step: "08-nika-close-orb", timeout: 3) }
-            sleep(2)
-            check("08-nika-closed")
-        }
+        openNika("10-nika-home")
 
         // Второй запуск — знакомство уже пройдено, сразу главная (тот путь, где зависала сборка 274).
-        mark("09-relaunch-start")
+        mark("11-relaunch-start")
         app.terminate()
         app.launch()
-        for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("09-relaunch-\(t)s") }
+        for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("11-relaunch-\(t)s") }
         sleep(10)
-        check("10-idle-20s", tree: true)
+        check("12-idle-20s", tree: true)
         mark("END")
     }
 
@@ -159,16 +170,35 @@ final class LaunchTourTests: XCTestCase {
         return false
     }
 
+    /// Касание только видимого элемента: за краем экрана (спрятанная панель вкладок) — не касание, а MISS.
     private func tapAny(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         guard element.waitForExistence(timeout: timeout) else { return false }
-        if element.isHittable { element.tap() } else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if element.isHittable { element.tap(); return true }
+        let screen = app.windows.firstMatch.frame
+        let mid = CGPoint(x: element.frame.midX, y: element.frame.midY)
+        guard screen.contains(mid) else { return false }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         return true
+    }
+
+    /// Открыть Нику шаром (или кнопкой «Помощник»), подождать, закрыть.
+    private func openNika(_ step: String) {
+        guard tap(["Спросить Нику", "Помощник"], step: step, timeout: 6) else { return }
+        sleep(3)
+        allowSystemAlerts()
+        check(step, tree: true)
+        sleep(5)
+        check(step + "-5s")
+        if !tap(["Закрыть", "Свернуть", "Готово"], step: step + "-close", timeout: 3) { closeSheet() }
+        sleep(2)
+        check(step + "-closed")
     }
 
     /// Панель вкладок скрыта листом или полноэкранным окном — закрыть их (до трёх попыток).
     private func ensureTabBar() {
         for _ in 0..<3 {
             if app.buttons["Работы"].exists && app.buttons["Работы"].isHittable { return }
+            if tap(["Выйти"], step: "ensureTabBar-exit-demo", timeout: 1) { sleep(2); continue }
             closeSheet()
             sleep(1)
         }
