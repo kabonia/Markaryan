@@ -83,7 +83,11 @@ for T in "$SYSD"/*prices*.timer; do
 done
 up=0; for i in $(seq 1 45); do if curl -fsS -m 5 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then up=1; break; fi; sleep 2; done
 if [ $up = 1 ]; then echo "OK: сервер отвечает"; else echo "ОШИБКА: сервер не отвечает — сделайте откат (команда ниже)"; fi
-if curl -fsS -m 10 "http://127.0.0.1:$PORT/v1/ai/capabilities" -H 'X-Install-ID: check' 2>/dev/null | grep -q '"features"'; then echo "OK: новая версия работает"; else echo "ВНИМАНИЕ: новая версия не подтвердилась"; fi
+# Проверка — как запрос приложения: номер установки в формате сервера (16–64 знака) и токен приложения, если он задан.
+# Раньше шёл номер «check» без токена — сервер отвечал 400/401 при любой версии кода, и проверка не проходила никогда.
+TOKEN=$(grep -E '^APP_TOKEN=' "$ENVF" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')
+CAPS=$(curl -fsS -m 10 "http://127.0.0.1:$PORT/v1/ai/capabilities" -H 'X-Install-ID: update-check-0000000' ${TOKEN:+-H "X-App-Token: $TOKEN"} 2>/dev/null || true)
+if printf '%s' "$CAPS" | grep -q '"features"'; then echo "OK: новая версия работает"; else echo "ВНИМАНИЕ: новая версия не подтвердилась"; fi
 echo "--- ошибки в журнале (если есть):"
 if [ $MODE = docker ]; then (cd "$S" && docker compose logs --tail 80 ai 2>&1) | grep -iE "error|warn" | tail -10; else journalctl -u "$UNIT" -n 80 --no-pager 2>/dev/null | grep -iE "error|warn" | tail -10; fi
 echo "--- перед сервером: caddy $(systemctl is-active caddy 2>/dev/null), nginx $(systemctl is-active nginx 2>/dev/null)"
