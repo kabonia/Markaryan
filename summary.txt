@@ -1,0 +1,67 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		83/83	385	
+01-cold-launch-first-screen	4	15.57 s 	0/0	0	
+01-launch	4	ok	32/116	386	
+02-onboarding-last	4	ok	0/0	0	
+03-onboarding-to-demo-object	4	13.19 s 	72/72	349	
+03-demo-object	4	ok	0/0	0	
+04-nika-object-open	4	2.36 s 	0/0	0	
+04-nika-object	4	ok	0/0	0	
+04-nika-object-3s	4	ok	64/64	351	
+04-nika-object-closed	4	ok	0/0	0	
+05-demo-exit	4	5.49 s 	61/61	361	
+05-demo-exit	4	ok	62/62	352	
+start-tabs	4		62/155	442	
+start-tabs	4	ok	0/0	0	
+00-baseline-tap	4	1.85 s 	0/0	0	
+06-tab-Работы	4	5.87 s 	0/0	0	
+06-tab-Работы	4	ok	0/0	0	
+06-tab-Работы-scrolled	4	ok	0/0	0	
+06-tab-Деньги	4	4.94 s 	0/0	0	
+06-tab-Деньги	4	ok	48/60	409	
+06-tab-Деньги-scrolled	4	ok	43/66	410	
+06-tab-Объекты	4	3.86 s 	0/0	0	
+06-tab-Объекты	4	ok	35/54	402	
+06-tab-Объекты-scrolled	4	ok	45/96	410	
+06-tab-Дом	4	4.04 s 	0/0	0	
+06-tab-Дом	4	ok	67/93	407	
+06-tab-Дом-scrolled	4	ok	59/96	372	
+07-objects-open-object	4	4.81 s 	0/0	0	
+07-objects-open-object	4	ok	53/62	370	
+start-profile	4		91/141	431	
+start-profile	4	ok	99/112	395	
+08-profile	4	6.02 s 	0/0	0	
+08-profile	4	ok	79/111	395	
+08-profile-scrolled	4	ok	2/2	395	
+08-profile-closed	4	ok	86/132	396	
+09-search-open	4	3.84 s 	0/0	0	
+09-search	4	ok	64/64	380	
+09-search-results	4	4.21 s 	0/0	0	
+09-search-typed	4	ok	0/0	0	
+09-search-closed	4	ok	38/38	413	
+start-example	4		90/115	336	
+start-example	4	ok	101/167	410	
+10-object-open	4	5.07 s 	29/38	391	
+10-tour-offer	4	MISS Не сейчас	24/24	383	
+10-object	4	ok	54/76	385	
+10-object-estimate	4	3.09 s 	0/0	0	
+10-object-estimate	4	ok	50/84	398	
+10-welcome	4	MISS Понятно, начнём	57/78	399	
+11-nika-home-open	4	2.81 s 	0/0	0	
+11-nika-home	4	ok	85/85	399	
+11-nika-home-3s	4	ok	62/62	399	
+11-nika-home-closed	4	ok	0/0	0	
+12-relaunch-start	4		127/164	332	
+12-relaunch-to-home	4	7.17 s 	72/72	437	
+12-relaunch-2s	4	ok	54/54	439	
+12-relaunch-5s	4	ok	54/58	440	
+12-relaunch-10s	4	ok	44/80	442	
+13-idle-start	4		34/36	356	
+sample-home-idle	4		34/43	357	
+13-idle-20s	4	ok	44/44	357	
+END	4		67/141	371	
+20-scroll-start	4		61/77	373	
+20-scroll-end	4		43/54	374	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: sample-1797378430.txt

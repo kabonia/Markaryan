@@ -1,0 +1,1 @@
+ref=claude/qa-speed-base config=Debug sha=c2626c3 tools=c2626c3 Tue Dec 15 23:23:18 UTC 2026
