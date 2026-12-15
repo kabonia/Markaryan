@@ -2738,8 +2738,14 @@ struct VoiceLatency: Codable, Equatable {
         let list = Array((history + [value]).suffix(20))
         if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
         let server = value.server.map { String(format: "%.2f", $0) } ?? "-"
+        perfLog(kind: "voice", seconds: value.total,
+                details: ["pause": value.pause, "server": value.server ?? -1, "voice": value.voice, "call": value.call ? 1 : 0])
         log.notice("voice latency total=\(value.total, format: .fixed(precision: 2))s pause=\(value.pause, format: .fixed(precision: 2))s server=\(server, privacy: .public)s voice=\(value.voice, format: .fixed(precision: 2))s call=\(value.call)")
     }
+
+    /// Прослойка к общему журналу замеров приложения (`PerfLog`, вид «voice»): пока журнала в этой ветке нет — ничего
+    /// не делает; при слиянии сюда встаёт вызов `PerfLog.record(kind:seconds:…)`.
+    static func perfLog(kind: String, seconds: Double, details: [String: Double]) {}
 
     /// Медиана «всего» по последним замерам (nil — замеров нет).
     static func median(_ list: [VoiceLatency]) -> Double? {
