@@ -106,10 +106,19 @@ test('picture engines through the server', async (t) => {
   assert.equal(missing.status, 400);
 
   // Render models offered in the app: Seedream works with the same key even though the server's list leaves it out.
+  // Пределы «запросов в минуту»: приложение держит темп параллельных кадров ниже них.
+  assert.deepEqual(caps.rate, { perMinute: 20, perMinutePaid: 60 });
+  // Первым — самый быстрый (Nano Banana 3, 12,5 с за кадр 2K), медленные — по выбору «Максимум качества».
   assert.deepEqual(caps.renderModels.map((m) => m.id), [
-    'openrouter:google/gemini-3-pro-image', 'openrouter:openai/gpt-image-2.6-sunburst', 'openrouter:bytedance-seed/seedream-5-0-pro',
+    'openrouter:google/gemini-nano-banana-3', 'openrouter:google/gemini-3-pro-image', 'openrouter:openai/gpt-image-2.6-sunburst',
+    'openrouter:bytedance-seed/seedream-5-0-pro',
   ]);
-  assert.deepEqual(caps.renderModels.map((m) => m.title), ['Nano Banana Pro', 'GPT Image 2.6 Sunburst', 'Seedream 5.0 Pro']);
+  assert.deepEqual(caps.renderModels.map((m) => m.title), ['Nano Banana 3', 'Nano Banana Pro', 'GPT Image 2.6 Sunburst', 'Seedream 5.0 Pro']);
+  // Приложение просит быстрый движок первым (`prefer`): Nano Banana 3 рисует, даже если его нет в списке сервера.
+  r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', prefer: 'openrouter:google/gemini-nano-banana-3', resolution: '2K' })).json();
+  assert.equal(r.engine, 'openrouter:google/gemini-nano-banana-3');
+  assert.equal(r.title, 'Nano Banana 3');
+  assert.equal(seen.filter((s) => s.url === '/or/images').at(-1).body.resolution, '2K');
   r = await (await post('/v1/ai/image-edit', { image: reference, prompt: 'фотореализм', prefer: 'openrouter:bytedance-seed/seedream-5-0-pro' })).json();
   assert.equal(r.engine, 'openrouter:bytedance-seed/seedream-5-0-pro');
   assert.equal(r.title, 'Seedream 5.0 Pro');
@@ -502,4 +511,19 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   const legacy = await post({ image: reference, prompt: 'Photoreal version of this 3D render', engine: GEMINI, requestKey: 'edit:pin:legacy' });
   assert.equal(legacy.status, 200);
   assert.ok(before - (await me()).credits > pricing.frames[FLUX]['2K'], 'legacy edits are not capped by the recipe rule');
+});
+
+test('быстрый движок по умолчанию: Nano Banana 3 первым, медленные — запасные; кадр дешевле Pro', async () => {
+  const { config } = await import('../src/config.js');
+  const { imageEngines, engineCost } = await import('../src/providers/images.js');
+  const { frameUsd } = await import('../src/pricing.js');
+  if (process.env.OPENROUTER_IMAGE_MODELS || process.env.OPENROUTER_RENDER_CHOICES) return;
+  assert.equal(config.openrouter.imageModels[0], 'google/gemini-nano-banana-3');
+  assert.equal(config.openrouter.renderChoices[0], 'google/gemini-nano-banana-3');
+  // Медленные остаются запасными: Pro, GPT Image, FLUX — в том же порядке, что раньше.
+  assert.deepEqual(config.openrouter.imageModels.slice(1), ['google/gemini-3-pro-image', 'openai/gpt-image-2.6-sunburst', 'black-forest-labs/flux-3-image']);
+  // Не дороже прежнего первого движка: человек за быстрый кадр платит меньше.
+  for (const r of ['1K', '2K', '4K']) assert.ok(frameUsd('google/gemini-nano-banana-3', r) < frameUsd('google/gemini-3-pro-image', r), r);
+  assert.ok(engineCost({ vendor: 'openrouter', model: 'google/gemini-nano-banana-3' }) < engineCost({ vendor: 'openrouter', model: 'google/gemini-3-pro-image' }));
+  if (config.openrouter.apiKey) assert.equal(imageEngines()[0].id, 'openrouter:google/gemini-nano-banana-3');
 });

@@ -271980,6 +271980,98 @@
           }
         }
       }
+    },
+    "Максимум качества": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum quality"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad máxima"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最高画质"
+          }
+        }
+      }
+    },
+    "медленнее · 30–60 с на кадр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slower · 30–60 s per frame"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "más lento · 30–60 s por imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较慢 · 每帧 30–60 秒"
+          }
+        }
+      }
+    },
+    "как фото · 15–30 с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "photo-like · 15–30 s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "como una foto · 15–30 s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级 · 15–30 秒"
+          }
+        }
+      }
+    },
+    "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин, можно свернуть. Оплата один раз: потом открывается бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A photoreal walk: in every room AI draws a 360° view from capture points exactly over your 3D model. You stand at a point, look around and walk with the joystick from point to point. Takes about %lld min, you can minimise. Paid once: afterwards it opens for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paseo fotorrealista: en cada habitación la IA dibuja una vista 360° desde puntos de captura según su modelo 3D. Está en un punto, mira alrededor y camina con el joystick de punto en punto. Unos %lld min, puede minimizar. Se paga una vez: después se abre gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级漫游：AI 严格按您的 3D 模型在每个房间的拍摄点绘制 360° 视图。站在点上环顾，用摇杆在点之间移动。约 %lld 分钟，可最小化。一次付费，之后免费打开。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

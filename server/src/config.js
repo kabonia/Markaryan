@@ -37,15 +37,17 @@ export const config = {
     effort: env.OPENROUTER_EFFORT || '',
     /** deny — only providers that do not store prompts (photos and plans of clients). */
     dataCollection: (env.OPENROUTER_DATA_COLLECTION || '').toLowerCase(),
-    /** Image models for the photoreal render, in order: the first answers, the next ones step in when it fails. */
-    imageModels: (env.OPENROUTER_IMAGE_MODELS || 'google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,black-forest-labs/flux-3-image')
+    /** Image models for the photoreal render, in order: the first answers, the next ones step in when it fails.
+     *  Замер 14.12.2026 (кадр 2K, 2 образца): Nano Banana 3 — 12,5 с ($0,064), GPT Image 2.6 — 17 с, Nano Banana Pro — 31 с
+     *  ($0,142), FLUX 3 — 61 с. Первым — самый быстрый и дешёвый: медленные остаются запасными и по «Максимуму качества». */
+    imageModels: (env.OPENROUTER_IMAGE_MODELS || 'google/gemini-nano-banana-3,google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,black-forest-labs/flux-3-image')
       .split(',').map((s) => s.trim()).filter(Boolean),
     /** Models the app offers on the «Дизайн» step for the concept and the layout: the chosen one answers first,
      *  the models above stay as fallbacks. All of them work with the same OpenRouter key. */
     designChoices: (env.OPENROUTER_DESIGN_CHOICES || 'anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,openai/gpt-6.2-astra,google/gemini-4-carbon')
       .split(',').map((s) => s.trim()).filter(Boolean),
     /** Image models the app offers for the 3D render: the chosen one draws first, the engines below stay as fallbacks. */
-    renderChoices: (env.OPENROUTER_RENDER_CHOICES || 'google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,bytedance-seed/seedream-5-0-pro')
+    renderChoices: (env.OPENROUTER_RENDER_CHOICES || 'google/gemini-nano-banana-3,google/gemini-3-pro-image,openai/gpt-image-2.6-sunburst,bytedance-seed/seedream-5-0-pro')
       .split(',').map((s) => s.trim()).filter(Boolean),
   },
 

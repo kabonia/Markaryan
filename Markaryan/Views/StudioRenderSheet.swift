@@ -206,6 +206,10 @@ struct StudioRenderCard: View {
     /// Не хватает на HD: сколько нужно (кнопка зовёт «Пополнить»).
     private var hdShortfall: Int? { StudioRenderPricing.shortfall(hdPrice, balance: shownBalance) }
     private var cinePrice: StudioPrice? { walk?.cine ?? cine }
+    /// Сервер предлагает и быстрый, и качественный движок — «Максимум качества» что‑то меняет.
+    private var qualityChoice: Bool { RenderSpeed.hasChoice(offered: store.offeredRenderEngines) }
+    /// HD нарисует быстрый движок (Nano Banana 3): 15–30 с с проверкой геометрии, а не около минуты.
+    private var fastHD: Bool { RenderSpeed.fast(maxQuality: maxQuality, offered: store.offeredRenderEngines) }
     /// Бесплатная перерисовка, обещанная внизу, есть на самом деле (сервер её даёт или оплата выключена).
     private var redrawPromised: Bool { StudioRedraw.supported || StudioRenderPricing.billingUnavailable }
 
@@ -220,7 +224,7 @@ struct StudioRenderCard: View {
             // Все способы видны сразу — как в макете: черновик, HD, кино‑прогулка, 360°.
             VStack(spacing: 6) {
                 optionRow(.draft, title: "Черновик", detail: "сразу · без ИИ".tr, price: StudioPrice.free.text, paid: false)
-                optionRow(.hd, title: "Рендер HD", detail: "как фото · около минуты".tr,
+                optionRow(.hd, title: "Рендер HD", detail: (fastHD ? "как фото · 15–30 с" : "как фото · около минуты").tr,
                           price: hdPrice.isLoading ? "цена…".tr : hdPrice.text, paid: hdPrice.credits != nil)
                 if showsWalks {
                     optionRow(.cine, title: "Кино‑прогулка", detail: cineDetail,
@@ -232,6 +236,16 @@ struct StudioRenderCard: View {
                 Text("Кадр").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
                 Spacer(minLength: 4)
                 aspectChips
+            }
+            // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
+            if qualityChoice {
+                Toggle(isOn: $maxQuality) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Максимум качества").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text("медленнее · 30–60 с на кадр").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.accent)
             }
             footer
             HStack(spacing: 10) {
@@ -300,6 +314,9 @@ struct StudioRenderCard: View {
 
     private enum Option: Hashable { case draft, hd, cine, live360 }
     @State private var option: Option = .hd
+    /// «Максимум качества»: Nano Banana Pro первым; выключено — быстрый Nano Banana 3 (`RenderSpeed`).
+    @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
+    @EnvironmentObject private var store: AppStore
 
     private var cineDetail: String {
         if let studio, let frames = StudioLive360.cineFrames(studio), frames > 0 {
@@ -1160,7 +1177,8 @@ struct StudioRenderRun {
         RenderJobs.clear(run.jobID)
         let title = (run.redrawn ? "Перерисовка" : "Рендер HD").tr
         LiveProgress.shared.start(run.liveID, kind: "render", title: title, symbol: "sparkles",
-                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title, expected: 45,
+                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title,
+                                  expected: RenderSpeed.hdSeconds(fast: store.renderFast),
                                   stop: { RenderJobs.stop(run.jobID) })
         var request = LockedRenderRequest(sketch: run.sketch, recipe: run.recipe, facts: run.facts)
         request.products = run.products
