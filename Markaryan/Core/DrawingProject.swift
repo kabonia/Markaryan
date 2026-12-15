@@ -267,6 +267,8 @@ struct DrawingMEPPoint {
     var label: String
     var circuit: Int?
     var system: DrawingSystem?
+    /// Помещение (для схем по узлам и подписей групп по комнатам).
+    var room: UUID? = nil
 }
 
 struct DrawingMEPRun {
@@ -279,6 +281,12 @@ struct DrawingMEPRun {
     var circuit: Int?
     var slope: Double?
     var target: String
+    var room: UUID? = nil
+    /// Где на трассе прибор и где стояк (коллектор): у воды прибор в конце, у ветки канализации — в начале
+    /// (сток идёт от прибора), магистраль канализации заканчивается у стояка.
+    enum End { case start, end, none }
+    var fixtureAt: End = .end
+    var riserAt: End = .start
 }
 
 struct DrawingCircuit {
@@ -368,7 +376,7 @@ struct DrawingAppEngineering: DrawingEngineeringSource {
                     }
                     let g = map[p.circuit]
                     points.append(DrawingMEPPoint(kind: kind, level: level.index, at: p.position, facing: p.wall == nil ? nil : p.facing,
-                                                  height: p.height, label: p.purpose, circuit: g, system: p.kind.isLight || p.kind.isSwitch ? .lighting : .power))
+                                                  height: p.height, label: p.purpose, circuit: g, system: p.kind.isLight || p.kind.isSwitch ? .lighting : .power, room: room.id))
                     if let g { groups[g - 1].power += p.kind == .powerSocket ? 3.5 : p.kind.isLight ? 0.012 : p.kind.isSocket ? 0.3 : 0 }
                 }
                 let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: furniture, room: room.kind)
@@ -383,16 +391,19 @@ struct DrawingAppEngineering: DrawingEngineeringSource {
                     }
                     let g = run.circuit.flatMap { map[$0] }
                     if let g { groups[g - 1].length += run.length }
-                    runs.append(DrawingMEPRun(system: system, level: level.index, path: run.nodes.map { ($0.plan, $0.z) }, size: run.size,
-                                              circuit: g, slope: run.slope, target: run.target))
+                    var r = DrawingMEPRun(system: system, level: level.index, path: run.nodes.map { ($0.plan, $0.z) }, size: run.size,
+                                          circuit: g, slope: run.slope, target: run.target, room: room.id)
+                    if run.id.hasPrefix("sewer-main") { r.fixtureAt = .none; r.riserAt = run.id.hasSuffix("-1") ? .end : .none }
+                    else if run.id.hasPrefix("sewer-") { r.fixtureAt = .start; r.riserAt = .none }
+                    runs.append(r)
                 }
                 for outlet in mep.outlets {
                     let system: DrawingSystem = outlet.system == .sewer ? .sewer : outlet.system == .hotWater ? .hotWater : .coldWater
                     points.append(DrawingMEPPoint(kind: system == .sewer ? .drainOutlet : .waterOutlet, level: level.index, at: outlet.at.plan, facing: nil,
-                                                  height: outlet.at.z, label: outlet.target + " Ø\(outlet.diameter)", circuit: nil, system: system))
+                                                  height: outlet.at.z, label: outlet.target + " Ø\(outlet.diameter)", circuit: nil, system: system, room: room.id))
                 }
                 for a in mep.assumptions where a.code.lowercased().contains("riser") {
-                    points.append(DrawingMEPPoint(kind: .riser, level: level.index, at: a.at.plan, facing: nil, height: 0, label: "Ст", circuit: nil, system: .sewer))
+                    points.append(DrawingMEPPoint(kind: .riser, level: level.index, at: a.at.plan, facing: nil, height: 0, label: "Ст", circuit: nil, system: .sewer, room: room.id))
                 }
                 // Распаечная коробка у входа в помещение (куда приходят линии из щита).
                 if let start = mep.runs.first(where: { $0.system == .power || $0.system == .lighting })?.nodes.first {

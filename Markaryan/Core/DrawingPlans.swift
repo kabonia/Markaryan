@@ -37,14 +37,18 @@ extension DrawingComposer {
     }
 
     /// Поля под размеры и оси, мм бумаги (слева, снизу, справа, сверху).
-    func margins(_ style: PlanStyle) -> (Double, Double, Double, Double) {
+    /// Сколько места снаружи занимают размерные цепочки, мм бумаги (по нему же стоят марки осей).
+    func chainsReach(_ style: PlanStyle) -> Double {
         let d = std.dim
-        var chains = 0.0
         switch style.dims {
-        case .full: chains = d.firstOffset + 2 * d.chainStep + 4
-        case .overall: chains = d.firstOffset + 4
-        case .none: chains = 4
+        case .full: return d.firstOffset + 2 * d.chainStep + 4
+        case .overall: return d.firstOffset + 4
+        case .none: return 4
         }
+    }
+
+    func margins(_ style: PlanStyle) -> (Double, Double, Double, Double) {
+        let chains = chainsReach(style)
         let axis = style.axes ? std.axisBubble + 6 : 0
         let m = chains + axis
         let house = project.kind == .house
@@ -91,9 +95,8 @@ extension DrawingComposer {
                     ys: cy.enumerated().map { ($0.element, std.axisLetter($0.offset)) })
     }
 
-    private func drawAxes(_ a: Axes, ext: DRect, scale: Double, sides: (Bool, Bool, Bool, Bool), into it: inout [DItem]) {
-        let d = std.dim
-        let reach = (d.firstOffset + 2 * d.chainStep + 6) * scale
+    private func drawAxes(_ a: Axes, ext: DRect, scale: Double, sides: (Bool, Bool, Bool, Bool), reach paper: Double, into it: inout [DItem]) {
+        let reach = (paper + 2) * scale
         let r = std.axisBubble / 2 * scale
         for (x, name) in a.xs {
             let top = ext.maxY + reach, bottom = ext.minY - reach
@@ -117,7 +120,7 @@ extension DrawingComposer {
         let pm = { (paper: Double) in paper * scale }
         let ax = axes(level)
         let house = project.kind == .house
-        if style.axes { drawAxes(ax, ext: ext, scale: scale, sides: (true, true, house, house || project.kind != .room), into: &it) }
+        if style.axes { drawAxes(ax, ext: ext, scale: scale, sides: (true, true, house, house || project.kind != .room), reach: chainsReach(style), into: &it) }
 
         // Стены: заливка/штриховка и контур (ГОСТ 2.306: кладка — штриховка 45°; США — заливка серым).
         for body in level.bodies {

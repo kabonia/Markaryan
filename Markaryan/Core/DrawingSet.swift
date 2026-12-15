@@ -882,14 +882,9 @@ extension DrawingComposer {
                 s.section = "VK"; sheets.append(s)
             }
         }
-        for (name, systems) in [("Схема систем В1, Т3", Set([DrawingSystem.coldWater, .hotWater])), ("Схема системы К1", Set([DrawingSystem.sewer]))] {
-            guard let probe = axonometryItems(systems: systems, scale: 50) else { continue }
-            if var s = viewSheet(title: std.t(name), kind: "vk-axon", viewTitle: std.t(name), model: probe.box, margin: (0, 0, 0, 0), sideWidth: 0,
-                                 scales: std.imperial ? [24, 48, 96] : [25, 50, 75, 100], keepScale: false,
-                                 build: { axonometryItems(systems: systems, scale: $0)?.items ?? [] }) {
-                s.section = "VK"; sheets.append(s)
-            }
-        }
+        // Аксонометрические схемы по узлам (ГОСТ 21.601): водопровод В1 и Т3, канализация К1.
+        sheets += schemeSheets(title: std.t("Схема систем В1, Т3"), systems: [.coldWater, .hotWater])
+        sheets += schemeSheets(title: std.t("Схема системы К1"), systems: [.sewer])
         let rows = vkSpecRows()
         if !rows.isEmpty {
             var s = DSheet(number: 0, code: "", title: std.t("Спецификация оборудования, изделий и материалов"), paper: std.paper)

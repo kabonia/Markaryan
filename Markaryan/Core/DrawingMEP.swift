@@ -75,7 +75,9 @@ extension DrawingComposer {
         var labelled = Set<String>()
         for run in src.runs(level: level.index) where systems.contains(run.system) {
             var pts: [DPoint] = []
-            for (p, _) in run.path { let q = m(p); if pts.last.map({ $0.distance(q) > 5 }) ?? true { pts.append(q) } }
+            // Т3 идёт рядом с В1 — сдвиг на 0,8 мм листа, чтобы линии не сливались.
+            let shift = run.system == .hotWater ? DPoint(0.8, 0.8) * k : run.system == .hotWaterReturn ? DPoint(1.6, 1.6) * k : .zero
+            for (p, _) in run.path { let q = m(p) + shift; if pts.last.map({ $0.distance(q) > 5 }) ?? true { pts.append(q) } }
             guard pts.count >= 2 else { continue }
             let color = Self.color(run.system)
             it.append(DItem(.polyline(pts, closed: false), run.system.layer, pen: .medium, color: color))
@@ -100,6 +102,7 @@ extension DrawingComposer {
         }
         // Знаки.
         let all = src.points(level: level.index)
+        var groupsLabelled = Set<String>()
         for p in all where kinds.contains(p.kind) {
             let at = m(p.at)
             let kindShown = ceilingKind(p, level: level, points: all)
@@ -109,7 +112,11 @@ extension DrawingComposer {
             // Высота, если не типовая; номер группы — у розеток и светильников.
             let standardH: Double? = [.socket, .doubleSocket, .wetSocket].contains(p.kind) ? 0.3 : [.switchOne, .switchTwo].contains(p.kind) ? 0.9 : nil
             var note: [String] = []
-            if let c = p.circuit, [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight].contains(p.kind) { note.append(std.t("гр.") + "\(c)") }
+            // Номер группы — у первой точки группы в помещении (дальше по шлейфу он тот же).
+            if let c = p.circuit, [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight].contains(p.kind) {
+                let key = "\(p.room?.uuidString ?? "")-\(c)-\(p.kind == .ceilingLight || p.kind == .downlight || p.kind == .wallLight)"
+                if !groupsLabelled.contains(key) { groupsLabelled.insert(key); note.append(std.t("гр.") + "\(c)") }
+            }
             if let sh = standardH, abs(p.height - sh) > 0.05 { note.append("h=" + std.length(p.height * 1000)) }
             if p.kind == .panel { note.append(p.label) }
             if p.kind == .riser { note.append(std.t("Ст") + " " + (p.system?.code ?? "К1") + "-1") }
@@ -198,41 +205,144 @@ extension DrawingComposer {
         it.line(p + DPoint(-0.9, 3.9), p + DPoint(0.9, 2.1), layer, pen: .thin)
     }
 
-    // MARK: Аксонометрическая схема (фронтальная изометрия ГОСТ 2.317: ось y под 45°, без сокращения)
+    // MARK: Аксонометрические схемы узлов (фронтальная изометрия ГОСТ 2.317: ось y под 45°, без сокращения)
 
-    func axonometryItems(systems: Set<DrawingSystem>, scale: Double) -> (items: [DItem], box: DRect)? {
+    /// Схема одного мокрого узла (санузел, кухня, постирочная): трассы помещения, диаметры и уклоны — по разу,
+    /// у каждого прибора — название и отметка вывода.
+    func roomScheme(_ room: DrawingProject.Room, level: DrawingProject.Level, systems: Set<DrawingSystem>, scale k: Double) -> (items: [DItem], box: DRect)? {
         guard let src = project.engineering else { return nil }
+        let runs = src.runs(level: level.index).filter { $0.room == room.id && systems.contains($0.system) }
+        guard !runs.isEmpty else { return nil }
         var it: [DItem] = []
-        let k = scale
         var box = DRect.empty
         let c = cos(Double.pi / 4), s = sin(Double.pi / 4)
-        func P(_ p: PlanPoint, _ z: Double) -> DPoint {
+        func P(_ p: PlanPoint, _ z: Double, _ sys: DrawingSystem) -> DPoint {
             let x = p.x * 1000, yN = -p.y * 1000
-            return DPoint(x + yN * c * 0.5, z * 1000 + yN * s * 0.5)
+            // Т3 — рядом с В1 со сдвигом поперёк и горизонтальных, и вертикальных, и диагональных (45°) участков.
+            let shift = sys == .hotWater ? DPoint(1.0, -1.0) * k : .zero
+            return DPoint(x + yN * c, (level.elevation + z) * 1000 + yN * s) + shift
         }
-        for level in project.levels {
-            for run in src.runs(level: level.index) where systems.contains(run.system) {
-                var pts: [DPoint] = []
-                for (p, z) in run.path { let q = P(p, level.elevation + z); if pts.last.map({ $0.distance(q) > 5 }) ?? true { pts.append(q) } }
-                guard pts.count >= 2 else { continue }
-                it.append(DItem(.polyline(pts, closed: false), run.system.layer, pen: .medium, color: Self.color(run.system)))
-                pts.forEach { box = box.union($0) }
-                // Подпись диаметра у первого отрезка и прибор у конца.
-                let a = pts[0], b = pts[1]
-                let ang = normalAngle((b - a).angle)
-                it.text(run.system.code + " " + run.size, (a + b) * 0.5 + DPoint.polar(ang).left * (1.5 * k), std.hSmall, .symbolText, h: .center, angle: ang)
-                if let last = pts.last {
-                    it.circle(last, 0.9 * k, run.system.layer, pen: .thin)
-                    it.text(run.target, last + DPoint(1.6 * k, 1.2 * k), std.hSmall, .symbolText)
+        var labelled = Set<String>()
+        var ends: [(DPoint, String, Double)] = []
+        var starts: [(DPoint, DrawingSystem)] = []
+        for run in runs {
+            var pts: [DPoint] = []
+            for (p, z) in run.path { let q = P(p, z, run.system); if pts.last.map({ $0.distance(q) > 5 }) ?? true { pts.append(q) } }
+            guard pts.count >= 2 else { continue }
+            it.append(DItem(.polyline(pts, closed: false), run.system.layer, pen: .medium, color: Self.color(run.system)))
+            pts.forEach { box = box.union($0) }
+            // Диаметр (и уклон) — один раз на систему и размер, у самого длинного отрезка.
+            let key = run.system.code + run.size
+            if !labelled.contains(key) {
+                var best = (0, 0.0)
+                for i in 0..<(pts.count - 1) { let l = pts[i].distance(pts[i + 1]); if l > best.1 { best = (i, l) } }
+                if best.1 > 10 * k {
+                    labelled.insert(key)
+                    let a = pts[best.0], b = pts[best.0 + 1]
+                    let ang = normalAngle((b - a).angle)
+                    var label = run.system.code + " " + run.size
+                    if let sl = run.slope { label += " i=" + std.decimal(sl, 3) }
+                    // В1 — над линией, Т3 — под своей (они идут парой).
+                    let below = run.system == .hotWater
+                    it.text(label, (a + b) * 0.5 + DPoint.polar(ang).left * ((below ? -1.4 - std.hSmall : 1.4) * k), std.hSmall, .symbolText, h: .center, angle: ang)
                 }
             }
-            for p in src.points(level: level.index) where (p.kind == .waterOutlet || p.kind == .drainOutlet) && systems.contains(p.system ?? .coldWater) {
-                let q = P(p.at, level.elevation + p.height)
-                it.text(std.level(level.elevation + p.height), q + DPoint(1.6 * k, -3 * k), std.hSmall, .level)
+            switch run.fixtureAt {
+            case .end: if let last = pts.last { ends.append((last, run.target, run.path.last?.1 ?? 0)) }
+            case .start: if let first = pts.first { ends.append((first, run.target, run.path.first?.1 ?? 0)) }
+            case .none: break
+            }
+            switch run.riserAt {
+            case .start: if let first = pts.first { starts.append((first, run.system)) }
+            case .end: if let last = pts.last { starts.append((last, run.system)) }
+            case .none: break
             }
         }
         guard !box.isEmpty else { return nil }
-        return (it, DRect(minX: box.minX - 10 * k, minY: box.minY - 10 * k, maxX: box.maxX + 40 * k, maxY: box.maxY + 10 * k))
+        // Выводы без своей ветки (трап, выпуск прямо в тройник) — по точкам выводов помещения.
+        for p in src.points(level: level.index) where p.room == room.id && (p.kind == .waterOutlet || p.kind == .drainOutlet) {
+            guard let sys = p.system, systems.contains(sys) else { continue }
+            let name = p.label.components(separatedBy: " Ø").first ?? p.label
+            ends.append((P(p.at, p.height, sys), name, p.height))
+        }
+        // Приборы: одна подпись на прибор (у В1 и Т3 концы рядом), отметка вывода от ±0,000.
+        var done: [DPoint] = []
+        var tags: [DRect] = []
+        for (p, name, z) in ends {
+            it.circle(p, 0.7 * k, .plumbingFixture, pen: .thin)
+            if done.contains(where: { $0.distance(p) < 6 * k }) { continue }
+            done.append(p)
+            // Полка с названием прибора: вправо‑вверх; если рядом уже есть полка — влево‑вверх или выше.
+            let w = DrawingText.width(name, height: std.hSmall) * k + 1 * k
+            var tag = p + DPoint(3 * k, 4 * k)
+            var left = false
+            func clash(_ r: DRect) -> Bool { tags.contains { $0.intersects(r) } }
+            var rect = DRect(x: tag.x, y: tag.y - std.hSmall * k - 1.5 * k, w: w, h: std.hSmall * 2 * k + 3 * k)
+            if clash(rect) {
+                tag = p + DPoint(-3 * k, 4 * k); left = true
+                rect = DRect(x: tag.x - w, y: rect.minY, w: w, h: rect.height)
+                if clash(rect) { tag = p + DPoint(3 * k, 11 * k); left = false; rect = DRect(x: tag.x, y: tag.y - std.hSmall * k - 1.5 * k, w: w, h: rect.height) }
+            }
+            tags.append(rect)
+            it.line(p, tag, .symbolText, pen: .hair)
+            it.line(tag, tag + DPoint(left ? -w : w, 0), .symbolText, pen: .hair)
+            it.text(name, tag + DPoint(left ? -0.5 * k : 0.5 * k, 0.8 * k), std.hSmall, .symbolText, h: left ? .right : .left)
+            it.text(std.level(level.elevation + z), tag + DPoint(left ? -0.5 * k : 0.5 * k, -std.hSmall * k - 0.8 * k), std.hSmall, .level, h: left ? .right : .left)
+            box = box.union(rect.corners[0]).union(rect.corners[2])
+        }
+        // Начало трасс — стояк или коллектор (условно, «уточнить»).
+        var startDone: [DPoint] = []
+        for (p, sys) in starts where !startDone.contains(where: { $0.distance(p) < 6 * k }) {
+            startDone.append(p)
+            it.circle(p, 1.2 * k, .riser, pen: .medium)
+            it.text(std.t("Ст") + " " + sys.code, p + DPoint(-2 * k, -5 * k), std.hSmall, .symbolText, h: .right)
+            box = box.union(p + DPoint(-14 * k, -7 * k))
+        }
+        return (it, DRect(minX: box.minX - 6 * k, minY: box.minY - 6 * k, maxX: box.maxX + 6 * k, maxY: box.maxY + 6 * k))
+    }
+
+    /// Листы схем: узлы раскладываются ячейками по полю листа (масштаб 1:50 или мельче, пока не влезет).
+    func schemeSheets(title: String, systems: Set<DrawingSystem>) -> [DSheet] {
+        var nodes: [(DrawingProject.Room, DrawingProject.Level)] = []
+        for level in project.levels { for room in level.rooms where roomScheme(room, level: level, systems: systems, scale: 50) != nil { nodes.append((room, level)) } }
+        guard !nodes.isEmpty else { return [] }
+        let paper = std.paper
+        let f = field(paper, sideWidth: 0)
+        let area = DRect(minX: f.main.minX, minY: f.main.minY, maxX: f.main.maxX, maxY: f.main.maxY - 14)
+        let scales: [Double] = std.imperial ? [24, 48, 96] : [25, 50, 75, 100]
+        // Самый крупный масштаб, при котором каждая схема помещается в половину поля по ширине.
+        let scale = scales.first { s in nodes.allSatisfy { n in
+            guard let r = roomScheme(n.0, level: n.1, systems: systems, scale: s) else { return true }
+            return r.box.width / s <= area.width / 2 - 6 && r.box.height / s + 10 <= area.height / 2
+        } } ?? (scales.last ?? 100)
+        var sheets: [DSheet] = []
+        var sheet = DSheet(number: 0, code: "", title: title, paper: paper)
+        var x = area.minX, y = area.maxY, rowH = 0.0
+        func flush() {
+            if !sheet.views.isEmpty {
+                sheet.kind = "vk-axon"; sheet.section = "VK"
+                sheet.items += viewTitle(title, scale: scale, at: DPoint(f.main.center.x, f.main.maxY - 6))
+                sheet.contents = [title]
+                sheet.scaleText = std.scaleLabel(scale).replacingOccurrences(of: "М ", with: "")
+                sheets.append(sheet)
+            }
+            sheet = DSheet(number: 0, code: "", title: title, paper: paper)
+            x = area.minX; y = area.maxY; rowH = 0
+        }
+        for (room, level) in nodes {
+            guard let r = roomScheme(room, level: level, systems: systems, scale: scale) else { continue }
+            let w = r.box.width / scale, h = r.box.height / scale + 9
+            if x + w > area.maxX + 0.1 { x = area.minX; y -= rowH + 6; rowH = 0 }
+            if y - h < area.minY - 0.1 { flush() }
+            let origin = DPoint(x, y - h)
+            sheet.views.append(DView(name: room.name, scale: scale, items: r.items, modelBox: r.box, paperOrigin: origin))
+            sheet.items.text(room.number + " " + room.name, DPoint(x + w / 2, y - 4), std.hNormal, .viewTitle, h: .center, maxWidth: w)
+            sheet.items.line(DPoint(x + 2, y - 5.2), DPoint(x + w - 2, y - 5.2), .viewTitle, pen: .hair)
+            x += w + 8
+            rowH = max(rowH, h)
+        }
+        flush()
+        return sheets
     }
 
     // MARK: Спецификации (ГОСТ 21.110: Поз. | Наименование и техническая характеристика | Тип, марка | Код | Завод | Ед. | Кол. | Масса | Прим.)
