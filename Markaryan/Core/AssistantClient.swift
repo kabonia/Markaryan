@@ -116,7 +116,7 @@ struct AssistantRequest: Encodable, Sendable {
         if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
         if let parentKey, !parentKey.isEmpty { try c.encode(AssistantLimits.clip(parentKey, 80), forKey: .parentKey) }
         if units == "imperial" { try c.encode(units, forKey: .units) }
-        let known = capabilities.filter { AssistantSpeech.capabilities.contains($0) }
+        let known = capabilities.filter { AssistantSpeech.known.contains($0) }
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)
         if known.contains("app"), !app.isEmpty { try c.encode(AssistantLimits.clip(app, AssistantLimits.app), forKey: .app) }

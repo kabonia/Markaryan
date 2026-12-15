@@ -171,7 +171,7 @@ struct AssistantReply: Codable, Hashable, Sendable {
         emotion = Self.emotions.contains(mood) ? mood : "neutral"
         // Нет поля (старый сервер) — фраза к помощнику.
         addressed = (try? c.decode(AssistantValue.self, forKey: AssistantAnyKey("addressed")))?.bool ?? true
-        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.capabilities.contains($0) }
+        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.known.contains($0) }
     }
 }
 
@@ -194,6 +194,10 @@ struct AssistantResult: Codable, Hashable, Sendable {
 enum AssistantSpeech {
     /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов.
     static let capabilities = ["ignore", "results", "app"]
+    /// Голосовой режим (звонок): ответ — одно‑два коротких предложения. Шлётся только из звонка.
+    static let brief = "brief"
+    /// Всё, что приложение может прислать и понять в ответе.
+    static let known = capabilities + [brief]
 
     /// Междометия и «да/нет», когда помощник ничего не спрашивал, обрывок в одну букву — не к помощнику:
     /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше.

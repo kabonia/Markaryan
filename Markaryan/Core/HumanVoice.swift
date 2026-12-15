@@ -92,6 +92,9 @@ import Combine
     private var ownsSession = false
     /// Разговор помощника держит сессию звука (запись + речь с эхоподавлением) — речь идёт в ней, сессию не трогаем.
     var conversationAudio = false
+    /// Зазвучало первое предложение реплики — для замера «конец фразы → первый звук» (раз на реплику).
+    var onFirstSound: (@MainActor () -> Void)?
+    private var soundReported = false
 
     private override init() {
         super.init()
@@ -201,6 +204,7 @@ import Combine
         stop()
         let token = generation
         let chunks = Self.chunks(text, language: AssistantRequest.deviceLanguage)
+        soundReported = false
         caption = chunks.joined(separator: " ")
         revealed = 0
         silentReason = nil
@@ -423,7 +427,14 @@ import Combine
         playerID = ObjectIdentifier(player)
         return await withCheckedContinuation { continuation in
             playWaiter = continuation
-            if generation != token || !player.play() { resumePlayback(false) }
+            guard generation == token, player.play() else {
+                resumePlayback(false)
+                return
+            }
+            if !soundReported {
+                soundReported = true
+                onFirstSound?()
+            }
         }
     }
 
