@@ -185,8 +185,11 @@ extension AppStore {
         plain.roles = []
         let result: RenderedImage
         if let base = try await imageServer() {
+            // Без закреплённого движка — первым самый быстрый движок сервера (медленные — по «Максимуму качества»).
+            let prefer = engine == nil ? RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality,
+                                                               offered: (aiCapabilities.imageEngines + aiCapabilities.renderModels).map(\.id)) : nil
             result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
-                                                                     engine: engine ?? "auto", seed: seed, requestKey: requestKey)
+                                                                     engine: engine ?? "auto", prefer: prefer, seed: seed, requestKey: requestKey)
             track("recipe_server")
         } else if let key = OpenRouterImageClient.configuredKey {
             let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order

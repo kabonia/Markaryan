@@ -237,3 +237,79 @@ struct RenderBatch {
     /// Самый свежий этап — его и показываем.
     var latest: Entry? { active.last }
 }
+
+// MARK: - Скорость рендеров: быстрый движок, параллельность по памяти, размер кадра, меньше перерисовок
+//
+// Замер движков 14.12 (OpenRouter, кадр 2K с 2 образцами): Nano Banana 3 — 12,5 с, GPT Image 2.6 — 17 с,
+// Nano Banana Pro — 31 с, FLUX 3 — 61 с, Seedream 5.0 Pro — 95 с. Сервер по умолчанию ставил первым Nano Banana Pro (31 с);
+// теперь приложение просит первым самый быстрый движок из тех, что сервер предлагает (`prefer`), а медленные —
+// только по выбору «Максимум качества». Чистая логика — проверяется на Linux (Tests/Render).
+
+enum RenderSpeed {
+    /// Быстрые движки по скорости: Nano Banana 3 (12,5 с, $0,064 за 2K — дешевле Pro), затем GPT Image 2.6 (17 с).
+    static let fastEngines = ["openrouter:google/gemini-nano-banana-3", "openrouter:openai/gpt-image-2.6-sunburst"]
+    /// «Максимум качества»: Nano Banana Pro (31 с), затем GPT Image 2.6.
+    static let qualityEngines = ["openrouter:google/gemini-3-pro-image", "openrouter:openai/gpt-image-2.6-sunburst"]
+    /// Где хранится выбор «Максимум качества» (по умолчанию выключен — быстрый движок).
+    static let maxQualityKey = "renderMaxQuality"
+
+    static var maxQuality: Bool { UserDefaults.standard.bool(forKey: maxQualityKey) }
+
+    /// Движок, который сервер поставит первым (`prefer`; остальные — запасные по порядку сервера).
+    /// `offered` — движки сервера (imageEngines + renderModels); пусто (список ещё не пришёл) — первый из быстрых:
+    /// незнакомый `prefer` сервер просто пропускает.
+    static func preferred(maxQuality: Bool, offered: [String]) -> String? {
+        let wanted = maxQuality ? qualityEngines : fastEngines
+        guard !offered.isEmpty else { return wanted.first }
+        let set = Set(offered)
+        return wanted.first(where: set.contains)
+    }
+
+    /// Закреплённый за домом движок: медленный движок (закреплён в прошлых запусках) без «Максимума качества»
+    /// не держим — кадр идёт быстрым движком (`prefer`). nil — движки сервера по порядку.
+    static func pinned(_ engine: String?, maxQuality: Bool) -> String? {
+        guard let engine, !engine.isEmpty else { return nil }
+        if maxQuality || fastEngines.contains(engine) { return engine }
+        return isSlow(engine) ? nil : engine
+    }
+
+    /// Медленнее 25 с на кадр по замеру 14.12.
+    static func isSlow(_ engine: String) -> Bool {
+        let id = engine.lowercased()
+        return ["gemini-3-pro-image", "flux-3-image", "seedream"].contains { id.contains($0) }
+    }
+
+    /// Разрешение граней 360°: вид из окна виден только через стекло — 1K не отличим и рисуется быстрее и дешевле;
+    /// комнаты и улица смотрятся во весь экран (грань 1536 px на 90°) — 2K.
+    static func faceResolution(_ feature: RenderFeature) -> String { feature == .windowPlate ? "1K" : "2K" }
+
+    /// Память на одну точку 360° в работе: 6 эскизов граней 2K (картинка, линии, классы, серый) и ответы ИИ.
+    static let pointMemory: UInt64 = 450 << 20
+    /// Память на один кадр кино‑прогулки в работе (эскиз 2048×1152 и ответ ИИ).
+    static let walkFrameMemory: UInt64 = 90 << 20
+    /// Запас памяти, который рендер не трогает (SceneKit, интерфейс).
+    static let memoryReserve: UInt64 = 600 << 20
+
+    /// Сколько точек 360° (комнаты, улица) рисовать одновременно: 2–3 по свободной памяти, не меньше одной.
+    /// `availableMemory` — `os_proc_available_memory()`; 0 — неизвестно (тогда по одной).
+    static func pointsInFlight(availableMemory: UInt64) -> Int {
+        guard availableMemory > memoryReserve else { return 1 }
+        return max(1, min(3, Int((availableMemory - memoryReserve) / pointMemory)))
+    }
+
+    /// Сколько кадров кино‑прогулки рисовать одновременно: 6–8 по свободной памяти; мало памяти — 4, как раньше.
+    static func walkInFlight(availableMemory: UInt64) -> Int {
+        guard availableMemory > memoryReserve else { return 4 }
+        let fit = Int((availableMemory - memoryReserve) / walkFrameMemory)
+        return fit < 6 ? 4 : min(8, fit)
+    }
+
+    /// Почти строгая проверка: отличие от строгой мелкое (пара пикселей сдвига, чуть меньше совпавших рёбер) —
+    /// кадр принимается без полной перерисовки (она стоила бы ещё 15–30 с и кредиты из запаса запуска).
+    static let near = RenderVerifier.Limits(recall: 0.74, invented: 0.025, glare: 0.006, shift: 5, scale: 0.03, outside: 0.40)
+
+    /// Перерисовывать ли кадр после проверки: нет, если он прошёл строгую или почти строгую проверку.
+    static func needsRedraw(_ score: RenderScore) -> Bool {
+        !RenderVerifier.passes(score, .strict) && !RenderVerifier.passes(score, near)
+    }
+}

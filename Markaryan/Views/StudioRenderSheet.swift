@@ -220,7 +220,7 @@ struct StudioRenderCard: View {
             // Все способы видны сразу — как в макете: черновик, HD, кино‑прогулка, 360°.
             VStack(spacing: 6) {
                 optionRow(.draft, title: "Черновик", detail: "сразу · без ИИ".tr, price: StudioPrice.free.text, paid: false)
-                optionRow(.hd, title: "Рендер HD", detail: "как фото · около минуты".tr,
+                optionRow(.hd, title: "Рендер HD", detail: (maxQuality ? "как фото · около минуты" : "как фото · около 15 с").tr,
                           price: hdPrice.isLoading ? "цена…".tr : hdPrice.text, paid: hdPrice.credits != nil)
                 if showsWalks {
                     optionRow(.cine, title: "Кино‑прогулка", detail: cineDetail,
@@ -233,6 +233,13 @@ struct StudioRenderCard: View {
                 Spacer(minLength: 4)
                 aspectChips
             }
+            Toggle(isOn: $maxQuality) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Максимум качества").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text("медленнее · 30–60 с на кадр").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                }
+            }
+            .tint(Theme.accent)
             footer
             HStack(spacing: 10) {
                 makeButton
@@ -300,6 +307,8 @@ struct StudioRenderCard: View {
 
     private enum Option: Hashable { case draft, hd, cine, live360 }
     @State private var option: Option = .hd
+    /// «Максимум качества»: медленные движки (Nano Banana Pro) первыми; выключено — быстрый движок (`RenderSpeed`).
+    @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
 
     private var cineDetail: String {
         if let studio, let frames = StudioLive360.cineFrames(studio), frames > 0 {

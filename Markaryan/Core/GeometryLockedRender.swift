@@ -285,6 +285,8 @@ enum RenderRefund {
         let score: RenderScore
         let strict: Bool
         let soft: Bool
+        /// Почти строгая (`RenderSpeed.near`): отличие мелкое — кадр принимается без полной перерисовки.
+        var near: Bool = false
         let quality: Double
         /// Что исправить в следующей попытке.
         let fix: String?
@@ -359,7 +361,8 @@ enum RenderRefund {
                 let products = Array(request.products.filter { $0.ready }.prefix(max(0, 8 - references.count)))
                 recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
                 let key = baseKey.map { "\($0):a\(attempt)" }
-                let engine = useAuto ? nil : job.engine
+                // Медленный движок, закреплённый в прошлых запусках, без «Максимума качества» не держим (`RenderSpeed.pinned`).
+                let engine = useAuto ? nil : RenderSpeed.pinned(job.engine, maxQuality: RenderSpeed.maxQuality)
                 let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
@@ -393,6 +396,12 @@ enum RenderRefund {
                 // после сбоя первого (часто тот, что сильнее всех перекраивает кадр), облик дома не задаёт.
                 if verdict.strict {
                     job.pin(rendered.engine)
+                    accepted = current
+                    break attempts
+                }
+                // Отличие от строгой проверки мелкое — полная перерисовка (ещё 15–30 с и кредиты из запаса) не нужна:
+                // кадр принят как «мягкий» (без пометки «проверен», движок не закрепляется, якорем манеры не становится).
+                if verdict.near {
                     accepted = current
                     break attempts
                 }
@@ -474,6 +483,7 @@ enum RenderRefund {
         }
         if rawClasses != nil {
             return Verdict(score: score, strict: RenderVerifier.passes(score, .strict), soft: RenderVerifier.passes(score, .soft),
+                           near: !RenderSpeed.needsRedraw(score),
                            quality: RenderVerifier.quality(score), fix: RenderVerifier.fixText(score))
         }
         // Эскиз из одной картинки (фото, скан): геометрию сверяет `GeometryCheck` по картам рёбер,
@@ -489,6 +499,7 @@ enum RenderRefund {
         forFix.invented = 0
         forFix.outsideMatch = nil
         return Verdict(score: score, strict: within(.strict, GeometryCheck.threshold), soft: within(.soft, GeometryCheck.softThreshold),
+                       near: within(RenderSpeed.near, (GeometryCheck.threshold + GeometryCheck.softThreshold) / 2),
                        quality: geometry - 20 * score.glare, fix: RenderVerifier.fixText(forFix))
     }
 

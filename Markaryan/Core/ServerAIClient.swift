@@ -508,14 +508,23 @@ struct ServerAIClient: AIEngine {
     /// `engine`: "auto" — движки сервера по порядку; id — только этот движок (закреплённый для дома, без подстраховки).
     /// `seed` уходит моделям, которые его понимают, — кадры одного дома выходят в одной манере.
     func editRecipe(_ image: UIImage, recipe: RenderRecipe, facts: String, references: [(role: RenderRole, image: UIImage)],
-                    products: [MaterialReference], engine: String, seed: Int?, requestKey: String?) async throws -> RenderedImage {
+                    products: [MaterialReference], engine: String, prefer: String? = nil, seed: Int?, requestKey: String?) async throws -> RenderedImage {
         let low = recipe.resolution.uppercased() == "1K"
-        // Сжатие картинок — не на главном потоке (2048 px эскиз и до 8 образцов).
+        // Сжатие картинок — не на главном потоке (2048 px эскиз и до 8 образцов). Перерисовка того же кадра
+        // (попытки 2–3) берёт уже сжатые эскиз и образцы (`RecipeImageCache`), а не сжимает их заново.
         let goods = products.filter(\.ready).map { (id: $0.id, image: $0.image) }
-        let prepared = await Task.detached(priority: .userInitiated) {
-            Self.recipeImages(image, low: low, references: references, products: goods)
-        }.value
-        guard let prepared else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+        let cacheKey = RecipeImageCache.Key(sketch: image, low: low, references: references.map { $0.image }, products: goods.map { $0.id })
+        let prepared: RecipeImages
+        if let cached = RecipeImageCache.shared.get(cacheKey) {
+            prepared = cached
+        } else {
+            let fresh = await Task.detached(priority: .userInitiated) {
+                Self.recipeImages(image, low: low, references: references, products: goods)
+            }.value
+            guard let fresh else { throw ClaudeError.api("Не удалось подготовить изображение.") }
+            RecipeImageCache.shared.put(cacheKey, fresh)
+            prepared = fresh
+        }
         let usedRoles = prepared.roles
         let usedProducts: [(item: MaterialReference, data: Data)] = prepared.products.compactMap { pair in
             guard let item = products.first(where: { $0.id == pair.id }) else { return nil }
@@ -546,6 +555,8 @@ struct ServerAIClient: AIEngine {
         if !samples.isEmpty { body["references"] = samples }
         if let seed { body["seed"] = max(0, min(2_147_483_647, seed)) }
         if let requestKey { body["requestKey"] = requestKey }
+        // «auto»: движок, который сервер поставит первым (быстрый; медленный — по «Максимуму качества»), остальные — запасные.
+        if engine == "auto", let prefer { body["prefer"] = prefer }
         let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
         guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
         let id = json["engine"] as? String ?? engine
@@ -553,6 +564,8 @@ struct ServerAIClient: AIEngine {
         return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
                              chargedCredits: receipt.charged, balance: receipt.balance)
     }
+
+    typealias RecipeImages = (sketch: Data, roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)])
 
     /// Предел фактов сцены на сервере (`MAX_FACTS` в render-rules.js).
     static let maxFacts = 6_000
@@ -566,8 +579,7 @@ struct ServerAIClient: AIEngine {
     /// с ролями и товары — до 1536 px с качеством 0,8. Не больше 8 образцов: роли по порядку, потом товары.
     /// Не влезает в `maxRequestBytes` — образцы сжимаются сильнее (1024 px, 0,7), потом лишние с конца отбрасываются.
     static func recipeImages(_ image: UIImage, low: Bool, references: [(role: RenderRole, image: UIImage)],
-                             products: [(id: UUID, image: UIImage)])
-        -> (sketch: Data, roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)])? {
+                             products: [(id: UUID, image: UIImage)]) -> RecipeImages? {
         guard let sketch = jpeg(image, maxSide: low ? 1024 : 2048, quality: 0.85) else { return nil }
         func encode(maxSide: CGFloat, quality: CGFloat) -> (roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)]) {
             func usable(_ data: Data?) -> Data? {
@@ -583,7 +595,8 @@ struct ServerAIClient: AIEngine {
             // base64 — 4/3 размера, плюс запас на текст правил, рецепт и JSON.
             ((sketch.count + roles.reduce(0) { $0 + $1.data.count } + goods.reduce(0) { $0 + $1.data.count }) + 2) / 3 * 4 + 60_000
         }
-        var (roles, goods) = encode(maxSide: 1536, quality: 0.8)
+        // Кадр 1K: образцы — до 1024 px (больше модель всё равно не разглядит), запрос уходит быстрее.
+        var (roles, goods) = encode(maxSide: low ? 1024 : 1536, quality: 0.8)
         if size(roles, goods) > maxRequestBytes {
             let smaller = encode(maxSide: 1024, quality: 0.7)
             roles = smaller.roles
@@ -868,5 +881,58 @@ enum InstallIDBackup {
         guard let file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(id.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}
+
+/// Сжатые картинки запроса по рецепту для повторов того же кадра: попытки 2–3 и повтор после обрыва шлют те же эскиз
+/// и образцы — сжимать их заново (до 9 картинок по 2048 px) незачем. Картинки сравниваются по самому объекту (слабые
+/// ссылки: кэш их не держит, отпущенный эскиз выпадает из кэша), хранится несколько последних кадров.
+final class RecipeImageCache: @unchecked Sendable {
+    static let shared = RecipeImageCache()
+
+    struct Key {
+        let sketch: UIImage
+        let low: Bool
+        let references: [UIImage]
+        let products: [UUID]
+    }
+
+    private final class Entry {
+        weak var sketch: UIImage?
+        let low: Bool
+        let references: [Weak]
+        let products: [UUID]
+        let value: ServerAIClient.RecipeImages
+        init(_ key: Key, _ value: ServerAIClient.RecipeImages) {
+            sketch = key.sketch; low = key.low; references = key.references.map(Weak.init); products = key.products; self.value = value
+        }
+        func matches(_ key: Key) -> Bool {
+            guard let sketch, sketch === key.sketch, low == key.low, products == key.products,
+                  references.count == key.references.count else { return false }
+            return zip(references, key.references).allSatisfy { $0.image != nil && $0.image === $1 }
+        }
+    }
+
+    private final class Weak {
+        weak var image: UIImage?
+        init(_ image: UIImage) { self.image = image }
+    }
+
+    /// Кадров одновременно в работе бывает до 8 (кино‑прогулка) и до 18 граней (три точки 360°).
+    private let capacity = 24
+    private var entries: [Entry] = []
+    private let lock = NSLock()
+
+    func get(_ key: Key) -> ServerAIClient.RecipeImages? {
+        lock.lock(); defer { lock.unlock() }
+        entries.removeAll { $0.sketch == nil }
+        return entries.first { $0.matches(key) }?.value
+    }
+
+    func put(_ key: Key, _ value: ServerAIClient.RecipeImages) {
+        lock.lock(); defer { lock.unlock() }
+        entries.removeAll { $0.sketch == nil || $0.matches(key) }
+        entries.append(Entry(key, value))
+        if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 }

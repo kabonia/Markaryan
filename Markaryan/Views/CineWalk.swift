@@ -591,8 +591,8 @@ struct CineWalkProgressOverlay: View {
     /// Опорный кадр: 2K, 16:9 (как кадр видео, 90° по горизонтали).
     static let keySize = CGSize(width: 2048, height: 1152)
     static let videoSize = CGSize(width: 1920, height: 1080)
-    /// Сколько кадров ИИ рисуется одновременно.
-    static let inFlight = 4
+    /// Сколько кадров ИИ рисуется одновременно: 6–8 по свободной памяти (`RenderSpeed.walkInFlight`), мало памяти — 4.
+    static var inFlight: Int { RenderSpeed.walkInFlight(availableMemory: Live360V2.availableMemory()) }
     /// Срок одного опорного кадра со всеми попытками. Без него кадр мог ждать до 3 попыток × 10 минут, и 24 кадра
     /// по 4 одновременно шли часами; теперь кадр, не успевший за срок, — «не готов», остальные сохраняются,
     /// а повторный запуск дорисует только недостающие (оплаченный ответ сервер отдаст из кэша по ключу запуска).
@@ -873,8 +873,9 @@ struct CineWalkProgressOverlay: View {
         var failure: String?
         var failedInRow = 0
         var pending = missing[...]
+        let lanes = Self.inFlight
         await withTaskGroup(of: Outcome.self) { group in
-            for _ in 0..<inFlight {
+            for _ in 0..<lanes {
                 guard let k = pending.popFirst() else { break }
                 group.addTask { await render(k) }
             }
@@ -901,7 +902,7 @@ struct CineWalkProgressOverlay: View {
                 progress(Status(done: finished, total: keys.count, title: roomName(k.room)))
                 // Сервер не отвечает (целая волна кадров подряд без единого готового) или кредиты кончились — новые кадры
                 // не начинаем: каждый ждал бы тот же срок впустую. Готовые сохранены, повторный запуск продолжит с недостающих.
-                let serverDown = credits.out || failedInRow >= inFlight
+                let serverDown = credits.out || failedInRow >= lanes
                 if !Task.isCancelled, !serverDown, let next = pending.popFirst() { group.addTask { await render(next) } }
             }
         }

@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import SceneKit
 import Metal
 import simd
@@ -771,6 +772,12 @@ struct Live360Point {
 
 /// Готовый куб точки: шесть граней 90° (1536 px, порядок `CubeStitch`), панорама 2048 × 1024 (для переходов)
 /// и точная глубина 1024 × 512 (метры, из 3D).
+/// Готовые кубы точек, которые рисуются параллельно (`renderPoints` прогулки): задача точки кладёт куб сюда,
+/// а не возвращает его из группы задач (результат группы должен быть Sendable).
+@MainActor final class Live360CubeBox {
+    var items: [Int: Live360Cube] = [:]
+}
+
 struct Live360Cube {
     let id: String
     let eye: SIMD3<Float>
@@ -794,6 +801,9 @@ struct Live360Cube {
     /// не успевшая за срок или упавшая с ошибкой сервера, — точный 3D: точка готова за 1–3 минуты и видна в прогулке,
     /// а «Фото 360°» ещё раз дорисует только такие грани (готовые оплаченные сервер отдаст из кэша по ключу).
     nonisolated static let faceBudget: TimeInterval = 180
+
+    /// Свободная память процесса (байт) — сколько точек 360° и кадров прогулки рисовать одновременно (`RenderSpeed`).
+    nonisolated static func availableMemory() -> UInt64 { UInt64(os_proc_available_memory()) }
 
     /// Остановили вручную (плашка «Стоп», уход с экрана) — в отличие от срока грани и ошибки сервера.
     static func isStop(_ error: Error) -> Bool {
@@ -916,7 +926,8 @@ struct Live360Cube {
         var faceRecipe = recipe
         faceRecipe.fov = faceFOV
         faceRecipe.aspect = "1:1"
-        faceRecipe.resolution = "2K"
+        // Вид из окна — 1K (виден только через стекло), комнаты и улица — 2K (`RenderSpeed.faceResolution`).
+        faceRecipe.resolution = RenderSpeed.faceResolution(recipe.feature)
         // Ход точки — по самой медленной грани (этапы граней на плашке ведёт сам конвейер по ключу запроса).
         let progress = Live360FaceProgress(report: report)
         // Первая ошибка граней — причина, если ни одна грань не нарисована.
