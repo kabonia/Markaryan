@@ -120,6 +120,8 @@ import os
     private var dozing = false
     /// Звонок прерван (звонок телефона, Siri, приложение ушло в фон): микрофон отпущен, вернёмся — слушает снова.
     private var callSuspended = false
+    /// Перебили голосом: новое распознавание получит и звук до срабатывания перебивания (первые слова не теряются).
+    private var replayNextListen = false
     /// Замер задержки текущей фразы: когда человек замолчал, когда пауза засчитана концом фразы, когда пришёл ответ.
     private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
     /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
@@ -599,6 +601,8 @@ import os
 
     private func beginListening() async {
         let myTurn = turn
+        let replay = replayNextListen
+        replayNextListen = false
         stopRecognition()
         dozing = false
         pendingLatency = nil
@@ -632,7 +636,7 @@ import os
         bus.assistantListening = true
         // В звонке круг повторяется после каждого ответа — вибрация только у обычного разговора.
         if !voiceScreen { Haptics.selection() }
-        startRecognition(recognizer, onDevice: onDevice)
+        startRecognition(recognizer, onDevice: onDevice, replay: replay)
         startWatchdog(listenID)
     }
 
@@ -974,6 +978,8 @@ import os
             if let since = loudSince, now.timeIntervalSince(since) >= 0.3 {
                 loudSince = nil
                 Haptics.tap()
+                // Человек говорит уже 0,3 с: распознавание начнёт с его первых слов, а не с середины фразы.
+                replayNextListen = voiceScreen
                 listen()
             }
         } else {
@@ -1765,6 +1771,8 @@ import os
         loudSince = nil
         // Без эхоподавления динамик слышен в микрофоне — перебивать голосом можно только в наушниках.
         bargeInAllowed = !typing && engineRunning && (voiceProcessing || Self.headphonesConnected())
+        // Звонок: пока Ника говорит, микрофон копит последние 0,8 с — перебили, и первые слова человека не теряются.
+        if voiceScreen, bargeInAllowed, request == nil { tap.keepRecent() }
     }
 
     private static func headphonesConnected() -> Bool {
@@ -2779,19 +2787,21 @@ final class VoiceTap: @unchecked Sendable {
     /// Громкость 0…1 не чаще 20 раз в секунду (ставится один раз до запуска микрофона).
     var onLevel: (@Sendable (Double) -> Void)?
 
-    /// `replay` — сначала отдать новому распознаванию звук последних ~0,8 с (первое слово после тишины не теряется).
+    /// `replay` — сначала отдать новому распознаванию звук последних ~0,8 с (первое слово после тишины или перебивания не
+    /// теряется). Новое распознавание всегда начинает хвост заново; остановка (nil) его не трогает — его заберёт следующее.
     func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?, replay: Bool = false) {
         lock.lock()
         self.request = request
-        let backlog = replay ? recent : []
-        recent = []
-        recentFrames = 0
-        keepsRecent = false
-        if let request { for buffer in backlog { request.append(buffer) } }
+        if let request {
+            if replay { for buffer in recent { request.append(buffer) } }
+            recent = []
+            recentFrames = 0
+            keepsRecent = false
+        }
         lock.unlock()
     }
 
-    /// Распознавание задремало: с этой минуты копить хвост звука (до следующего `setRequest`).
+    /// Распознавание задремало или Ника заговорила в звонке: с этой минуты копить хвост звука (до следующего распознавания).
     func keepRecent() {
         lock.lock()
         keepsRecent = true
