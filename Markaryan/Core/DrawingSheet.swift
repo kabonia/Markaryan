@@ -76,9 +76,9 @@ enum DLayer: String, CaseIterable {
     case floorFinish, floorTile, wallTile, ceiling, ceilingGrid
     case roof, roofLine, gutter
     case facade, facadeOpening, ground, groundHatch, sectionCut, beyond, hidden
-    case lighting, lightingWire, power, powerWire, switchDevice, lowVoltage, panel, earthing
+    case lighting, lightingWire, power, powerWire, switchDevice, lowVoltage, lowVoltageWire, panel, earthing
     case waterCold, waterHot, waterHotReturn, sewer, rainDrain, plumbingFixture, riser
-    case heating, heatingFloor, ventilation, radiator
+    case heating, heatingReturn, heatingFloor, ventilation, radiator
     case viewport
 }
 

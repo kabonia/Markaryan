@@ -5,15 +5,26 @@ import Foundation
 
 extension DrawingStandard {
     /// Надпись листа на языке стандарта; нет перевода — русский ключ (тест ловит такие случаи).
+    /// Своя таблица надписей листов, затем каталог строк приложения (надписи модели «Инженерных сетей»).
     func t(_ ru: String) -> String {
         guard language != .ru else { return ru }
-        guard let row = DrawingWords.table[ru] else { return ru }
-        switch language {
-        case .en: return row.0
-        case .es: return row.1
-        case .zh: return row.2
-        case .ru: return ru
+        if let row = DrawingWords.table[ru] {
+            switch language {
+            case .en: return row.0
+            case .es: return row.1
+            case .zh: return row.2
+            case .ru: return ru
+            }
         }
+        return DrawingCatalog.shared.translate(ru, language) ?? ru
+    }
+
+    /// Название группы щита на языке листа: «Кухня — розетки 2 · этаж 1» из частей модели.
+    func circuitTitle(_ g: DrawingCircuit) -> String {
+        guard language != .ru, !g.label.isEmpty else { return g.title }
+        var base = g.place.map { t($0) + " — " + t(g.label) } ?? t(g.label)
+        if let part = g.part { base += " \(part)" }
+        return g.floor.map { base + " · " + t("этаж") + " \($0)" } ?? base
     }
 
     /// Марка окна: РФ «ОК‑1», ISO/США «W1», КНР «C1» (窗).
@@ -46,6 +57,7 @@ extension DrawingStandard {
     /// Данные инженерии (названия групп, ввод) — пословно на язык листа: «Розетки санузлов 1 эт.» → «Receptacles bathrooms fl. 1».
     func data(_ text: String) -> String {
         guard language != .ru else { return text }
+        if let whole = DrawingCatalog.shared.translate(text, language) { return whole }
         let words: [(String, (String, String, String))] = [
             ("Освещение", ("Lighting", "Alumbrado", "照明")), ("Розетки", ("Receptacles", "Enchufes", "插座")),
             ("санузлов", ("bathrooms", "baños", "卫生间")), ("кухни", ("kitchen", "cocina", "厨房")),
@@ -54,13 +66,75 @@ extension DrawingStandard {
             ("Водонагреватель", ("Water heater", "Termo", "热水器")), ("эт.", ("fl.", "pl.", "层")),
             ("Ввод", ("Service", "Acometida", "进线")), ("3ф 400 В", ("3-ph 400 V", "trifásica 400 V", "三相 400V")),
             ("1ф 230 В", ("1-ph 230 V", "monofásica 230 V", "单相 230V")), ("Рр", ("P", "P", "P")), ("кВт", ("kW", "kW", "kW")),
-            ("УЗО", ("RCD", "Dif.", "漏保")), ("мА", ("mA", "mA", "mA"))]
+            ("УЗО", ("RCD", "Dif.", "漏保")), ("мА", ("mA", "mA", "mA")), ("АВДТ", ("RCBO", "Magnetotérmico dif.", "漏电断路器")),
+            ("вводной", ("main", "general", "总开关")), ("реле напряжения", ("voltage relay", "relé de tensión", "电压保护器")),
+            ("Р =", ("P =", "P =", "P =")), ("120/240 В", ("120/240 V", "120/240 V", "120/240V")), (" тип ", (" type ", " tipo ", " 型")), ("секций", ("sections", "elementos", "片")),
+            ("м³/ч", ("m³/h", "m³/h", "m³/h")), ("мм²", ("mm²", "mm²", "mm²")), (" Ом)", (" Ω)", " Ω)", " Ω)")),
+            ("КСПВ", ("Signal cable", "Cable de señal", "信号电缆")), (" Вт", (" W", " W", " W"))]
         var r = text
         for (ru, tr) in words {
             let v = language == .en ? tr.0 : language == .es ? tr.1 : tr.2
             r = r.replacingOccurrences(of: ru, with: v)
         }
-        return r
+        // Амперы: «40 А» (кириллица) → «40 A».
+        var chars = Array(r)
+        for i in chars.indices where chars[i] == "А" && i >= 2 && chars[i - 1] == " " && chars[i - 2].isNumber && (i + 1 == chars.count || !chars[i + 1].isLetter) { chars[i] = "A" }
+        r = String(chars)
+        return language == .es ? r : DrawingStandard.decimalPoint(r)
+    }
+
+    /// Обозначение трубопровода на языке стандарта: РФ — ГОСТ 21.205 (В1, Т3, К1, Т1, Т2); США — CW, HW, SAN, HHWS/HHWR;
+    /// ISO — CW, HW, WW, HS/HR; КНР — GB/T 50106 и 50114 (J, RJ, W, RG/RH).
+    func pipeCode(_ s: DrawingSystem) -> String {
+        switch kind {
+        case .spds: return s.code
+        case .us:
+            return [.coldWater: "CW", .hotWater: "HW", .hotWaterReturn: "HWR", .sewer: "SAN", .heating: "HHWS", .heatingReturn: "HHWR",
+                    .heatingFloor: "RF"][s] ?? ""
+        case .iso:
+            return [.coldWater: "CW", .hotWater: "HW", .hotWaterReturn: "HWC", .sewer: "WW", .heating: "HS", .heatingReturn: "HR",
+                    .heatingFloor: "UFH"][s] ?? ""
+        case .gb:
+            return [.coldWater: "J", .hotWater: "RJ", .hotWaterReturn: "RH", .sewer: "W", .heating: "RG", .heatingReturn: "RH",
+                    .heatingFloor: "DR"][s] ?? ""
+        }
+    }
+
+    /// Стояк: РФ — «Ст К1‑1» (как в модели), КНР — «WL‑1», США и ISO — «SAN R‑1».
+    func riserTag(_ label: String, system: DrawingSystem?) -> String {
+        let n = String(label.reversed().prefix { $0.isNumber }.reversed())
+        let number = n.isEmpty ? "1" : n
+        let code = system.map(pipeCode) ?? ""
+        switch kind {
+        case .spds: return label.isEmpty ? "Ст" : label
+        case .gb: return code + "L‑" + number
+        default: return (code.isEmpty ? "" : code + " ") + "R‑" + number
+        }
+    }
+
+    /// Щит: РФ — ЩК (квартирный), ЩС (слаботочный); США — LP, TC; ISO — DB, LV; КНР — AL, RD.
+    func panelTag(low: Bool) -> String {
+        switch kind {
+        case .spds: return low ? "ЩС" : "ЩК"
+        case .us: return low ? "TC" : "LP"
+        case .iso: return low ? "LV" : "DB"
+        case .gb: return low ? "RD" : "AL"
+        }
+    }
+
+    /// Кабель или труба модели на языке листа: «мм²» → «mm²», десятичная точка (кроме испанского), «Воздуховод» → «Duct».
+    func cable(_ size: String) -> String {
+        guard language != .ru else { return size }
+        var r = size.replacingOccurrences(of: "мм²", with: "mm²")
+        for word in ["Воздуховод", "Труба стальная"] where r.hasPrefix(word) { r = t(word) + r.dropFirst(word.count) }
+        return language == .es ? r : DrawingStandard.decimalPoint(r)
+    }
+
+    /// «1,2» → «1.2» между цифрами.
+    static func decimalPoint(_ s: String) -> String {
+        var chars = Array(s)
+        for i in chars.indices where chars[i] == "," && i > 0 && i + 1 < chars.count && chars[i - 1].isNumber && chars[i + 1].isNumber { chars[i] = "." }
+        return String(chars)
     }
 
     func openingMark(_ n: Int) -> String {
@@ -70,6 +144,54 @@ extension DrawingStandard {
 
 enum DrawingWords {
     static let table: [String: (String, String, String)] = [
+        "Тип, марка, обозначение документа, опросного листа": ("Type, model, document", "Tipo, modelo, documento", "型号、规格、标准"),
+        "Код продукции": ("Product code", "Código", "产品代码"),
+        "Поставщик": ("Supplier", "Proveedor", "供应商"),
+        "Ед. измерения": ("Unit", "Ud.", "单位"),
+        "Масса 1 ед., кг": ("Unit mass, kg", "Masa ud., kg", "单重, kg"),
+        "Однолинейная схема щита": ("Panel single-line diagram", "Esquema unifilar del cuadro", "配电箱系统图"),
+        "План слаботочных сетей": ("Low-voltage systems plan", "Plano de instalaciones de baja tensión", "弱电平面图"),
+        "Нормы и проверка схемы": ("Codes and design check", "Normas y comprobación del diseño", "规范与校核"),
+        "Документ, пункт": ("Document, clause", "Documento, apartado", "规范、条款"),
+        "Требование": ("Requirement", "Requisito", "要求"),
+        "Нормы, по которым построена схема": ("Codes the design is based on", "Normas en las que se basa el diseño", "设计依据规范"),
+        "норма": ("code requirement", "norma", "规范"),
+        "рекомендация": ("recommendation", "recomendación", "建议"),
+        "Принято условно — уточнить по месту": ("Assumptions — verify on site", "Supuestos — verificar in situ", "假定条件——现场核实"),
+        "Допущение": ("Assumption", "Supuesto", "假定"),
+        "Замечания проверки по нормам": ("Code check findings", "Observaciones de la comprobación normativa", "规范校核意见"),
+        "Замечание": ("Finding", "Observación", "意见"),
+        "Замечаний нет": ("No findings", "Sin observaciones", "无意见"),
+        "Схема построена по нормам": ("Design based on", "Diseño según", "设计依据"),
+        "Трассы и точки подключения уточнить по месту.": ("Verify routes and connection points on site.", "Verificar recorridos y puntos de conexión in situ.", "管线走向及接口位置现场核实。"),
+        "Электромонтаж выполняет специалист с допуском; защита групп — по однолинейной схеме щита.": ("Electrical work by a licensed electrician; circuit protection per the panel single-line diagram.", "Instalación eléctrica por un instalador autorizado; protección de circuitos según el esquema unifilar.", "电气安装由持证电工施工；回路保护见配电箱系统图。"),
+        "Знаком * отмечены места, принятые условно, — уточнить по месту.": ("* — location assumed, verify on site.", "* — ubicación supuesta, verificar in situ.", "* —— 位置为假定，现场核实。"),
+        "Нормы, допущения и замечания проверки — на листе «Нормы и проверка схемы».": ("Codes, assumptions and check findings: see sheet “Codes and design check”.", "Normas, supuestos y observaciones: ver la hoja «Normas y comprobación del diseño».", "规范、假定及校核意见见“规范与校核”图。"),
+        "водопровод хозяйственно‑питьевой": ("domestic cold water", "agua fría de consumo", "生活给水"),
+        "горячее водоснабжение": ("domestic hot water", "agua caliente sanitaria", "生活热水"),
+        "циркуляция горячей воды": ("hot water circulation", "retorno de ACS", "热水回水"),
+        "канализация бытовая": ("sanitary drainage", "saneamiento", "生活污水"),
+        "отопление — подающий трубопровод": ("heating supply", "impulsión de calefacción", "采暖供水"),
+        "отопление — обратный трубопровод": ("heating return", "retorno de calefacción", "采暖回水"),
+        "тёплый пол водяной": ("underfloor heating", "suelo radiante", "地暖"),
+        "Линия слаботочной сети": ("Low-voltage cable", "Cable de baja tensión", "弱电线路"),
+        "Воздуховод": ("Duct", "Conducto", "风管"),
+        "Труба стальная": ("Steel pipe", "Tubo de acero", "钢管"),
+        "Iр, А": ("Ic, A", "Ic, A", "计算电流, A"),
+        "Фаза": ("Phase", "Fase", "相"),
+        "мест": ("spaces", "espacios", "位"),
+        "модулей": ("modules", "módulos", "模数"),
+        "занято": ("used", "ocupados", "已用"),
+        "продолжение": ("continued", "continuación", "续"),
+        "мА": ("mA", "mA", "mA"),
+        "кВт": ("kW", "kW", "kW"),
+        "этаж": ("floor", "planta", "层"),
+        "Длина кабеля — по трассам плана с запасом 15 %.": ("Cable lengths from plan routes plus 15 %.", "Longitud de cable según los recorridos del plano con un 15 % de margen.", "电缆长度按平面走向计算并加15%余量。"),
+        "Розетка двойная с заземляющим контактом": ("Duplex grounded receptacle", "Enchufe doble con toma de tierra", "带接地双联插座"),
+        "Розетка влагозащищённая IP44": ("Weatherproof receptacle IP44", "Enchufe estanco IP44", "防溅插座 IP44"),
+        "Светильник настенный": ("Wall light", "Aplique", "壁灯"),
+        "Выпуск канализации": ("Drain outlet", "Desagüe", "排水口"),
+        "Кран шаровой": ("Ball valve", "Llave de bola", "球阀"),
         "Окно": ("Window", "Ventana", "窗"),
         "Дверь": ("Door", "Puerta", "门"),
         "Проём без заполнения": ("Opening without frame", "Hueco sin carpintería", "门洞"),

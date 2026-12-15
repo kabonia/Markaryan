@@ -134,6 +134,8 @@ let usSheets = DrawingSet(std: us, project: house).sheets()
 check(usSheets.contains { $0.code == "A-101" }, "US A-101")
 check(usSheets.contains { $0.code.hasPrefix("A-3") }, "US sections A-3xx")
 check(usSheets.contains { $0.code.hasPrefix("E-1") }, "US E-1xx")
+check(Set(usSheets.map(\.code)).count == usSheets.count, "US sheet numbers unique: \(usSheets.map(\.code))")
+check(usSheets.contains { $0.code == "A-001" } && usSheets.contains { $0.code == "E-001" } && usSheets.contains { $0.code.hasPrefix("E-6") }, "US series 0xx and 6xx")
 
 // MARK: PDF: размер страниц в пунктах, листов столько же
 let pdf = String(decoding: set.pdf(), as: UTF8.self)
@@ -179,6 +181,82 @@ check(viewports >= sheets.count, "viewports")
 check(hatches > 100 && inserts > 100, "hatches and inserts")
 let usDxf = String(decoding: DrawingSet(std: us, project: house).dxf(), as: UTF8.self)
 check(usDxf.contains("$INSUNITS\n70\n1") && usDxf.contains("\nA-WALL\n") && usDxf.contains("\nE-POWR\n") && usDxf.contains("\nP-SANR-PIPE\n"), "US units and NCS layers")
+
+// MARK: Инженерные сети: один источник — модель «Инженерных сетей» (Engineering.plan)
+check(house.engineering == nil && house.engineeringInput != nil, "engineering is computed by the model, not stored")
+check(EngStandard.forDrawing(ru) == .ru && EngStandard.forDrawing(us) == .us && EngStandard.forDrawing(gb) == .cn
+      && EngStandard.forDrawing(DrawingStandard(.iso, language: .es)) == .es && EngStandard.forDrawing(DrawingStandard(.iso)) == .iec, "codes follow the sheet standard")
+let input = house.engineeringInput!
+let model = Engineering.plan(EngineeringInput(plans: input.plans, kind: input.kind, options: input.options, edits: input.edits, standard: .ru))
+let wired = house.withEngineering(ru)
+let src = wired.engineering!
+check(src.circuits().map(\.number) == (model.panel?.circuits ?? []).map(\.number) && !src.circuits().isEmpty, "panel groups — exactly the model's")
+check(src.rcds().map(\.number) == (model.panel?.rcds ?? []).map(\.number), "group RCDs — the model's")
+check(src.inlet == model.sheetInlet && src.panel?.main == model.panel?.mainTitle, "inlet and main breaker — the model's")
+let usModel = house.withEngineering(us).engineering
+check(usModel?.panel?.main.hasSuffix(" A") == true && usModel?.panel?.main.contains("C") == false, "US main breaker without a trip curve")
+check(src.spec("EOM").count == model.spec.filter { $0.section == .electric || $0.section == .lowVoltage }.count, "EOM specification — the model's")
+check(src.spec("VK").count == model.spec.filter { $0.section == .plumbing }.count && src.spec("OV").count == model.spec.filter { $0.section == .hvac }.count,
+      "VK and OV specifications — the model's")
+var modelPoints = 0
+for level in wired.levels {
+    for p in src.points(level: level.index) {
+        guard let id = p.room, let room = level.rooms.first(where: { $0.id == id }) else { continue }
+        let b = room.plan.bounds
+        modelPoints += 1
+        check(p.at.x > b.minX - 0.4 && p.at.x < b.maxX + 0.4 && p.at.y > b.minY - 0.4 && p.at.y < b.maxY + 0.4, "point \(p.kind) inside its room \(room.name)")
+    }
+}
+check(modelPoints > 100, "points placed on the drawing: \(modelPoints)")
+check(model.devices.filter { $0.kind != .gasRiser && $0.kind != .gasStove }.count == wired.levels.reduce(0) { $0 + src.points(level: $1.index).count },
+      "every model point except gas is on the sheets")
+let engKinds = Set(sheets.map(\.kind))
+for k in ["eom-low", "eom-norms", "eom-spec", "vk-norms", "vk-spec", "ov-plan", "ov-norms", "ov-spec"] { check(engKinds.contains(k), "set has \(k)") }
+// Однолинейная схема: вводной QF1, групповые УЗО QD, все группы щита.
+let schemeTexts = sheets.filter { $0.kind == "eom-scheme" }.flatMap(\.items).compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
+check(schemeTexts.contains("QF1") && schemeTexts.contains("QD1"), "single-line diagram: main breaker and group RCD")
+check(src.circuits().allSatisfy { g in schemeTexts.contains { $0 == "QF\(g.number + 1)" || $0 == "QFD\(g.number + 1)" } }, "every group on the diagram")
+// Нормы РФ на листе норм ЭОМ: ПУЭ‑7, п. 7.1.79 — норма; практика — рекомендация.
+let normTexts = sheets.filter { $0.kind == "eom-norms" }.flatMap(\.items).compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
+check(normTexts.contains("ПУЭ‑7, п. 7.1.79") && normTexts.contains("рекомендация") && normTexts.contains("норма"), "norms sheet: clause, norm and recommendation")
+// США: трубы — CW, HW, SAN; щит — LP; нет русских обозначений труб.
+let usPlanTexts = usSheets.filter { $0.kind == "vk-plan" }.flatMap { $0.views.flatMap(\.items) }.compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
+check(usPlanTexts.contains { $0.hasPrefix("CW ") } && usPlanTexts.contains { $0.hasPrefix("SAN ") }, "US pipe codes")
+check(!usPlanTexts.contains { $0.hasPrefix("В1") || $0.hasPrefix("К1") || $0.hasPrefix("Т3") }, "no Russian pipe codes on US sheets")
+// Перенос координат: поворот и сдвиг восстанавливаются по контуру; трасса обрезается у стены чертежа.
+let square = [PlanPoint(x: 0, y: 0), PlanPoint(x: 4, y: 0), PlanPoint(x: 4, y: 3), PlanPoint(x: 0, y: 3)]
+let turned = square.map { PlanPoint(x: -$0.y + 10, y: $0.x + 2) }
+let move = DrawingMove.matching(square, turned)
+check(move != nil && move!.apply(PlanPoint(x: 2, y: 1)).distance(to: PlanPoint(x: 9, y: 4)) < 1e-9, "rigid move from outlines")
+let cut = DrawingPlanEngineering.clip([(PlanPoint(x: -5, y: 1), 2.5), (PlanPoint(x: 2, y: 1), 2.5), (PlanPoint(x: 2, y: 1), 0.3)]) { $0.x >= 0 && $0.x <= 4 }
+check(cut.count == 3 && abs(cut[0].0.x) < 1e-3, "run clipped at the drawing wall")
+let uuid = "D0A1C001-5E55-4A00-8000-000100000002"
+check(DrawingPlanEngineering.ends(uuid + "-sewer-main-1-1", system: .sewer) == (.none, .end) && DrawingPlanEngineering.ends(uuid + "-sewer-main-1-2", system: .sewer) == (.none, .none)
+      && DrawingPlanEngineering.ends(uuid + "-sewer-3", system: .sewer) == (.start, .none) && DrawingPlanEngineering.ends(uuid + "-cold-1", system: .coldWater) == (.end, .start),
+      "fixture and riser ends from the model's run ids")
+// Одна комната: только её точки; группы — только те, что её питают.
+let kitchenPlan = DemoVilla.apartment().rooms.first { $0.name.lowercased().contains("кухня") }!
+let single = DrawingProject(room: kitchenPlan, proposal: kitchenPlan.proposals.last, info: info).withEngineering(ru)
+let singlePoints = single.engineering?.points(level: 0) ?? []
+check(!singlePoints.isEmpty && singlePoints.allSatisfy { $0.room == kitchenPlan.id || $0.room == nil }, "single room: its own points")
+// Перевод надписей модели — из каталога строк приложения (как в приложении).
+if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.xcstrings")) {
+    let catalog = DrawingCatalog.table(xcstrings: data)
+    DrawingCatalog.shared.use { key, language in catalog[key]?[language] }
+    check(us.t("Свет — комнаты") != "Свет — комнаты" && gb.t("Кабель") != "Кабель", "model labels translated from the catalog")
+    let usScheme = DrawingSet(std: us, project: house, audience: .electrician).sheets().filter { $0.kind == "eom-scheme" || $0.kind == "eom-spec" }
+    for s in usScheme {
+        // Штамп — данные человека (объект, стадия, организация); проверяем поле листа.
+        for item in s.items where item.layer != .titleBlock {
+            if case .text(let t) = item.element, t.string.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }) {
+                // Названия объекта и помещений — данные человека (их не переводим); остальное — по‑английски.
+                check(t.string.contains(house.info.object) || t.string.contains(house.name) || house.allRooms.contains { t.string.contains($0.name) },
+                      "US \(s.kind) text in English: '\(t.string)'")
+            }
+        }
+    }
+    DrawingCatalog.shared.use(nil)
+}
 
 // MARK: Переводы: все надписи листов есть на en/es/zh
 for (key, row) in DrawingWords.table { check(!row.0.isEmpty || key == "эт.", "en for \(key)"); check(!row.1.isEmpty || key == "эт.", "es for \(key)"); check(!row.2.isEmpty, "zh for \(key)") }

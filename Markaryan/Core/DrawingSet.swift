@@ -29,7 +29,8 @@ enum DrawingAudience: String, CaseIterable, Identifiable {
         case .full, .cad: return true
         case .client: return ["general", "plan", "furniture", "floor", "ceiling", "section", "facade", "roof", "elevation", "finish", "openings"].contains(kind)
         case .foreman: return ["general", "survey", "mount", "plan", "floor", "ceiling", "section", "elevation", "tile", "finish", "openings",
-                               "eom-general", "eom-power", "eom-light", "eom-scheme", "vk-general", "vk-plan"].contains(kind)
+                               "eom-general", "eom-power", "eom-light", "eom-low", "eom-scheme", "vk-general", "vk-plan", "vk-axon",
+                               "ov-general", "ov-plan"].contains(kind)
         case .electrician: return kind.hasPrefix("eom")
         case .plumber: return kind.hasPrefix("vk")
         case .hvac: return kind.hasPrefix("ov")
@@ -51,17 +52,21 @@ struct DrawingSet {
 
     /// Все листы набора: по документам, у каждого — свои «Общие данные», нумерация и шифр.
     func sheets() -> [DSheet] {
+        // Инженерные сети — расчёт модели «Инженерных сетей» под стандарт листов (в фоне, вместе с листами).
+        let project = self.project.withEngineering(std)
         let c = DrawingComposer(std: std, project: project)
         var docs: [(section: String, sheets: [DSheet])] = []
         let ar = c.architectureSheets().filter { audience.includes($0.kind) }
         if !ar.isEmpty { docs.append(("AR", ar)) }
         if project.engineering != nil {
             let eom = c.eomSheets().filter { audience.includes($0.kind) }
-            if eom.count > 1 { docs.append(("EOM", eom)) }
+            // Документ — только если есть что показать, кроме «Общих данных» и норм.
+            func content(_ list: [DSheet]) -> Bool { list.contains { !$0.kind.hasSuffix("general") && !$0.kind.hasSuffix("norms") } }
+            if content(eom) { docs.append(("EOM", eom)) }
             let vk = c.vkSheets().filter { audience.includes($0.kind) }
-            if vk.count > 1 { docs.append(("VK", vk)) }
+            if content(vk) { docs.append(("VK", vk)) }
             let ov = c.ovSheets().filter { audience.includes($0.kind) }
-            if ov.count > 1 { docs.append(("OV", ov)) }
+            if content(ov) { docs.append(("OV", ov)) }
         }
         var result: [DSheet] = []
         for (section, list) in docs where sections?.contains(section) ?? true {
@@ -77,10 +82,11 @@ struct DrawingSet {
                 sheets[i].count = sheets.count
                 sheets[i].first = i == 0
                 sheets[i].info = info
-                let typeKey = sheets[i].kind
-                let n = (sequence[typeKey] ?? 0) + 1
-                sequence[typeKey] = n
-                sheets[i].code = std.sheetCode(section: section, kind: typeKey, sequence: n, number: i + 1)
+                // США (UDS): номер по серии листа — общие данные 0xx, планы 1xx, фасады 2xx, разрезы 3xx, схемы 6xx.
+                let series = std.sheetSeries(sheets[i].kind)
+                let n = (sequence["\(series)"] ?? 0) + 1
+                sequence["\(series)"] = n
+                sheets[i].code = std.sheetCode(section: section, kind: sheets[i].kind, sequence: n, number: i + 1)
             }
             if let gi = sheets.firstIndex(where: { $0.kind.hasSuffix("general") }) {
                 sheets[gi] = c.generalData(sheets[gi], list: sheets, section: section)
@@ -766,17 +772,21 @@ extension DrawingComposer {
             n.append(std.t("Марки и типы заполнения проёмов — по спецификации заполнения проёмов."))
             n.append(std.t("Перепланировку выполнять после согласования в установленном порядке."))
         } else {
-            n.append(std.t("Схема выполнена как ориентир по нормам РФ; трассы и точки подключения уточнить по месту."))
+            let src = project.engineering
+            let norms = src?.normsTitle ?? ""
+            n.append(std.t("Схема построена по нормам") + (norms.isEmpty ? "" : ": " + std.t(norms)) + ". " + std.t("Трассы и точки подключения уточнить по месту."))
             if section == "EOM" {
                 n.append(std.t("Высота установки: розеток — 300 мм, выключателей — 900 мм от уровня чистого пола, если не указано иное."))
-                n.append(std.t("Электромонтаж выполняет специалист с допуском; групповые линии розеток — через УЗО/АВДТ 30 мА, санузлы — 10 мА."))
+                n.append(std.t("Электромонтаж выполняет специалист с допуском; защита групп — по однолинейной схеме щита."))
                 n.append(std.t("Кабели прокладывать скрыто в штробах и гофротрубе, горизонтально — в 150 мм от потолка."))
             }
-            if section == "VK" {
+            if section == "VK" && std.kind == .spds {
                 n.append(std.t("Уклоны канализации — по СП 30.13330: Ø50 — не менее 0,03, Ø110 — не менее 0,02."))
                 n.append(std.t("Стояки и отключающие устройства на ответвлениях от стояков — общее имущество; переносить только по согласованию."))
             }
             if section == "OV" { n.append(std.t("Отопительные приборы размещать под окнами; тип и мощность — по теплотехническому расчёту.")) }
+            if !(src?.assumptions(section).isEmpty ?? true) { n.append(std.t("Знаком * отмечены места, принятые условно, — уточнить по месту.")) }
+            if !(src?.norms(section).isEmpty ?? true) { n.append(std.t("Нормы, допущения и замечания проверки — на листе «Нормы и проверка схемы».")) }
         }
         return n
     }
@@ -815,24 +825,42 @@ extension DrawingComposer {
             row("Марка окна") { r, it in it += windowTag(std.windowMark(1), at: r.center, scale: 1) }
             row("Номер и площадь помещения") { r, it in it.circle(DPoint(r.minX + 4, r.center.y), 2.4, .roomTag); it.text("12,40", DPoint(r.minX + 8, r.center.y - 1.2), 2.5, .roomTag) }
             row("Отметка уровня") { r, it in it += planLevelMark(0, at: r.center, scale: 1) }
-        } else if section == "EOM" {
-            for (b, t) in [("EL_SOCKET", "Розетка с заземляющим контактом"), ("EL_SOCKET2", "Розетка двойная"), ("EL_SOCKET_IP44", "Розетка IP44"),
-                           ("EL_POWER", "Вывод для стационарного электроприёмника"), ("EL_SWITCH", "Выключатель одноклавишный"), ("EL_SWITCH2", "Выключатель двухклавишный"),
-                           ("EL_LIGHT", "Светильник потолочный"), ("EL_DOWNLIGHT", "Светильник точечный"), ("EL_PANEL", "Щит распределительный"), ("EL_JBOX", "Коробка распаечная")] {
-                row(t) { r, it in it.insert(b, DPoint(r.center.x, r.minY), .power) }
-            }
-            row("Линия розеточной сети") { r, it in it.append(DItem(.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y)), .powerWire, pen: .medium, color: Self.color(.power))) }
-            row("Линия сети освещения") { r, it in it.append(DItem(.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y)), .lightingWire, pen: .medium, color: Self.color(.lighting))) }
-        } else if section == "VK" {
-            for (s, t) in [(DrawingSystem.coldWater, "В1 — водопровод хозяйственно‑питьевой"), (.hotWater, "Т3 — горячее водоснабжение"), (.sewer, "К1 — канализация бытовая")] {
-                row(t) { r, it in it.append(DItem(.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y)), s.layer, pen: .medium, color: Self.color(s))) }
-            }
-            row("Стояк") { r, it in it.insert("VK_RISER", r.center, .riser) }
-            row("Вывод под прибор") { r, it in it.insert("VK_OUTLET", r.center, .plumbingFixture) }
         } else {
-            row("Радиатор отопления") { r, it in it.insert("OV_RADIATOR", DPoint(r.center.x, r.minY), .radiator) }
-            row("Решётка вытяжная") { r, it in it.insert("OV_GRILLE", DPoint(r.center.x, r.minY), .ventilation) }
-            row("Контур тёплого пола") { r, it in it.append(DItem(.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y)), .heatingFloor, pen: .thin, color: Self.color(.heatingFloor))) }
+            // Инженерные разделы: только знаки и линии, которые есть на листах объекта.
+            let src = project.engineering
+            var kinds: [DrawingMEPPoint.Kind] = []
+            var systems = Set<DrawingSystem>()
+            for level in project.levels {
+                let points = src?.points(level: level.index) ?? []
+                for p in points { let k = ceilingKind(p, level: level, points: points); if !kinds.contains(k) { kinds.append(k) } }
+                for r in src?.runs(level: level.index) ?? [] {
+                    systems.insert(r.system)
+                    if r.paired { systems.insert(.heatingReturn) }
+                }
+            }
+            let allowed: Set<DrawingMEPPoint.Kind>
+            let lines: [(DrawingSystem, String)]
+            switch section {
+            case "EOM":
+                allowed = Self.powerKinds.union(Self.lightKinds).union(Self.lowKinds)
+                lines = [(.power, "Линия розеточной сети"), (.lighting, "Линия сети освещения"), (.lowVoltage, "Линия слаботочной сети")]
+            case "VK":
+                allowed = Self.vkKinds
+                lines = [(.coldWater, "водопровод хозяйственно‑питьевой"), (.hotWater, "горячее водоснабжение"), (.hotWaterReturn, "циркуляция горячей воды"),
+                         (.sewer, "канализация бытовая")]
+            default:
+                allowed = Self.ovKinds
+                lines = [(.heating, "отопление — подающий трубопровод"), (.heatingReturn, "отопление — обратный трубопровод"), (.heatingFloor, "тёплый пол водяной"),
+                         (.ventilation, "Воздуховод")]
+            }
+            for k in Self.legendOrder where allowed.contains(k) && kinds.contains(k) {
+                row(Self.title(k)) { r, it in it.insert(Self.block(k), DPoint(r.center.x, r.minY + (k == .heatingMat ? 2.5 : 0)), Self.layer(k)) }
+            }
+            for (system, text) in lines where systems.contains(system) {
+                let code = std.pipeCode(system)
+                let label = code.isEmpty ? std.t(text) : code + " — " + std.t(text)
+                row(label) { r, it in it.append(DItem(.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y)), system.layer, pen: .medium, color: Self.color(system))) }
+            }
         }
         return it
     }
@@ -846,15 +874,30 @@ extension DrawingComposer {
         return s
     }
 
+    /// Порядок знаков в условных обозначениях.
+    static let legendOrder: [DrawingMEPPoint.Kind] = [.socket, .doubleSocket, .wetSocket, .powerOutlet, .thermostat, .heatingMat, .switchOne, .switchTwo,
+                                                      .ceilingLight, .downlight, .wallLight, .fan, .panel, .junctionBox, .cableRiser, .lowPanel, .dataSocket,
+                                                      .tvOutlet, .intercom, .motionSensor, .doorContact, .waterOutlet, .drainOutlet, .riser, .valve, .collector,
+                                                      .radiator, .towelRail, .heatingRiser, .heatingCollector, .boiler, .grille, .hood, .supplyValve]
+    static let powerKinds: Set<DrawingMEPPoint.Kind> = [.socket, .doubleSocket, .wetSocket, .powerOutlet, .thermostat, .heatingMat, .panel, .junctionBox, .cableRiser]
+    static let lightKinds: Set<DrawingMEPPoint.Kind> = [.switchOne, .switchTwo, .ceilingLight, .downlight, .wallLight, .fan, .panel, .junctionBox, .cableRiser]
+    static let lowKinds: Set<DrawingMEPPoint.Kind> = [.lowPanel, .dataSocket, .tvOutlet, .intercom, .motionSensor, .doorContact]
+    static let vkKinds: Set<DrawingMEPPoint.Kind> = [.waterOutlet, .drainOutlet, .riser, .valve, .collector]
+    static let ovKinds: Set<DrawingMEPPoint.Kind> = [.radiator, .towelRail, .heatingRiser, .heatingCollector, .boiler, .grille, .hood, .supplyValve]
+
     func eomSheets() -> [DSheet] {
-        var sheets = [general("EOM")]
-        let power: Set<DrawingMEPPoint.Kind> = [.socket, .doubleSocket, .wetSocket, .powerOutlet, .dataSocket, .panel, .junctionBox]
-        let light: Set<DrawingMEPPoint.Kind> = [.switchOne, .switchTwo, .ceilingLight, .downlight, .wallLight, .panel, .junctionBox]
+        var sheets = [general("EOM")] + normsSheets("EOM")
+        let src = project.engineering
         for level in project.levels {
             let ext = extents(level)
             var style = PlanStyle(); style.dims = .overall
-            for (base, kind, systems, kinds) in [("План розеточной сети", "eom-power", Set([DrawingSystem.power]), power),
-                                                 ("План сети освещения", "eom-light", Set([DrawingSystem.lighting]), light)] {
+            let points = src?.points(level: level.index) ?? []
+            var plans: [(String, String, Set<DrawingSystem>, Set<DrawingMEPPoint.Kind>)] = [
+                ("План розеточной сети", "eom-power", [.power], Self.powerKinds), ("План сети освещения", "eom-light", [.lighting], Self.lightKinds)]
+            if points.contains(where: { Self.lowKinds.contains($0.kind) }) {
+                plans.append(("План слаботочных сетей", "eom-low", [.lowVoltage], Self.lowKinds))
+            }
+            for (base, kind, systems, kinds) in plans {
                 let title = planTitle(base, level)
                 if var s = viewSheet(title: title, kind: kind, viewTitle: title, model: ext, margin: margins(style), sideWidth: 0,
                                      build: { mepPlanItems(level, systems: systems, kinds: kinds, scale: $0) }) {
@@ -863,30 +906,104 @@ extension DrawingComposer {
                 }
             }
         }
-        if !(project.engineering?.circuits().isEmpty ?? true) {
-            var s = DSheet(number: 0, code: "", title: std.t("Однолинейная схема щита ЩК"), paper: std.paper)
-            s.kind = "eom-scheme"; s.section = "EOM"
-            let f = field(s.paper, sideWidth: 0)
-            s.items += viewTitle(std.t("Однолинейная схема щита ЩК"), scale: nil, at: DPoint(f.main.center.x, f.main.maxY - 6))
-            s.items += singleLineDiagram(in: DRect(minX: f.main.minX, minY: f.main.minY + 10, maxX: f.main.maxX, maxY: f.main.maxY - 14))
-            s.contents = [std.t("Однолинейная схема щита ЩК")]
-            sheets.append(s)
+        // Однолинейная схема щита: большой щит — на нескольких листах.
+        let columns = diagramColumns()
+        if !columns.isEmpty {
+            let title = std.t("Однолинейная схема щита") + " " + std.panelTag(low: false)
+            let paper = std.paper
+            let f = field(paper, sideWidth: 0)
+            let area = DRect(minX: f.main.minX, minY: f.main.minY + 10, maxX: f.main.maxX, maxY: f.main.maxY - 14)
+            let capacity = diagramCapacity(area)
+            let parts = stride(from: 0, to: columns.count, by: capacity).map { Array(columns[$0..<min(columns.count, $0 + capacity)]) }
+            for (i, part) in parts.enumerated() {
+                var s = DSheet(number: 0, code: "", title: title, paper: paper)
+                s.kind = "eom-scheme"; s.section = "EOM"
+                s.items += viewTitle(title + (parts.count > 1 ? " (\(i + 1)/\(parts.count))" : ""), scale: nil, at: DPoint(f.main.center.x, f.main.maxY - 6))
+                s.items += singleLineDiagram(in: area, columns: part, first: i == 0)
+                s.contents = [title]
+                sheets.append(s)
+            }
         }
-        let rows = eomSpecRows()
-        if !rows.isEmpty {
-            var s = DSheet(number: 0, code: "", title: std.t("Спецификация оборудования, изделий и материалов"), paper: std.paper)
-            s.kind = "eom-spec"; s.section = "EOM"
+        sheets += specSheets("EOM", kind: "eom-spec")
+        return sheets
+    }
+
+    /// «Нормы и проверка схемы»: правила страны, по которым построена и проверена схема (норма или рекомендация),
+    /// допущения модели («уточнить по месту») и замечания проверки.
+    func normsSheets(_ section: String) -> [DSheet] {
+        guard let src = project.engineering else { return [] }
+        let norms = src.norms(section)
+        guard !norms.isEmpty else { return [] }
+        let title = std.t("Нормы и проверка схемы")
+        let paper = std.paper
+        let f = field(paper, sideWidth: 0)
+        let width = f.main.width
+        var tables: [(String?, [Column], [[String]])] = []
+        let cols = [Column(title: std.t("Документ, пункт"), width: 58), Column(title: std.t("Требование"), width: width - 58 - 34),
+                    Column(title: std.t("Статус"), width: 34, align: .center)]
+        tables.append((std.t("Нормы, по которым построена схема") + " — " + std.t(src.normsTitle), cols,
+                       norms.map { [std.t($0.source), std.t($0.rule), std.t($0.recommendation ? "рекомендация" : "норма")] }))
+        let assumed = src.assumptions(section)
+        if !assumed.isEmpty {
+            tables.append((std.t("Принято условно — уточнить по месту"), [Column(title: "№", width: 12, align: .center), Column(title: std.t("Допущение"), width: width - 12)],
+                           assumed.enumerated().map { ["\($0.offset + 1)", std.t($0.element)] }))
+        }
+        let issues = src.issues(section)
+        tables.append((std.t("Замечания проверки по нормам"), [Column(title: "№", width: 12, align: .center), Column(title: std.t("Замечание"), width: width - 12)],
+                       issues.isEmpty ? [["—", std.t("Замечаний нет")]] : issues.enumerated().map { ["\($0.offset + 1)", std.t($0.element)] }))
+        var sheets: [DSheet] = []
+        var sheet = DSheet(number: 0, code: "", title: title, paper: paper)
+        var y = f.main.maxY
+        func flush() {
+            sheet.kind = section.lowercased() + "-norms"
+            sheet.section = section
+            sheet.contents = [title]
+            sheets.append(sheet)
+            sheet = DSheet(number: 0, code: "", title: title, paper: paper)
+            y = f.main.maxY
+        }
+        for (name, columns, all) in tables {
+            var rows = all
+            var heading = name
+            while !rows.isEmpty {
+                let t = table(heading, columns: columns, rows: rows, at: DPoint(f.main.minX, y), maxHeight: y - f.main.minY)
+                if t.fitted == 0 {
+                    if y < f.main.maxY - 1 { flush(); continue }
+                    break
+                }
+                sheet.items += t.items
+                y -= t.height + 8
+                rows.removeFirst(t.fitted)
+                heading = nil
+                if !rows.isEmpty { flush() }
+            }
+        }
+        if !sheet.items.isEmpty { flush() }
+        return sheets
+    }
+
+    /// Спецификация оборудования, изделий и материалов раздела — из модели (ГОСТ 21.110), по группам.
+    func specSheets(_ section: String, kind: String) -> [DSheet] {
+        var rows = specRows(section)
+        guard !rows.isEmpty else { return [] }
+        var sheets: [DSheet] = []
+        let title = std.t("Спецификация оборудования, изделий и материалов")
+        while !rows.isEmpty {
+            var s = DSheet(number: 0, code: "", title: title, paper: std.paper)
+            s.kind = kind; s.section = section
             let f = field(s.paper, sideWidth: 0)
-            s.items += table(std.t("Спецификация оборудования, изделий и материалов"), columns: specColumns, rows: rows, at: DPoint(f.main.minX, f.main.maxY), maxHeight: f.main.height).items
-            s.contents = [std.t("Спецификация оборудования, изделий и материалов")]
+            let t = table(sheets.isEmpty ? title : nil, columns: specColumns(width: f.main.width), rows: rows.map(specRow), at: DPoint(f.main.minX, f.main.maxY),
+                          maxHeight: f.main.height)
+            s.items += t.items
+            s.contents = [title]
             sheets.append(s)
+            rows.removeFirst(max(1, t.fitted))
         }
         return sheets
     }
 
     func vkSheets() -> [DSheet] {
-        var sheets = [general("VK")]
-        let kinds: Set<DrawingMEPPoint.Kind> = [.waterOutlet, .drainOutlet, .riser, .valve]
+        var sheets = [general("VK")] + normsSheets("VK")
         for level in project.levels {
             let hasRuns = project.engineering?.runs(level: level.index).contains { $0.system.section == "VK" } ?? false
             guard hasRuns else { continue }
@@ -894,40 +1011,32 @@ extension DrawingComposer {
             var style = PlanStyle(); style.dims = .overall
             let title = planTitle("План сетей водопровода и канализации", level)
             if var s = viewSheet(title: title, kind: "vk-plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: 0,
-                                 build: { mepPlanItems(level, systems: [.coldWater, .hotWater, .sewer], kinds: kinds, scale: $0) }) {
+                                 build: { mepPlanItems(level, systems: [.coldWater, .hotWater, .hotWaterReturn, .sewer], kinds: Self.vkKinds, scale: $0) }) {
                 s.section = "VK"; sheets.append(s)
             }
         }
         // Аксонометрические схемы по узлам (ГОСТ 21.601): водопровод В1 и Т3, канализация К1.
         sheets += schemeSheets(title: std.t("Схема систем В1, Т3"), systems: [.coldWater, .hotWater])
         sheets += schemeSheets(title: std.t("Схема системы К1"), systems: [.sewer])
-        let rows = vkSpecRows()
-        if !rows.isEmpty {
-            var s = DSheet(number: 0, code: "", title: std.t("Спецификация оборудования, изделий и материалов"), paper: std.paper)
-            s.kind = "vk-spec"; s.section = "VK"
-            let f = field(s.paper, sideWidth: 0)
-            s.items += table(std.t("Спецификация оборудования, изделий и материалов"), columns: specColumns, rows: rows, at: DPoint(f.main.minX, f.main.maxY), maxHeight: f.main.height).items
-            s.contents = [std.t("Спецификация оборудования, изделий и материалов")]
-            sheets.append(s)
-        }
+        sheets += specSheets("VK", kind: "vk-spec")
         return sheets
     }
 
     func ovSheets() -> [DSheet] {
-        var sheets = [general("OV")]
-        let kinds: Set<DrawingMEPPoint.Kind> = [.radiator, .grille]
+        var sheets = [general("OV")] + normsSheets("OV")
         for level in project.levels {
-            let pts = project.engineering?.points(level: level.index).filter { kinds.contains($0.kind) } ?? []
+            let pts = project.engineering?.points(level: level.index).filter { Self.ovKinds.contains($0.kind) } ?? []
             let runs = project.engineering?.runs(level: level.index).filter { $0.system.section == "OV" } ?? []
             guard !pts.isEmpty || !runs.isEmpty else { continue }
             let ext = extents(level)
             var style = PlanStyle(); style.dims = .overall
             let title = planTitle("План отопления и вентиляции", level)
             if var s = viewSheet(title: title, kind: "ov-plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: 0,
-                                 build: { mepPlanItems(level, systems: [.heating, .heatingFloor, .ventilation], kinds: kinds, scale: $0) }) {
+                                 build: { mepPlanItems(level, systems: [.heating, .heatingReturn, .heatingFloor, .ventilation], kinds: Self.ovKinds, scale: $0) }) {
                 s.section = "OV"; sheets.append(s)
             }
         }
+        sheets += specSheets("OV", kind: "ov-spec")
         return sheets
     }
 }

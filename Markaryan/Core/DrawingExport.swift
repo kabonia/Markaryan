@@ -48,9 +48,33 @@ enum DrawingExport {
 
     struct Files { var pdf: URL; var dxf: URL?; var ifc: URL?; var sheets: Int }
 
+    /// Инженерные сети для листов — тот же расчёт, что на экране «Инженерные сети»: все комнаты объекта, ручные правки
+    /// (перенесённые точки, место щита) и настройки схемы этого объекта.
+    @MainActor static func engineering(_ store: AppStore) -> DrawingEngineeringInput {
+        let saved = EngineeringSettings.load(store.activeProjectID)
+        return DrawingEngineeringInput(plans: store.floorPlans, kind: store.objectKind, options: saved.options, edits: saved.edits)
+    }
+
+    /// Надписи модели (группы щита, спецификация, нормы) на языке листа — из каталога строк приложения.
+    static func useAppCatalog() { _ = catalog }
+    private static let catalog: Void = {
+        var found: [DrawingLanguage: Bundle] = [:]
+        for (language, code) in [(DrawingLanguage.en, "en"), (.es, "es"), (.zh, "zh-Hans")] {
+            if let path = Bundle.main.path(forResource: code, ofType: "lproj"), let bundle = Bundle(path: path) { found[language] = bundle }
+        }
+        let bundles = found
+        DrawingCatalog.shared.use { key, language in
+            guard let bundle = bundles[language] else { return nil }
+            let missing = "\u{1}"
+            let value = bundle.localizedString(forKey: key, value: missing, table: "Localizable")
+            return value == missing ? nil : value
+        }
+    }()
+
     /// Файлы набора: PDF (всегда), DXF и IFC — по запросу. Имена — понятные: «Чертежи — Дом в соснах — Электрику.pdf».
     static func write(project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, sections: Set<String>? = nil,
                       hidden: Set<DLayer> = [], dxf: Bool = false, ifc: Bool = false) throws -> Files {
+        useAppCatalog()
         var set = DrawingSet(std: std, project: project, audience: audience)
         set.sections = sections
         set.hidden = hidden

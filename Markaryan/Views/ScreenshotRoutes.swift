@@ -43,7 +43,8 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("drw-") {
             // Один лист примера «Дом в соснах»: план, разрез, фасад, кровля, ЭОМ, ВК — для снимков листов.
             DrawingSheetPreview(kind: ["drw-plan": "plan", "drw-section": "section", "drw-facade": "facade", "drw-roof": "roof",
-                                       "drw-eom": "eom-power", "drw-vk": "vk-plan"][route] ?? "plan")
+                                       "drw-eom": "eom-power", "drw-vk": "vk-plan", "drw-ov": "ov-plan", "drw-scheme": "eom-scheme",
+                                       "drw-norms": "eom-norms"][route] ?? "plan")
         } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
             // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
             // для сверки с макетом.

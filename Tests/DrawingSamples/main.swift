@@ -7,6 +7,13 @@ let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arg
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let only = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : ""
 
+// Надписи модели «Инженерных сетей» на языке листа — из каталога строк приложения, как в приложении.
+if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.xcstrings")) {
+    let catalog = DrawingCatalog.table(xcstrings: data)
+    DrawingCatalog.shared.use { key, language in catalog[key]?[language] }
+    print("Каталог строк: \(catalog.count) ключей")
+}
+
 var info = DTitleInfo()
 info.object = DemoVilla.name
 info.stage = "Р"

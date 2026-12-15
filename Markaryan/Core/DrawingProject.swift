@@ -59,7 +59,10 @@ struct DrawingProject {
     var house: House?
     /// Откуда план: скан (обмерный план есть) или нарисован.
     var scanned: Bool
+    /// Инженерные сети для листов; nil — посчитать по `engineeringInput` под стандарт листов (`DrawingSet`).
     var engineering: DrawingEngineeringSource?
+    /// Как считать инженерные сети: комнаты, правки и настройки экрана «Инженерные сети».
+    var engineeringInput: DrawingEngineeringInput?
 
     var allRooms: [Room] { levels.flatMap(\.rooms) }
     var totalArea: Double { allRooms.reduce(0) { $0 + $1.area } }
@@ -70,8 +73,8 @@ struct DrawingProject {
 
     // MARK: Сборка
 
-    /// Одна комната.
-    init(room plan: FloorPlan, proposal: DesignProposal?, info: DTitleInfo) {
+    /// Одна комната. `engineering` — комнаты объекта, правки и настройки экрана «Инженерные сети»; nil — по самой комнате.
+    init(room plan: FloorPlan, proposal: DesignProposal?, info: DTitleInfo, engineering input: DrawingEngineeringInput? = nil) {
         let placed = proposal?.placed(in: plan)
         var p = plan
         if let placed { p.proposals = [placed] }
@@ -87,11 +90,18 @@ struct DrawingProject {
         stairs = []
         house = nil
         scanned = p.source == .lidar
-        engineering = DrawingAppEngineering(levels: levels)
+        engineering = nil
+        // Модель берёт последнюю концепцию комнаты — та, что на чертеже, становится последней.
+        var own = plan
+        if let original = proposal {
+            own.proposals.removeAll { $0.id == original.id }
+            own.proposals.append(original)
+        }
+        engineeringInput = input ?? DrawingEngineeringInput(plans: [own], kind: nil)
     }
 
     /// Квартира или дом из комнат (`Apartment`): этажи по `level`, отметки по `HouseStack`.
-    init(apartment: Apartment, house isHouse: Bool, info: DTitleInfo, settings: HouseAssemblyProgress? = nil) {
+    init(apartment: Apartment, house isHouse: Bool, info: DTitleInfo, settings: HouseAssemblyProgress? = nil, engineering input: DrawingEngineeringInput? = nil) {
         kind = isHouse ? .house : .apartment
         name = apartment.name
         self.info = info
@@ -131,11 +141,16 @@ struct DrawingProject {
                               facade: (settings?.facade ?? .plaster).title, covering: (settings?.covering ?? .metalTile).title)
             }
         }
-        engineering = DrawingAppEngineering(levels: built)
+        engineering = nil
+        engineeringInput = input ?? DrawingEngineeringInput(plans: apartment.rooms.map { room in
+            var plan = room
+            if plan.apartmentID == nil { plan.apartmentID = apartment.id }
+            return plan
+        }, kind: isHouse ? .house : .apartment)
     }
 
     /// Квартира одним этажом из готовой раскладки (`ApartmentLayout`) — как её показывает приложение.
-    init(layout: ApartmentLayout, name: String, info: DTitleInfo) {
+    init(layout: ApartmentLayout, name: String, info: DTitleInfo, engineering input: DrawingEngineeringInput? = nil) {
         kind = .apartment
         self.name = name
         self.info = info
@@ -150,7 +165,13 @@ struct DrawingProject {
         stairs = []
         house = nil
         scanned = layout.rooms.contains { $0.plan.source == .lidar }
-        engineering = DrawingAppEngineering(levels: levels)
+        engineering = nil
+        let group = UUID()
+        engineeringInput = input ?? DrawingEngineeringInput(plans: layout.rooms.map { room in
+            var plan = room.plan
+            if plan.apartmentID == nil { plan.apartmentID = group }
+            return plan
+        }, kind: .apartment)
     }
 
     static func labelPoint(_ plan: FloorPlan) -> PlanPoint {
@@ -211,34 +232,36 @@ struct DrawingProject {
     }
 }
 
-// MARK: - Инженерия: простой протокол‑источник
+// MARK: - Инженерия на листах: точки, трассы, щит
 // Чертежам нужны точки (розетка, выключатель, светильник, щит, вывод воды, стояк, радиатор, решётка), трассы
-// (система, сечение или диаметр, высота, уклон) и группы щита. Модель «Инженерных сетей» подключается, реализовав его.
+// (система, сечение или диаметр, высота, уклон), группы щита, УЗО, спецификация, нормы и допущения. Источник один —
+// модель «Инженерных сетей» (`Engineering.plan`, обёртка `DrawingPlanEngineering` в DrawingEngineering.swift).
 
 enum DrawingSystem: String, CaseIterable {
-    case power, lighting, lowVoltage, coldWater, hotWater, hotWaterReturn, sewer, heating, heatingFloor, ventilation
+    case power, lighting, lowVoltage, coldWater, hotWater, hotWaterReturn, sewer, heating, heatingReturn, heatingFloor, ventilation
     var section: String {
         switch self {
         case .power, .lighting, .lowVoltage: return "EOM"
         case .coldWater, .hotWater, .hotWaterReturn, .sewer: return "VK"
-        case .heating, .heatingFloor, .ventilation: return "OV"
+        case .heating, .heatingReturn, .heatingFloor, .ventilation: return "OV"
         }
     }
     var layer: DLayer {
         switch self {
         case .power: return .powerWire
         case .lighting: return .lightingWire
-        case .lowVoltage: return .lowVoltage
+        case .lowVoltage: return .lowVoltageWire
         case .coldWater: return .waterCold
         case .hotWater: return .waterHot
         case .hotWaterReturn: return .waterHotReturn
         case .sewer: return .sewer
         case .heating: return .heating
+        case .heatingReturn: return .heatingReturn
         case .heatingFloor: return .heatingFloor
         case .ventilation: return .ventilation
         }
     }
-    /// Обозначение трубопровода ГОСТ 21.205 / кабеля.
+    /// Обозначение трубопровода ГОСТ 21.205: В1, Т3, Т4, К1, Т1 (подача), Т2 (обратка), Т1.1; кабели и воздуховоды — пусто.
     var code: String {
         switch self {
         case .coldWater: return "В1"
@@ -246,6 +269,7 @@ enum DrawingSystem: String, CaseIterable {
         case .hotWaterReturn: return "Т4"
         case .sewer: return "К1"
         case .heating: return "Т1"
+        case .heatingReturn: return "Т2"
         case .heatingFloor: return "Т1.1"
         default: return ""
         }
@@ -253,9 +277,16 @@ enum DrawingSystem: String, CaseIterable {
 }
 
 struct DrawingMEPPoint {
-    enum Kind: String {
-        case socket, doubleSocket, wetSocket, powerOutlet, dataSocket, switchOne, switchTwo, ceilingLight, downlight, wallLight
-        case panel, junctionBox, waterOutlet, drainOutlet, riser, radiator, grille, valve
+    enum Kind: String, CaseIterable {
+        // Силовая сеть и освещение
+        case socket, doubleSocket, wetSocket, powerOutlet, switchOne, switchTwo, thermostat, heatingMat
+        case ceilingLight, downlight, wallLight, fan, panel, junctionBox, cableRiser
+        // Слаботочные сети
+        case lowPanel, dataSocket, tvOutlet, intercom, motionSensor, doorContact
+        // Водопровод и канализация
+        case waterOutlet, drainOutlet, riser, valve, collector
+        // Отопление и вентиляция
+        case radiator, towelRail, heatingRiser, heatingCollector, boiler, grille, hood, supplyValve
     }
     var kind: Kind
     var level: Int
@@ -264,11 +295,18 @@ struct DrawingMEPPoint {
     var facing: PlanPoint?
     /// Высота установки от чистого пола, м.
     var height: Double
+    /// Подпись: назначение или обозначение («у дивана», «ЩК», «Ст К1‑1», «1,2 кВт», «L=60 м³/ч»).
     var label: String
     var circuit: Int?
     var system: DrawingSystem?
     /// Помещение (для схем по узлам и подписей групп по комнатам).
     var room: UUID? = nil
+    /// Пояснение модели без перевода: «Ø50», «7 секций», «≈ 3,2 м² · 480 Вт».
+    var detail: String = ""
+    /// Мощность, Вт (радиатор, тёплый пол) или расход, м³/ч (вытяжка, приток).
+    var value: Double? = nil
+    /// Место принято условно — уточнить по месту.
+    var assumed = false
 }
 
 struct DrawingMEPRun {
@@ -287,152 +325,119 @@ struct DrawingMEPRun {
     enum End { case start, end, none }
     var fixtureAt: End = .end
     var riserAt: End = .start
+    /// Подача и обратка рядом (Т1 и Т2 лучевой разводки) — на плане две линии.
+    var paired = false
+    /// Труба в стяжке пола.
+    var inFloor = false
 }
 
 struct DrawingCircuit {
     var number: Int
+    /// «Кухня — розетки» (по‑русски, как в модели); на листе — из частей ниже, на языке листа.
     var title: String
     var breaker: String
-    /// «УЗО 30 мА» / «АВДТ C16 30 мА»; пусто — без УЗО.
+    /// «УЗО 1: 40 А, 30 мА, тип A» / «АВДТ C16 30 мА» / «GFCI»; пусто — без защиты от утечки.
     var rcd: String
     var cable: String
     /// Мощность, кВт (оценка), длина кабеля, м.
     var power: Double
     var length: Double
+    /// Что питает (ключ каталога строк), помещение, этаж, часть большой группы.
+    var label: String = ""
+    var place: String? = nil
+    var floor: Int? = nil
+    var part: Int? = nil
+    /// Фаза L1–L3 (1 — однофазный ввод), полюса, напряжение, В.
+    var phase = 1
+    var poles = 1
+    var voltage = 230.0
+    /// Номер группового УЗО; ток утечки дифавтомата (или УЗО), мА; AFCI/GFCI (США).
+    var rcdNumber: Int? = nil
+    var leakage: Int? = nil
+    var afci = false
+    var gfci = false
+    /// Освещение (на плане сети освещения) или силовая.
+    var lighting = false
+}
+
+/// Групповое УЗО щита: номинал, ток утечки, тип, группы за ним.
+struct DrawingRCD {
+    var number: Int
+    var rating: Int
+    var leakage: Int
+    var type: String
+    var circuits: [Int]
+    var phase = 1
+}
+
+/// Щит: ввод, вводной аппарат, реле напряжения, корпус.
+struct DrawingPanel {
+    var phases: Int
+    /// Разрешённая мощность, кВт, и принята ли она типовой (нет ТУ).
+    var allowedPower: Double
+    var powerAssumed: Bool
+    /// «2P C50».
+    var main: String
+    var voltageRelay: Bool
+    /// Корпус: модулей DIN (мест щита США), занято, запас.
+    var enclosure: Int
+    var modules: Int
+    /// Щит поставлен условно (у входной двери).
+    var assumed: Bool
+    /// США: щит на «места» по полюсам, а не на модули DIN.
+    var spaces = false
+}
+
+/// Строка спецификации модели: раздел («EOM», «VK», «OV»), группа, наименование, марка, ед., кол., примечание.
+struct DrawingSpecLine {
+    var section: String
+    /// Часть раздела: «Электрика», «Слаботочные сети» (ключ каталога строк).
+    var part: String = ""
+    var group: String
+    var name: String
+    var variant: String
+    var unit: String
+    var quantity: Double
+    var note: String
+}
+
+/// Правило, по которому построена схема: документ и пункт, требование, норма или рекомендация.
+struct DrawingNormLine {
+    var source: String
+    var rule: String
+    var recommendation: Bool
 }
 
 protocol DrawingEngineeringSource {
     func points(level: Int) -> [DrawingMEPPoint]
     func runs(level: Int) -> [DrawingMEPRun]
     func circuits() -> [DrawingCircuit]
-    /// Вводная часть щита: «ВРУ/ввод 1×40 А», УЗО вводное — для однолинейной схемы.
+    /// Ввод для однолинейной схемы: «1ф 230 В, Р = 10 кВт, вводной 2P C50, реле напряжения».
     var inlet: String { get }
+    func rcds() -> [DrawingRCD]
+    var panel: DrawingPanel? { get }
+    /// Спецификация раздела ("EOM", "VK", "OV").
+    func spec(_ section: String) -> [DrawingSpecLine]
+    /// Нормы раздела, по которым построена и проверена схема.
+    func norms(_ section: String) -> [DrawingNormLine]
+    /// Допущения («щит у входной двери — уточните») и замечания проверки по нормам — тексты модели (ключи каталога).
+    func assumptions(_ section: String) -> [String]
+    func issues(_ section: String) -> [String]
+    /// Набор норм: «Россия — ПУЭ, СП, ГОСТ Р» (ключ каталога строк).
+    var normsTitle: String { get }
+    /// Сокращённо: «ПУЭ», «NEC», «IEC».
+    var normsShort: String { get }
 }
 
-/// Инженерия из того, что уже есть в приложении: точки `ElectricPlanner` (по мебели и нормам) и трассы `MEPRoom`
-/// (электрика от щита, вода и канализация к приборам), группы — сведены в один щит объекта.
-struct DrawingAppEngineering: DrawingEngineeringSource {
-    private var byLevel: [Int: ([DrawingMEPPoint], [DrawingMEPRun])] = [:]
-    private var groups: [DrawingCircuit] = []
-    /// Расчётная мощность с коэффициентом спроса 0,6; больше 15 кВт — трёхфазный ввод (СП 256.1325800, табл. 7.1 — ориентир).
-    var inlet: String {
-        let p = groups.reduce(0) { $0 + $1.power } * 0.6
-        let phase = p > 15 ? "3ф 400 В" : "1ф 230 В"
-        return "\(phase), Рр ≈ " + String(format: "%.1f", p).replacingOccurrences(of: ".", with: ",") + " кВт"
-    }
-
-    init(levels: [DrawingProject.Level]) {
-        // Группы щита на весь объект: освещение и розетки — по этажам, мокрые зоны — с УЗО, мощные — отдельными линиями.
-        var groupIndex: [String: Int] = [:]
-        var groups: [DrawingCircuit] = []
-        func group(_ key: String, _ title: String, breaker: String, rcd: String, cable: String) -> Int {
-            if let i = groupIndex[key] { return groups[i].number }
-            groups.append(DrawingCircuit(number: groups.count + 1, title: title, breaker: breaker, rcd: rcd, cable: cable, power: 0, length: 0))
-            groupIndex[key] = groups.count - 1
-            return groups.count
-        }
-        var result: [Int: ([DrawingMEPPoint], [DrawingMEPRun])] = [:]
-        for level in levels {
-            var points: [DrawingMEPPoint] = []
-            var runs: [DrawingMEPRun] = []
-            let floorTag = levels.count > 1 ? " \(level.index + 1) эт." : ""
-            for room in level.rooms {
-                let plan = room.plan
-                let furniture = room.proposal?.furniture ?? []
-                let electric = ElectricPlanner.plan(for: plan, proposal: room.proposal, room: room.kind)
-                // Сведение групп комнаты в группы щита.
-                var map: [Int: Int] = [:]
-                for c in electric.circuits {
-                    let t = c.title.lowercased()
-                    let wet = room.kind == .bathroom
-                    let dedicated = ["плит", "духов", "стирал", "посудом", "водонагр", "бойлер", "кондиц", "варочн", "сушил"].contains { t.contains($0) }
-                    let isLight = t.contains("освещ") || t.contains("свет")
-                    let key: String, title: String, breaker: String, rcd: String
-                    if isLight { key = "L\(level.index)"; title = "Освещение" + floorTag; breaker = "C10"; rcd = "" }
-                    else if dedicated {
-                        key = "D\(room.id)\(c.number)"; title = c.title + " (" + room.name + ")"
-                        // «C16 + УЗО 30 мА» у планировщика — аппарат и УЗО уже в строке.
-                        let parts = c.breaker.components(separatedBy: " + ")
-                        breaker = parts.first ?? c.breaker
-                        rcd = parts.count > 1 ? parts[1] : "УЗО 30 мА"
-                    }
-                    else if wet { key = "W\(level.index)"; title = "Розетки санузлов" + floorTag; breaker = "C16"; rcd = "УЗО 10 мА" }
-                    else if room.kind == .kitchen { key = "K\(room.id)"; title = "Розетки кухни (" + room.name + ")"; breaker = "C16"; rcd = "УЗО 30 мА" }
-                    else { key = "S\(level.index)\(groupIndex.keys.filter { $0.hasPrefix("S\(level.index)") }.count / 1)"; title = "Розетки" + floorTag; breaker = "C16"; rcd = "УЗО 30 мА" }
-                    let k = isLight || wet || dedicated || room.kind == .kitchen ? key : "S\(level.index)"
-                    map[c.number] = group(k, title, breaker: breaker, rcd: rcd, cable: c.cable)
-                }
-                for p in electric.points {
-                    let kind: DrawingMEPPoint.Kind
-                    switch p.kind {
-                    case .socket: kind = .socket
-                    case .doubleSocket, .tvBlock: kind = .doubleSocket
-                    case .wetSocket: kind = .wetSocket
-                    case .powerSocket: kind = .powerOutlet
-                    case .switchOne: kind = .switchOne
-                    case .switchTwo: kind = .switchTwo
-                    case .ceilingLight, .pendant: kind = .ceilingLight
-                    case .wallLight: kind = .wallLight
-                    }
-                    let g = map[p.circuit]
-                    points.append(DrawingMEPPoint(kind: kind, level: level.index, at: p.position, facing: p.wall == nil ? nil : p.facing,
-                                                  height: p.height, label: p.purpose, circuit: g, system: p.kind.isLight || p.kind.isSwitch ? .lighting : .power, room: room.id))
-                    if let g { groups[g - 1].power += p.kind == .powerSocket ? 3.5 : p.kind.isLight ? 0.012 : p.kind.isSocket ? 0.3 : 0 }
-                }
-                let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: furniture, room: room.kind)
-                for run in mep.runs {
-                    let system: DrawingSystem
-                    switch run.system {
-                    case .power: system = .power
-                    case .lighting: system = .lighting
-                    case .coldWater: system = .coldWater
-                    case .hotWater: system = .hotWater
-                    case .sewer: system = .sewer
-                    }
-                    let g = run.circuit.flatMap { map[$0] }
-                    if let g { groups[g - 1].length += run.length }
-                    var r = DrawingMEPRun(system: system, level: level.index, path: run.nodes.map { ($0.plan, $0.z) }, size: run.size,
-                                          circuit: g, slope: run.slope, target: run.target, room: room.id)
-                    if run.id.hasPrefix("sewer-main") { r.fixtureAt = .none; r.riserAt = run.id.hasSuffix("-1") ? .end : .none }
-                    else if run.id.hasPrefix("sewer-") { r.fixtureAt = .start; r.riserAt = .none }
-                    runs.append(r)
-                }
-                for outlet in mep.outlets {
-                    let system: DrawingSystem = outlet.system == .sewer ? .sewer : outlet.system == .hotWater ? .hotWater : .coldWater
-                    points.append(DrawingMEPPoint(kind: system == .sewer ? .drainOutlet : .waterOutlet, level: level.index, at: outlet.at.plan, facing: nil,
-                                                  height: outlet.at.z, label: outlet.target + " Ø\(outlet.diameter)", circuit: nil, system: system, room: room.id))
-                }
-                for a in mep.assumptions where a.code.lowercased().contains("riser") {
-                    points.append(DrawingMEPPoint(kind: .riser, level: level.index, at: a.at.plan, facing: nil, height: 0, label: "Ст", circuit: nil, system: .sewer, room: room.id))
-                }
-                // Распаечная коробка у входа в помещение (куда приходят линии из щита).
-                if let start = mep.runs.first(where: { $0.system == .power || $0.system == .lighting })?.nodes.first {
-                    points.append(DrawingMEPPoint(kind: .junctionBox, level: level.index, at: start.plan, facing: nil, height: start.z, label: "", circuit: nil, system: .power))
-                }
-            }
-            result[level.index] = (points, runs)
-        }
-        // Щит — у входной двери первого этажа (в прихожей/холле), как допущение «уточнить».
-        if let first = levels.first {
-            let hall = first.rooms.first { $0.kind == .hall } ?? first.rooms.first
-            if let hall, let door = hall.plan.doors.first {
-                let d = door.end - door.start
-                let len = max(1e-6, d.length)
-                let p = door.start - d * (0.35 / len)
-                var pts = result[first.index]?.0 ?? []
-                let inward = PlanPoint(x: -d.y / len, y: d.x / len)
-                let facing = hall.plan.contains(p + inward * 0.3) ? inward : inward * -1
-                pts.append(DrawingMEPPoint(kind: .panel, level: first.index, at: p, facing: facing, height: 1.7, label: "ЩК", circuit: nil, system: .power))
-                result[first.index]?.0 = pts
-            }
-        }
-        byLevel = result
-        self.groups = groups
-    }
-
-    func points(level: Int) -> [DrawingMEPPoint] { byLevel[level]?.0 ?? [] }
-    func runs(level: Int) -> [DrawingMEPRun] { byLevel[level]?.1 ?? [] }
-    func circuits() -> [DrawingCircuit] { groups }
+extension DrawingEngineeringSource {
+    func rcds() -> [DrawingRCD] { [] }
+    var panel: DrawingPanel? { nil }
+    func spec(_ section: String) -> [DrawingSpecLine] { [] }
+    func norms(_ section: String) -> [DrawingNormLine] { [] }
+    func assumptions(_ section: String) -> [String] { [] }
+    func issues(_ section: String) -> [String] { [] }
+    var normsTitle: String { "" }
+    var normsShort: String { "" }
 }
 
 // MARK: - Знак двери на плане

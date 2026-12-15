@@ -13,11 +13,12 @@ enum DrawingSource {
     case layout(ApartmentLayout, String)
     case apartment(Apartment, house: Bool)
 
-    func project(info: DTitleInfo) -> DrawingProject {
+    /// Проект для листов; `engineering` — комнаты объекта, правки и настройки экрана «Инженерные сети» (nil — по своим комнатам).
+    func project(info: DTitleInfo, engineering: DrawingEngineeringInput? = nil) -> DrawingProject {
         switch self {
-        case .room(let plan, let proposal): return DrawingProject(room: plan, proposal: proposal, info: info)
-        case .layout(let layout, let name): return DrawingProject(layout: layout, name: name, info: info)
-        case .apartment(let apartment, let house): return DrawingProject(apartment: apartment, house: house, info: info)
+        case .room(let plan, let proposal): return DrawingProject(room: plan, proposal: proposal, info: info, engineering: engineering)
+        case .layout(let layout, let name): return DrawingProject(layout: layout, name: name, info: info, engineering: engineering)
+        case .apartment(let apartment, let house): return DrawingProject(apartment: apartment, house: house, info: info, engineering: engineering)
         }
     }
 }
@@ -50,6 +51,8 @@ struct DrawingSetView: View {
     let source: DrawingSource
     let objectName: String
     var address = ""
+    /// Инженерные сети — как на экране «Инженерные сети» этого объекта (один источник для экрана и листов).
+    var engineering: DrawingEngineeringInput? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var settings = DrawingExportSettings.load()
@@ -199,8 +202,16 @@ struct DrawingSetView: View {
 
     private enum Format { case pdf, dxf, ifc }
 
-    private func project() -> DrawingProject {
-        source.project(info: DrawingExport.info(object: objectName, address: address, settings: settings))
+    /// Что собрать: проект строится в фоне (раскладка этажей, дом снаружи, инженерные сети) вместе с листами.
+    private struct Recipe {
+        let source: DrawingSource
+        let info: DTitleInfo
+        let engineering: DrawingEngineeringInput?
+        func make() -> DrawingProject { source.project(info: info, engineering: engineering) }
+    }
+
+    private func makeRecipe() -> Recipe {
+        Recipe(source: source, info: DrawingExport.info(object: objectName, address: address, settings: settings), engineering: engineering)
     }
 
     private func hiddenLayers() -> Set<DLayer> { hiddenGroups.reduce(into: Set<DLayer>()) { $0.formUnion($1.layers) } }
@@ -208,12 +219,12 @@ struct DrawingSetView: View {
     private func build() async {
         building = true
         error = nil
-        let project = project()
+        let recipe = makeRecipe()
         let std = settings.resolvedStandard()
         let audience = audience, sections = sections, hidden = hiddenLayers()
         do {
             let result = try await Task.detached(priority: .userInitiated) {
-                try DrawingExport.write(project: project, std: std, audience: audience, sections: sections, hidden: hidden)
+                try DrawingExport.write(project: recipe.make(), std: std, audience: audience, sections: sections, hidden: hidden)
             }.value
             guard !Task.isCancelled else { return }
             files = result
@@ -226,11 +237,11 @@ struct DrawingSetView: View {
     private func share(_ format: Format) {
         guard let files else { return }
         if format == .pdf { shareFile = SharedFile(url: files.pdf); return }
-        let project = project(), std = settings.resolvedStandard(), audience = audience, sections = sections, hidden = hiddenLayers()
+        let recipe = makeRecipe(), std = settings.resolvedStandard(), audience = audience, sections = sections, hidden = hiddenLayers()
         Task {
             do {
                 let out = try await Task.detached(priority: .userInitiated) {
-                    try DrawingExport.write(project: project, std: std, audience: audience, sections: sections, hidden: hidden, dxf: format == .dxf, ifc: format == .ifc)
+                    try DrawingExport.write(project: recipe.make(), std: std, audience: audience, sections: sections, hidden: hidden, dxf: format == .dxf, ifc: format == .ifc)
                 }.value
                 if let url = format == .dxf ? out.dxf : out.ifc { shareFile = SharedFile(url: url) }
             } catch { self.error = error.localizedDescription }
@@ -239,10 +250,10 @@ struct DrawingSetView: View {
 
     /// «Отправить электрику» и др.: свой набор листов в PDF — в «Поделиться».
     private func send(_ target: DrawingAudience) {
-        let project = project(), std = settings.resolvedStandard()
+        let recipe = makeRecipe(), std = settings.resolvedStandard()
         Task {
             do {
-                let out = try await Task.detached(priority: .userInitiated) { try DrawingExport.write(project: project, std: std, audience: target) }.value
+                let out = try await Task.detached(priority: .userInitiated) { try DrawingExport.write(project: recipe.make(), std: std, audience: target) }.value
                 shareFile = SharedFile(url: out.pdf)
             } catch { self.error = error.localizedDescription }
         }
@@ -356,6 +367,8 @@ struct DrawingRequest: Identifiable {
     let source: DrawingSource
     let name: String
     var address = ""
+    /// Инженерные сети объекта — как на экране «Инженерные сети».
+    var engineering: DrawingEngineeringInput? = nil
 }
 
 #if DEBUG

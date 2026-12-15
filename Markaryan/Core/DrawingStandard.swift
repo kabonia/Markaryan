@@ -357,7 +357,8 @@ struct DrawingStandard {
         .power: ("ЭМ-розетки", "E-POWR", 1, .thin, .continuous),
         .powerWire: ("ЭМ-сети", "E-POWR-CIRC", 1, .medium, .continuous),
         .switchDevice: ("ЭО-выключатели", "E-LITE-SWCH", 2, .thin, .continuous),
-        .lowVoltage: ("СС-слаботочка", "T-COMM", 6, .thin, .dashed),
+        .lowVoltage: ("СС-слаботочка", "T-COMM", 6, .thin, .continuous),
+        .lowVoltageWire: ("СС-сети", "T-COMM-CABL", 6, .medium, .dashed),
         .panel: ("ЭМ-щиты", "E-POWR-PANL", 1, .medium, .continuous),
         .earthing: ("ЭМ-заземление", "E-GRND", 3, .thin, .dashDot),
         .waterCold: ("В1-водопровод", "P-DOMW-CPIP", 5, .medium, .continuous),
@@ -367,7 +368,8 @@ struct DrawingStandard {
         .rainDrain: ("К2-водосток", "P-STRM-PIPE", 4, .medium, .continuous),
         .plumbingFixture: ("ВК-приборы", "P-SANR-FIXT", 4, .thin, .continuous),
         .riser: ("ВК-стояки", "P-SANR-RISR", 32, .medium, .continuous),
-        .heating: ("ОВ-отопление", "M-HOTW-PIPE", 1, .medium, .continuous),
+        .heating: ("Т1-отопление подача", "M-HOTW-PIPE", 1, .medium, .continuous),
+        .heatingReturn: ("Т2-отопление обратка", "M-HOTW-RPIP", 5, .medium, .dashed),
         .heatingFloor: ("ОВ-тёплый пол", "M-HOTW-FLOR", 1, .thin, .continuous),
         .ventilation: ("ОВ-вентиляция", "M-HVAC-DUCT", 4, .medium, .continuous),
         .radiator: ("ОВ-приборы", "M-HOTW-EQPM", 1, .thin, .continuous),
@@ -385,24 +387,27 @@ struct DrawingStandard {
         }
     }
 
+    /// Серия листа по UDS (США): 0 — общие данные и нормы, 1 — планы, 2 — фасады, 3 — разрезы, 4 — развёртки и узлы,
+    /// 6 — ведомости, спецификации и схемы.
+    func sheetSeries(_ sheetKind: String) -> Int {
+        let base = ["eom-", "vk-", "ov-"].first { sheetKind.hasPrefix($0) }.map { String(sheetKind.dropFirst($0.count)) } ?? sheetKind
+        switch base {
+        case "general", "norms": return 0
+        case "plan", "ceiling", "floor", "furniture", "roof", "demo", "survey", "mount", "power", "light", "low": return 1
+        case "facade": return 2
+        case "section": return 3
+        case "interior", "tile", "kitchen", "elevation": return 4
+        case "schedule", "finish", "openings", "spec", "scheme", "diagram", "axon", "riser": return 6
+        default: return 1
+        }
+    }
+
     /// Обозначение листа: РФ — номер листа внутри марки; США — A‑101 (UDS: тип листа + номер); ISO — A‑01; КНР — 建施‑01.
     func sheetCode(section: String, kind sheetKind: String, sequence: Int, number: Int) -> String {
         let code = sectionCode(section)
         switch kind {
         case .spds: return "\(number)"
-        case .us:
-            let type: Int
-            switch sheetKind {
-            case "general": type = 0
-            case "plan", "ceiling", "floor", "furniture", "roof", "demo": type = 1
-            case "facade": type = 2
-            case "section": type = 3
-            case "interior", "tile", "kitchen": type = 4
-            case "schedule": type = 6
-            case "diagram", "axon", "riser": type = 6
-            default: type = 1
-            }
-            return "\(code)-\(type)\(String(format: "%02d", sequence))"
+        case .us: return "\(code)-\(sheetSeries(sheetKind))\(String(format: "%02d", sequence))"
         case .iso: return "\(code)-\(String(format: "%02d", number))"
         case .gb: return "\(code)-\(String(format: "%02d", number))"
         }
