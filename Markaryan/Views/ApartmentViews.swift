@@ -103,6 +103,7 @@ struct ApartmentView: View {
 
     @State private var openRoom: UUID?
     @State private var modelURL: URL?
+    @State private var drawingRequest: DrawingRequest?
     @State private var shareFile: SharedFile?
     @State private var error: String?
     @State private var showRename = false
@@ -168,6 +169,7 @@ struct ApartmentView: View {
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(apartmentID: apartmentID) }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($modelURL)
+        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address) }
         .alert("Название квартиры", isPresented: $showRename) {
             TextField("Например, квартира на Ленина", text: $newName)
             Button("Сохранить") { store.renameApartment(apartmentID, to: newName) }
@@ -313,19 +315,21 @@ struct ApartmentView: View {
     }
 
     // Чертёж и DXF всей квартиры — вне главного потока: на многих комнатах экран замирал на время сборки.
+    /// Комплект квартиры этажом, как на экране: планы, разрезы, полы, потолки, ЭОМ, ВК — в просмотре чертежей.
     private func openDrawings(_ layout: ApartmentLayout, name: String) {
-        Task {
-            do {
-                modelURL = try await DrawingsPDF.renderAsync(apartment: layout, name: name, projectName: store.projectDisplayName)
-                store.track("apartment_drawings")
-            } catch { self.error = "Не удалось сделать чертёж: \(error.localizedDescription)" }
-        }
+        store.track("apartment_drawings")
+        drawingRequest = DrawingRequest(source: .layout(layout, name), name: name, address: store.passport.address)
     }
 
     private func shareDXF(_ layout: ApartmentLayout, name: String) {
         Task {
             do {
-                shareFile = SharedFile(url: try await PlanDXF.fileAsync(apartment: layout, name: name))
+                let settings = DrawingExportSettings.load()
+                let info = DrawingExport.info(object: name, address: store.passport.address, settings: settings)
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try DrawingExport.write(project: DrawingProject(layout: layout, name: name, info: info), std: settings.resolvedStandard(), dxf: true).dxf ?? URL(fileURLWithPath: "/")
+                }.value
+                shareFile = SharedFile(url: url)
                 store.track("apartment_dxf")
             } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
         }

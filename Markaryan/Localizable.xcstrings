@@ -9462,6 +9462,29 @@
         }
       }
     },
+    "IFC для ArchiCAD и Revit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IFC for ArchiCAD and Revit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IFC para ArchiCAD y Revit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ArchiCAD 和 Revit 用 IFC"
+          }
+        }
+      }
+    },
     "IP44, УЗО 30 мА": {
       "extractionState": "manual",
       "localizations": {
@@ -14611,6 +14634,29 @@
         }
       }
     },
+    "Авто — по стране и языку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto — by country and language"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático — según país e idioma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动 — 按国家和语言"
+          }
+        }
+      }
+    },
     "Авто — по этажу: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -16939,6 +16985,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "存档为空"
+          }
+        }
+      }
+    },
+    "Архитектору — DXF и IFC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the architect — DXF and IFC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el arquitecto — DXF e IFC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给建筑师 — DXF 和 IFC"
           }
         }
       }
@@ -38270,6 +38339,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出全部"
+          }
+        }
+      }
+    },
+    "Выгрузка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出"
           }
         }
       }
@@ -63571,6 +63663,29 @@
         }
       }
     },
+    "Заказчику — дизайн‑проект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the client — interior design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el cliente — proyecto de interiorismo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给业主 — 设计方案"
+          }
+        }
+      }
+    },
     "Закалённое стекло: светло, но слышно всё.": {
       "extractionState": "manual",
       "localizations": {
@@ -82723,6 +82838,29 @@
         }
       }
     },
+    "Китай — GB/T 50001": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "China — GB/T 50001"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "China — GB/T 50001"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中国 — GB/T 50001"
+          }
+        }
+      }
+    },
     "Кладка блоков": {
       "extractionState": "manual",
       "localizations": {
@@ -94153,6 +94291,29 @@
         }
       }
     },
+    "Листов: %lld · масштаб при печати 1:1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets: %lld · print at 1:1"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos: %lld · imprimir a escala 1:1"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸：%lld 张 · 按1:1打印"
+          }
+        }
+      }
+    },
     "Листов: %lld из %lld. Укажите тип каждого документа — АР, КР, ТЗ или смета: агенты читают их по‑разному.": {
       "localizations": {
         "en": {
@@ -96578,6 +96739,29 @@
         }
       }
     },
+    "Марки и номера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags and numbers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcas y números"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编号"
+          }
+        }
+      }
+    },
     "Маршрут": {
       "extractionState": "manual",
       "localizations": {
@@ -98977,6 +99161,29 @@
         }
       }
     },
+    "Мебельщику — кухня и ниши": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the cabinet maker — kitchen and niches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el carpintero — cocina y nichos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给家具厂 — 厨房和壁龛"
+          }
+        }
+      }
+    },
     "Медиатека": {
       "extractionState": "manual",
       "localizations": {
@@ -99520,6 +99727,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "位于两个房间之间：修改和删除会同时作用于两边。"
+          }
+        }
+      }
+    },
+    "Международный и ЕС — ISO": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "International and EU — ISO"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internacional y UE — ISO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "国际/欧盟 — ISO"
           }
         }
       }
@@ -114558,6 +114788,29 @@
         }
       }
     },
+    "Не удалось собрать чертежи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not build the drawings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron generar los planos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成图纸"
+          }
+        }
+      }
+    },
     "Не удалось сохранить PDF. Попробуйте ещё раз.": {
       "localizations": {
         "en": {
@@ -114851,6 +115104,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "未填写合同竣工日期——无法计算违约金"
+          }
+        }
+      }
+    },
+    "Не указывать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not specified"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin indicar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不注明"
           }
         }
       }
@@ -128410,6 +128686,29 @@
         }
       }
     },
+    "Организация и исполнитель в штампе — из профиля коммерческого предложения. Пустые графы остаются пустыми.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firm and author in the title block come from your proposal profile. Empty fields stay empty."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La empresa y el autor del cajetín se toman de tu perfil de presupuestos. Los campos vacíos quedan vacíos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图签中的单位和设计人取自报价资料，未填写的栏位留空。"
+          }
+        }
+      }
+    },
     "Оренбург": {
       "extractionState": "manual",
       "localizations": {
@@ -128796,6 +129095,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "照明"
+          }
+        }
+      }
+    },
+    "Оси": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid lines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轴线"
           }
         }
       }
@@ -134360,6 +134682,29 @@
         }
       }
     },
+    "Отопление и вентиляция — ОВ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heating and ventilation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calefacción y ventilación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暖通"
+          }
+        }
+      }
+    },
     "Отопление и кондиционеры": {
       "extractionState": "manual",
       "localizations": {
@@ -135177,6 +135522,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送：%@"
+          }
+        }
+      }
+    },
+    "Отправить…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送…"
           }
         }
       }
@@ -136302,6 +136670,29 @@
         }
       }
     },
+    "Оформление листов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet layout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formato de planos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸格式"
+          }
+        }
+      }
+    },
     "Оформление: Вечер": {
       "extractionState": "manual",
       "localizations": {
@@ -136709,6 +137100,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "П"
+          }
+        }
+      }
+    },
+    "П — проектная": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P — design documentation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P — proyecto básico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P — 方案设计"
           }
         }
       }
@@ -140778,6 +141192,29 @@
         }
       }
     },
+    "Печать в масштабе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print to scale"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imprimir a escala"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按比例打印"
+          }
+        }
+      }
+    },
     "Пианино": {
       "extractionState": "manual",
       "localizations": {
@@ -143744,6 +144181,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "瓷砖工"
+          }
+        }
+      }
+    },
+    "Плиточнику — раскладка и развёртки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the tiler — layouts and elevations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el alicatador — despieces y alzados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给瓷砖工 — 排版和立面"
           }
         }
       }
@@ -147682,6 +148142,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享 360°"
+          }
+        }
+      }
+    },
+    "Поделиться PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 PDF"
           }
         }
       }
@@ -152958,6 +153441,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完整估价单"
+          }
+        }
+      }
+    },
+    "Полный комплект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full set"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juego completo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全套图纸"
           }
         }
       }
@@ -164767,6 +165273,29 @@
         }
       }
     },
+    "Прорабу и бригаде": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the site manager and crew"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el jefe de obra y el equipo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给施工队"
+          }
+        }
+      }
+    },
     "Прорабы и дизайнеры": {
       "extractionState": "manual",
       "localizations": {
@@ -166877,6 +167406,29 @@
         }
       }
     },
+    "Р — рабочая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R — construction documents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R — proyecto de ejecución"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R — 施工图"
+          }
+        }
+      }
+    },
     "РАБОТЫ": {
       "extractionState": "manual",
       "localizations": {
@@ -167053,6 +167605,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "激光雷达平整度"
+          }
+        }
+      }
+    },
+    "РФ и СНГ — ГОСТ Р 21.101 и СПДС; ЕС — ISO 128, 129, 7200; США — NCS и AIA; Китай — GB/T 50001.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Russia and CIS — GOST R 21.101 and SPDS; EU — ISO 128, 129, 7200; USA — NCS and AIA; China — GB/T 50001."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rusia y CEI — GOST R 21.101 y SPDS; UE — ISO 128, 129, 7200; EE. UU. — NCS y AIA; China — GB/T 50001."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俄罗斯及独联体 — GOST R 21.101 和 SPDS；欧盟 — ISO 128、129、7200；美国 — NCS 和 AIA；中国 — GB/T 50001。"
+          }
+        }
+      }
+    },
+    "РФ и СНГ — СПДС (ГОСТ)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Russia and CIS — SPDS (GOST)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rusia y CEI — SPDS (GOST)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俄罗斯及独联体 — SPDS（GOST）"
           }
         }
       }
@@ -177774,6 +178372,29 @@
         }
       }
     },
+    "США — NCS/AIA": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USA — NCS/AIA"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EE. UU. — NCS/AIA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "美国 — NCS/AIA"
+          }
+        }
+      }
+    },
     "Сайдинг": {
       "extractionState": "manual",
       "localizations": {
@@ -178367,6 +178988,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "洁具：选型、位置及安装高度"
+          }
+        }
+      }
+    },
+    "Сантехнику — ВК": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the plumber"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el fontanero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给水暖工"
           }
         }
       }
@@ -193092,6 +193736,29 @@
         }
       }
     },
+    "Собираем листы…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building sheets…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando planos…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成图纸…"
+          }
+        }
+      }
+    },
     "Собираем макет…": {
       "extractionState": "manual",
       "localizations": {
@@ -194047,6 +194714,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "同意只需给出一次，适用于所有 AI 功能——照片、平面图、文档、文字和语音，直到你在“我的 → 语音助手 → 隐私”中撤回。不同意时，AI 聊天、设计与渲染、照片/平面图/文档识别、按项目文件编制预算和 房屋外观模型都无法使用，语音助手只能理解简单指令。计算器、带市场价格的普通预算和项目照常使用。"
+          }
+        }
+      }
+    },
+    "Согласование перепланировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permit set for alterations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia de reforma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改造报批"
           }
         }
       }
@@ -198807,6 +199497,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "标准"
+          }
+        }
+      }
+    },
+    "Стандарт оформления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing standard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Norma de presentación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制图标准"
           }
         }
       }
@@ -231948,6 +232661,29 @@
         }
       }
     },
+    "Шифр объекта (необязательно)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project code (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código del proyecto (opcional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目编号（可选）"
+          }
+        }
+      }
+    },
     "Шкаф": {
       "extractionState": "manual",
       "localizations": {
@@ -232586,6 +233322,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "条形码"
+          }
+        }
+      }
+    },
+    "Штриховка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hatching"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rayado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充"
           }
         }
       }
@@ -233890,6 +234649,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "按点位计算电气"
+          }
+        }
+      }
+    },
+    "Электрику — ЭОМ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the electrician"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el electricista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给电工"
           }
         }
       }

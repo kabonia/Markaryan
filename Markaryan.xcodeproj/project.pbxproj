@@ -370,6 +370,25 @@
 		AA1000000000000000000D0B /* Markaryan/Views/PlanEditorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0B /* Markaryan/Views/PlanEditorViews.swift */; };
 		AA1000000000000000000D0C /* Markaryan/Core/WallBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0C /* Markaryan/Core/WallBody.swift */; };
 		AA1000000000000000004E01 /* Markaryan/Core/MEPModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E01 /* Markaryan/Core/MEPModel.swift */; };
+		AA1000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */; };
+		AA1000000000000000D72001 /* Markaryan/Core/DrawingExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */; };
+		AA1000000000000000D71001 /* Markaryan/Core/DrawingSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */; };
+		AA1000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */; };
+		AA1000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */; };
+		AA1000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */; };
+		AA1000000000000000D70C01 /* Markaryan/Core/DrawingComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70C01 /* Markaryan/Core/DrawingComposer.swift */; };
+		AA1000000000000000D70B01 /* Markaryan/Core/DrawingProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70B01 /* Markaryan/Core/DrawingProject.swift */; };
+		AA1000000000000000D70A01 /* Markaryan/Core/DrawingWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70A01 /* Markaryan/Core/DrawingWords.swift */; };
+		AA1000000000000000D70901 /* Markaryan/Core/DrawingTitleBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70901 /* Markaryan/Core/DrawingTitleBlock.swift */; };
+		AA1000000000000000D70801 /* Markaryan/Core/DrawingIFCWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70801 /* Markaryan/Core/DrawingIFCWriter.swift */; };
+		AA1000000000000000D70701 /* Markaryan/Core/DrawingDXFWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70701 /* Markaryan/Core/DrawingDXFWriter.swift */; };
+		AA1000000000000000D70601 /* Markaryan/Core/DrawingPDFWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70601 /* Markaryan/Core/DrawingPDFWriter.swift */; };
+		AA1000000000000000D70501 /* Markaryan/Core/DrawingPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70501 /* Markaryan/Core/DrawingPatterns.swift */; };
+		AA1000000000000000D70401 /* Markaryan/Core/DrawingDeflate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70401 /* Markaryan/Core/DrawingDeflate.swift */; };
+		AA1000000000000000D70301 /* Markaryan/Core/DrawingRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70301 /* Markaryan/Core/DrawingRender.swift */; };
+		AA1000000000000000D70201 /* Markaryan/Core/DrawingStandard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70201 /* Markaryan/Core/DrawingStandard.swift */; };
+		AA1000000000000000D70101 /* Markaryan/Core/DrawingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70101 /* Markaryan/Core/DrawingSheet.swift */; };
+		AA1000000000000000D70001 /* Markaryan/Core/DrawingFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000D70001 /* Markaryan/Core/DrawingFont.swift */; };
 		AA1000000000000000004E02 /* Markaryan/Core/MEPElectric.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */; };
 		AA1000000000000000004E03 /* Markaryan/Core/MEPChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */; };
 		AA1000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */; };
@@ -696,6 +715,25 @@
 		AA2000000000000000000D0B /* Markaryan/Views/PlanEditorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PlanEditorViews.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D0C /* Markaryan/Core/WallBody.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallBody.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E01 /* Markaryan/Core/MEPModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPModel.swift; sourceTree = "<group>"; };
+		AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DrawingSetView.swift; sourceTree = "<group>"; };
+		AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingExport.swift; sourceTree = "<group>"; };
+		AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingSet.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingMEP.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingViews.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingPlans.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70C01 /* Markaryan/Core/DrawingComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingComposer.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70B01 /* Markaryan/Core/DrawingProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingProject.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70A01 /* Markaryan/Core/DrawingWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingWords.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70901 /* Markaryan/Core/DrawingTitleBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingTitleBlock.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70801 /* Markaryan/Core/DrawingIFCWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingIFCWriter.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70701 /* Markaryan/Core/DrawingDXFWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingDXFWriter.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70601 /* Markaryan/Core/DrawingPDFWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingPDFWriter.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70501 /* Markaryan/Core/DrawingPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingPatterns.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70401 /* Markaryan/Core/DrawingDeflate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingDeflate.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70301 /* Markaryan/Core/DrawingRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingRender.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70201 /* Markaryan/Core/DrawingStandard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingStandard.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70101 /* Markaryan/Core/DrawingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingSheet.swift; sourceTree = "<group>"; };
+		AA2000000000000000D70001 /* Markaryan/Core/DrawingFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingFont.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPElectric.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPChecks.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPPlumbing.swift; sourceTree = "<group>"; };
@@ -1042,6 +1080,25 @@
 				AA2000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift */,
 				AA2000000000000000000D0C /* Markaryan/Core/WallBody.swift */,
 				AA2000000000000000004E01 /* Markaryan/Core/MEPModel.swift */,
+				AA2000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift */,
+				AA2000000000000000D72001 /* Markaryan/Core/DrawingExport.swift */,
+				AA2000000000000000D71001 /* Markaryan/Core/DrawingSet.swift */,
+				AA2000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift */,
+				AA2000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift */,
+				AA2000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift */,
+				AA2000000000000000D70C01 /* Markaryan/Core/DrawingComposer.swift */,
+				AA2000000000000000D70B01 /* Markaryan/Core/DrawingProject.swift */,
+				AA2000000000000000D70A01 /* Markaryan/Core/DrawingWords.swift */,
+				AA2000000000000000D70901 /* Markaryan/Core/DrawingTitleBlock.swift */,
+				AA2000000000000000D70801 /* Markaryan/Core/DrawingIFCWriter.swift */,
+				AA2000000000000000D70701 /* Markaryan/Core/DrawingDXFWriter.swift */,
+				AA2000000000000000D70601 /* Markaryan/Core/DrawingPDFWriter.swift */,
+				AA2000000000000000D70501 /* Markaryan/Core/DrawingPatterns.swift */,
+				AA2000000000000000D70401 /* Markaryan/Core/DrawingDeflate.swift */,
+				AA2000000000000000D70301 /* Markaryan/Core/DrawingRender.swift */,
+				AA2000000000000000D70201 /* Markaryan/Core/DrawingStandard.swift */,
+				AA2000000000000000D70101 /* Markaryan/Core/DrawingSheet.swift */,
+				AA2000000000000000D70001 /* Markaryan/Core/DrawingFont.swift */,
 				AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */,
 				AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */,
 				AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */,
@@ -1689,6 +1746,25 @@
 				AA1000000000000000000D0A /* Markaryan/Core/FurnitureEditor.swift in Sources */,
 				AA1000000000000000000D0C /* Markaryan/Core/WallBody.swift in Sources */,
 				AA1000000000000000004E01 /* Markaryan/Core/MEPModel.swift in Sources */,
+				AA1000000000000000D72101 /* Markaryan/Views/DrawingSetView.swift in Sources */,
+				AA1000000000000000D72001 /* Markaryan/Core/DrawingExport.swift in Sources */,
+				AA1000000000000000D71001 /* Markaryan/Core/DrawingSet.swift in Sources */,
+				AA1000000000000000D70F01 /* Markaryan/Core/DrawingMEP.swift in Sources */,
+				AA1000000000000000D70E01 /* Markaryan/Core/DrawingViews.swift in Sources */,
+				AA1000000000000000D70D01 /* Markaryan/Core/DrawingPlans.swift in Sources */,
+				AA1000000000000000D70C01 /* Markaryan/Core/DrawingComposer.swift in Sources */,
+				AA1000000000000000D70B01 /* Markaryan/Core/DrawingProject.swift in Sources */,
+				AA1000000000000000D70A01 /* Markaryan/Core/DrawingWords.swift in Sources */,
+				AA1000000000000000D70901 /* Markaryan/Core/DrawingTitleBlock.swift in Sources */,
+				AA1000000000000000D70801 /* Markaryan/Core/DrawingIFCWriter.swift in Sources */,
+				AA1000000000000000D70701 /* Markaryan/Core/DrawingDXFWriter.swift in Sources */,
+				AA1000000000000000D70601 /* Markaryan/Core/DrawingPDFWriter.swift in Sources */,
+				AA1000000000000000D70501 /* Markaryan/Core/DrawingPatterns.swift in Sources */,
+				AA1000000000000000D70401 /* Markaryan/Core/DrawingDeflate.swift in Sources */,
+				AA1000000000000000D70301 /* Markaryan/Core/DrawingRender.swift in Sources */,
+				AA1000000000000000D70201 /* Markaryan/Core/DrawingStandard.swift in Sources */,
+				AA1000000000000000D70101 /* Markaryan/Core/DrawingSheet.swift in Sources */,
+				AA1000000000000000D70001 /* Markaryan/Core/DrawingFont.swift in Sources */,
 				AA1000000000000000004E02 /* Markaryan/Core/MEPElectric.swift in Sources */,
 				AA1000000000000000004E03 /* Markaryan/Core/MEPChecks.swift in Sources */,
 				AA1000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift in Sources */,

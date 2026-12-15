@@ -185,3 +185,9 @@ swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"
+
+# Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
+. Tests/DrawingSamples/files.sh
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift -o "$OUT/markaryan-drawings-tests"
+"$OUT/markaryan-drawings-tests"
