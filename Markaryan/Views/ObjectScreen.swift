@@ -105,6 +105,7 @@ struct ObjectScreenView: View {
     @State private var newName = ""
     @State private var export = false
     @State private var joining = false
+    @State private var engineering = false
 
     private var path: MaketPath { MaketPath.active(store) }
     private var rooms: [MaketRoomInfo] { MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks) }
@@ -133,7 +134,24 @@ struct ObjectScreenView: View {
                 VStack(spacing: 12) {
                     topBar(path)
                     if !layout.isEmpty {
-                        MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", "cube")])
+                        HStack(spacing: 8) {
+                            MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", "cube")])
+                            Button { engineering = true } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "bolt.horizontal").font(.subheadline.weight(.bold))
+                                    Text("Сети").font(.headline.weight(.bold)).lineLimit(1)
+                                }
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .glassPanel(in: Capsule(), chip: true)
+                                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressScaleStyle(scale: 0.96))
+                            .accessibilityLabel(Text("Инженерные сети"))
+                            .accessibilityHint(Text("Проводка, трубы, щиток — по нормам"))
+                        }
                     }
                     if !network.online && !expanded { MaketOfflineBanner() }
                 }
@@ -160,6 +178,7 @@ struct ObjectScreenView: View {
         .hidesFloatingTabBar()
         .helperScreen("Объект")
         .navigationDestination(item: $route) { MaketRouteScreen(route: $0) }
+        .navigationDestination(isPresented: $engineering) { EngineeringScreen() }
         // «Экспорт и отправка» — листом поверх экрана, а не переходом.
         .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
         .sheet(isPresented: $export) { ExportSendSheet(planID: selected) }
@@ -194,6 +213,7 @@ struct ObjectScreenView: View {
             Button { route = .project } label: { Label("Все разделы объекта", systemImage: "square.grid.2x2") }
             Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
             Button { route = .export } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
+            Button { engineering = true } label: { Label("Инженерные сети", systemImage: "bolt.horizontal") }
             Button { route = .team } label: { Label("Команда", systemImage: "person.2") }
             Divider()
             Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }

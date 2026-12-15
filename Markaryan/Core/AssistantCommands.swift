@@ -262,6 +262,11 @@ enum AssistantParser {
         // «Купил 20 мешков цемента» — отчёт о покупке без суммы, а не расчёт на 20 м³: пусть переспросят, сколько заплатили.
         if AssistantRules.spendWithoutMoney(all) || AssistantRules.aboutMoney(all) { return single(.ask(clean), 0.3) }
         if let topic = AssistantRules.help(all) { return single(.help(topic), 0.9) }
+        // «Покажи проводку на кухне», «где трубы в ванной», «где нельзя сверлить» — экран «Инженерные сети» со слоем и комнатой.
+        if let request = AssistantRules.engineering(all, context) {
+            AssistantEngineering.pending = request
+            return single(.openFeature("engineering"), 0.9)
+        }
         if let special = AssistantRules.questionFeature(all) { return single(.openFeature(special), 0.85) }
         if AssistantRules.isQuestion(all) { return single(.ask(clean), 0.3) }
 
@@ -3017,6 +3022,7 @@ enum AssistantTitles {
         "roomMaterials": ("Материалы комнаты", "Room materials"), "count": ("Счёт по фото", "Count from photo"), "purchase": ("Закупка", "Shopping list"),
         "project": ("Мой объект", "My site"), "receipt": ("Чек → в бюджет", "Receipt → budget"), "quoteCheck": ("Проверка сметы", "Quote check"),
         "acceptance": ("Приёмка без приёмщика", "DIY acceptance"), "lidarAcceptance": ("Приёмка по LiDAR", "LiDAR acceptance"), "reel": ("Видео для клиента", "Client video"), "siri": ("Siri и виджеты", "Siri & widgets"), "helper": ("Помощник", "Assistant"),
+        "engineering": ("Инженерные сети", "Engineering networks"),
     ]
     static let calcNames: [String: (String, String)] = [
         "slab": ("Фундаментная плита", "Slab foundation"), "strip": ("Ленточный фундамент", "Strip foundation"), "piles": ("Бетонные сваи", "Concrete piles"),
@@ -3399,5 +3405,77 @@ enum AssistantNumber {
         let whole = parts[0].hasPrefix("-") ? parts[0].dropFirst() : parts[0][...]
         return parts[1].count == 3 && parts[1].allSatisfy(\.isNumber) && (1...3).contains(whole.count)
             && whole.allSatisfy(\.isNumber) && whole.first != "0"
+    }
+}
+
+// MARK: - Инженерные сети
+
+/// «Покажи проводку на кухне»: какой слой и какую комнату показать на экране «Инженерные сети». Помощник открывает
+/// функции по id каталога ("engineering"), а слой и комнату экран забирает отсюда — один раз и только свежие.
+enum AssistantEngineering {
+    struct Request: Equatable {
+        /// `EngLayer.rawValue`: "power", "lighting", "lowVoltage", "coldWater", "sewer", "heating", "ventilation", "gas"; nil — все сети.
+        var layer: String?
+        /// Название комнаты проекта или основа слова («кухн», «ванн», "kitchen"); nil — весь объект.
+        var room: String?
+        /// «Где нельзя сверлить» — включить полосы вдоль трасс.
+        var noDrill = false
+        var at = Date()
+    }
+
+    static var pending: Request?
+
+    /// Забрать запрос, если команда разобрана меньше минуты назад; второй раз — nil.
+    static func take(maxAge: TimeInterval = 60) -> Request? {
+        defer { pending = nil }
+        guard let request = pending, Date().timeIntervalSince(request.at) < maxAge else { return nil }
+        return request
+    }
+}
+
+extension AssistantRules {
+    /// Сети по словам: (слой, основы, «сильное» слово — хватает и без «покажи» в короткой фразе). Первая подходящая.
+    static let engineeringWords: [(layer: String?, stems: [String], strong: Bool)] = [
+        (nil, ["инженерн", "коммуникац", "engineering", "utilities"], true),
+        ("lowVoltage", ["слаботоч", "интернет", "домофон", "сигнализац", "intercom", "alarm"], false),
+        ("lighting", ["освещен", "светильник", "выключател", "lighting"], false),
+        ("power", ["проводк", "электропроводк", "электросет", "wiring"], true),
+        ("power", ["щиток", "щитк", "электрощит", "fusebox", "breaker"], true),
+        ("power", ["розетк", "кабел", "электрик", "socket", "outlet", "cable"], false),
+        ("sewer", ["канализац", "sewer"], true),
+        ("sewer", ["слив", "drain"], false),
+        ("coldWater", ["водопровод", "водоснабж", "plumbing"], true),
+        ("coldWater", ["труб", "сантехник", "pipe"], false),
+        ("heating", ["отоплен", "heating"], true),
+        ("heating", ["радиатор", "батаре", "radiator"], false),
+        ("ventilation", ["вентиляц", "ventilation"], true),
+        ("ventilation", ["вытяжк", "exhaust", "extractor"], false),
+        ("gas", ["газопровод"], true),
+    ]
+
+    /// «Покажи проводку на кухне», «где трубы в ванной», «схема щитка», «где нельзя сверлить», «show the wiring in the kitchen».
+    /// Не команда, если это покупка, расчёт, звонок, задача или правка в студии («добавь розетку», «купи кабель»).
+    static func engineering(_ w: AssistantWords, _ ctx: AssistantContext) -> AssistantEngineering.Request? {
+        guard !w.t.isEmpty, w.t.count <= 12 else { return nil }
+        let blocked = ["добав", "постав", "убер", "удал", "перенес", "перестав", "подвин", "купи", "купл", "закаж", "заказ", "посчит", "рассчит",
+                       "сколько", "позвон", "напиш", "набер", "вызов", "отправ", "смет", "цена", "цены", "цену", "стоит", "стоим", "потрат", "заплат", "оплат",
+                       "задач", "запиш", "add", "put", "remove", "delete", "move", "buy", "order", "call", "text", "send", "cost", "price",
+                       "estimate", "task"]
+        if w.has(blocked) { return nil }
+        let show = w.has(["покаж", "показ", "откр", "посмотр", "смотр", "увид", "схем", "где", "show", "open", "where", "see", "view", "display"])
+        let drill = w.has(["сверл", "drill"])
+        var found: (layer: String?, strong: Bool)?
+        for entry in engineeringWords where w.has(entry.stems) {
+            found = (entry.layer, entry.strong)
+            break
+        }
+        if found == nil, w.word(["газ", "газа", "газу", "газом", "газе", "газовый", "газовая", "газовую", "газовой", "gas"]) { found = ("gas", false) }
+        if found == nil, drill { found = (nil, true) }
+        guard let hit = found else { return nil }
+        // Без «покажи» — только короткая фраза с «сильным» словом: «проводка на кухне», «канализация в ванной».
+        if !show && !(hit.strong && w.t.count <= 5) { return nil }
+        // В открытой студии «покажи светильник», «где радиатор» — про предметы сцены: сети — только по «сильным» словам.
+        if ctx.studioOpen && !hit.strong { return nil }
+        return AssistantEngineering.Request(layer: hit.layer, room: room(w, ctx, exclude: []), noDrill: drill)
     }
 }

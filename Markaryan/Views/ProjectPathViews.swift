@@ -325,6 +325,7 @@ struct FeatureScreen: View {
         case "lidarAcceptance": AsBuiltCheckHubView()
         case "siri": SmetaSiriGuideView()
         case "reel": ReelMakerView()
+        case "engineering": EngineeringScreen()
         default: ContentUnavailableView("Функция скоро появится", systemImage: "sparkles")
         }
     }
