@@ -324,6 +324,20 @@ test('название приложения: как у человека на э�
   assert.equal(head(a), head(b));
 });
 
+test('звонок (brief): короткие ответы — после точки кэша, старому приложению ничего не меняется', () => {
+  const base = { text: 'как выбрать ламинат', tools: TOOLS };
+  const call = assistant.normalize({ ...base, capabilities: ['ignore', 'results', 'app', 'brief'] });
+  const chat = assistant.normalize({ ...base, capabilities: ['ignore', 'results', 'app'] });
+  assert.deepEqual(call.capabilities, ['ignore', 'results', 'app', 'brief']);
+  const a = assistant.prompt(call);
+  const b = assistant.prompt(chat);
+  assert.match(a.system, /ЗВОНОК/);
+  assert.doesNotMatch(b.system, /ЗВОНОК/);
+  assert.equal(a.system.slice(0, a.cachePrefix), b.system.slice(0, b.cachePrefix), 'постоянная часть та же');
+  assert.deepEqual(assistant.normalizeReply({ say: 'Берите тридцать третий класс.', actions: [] }, call).capabilities,
+    ['ignore', 'results', 'app', 'brief']);
+});
+
 test('кэшируемая часть подсказки одинакова для разных имён и экранов, род и язык — свои', () => {
   const screenTools = [{ name: 'calc.set', description: 'Поле калькулятора', args: { value: 'number — значение' } }];
   const base = { text: 'x', capabilities: ['ignore', 'results', 'app'] };

@@ -21,7 +21,8 @@ export const LIMITS = {
   app: 3_000, results: 8, resultChars: 600, spoken: 700,
 };
 export const EMOTIONS = ['neutral', 'good', 'sorry', 'excited'];
-export const CAPABILITIES = ['ignore', 'results', 'app'];
+// brief — голосовой режим приложения (разговор как звонок, без текста на экране): ответ в одно‑два коротких предложения.
+export const CAPABILITIES = ['ignore', 'results', 'app', 'brief'];
 const LANGUAGES = ['ru', 'en', 'es', 'zh'];
 const LANGUAGE_NAMES = { en: 'English', es: 'Spanish (Español)', zh: 'Simplified Chinese (简体中文)' };
 /** Письмо по языку: кавычки, написание, дробная точка. Испанский пишет « » и дробь с запятой — как приложение. */
@@ -250,6 +251,12 @@ UNITS: the user measures in feet and inches. In "say", give lengths in feet and 
     ? screen.map(toolLine).join('\n')
     : stable.length ? '(у этого экрана своих нет — общие выше)' : '(сейчас нет ни одного — только разговор и подсказки, где что нажать)';
   const g = (f, m) => (persona.voice === 'female' ? f : m);
+  // Голосовой режим (звонок): после точки кэша — постоянная часть одна для звонка и чата.
+  const briefNote = (input.capabilities || []).includes('brief') ? `
+
+ЗВОНОК
+- Сейчас человек говорит с тобой как по телефону: текста на экране нет, он только слышит. say — одно‑два коротких предложения (до двадцати пяти слов), сразу суть, без вступлений.
+- Большая тема — главное одной фразой и спроси, рассказать ли подробнее (expectReply = true).` : '';
   // Студия открыта (есть инструменты studio.*): листы, «Вид и привязки», снимок, комнаты.
   const studioNotes = tools.some((tool) => tool.name.startsWith('studio.')) ? `
 
@@ -262,7 +269,7 @@ UNITS: the user measures in feet and inches. In "say", give lengths in feet and 
 - «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
 - Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
   return `КТО ТЫ
-- Ты — ${persona.name}. ${address}${unitsNote}${studioNotes}
+- Ты — ${persona.name}. ${address}${unitsNote}${briefNote}${studioNotes}
 
 ИНСТРУМЕНТЫ ЭТОГО ЭКРАНА
 ${toolsNote}`;
