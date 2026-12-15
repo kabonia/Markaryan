@@ -874,12 +874,21 @@ struct CineWalkProgressOverlay: View {
         var failedInRow = 0
         var pending = missing[...]
         let lanes = Self.inFlight
+        // Пока у дома нет «образца манеры», первый кадр идёт один (`RenderSpeed.lanes`): иначе первая волна (до 8 кадров)
+        // рисуется без образца и выходит в разной манере. Память меряется перед каждым кадром (`RenderSpeed.canStart`).
+        let anchored = missing.first.map { job.anchor(Self.view(of: $0, map: map)) != nil } ?? true
+        var running = 0, completed = 0
         await withTaskGroup(of: Outcome.self) { group in
-            for _ in 0..<lanes {
-                guard let k = pending.popFirst() else { break }
+            while let k = pending.first,
+                  RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                       availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                pending.removeFirst()
                 group.addTask { await render(k) }
+                running += 1
             }
             for await outcome in group {
+                running -= 1
+                completed += 1
                 let k = keys[outcome.index]
                 // Запасной точный 3D‑кадр тоже сохраняется (он точен; экспозиция — общая для кадра тура), но помечен:
                 // следующий запуск перерисует его со свежим ключом.
@@ -903,7 +912,13 @@ struct CineWalkProgressOverlay: View {
                 // Сервер не отвечает (целая волна кадров подряд без единого готового) или кредиты кончились — новые кадры
                 // не начинаем: каждый ждал бы тот же срок впустую. Готовые сохранены, повторный запуск продолжит с недостающих.
                 let serverDown = credits.out || failedInRow >= lanes
-                if !Task.isCancelled, !serverDown, let next = pending.popFirst() { group.addTask { await render(next) } }
+                while !Task.isCancelled, !serverDown, let next = pending.first,
+                      RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                           availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                    pending.removeFirst()
+                    group.addTask { await render(next) }
+                    running += 1
+                }
             }
         }
         try Task.checkCancellation()

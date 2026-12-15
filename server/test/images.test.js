@@ -106,6 +106,8 @@ test('picture engines through the server', async (t) => {
   assert.equal(missing.status, 400);
 
   // Render models offered in the app: Seedream works with the same key even though the server's list leaves it out.
+  // Пределы «запросов в минуту»: приложение держит темп параллельных кадров ниже них.
+  assert.deepEqual(caps.rate, { perMinute: 20, perMinutePaid: 60 });
   // Первым — самый быстрый (Nano Banana 3, 12,5 с за кадр 2K), медленные — по выбору «Максимум качества».
   assert.deepEqual(caps.renderModels.map((m) => m.id), [
     'openrouter:google/gemini-nano-banana-3', 'openrouter:google/gemini-3-pro-image', 'openrouter:openai/gpt-image-2.6-sunburst',

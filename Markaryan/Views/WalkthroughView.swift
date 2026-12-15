@@ -3103,11 +3103,14 @@ struct WalkthroughView: View {
             progressed("Вид из окна".tr, force: true)
         }
 
-        // Точки — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`): снимок шести граней
-        // (на главном потоке — только SceneKit, по одному), затем ИИ по ним, пока следующая точка уже снимается и рисуется.
+        // Точки — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`, она же меряется перед каждой
+        // точкой): снимок шести граней (на главном потоке — только SceneKit, по одному), затем ИИ по ним, пока следующая
+        // точка уже снимается и рисуется. Пока у дома нет «образца манеры», первая точка идёт одна (`RenderSpeed.lanes`).
         // Эскизы граней отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
         func renderPoints(_ points: [CapturePoint], feature: RenderFeature) async {
             let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())
+            let anchored = points.first.map { job.anchor(model.live360Point($0).view) != nil } ?? true
+            var finished = 0
             var queue = points.indices[...]
             var halted = false
             // Готовые кубы — в коробке на главном потоке: результат задачи группы — только номер точки и ошибка (Sendable).
@@ -3115,7 +3118,9 @@ struct WalkthroughView: View {
             await withTaskGroup(of: (Int, Error?).self) { group in
                 var running = 0
                 while true {
-                    while running < lanes, !halted, let index = queue.first {
+                    while !halted, let index = queue.first,
+                          RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: finished),
+                                               availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.pointMemory) {
                         guard !RenderJobs.isStopped(key), !Task.isCancelled, !unanswered else { halted = true; break }
                         queue.removeFirst()
                         let p = points[index]
@@ -3152,6 +3157,7 @@ struct WalkthroughView: View {
                     let p = points[index]
                     let point = model.live360Point(p)
                     running -= 1
+                    finished += 1
                     if error == nil, let cube = cubes.items.removeValue(forKey: index) {
                         // Копия с диска (JPEG, а не полные картинки склейки): чтение ждёт в очереди хранилища запись этой
                         // точки, не держа главный поток; после него проверки готовности точки уже не ждут.

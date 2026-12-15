@@ -271613,29 +271613,6 @@
         }
       }
     },
-    "как фото · около 15 с": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "photo-like · about 15 s"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "como una foto · unos 15 s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片级 · 约 15 秒"
-          }
-        }
-      }
-    },
     "Максимум качества": {
       "extractionState": "manual",
       "localizations": {
@@ -271678,6 +271655,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "较慢 · 每帧 30–60 秒"
+          }
+        }
+      }
+    },
+    "как фото · 15–30 с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "photo-like · 15–30 s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "como una foto · 15–30 s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片级 · 15–30 秒"
           }
         }
       }

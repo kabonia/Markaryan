@@ -926,8 +926,7 @@ struct Live360Cube {
         var faceRecipe = recipe
         faceRecipe.fov = faceFOV
         faceRecipe.aspect = "1:1"
-        // Вид из окна — 1K (виден только через стекло), комнаты и улица — 2K (`RenderSpeed.faceResolution`).
-        faceRecipe.resolution = RenderSpeed.faceResolution(recipe.feature)
+        faceRecipe.resolution = "2K"
         // Ход точки — по самой медленной грани (этапы граней на плашке ведёт сам конвейер по ключу запроса).
         let progress = Live360FaceProgress(report: report)
         // Первая ошибка граней — причина, если ни одна грань не нарисована.

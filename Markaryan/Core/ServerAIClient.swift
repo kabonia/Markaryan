@@ -202,9 +202,16 @@ struct AICapabilities: Decodable {
     var recipe = 0
     /// Аварийный выключатель сервера: вид функции → включена ли (нет вида — включена).
     var features: [String: Bool] = [:]
+    /// Предел сервера «запросов в минуту с установки» (старый сервер не присылает — `RenderSpeed.serverPerMinute`).
+    var rate = Rate()
+
+    struct Rate: Decodable {
+        var perMinute: Int?
+        var perMinutePaid: Int?
+    }
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features, rate }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -218,6 +225,7 @@ struct AICapabilities: Decodable {
         renderModels = (try? c.decode([ImageEngine].self, forKey: .renderModels)) ?? []
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
         features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
+        rate = (try? c.decodeIfPresent(Rate.self, forKey: .rate)) ?? Rate()
     }
 }
 
@@ -334,6 +342,15 @@ struct ServerAIClient: AIEngine {
         ClaudeError.from(data, status: status)
     }
 
+    /// 429, после которого стоит подождать и повторить: «слишком много запросов подряд» (`code: busy`; старый сервер —
+    /// по тексту) или движки заняты (`retryable`). Дневной лимит (429 без этих признаков) — не повторяется.
+    static func isBusy(_ data: Data, status: Int) -> Bool {
+        guard status == 429 else { return false }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if json?["code"] as? String == "busy" || json?["retryable"] as? Bool == true { return true }
+        return (json?["error"] as? String)?.hasPrefix("Слишком много запросов подряд") == true
+    }
+
     /// 401 с `attest: true` — сессия подлинности кончилась или сервер её не знает: продлить и повторить один раз.
     private static func needsAttest(_ data: Data, status: Int) -> Bool {
         status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
@@ -361,6 +378,11 @@ struct ServerAIClient: AIEngine {
             // снимет закрепление и повторит ту же попытку движками сервера по порядку.
             if pinnedEngine, Self.engineRejected(data, status: status) {
                 throw RenderEngineRejected(message: AIErrorText.server(data, status: status), transient: status == 408 || status >= 500)
+            }
+            // Сервер просит подождать (запросов в минуту больше предела, движки заняты): кадр повторится тем же ключом
+            // после паузы (`RenderRetry`), а не станет точным 3D.
+            if path == "v1/ai/image-edit", Self.isBusy(data, status: status) {
+                throw RenderBusy(message: AIErrorText.server(data, status: status))
             }
             throw Self.failure(data, status: status)
         }
@@ -595,8 +617,7 @@ struct ServerAIClient: AIEngine {
             // base64 — 4/3 размера, плюс запас на текст правил, рецепт и JSON.
             ((sketch.count + roles.reduce(0) { $0 + $1.data.count } + goods.reduce(0) { $0 + $1.data.count }) + 2) / 3 * 4 + 60_000
         }
-        // Кадр 1K: образцы — до 1024 px (больше модель всё равно не разглядит), запрос уходит быстрее.
-        var (roles, goods) = encode(maxSide: low ? 1024 : 1536, quality: 0.8)
+        var (roles, goods) = encode(maxSide: 1536, quality: 0.8)
         if size(roles, goods) > maxRequestBytes {
             let smaller = encode(maxSide: 1024, quality: 0.7)
             roles = smaller.roles
@@ -699,6 +720,13 @@ extension ServerAIClient {
             return (data, http)
         }
     }
+}
+
+/// Сервер занят (429 «слишком много запросов подряд» или движки заняты): `RenderRetry` ждёт `RenderPolicy.busyPause`
+/// и повторяет тем же ключом задачи — попытка кадра не тратится, общий срок кадра идёт.
+struct RenderBusy: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 struct RenderEngineRejected: LocalizedError {
@@ -826,7 +854,8 @@ enum RenderRetry {
             while UIApplication.shared.applicationState != .active, !Task.isCancelled, !RenderJobs.isStopped(context.job) {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
-            RenderJobs.report(context, .retrying)
+            // Сервер занят — кадр по‑прежнему «рисуется» (связь не обрывалась).
+            RenderJobs.report(context, failure == .busy ? .drawing : .retrying)
             if pause > 0 { try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000)) }
         }
     }
@@ -857,9 +886,32 @@ enum RenderRetry {
         case nil: break
         }
         if let stop = error as? RenderStop { return stop == .cancelled ? .cancelled : stop == .timedOut ? .timedOut : .lostInBackground }
+        if error is RenderBusy { return .busy }
         guard let url = error as? URLError, url.code != .cancelled else { return error is CancellationError ? .cancelled : .server }
         // Обрыв, пока приложение свёрнуто, — не неудачная попытка: вернёмся и повторим.
         return UIApplication.shared.applicationState == .active ? .transport : .lostInBackground
+    }
+}
+
+/// Темп кадров рендера (`RenderSpeed.pace`): грани точек 360° и кадры прогулки, которые рисуются параллельно, стартуют
+/// не чаще предела сервера «запросов в минуту с установки» — иначе сервер ответил бы 429. Часы — время с запуска
+/// устройства (сон телефона не считается: темп выходит только осторожнее).
+@MainActor final class RenderPacer {
+    static let shared = RenderPacer()
+    private var starts: [TimeInterval] = []
+
+    /// Дождаться места в минутном окне и занять его. Отмена (Стоп, срок кадра) прерывает ожидание.
+    func acquire(limit: Int) async throws {
+        while true {
+            let now = ProcessInfo.processInfo.systemUptime
+            starts.removeAll { now - $0 >= 60 }
+            let wait = RenderSpeed.pacerWait(starts: starts, now: now, limit: limit)
+            if wait <= 0 {
+                starts.append(now)
+                return
+            }
+            try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
     }
 }
 
@@ -927,6 +979,12 @@ final class RecipeImageCache: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         entries.removeAll { $0.sketch == nil }
         return entries.first { $0.matches(key) }?.value
+    }
+
+    /// Кадр готов (или брошен): его сжатые картинки больше не нужны.
+    func drop(sketch: UIImage) {
+        lock.lock(); defer { lock.unlock() }
+        entries.removeAll { $0.sketch == nil || $0.sketch === sketch }
     }
 
     func put(_ key: Key, _ value: ServerAIClient.RecipeImages) {

@@ -35,29 +35,31 @@ _ = both.tick(1, appActive: true); _ = both.tick(1, appActive: true)
 for _ in 0..<30 { _ = both.tick(1, appActive: false) }
 check(both.tick(1, appActive: true) == .expired, "срок важнее возврата")
 
-// Скорость рендеров (`RenderSpeed`): быстрый движок по умолчанию, медленные — по «Максимуму качества».
-let fastNB3 = "openrouter:google/gemini-nano-banana-3", gptFast = "openrouter:openai/gpt-image-2.6-sunburst"
-let proSlow = "openrouter:google/gemini-3-pro-image"
-let oldServer = [proSlow, gptFast, "openrouter:black-forest-labs/flux-3-image", "openrouter:bytedance-seed/seedream-5-0-pro"]
+// Скорость рендеров (`RenderSpeed`): быстрый движок по умолчанию, медленный — по «Максимуму качества».
+let fastNB3 = "openrouter:google/gemini-nano-banana-3", proSlow = "openrouter:google/gemini-3-pro-image"
+let gptImage = "openrouter:openai/gpt-image-2.6-sunburst"
+let oldServer = [proSlow, gptImage, "openrouter:black-forest-labs/flux-3-image", "openrouter:bytedance-seed/seedream-5-0-pro"]
 check(RenderSpeed.preferred(maxQuality: false, offered: oldServer + [fastNB3]) == fastNB3, "быстрый: Nano Banana 3, если сервер его предлагает")
-check(RenderSpeed.preferred(maxQuality: false, offered: oldServer) == gptFast, "сервер без Nano Banana 3 — GPT Image (17 с вместо 31 с)")
-check(RenderSpeed.preferred(maxQuality: false, offered: []) == fastNB3, "список ещё не пришёл — просим самый быстрый")
+check(RenderSpeed.preferred(maxQuality: false, offered: oldServer) == nil, "без Nano Banana 3 — порядок сервера, не GPT Image (нет 2K)")
+check(RenderSpeed.preferred(maxQuality: false, offered: []) == fastNB3, "список ещё не пришёл — просим быстрый (незнакомый сервер пропустит)")
 check(RenderSpeed.preferred(maxQuality: true, offered: oldServer + [fastNB3]) == proSlow, "«Максимум качества» — Nano Banana Pro")
-check(RenderSpeed.preferred(maxQuality: false, offered: ["openrouter:x/y"]) == nil, "нет ни одного знакомого — порядок сервера")
-check(RenderSpeed.pinned(proSlow, maxQuality: false) == nil, "медленный закреплённый движок без «Максимума» не держим")
-check(RenderSpeed.pinned(proSlow, maxQuality: true) == proSlow, "с «Максимумом» — держим")
-check(RenderSpeed.pinned(fastNB3, maxQuality: false) == fastNB3, "быстрый закреплённый — держим")
-check(RenderSpeed.pinned("openrouter:bytedance-seed/seedream-5-0-pro", maxQuality: false) == nil, "Seedream (95 с) — не держим")
-check(RenderSpeed.pinned("openai:gpt-image-2.6-sunburst", maxQuality: false) == "openai:gpt-image-2.6-sunburst", "GPT Image напрямую — держим")
-check(RenderSpeed.pinned(nil, maxQuality: false) == nil && RenderSpeed.pinned("", maxQuality: true) == nil, "без движка — порядок сервера")
-check(RenderSpeed.fastEngines.allSatisfy { !RenderSpeed.isSlow($0) }, "быстрые — не медленные")
+check(RenderSpeed.hasChoice(offered: oldServer + [fastNB3]) && !RenderSpeed.hasChoice(offered: oldServer),
+      "переключатель — только когда есть оба движка")
+check(RenderSpeed.fast(maxQuality: false, offered: [fastNB3]) && !RenderSpeed.fast(maxQuality: true, offered: [fastNB3])
+      && !RenderSpeed.fast(maxQuality: false, offered: oldServer), "«15–30 с» — только когда рисует быстрый движок")
+check(RenderSpeed.pinned(proSlow, maxQuality: false, prefer: fastNB3) == nil, "медленный закреплённый движок при быстром выборе — не держим")
+check(RenderSpeed.pinned(proSlow, maxQuality: false, prefer: nil) == proSlow, "быстрого на сервере нет — облик дома важнее")
+check(RenderSpeed.pinned(fastNB3, maxQuality: false, prefer: fastNB3) == fastNB3, "закреплён тот же — держим")
+check(RenderSpeed.pinned(fastNB3, maxQuality: true, prefer: proSlow) == nil, "«Максимум качества» — быстрый закреплённый не держим")
+check(RenderSpeed.pinned(proSlow, maxQuality: true, prefer: proSlow) == proSlow, "«Максимум качества» — Pro держим")
+check(RenderSpeed.pinned("openrouter:bytedance-seed/seedream-5-0-pro", maxQuality: false, prefer: fastNB3) == nil, "Seedream (95 с) — не держим")
+check(RenderSpeed.pinned(gptImage, maxQuality: false, prefer: fastNB3) == gptImage, "GPT Image (17 с) — не медленный, облик дома держим")
+check(RenderSpeed.pinned(nil, maxQuality: false, prefer: fastNB3) == nil && RenderSpeed.pinned("", maxQuality: true, prefer: proSlow) == nil,
+      "без движка — порядок сервера")
+check(RenderSpeed.fastEngines.allSatisfy { !RenderSpeed.isSlow($0) } && RenderSpeed.qualityEngines.allSatisfy { RenderSpeed.isSlow($0) },
+      "быстрые — не медленные, качественный — медленный")
 
-// Размер граней: вид из окна — 1K, комнаты и улица — 2K.
-check(RenderSpeed.faceResolution(.windowPlate) == "1K", "вид из окна — 1K")
-check(RenderSpeed.faceResolution(.live360) == "2K" && RenderSpeed.faceResolution(.street360) == "2K"
-      && RenderSpeed.faceResolution(.house360) == "2K", "комнаты, улица, дом — 2K")
-
-// Параллельность по свободной памяти: точки 360° — 1…3, кадры прогулки — 4 или 6…8.
+// Параллельность по свободной памяти: точки 360° — 1…3, кадры прогулки — 4 или 6…8; память — перед каждым запуском.
 let speedMB: UInt64 = 1 << 20
 check(RenderSpeed.pointsInFlight(availableMemory: 0) == 1, "память неизвестна — точки по одной")
 check(RenderSpeed.pointsInFlight(availableMemory: 700 * speedMB) == 1, "мало памяти — по одной")
@@ -68,18 +70,53 @@ check(RenderSpeed.walkInFlight(availableMemory: 0) == 4, "память неиз�
 check(RenderSpeed.walkInFlight(availableMemory: 900 * speedMB) == 4, "мало памяти — 4 кадра")
 check(RenderSpeed.walkInFlight(availableMemory: 1200 * speedMB) == 6, "1,2 ГБ — 6 кадров")
 check(RenderSpeed.walkInFlight(availableMemory: 4000 * speedMB) == 8, "много памяти — 8, не больше")
+check(RenderSpeed.canStart(running: 0, lanes: 3, availableMemory: 0, perItem: RenderSpeed.pointMemory), "первая точка — всегда")
+check(RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 1200 * speedMB, perItem: RenderSpeed.pointMemory),
+      "вторая — если хватает памяти")
+check(!RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 900 * speedMB, perItem: RenderSpeed.pointMemory),
+      "память заняли — вторую не начинаем")
+check(!RenderSpeed.canStart(running: 3, lanes: 3, availableMemory: 20_000 * speedMB, perItem: RenderSpeed.pointMemory), "не больше lanes")
+// Разгон: без «образца манеры» первая точка/кадр — одна, потом все.
+check(RenderSpeed.lanes(3, anchored: false, finished: 0) == 1, "без образца — первая одна")
+check(RenderSpeed.lanes(3, anchored: false, finished: 1) == 3, "первая готова — все")
+check(RenderSpeed.lanes(8, anchored: true, finished: 0) == 8, "образец есть — сразу все")
+check(RenderSpeed.lanes(0, anchored: true, finished: 5) == 1, "хоть одна")
 
-// Перерисовка только при заметном отличии: строгая и почти строгая проверка — без повтора.
+// Темп: не чаще предела сервера в минуту, с запасом на другие запросы установки.
+check(RenderSpeed.serverPerMinute(billed: false, reported: nil) == 20 && RenderSpeed.serverPerMinute(billed: true, reported: nil) == 60,
+      "предел по умолчанию — как на сервере")
+check(RenderSpeed.serverPerMinute(billed: true, reported: 90) == 90 && RenderSpeed.serverPerMinute(billed: false, reported: 0) == 20,
+      "предел, который прислал сервер")
+check(RenderSpeed.pace(serverPerMinute: 20) == 17 && RenderSpeed.pace(serverPerMinute: 60) == 51 && RenderSpeed.pace(serverPerMinute: 1) == 1,
+      "запас ~15 %, не меньше двух")
+check(RenderSpeed.pacerWait(starts: [], now: 100, limit: 17) == 0, "пусто — сразу")
+let paced = (0..<17).map { 100 + TimeInterval($0) }
+check(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 18) == 0, "есть место — сразу")
+near(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 17), 40.05, "окно полно — ждать, пока выйдет самый ранний", 1e-6)
+near(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 15), 42.05, "сверх предела — ждать третий с начала", 1e-6)
+check(RenderSpeed.pacerWait(starts: paced, now: 161, limit: 17) == 0, "минута прошла — сразу")
+// Сервер занят (429) — пауза и повтор, попытка не тратится, но не дольше срока кадра.
+check(RenderPolicy.decide(.busy, attempt: 2, active: 10) == .retry(after: RenderPolicy.busyPause), "занят — повтор после паузы")
+check(RenderPolicy.decide(.busy, attempt: 0, active: 590) == .giveUp, "занят, а срок кончается — не ждём")
+
+// Перерисовка только при мелком отличии: на месте 75 % рёбер вместо 78 % или сдвиг 5 вместо 4 — без повтора;
+// блики, выдуманное и вид за окном — как в строгой.
 let speedStrictScore = RenderScore(recall: 0.85, invented: 0.01, glare: 0.001, outsideMatch: nil, dx: 1, dy: 1, scale: 1, density: 0.1)
 check(!RenderSpeed.needsRedraw(speedStrictScore), "строгий кадр не перерисовываем")
-var speedNearScore = speedStrictScore; speedNearScore.recall = 0.75; speedNearScore.dx = 5
-check(!RenderVerifier.passes(speedNearScore, .strict) && !RenderSpeed.needsRedraw(speedNearScore), "мелкое отличие (сдвиг 5, рёбра 0,75) — без полной перерисовки")
-var speedFarScore = speedStrictScore; speedFarScore.recall = 0.68
+var speedNearScore = speedStrictScore; speedNearScore.recall = 0.76; speedNearScore.dx = 5
+check(!RenderVerifier.passes(speedNearScore, .strict) && !RenderSpeed.needsRedraw(speedNearScore), "мелкое отличие — без полной перерисовки")
+var speedFarScore = speedStrictScore; speedFarScore.recall = 0.70
 check(RenderVerifier.passes(speedFarScore, .soft) && RenderSpeed.needsRedraw(speedFarScore), "заметное отличие — перерисовываем")
-var speedGlareScore = speedStrictScore; speedGlareScore.glare = 0.01
-check(RenderSpeed.needsRedraw(speedGlareScore), "блики — перерисовываем")
+var speedGlareScore = speedStrictScore; speedGlareScore.glare = 0.006
+check(RenderSpeed.needsRedraw(speedGlareScore), "блики сверх строгой — перерисовываем")
+var speedInventedScore = speedStrictScore; speedInventedScore.invented = 0.025
+check(RenderSpeed.needsRedraw(speedInventedScore), "выдуманное сверх строгой — перерисовываем")
+var speedOutsideScore = speedStrictScore; speedOutsideScore.outsideMatch = 0.4
+check(RenderSpeed.needsRedraw(speedOutsideScore), "вид за окном сверх строгой — перерисовываем")
 check(RenderSpeed.near.recall < RenderVerifier.Limits.strict.recall && RenderSpeed.near.recall > RenderVerifier.Limits.soft.recall,
       "почти строгая — между строгой и мягкой")
+check(RenderSpeed.near.glare == RenderVerifier.Limits.strict.glare && RenderSpeed.near.invented == RenderVerifier.Limits.strict.invented
+      && RenderSpeed.near.outside == RenderVerifier.Limits.strict.outside, "блики, выдуманное, окно — строго")
 
 // 3. Повторы: обрыв — пауза и повтор, не больше попыток и не дольше срока; сервер, отмена, срок — без повтора.
 check(RenderPolicy.decide(.transport, attempt: 0, active: 10) == .retry(after: 1.5), "первый обрыв — 1,5 с")

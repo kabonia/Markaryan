@@ -85,6 +85,20 @@ extension AppStore {
         return engines + aiCapabilities.renderModels.filter { choice in !engines.contains { $0.id == choice.id } }
     }
 
+    /// Движки рендера, которые предлагает сервер (его порядок и выбор на шаге «Дизайн»), — ids «провайдер:модель».
+    var offeredRenderEngines: [String] { (aiCapabilities.imageEngines + aiCapabilities.renderModels).map(\.id) }
+
+    /// Движок, который сервер поставит первым для кадра по рецепту: быстрый (Nano Banana 3), с «Максимумом качества» —
+    /// Nano Banana Pro; nil — сервер не предлагает ни того ни другого (тогда его порядок).
+    var renderPrefer: String? { RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
+    /// Кадров рендера в минуту (`RenderSpeed.pace`) — по пределу сервера для этой установки (с оплатой предел выше).
+    var renderPace: Int {
+        let billed = BillingCenter.shared.me?.enabled == true
+        let reported = billed ? aiCapabilities.rate.perMinutePaid : aiCapabilities.rate.perMinute
+        return RenderSpeed.pace(serverPerMinute: RenderSpeed.serverPerMinute(billed: billed, reported: reported))
+    }
+
     /// Something can turn the exact 3D render into a photo: the server, or a key in the owner's debug build.
     var photorealAvailable: Bool {
         !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured || OpenAIImageClient.isConfigured
@@ -185,11 +199,12 @@ extension AppStore {
         plain.roles = []
         let result: RenderedImage
         if let base = try await imageServer() {
-            // Без закреплённого движка — первым самый быстрый движок сервера (медленные — по «Максимуму качества»).
-            let prefer = engine == nil ? RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality,
-                                                               offered: (aiCapabilities.imageEngines + aiCapabilities.renderModels).map(\.id)) : nil
+            // Не чаще предела сервера в минуту: грани точек 360° и кадры прогулки идут параллельно (`RenderPacer`).
+            try await RenderPacer.shared.acquire(limit: renderPace)
+            // Без закреплённого движка — первым быстрый движок сервера (медленный — по «Максимуму качества»).
             result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
-                                                                     engine: engine ?? "auto", prefer: prefer, seed: seed, requestKey: requestKey)
+                                                                     engine: engine ?? "auto", prefer: engine == nil ? renderPrefer : nil,
+                                                                     seed: seed, requestKey: requestKey)
             track("recipe_server")
         } else if let key = OpenRouterImageClient.configuredKey {
             let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order

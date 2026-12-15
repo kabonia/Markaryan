@@ -1025,16 +1025,21 @@ struct HouseTwinView: View {
                                       steps: points.map(\.title), expected: Double(60 * missing.count) / Double(RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())), open: reopen)
             let started = Date()
             var finished = 0
-            // Ракурсы — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`): снимок граней — по одному
-            // на главном потоке, ИИ следующего ракурса рисует, пока снимается и рисуется предыдущий.
+            // Ракурсы — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`, она же меряется перед каждым
+            // ракурсом): снимок граней — по одному на главном потоке, ИИ следующего ракурса рисует, пока снимается
+            // и рисуется предыдущий. Пока у дома нет «образца манеры», первый ракурс идёт один (`RenderSpeed.lanes`).
             let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())
+            let anchored = job.anchor(.exterior) != nil
+            var completed = 0
             let ready = Live360CubeBox()
             var queue = missing.indices[...]
             var halted = false
             await withTaskGroup(of: (Int, Error?).self) { group in
                 var running = 0
                 while true {
-                    while running < lanes, !halted, let index = queue.first {
+                    while !halted, let index = queue.first,
+                          RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                               availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.pointMemory) {
                         queue.removeFirst()
                         let point = missing[index]
                         if RenderJobs.isStopped(key) { halted = true; break }
@@ -1057,6 +1062,7 @@ struct HouseTwinView: View {
                     }
                     guard let next = await group.next() else { break }
                     running -= 1
+                    completed += 1
                     let (index, error) = next
                     let point = missing[index]
                     if error == nil, let cube = ready.items.removeValue(forKey: index) {
