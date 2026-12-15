@@ -631,7 +631,9 @@ enum EngElectric {
             circuit.voltage = line.voltage
             circuit.afci = rules.afci(group.duty)
             circuit.points = points
-            circuit.rooms = Array(Set(group.ids.compactMap { id in devices.first { $0.id == id }?.roomID }))
+            // Комнаты группы — в порядке точек (без Set: порядок одинаковый при каждом расчёте).
+            var seenRooms = Set<UUID>()
+            circuit.rooms = group.ids.compactMap { id in devices.first { $0.id == id }?.roomID }.filter { seenRooms.insert($0).inserted }
             circuits.append(circuit)
             for id in group.ids {
                 if let k = devices.firstIndex(where: { $0.id == id }) { devices[k].circuit = number }

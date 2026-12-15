@@ -3,7 +3,13 @@ import Foundation
 // газ), группы щита и DIN‑модули, трассы между комнатами через двери, вода от коллектора, отопление, вентиляция,
 // спецификация и ручные правки.
 var passed = 0
-func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
+var failures: [String] = []
+/// Проверка не останавливает прогон: в конце — все упавшие сразу (в stderr — без буфера, видно и при падении).
+func check(_ condition: @autoclosure () -> Bool, _ name: String) {
+    if condition() { passed += 1; return }
+    failures.append(name)
+    FileHandle.standardError.write(Data("FAIL: \(name)\n".utf8))
+}
 func near(_ a: Double, _ b: Double, _ name: String, _ eps: Double = 1e-6) { check(abs(a - b) < eps, "\(name): \(a) vs \(b)") }
 func pt(_ x: Double, _ y: Double) -> PlanPoint { PlanPoint(x: x, y: y) }
 
@@ -217,8 +223,8 @@ check(flat.devices.contains { $0.kind == .coldOutlet && $0.roomID == kitchenRoom
 
 // Отопление и вентиляция.
 let radiators = flat.devices.filter { $0.kind == .radiator }
-check(radiators.count == 1 && radiators[0].roomID == kitchenRoom.id, "Radiator under the kitchen window only")
-near(radiators[0].value ?? 0, EngHeating.demand(kitchenRoom), "Radiator covers the room", 1e-6)
+check(radiators.count == 1 && radiators.first?.roomID == kitchenRoom.id, "Radiator under the kitchen window only")
+near(radiators.first?.value ?? 0, EngHeating.demand(kitchenRoom), "Radiator covers the room", 1e-6)
 check(flat.runs.contains { $0.layer == .heating && $0.roomID == kitchenRoom.id } && flat.devices.contains { $0.kind == .heatingRiser && $0.assumed },
       "Radiator connected to the riser by the window (assumed)")
 check(flat.devices.first { $0.kind == .exhaust && $0.roomID == kitchenRoom.id }?.value == 60, "Kitchen with an electric hob — 60 m³/h")
@@ -240,7 +246,7 @@ let socketLength = flat.runs.filter { $0.size == EngElectric.socketCable }.reduc
 check((spec("Кабель", EngElectric.socketCable)?.quantity ?? 0) >= socketLength * EngSpec.cableReserve - 1e-6, "Cable with 15 % reserve")
 check(spec("Щит встраиваемый, модулей", "\(panel.enclosure)")?.quantity == 1 && spec("Вводной автомат", panel.mainTitle)?.quantity == 1, "Panel in the spec")
 check(spec("Труба канализационная ПП", "Ø110") != nil && spec("Труба канализационная ПП", "Ø50") != nil, "Sewer pipes Ø50 and Ø110")
-check((spec("Радиатор биметаллический 500 мм")?.quantity ?? 0) == Double(EngHeating.sections(radiators[0].value ?? 0)), "Radiator sections")
+check((spec("Радиатор биметаллический 500 мм")?.quantity ?? 0) == Double(EngHeating.sections(radiators.first?.value ?? 0)), "Radiator sections")
 check(flat.spec.allSatisfy { $0.quantity > 0 }, "No empty spec lines")
 
 // Расчёт повторяемый: те же точки и трассы.
@@ -384,4 +390,8 @@ check(flat.sheetInlet.hasPrefix("1ф 230 В") && flat.sheetInlet.contains("ре�
 check(EngSheetSystem(.coldWater).code == "В1" && EngSheetSystem(.sewer).code == "К1" && EngSheetPointKind(.thermostat) == .switchOne, "Sheet: codes and kinds")
 check(usFlat.sheetCircuits().contains { $0.rcd == "AFCI/GFCI" } && usFlat.sheetInlet.hasPrefix("120/240 В"), "Sheet: US protection and inlet")
 
+if !failures.isEmpty {
+    print("Engineering tests: \(failures.count) failed, \(passed) passed")
+    exit(1)
+}
 print("Engineering tests: \(passed) passed")
