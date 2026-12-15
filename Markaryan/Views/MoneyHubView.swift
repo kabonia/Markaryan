@@ -233,7 +233,7 @@ private struct MoneyHubLinks: View {
             SectionHeader("Ещё о деньгах")
             LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
                 Button { Haptics.tap(); explainPrices = true } label: {
-                    HubLinkTile(icon: "questionmark.circle.fill", palette: .blue, title: "Откуда цифры",
+                    HubLinkTile(icon: "function", palette: .blue, title: "Откуда цифры",
                                 subtitle: "Как считаем цены в вашем городе")
                 }
                 NavigationLink { DocEstimateHubView() } label: {

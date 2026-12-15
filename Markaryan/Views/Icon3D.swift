@@ -231,6 +231,8 @@ enum GlassIcon {
         "checkmark.shield": "glass-shield", "cube": "glass-studio", "sofa": "glass-finish", "sofa.fill": "glass-finish",
         "mic": "glass-voice", "mic.fill": "glass-voice", "doc.on.doc": "glass-docs", "doc.on.doc.fill": "glass-docs",
         "square.on.square": "glass-variants", "rectangle.on.rectangle": "glass-variants",
+        "camera.viewfinder": "glass-photo", "list.bullet.rectangle": "glass-passport",
+        "clock.arrow.circlepath": "glass-journal", "chart.line.uptrend.xyaxis": "glass-pay",
     ]
 
     private static let lock = NSLock()
