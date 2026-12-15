@@ -904,7 +904,8 @@ struct FloorPlanDetailView: View {
         let room = RoomKind.detect(plan: plan, proposal: proposal)
 
         progressText = "Готовим сцену по скану…"
-        await store.refreshAICapabilities()
+        // Возможности сервера ещё не пришли (запуск без сети, первые секунды) — спросить сейчас, а не собрать PDF без фото.
+        await store.refreshAICapabilities(force: !store.photorealAvailable)
         // The exact model is the ground truth for the AI: four views, as a design studio delivers — from the entrance and
         // from the other corners. Each is an exact sketch (picture, lines, depth, surface classes) of the scene with the
         // lived-in decor built in 3D, so the AI only adds materials and light; the iPhone checks the lines of every answer.
@@ -939,7 +940,8 @@ struct FloorPlanDetailView: View {
 
         progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "ИИ делает фотореализм по точной модели… 1–2 мин"
         let samples = await materials.preparedForRender(store)
-        let liveID = "design-\(original.id.uuidString)"
+        // Своя задача презентации («pres-»): «Остановить» на плашке рендера комнаты той же концепции её не останавливает.
+        let liveID = "design-pres-\(original.id.uuidString)"
         livePhotos = []
         if !exact.isEmpty {
             LiveProgress.shared.start(liveID, kind: "render", title: "Дизайн‑презентация".tr, symbol: "wand.and.stars",
@@ -983,6 +985,14 @@ struct FloorPlanDetailView: View {
         if !exact.isEmpty {
             LiveProgress.shared.finish(liveID, stage: livePhotos.isEmpty ? "Фото не получились — нажмите «Обновить»".tr : "Презентация готова".tr,
                                        failed: livePhotos.isEmpty, action: "Смотреть".tr)
+        }
+
+        // Ни одного фото (нет сети, нет кредитов, остановили) — прошлую презентацию не стираем: она остаётся как была.
+        if !exact.isEmpty, photos.allSatisfy({ $0.image == nil }) {
+            let failure = photos.compactMap(\.failure).first ?? "ИИ не ответил.".tr
+            error = String(format: "Фото презентации не получились: %@ Прежняя презентация сохранена — нажмите «Обновить», чтобы попробовать ещё раз.".tr, failure)
+            if let failed = photos.lazy.compactMap({ $0.error }).first, (failed as? ClaudeError)?.needsTopUp == true { HelperCenter.shared.failed(failed) }
+            return
         }
 
         var interiors: [(title: String, image: UIImage)] = []
@@ -1040,16 +1050,18 @@ struct FloorPlanDetailView: View {
         var rejected = false
         /// `image` is the exact 3D frame (the pipeline's fallback), not a photo.
         var exact = false
+        /// The error itself: «Пополнить» when the credits ran out.
+        var error: Error? = nil
     }
 
     /// One presentation photo through the shared geometry-locked pipeline: recipe on the server, the engine, seed and
     /// anchor shared by the four shots, the lines checked on the iPhone, fix retries; the exact 3D frame if the AI distorts.
     private func lockedPhoto(_ sketch: SketchPasses, index: Int, recipe: RenderRecipe, facts: String, samples: [MaterialReference],
                              id: UUID, run: String, job: RenderJobState) async -> PhotoOutcome {
-        guard store.photorealAvailable else { return PhotoOutcome() }
+        guard store.photorealAvailable else { return PhotoOutcome(failure: "Сервер ИИ недоступен — проверьте интернет.".tr) }
         do {
             // parts[1] — задача (плашка и «Остановить»), кадр — номер с меткой сборки («2-a1b2c3»).
-            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: samples, requestKey: "design:\(id.uuidString):\(index)-\(run)",
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: samples, requestKey: "design:pres-\(id.uuidString):\(index)-\(run)",
                                                       library: .renders, useAnchor: true, job: job, store: store)
             if result.fallback {
                 store.track("geometry_rejected")
@@ -1058,7 +1070,7 @@ struct FloorPlanDetailView: View {
             store.track(result.verified ? "photo_accepted" : "photo_accepted_soft")
             return PhotoOutcome(image: result.image, title: engineTitle(result.engine), approximate: !result.verified)
         } catch {
-            return PhotoOutcome(failure: error.localizedDescription)
+            return PhotoOutcome(failure: error.localizedDescription, error: error)
         }
     }
 

@@ -93,7 +93,7 @@ struct CADCanopySheet: View {
         .background(Theme.background.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .onDisappear { runner.cancel() }
+        .onDisappear { runner.close() }
     }
 
     /// Итоги раскроя по профилям: метры, хлысты, отход, масса.

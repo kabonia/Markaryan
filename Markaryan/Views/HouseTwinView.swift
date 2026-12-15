@@ -498,7 +498,8 @@ struct HouseTwinView: View {
                           text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(houseProgress != nil)
+            // Фото дома и 360° снимают одну сцену и ставят ей солнце: одновременно — свет одного съехал бы в другом.
+            .disabled(houseProgress != nil || live360Progress != nil)
         }
         if live360Progress == nil, taskRunning(house360TaskID) {
             TaskProgressBar(id: house360TaskID)
@@ -507,7 +508,7 @@ struct HouseTwinView: View {
                 promoCard(icon: "cube.transparent", title: "Фото 360° дома", text: live360Text, price: livePrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(live360Progress != nil)
+            .disabled(live360Progress != nil || houseProgress != nil)
         }
         if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
     }
@@ -1145,7 +1146,8 @@ struct HouseTwinView: View {
         recipe.outside = .sketch
         // Метка запуска: «Перерисовать» — новые кадры, а не прошлые (искажённые) из трёхчасового кэша сервера.
         let run = String(UUID().uuidString.prefix(6))
-        var failure: String?
+        // Часть ракурсов не снялась в 3D — итог не «Кадры дома готовы»: человек видит, почему кадров меньше.
+        var failure: String? = sketches.count < todo.count ? "Не удалось снять 3D для части кадров — нажмите ещё раз.".tr : nil
         LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, sketches.count), expected: 60, open: reopen)
         let started = Date()
@@ -1158,7 +1160,10 @@ struct HouseTwinView: View {
                         let result = try await LockedShots.render(sketch, recipe: asked, facts: facts, requestKey: "house:\(key):\(index)-\(run)",
                                                                   library: .walks, useAnchor: true, job: job, store: store, run: photosRun)
                         return (index, result.image, result.fallback, nil)
-                    } catch { return (index, nil, false, error.localizedDescription) }
+                    } catch {
+                        HelperCenter.shared.offerTopUp(error)
+                        return (index, nil, false, error.localizedDescription)
+                    }
                 }
             }
             for await (index, image, fallback, error) in group {

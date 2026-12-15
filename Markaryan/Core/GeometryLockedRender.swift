@@ -330,6 +330,7 @@ enum RenderRefund {
         var useAuto = false
         var pinnedMisses = 0
         var attempt = 1
+        // Общий срок кадра на все попытки (`RenderPolicy.frameLimit`): перерисовки не растягивают кадр на полчаса.
         let started = Date()
         step(.drawing)
         do {
@@ -346,6 +347,8 @@ enum RenderRefund {
                     attemptLimit = min(attemptLimit, max(Self.minAttemptTime, remaining))
                 }
                 try Task.checkCancellation()
+                guard let limit = RenderPolicy.attemptLimit(spent: Date().timeIntervalSince(started), hasResult: best != nil) else { break attempts }
+                attemptLimit = min(attemptLimit, limit)
                 var recipe = request.recipe
                 recipe.attempt = attempt
                 recipe.fix = fix

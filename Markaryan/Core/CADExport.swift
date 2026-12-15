@@ -232,6 +232,8 @@ enum CADExport {
         guard status == 200 else {
             // Текст на языке приложения; 503 с `disabled` — сервер без FreeCAD: кнопки экспорта прячутся сразу.
             let text = AIErrorText.server(data, status: status, fallback: "Сервер экспорта недоступен. Проверьте интернет.".tr)
+            // 402 — не хватает кредитов: окно с кнопкой «Пополнить» (как у остальных платных функций).
+            if status == 402 { await MainActor.run { HelperCenter.shared.offerTopUp(ClaudeError.credits(text)) } }
             throw status == 404 ? Failure.notFound(text) : Failure.server(text)
         }
         return try JSONDecoder().decode(T.self, from: data)

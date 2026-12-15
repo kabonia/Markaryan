@@ -300,6 +300,12 @@ struct HelperMessage: Identifiable {
 
     // MARK: Errors: apology for the user, report for the developers
 
+    /// Экран показал ошибку рендера своим текстом: кончились кредиты — ещё и окно с кнопкой «Пополнить».
+    nonisolated func offerTopUp(_ error: Error) {
+        guard (error as? ClaudeError)?.needsTopUp == true else { return }
+        failed(error)
+    }
+
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
         // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
