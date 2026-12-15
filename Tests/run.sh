@@ -116,6 +116,9 @@ swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetAc
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
+# «Подписки и кредиты»: загрузка → загружено или «не удалось» с «Повторить», встроенный список ID, итог «Восстановить покупки».
+swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swift -o "$OUT/markaryan-store-offers-tests"
+"$OUT/markaryan-store-offers-tests"
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"

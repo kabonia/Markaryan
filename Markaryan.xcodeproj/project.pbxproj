@@ -338,6 +338,7 @@
 		C1A5E5948D2CB7ADEA23C4C6 /* Markaryan/Core/AIConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A5E5948D2CB7ADEA23C4C6 /* Markaryan/Core/AIConsent.swift */; };
 		C126925C3EA82F8E9FE491F9 /* Markaryan/Core/AIActionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C226925C3EA82F8E9FE491F9 /* Markaryan/Core/AIActionLog.swift */; };
 		C108FC62E833B418CCF9748C /* Markaryan/Core/CreditsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C208FC62E833B418CCF9748C /* Markaryan/Core/CreditsHistory.swift */; };
+		175D44F04491A9C2FAEF8EE7 /* Markaryan/Core/StoreOffers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9EBE6C35214DB0CC98FA2EC /* Markaryan/Core/StoreOffers.swift */; };
 		C1DB951D6BC8773BD865DCC2 /* Markaryan/Core/CADExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DB951D6BC8773BD865DCC2 /* Markaryan/Core/CADExport.swift */; };
 		C18C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */; };
 		C1CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */; };
@@ -663,6 +664,7 @@
 		C2A5E5948D2CB7ADEA23C4C6 /* Markaryan/Core/AIConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AIConsent.swift; sourceTree = "<group>"; };
 		C226925C3EA82F8E9FE491F9 /* Markaryan/Core/AIActionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AIActionLog.swift; sourceTree = "<group>"; };
 		C208FC62E833B418CCF9748C /* Markaryan/Core/CreditsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CreditsHistory.swift; sourceTree = "<group>"; };
+		E9EBE6C35214DB0CC98FA2EC /* Markaryan/Core/StoreOffers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/StoreOffers.swift; sourceTree = "<group>"; };
 		C2DB951D6BC8773BD865DCC2 /* Markaryan/Core/CADExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADExport.swift; sourceTree = "<group>"; };
 		C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADWalls.swift; sourceTree = "<group>"; };
 		C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADJobRunner.swift; sourceTree = "<group>"; };
@@ -1009,6 +1011,7 @@
 				C2A5E5948D2CB7ADEA23C4C6 /* Markaryan/Core/AIConsent.swift */,
 				C226925C3EA82F8E9FE491F9 /* Markaryan/Core/AIActionLog.swift */,
 				C208FC62E833B418CCF9748C /* Markaryan/Core/CreditsHistory.swift */,
+				E9EBE6C35214DB0CC98FA2EC /* Markaryan/Core/StoreOffers.swift */,
 				C2DB951D6BC8773BD865DCC2 /* Markaryan/Core/CADExport.swift */,
 				C28C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift */,
 				C2CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift */,
@@ -1655,6 +1658,7 @@
 				C1A5E5948D2CB7ADEA23C4C6 /* Markaryan/Core/AIConsent.swift in Sources */,
 				C126925C3EA82F8E9FE491F9 /* Markaryan/Core/AIActionLog.swift in Sources */,
 				C108FC62E833B418CCF9748C /* Markaryan/Core/CreditsHistory.swift in Sources */,
+				175D44F04491A9C2FAEF8EE7 /* Markaryan/Core/StoreOffers.swift in Sources */,
 				C1DB951D6BC8773BD865DCC2 /* Markaryan/Core/CADExport.swift in Sources */,
 				C18C8F5B16132A6D47C9D8BA /* Markaryan/Core/CADWalls.swift in Sources */,
 				C1CF736E8140068F49665BEF /* Markaryan/Core/CADJobRunner.swift in Sources */,
