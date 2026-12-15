@@ -500,7 +500,7 @@ struct AssistantOverlayRoot: View {
                     // Под листом — затемнение экрана, с которого позвали Нику; касание закрывает лист.
                     NikaInk.scrim
                         .contentShape(Rectangle())
-                        .onTapGesture { VoiceAssistantModel.shared.endConversation() }
+                        .onTapGesture { VoiceAssistantModel.shared.scrimTapped() }
                         .assistantHitArea()
                         .accessibilityHidden(true)
                         .transition(.opacity)

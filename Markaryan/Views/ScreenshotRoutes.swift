@@ -299,6 +299,14 @@ enum ScreenshotRoute {
         } else if route == "ar-measure" { ARMeasureView()
         } else if route == "voice" {
             VoiceAssistantSheet()
+        } else if route == "maket-voice" {
+            // Голосовой режим — звонок: шар, «Слушаю», «Чат» и «Завершить», без текста.
+            let _ = VoiceAssistantModel.shared.showCallSample()
+            VoiceAssistantSheet()
+        } else if route == "voice-latency" {
+            // Раздел «Скорость ответа» из настроек помощника — с примером замеров.
+            let _ = VoiceAssistantModel.shared.showLatencySample()
+            NavigationStack { List { AssistantLatencySection() } }
         } else if route == "voice-plan" {
             let _ = VoiceAssistantModel.shared.showSample(running: true)
             VoiceAssistantSheet()

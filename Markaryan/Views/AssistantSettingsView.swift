@@ -7,6 +7,35 @@ import SwiftUI
 // Без своего NavigationStack: экран открывается внутри стека Профиля.
 // Ниже — `NikaMemoryView`, экран макета «Ника · что помнит и что видит»; сюда он ведёт из меню «Ещё».
 
+/// «Скорость ответа» (отладка, видна и в TestFlight): сколько прошло от конца фразы до первого звука ответа — последний
+/// замер, из чего он сложился и медиана последних 20. Отдельным видом: перерисовывается только он, когда приходит замер.
+struct AssistantLatencySection: View {
+    @ObservedObject private var assistant = VoiceAssistantModel.shared
+
+    var body: some View {
+        Section {
+            if let last = assistant.latency {
+                LabeledContent("Последний ответ", value: VoiceLatency.seconds(last.total))
+                LabeledContent("Пауза · сервер · голос", value: [VoiceLatency.seconds(last.pause),
+                                                                 last.server.map(VoiceLatency.seconds) ?? "без сервера".tr,
+                                                                 VoiceLatency.seconds(last.voice)].joined(separator: " · "))
+                if let usual = VoiceLatency.median(VoiceLatency.history) {
+                    LabeledContent("Обычно", value: VoiceLatency.seconds(usual))
+                }
+            } else {
+                Text("Замеров пока нет — поговорите с помощником голосом.")
+                    .foregroundStyle(Theme.muted)
+            }
+        } header: {
+            Text("Скорость ответа")
+        } footer: {
+            Text("От конца вашей фразы до первого звука ответа. Пауза — сколько помощник ждёт тишины, сервер — ответ нейросети, голос — первое предложение озвучки.")
+        }
+        .monospacedDigit()
+        .onAppear { assistant.loadLatency() }
+    }
+}
+
 struct AssistantSettingsView: View {
     @ObservedObject private var memory = AssistantMemory.shared
     @ObservedObject private var voice = HumanVoice.shared
@@ -68,9 +97,11 @@ struct AssistantSettingsView: View {
             } header: {
                 Text("Разговор")
             } footer: {
-                Text("Без голоса ответ только появляется в панели. «Слушать дальше» — после ответа микрофон включается сам. Разговор идёт, пока панель открыта: «спасибо, всё», крестик или 3 минуты без обращений — и он закончен. Шумно — нажмите клавиатуру в панели и напишите.")
+                Text("Голосовой режим — как звонок: помощник слушает, отвечает голосом и снова слушает, пока вы не нажмёте «Чат» или «Завершить». «Слушать дальше» — для чата: после ответа микрофон включается сам. Шумно — нажмите «Чат» и напишите.")
             }
             .tint(Theme.accent)
+
+            AssistantLatencySection()
 
             Section {
                 TextField(AssistantMemory.defaultName(voice: gender), text: $memory.customName)

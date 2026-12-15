@@ -11,6 +11,7 @@
 //  рамка шара для окна помощника (`NikaOrbFrameKey`) и место шара для выреза экскурсии (`restFrame`).
 //
 
+import Combine
 import SwiftUI
 import UIKit
 
@@ -44,9 +45,89 @@ private func nikaPhase(_ time: TimeInterval, period: Double) -> Double {
     time.truncatingRemainder(dividingBy: period) / period
 }
 
+// MARK: - Когда шару двигаться
+
+/// Шар Ники движется, только пока Ника слушает или говорит. В покое, в фоне, под системным окном и при «Уменьшении
+/// движения» — стоит (ноль кадров); в режиме энергосбережения — 15 кадров/с вместо 30. Раньше каждый шар (на экране,
+/// в панели вкладок, в шапке листа, в настройках) рисовал 30 кадров/с всегда — заметная часть фоновой нагрузки.
+/// Публикует только смену состояния (не громкость), поэтому шары не перерисовываются лишний раз.
+@MainActor final class NikaMotion: ObservableObject {
+    static let shared = NikaMotion()
+
+    /// Как часто двигаться большому шару звонка.
+    enum Pace {
+        /// 30 кадров/с (15 в энергосбережении): Ника слушает речь или говорит.
+        case full
+        /// 10 кадров/с (в энергосбережении стоит): звонок ждёт в тишине, Ника думает.
+        case calm
+        /// Стоит.
+        case still
+    }
+
+    /// Ника слушает или говорит.
+    @Published private(set) var lively = false
+    /// Приложение на экране: не в фоне и не под системным окном (звонок, Пункт управления, запрос разрешения).
+    @Published private(set) var onScreen = true
+    /// Режим энергосбережения.
+    @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private var listening = false
+    private var speaking = false
+    private var observers: [NSObjectProtocol] = []
+    private var speech: AnyCancellable?
+
+    private init() {
+        onScreen = UIApplication.shared.applicationState == .active
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setOnScreen(false) }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setOnScreen(true) }
+        })
+        observers.append(center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+            MainActor.assumeIsolated {
+                guard let self, self.lowPower != low else { return }
+                self.lowPower = low
+            }
+        })
+        // Голос звучит (ответ, ролик‑подсказка, «Послушать» в настройках) — шар движется.
+        speech = HumanVoice.shared.$isSpeaking.removeDuplicates().sink { [weak self] speaking in
+            MainActor.assumeIsolated {
+                self?.speaking = speaking
+                self?.update()
+            }
+        }
+    }
+
+    /// Ника слушает речь (звонок, задремавший в долгой тишине, — нет: шар отдыхает).
+    func setListening(_ value: Bool) {
+        guard listening != value else { return }
+        listening = value
+        update()
+    }
+
+    /// Шар сейчас движется: Ника слушает или говорит, приложение на экране, нет «Уменьшения движения».
+    func moves(reduceMotion: Bool) -> Bool { lively && onScreen && !reduceMotion }
+
+    /// Шаг кадров при движении: 30 в секунду, в режиме энергосбережения — 15.
+    var frameInterval: Double { lowPower ? 1.0 / 15.0 : 1.0 / 30.0 }
+
+    private func update() {
+        let now = listening || speaking
+        if lively != now { lively = now }
+    }
+
+    private func setOnScreen(_ value: Bool) {
+        if onScreen != value { onScreen = value }
+    }
+}
+
 // MARK: - 1. Шар
 
-/// Шар Ники. Размер 54 pt на экране, 36 pt в шапке листа Ники, 18–28 pt в строках.
+/// Шар Ники. Размер 54 pt на экране, 36 pt в шапке листа Ники, 18–28 pt в строках. Движется, только пока Ника слушает
+/// или говорит (`NikaMotion`), иначе стоит.
 struct NikaOrb: View {
     var size: CGFloat = 54
     /// ИИ выключен: шар серый и не движется.
@@ -55,9 +136,11 @@ struct NikaOrb: View {
     var animates = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = NikaMotion.shared
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isOff || reduceMotion || !animates)) { timeline in
+        TimelineView(.animation(minimumInterval: motion.frameInterval,
+                                paused: isOff || !animates || !motion.moves(reduceMotion: reduceMotion))) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let turn = Angle.degrees(nikaPhase(time, period: 4.5) * 360)
             // 0 → 1 → 0 за 2,6 с: свечение «дышит»
@@ -240,11 +323,19 @@ struct NikaVoiceOrb: View {
     var size: CGFloat = 200
     /// Идёт речь (человек говорит или Ника отвечает): шар «дышит» чаще.
     var isSpeaking = false
+    /// Как часто двигаться: звонок в тишине и «думаю» — реже (`NikaMotion.Pace`).
+    var pace: NikaMotion.Pace = .full
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = NikaMotion.shared
+
+    /// Стоит: «Уменьшение движения», приложение не на экране, пауза; в энергосбережении — и в тишине.
+    private var paused: Bool {
+        reduceMotion || !motion.onScreen || pace == .still || pace == .calm && motion.lowPower
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: pace == .calm ? 1.0 / 10.0 : motion.frameInterval, paused: paused)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let turn = Angle.degrees(nikaPhase(time, period: 3.2) * 360)
             let haloTurn = Angle.degrees(-nikaPhase(time, period: 6.0) * 360)

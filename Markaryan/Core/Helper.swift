@@ -69,10 +69,27 @@ struct HelperMessage: Identifiable {
         // Без лишних публикаций: экран вызывает это в каждом onAppear, а за HelperCenter следит RootView со всеми вкладками.
         if screen != title { screen = title }
         if screenDetails != details { screenDetails = details }
-        if recentScreens.last != title {
+        if !title.isEmpty, recentScreens.last != title {
             recentScreens.append(title)
             if recentScreens.count > 6 { recentScreens.removeFirst(recentScreens.count - 6) }
         }
+    }
+
+    /// Экраны, которые сейчас на экране (`helperScreen`), по порядку появления: закрыли лист или вернулись назад — помощник
+    /// снова смотрит на экран под ним, а не на ушедший («Смотрю на: Профиль» после закрытия профиля).
+    private var shownScreens = AssistantScreenStack()
+
+    /// Экран появился (`helperScreen`).
+    func showScreen(_ id: UUID, title: String, details: String) {
+        shownScreens.show(.init(id: id, title: title, details: details))
+        setScreen(title, details: details)
+    }
+
+    /// Экран ушёл: был верхним — помощник снова смотрит на тот, что под ним; под ним ничего — ни на какой (а не на ушедший).
+    func hideScreen(_ id: UUID) {
+        guard shownScreens.hide(id) else { return }
+        let below = shownScreens.current
+        setScreen(below?.title ?? "", details: below?.details ?? "")
     }
 
     /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
@@ -424,9 +441,22 @@ struct HelperMessage: Identifiable {
 }
 
 extension View {
-    /// Tells the helper which screen is open (and its data), so answers are about it.
+    /// Tells the helper which screen is open (and its data), so answers are about it. Ушёл экран (закрыли лист, назад) —
+    /// помощник снова смотрит на экран под ним.
     func helperScreen(_ title: String, details: String = "") -> some View {
-        onAppear { HelperCenter.shared.setScreen(title, details: details) }
+        modifier(HelperScreenModifier(title: title, details: details))
+    }
+}
+
+private struct HelperScreenModifier: ViewModifier {
+    let title: String
+    let details: String
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { HelperCenter.shared.showScreen(id, title: title, details: details) }
+            .onDisappear { HelperCenter.shared.hideScreen(id) }
     }
 }
 

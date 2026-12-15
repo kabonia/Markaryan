@@ -1806,6 +1806,29 @@
         }
       }
     },
+    "%@ с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 秒"
+          }
+        }
+      }
+    },
     "%@ спросит «Запомнить это?» и запомнит только после «Да».": {
       "localizations": {
         "en": {
@@ -42214,6 +42237,29 @@
         }
       }
     },
+    "Говорю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speaking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hablando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在说"
+          }
+        }
+      }
+    },
     "Голос": {
       "extractionState": "manual",
       "localizations": {
@@ -42279,6 +42325,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "旁白和字幕自动生成"
+          }
+        }
+      }
+    },
+    "Голос не ответил — ответ в чате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice didn't respond — the answer is in the chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz no respondió: la respuesta está en el chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音未响应——回答在聊天中"
           }
         }
       }
@@ -42438,6 +42507,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "语音助手：在任何页面点一下球体，说出要做什么。"
+          }
+        }
+      }
+    },
+    "Голосовой режим — как звонок: помощник слушает, отвечает голосом и снова слушает, пока вы не нажмёте «Чат» или «Завершить». «Слушать дальше» — для чата: после ответа микрофон включается сам. Шумно — нажмите «Чат» и напишите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice mode works like a call: the assistant listens, answers out loud and listens again until you tap “Chat” or “End”. “Keep listening” is for the chat: the microphone turns back on after each answer. Too noisy? Tap “Chat” and type."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modo de voz funciona como una llamada: el asistente escucha, responde en voz alta y vuelve a escuchar hasta que toques «Chat» o «Terminar». «Seguir escuchando» es para el chat: el micrófono se vuelve a activar tras cada respuesta. ¿Hay ruido? Toca «Chat» y escribe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音模式就像打电话：助手倾听、用语音回答，然后继续倾听，直到你轻点“聊天”或“结束”。“回答后继续听”用于聊天：每次回答后麦克风会自动打开。环境太吵？轻点“聊天”并输入文字。"
           }
         }
       }
@@ -59026,6 +59118,29 @@
         }
       }
     },
+    "Думаю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pensando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考中"
+          }
+        }
+      }
+    },
     "Думаю…": {
       "localizations": {
         "en": {
@@ -62158,6 +62273,29 @@
         }
       }
     },
+    "Завершить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束"
+          }
+        }
+      }
+    },
     "Завтра срок задачи": {
       "localizations": {
         "en": {
@@ -64502,6 +64640,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "测量工具：%@"
+          }
+        }
+      }
+    },
+    "Замеров пока нет — поговорите с помощником голосом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No measurements yet — talk to the assistant by voice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay mediciones: habla con el asistente por voz."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无测量数据——请用语音与助手交谈。"
           }
         }
       }
@@ -88601,6 +88762,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点以解锁"
+          }
+        }
+      }
+    },
+    "Коснитесь, чтобы перебить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to interrupt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca para interrumpir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点即可打断"
           }
         }
       }
@@ -124433,6 +124617,29 @@
         }
       }
     },
+    "Обычно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typical"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalmente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常"
+          }
+        }
+      }
+    },
     "Обычно 10–20 секунд.": {
       "localizations": {
         "en": {
@@ -129483,6 +129690,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "门口视角"
+          }
+        }
+      }
+    },
+    "От конца вашей фразы до первого звука ответа. Пауза — сколько помощник ждёт тишины, сервер — ответ нейросети, голос — первое предложение озвучки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the end of your phrase to the first sound of the answer. Pause is how long the assistant waits for silence, server is the AI's reply, voice is the first spoken sentence."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde el final de tu frase hasta el primer sonido de la respuesta. Pausa: cuánto espera el asistente el silencio; servidor: la respuesta de la IA; voz: la primera frase hablada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从你说完一句话到回答发出第一个声音的时间。停顿——助手等待安静的时间；服务器——AI 的回答；语音——第一句语音。"
           }
         }
       }
@@ -138393,6 +138623,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂停"
+          }
+        }
+      }
+    },
+    "Пауза · сервер · голос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause · server · voice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausa · servidor · voz"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停顿 · 服务器 · 语音"
           }
         }
       }
@@ -155200,6 +155453,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "最后一圈——在距墙2–3米处将手机向地面倾斜：拍下地形以及周围的车辆和树木。"
+          }
+        }
+      }
+    },
+    "Последний ответ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last answer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última respuesta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次回答"
           }
         }
       }
@@ -186823,6 +187099,29 @@
         }
       }
     },
+    "Скорость ответа": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Response speed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocidad de respuesta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答速度"
+          }
+        }
+      }
+    },
     "Скос": {
       "extractionState": "manual",
       "localizations": {
@@ -188009,6 +188308,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "回答后继续聆听"
+          }
+        }
+      }
+    },
+    "Слушаю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在听"
           }
         }
       }
@@ -226941,6 +227263,29 @@
         }
       }
     },
+    "Чат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        }
+      }
+    },
     "Чат с ИИ, дизайн и рендер, распознавание фото, планов и документов, смета по документам и 3D‑обмер дома перестанут работать, пока вы снова не дадите согласие, а голосовой помощник будет понимать только простые команды. Калькуляторы, обычные сметы и проекты работают как обычно.": {
       "extractionState": "manual",
       "localizations": {
@@ -237424,6 +237769,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "未识别"
+          }
+        }
+      }
+    },
+    "без сервера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin servidor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无服务器"
           }
         }
       }

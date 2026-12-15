@@ -668,6 +668,13 @@ extension ServerAIClient {
         return URLSession(configuration: configuration)
     }()
 
+    /// Голосовой режим начинается: открыть соединение с сервером заранее (TLS, HTTP/2), чтобы первая фраза не ждала
+    /// рукопожатия. Лёгкий GET «что умеет сервер» (его же приложение спрашивает при запуске) — без данных разговора.
+    static func warmUp(_ base: URL) async {
+        let request = AIServerConfig.request(base, "v1/ai/capabilities", timeout: 10, contentType: nil)
+        _ = try? await quickSession.data(for: request)
+    }
+
     /// POST к серверу приложения с общими заголовками (`AIServerConfig.request`); 401 с `attest: true` — продлить
     /// подлинность приложения и повторить один раз. Статус ответа проверяет вызывающий (AssistantClient).
     static func send(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,

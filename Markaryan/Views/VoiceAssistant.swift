@@ -3,6 +3,7 @@ import Speech
 import AVFoundation
 import Combine
 import Network
+import os
 
 // MARK: - Голосовой помощник: живой разговор
 //
@@ -16,15 +17,33 @@ import Network
 // он молчит. Действие «узнать» (что стоит в комнате) или неудача — второй круг: помощник докладывает итог своими словами.
 // Нет связи — разбирают правила на устройстве (AssistantParser); кончились кредиты — так и говорит.
 // Панель разговора и плавающий шар — Views/AssistantOverlay.swift (своё окно поверх всех экранов и листов).
+//
+// Голосовой режим (микрофон в листе Ники) — как звонок: слушает → конец фразы по паузе ~0,7 с → отвечает голосом →
+// сразу снова слушает. Сам не выключается: ни тишина, ни «спасибо», ни ответ без вопроса его не закрывают — только кнопки
+// «Чат» (та же беседа текстом) и «Завершить». Текста на экране нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо
+// копятся в беседе. Распознавание — на устройстве с частичными результатами; в долгой тишине оно «дремлет» (микрофон
+// меряет только громкость), голос будит его с последними 0,8 с звука. Задержка «конец фразы → первый звук» — в журнале
+// и в настройках помощника (`VoiceLatency`).
 
 @MainActor final class VoiceAssistantModel: ObservableObject {
     static let shared = VoiceAssistantModel()
 
     enum Phase: Equatable { case idle, listening, thinking, speaking }
 
-    @Published private(set) var phase: Phase = .idle
-    /// Что человек говорит — живая подпись (последняя фраза остаётся, пока помощник отвечает).
-    @Published private(set) var transcript = ""
+    @Published private(set) var phase: Phase = .idle { didSet { if phase != oldValue { orbMotionChanged() } } }
+    /// Звонок ждёт в долгой тишине (распознавание задремало): большой шар движется реже, колец нет.
+    @Published private(set) var resting = false
+    /// Что человек говорит — живая подпись (последняя фраза остаётся, пока помощник отвечает). В звонке текста на экране
+    /// нет: частичные результаты распознавания (несколько в секунду) лист не перерисовывают.
+    private(set) var transcript: String {
+        get { heard }
+        set {
+            guard newValue != heard else { return }
+            if !voiceScreen { objectWillChange.send() }
+            heard = newValue
+        }
+    }
+    private var heard = ""
     /// Помощник выполняет действия (открывает, ставит, считает).
     @Published private(set) var working = false
     /// Итог последнего действия: для «Отменить» и «Показать в 3D».
@@ -67,17 +86,37 @@ import Network
     @Published private(set) var focusCleared = false
     /// «Запомнить это?»: что помощник хочет запомнить — ждёт «Да» человека (не больше трёх фактов).
     @Published private(set) var memoryOffer: [String] = []
-    /// Лист Ники в голосовом режиме (большой шар): с микрофона и до ответа. Ответ приходит текстом в переписке; дальше
-    /// «слушать после ответа» слушает прямо в переписке, не возвращая большой шар.
+    /// Голосовой режим — звонок (большой шар, без текста): с микрофона и до кнопок «Чат» или «Завершить». Сам не кончается.
     @Published private(set) var voiceScreen = false
+    /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
+    @Published private(set) var callNote: String?
+    /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
+    @Published private(set) var latency: VoiceLatency?
 
     /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
     nonisolated static let continuousKey = "assistant.continuous"
     static var continuous: Bool { UserDefaults.standard.object(forKey: continuousKey) as? Bool ?? true }
 
     private let bus = AssistantBus.shared
-    private let voice = HumanVoice.shared
-    private let engine = AVAudioEngine()
+    /// Голос — при первом обращении (замер «первый звук» подключается тут же).
+    private lazy var voice: HumanVoice = {
+        let voice = HumanVoice.shared
+        voice.onFirstSound = { [weak self] in self?.firstSound() }
+        return voice
+    }()
+    /// Аудио‑движок — при первом разговоре голосом, а не при запуске приложения: создание трогает звуковую систему.
+    private var engineStorage: AVAudioEngine?
+    private var engine: AVAudioEngine {
+        if let engineStorage { return engineStorage }
+        let created = AVAudioEngine()
+        engineStorage = created
+        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
+        observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: created,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
+        })
+        return created
+    }
     private let tap = VoiceTap()
     private var engineRunning = false
     private var voiceProcessing = false
@@ -96,6 +135,24 @@ import Network
     /// (тишина или люди говорят между собой) — микрофон выключается.
     private var lastSpokeAt = Date()
     private var ambient = 0.2
+    /// Звонок в долгой тишине: распознавание остановлено, микрофон меряет только громкость; голос — будит.
+    private var dozing = false {
+        didSet {
+            guard dozing != oldValue else { return }
+            resting = dozing
+            orbMotionChanged()
+        }
+    }
+    /// Звонок прерван (звонок телефона, Siri, приложение ушло в фон): микрофон отпущен, вернёмся — слушает снова.
+    private var callSuspended = false
+    /// Перебили голосом: новое распознавание получит и звук до срабатывания перебивания (первые слова не теряются).
+    private var replayNextListen = false
+    /// Замер задержки текущей фразы: когда человек замолчал, когда пауза засчитана концом фразы, когда пришёл ответ.
+    private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
+    /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
+    private var recognizerCache: SFSpeechRecognizer?
+    /// Текущее распознавание идёт на устройстве: слова приходят сразу (на сервере Apple — с запаздыванием, пауза длиннее).
+    private var recognizingOnDevice = true
     private var watchdog: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
     /// Нить текущего разговора: каждая реплика сохраняется в `conversations` (разговор можно продолжить, начать новый,
@@ -109,7 +166,14 @@ import Network
     /// Реплики для листа Ники.
     var sheetTurns: [AssistantTurn] { Array(history.dropFirst(min(sheetFrom, history.count))) }
     /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone.
-    @Published private(set) var conversations: [AssistantConversation] = AssistantConversation.load()
+    /// Читаются с диска в фоне после запуска (`AssistantConversation.loadInBackground`), не на главном потоке.
+    @Published private(set) var conversations: [AssistantConversation] = []
+    /// Сохранённые разговоры уже прочитаны с диска. До этого «Удалить» и «Забыть всё» запоминаются и применяются к ним.
+    private var conversationsLoaded = false
+    private var conversationsCleared = false
+    private var conversationsDeleted: Set<UUID> = []
+    /// Сеть, замер и прочее для разговора подготовлены (первое открытие Ники).
+    private var prepared = false
     /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
     @Published private(set) var currentConversation: UUID?
     private var lastActivity = Date.distantPast
@@ -193,29 +257,41 @@ import Network
         tap.onLevel = { [weak self] level in
             Task { @MainActor in self?.receive(level: level) }
         }
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let ok = path.status == .satisfied
-            Task { @MainActor in self?.online = ok }
-        }
-        pathMonitor.start(queue: DispatchQueue(label: "assistant.network"))
+        // Ника создаётся вместе с окном помощника, на первом кадре: здесь — только подписки. Разговоры — с диска в фоне,
+        // аудио‑движок и голос — при первом разговоре, сеть и замер — при первом открытии (`prepare`).
+        AssistantConversation.loadInBackground { [weak self] stored in self?.conversationsDidLoad(stored) }
         let center = NotificationCenter.default
+        // В фоне не слушаем: звонок замирает (микрофон отпущен), вернулись — слушает снова; обычный разговор кончается.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.endConversation() }
+            MainActor.assumeIsolated { self?.interrupted() }
         })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeCall() }
+        })
+        // Звонок телефона, Siri, будильник: микрофон отпускаем; кончилось — звонок с Никой продолжается.
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
-            MainActor.assumeIsolated { self?.endConversation() }
-        })
-        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
+            MainActor.assumeIsolated {
+                if raw == AVAudioSession.InterruptionType.began.rawValue {
+                    self?.interrupted()
+                } else if UIApplication.shared.applicationState == .active {
+                    self?.resumeCall()
+                }
+            }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.engineRunning = false
-                self?.voiceProcessing = false
-                self?.endConversation()
+                guard let self else { return }
+                self.engineRunning = false
+                self.voiceProcessing = false
+                // Прежний движок после сброса звука не годится — следующий разговор создаст новый.
+                self.engineStorage = nil
+                // Звук перезапустила система: звонок поднимает микрофон заново, обычный разговор кончается.
+                self.interrupted()
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(600))
+                    self?.resumeCall()
+                }
             }
         })
     }
@@ -229,7 +305,15 @@ import Network
         guard !sampleMode else { return }
         collapseTask?.cancel()
         openPanel()
+        // Звонок начинается: соединение с сервером и распознаватель — заранее, пока человек только начинает говорить.
+        if !voiceScreen {
+            AssistantClient.warmUp()
+            _ = speechRecognizer()
+            Haptics.selection()
+        }
         voiceScreen = true
+        callSuspended = false
+        callNote = nil
         ignoredInARow = 0
         needsTopUp = false
         if !bus.assistantOpen { bus.assistantOpen = true }
@@ -263,6 +347,7 @@ import Network
 
     /// Открыть панель: новый разговор после 15 минут тишины, прежние итоги и вопросы — прочь.
     private func openPanel() {
+        prepare()
         if !panelOpen {
             panelOpen = true
             // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
@@ -377,6 +462,7 @@ import Network
 
     /// Панель для фразы из Siri: новая или продолженная беседа, фраза в панели, помощник «думает». Возвращает номер хода.
     private func openForSiri(said: String) -> Int {
+        prepare()
         collapseTask?.cancel()
         if !panelOpen {
             panelOpen = true
@@ -420,7 +506,8 @@ import Network
         switch phase {
         case .listening:
             if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                endConversation()
+                // Звонок кнопкой на шаре не кончается — только «Завершить».
+                if !voiceScreen { endConversation() }
             } else {
                 finishUtterance()
             }
@@ -456,6 +543,87 @@ import Network
         needsTopUp = false
         focusCleared = false
         memoryOffer = []
+        callSuspended = false
+        callNote = nil
+        dozing = false
+        pendingLatency = nil
+        recognizerCache = nil
+    }
+
+    // MARK: Звонок: «Чат», перерывы, возвращение
+
+    /// Касание затемнения над листом закрывает лист — кроме звонка: его кончают только «Чат» и «Завершить».
+    func scrimTapped() {
+        guard !voiceScreen || typing else { return }
+        endConversation()
+    }
+
+    /// Первое открытие Ники: следить за сетью (распознавание и ответы без связи) и прочитать последний замер скорости.
+    private func prepare() {
+        guard !prepared else { return }
+        prepared = true
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in self?.online = ok }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "assistant.network"))
+        loadLatency()
+    }
+
+    /// Последний замер скорости — и для настроек помощника, если их открыли до первого разговора.
+    func loadLatency() {
+        if latency == nil { latency = VoiceLatency.history.last }
+    }
+
+    /// Шары Ники движутся, пока она слушает речь (или говорит — это `NikaMotion` узнаёт от голоса сам).
+    private func orbMotionChanged() {
+        NikaMotion.shared.setListening(phase == .listening && !dozing)
+    }
+
+    /// «Чат» в голосовом режиме: микрофон и речь — стоп, та же беседа перепиской (реплики звонка уже в ней).
+    func switchToChat() {
+        guard voiceScreen else { return }
+        startTyping()
+    }
+
+    /// Приложение ушло в фон или звук забрала система (звонок, Siri): звонок замирает и отпускает микрофон, обычный
+    /// разговор кончается, как раньше.
+    private func interrupted() {
+        guard panelOpen, voiceScreen, !typing, !sampleMode else { endConversation(); return }
+        turn += 1
+        listenID += 1
+        collapseTask?.cancel()
+        stopRecognition()
+        voice.stop()
+        stopAudio()
+        dozing = false
+        pendingLatency = nil
+        fillerSpeaking = false
+        phase = .idle
+        callSuspended = true
+    }
+
+    /// Перерыв кончился, приложение снова на экране: звонок слушает дальше (новые наушники, маршрут — микрофон заново).
+    private func resumeCall() {
+        guard callSuspended, panelOpen, voiceScreen, !typing, !sampleMode else { return }
+        guard UIApplication.shared.applicationState == .active else { return }
+        callSuspended = false
+        turn += 1
+        lastSpokeAt = Date()
+        Task { await beginListening() }
+    }
+
+    /// Первый звук ответа (не «Секунду…»): замер «конец фразы → первый звук» — в журнал и настройки.
+    private func firstSound() {
+        guard let pending = pendingLatency, !fillerSpeaking else { return }
+        pendingLatency = nil
+        let now = Date()
+        let measured = VoiceLatency(pause: pending.detected.timeIntervalSince(pending.spokeEnd),
+                                    server: pending.reply.map { $0.timeIntervalSince(pending.detected) },
+                                    voice: now.timeIntervalSince(pending.reply ?? pending.detected),
+                                    total: now.timeIntervalSince(pending.spokeEnd), at: now, call: voiceScreen)
+        VoiceLatency.record(measured)
+        latency = measured
     }
 
     /// Панель спрятана (экран камеры, системное окно) или снова видна. Спрятана — микрофон не держим: слушает — разговор
@@ -484,18 +652,21 @@ import Network
 
     private func beginListening() async {
         let myTurn = turn
+        let replay = replayNextListen
+        replayNextListen = false
         stopRecognition()
+        dozing = false
+        pendingLatency = nil
         problem = nil
         needsSettings = false
         needsTopUp = false
         guard !panelIsHidden else { endConversation(); return }
         guard await ensurePermissions(), turn == myTurn, panelOpen, !typing else { return }
-        guard let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) else {
+        guard let recognizer = speechRecognizer() else {
             await explain("Распознавание речи на этом языке недоступно.", settings: false, turn: myTurn)
             return
         }
-        // Сервер распознаёт русскую речь гораздо лучше; на устройстве — только без интернета.
-        let onDevice = !online && recognizer.supportsOnDeviceRecognition
+        let onDevice = recognizesOnDevice(recognizer)
         guard recognizer.isAvailable || onDevice else {
             await explain(online ? "Распознавание речи сейчас недоступно. Попробуйте через минуту." : "Нет интернета — без него я плохо слышу. Проверьте связь.",
                           settings: false, turn: myTurn)
@@ -514,22 +685,38 @@ import Network
         lastLoudAt = .distantPast
         phase = .listening
         bus.assistantListening = true
-        Haptics.selection()
-        startRecognition(recognizer, onDevice: onDevice)
+        // В звонке круг повторяется после каждого ответа — вибрация только у обычного разговора.
+        if !voiceScreen { Haptics.selection() }
+        startRecognition(recognizer, onDevice: onDevice, replay: replay)
         startWatchdog(listenID)
     }
 
-    private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool) {
+    /// Распознаватель языка речи: один на разговор (сменили язык приложения — новый).
+    private func speechRecognizer() -> SFSpeechRecognizer? {
+        let locale = Self.speechLocale
+        if let cached = recognizerCache, cached.locale.identifier == locale.identifier { return cached }
+        recognizerCache = SFSpeechRecognizer(locale: locale)
+        return recognizerCache
+    }
+
+    /// Звонок — на устройстве (частичные результаты без сети, конец фразы виден сразу); обычный разговор — сервер Apple
+    /// (русскую речь он распознаёт лучше), на устройстве — только без интернета.
+    private func recognizesOnDevice(_ recognizer: SFSpeechRecognizer) -> Bool {
+        recognizer.supportsOnDeviceRecognition && (voiceScreen || !online)
+    }
+
+    private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool, replay: Bool = false) {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = onDevice
+        recognizingOnDevice = onDevice
         request.addsPunctuation = true
         request.taskHint = .dictation
         request.contextualStrings = contextualStrings()
         recognitionSerial += 1
         let serial = recognitionSerial
         self.request = request
-        tap.setRequest(request)
+        tap.setRequest(request, replay: replay)
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
@@ -552,7 +739,8 @@ import Network
         guard isFinal || failed else { return }
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         // Человек ещё говорит (распознавание оборвалось само, а пауза не кончилась) — слушаем дальше, сказанное копим.
-        let stillTalking = !said.isEmpty && Date().timeIntervalSince(lastChangeAt) < Self.endPause(for: said)
+        let stillTalking = !said.isEmpty
+            && Date().timeIntervalSince(lastChangeAt) < AssistantPhraseEnd.pause(for: said, call: voiceScreen, onDevice: recognizingOnDevice)
         if !said.isEmpty && !stillTalking {
             finishUtterance()
             return
@@ -565,7 +753,8 @@ import Network
             return
         }
         quickFailures += 1
-        guard quickFailures < 5 else {
+        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с.
+        guard quickFailures < 5 || voiceScreen else {
             quickFailures = 0
             let myTurn = turn
             let text = online ? "Не получается распознать речь — сервис распознавания не отвечает. Попробуйте через минуту или напишите мне: кнопка с клавиатурой вверху."
@@ -573,18 +762,18 @@ import Network
             Task { await explain(text, settings: false, turn: myTurn) }
             return
         }
-        restartRecognition(after: 0.4 * pow(2, Double(quickFailures - 1)))
+        restartRecognition(after: min(3.2, 0.4 * pow(2, Double(min(quickFailures, 5) - 1))))
     }
 
     /// Новое распознавание без остановки микрофона — тихо слушаем дальше (после сбоя — с паузой).
     private func restartRecognition(after delay: Double = 0) {
-        guard let recognizer = SFSpeechRecognizer(locale: Self.speechLocale) else { return }
+        guard let recognizer = speechRecognizer() else { return }
         tap.setRequest(nil)
         request?.endAudio()
         recognition?.cancel()
         listenStartedAt = Date()
         guard delay > 0 else {
-            startRecognition(recognizer, onDevice: !online && recognizer.supportsOnDeviceRecognition)
+            startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer))
             return
         }
         // Пока пауза — старые ответы распознавания не принимаем.
@@ -596,16 +785,18 @@ import Network
             try? await Task.sleep(for: .seconds(delay))
             guard let self, self.listenID == id, self.phase == .listening, self.request == nil else { return }
             self.listenStartedAt = Date()
-            self.startRecognition(recognizer, onDevice: !self.online && recognizer.supportsOnDeviceRecognition)
+            self.startRecognition(recognizer, onDevice: self.recognizesOnDevice(recognizer))
         }
     }
 
     /// Конец фразы: пауза после последнего слова (дольше, если фраза оборвалась на «и», «в», «потом»). Молчание разговор не заканчивает.
     private func startWatchdog(_ id: Int) {
         watchdog?.cancel()
+        // Звонок проверяет паузу чаще: 50 мс вместо 100 — конец фразы замечается раньше.
+        let tick = voiceScreen ? 50 : 100
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(tick))
                 guard let self, self.listenID == id, self.phase == .listening else { return }
                 self.checkEndOfUtterance()
             }
@@ -618,6 +809,14 @@ import Network
         let quiet = now.timeIntervalSince(lastLoudAt)
         let waited = now.timeIntervalSince(listenStartedAt)
         if said.isEmpty {
+            if voiceScreen {
+                // Звонок: тишина его не кончает — Ника молча ждёт. 8 с без голоса — распознавание «дремлет»
+                // (CPU почти ноль), микрофон меряет громкость; голос будит распознавание (`wake`).
+                if dozing { return }
+                if waited > 6 && quiet > 8 && request != nil { doze(); return }
+                if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
+                return
+            }
             // Молчание не обрывает разговор сразу: панель открыта — слушаем. Распознавание живёт около минуты —
             // перезапускаем заранее. 3 минуты без обращений к помощнику — микрофон выключается, панель сворачивается.
             if now.timeIntervalSince(lastSpokeAt) > Self.idleLimit {
@@ -629,38 +828,53 @@ import Network
             return
         }
         if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 && request != nil { carried = said; restartRecognition(); return }
-        let pause = Self.endPause(for: said)
-        let sinceChange = now.timeIntervalSince(lastChangeAt)
-        if (sinceChange >= pause && quiet >= 0.45) || sinceChange >= pause + 1.3 { finishUtterance() }
+        // Звонок: ~0,7 с тишины после последнего слова — конец фразы (оборвалась на «и», «в» — 1,3 с); обычный разговор —
+        // 1,7–2,9 с. Правило и его проверки — `AssistantPhraseEnd` (Tests/AssistantBrain).
+        if AssistantPhraseEnd.isEnd(said, call: voiceScreen, onDevice: recognizingOnDevice,
+                                    sinceChange: now.timeIntervalSince(lastChangeAt), quiet: quiet) {
+            finishUtterance()
+        }
     }
 
-    /// Сколько ждать тишины после последнего слова.
-    static func endPause(for text: String) -> Double {
-        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
-        guard let last = words.last else { return 2.0 }
-        if hangingWords.contains(String(last)) { return 2.9 }
-        if words.count <= 2 { return 2.2 }
-        if let end = text.last, ".?!".contains(end) { return 1.7 }
-        return 2.0
+    /// Долгая тишина в звонке: распознавание останавливается, микрофон и громкость остаются.
+    private func doze() {
+        recognitionSerial += 1
+        tap.setRequest(nil)
+        request?.endAudio()
+        recognition?.cancel()
+        request = nil
+        recognition = nil
+        carried = ""
+        dozing = true
+        tap.keepRecent()
     }
 
-    private static let hangingWords: Set<String> = [
-        "и", "в", "во", "на", "к", "ко", "с", "со", "у", "за", "по", "а", "но", "или", "потом", "затем", "ещё", "еще", "чтобы", "что",
-        "из", "от", "до", "для", "про", "над", "под", "это", "эту", "этот", "мне", "где", "как", "and", "to", "in", "on", "the", "a",
-        "of", "with", "or", "then", "y", "de", "en", "con", "para", "el", "la", "que",
-    ]
+    /// Человек заговорил в тишине: распознавание просыпается и сразу получает последние 0,8 с звука — первое слово
+    /// не теряется.
+    private func wake() {
+        guard dozing, phase == .listening, let recognizer = speechRecognizer() else { return }
+        dozing = false
+        listenStartedAt = Date()
+        lastChangeAt = Date()
+        startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer), replay: true)
+    }
 
     private func finishUtterance() {
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Когда человек замолчал: последний громкий звук (если он был недавно), иначе последнее новое слово.
+        let now = Date()
+        let spokeEnd = now.timeIntervalSince(lastLoudAt) < 4 ? max(lastLoudAt, listenStartedAt) : lastChangeAt
         stopRecognition()
         guard !said.isEmpty else { phase = .idle; return }
         phase = .thinking
+        pendingLatency = (spokeEnd: min(spokeEnd, now), detected: now, reply: nil)
         Task { await handle(said) }
     }
 
     private func stopRecognition() {
         watchdog?.cancel()
         watchdog = nil
+        dozing = false
         recognitionSerial += 1
         tap.setRequest(nil)
         request?.endAudio()
@@ -771,15 +985,30 @@ import Network
         guard turn == myTurn else { return }
         phase = .idle
         stopAudio()
+        // Звонок сам не закрывается: объяснение остаётся в чате, микрофон снова — кнопкой.
+        if voiceScreen {
+            voiceScreen = false
+            return
+        }
         scheduleCollapse(after: settings ? 14 : 8)
     }
 
     fileprivate func receive(level: Double) {
         switch phase {
         case .listening:
-            bus.assistantLevel = level
+            // Шару хватает шага 0,05: в тишине громкость почти не меняется — и шар с полосой вкладок не перерисовываются
+            // 20 раз в секунду.
+            let shown = (level * 20).rounded() / 20
+            if bus.assistantLevel != shown { bus.assistantLevel = shown }
             let threshold = max(0.38, ambient + 0.15)
-            if level > threshold { lastLoudAt = Date() } else { ambient = ambient * 0.96 + level * 0.04 }
+            // Дремлющее распознавание будит и тихий голос (порог ниже): лишнее пробуждение (кашель, дверь) само
+            // задремлет через 8 с, а пропущенное слово — потеря.
+            if dozing, level > max(0.3, ambient + 0.1) { wake() }
+            if level > threshold {
+                lastLoudAt = Date()
+            } else {
+                ambient = ambient * 0.96 + level * 0.04
+            }
         case .speaking where voice.isSpeaking && bargeInAllowed:
             bargeInCheck(level)
         default:
@@ -800,6 +1029,8 @@ import Network
             if let since = loudSince, now.timeIntervalSince(since) >= 0.3 {
                 loudSince = nil
                 Haptics.tap()
+                // Человек говорит уже 0,3 с: распознавание начнёт с его первых слов, а не с середины фразы.
+                replayNextListen = voiceScreen
                 listen()
             }
         } else {
@@ -893,8 +1124,10 @@ import Network
         outcome = nil
         let request = makeRequest(text, typed: typed)
         // Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт.
+        // В звонке тишина заметнее — «секунду» раньше.
+        let fillerDelay = voiceScreen ? 2.4 : 3.2
         let filler = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3.2))
+            try? await Task.sleep(for: .seconds(fillerDelay))
             // Окно согласия на экране — человек читает: не перебиваем.
             guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking, AIConsent.shared.asking == nil else { return }
             self.fillerSpeaking = true
@@ -905,6 +1138,7 @@ import Network
             let reply = try await askServer(request, consentRetry: consentRetry, turn: myTurn)
             filler.cancel()
             guard turn == myTurn else { return }
+            if pendingLatency != nil { pendingLatency?.reply = Date() }
             if !reply.addressed, reply.actions.isEmpty {
                 // Говорили не с помощником (между собой, по телефону, телевизор) — он молчит и слушает дальше.
                 ignoredInARow += 1
@@ -1040,7 +1274,8 @@ import Network
             phase = .idle
             return
         }
-        guard ignoredInARow < 3 else {
+        // Звонок не отдыхает: посторонняя речь — Ника молча слушает дальше.
+        guard ignoredInARow < 3 || voiceScreen else {
             ignoredInARow = 0
             stopRecognition()
             phase = .idle
@@ -1135,7 +1370,7 @@ import Network
     /// Второй круг: что вышло с действиями — помощник докладывает итог по‑человечески. Новых кругов из него не бывает.
     private func report(_ results: [AssistantResult], spoken: String, said: String, request: AssistantRequest, turn myTurn: Int) async {
         var next = request
-        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
+        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" } + (voiceScreen && !typing ? [AssistantSpeech.brief] : [])
         next.results = AssistantLimits.results(results)
         next.spoken = spoken
         // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у самого второго круга свой ключ (для повтора).
@@ -1563,6 +1798,12 @@ import Network
             phase = .idle
             return
         }
+        // Звонок: сразу снова слушает, что бы ни стояло в «Слушать дальше». Голос не прозвучал — ответ ждёт в чате.
+        if voiceScreen {
+            callNote = voice.silentReason == nil ? nil : "Голос не ответил — ответ в чате".tr
+            Task { await beginListening() }
+            return
+        }
         if expectReply || Self.continuous {
             Task { await beginListening() }
         } else {
@@ -1581,6 +1822,8 @@ import Network
         loudSince = nil
         // Без эхоподавления динамик слышен в микрофоне — перебивать голосом можно только в наушниках.
         bargeInAllowed = !typing && engineRunning && (voiceProcessing || Self.headphonesConnected())
+        // Звонок: пока Ника говорит, микрофон копит последние 0,8 с — перебили, и первые слова человека не теряются.
+        if voiceScreen, bargeInAllowed, request == nil { tap.keepRecent() }
     }
 
     private static func headphonesConnected() -> Bool {
@@ -1610,8 +1853,7 @@ import Network
     }
 
     private func remember(user: String, assistant: String) {
-        // Ответ есть — лист Ники показывает его перепиской (большой шар — только пока слушает и думает).
-        if !assistant.isEmpty { voiceScreen = false }
+        // Звонок продолжается без текста: реплики тихо копятся в беседе — в «Чате» она видна целиком.
         // Без согласия на обработку нейросетью реплики не копятся в нити: она уходит на сервер с будущими запросами.
         if noConsent {
             lastActivity = Date()
@@ -1623,7 +1865,6 @@ import Network
 
     /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
     private func appendAssistant(_ text: String) {
-        if !text.isEmpty { voiceScreen = false }
         if !text.isEmpty, !noConsent { history.append(AssistantTurn(role: "assistant", text: text)) }
         if history.count > 100 {
             let extra = history.count - 100
@@ -1639,6 +1880,11 @@ import Network
         let phrases = male ? Self.farewellsMale : Self.farewellsFemale
         await voice.say((phrases.randomElement() ?? "Хорошо.").tr, emotion: "good")
         guard turn == myTurn else { return }
+        // «Спасибо, всё» в звонке — попрощалась и молча ждёт: звонок кончают только кнопки «Чат» и «Завершить».
+        if voiceScreen {
+            afterTurn(expectReply: false, turn: myTurn)
+            return
+        }
         endConversation()
     }
 
@@ -1686,7 +1932,9 @@ import Network
         let memory = AssistantMemory.shared
         let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
         // Написанное — всегда к помощнику: «посторонняя речь» только для голоса.
-        let capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
+        var capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
+        // Звонок: ответ — одно‑два коротких предложения (старый сервер «brief» не знает и отвечает как раньше).
+        if voiceScreen, !typing { capabilities.append(AssistantSpeech.brief) }
         return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
                                 tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
                                 capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
@@ -1926,7 +2174,8 @@ import Network
             return .ended
         case .cancel:
             voice.stop()
-            return .ended
+            // «Стоп» в звонке — замолчать и слушать дальше: звонок кончают только кнопки.
+            return voiceScreen ? .done(nil) : .ended
         }
     }
 
@@ -2329,6 +2578,11 @@ import Network
 
     private func scheduleCollapse(after seconds: Double) {
         collapseTask?.cancel()
+        // Звонок сам не сворачивается: сказала, что могла (нет кредитов, отказ), — и снова слушает.
+        if voiceScreen, panelOpen, !typing, !sampleMode {
+            if phase == .idle { Task { await beginListening() } }
+            return
+        }
         let myTurn = turn
         collapseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
@@ -2365,6 +2619,25 @@ import Network
         outcome = running ? nil : AssistantOutcome(title: "диван у окна в гостиной".tr, detail: "+54 900 ₽ в смете".tr, ok: true, undoable: true)
         phase = running ? .speaking : .idle
         voice.showSample((running ? "Ставлю диван у окна в гостиной и открываю 3D." : "Готово: диван у окна в гостиной.").tr)
+    }
+
+    /// Снимки экрана: «Скорость ответа» с примером замеров (последний 2,1 с, обычно 2,1 с).
+    func showLatencySample() {
+        let now = Date()
+        for total in [1.9, 2.4, 2.1] {
+            VoiceLatency.record(VoiceLatency(pause: 0.8, server: total - 1.2, voice: 0.4, total: total, at: now, call: true))
+        }
+        latency = VoiceLatency.history.last
+    }
+
+    /// Снимки экрана: голосовой режим (звонок) без микрофона — шар и «Слушаю».
+    func showCallSample() {
+        endConversation()
+        sampleMode = true
+        panelOpen = true
+        voiceScreen = true
+        heardSomething = true
+        phase = .listening
     }
     #endif
 }
@@ -2497,6 +2770,60 @@ import Network
     }
 }
 
+// MARK: - Замер: конец фразы → первый звук ответа
+
+/// Сколько человек ждал ответа: пауза конца фразы (замолчал → фраза засчитана), сервер (фраза → ответ), голос (ответ →
+/// первый звук) и всё вместе. Последние 20 замеров — в UserDefaults (настройки помощника показывают последний и медиану),
+/// каждый — в журнал (Console.app, подсистема приложения, категория «voice»).
+struct VoiceLatency: Codable, Equatable {
+    var pause: Double
+    /// nil — ответ без сервера (правила на устройстве, «да»/«нет», «отмени»).
+    var server: Double?
+    var voice: Double
+    var total: Double
+    var at: Date
+    /// Замер в голосовом режиме (звонок), а не в чате.
+    var call: Bool
+
+    static let key = "assistant.latency"
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Markaryan", category: "voice")
+
+    static var history: [VoiceLatency] {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([VoiceLatency].self, from: data)) ?? []
+    }
+
+    static func record(_ value: VoiceLatency) {
+        let list = Array((history + [value]).suffix(20))
+        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
+        let server = value.server.map { String(format: "%.2f", $0) } ?? "-"
+        perfLog(kind: "voice", seconds: value.total,
+                details: ["pause": value.pause, "server": value.server ?? -1, "voice": value.voice, "call": value.call ? 1 : 0])
+        log.notice("voice latency total=\(value.total, format: .fixed(precision: 2))s pause=\(value.pause, format: .fixed(precision: 2))s server=\(server, privacy: .public)s voice=\(value.voice, format: .fixed(precision: 2))s call=\(value.call)")
+    }
+
+    /// Прослойка к общему журналу замеров приложения (`PerfLog`, вид «voice»): пока журнала в этой ветке нет — ничего
+    /// не делает; при слиянии сюда встаёт вызов `PerfLog.record(kind:seconds:…)`.
+    static func perfLog(kind: String, seconds: Double, details: [String: Double]) {}
+
+    /// Медиана «всего» по последним замерам (nil — замеров нет).
+    static func median(_ list: [VoiceLatency]) -> Double? {
+        let sorted = list.map(\.total).sorted()
+        guard !sorted.isEmpty else { return nil }
+        let middle = sorted.count / 2
+        return sorted.count % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+    }
+
+    /// «1,4 с» по языку приложения.
+    static func seconds(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        formatter.minimumIntegerDigits = 1
+        return String(format: "%@ с".tr, formatter.string(from: NSNumber(value: max(0, value))) ?? "0")
+    }
+}
+
 // MARK: - Микрофон на аудиопотоке: буферы — распознаванию, громкость — шару и перебиванию
 
 final class VoiceTap: @unchecked Sendable {
@@ -2504,20 +2831,52 @@ final class VoiceTap: @unchecked Sendable {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var lastLevelAt: TimeInterval = 0
     private var monoFormat: AVAudioFormat?
+    /// Последние ~0,8 с звука, пока распознавание «дремлет» (звонок в тишине): проснулось — получает их первыми.
+    private var recent: [AVAudioPCMBuffer] = []
+    private var recentFrames: AVAudioFrameCount = 0
+    private var keepsRecent = false
     /// Громкость 0…1 не чаще 20 раз в секунду (ставится один раз до запуска микрофона).
     var onLevel: (@Sendable (Double) -> Void)?
 
-    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+    /// `replay` — сначала отдать новому распознаванию звук последних ~0,8 с (первое слово после тишины или перебивания не
+    /// теряется). Новое распознавание всегда начинает хвост заново; остановка (nil) его не трогает — его заберёт следующее.
+    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?, replay: Bool = false) {
         lock.lock()
         self.request = request
+        if let request {
+            if replay { for buffer in recent { request.append(buffer) } }
+            recent = []
+            recentFrames = 0
+            keepsRecent = false
+        }
+        lock.unlock()
+    }
+
+    /// Распознавание задремало или Ника заговорила в звонке: с этой минуты копить хвост звука (до следующего распознавания).
+    func keepRecent() {
+        lock.lock()
+        keepsRecent = true
         lock.unlock()
     }
 
     func consume(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         let target = request
+        let keeping = keepsRecent
         lock.unlock()
-        if let target { target.append(mono(buffer)) }
+        if let target {
+            target.append(mono(buffer))
+        } else if keeping, let copy = Self.copy(mono(buffer)) {
+            // Распознавания нет — копим короткий хвост звука для пробуждения.
+            lock.lock()
+            recent.append(copy)
+            recentFrames += copy.frameLength
+            let keep = AVAudioFrameCount(copy.format.sampleRate * 0.8)
+            while recentFrames > keep, recent.count > 1 {
+                recentFrames -= recent.removeFirst().frameLength
+            }
+            lock.unlock()
+        }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastLevelAt >= 0.05 else { return }
         lastLevelAt = now
@@ -2536,6 +2895,19 @@ final class VoiceTap: @unchecked Sendable {
               let destination = out.floatChannelData else { return buffer }
         out.frameLength = buffer.frameLength
         destination[0].update(from: source[0], count: Int(buffer.frameLength))
+        return out
+    }
+
+    /// Копия буфера: движок может переиспользовать память буфера после обратного вызова.
+    private static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let format = buffer.format
+        guard format.commonFormat == .pcmFormatFloat32, let source = buffer.floatChannelData,
+              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let destination = out.floatChannelData else { return nil }
+        out.frameLength = buffer.frameLength
+        let channels = format.isInterleaved ? 1 : Int(format.channelCount)
+        let samples = Int(buffer.frameLength) * (format.isInterleaved ? Int(format.channelCount) : 1)
+        for channel in 0..<channels { destination[channel].update(from: source[channel], count: samples) }
         return out
     }
 
@@ -2742,6 +3114,15 @@ struct AssistantConversation: Codable, Identifiable, Hashable {
         return list
     }
 
+    /// Прочитать с диска не на главном потоке — на очереди записи: чтение встаёт в очередь раньше любой записи этого
+    /// запуска, поэтому ни одна запись не попадёт в файл до него. Готово — на главном потоке.
+    static func loadInBackground(_ done: @escaping @MainActor ([AssistantConversation]) -> Void) {
+        disk.async {
+            let list = load()
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(list) } }
+        }
+    }
+
     /// Записи по очереди; файл не попадает в резервную копию (как память помощника).
     static func save(_ list: [AssistantConversation]) {
         let url = UserDataPaths.assistantConversations
@@ -2758,6 +3139,19 @@ struct AssistantConversation: Codable, Identifiable, Hashable {
 }
 
 extension VoiceAssistantModel {
+    /// Разговоры прочитаны с диска: к ним — то, что появилось за эти миллисекунды (новые — сверху), без удалённых и без
+    /// всего, если успели «Забыть всё». Что-то менялось до чтения — список записывается заново целиком.
+    fileprivate func conversationsDidLoad(_ stored: [AssistantConversation]) {
+        let changed = !conversations.isEmpty || conversationsCleared || !conversationsDeleted.isEmpty
+        let known = Set(conversations.map(\.id))
+        let kept = conversationsCleared ? [] : stored.filter { !known.contains($0.id) && !conversationsDeleted.contains($0.id) }
+        conversationsLoaded = true
+        conversationsCleared = false
+        conversationsDeleted = []
+        conversations = Array((conversations + kept).prefix(50))
+        if changed { AssistantConversation.save(conversations) }
+    }
+
     /// Нить поменялась — в сохранённый разговор (первая реплика начинает новый); не больше 50 разговоров.
     private func conversationChanged() {
         guard !history.isEmpty else { return }
@@ -2804,12 +3198,14 @@ extension VoiceAssistantModel {
     func deleteConversation(_ id: UUID) {
         if currentConversation == id { startFreshConversation() }
         conversations.removeAll { $0.id == id }
+        if !conversationsLoaded { conversationsDeleted.insert(id) }
         AssistantConversation.save(conversations)
     }
 
     func removeAllConversations() {
         startFreshConversation()
         conversations.removeAll()
+        if !conversationsLoaded { conversationsCleared = true }
         AssistantConversation.save(conversations)
     }
 }
