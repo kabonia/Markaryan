@@ -106,26 +106,8 @@ final class LaunchTourTests: XCTestCase {
         for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
         check("09-search-closed")
 
-        // Пример с главной: карточка «Дом в соснах» (прокрутить к ней).
-        ensureTabBar()
-        _ = tap(["Дом"], step: "10-home")
-        sleep(1)
-        let demoCard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Дом в соснах")).firstMatch
-        for _ in 0..<4 where !(demoCard.exists && demoCard.isHittable) && !(app.buttons["Открыть пример"].exists && app.buttons["Открыть пример"].isHittable) {
-            app.swipeUp(); sleep(1)
-        }
-        let opened = timed("10-object-open", until: { self.text(contains: "изменения не сохранятся") }, timeout: 15) {
-            if !self.tap(["Открыть пример"], step: "10-object-open", timeout: 2) { _ = self.tapAny(demoCard, timeout: 3) }
-        }
-        if opened {
-            _ = tap(["Не сейчас"], step: "10-tour-offer", timeout: 2)
-            check("10-object", tree: true)
-            timed("10-object-estimate", until: { self.text(contains: "Смета под ключ") }) { _ = self.tap(["Смета"], step: "10-object-estimate", timeout: 3) }
-            check("10-object-estimate", tree: true)
-            closeSheet()
-            _ = tap(["Выйти"], step: "10-demo-exit", timeout: 4)
-            sleep(2)
-        }
+        // Пример с главной не открываем: его карточка есть, только пока нет своего объекта. Открытие объекта — шаги 03
+        // (пример «Дом в соснах» с 3D) и 07 (свой объект из «Объектов»).
 
         // Ника с главной.
         ensureTabBar()
