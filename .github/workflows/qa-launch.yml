@@ -122,6 +122,12 @@ jobs:
                 seen="$PID"; starts=$((starts+1))
                 sample "$PID" 3 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
               fi
+              # Тест просит стек (файл sample-request-<имя>): sample на 5 с, например в простое на главной.
+              for req in "$OUT"/sample-request-*; do
+                [ -f "$req" ] || continue
+                name="${req##*/sample-request-}"; rm -f "$req"
+                [ -n "$PID" ] && sample "$PID" 5 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+              done
               if [ -n "$PID" ]; then
                 CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
                 echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID" >> "$OUT/cpu.tsv"
@@ -220,10 +226,22 @@ jobs:
                   if nm.startswith('tab_'): nm = 'вкладка ' + tabs.get(nm[4:], nm[4:])
                   extra.append(f"переход {nm}: главный поток {float(a[1])*1000:.0f} мс")
           extra.append(f"зависаний >100 мс: {len(hangs)}, сумма {sum(h for _, h in hangs):.2f} с, макс {max((h for _, h in hangs), default=0):.2f} с")
+          # Простой на главной: CPU между отметками 13-idle-start и 13-idle-20s (20 с без касаний).
+          marks = {name: t for (t, name, st, note) in steps}
+          if '13-idle-start' in marks and '13-idle-20s' in marks:
+              w = [c[1] for c in cpu if marks['13-idle-start'] <= c[0] <= marks['13-idle-20s']]
+              if w: extra.append(f"простой на главной 20 с: CPU ср {sum(w)/len(w):.0f} %, макс {max(w):.0f} % ({len(w)} замеров)")
           s = '\n'.join(rows) + '\n' + '\n'.join(extra) + '\n'
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
           PY
+          for f in "$OUT"/idle-sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "===== ПРОСТОЙ: самое частое на вершине стека ($f)"
+            awk '/Sort by top of stack/{p=1} p' "$f" | head -45 | cut -c1-200
+            echo "===== ПРОСТОЙ: главный поток ($f)"
+            awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>120{exit}' | cut -c1-220 || true
+          done
           for f in "$OUT"/launch-sample-1.txt "$OUT"/sample-*.txt; do
             [ -f "$f" ] || continue
             echo "===== MAIN THREAD $f"

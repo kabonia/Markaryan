@@ -106,8 +106,32 @@ final class LaunchTourTests: XCTestCase {
         for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
         check("09-search-closed")
 
-        // Пример с главной не открываем: его карточка есть, только пока нет своего объекта. Открытие объекта — шаги 03
-        // (пример «Дом в соснах» с 3D) и 07 (свой объект из «Объектов»).
+        // Пример с главной: секция «Попробуйте на примере» внизу — прокрутить, пока «Открыть пример» не станет
+        // доступна для касания (касание только видимой кнопки: раньше касание по координатам попадало в шар Ники).
+        ensureTabBar()
+        _ = tap(["Дом"], step: "10-home")
+        sleep(1)
+        let openDemo = app.buttons["Открыть пример"].firstMatch
+        for _ in 0..<8 where !(openDemo.exists && openDemo.isHittable && openDemo.frame.maxY < app.windows.firstMatch.frame.maxY - 150) {
+            app.swipeUp(velocity: .slow); sleep(1)
+        }
+        if openDemo.exists && openDemo.isHittable {
+            let opened = timed("10-object-open", until: { self.text(contains: "изменения не сохранятся") }, timeout: 15) { openDemo.tap() }
+            if opened {
+                _ = tap(["Не сейчас"], step: "10-tour-offer", timeout: 2)
+                check("10-object", tree: true)
+                timed("10-object-estimate", until: { self.text(contains: "Смета под ключ") }) { _ = self.tap(["Смета"], step: "10-object-estimate", timeout: 3) }
+                check("10-object-estimate", tree: true)
+                closeSheet()
+                _ = tap(["Выйти"], step: "10-demo-exit", timeout: 4)
+                _ = tap(["Понятно, начнём"], step: "10-welcome", timeout: 2)
+                sleep(2)
+            }
+        } else {
+            mark("10-object-open", "MISS «Открыть пример» не видна после прокрутки")
+            shot("10-object-open-MISS")
+        }
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
 
         // Ника с главной.
         ensureTabBar()
@@ -119,7 +143,11 @@ final class LaunchTourTests: XCTestCase {
         sleep(2)
         timed("12-relaunch-to-home", until: { self.app.buttons["Работы"].firstMatch }, timeout: 30) { self.app.launch() }
         for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("12-relaunch-\(t)s") }
-        sleep(10)
+        // Простой на главной: 20 с без касаний; в середине — снимок стека главного потока (что держит процессор).
+        mark("13-idle-start")
+        sleep(5)
+        requestSample("home-idle")
+        sleep(15)
         check("13-idle-20s", tree: true)
         mark("END")
     }
@@ -205,6 +233,12 @@ final class LaunchTourTests: XCTestCase {
         let line = "\(Date().timeIntervalSince1970)\t\(step)\t\(app.state.rawValue)\t\(note)\n"
         NSLog("QA-STEP %@", line)
         append("steps.tsv", line)
+    }
+
+    /// Попросить workflow снять стек приложения (sample, 5 с): файл-запрос в папке итогов, его подбирает цикл замера CPU.
+    private func requestSample(_ name: String) {
+        mark("sample-" + name)
+        FileManager.default.createFile(atPath: out + "/sample-request-\(name)", contents: Data())
     }
 
     private func shot(_ name: String) {

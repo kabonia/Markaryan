@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA1000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift */; };
 		AA1000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */; };
 		AA1000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */; };
 		AA1000000000000000005Q01 /* Markaryan/Core/QAPerf.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000005Q01 /* Markaryan/Core/QAPerf.swift */; };
@@ -389,6 +390,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA2000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/GlassMotion.swift; sourceTree = "<group>"; };
 		AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PlanSketchPanels.swift; sourceTree = "<group>"; };
 		AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PlanSketchView.swift; sourceTree = "<group>"; };
 		AA2000000000000000005Q01 /* Markaryan/Core/QAPerf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/QAPerf.swift; sourceTree = "<group>"; };
@@ -897,6 +899,7 @@
 				C2B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift */,
 				C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */,
 				C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */,
+				AA2000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift */,
 				AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */,
 				AA2000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift */,
 				C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */,
@@ -1545,6 +1548,7 @@
 				C1B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift in Sources */,
 				C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */,
 				C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */,
+				AA1000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift in Sources */,
 				AA1000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift in Sources */,
 				AA1000000000000000005C02 /* Markaryan/Views/PlanSketchView.swift in Sources */,
 				C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */,

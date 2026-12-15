@@ -44,40 +44,28 @@ extension Theme {
     }
 }
 
-/// Фон под стеклом: четыре размытых пятна (мята, небо, персик, фиалка) медленно плывут. «Уменьшение движения» —
-/// пятна стоят.
+/// Фон под стеклом: четыре размытых пятна (мята, небо, персик, фиалка) медленно плывут туда и обратно (18 с),
+/// весь фон чуть растёт от центра (×1,08). «Уменьшение движения» — пятна стоят. Движение ведёт Core Animation
+/// (GlassBlurredBlobs): раньше анимация SwiftUI держала главный поток занятым каждый кадр, пока открыта главная.
 struct MaketGlassBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
+
+    /// Пятна: размер, центр (небо и фиалка — от правого края), сдвиг в конце петли.
+    private static let spots: [GlassBlurredBlobs.Spot] = [
+        .init(color: Theme.Glass.blobMint, width: 340, height: 300, x: 80, y: 190, moveX: 40, moveY: 22),
+        .init(color: Theme.Glass.blobSky, width: 300, height: 280, x: 40, y: 400, fromTrailing: true, moveX: -30, moveY: 34),
+        .init(color: Theme.Glass.blobPeach, width: 320, height: 300, x: 100, y: 710, moveX: 36, moveY: -24),
+        .init(color: Theme.Glass.blobLilac, width: 280, height: 260, x: 60, y: 70, fromTrailing: true, moveX: -24, moveY: 30)
+    ]
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            ZStack {
-                Theme.background
-                blob(Theme.Glass.blobMint, size: CGSize(width: 340, height: 300), at: CGPoint(x: 80, y: 190), move: CGSize(width: 40, height: 22))
-                blob(Theme.Glass.blobSky, size: CGSize(width: 300, height: 280), at: CGPoint(x: w - 40, y: 400), move: CGSize(width: -30, height: 34))
-                blob(Theme.Glass.blobPeach, size: CGSize(width: 320, height: 300), at: CGPoint(x: 100, y: 710), move: CGSize(width: 36, height: -24))
-                blob(Theme.Glass.blobLilac, size: CGSize(width: 280, height: 260), at: CGPoint(x: w - 60, y: 70), move: CGSize(width: -24, height: 30))
-            }
-            .frame(width: w, height: geo.size.height)
-            .clipped()
+        ZStack {
+            Theme.background
+            GlassBlurredBlobs(spots: Self.spots, blur: 60, grow: 1.08, period: 18, animated: !reduceMotion)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
-        }
-    }
-
-    private func blob(_ color: Color, size: CGSize, at point: CGPoint, move: CGSize) -> some View {
-        Ellipse().fill(color)
-            .frame(width: size.width, height: size.height)
-            .blur(radius: 60)
-            .position(x: point.x + (drift ? move.width : 0), y: point.y + (drift ? move.height : 0))
-            .scaleEffect(drift ? 1.08 : 1)
     }
 }
 
@@ -143,7 +131,6 @@ struct MaketGlassIcon: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sweep = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
@@ -160,15 +147,13 @@ struct MaketGlassIcon: View {
         }
         .frame(width: size, height: size)
         .overlay {
-            // Блик пробегает по значку раз в несколько секунд.
-            GeometryReader { geo in
-                LinearGradient(colors: [Theme.Glass.sheen.opacity(0), Theme.Glass.sheen, Theme.Glass.sheen.opacity(0)],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.4)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: sweep ? geo.size.width * 1.3 : -geo.size.width * 0.6)
+            // Блик пробегает по значку раз в несколько секунд: ждёт 2,5 с (+ сдвиг по полке), бежит 1,6 с. Ведёт
+            // Core Animation — двадцать значков главной больше не держат главный поток занятым каждый кадр.
+            if !reduceMotion {
+                GlassSweep(color: Theme.Glass.sheen, band: 0.4, angle: 18, from: -0.6, to: 1.3,
+                           delay: 2.5 + delay, duration: 1.6, cornerRadius: size * 0.27)
+                    .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Glass.edge, lineWidth: 1))
@@ -181,10 +166,6 @@ struct MaketGlassIcon: View {
                     .background(Theme.danger, in: Capsule())
                     .offset(x: 4, y: -4)
             }
-        }
-        .onAppear {
-            guard !reduceMotion, !sweep else { return }
-            withAnimation(.easeInOut(duration: 1.6).delay(2.5 + delay).repeatForever(autoreverses: false)) { sweep = true }
         }
         .accessibilityHidden(true)
     }
