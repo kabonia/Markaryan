@@ -309,11 +309,13 @@ extension DrawingComposer {
         let paper = std.paper
         let f = field(paper, sideWidth: 0)
         let area = DRect(minX: f.main.minX, minY: f.main.minY, maxX: f.main.maxX, maxY: f.main.maxY - 14)
-        let scales: [Double] = std.imperial ? [24, 48, 96] : [25, 50, 75, 100]
-        // Самый крупный масштаб, при котором каждая схема помещается в половину поля по ширине.
+        let scales: [Double] = std.imperial ? [16, 24, 48, 96] : [20, 25, 50, 75, 100]
+        // Самый крупный масштаб, при котором каждая схема помещается в свою ячейку: один узел — на всё поле,
+        // два — в половину по ширине, больше — в четверть поля.
+        let cols = nodes.count == 1 ? 1.0 : 2.0, rows = nodes.count <= 2 ? 1.0 : 2.0
         let scale = scales.first { s in nodes.allSatisfy { n in
             guard let r = roomScheme(n.0, level: n.1, systems: systems, scale: s) else { return true }
-            return r.box.width / s <= area.width / 2 - 6 && r.box.height / s + 10 <= area.height / 2
+            return r.box.width / s <= area.width / cols - 6 && r.box.height / s + 10 <= area.height / rows
         } } ?? (scales.last ?? 100)
         var sheets: [DSheet] = []
         var sheet = DSheet(number: 0, code: "", title: title, paper: paper)
@@ -334,7 +336,9 @@ extension DrawingComposer {
             let w = r.box.width / scale, h = r.box.height / scale + 9
             if x + w > area.maxX + 0.1 { x = area.minX; y -= rowH + 6; rowH = 0 }
             if y - h < area.minY - 0.1 { flush() }
-            let origin = DPoint(x, y - h)
+            // Один узел — посередине поля.
+            let origin = nodes.count == 1 ? DPoint(area.center.x - w / 2, area.center.y - h / 2) : DPoint(x, y - h)
+            if nodes.count == 1 { x = origin.x; y = origin.y + h }
             sheet.views.append(DView(name: room.name, scale: scale, items: r.items, modelBox: r.box, paperOrigin: origin))
             sheet.items.text(room.number + " " + room.name, DPoint(x + w / 2, y - 4), std.hNormal, .viewTitle, h: .center, maxWidth: w)
             sheet.items.line(DPoint(x + 2, y - 5.2), DPoint(x + w - 2, y - 5.2), .viewTitle, pen: .hair)

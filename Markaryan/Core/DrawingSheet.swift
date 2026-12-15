@@ -322,6 +322,25 @@ extension Array where Element == DItem {
     }
 }
 
+extension DItem {
+    /// Тот же элемент со сдвигом на `d` (для раскладки видов рядами).
+    func shifted(_ d: DPoint) -> DItem {
+        var copy = self
+        switch element {
+        case .line(let a, let b): copy.element = .line(a + d, b + d)
+        case .polyline(let p, let c): copy.element = .polyline(p.map { $0 + d }, closed: c)
+        case .circle(let c, let r): copy.element = .circle(c + d, r)
+        case .arc(let c, let r, let s, let e): copy.element = .arc(c + d, r, start: s, end: e)
+        case .fill(let loops, let g): copy.element = .fill(loops.map { $0.map { $0 + d } }, gray: g)
+        case .hatch(var h): h.loops = h.loops.map { $0.map { $0 + d } }; h.gridOrigin = h.gridOrigin + d; copy.element = .hatch(h)
+        case .text(var t): t.position = t.position + d; copy.element = .text(t)
+        case .dimension(var m): m.p1 = m.p1 + d; m.p2 = m.p2 + d; m.line = m.line + d; m.textAt = m.textAt.map { $0 + d }; copy.element = .dimension(m)
+        case .insert(var i): i.at = i.at + d; copy.element = .insert(i)
+        }
+        return copy
+    }
+}
+
 enum DGeom {
     /// Площадь многоугольника со знаком (против часовой — плюс).
     static func signedArea(_ p: [DPoint]) -> Double {

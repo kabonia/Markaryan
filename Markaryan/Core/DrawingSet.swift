@@ -203,6 +203,34 @@ extension DrawingComposer {
         return nil
     }
 
+    /// Лист с видом, который пересчитывается под каждый масштаб (разрезы, фасады, развёртки, кровля): вид строится
+    /// заново в масштабе — размеры подписей и переносы рядов зависят от него; берётся самый крупный масштаб, при котором
+    /// вид помещается на основной формат (потом — на большой).
+    func fittedSheet(title: String, kind: String, viewTitle: String, scales: [Double],
+                     build: (_ scale: Double, _ width: Double) -> (items: [DItem], box: DRect)?, side: (Field) -> [DItem] = { _ in [] }) -> DSheet? {
+        let papers: [DPaper] = std.kind == .us ? [std.paper, .ansiD] : [std.paper, std.bigPaper]
+        for paper in papers {
+            let f = field(paper, sideWidth: 0)
+            var area = f.main
+            area.maxY -= 14
+            for scale in scales {
+                guard let r = build(scale, area.width), !r.items.isEmpty else { continue }
+                let w = r.box.width / scale, h = r.box.height / scale
+                guard w <= area.width && h <= area.height else { continue }
+                let origin = DPoint(area.minX + (area.width - w) / 2, area.minY + (area.height - h) / 2)
+                var sheet = DSheet(number: 0, code: "", title: title, paper: paper)
+                sheet.kind = kind
+                sheet.views = [DView(name: viewTitle, scale: scale, items: r.items, modelBox: r.box, paperOrigin: origin)]
+                sheet.items += self.viewTitle(viewTitle, scale: scale, at: DPoint(origin.x + w / 2, min(f.main.maxY - 5, origin.y + h + 8)))
+                sheet.items += side(f)
+                sheet.contents = [viewTitle]
+                sheet.scaleText = std.scaleLabel(scale).replacingOccurrences(of: "М ", with: "")
+                return sheet
+            }
+        }
+        return nil
+    }
+
     /// Габарит элементов листа (мм бумаги), грубо: по точкам линий и привязкам текста.
     func paperBounds(_ items: [DItem]) -> DRect {
         var r = DRect.empty
@@ -287,34 +315,23 @@ extension DrawingComposer {
         }
         // Разрезы.
         for cut in sectionCuts() {
-            let probe = sectionItems(cut, scale: 100)
-            guard !probe.items.isEmpty else { continue }
-            let model = probe.box
             let title = std.kind == .gb ? cut.name + "剖面图" : std.kind == .us ? "SECTION " + cut.name : std.t("Разрез") + " " + cut.name
-            if let s = viewSheet(title: title, kind: "section", viewTitle: title, model: model, margin: (0, 0, 0, 0), sideWidth: 0, keepScale: false,
-                                 build: { sectionItems(cut, scale: $0).items }) {
-                var s = s
-                let real = sectionItems(cut, scale: s.views[0].scale)
-                s.views[0].items = real.items
-                sheets.append(s)
-            }
+            if let s = fittedSheet(title: title, kind: "section", viewTitle: title, scales: planScales().filter { $0 >= (project.kind == .room ? 25 : 50) },
+                                   build: { scale, _ in let r = sectionItems(cut, scale: scale); return r.items.isEmpty ? nil : r }) { sheets.append(s) }
         }
         // Фасады.
         if project.house != nil {
             for side in facadeSides {
                 guard let probe = facadeItems(side, scale: 100) else { continue }
                 let name = facadeName(side, axes: probe.axes)
-                if let s = viewSheet(title: name, kind: "facade", viewTitle: name, model: probe.box, margin: (0, 0, 0, 0), sideWidth: 0,
-                                     build: { facadeItems(side, scale: $0)?.items ?? [] },
-                                     side: { f in side.key == "S" ? facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.maxY - 2)) : [] }) {
+                if let s = fittedSheet(title: name, kind: "facade", viewTitle: name, scales: planScales(),
+                                       build: { scale, _ in facadeItems(side, scale: scale).map { ($0.items, $0.box) } },
+                                       side: { f in side.key == "S" ? facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.maxY - 2)) : [] }) {
                     sheets.append(s)
                 }
             }
-            if let probe = roofPlanItems(scale: 100) {
-                let title = std.kind == .gb ? "屋顶平面图" : std.t("План кровли")
-                if let s = viewSheet(title: title, kind: "roof", viewTitle: title, model: probe.box, margin: (0, 0, 0, 0), sideWidth: 0,
-                                     build: { roofPlanItems(scale: $0)?.items ?? [] }) { sheets.append(s) }
-            }
+            let title = std.kind == .gb ? "屋顶平面图" : std.t("План кровли")
+            if let s = fittedSheet(title: title, kind: "roof", viewTitle: title, scales: planScales(), build: { scale, _ in roofPlanItems(scale: scale) }) { sheets.append(s) }
         }
         for level in project.levels {
             let ext = extents(level)
@@ -366,11 +383,10 @@ extension DrawingComposer {
                                          side: { f in tileTable(room, at: DPoint(f.side.minX, f.side.maxY), width: f.side.width) }) { sheets.append(s) }
                 }
                 if wet || kitchen {
-                    let probe = elevationItems(room, level: level, tiles: wet, kitchen: kitchen, scale: 25)
                     let title = std.t("Развёртки стен") + ". " + room.number + " " + room.name
-                    if let s = viewSheet(title: title, kind: kitchen && !wet ? "kitchen" : "elevation", viewTitle: title, model: probe.box, margin: (0, 0, 0, 0), sideWidth: 0,
-                                         scales: std.imperial ? [24, 48, 96] : [25, 50, 75, 100], keepScale: false,
-                                         build: { elevationItems(room, level: level, tiles: wet, kitchen: kitchen, scale: $0).items }) {
+                    if let s = fittedSheet(title: title, kind: kitchen && !wet ? "kitchen" : "elevation", viewTitle: title,
+                                           scales: std.imperial ? [16, 24, 48, 96] : [20, 25, 50, 75, 100],
+                                           build: { scale, width in elevationItems(room, level: level, tiles: wet, kitchen: kitchen, scale: scale, maxWidth: width) }) {
                         sheets.append(s)
                     }
                 }

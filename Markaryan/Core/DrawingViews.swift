@@ -679,7 +679,8 @@ extension DrawingComposer {
     // MARK: Развёртки стен (плитка, приборы, выводы)
 
     /// Развёртка стен помещения слева направо по номерам стен (как их видит человек изнутри).
-    func elevationItems(_ room: DrawingProject.Room, level: DrawingProject.Level, tiles: Bool, kitchen: Bool, scale: Double) -> (items: [DItem], box: DRect) {
+    /// `maxWidth` — ширина поля листа, мм: стены, которые не помещаются в ряд, переносятся во второй ряд ниже.
+    func elevationItems(_ room: DrawingProject.Room, level: DrawingProject.Level, tiles: Bool, kitchen: Bool, scale: Double, maxWidth: Double = .infinity) -> (items: [DItem], box: DRect) {
         var it: [DItem] = []
         let k = scale
         let sides = PlanWalls.numbered(room.plan)
@@ -689,8 +690,14 @@ extension DrawingComposer {
         let points = project.engineering?.points(level: level.index) ?? []
         var x = 0.0
         let gap = 14 * k
+        var rowY = 0.0, rowWidth = 0.0, maxRowWidth = 0.0
+        let rowStep = height * 1000 + (2 * std.dim.firstOffset + 26) * k
+        let limit = maxWidth * k - (std.dim.firstOffset + 18) * k
         for (i, side) in sides.enumerated() {
             let L = side.length * 1000
+            // Перенос в следующий ряд, если стена не помещается по ширине листа.
+            if x > 0 && x + L > limit { x = 0; rowY -= rowStep }
+            let first = it.count
             let r = DRect(x: x, y: 0, w: L, h: height * 1000)
             // Плитка.
             if tiles, i < layouts.count {
@@ -761,7 +768,7 @@ extension DrawingComposer {
             }
             // Размеры: длина стены снизу, высота слева, цепочка проёмов и мебели сверху.
             it.dim(DPoint(r.minX, 0), DPoint(r.maxX, 0), line: DPoint(r.minX, -std.dim.firstOffset * k), angle: 0)
-            if i == 0 { it.dim(DPoint(r.minX, 0), DPoint(r.minX, r.maxY), line: DPoint(r.minX - std.dim.firstOffset * k, 0), angle: 90) }
+            if i == 0 || x == 0 { it.dim(DPoint(r.minX, 0), DPoint(r.minX, r.maxY), line: DPoint(r.minX - std.dim.firstOffset * k, 0), angle: 90) }
             var cuts: [Double] = [r.minX, r.maxX]
             for d in side.doors { cuts += [x + d.from * 1000, x + d.to * 1000] }
             for w in side.windows { cuts += [x + w.from * 1000, x + w.to * 1000] }
@@ -773,9 +780,13 @@ extension DrawingComposer {
             }
             // Имя развёртки: «Стена 1».
             it.text(std.t("Стена") + " \(side.number)", DPoint(r.center.x, -(std.dim.firstOffset + 8) * k), std.hNormal, .viewTitle, h: .center)
+            if rowY != 0 { for j in first..<it.count { it[j] = it[j].shifted(DPoint(0, rowY)) } }
             x += L + gap
+            rowWidth = x - gap
+            maxRowWidth = max(maxRowWidth, rowWidth)
         }
-        let box = DRect(minX: -std.dim.firstOffset * k - 12 * k, minY: -(std.dim.firstOffset + 12) * k, maxX: max(1000, x - gap + 6 * k), maxY: height * 1000 + (std.dim.firstOffset + 8) * k)
+        let box = DRect(minX: -std.dim.firstOffset * k - 12 * k, minY: rowY - (std.dim.firstOffset + 12) * k, maxX: max(1000, maxRowWidth + 6 * k),
+                        maxY: height * 1000 + (std.dim.firstOffset + 8) * k)
         return (it, box)
     }
 }

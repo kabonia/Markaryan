@@ -17,14 +17,20 @@ var flatInfo = info
 flatInfo.object = "Квартира (пример)"
 let flat = DrawingProject(apartment: DemoVilla.apartment().onLevel(0), house: false, info: flatInfo)
 
-for (name, project) in [("house", house), ("apartment", flat)] {
+// Одна комната — как у кнопки «Открыть чертежи» комнаты: кухня‑столовая примера.
+let kitchenPlan = DemoVilla.apartment().rooms.first { $0.name.lowercased().contains("кухня") }!
+var roomInfo = info
+roomInfo.object = DemoVilla.name + ". " + kitchenPlan.name
+let room = DrawingProject(room: kitchenPlan, proposal: kitchenPlan.proposals.last, info: roomInfo)
+
+for (name, project) in [("house", house), ("apartment", flat), ("room", room)] {
     for kind in DrawingStandardKind.allCases {
         if !only.isEmpty && !only.contains(kind.rawValue) { continue }
         var std = DrawingStandard(kind)
         var p = project
         if kind != .spds {
             p.info.stage = kind == .us ? "CD" : kind == .gb ? "施工图" : "Construction"
-            p.info.object = name == "house" ? (kind == .gb ? "松林别墅" : kind == .us ? "House in the Pines" : "House in the Pines") : (kind == .gb ? "住宅示例" : "Apartment (sample)")
+            p.info.object = name == "house" ? (kind == .gb ? "松林别墅" : "House in the Pines") : name == "room" ? (kind == .gb ? "厨房" : "Kitchen (sample)") : (kind == .gb ? "住宅示例" : "Apartment (sample)")
         }
         if kind == .iso { std = DrawingStandard(.iso, language: .en) }
         let set = DrawingSet(std: std, project: p, audience: .full)
@@ -36,7 +42,7 @@ for (name, project) in [("house", house), ("apartment", flat)] {
         try pdf.write(to: out.appendingPathComponent("\(name)-\(kind.rawValue).pdf"))
         let dxf = DrawingDXFWriter(standard: std).data(sheets)
         try dxf.write(to: out.appendingPathComponent("\(name)-\(kind.rawValue).dxf"))
-        if kind == .spds { try DrawingIFCWriter(project: p).data().write(to: out.appendingPathComponent("\(name).ifc")) }
+        if kind == .spds && name != "room" { try DrawingIFCWriter(project: p).data().write(to: out.appendingPathComponent("\(name).ifc")) }
         print("\(name) \(kind.rawValue): \(sheets.count) листов, PDF \(pdf.count / 1024) КБ, DXF \(dxf.count / 1024) КБ, \(String(format: "%.1f", Date().timeIntervalSince(t0))) с")
         for s in sheets { print("   \(s.code)\t\(s.paper.name)\t\(s.views.first.map { "1:\(Int($0.scale))" } ?? "")\t\(s.title)") }
     }
