@@ -837,6 +837,7 @@ struct CircleGlassButton: View {
                 .frame(width: size, height: size)
                 .glassSurface(in: Circle(), tone: tone, interactive: true)
                 .contentShape(Circle())
+                .tapArea(max(0, (44 - size) / 2)) // кружок меньше 44 pt — цель касания всё равно 44 pt
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .accessibilityLabel(Text(label.tr))

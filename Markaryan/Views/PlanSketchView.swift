@@ -778,6 +778,7 @@ struct PlanSketchView: View {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
                 .glassSurface(in: Circle())
+                .tapArea(3)
         }
         .buttonStyle(PremiumPressStyle())
         .accessibilityLabel(Text(label.tr))

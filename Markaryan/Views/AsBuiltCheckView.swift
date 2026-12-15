@@ -111,7 +111,9 @@ struct AsBuiltCheckView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle").foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Ещё")
             }
         }
         .sheet(isPresented: $showTolerances) {

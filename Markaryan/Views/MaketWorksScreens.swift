@@ -224,8 +224,8 @@ struct WorksTeamMaketView: View {
                             }
                             Spacer(minLength: 6)
                             if let phone = onSite.phone, !phone.isEmpty {
-                                circle("phone") { ContactActions.call(name: onSite.name, phone: phone) }
-                                circle("message") { ContactActions.sms(phone: phone, body: nil) }
+                                circle("phone", "Позвонить") { ContactActions.call(name: onSite.name, phone: phone) }
+                                circle("message", "Написать") { ContactActions.sms(phone: phone, body: nil) }
                             }
                         }
                         .padding(.vertical, 11)
@@ -243,11 +243,12 @@ struct WorksTeamMaketView: View {
         .helperScreen("Команда")
     }
 
-    private func circle(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func circle(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text(label))
     }
 }

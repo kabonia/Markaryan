@@ -483,6 +483,7 @@ struct FurnitureEditorView: View {
                                 Circle().fill(Color(hex: hex) ?? .gray).frame(width: 26, height: 26)
                                     .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
                                     .overlay(Circle().strokeBorder(furniture[selected].color == hex ? Theme.gold : .clear, lineWidth: 2).padding(-3))
+                                    .tapArea(7)
                             }
                             .buttonStyle(.plain).accessibilityLabel(name.tr)
                         }
@@ -1549,6 +1550,8 @@ struct PlanEditorView: View {
     let planID: FloorPlan.ID
 
     @State private var draft: FloorPlan?
+    /// План удалён, пока экран был открыт (или ссылка устарела) — «План удалён», а не вечный спиннер.
+    @State private var planMissing = false
     /// План, с которого снят черновик: что дописалось в хранилище после (детали и замеры скана), переносится при сохранении.
     @State private var original: FloorPlan?
     @State private var history: [FloorPlan] = []
@@ -1590,6 +1593,7 @@ struct PlanEditorView: View {
     var body: some View {
         Group {
             if let draft { content(draft) }
+            else if planMissing { ContentUnavailableView("План удалён", systemImage: "trash") }
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)
@@ -1651,6 +1655,7 @@ struct PlanEditorView: View {
             if draft == nil {
                 draft = store.floorPlans.first { $0.id == planID }
                 original = draft
+                planMissing = draft == nil
             }
         }
     }

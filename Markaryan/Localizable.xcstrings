@@ -271704,6 +271704,98 @@
           }
         }
       }
+    },
+    "Выбрать «%@»? Тендер закроется, сумма попадёт в бюджет объекта.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose “%@”? The tender will close and the amount will go to the project budget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Elegir «%@»? La licitación se cerrará y el importe pasará al presupuesto del proyecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择“%@”？招标将关闭，金额将计入项目预算。"
+          }
+        }
+      }
+    },
+    "Подписи хранятся на этом iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signatures are stored on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las firmas se guardan en este iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名保存在此 iPhone 上。"
+          }
+        }
+      }
+    },
+    "Мастер подписывает на этом телефоне.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contractor signs on this phone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El contratista firma en este teléfono."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅在这部手机上签名。"
+          }
+        }
+      }
+    },
+    "Не удалось построить фасад: отметьте хотя бы одну комнату с контуром.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't build the facade: select at least one room with an outline."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo construir la fachada: selecciona al menos una habitación con contorno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成立面：请至少选择一个有轮廓的房间。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

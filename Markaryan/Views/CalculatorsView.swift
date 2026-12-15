@@ -2323,8 +2323,8 @@ struct AIVisionStudioView: View {
                             .font(.caption.weight(.bold))
                             .frame(width: 32, height: 32)
                             .background(Theme.panelRaised, in: Circle())
+                            .tapArea(6)
                     }
-                    .accessibilityLabel("Закрыть")
                     .foregroundStyle(Theme.ink)
                     .accessibilityLabel("Убрать фото")
                 }
