@@ -28,9 +28,10 @@ enum ScreenshotRoute {
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
-        } else if route == "maket-works" || route == "maket-money" {
-            // Вкладки «Работы» (3) и «Деньги» (1) целиком, с панелью вкладок и шаром Ники — для сверки с макетом.
-            MaketTabRoute(tab: route == "maket-works" ? 3 : 1)
+        } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
+            // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
+            // для сверки с макетом.
+            MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
         } else if route == "maket-object" {
             ObjectScreenView()
         } else if route.hasPrefix("maket-onboarding") {

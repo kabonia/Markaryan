@@ -382,7 +382,7 @@ struct RootView: View {
     @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Последняя основная вкладка (0…3): сюда возвращаемся, когда закрыли профиль на iPhone.
+    /// Последняя основная вкладка (не профиль): сюда возвращаемся, когда закрыли профиль на iPhone.
     @State private var lastMainTab = 0
     /// Экскурсия показала профиль страницей вкладки — лист профиля не открываем, пока не уйдём с неё.
     @State private var profileSheetSuppressed = false
@@ -406,14 +406,16 @@ struct RootView: View {
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
     }
 
-    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 2 «Студия», 4 «Профиль». На iPhone — без системной
-    /// полосы: её заменяет FloatingTabBar (Дом, Студия, Работы, Деньги и строка помощника; Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми пятью.
+    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 5 «Объекты», 2 «Студия», 4 «Профиль». На iPhone —
+    /// без системной полосы: её заменяет FloatingTabBar (Дом, Работы, Деньги, Объекты и поиск; Студия — кнопкой «3D» на
+    /// главной, Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми.
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
                 Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
+                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack(chrome: false) { MaketObjectsView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
@@ -430,6 +432,9 @@ struct RootView: View {
                 tabStack { MoneyHubView() }
                     .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
                     .tag(1)
+                tabStack(chrome: false) { MaketObjectsView() }
+                    .tabItem { Label("Объекты", systemImage: "square.grid.2x2.fill") }
+                    .tag(5)
                 tabStack(chrome: false) { FloorPlansView() }
                     .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
@@ -517,7 +522,7 @@ struct RootView: View {
         .onAppear {
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
-            if store.tab < 4 { lastMainTab = store.tab }
+            if store.tab != 4 { lastMainTab = store.tab }
             tasks.openKind = { kind in
                 switch kind {
                 case "smeta": MoneyHubSection.estimate.open(in: store)

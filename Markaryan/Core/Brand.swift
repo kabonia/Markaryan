@@ -297,6 +297,42 @@ enum Theme {
         static let tileFill = Color(red: 0.984, green: 0.980, blue: 0.973)       // #FBFAF8
     }
 
+    /// «Стекло» (главная и «Объекты»): мягкие цветные пятна фона, которые видно сквозь панели, стеклянная заливка,
+    /// светлый край, блик и тона пяти полок функций. День и Вечер.
+    enum Glass {
+        static let blobMint = Theme.adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),    // #A8E6CC
+                                       UIColor(red: 0.059, green: 0.361, blue: 0.278, alpha: 0.70))    // #0F5C47
+        static let blobSky = Theme.adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),     // #CFE0FA
+                                      UIColor(red: 0.133, green: 0.220, blue: 0.420, alpha: 0.65))     // #22386B
+        static let blobPeach = Theme.adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),   // #F9D9C2
+                                        UIColor(red: 0.369, green: 0.227, blue: 0.118, alpha: 0.50))   // #5E3A1E
+        static let blobLilac = Theme.adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),   // #DCD3FF
+                                        UIColor(red: 0.227, green: 0.173, blue: 0.431, alpha: 0.55))   // #3A2C6E
+        /// Заливка стекла сверху вниз (поверх размытия).
+        static let fillTop = Theme.adaptive(UIColor(white: 1, alpha: 0.74), UIColor(red: 0.173, green: 0.188, blue: 0.212, alpha: 0.62))
+        static let fillBottom = Theme.adaptive(UIColor(white: 1, alpha: 0.50), UIColor(red: 0.110, green: 0.122, blue: 0.137, alpha: 0.50))
+        /// Светлый край стекла и блик, бегущий при прокрутке.
+        static let edge = Theme.adaptive(UIColor(white: 1, alpha: 0.85), UIColor(white: 1, alpha: 0.12))
+        static let sheen = Theme.adaptive(UIColor(white: 1, alpha: 0.65), UIColor(white: 1, alpha: 0.16))
+        static let shadow = Theme.adaptive(UIColor(red: 0.133, green: 0.235, blue: 0.196, alpha: 0.10), UIColor(white: 0, alpha: 0.45))
+        /// Тень стеклянного значка.
+        static let iconShadow = Theme.adaptive(UIColor(red: 0.055, green: 0.431, blue: 0.314, alpha: 0.20), UIColor(white: 0, alpha: 0.45))
+        /// Тона полок: мята (обмер), персик (дизайн), небо (смета), песок (ремонт), фиалка (помощники) — подпись справа.
+        static let mint = Theme.adaptive(Theme.DayUI.accentDeep, Theme.EveningUI.accentDeep)
+        static let peach = Theme.adaptive(UIColor(red: 0.635, green: 0.314, blue: 0.173, alpha: 1),        // #A2502C
+                                    UIColor(red: 0.949, green: 0.659, blue: 0.510, alpha: 1))        // #F2A882
+        static let sky = Theme.adaptive(UIColor(red: 0.208, green: 0.376, blue: 0.659, alpha: 1),          // #3560A8
+                                  UIColor(red: 0.616, green: 0.733, blue: 0.941, alpha: 1))          // #9DBBF0
+        static let sand = Theme.adaptive(Theme.DayUI.warning, Theme.EveningUI.warning)
+        static let violet = Theme.adaptive(Theme.DayUI.assistant, Theme.EveningUI.assistant)
+        /// Отсвет полки и подложка её подписи — тот же тон, только прозрачнее.
+        static let mintGlow = Color(red: 0.055, green: 0.561, blue: 0.431)                     // #0E8F6E
+        static let peachGlow = Color(red: 0.867, green: 0.416, blue: 0.259)                    // #DD6A42
+        static let skyGlow = Color(red: 0.247, green: 0.435, blue: 0.788)                      // #3F6FC9
+        static let sandGlow = Color(red: 0.851, green: 0.510, blue: 0.000)                     // #D98200
+        static let violetGlow = Color(red: 0.357, green: 0.247, blue: 0.851)                   // #5B3FD9
+    }
+
     /// Радиусы скругления.
     enum Radius {
         static let card: CGFloat = 22
