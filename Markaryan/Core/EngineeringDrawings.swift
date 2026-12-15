@@ -154,28 +154,28 @@ enum EngineeringDrawings {
                 let layers = network.layers
                 guard devices.contains(where: { layers.contains($0.layer) }) || runs.contains(where: { layers.contains($0.layer) }) else { continue }
                 body.append(Sheet(mark: network.mark, title: network.title + suffix) { cg in
-                    drawPlan(cg, plan, level: level, network: network, title: network.title + suffix)
+                    Self.drawPlan(cg, plan, level: level, network: network, title: network.title + suffix)
                 })
             }
         }
         if let panel = plan.panel, !panel.circuits.isEmpty {
-            body.append(Sheet(mark: "ЭОМ", title: "Щит ЩК. Схема однолинейная") { cg in drawPanel(cg, plan, panel: panel) })
+            body.append(Sheet(mark: "ЭОМ", title: "Щит ЩК. Схема однолинейная") { cg in Self.drawPanel(cg, plan, panel: panel) })
         }
         let rows = specRows(plan)
         let specPages = paginate(rows, perPage: 32)
         for (index, page) in specPages.enumerated() {
             let name = "Спецификация оборудования, изделий и материалов" + (specPages.count > 1 ? " (\(index + 1))" : "")
-            body.append(Sheet(mark: "ОД", title: name) { cg in drawSpec(cg, rows: page, title: name) })
+            body.append(Sheet(mark: "ОД", title: name) { cg in Self.drawSpec(cg, rows: page, title: name) })
         }
         let issues = plan.issues.sorted { ($0.severity, $0.layer.rawValue) < ($1.severity, $1.layer.rawValue) }
         let issuePages = paginate(issues, perPage: 30)
         for (index, page) in issuePages.enumerated() {
             let name = "Проверка по нормам" + (issuePages.count > 1 ? " (\(index + 1))" : "")
             let start = issuePages.prefix(index).reduce(0) { $0 + $1.count }
-            body.append(Sheet(mark: "ОД", title: name) { cg in drawIssues(cg, plan, issues: page, start: start, title: name) })
+            body.append(Sheet(mark: "ОД", title: name) { cg in Self.drawIssues(cg, plan, issues: page, start: start, title: name) })
         }
         let list = ["Общие данные"] + body.map(\.title)
-        let general = Sheet(mark: "ОД", title: "Общие данные") { cg in drawGeneral(cg, plan, title: title, list: list) }
+        let general = Sheet(mark: "ОД", title: "Общие данные") { cg in Self.drawGeneral(cg, plan, title: title, list: list) }
         return [general] + body
     }
 
@@ -469,14 +469,14 @@ enum EngineeringDrawings {
                 }
             }
             if device.assumed { label = (label.map { $0 + " " } ?? "") + "(?)" }
-            guard let label else { continue }
-            let width = textWidth(label, size: 6.5, bold: true) + mm(1)
+            guard let caption = label else { continue }
+            let width = textWidth(caption, size: 6.5, bold: true) + mm(1)
             let candidates = [CGPoint(x: p.x + mm(2.6), y: p.y - mm(4.2)), CGPoint(x: p.x + mm(2.6), y: p.y + mm(1.6)),
                               CGPoint(x: p.x - mm(2.6) - width, y: p.y - mm(4.2)), CGPoint(x: p.x - mm(2.6) - width, y: p.y + mm(1.6))]
             let spot = candidates.first { origin in
                 !taken.contains { rect in rect.intersects(CGRect(x: origin.x, y: origin.y, width: width, height: mm(3))) }
             } ?? candidates[0]
-            text(label, at: spot, size: 6.5, bold: true, color: color(device.layer))
+            text(caption, at: spot, size: 6.5, bold: true, color: color(device.layer))
             taken.append(CGRect(x: spot.x, y: spot.y, width: width, height: mm(3)))
         }
     }

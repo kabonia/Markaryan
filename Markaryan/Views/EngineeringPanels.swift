@@ -312,7 +312,7 @@ struct EngineeringLayersPane: View {
         let points = plan.devices.filter { $0.layer == layer }.count
         if points > 0 { parts.append(String(format: "точек: %lld".tr, points)) }
         let detail = parts.joined(separator: " · ")
-        return Toggle(isOn: Binding(get: { visible.contains(layer) }, set: { on in if on { visible.insert(layer) } else { visible.remove(layer) } })) {
+        return Toggle(isOn: Binding(get: { visible.contains(layer) }, set: { on in if on { _ = visible.insert(layer) } else { _ = visible.remove(layer) } })) {
             HStack(spacing: 10) {
                 Capsule().fill(EngPalette.color(layer)).frame(width: 22, height: 6)
                 VStack(alignment: .leading, spacing: 2) {

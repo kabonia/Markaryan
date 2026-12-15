@@ -437,7 +437,7 @@ struct EngineeringScreen: View {
                 }
                 ForEach(present) { layer in
                     chip(title: layer.chip, color: EngPalette.color(layer), on: visible.contains(layer)) {
-                        if visible.contains(layer) { visible.remove(layer) } else { visible.insert(layer) }
+                        if visible.contains(layer) { _ = visible.remove(layer) } else { _ = visible.insert(layer) }
                     }
                 }
             }
