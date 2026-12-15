@@ -11,6 +11,7 @@ struct FloorPlanDetailView: View {
     @State private var isGenerating = false
     @State private var error: String?
     @State private var modelURL: URL?
+    @State private var drawingRequest: DrawingRequest?
     @State private var shareFile: SharedFile?
     @State private var isRendering = false
     @State private var progressText: String?
@@ -189,6 +190,7 @@ struct FloorPlanDetailView: View {
         .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(planID: planID, proposalID: proposal?.id) }
         .sheet(item: $finishTarget) { target in NavigationStack { DesignFinishPicker(planID: planID, proposalID: target.id) } }
         .quickLookPreview($modelURL)
+        .fullScreenCover(item: $drawingRequest) { request in DrawingSetView(source: request.source, objectName: request.name, address: request.address) }
         .alert("Название плана", isPresented: $showRename) {
             TextField("Например, гостиная", text: $newName)
             Button("Сохранить") { rename() }
@@ -1162,12 +1164,11 @@ struct FloorPlanDetailView: View {
         do { return try await DrawingsPDF.renderAsync(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
         catch { self.error = "Не удалось сделать чертежи: \(error.localizedDescription)"; return nil }
     }
+    /// Просмотр комплекта: листы, наборы «кому что надо», стандарт, выгрузка PDF/DXF/IFC и печать.
     private func openDrawings(_ plan: FloorPlan) {
-        Task {
-            guard let url = await drawingsURL(plan) else { return }
-            store.track("drawings_open")
-            modelURL = url
-        }
+        store.track("drawings_open")
+        drawingRequest = DrawingRequest(source: .room(plan, proposal), name: [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "),
+                                        address: store.passport.address)
     }
     private func shareDrawings(_ plan: FloorPlan) {
         Task {
@@ -1182,7 +1183,11 @@ struct FloorPlanDetailView: View {
         let proposal = proposal
         Task {
             do {
-                let url = try await PlanDXF.fileAsync(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
+                let settings = DrawingExportSettings.load()
+                let info = DrawingExport.info(object: [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "), address: store.passport.address, settings: settings)
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try DrawingExport.write(project: DrawingProject(room: plan, proposal: proposal, info: info), std: settings.resolvedStandard(), dxf: true).dxf ?? URL(fileURLWithPath: "/")
+                }.value
                 store.track("drawings_dxf")
                 shareFile = SharedFile(url: url)
             } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }

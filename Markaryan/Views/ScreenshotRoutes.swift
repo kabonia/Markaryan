@@ -38,6 +38,12 @@ enum ScreenshotRoute {
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route == "drw-viewer" {
+            DrawingSetView(source: .apartment(DemoContent.villa(), house: true), objectName: "Дом в соснах")
+        } else if route.hasPrefix("drw-") {
+            // Один лист примера «Дом в соснах»: план, разрез, фасад, кровля, ЭОМ, ВК — для снимков листов.
+            DrawingSheetPreview(kind: ["drw-plan": "plan", "drw-section": "section", "drw-facade": "facade", "drw-roof": "roof",
+                                       "drw-eom": "eom-power", "drw-vk": "vk-plan"][route] ?? "plan")
         } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
             // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
             // для сверки с макетом.
