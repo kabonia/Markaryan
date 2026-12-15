@@ -335,7 +335,7 @@ enum EngElectric {
         for room in rooms {
             let electric = ElectricPlanner.plan(for: room.plan, proposal: room.plan.proposals.last, room: room.kind)
             var counters: [String: Int] = [:]
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             for point in electric.points {
                 var kind = EngDevice.Kind(rawValue: point.kind.rawValue) ?? .socket
                 let title = electric.circuits.first { $0.number == point.circuit }?.title ?? ""
@@ -417,6 +417,14 @@ enum EngElectric {
             }
         }
         return (devices, duties, wet)
+    }
+
+    /// Комната, которую греет точка тёплого пола: у мата — своя, у терморегулятора — комната его мата
+    /// (сам терморегулятор обычно снаружи санузла, у выключателя за дверью).
+    static func heatedRoom(of device: EngDevice, in devices: [EngDevice]) -> UUID? {
+        guard device.kind == .thermostat else { return device.roomID }
+        let matID = device.id.replacingOccurrences(of: "-thermostat-", with: "-floorHeating-")
+        return devices.first { $0.id == matID && $0.kind == .floorHeating }?.roomID ?? device.roomID
     }
 
     /// Соседняя комната, на стене которой стоит точка «снаружи у двери».
@@ -535,7 +543,11 @@ enum EngElectric {
             case .washer: add("wash-" + device.id, "Стиральная машина", nil, .washer, level: device.level, wet: true, device.id)
             case .boiler: add("boiler-" + device.id, "Водонагреватель", nil, .boiler, level: device.level, wet: true, device.id)
             case .airConditioner: add("ac-" + device.id, "кондиционер", name, .airConditioner, level: device.level, wet: false, device.id)
-            case .floorHeating: add("floor-" + roomKey, "тёплый пол", name, .floorHeating, level: device.level, wet: true, device.id)
+            case .floorHeating:
+                // Терморегулятор стоит снаружи у двери санузла (на стене прихожей), но линия одна — по комнате мата.
+                let heated = heatedRoom(of: device, in: devices)
+                add("floor-" + (heated?.uuidString ?? roomKey), "тёплый пол", heated.flatMap { roomByID[$0]?.name } ?? name, .floorHeating,
+                    level: device.level, wet: true, device.id)
             }
         }
         // Большие группы — на части (по нормам страны: свет — до 20, в Испании C1 — до 30; розетки — до 10, C2 — до 20,
@@ -619,7 +631,9 @@ enum EngElectric {
             circuit.voltage = line.voltage
             circuit.afci = rules.afci(group.duty)
             circuit.points = points
-            circuit.rooms = Array(Set(group.ids.compactMap { id in devices.first { $0.id == id }?.roomID }))
+            // Комнаты группы — в порядке точек (без Set: порядок одинаковый при каждом расчёте).
+            var seenRooms = Set<UUID>()
+            circuit.rooms = group.ids.compactMap { id in devices.first { $0.id == id }?.roomID }.filter { seenRooms.insert($0).inserted }
             circuits.append(circuit)
             for id in group.ids {
                 if let k = devices.firstIndex(where: { $0.id == id }) { devices[k].circuit = number }
@@ -747,16 +761,17 @@ enum EngElectric {
             from = fromCeiling ? MEPNode(device.position, z: router.rooms[deviceRoom].ceiling) : MEPNode(device.position, z: zone)
             fromRoom = deviceRoom
         }
-        // Тёплый пол: от терморегулятора вниз и в полу к мату.
-        if let thermostat = members.first(where: { $0.kind == .thermostat }) {
-            for mat in members where mat.kind == .floorHeating {
-                let nodes = MEPGeometry.dedupe([thermostat.node, MEPNode(thermostat.position, z: 0), MEPNode(mat.position, z: 0)])
-                guard nodes.count >= 2 else { continue }
-                var run = EngRun(id: "el-\(circuit.number)-mat", layer: .power, roomID: mat.roomID, level: level, nodes: nodes, size: circuit.cable,
-                                 target: mat.purpose, circuit: circuit.number)
-                run.inFloor = true
-                runs.append(run)
-            }
+        // Тёплый пол: от своего терморегулятора вниз и в полу к мату (в Испании все маты — на одной цепи C8).
+        let thermostats = members.filter { $0.kind == .thermostat }
+        for (index, mat) in members.filter({ $0.kind == .floorHeating }).enumerated() {
+            let own = mat.id.replacingOccurrences(of: "-floorHeating-", with: "-thermostat-")
+            guard let thermostat = thermostats.first(where: { $0.id == own }) ?? thermostats.first else { continue }
+            let nodes = MEPGeometry.dedupe([thermostat.node, MEPNode(thermostat.position, z: 0), MEPNode(mat.position, z: 0)])
+            guard nodes.count >= 2 else { continue }
+            var run = EngRun(id: "el-\(circuit.number)-mat" + (index == 0 ? "" : "-\(index + 1)"), layer: .power, roomID: mat.roomID, level: level,
+                             nodes: nodes, size: circuit.cable, target: mat.purpose, circuit: circuit.number)
+            run.inFloor = true
+            runs.append(run)
         }
         return runs
     }
@@ -824,7 +839,7 @@ enum EngElectric {
             EngWalls.along(device.position, by: 0.15, in: room, avoid: taken + out.map(\.position)) ?? device.position
         }
         for room in rooms {
-            let prefix = String(room.id.uuidString.prefix(8))
+            let prefix = room.id.uuidString
             let mine = power.filter { $0.roomID == room.id }
             var n = 0
             func add(_ kind: EngDevice.Kind, at p: PlanPoint, height: Double, purpose: String) {
@@ -956,6 +971,22 @@ extension EngElectric {
                 if next - door.end > 0.01 { spaces.append((door.end, next)) }
             }
         }
+        // Куда новую розетку не ставить: под окном (спуск кабеля из зоны под потолком прошёл бы через проём) и ближе
+        // 100 мм к углу или краю окна — как в проверке трасс.
+        let clear = EngChecks.cornerGap + 0.02
+        var blocked: [(start: Double, end: Double)] = starts.map { (start: $0 - clear, end: $0 + clear) } + [(start: total - clear, end: total + clear)]
+        for window in room.plan.windows {
+            var a = arc(window.start), b = arc(window.end)
+            if a > b { swap(&a, &b) }
+            if b - a > total / 2 { (a, b) = (b, a + total) }
+            blocked.append((start: a - clear, end: b + clear))
+        }
+        func blocker(_ x: Double) -> (start: Double, end: Double)? {
+            for shift in [-total, 0, total] {
+                if let hit = blocked.first(where: { x + shift > $0.start && x + shift < $0.end }) { return (start: hit.start - shift, end: hit.end - shift) }
+            }
+            return nil
+        }
         let marks = receptacles.map(arc)
         var out: [PlanPoint] = []
         for space in spaces where space.end - space.start >= EngRules.shortWall - 1e-9 {
@@ -973,7 +1004,17 @@ extension EngElectric {
                     cursor = reach + spacing
                     continue
                 }
-                let place = min(max(cursor + spacing, space.start + margin), space.end - margin)
+                // Как можно дальше, но не дальше `spacing` от `cursor`; под окном или у угла — назад, к курсору (не меньше
+                // чем на 0,3 м впереди прежнего покрытия, чтобы обход шёл вперёд). Свободного места нет — остаётся как есть.
+                let farthest = min(max(cursor + spacing, space.start + margin), space.end - margin)
+                let lowest = max(cursor - spacing + 0.3, space.start + margin)
+                var place = farthest
+                var candidate = farthest
+                while let hit = blocker(candidate) {
+                    candidate = hit.start - 0.01
+                    if candidate < lowest { break }
+                }
+                if candidate >= lowest && blocker(candidate) == nil { place = candidate }
                 inside.append(place)
                 out.append(point(place))
                 cursor = place + spacing

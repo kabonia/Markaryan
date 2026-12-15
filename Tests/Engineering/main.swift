@@ -3,7 +3,13 @@ import Foundation
 // газ), группы щита и DIN‑модули, трассы между комнатами через двери, вода от коллектора, отопление, вентиляция,
 // спецификация и ручные правки.
 var passed = 0
-func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
+var failures: [String] = []
+/// Проверка не останавливает прогон: в конце — все упавшие сразу (в stderr — без буфера, видно и при падении).
+func check(_ condition: @autoclosure () -> Bool, _ name: String) {
+    if condition() { passed += 1; return }
+    failures.append(name)
+    FileHandle.standardError.write(Data("FAIL: \(name)\n".utf8))
+}
 func near(_ a: Double, _ b: Double, _ name: String, _ eps: Double = 1e-6) { check(abs(a - b) < eps, "\(name): \(a) vs \(b)") }
 func pt(_ x: Double, _ y: Double) -> PlanPoint { PlanPoint(x: x, y: y) }
 
@@ -181,6 +187,12 @@ check(panel.circuits.contains { $0.duty == .kitchen && $0.place == "Кухня" 
 check(panel.circuits.contains { $0.duty == .bathroom && $0.title == "Ванная — розетки" }, "«Ванная — розетки»")
 check(panel.circuits.contains { $0.duty == .oven } && panel.circuits.contains { $0.duty == .dishwasher }, "Oven and dishwasher — own lines")
 check(panel.circuits.contains { $0.duty == .floorHeating }, "Floor heating in the bathroom — own line")
+let floorLines = panel.circuits.filter { $0.duty == .floorHeating }
+let thermostat = flat.devices.first { $0.kind == .thermostat }, mat = flat.devices.first { $0.kind == .floorHeating }
+check(floorLines.count == 1 && floorLines.first?.title == "Ванная — тёплый пол", "One floor-heating line, named after the bathroom")
+check(thermostat?.roomID == hallRoom.id && thermostat?.circuit != nil && thermostat?.circuit == mat?.circuit,
+      "Thermostat outside the bathroom shares the line with its mat")
+check(flat.runs.contains { $0.inFloor && $0.circuit == mat?.circuit && $0.roomID == bathRoom.id }, "Mat wired from its thermostat, in the floor")
 check(panel.enclosure >= Int((Double(panel.modules) * 1.2).rounded(.up)) && EngPanel.sizes.contains(panel.enclosure), "Enclosure with reserve")
 check(Set(panel.circuits.map(\.number)) == Set(1...panel.circuits.count), "Groups numbered 1…N")
 let outsideSwitch = flat.devices.first { $0.kind.isSwitch && $0.circuit == wetLight?.number && $0.kind != .thermostat }
@@ -198,6 +210,19 @@ let forbidden: Set<String> = ["diagonal", "doorCrossing", "openingCrossing", "of
 let found = Set(flat.issues.map(\.code))
 check(found.isDisjoint(with: forbidden), "Generated plan meets its own rules: \(found.intersection(forbidden))")
 check(flat.issues.allSatisfy { $0.norm != nil || $0.code == "podium" || $0.code == "awayFromWall" }, "Every issue cites its rule")
+// id точек и трасс — по полному UUID комнаты: у комнат примера («Дом в соснах») UUID различаются только в конце.
+func sameStart(_ plan: FloorPlan, _ n: Int) -> FloorPlan {
+    var copy = plan
+    copy.id = UUID(uuidString: String(format: "D0A1C001-5E55-4A00-8000-0001%08X", n))!
+    return copy
+}
+let twins = Engineering.plan(EngineeringInput(plans: [sameStart(bath, 1), sameStart(kitchen, 2), sameStart(hall, 3)], kind: .apartment))
+check(Set(twins.devices.map(\.id)).count == twins.devices.count && Set(twins.runs.map(\.id)).count == twins.runs.count,
+      "Ids unique when room UUIDs share their first characters")
+check(twins.panel?.circuits.allSatisfy { c in twins.devices.contains { $0.circuit == c.number } } ?? false, "Every group has its points")
+check(twins.devices.filter { $0.circuit != nil }.allSatisfy { d in twins.runs.contains { $0.circuit == d.circuit } },
+      "Every grouped point has a route, shared UUID start")
+check(twins.panel?.circuits.count == panel.circuits.count, "Same groups as with random UUIDs")
 
 // Вода: кухня без своего стояка — подводка в полу от коллектора санузла; канализация — с уклоном.
 check(flat.devices.contains { $0.kind == .collector && $0.roomID == bathRoom.id }, "Collector in the bathroom")
@@ -211,8 +236,8 @@ check(flat.devices.contains { $0.kind == .coldOutlet && $0.roomID == kitchenRoom
 
 // Отопление и вентиляция.
 let radiators = flat.devices.filter { $0.kind == .radiator }
-check(radiators.count == 1 && radiators[0].roomID == kitchenRoom.id, "Radiator under the kitchen window only")
-near(radiators[0].value ?? 0, EngHeating.demand(kitchenRoom), "Radiator covers the room", 1e-6)
+check(radiators.count == 1 && radiators.first?.roomID == kitchenRoom.id, "Radiator under the kitchen window only")
+near(radiators.first?.value ?? 0, EngHeating.demand(kitchenRoom), "Radiator covers the room", 1e-6)
 check(flat.runs.contains { $0.layer == .heating && $0.roomID == kitchenRoom.id } && flat.devices.contains { $0.kind == .heatingRiser && $0.assumed },
       "Radiator connected to the riser by the window (assumed)")
 check(flat.devices.first { $0.kind == .exhaust && $0.roomID == kitchenRoom.id }?.value == 60, "Kitchen with an electric hob — 60 m³/h")
@@ -234,7 +259,7 @@ let socketLength = flat.runs.filter { $0.size == EngElectric.socketCable }.reduc
 check((spec("Кабель", EngElectric.socketCable)?.quantity ?? 0) >= socketLength * EngSpec.cableReserve - 1e-6, "Cable with 15 % reserve")
 check(spec("Щит встраиваемый, модулей", "\(panel.enclosure)")?.quantity == 1 && spec("Вводной автомат", panel.mainTitle)?.quantity == 1, "Panel in the spec")
 check(spec("Труба канализационная ПП", "Ø110") != nil && spec("Труба канализационная ПП", "Ø50") != nil, "Sewer pipes Ø50 and Ø110")
-check((spec("Радиатор биметаллический 500 мм")?.quantity ?? 0) == Double(EngHeating.sections(radiators[0].value ?? 0)), "Radiator sections")
+check((spec("Радиатор биметаллический 500 мм")?.quantity ?? 0) == Double(EngHeating.sections(radiators.first?.value ?? 0)), "Radiator sections")
 check(flat.spec.allSatisfy { $0.quantity > 0 }, "No empty spec lines")
 
 // Расчёт повторяемый: те же точки и трассы.
@@ -317,6 +342,19 @@ check(spanishPanel.mainBreaker == 40 && !spanishPanel.voltageRelay, "Spain: rais
 check(!spain.issues.contains { ["noRCD", "breakerCable", "socketNoRCD"].contains($0.code) }, "Spain: protection and conductors pass")
 check(spain.issues.compactMap(\.norm).allSatisfy { !$0.document.hasPrefix("ПУЭ") && !$0.document.hasPrefix("ГОСТ") && !$0.document.hasPrefix("СП") },
       "Spain: no Russian documents in the check")
+// Два санузла: оба мата — на одной цепи C8, каждый — от своего терморегулятора.
+let hallTwo = place(room("Прихожая", 0, 0, 3, 2, openings: [door(pt(1.0, 2), pt(1.9, 2)), door(pt(3, 0.6), pt(3, 1.4)), door(pt(1.0, 0), pt(1.8, 0)),
+                                                            door(pt(0, 0.6), pt(0, 1.4))]), 1)
+let toilet = place(room("Туалет", -2.12, 0, -0.12, 2, openings: [door(pt(-0.12, 0.6), pt(-0.12, 1.4))]), 4,
+                   concept([item("Унитаз", "toilet", -1.5, 1.6, 0.4, 0.6, 180)], .bathroom))
+let spainTwo = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hallTwo, toilet], kind: .apartment, standard: .es))
+let spanishMats = spainTwo.devices.filter { $0.kind == .floorHeating }
+let spanishMatRuns = spainTwo.runs.filter { $0.inFloor && $0.layer == .power }
+check(spanishMats.count == 2 && Set(spanishMats.compactMap(\.circuit)).count == 1, "Spain: both mats on one C8 circuit")
+check(spanishMatRuns.count == 2 && Set(spanishMatRuns.map(\.id)).count == 2 && spanishMats.allSatisfy { mat in
+    guard let own = spainTwo.device(mat.id.replacingOccurrences(of: "-floorHeating-", with: "-thermostat-")) else { return false }
+    return spanishMatRuns.contains { $0.nodes.last?.plan == mat.position && $0.nodes.first?.plan == own.position }
+}, "Spain: each mat wired from its own thermostat")
 
 // США: GFCI и AFCI, две группы 20 А на кухне, 240 В для варочной, розетки вдоль стен по NEC 210.52(A).
 let usFlat = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .us))
@@ -348,6 +386,10 @@ let livingReceptacles = usLiving.devices.filter { $0.roomID == livingRoom.id && 
 check(EngElectric.receptacleGaps(room: livingRoom, receptacles: livingReceptacles, spacing: 1.8).isEmpty
       && !usLiving.issues.contains { $0.code == "wallSpacing" }, "US: a receptacle within 1.8 m of every point of the walls")
 check(usLiving.devices.contains { $0.id.hasPrefix("nec-") && $0.circuit != nil }, "US: added receptacles are on a circuit")
+let necPoints = usLiving.devices.filter { $0.id.hasPrefix("nec-") }.map(\.position)
+check(necPoints.allSatisfy { p in livingRoom.plan.windows.allSatisfy { MEPGeometry.distance(p, toSegment: $0.start, $0.end) > EngChecks.cornerGap } }
+      && necPoints.allSatisfy { p in livingRoom.outline.allSatisfy { $0.distance(to: p) > EngChecks.cornerGap } },
+      "US: added receptacles not under windows or in corners")
 
 // Китай: УЗО на розеточных группах, ответвления не тоньше 2,5 мм².
 let china = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .cn))
@@ -378,4 +420,8 @@ check(flat.sheetInlet.hasPrefix("1ф 230 В") && flat.sheetInlet.contains("ре�
 check(EngSheetSystem(.coldWater).code == "В1" && EngSheetSystem(.sewer).code == "К1" && EngSheetPointKind(.thermostat) == .switchOne, "Sheet: codes and kinds")
 check(usFlat.sheetCircuits().contains { $0.rcd == "AFCI/GFCI" } && usFlat.sheetInlet.hasPrefix("120/240 В"), "Sheet: US protection and inlet")
 
+if !failures.isEmpty {
+    print("Engineering tests: \(failures.count) failed, \(passed) passed")
+    exit(1)
+}
 print("Engineering tests: \(passed) passed")
