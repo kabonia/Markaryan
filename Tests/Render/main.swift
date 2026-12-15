@@ -99,6 +99,17 @@ check(RenderSpeed.pacerWait(starts: paced, now: 161, limit: 17) == 0, "мину�
 check(RenderPolicy.decide(.busy, attempt: 2, active: 10) == .retry(after: RenderPolicy.busyPause), "занят — повтор после паузы")
 check(RenderPolicy.decide(.busy, attempt: 0, active: 590) == .giveUp, "занят, а срок кончается — не ждём")
 
+// Оценки на экране: было — точки по очереди по 1,6 мин и волны прогулки по 4 кадра × 75 с.
+check(RenderSpeed.hdSeconds(fast: true) < RenderSpeed.hdSeconds(fast: false), "HD быстрым движком — быстрее")
+near(RenderSpeed.seconds360(points: 9, fast: true, lanes: 3, pace: 51), 165, "улица 9 точек, быстрый движок, 3 сразу — 2¾ мин")
+near(RenderSpeed.seconds360(points: 9, fast: true, lanes: 3, pace: 17), 9 * 8 * 60 / 17.0, "без оплаты — по темпу сервера", 1e-6)
+near(RenderSpeed.seconds360(points: 9, fast: false, lanes: 1, pace: 51), 9 * 96, "медленный движок по одной — как раньше")
+check(RenderSpeed.seconds360(points: 0, fast: true, lanes: 3, pace: 51) == 0, "нет точек — ноль")
+near(RenderSpeed.walkSeconds(frames: 24, fast: true, lanes: 8, pace: 51), 180, "прогулка 24 кадра: разгон + 3 волны по 30 с + сборка")
+near(RenderSpeed.walkSeconds(frames: 24, fast: false, lanes: 4, pace: 51), 75 + 6 * 75 + 60, "медленный движок по 4 — около прежней оценки")
+near(RenderSpeed.walkSeconds(frames: 1, fast: true, lanes: 8, pace: 51), 90, "один кадр — кадр и сборка")
+check(RenderSpeed.minutes(165) == 3 && RenderSpeed.minutes(10) == 2 && RenderSpeed.minutes(0) == 2, "минуты — вверх, не меньше двух")
+
 // Перерисовка только при мелком отличии: на месте 75 % рёбер вместо 78 % или сдвиг 5 вместо 4 — без повтора;
 // блики, выдуманное и вид за окном — как в строгой.
 let speedStrictScore = RenderScore(recall: 0.85, invented: 0.01, glare: 0.001, outsideMatch: nil, dx: 1, dy: 1, scale: 1, density: 0.1)

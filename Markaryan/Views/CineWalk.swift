@@ -271,7 +271,8 @@ struct CineWalkScreen: View {
         let todo = max(1, redraw)
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
-                                  expected: Double((todo + 3) / 4) * 75 + 60, stop: { redrawTask?.cancel() })
+                                  expected: RenderSpeed.walkSeconds(frames: todo, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
+                                                                    pace: store.renderPace), stop: { redrawTask?.cancel() })
         redrawTask = Task {
             defer {
                 busy = nil

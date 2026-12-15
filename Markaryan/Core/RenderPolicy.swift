@@ -367,6 +367,40 @@ enum RenderSpeed {
         return max(0, 60 - (now - oldest)) + 0.05
     }
 
+    // MARK: Сколько ждать (оценки на экране и плашке задачи)
+
+    /// Рендер HD с проверкой геометрии: быстрым движком ≈ 20 с, медленным ≈ 45 с.
+    static func hdSeconds(fast: Bool) -> TimeInterval { fast ? 20 : 45 }
+
+    /// Точка 360° (6 граней параллельно, проверка, перерисовка части граней, склейка): быстрым движком ≈ 45 с,
+    /// медленным ≈ 96 с (прежняя оценка «1,6 мин на точку»).
+    static func pointSeconds(fast: Bool) -> TimeInterval { fast ? 45 : 96 }
+
+    /// Точки 360°: первая — одна (разгон), остальные — по `lanes`, но не быстрее темпа сервера
+    /// (`pace` запросов в минуту, ≈ 8 запросов на точку: 6 граней и перерисовки).
+    static func seconds360(points: Int, fast: Bool, lanes: Int, pace: Int) -> TimeInterval {
+        guard points > 0 else { return 0 }
+        let point = pointSeconds(fast: fast)
+        let byLanes = point + Double(points - 1) * point / Double(max(1, lanes))
+        let byPace = Double(points) * 8 * 60 / Double(max(1, pace))
+        return max(byLanes, byPace)
+    }
+
+    /// Кадры кино‑прогулки: первый — один (разгон), остальные — волнами по `lanes` (кадр быстрым движком ≈ 30 с,
+    /// медленным ≈ 75 с), не быстрее темпа сервера (≈ 1,3 запроса на кадр), плюс минута на сборку видео.
+    static func walkSeconds(frames: Int, fast: Bool, lanes: Int, pace: Int) -> TimeInterval {
+        guard frames > 0 else { return 0 }
+        let frame: TimeInterval = fast ? 30 : 75
+        let lanes = max(1, lanes)
+        let waves = (frames - 1 + lanes - 1) / lanes
+        let byLanes = frame + Double(waves) * frame
+        let byPace = Double(frames) * 1.3 * 60 / Double(max(1, pace))
+        return max(byLanes, byPace) + 60
+    }
+
+    /// Минуты для текста «займёт около N мин»: вверх, не меньше двух.
+    static func minutes(_ seconds: TimeInterval) -> Int { max(2, Int((seconds / 60).rounded(.up))) }
+
     // MARK: Меньше перерисовок
 
     /// Почти строгая проверка: отличие от строгой мелкое — на месте чуть меньше рёбер (75 % вместо 78 %) или кадр

@@ -1177,7 +1177,8 @@ struct StudioRenderRun {
         RenderJobs.clear(run.jobID)
         let title = (run.redrawn ? "Перерисовка" : "Рендер HD").tr
         LiveProgress.shared.start(run.liveID, kind: "render", title: title, symbol: "sparkles",
-                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title, expected: 45,
+                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title,
+                                  expected: RenderSpeed.hdSeconds(fast: store.renderFast),
                                   stop: { RenderJobs.stop(run.jobID) })
         var request = LockedRenderRequest(sketch: run.sketch, recipe: run.recipe, facts: run.facts)
         request.products = run.products

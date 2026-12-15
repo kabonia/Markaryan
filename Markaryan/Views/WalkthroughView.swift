@@ -2481,14 +2481,21 @@ struct WalkthroughView: View {
             Button("Сделать фото 360° комнат") { Task { await makeLive360() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text(String(format: "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин (точки рисуются по очереди), можно свернуть. Оплата один раз: потом открывается бесплатно.".tr, max(2, Int((Double(count360(streetOnly: false)) * 1.6).rounded()))))
+            Text(String(format: "Фотореалистичная прогулка: в каждой комнате ИИ рисует вид 360° из точек съёмки строго по вашей 3D‑модели. Вы стоите в точке, смотрите вокруг и идёте джойстиком от точки к точке. Займёт около %lld мин, можно свернуть. Оплата один раз: потом открывается бесплатно.".tr, minutes360(streetOnly: false)))
         }
         .confirmationDialog(streetQuestion, isPresented: $confirmStreet, titleVisibility: .visible) {
             Button("Сделать фото 360° улицы") { Task { await makeLive360(streetOnly: true) } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text(String(format: "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.".tr, max(2, Int((Double(count360(streetOnly: true)) * 1.6).rounded()))))
+            Text(String(format: "ИИ нарисует фасад, террасу и двор в фотокачестве из точек вокруг дома, а вид за окнами комнат станет таким же. Ходите джойстиком от точки к точке вокруг дома. Займёт около %lld мин, можно свернуть. Оплата один раз.".tr, minutes360(streetOnly: true)))
         }
+    }
+
+    /// «Займёт около N мин» у фото 360°: точки по 2–3 сразу быстрым движком, не быстрее темпа сервера (`RenderSpeed.seconds360`).
+    private func minutes360(streetOnly: Bool) -> Int {
+        RenderSpeed.minutes(RenderSpeed.seconds360(points: count360(streetOnly: streetOnly), fast: store.renderFast,
+                                                   lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()),
+                                                   pace: store.renderPace))
     }
 
     private var photoTourQuestion: String { prices.cineQuestion }
@@ -2594,7 +2601,8 @@ struct WalkthroughView: View {
         defer { cineStatus = nil }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
-                                  expected: Double((total + 3) / 4) * 75 + 60, open: reopen)
+                                  expected: RenderSpeed.walkSeconds(frames: total, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
+                                                                    pace: store.renderPace), open: reopen)
         let started = Date()
         var lastUpdate = Date.distantPast
         // Съёмка видео — своя часть задачи: оставшееся время считается по её ходу, а не по общему (иначе на съёмке
@@ -3025,8 +3033,10 @@ struct WalkthroughView: View {
         live360Progress = (0, total)
         defer { live360Progress = nil }
         let title = (streetOnly ? "Фото 360° улицы" : "Фото 360° комнат").tr
-        // Точка — около минуты (шесть граней параллельно быстрым движком, проверка и склейка); точки идут по 2–3 сразу.
-        let perPoint = 60.0 / Double(RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()))
+        // Точки идут по 2–3 сразу (шесть граней каждой — параллельно), не быстрее темпа сервера: средняя доля точки.
+        let perPoint = RenderSpeed.seconds360(points: total, fast: store.renderFast,
+                                              lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()),
+                                              pace: store.renderPace) / Double(max(1, total))
         LiveProgress.shared.start(liveID, kind: "walk", title: title, symbol: "sparkles",
                                   stage: String(format: "Готово точек: %lld из %lld".tr, 0, total), steps: [], place: self.title,
                                   expected: Double(total) * perPoint, open: reopen)

@@ -1022,7 +1022,9 @@ struct HouseTwinView: View {
             // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
             LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
                                       stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
-                                      steps: points.map(\.title), expected: Double(60 * missing.count) / Double(RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())), open: reopen)
+                                      steps: points.map(\.title), expected: RenderSpeed.seconds360(points: missing.count, fast: store.renderFast,
+                                          lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()), pace: store.renderPace),
+                                      open: reopen)
             let started = Date()
             var finished = 0
             // Ракурсы — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`, она же меряется перед каждым
@@ -1084,7 +1086,9 @@ struct HouseTwinView: View {
                     let fresh = Double(finished) / Double(max(1, missing.count))
                     LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
                                                progress: Double(done) / Double(max(1, points.count)), step: done,
-                                               remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 60 / Double(lanes)))
+                                               remaining: LiveProgress.remaining(startedAt: started, progress: fresh,
+                                                   fallback: RenderSpeed.seconds360(points: missing.count - finished, fast: store.renderFast,
+                                                                                    lanes: lanes, pace: store.renderPace)))
                 }
             }
             refreshLive360Todo()

@@ -92,6 +92,9 @@ extension AppStore {
     /// Nano Banana Pro; nil — сервер не предлагает ни того ни другого (тогда его порядок).
     var renderPrefer: String? { RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
 
+    /// Кадры нарисует быстрый движок (он есть на сервере, «Максимум качества» выключен) — для оценок времени на экране.
+    var renderFast: Bool { RenderSpeed.fast(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
     /// Кадров рендера в минуту (`RenderSpeed.pace`) — по пределу сервера для этой установки (с оплатой предел выше).
     var renderPace: Int {
         let billed = BillingCenter.shared.me?.enabled == true
