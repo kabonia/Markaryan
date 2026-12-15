@@ -51,11 +51,13 @@ struct NikaOrb: View {
     var size: CGFloat = 54
     /// ИИ выключен: шар серый и не движется.
     var isOff = false
+    /// false — неподвижный шар (строки истории в листе Ники): не держать по таймлайну 30 кадров/с на каждый ответ.
+    var animates = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isOff || reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isOff || reduceMotion || !animates)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let turn = Angle.degrees(nikaPhase(time, period: 4.5) * 360)
             // 0 → 1 → 0 за 2,6 с: свечение «дышит»

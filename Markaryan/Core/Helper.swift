@@ -66,8 +66,9 @@ struct HelperMessage: Identifiable {
     private var speech: Task<Void, Never>?
 
     func setScreen(_ title: String, details: String = "") {
-        screen = title
-        screenDetails = details
+        // Без лишних публикаций: экран вызывает это в каждом onAppear, а за HelperCenter следит RootView со всеми вкладками.
+        if screen != title { screen = title }
+        if screenDetails != details { screenDetails = details }
         if recentScreens.last != title {
             recentScreens.append(title)
             if recentScreens.count > 6 { recentScreens.removeFirst(recentScreens.count - 6) }

@@ -2619,7 +2619,7 @@ extension AssistantRules {
         let hd = w.word(["hd", "fullhd"]) || w.has(["качеств", "quality", "разрешени", "resolution"]) && w.has(shotWords)
         var pair: (Int, Int)? = nil
         for q in AssistantText.quantities(t) where q.unit == nil {
-            if let second = q.second, q.value.rounded() == q.value, second.rounded() == second { pair = (Int(q.value), Int(second)); break }
+            if let second = q.second, let a = Int(exactly: q.value), let b = Int(exactly: second) { pair = (a, b); break }
         }
         // «16:9» после разбора — два числа подряд.
         if pair == nil, t.count >= 2 {
@@ -2970,9 +2970,12 @@ enum AssistantVocabulary {
         if w.has(["стандарт", "классич", "standard", "classic"]) { return "4:3" }
         let numbers = AssistantText.quantities(w.t)
         if let q = numbers.first, let second = q.second {
-            return aspects.first { $0 == "\(Int(q.value)):\(Int(second))" }
+            guard let a = Int(exactly: q.value.rounded(.towardZero)), let b = Int(exactly: second.rounded(.towardZero)) else { return nil }
+            return aspects.first { $0 == "\(a):\(b)" }
         }
-        if numbers.count >= 2 { return aspects.first { $0 == "\(Int(numbers[0].value)):\(Int(numbers[1].value))" } }
+        if numbers.count >= 2, let a = Int(exactly: numbers[0].value.rounded(.towardZero)), let b = Int(exactly: numbers[1].value.rounded(.towardZero)) {
+            return aspects.first { $0 == "\(a):\(b)" }
+        }
         return nil
     }
 

@@ -503,7 +503,7 @@ enum MaketTileMath {
 
     private var currentSize: MaketTileMath.Size {
         guard custom else { return size }
-        return MaketTileMath.Size(width: max(1, CalculationEngine.parse(customW) ?? 20), height: max(1, CalculationEngine.parse(customH) ?? 20),
+        return MaketTileMath.Size(width: min(1000, max(1, CalculationEngine.parse(customW) ?? 20)), height: min(1000, max(1, CalculationEngine.parse(customH) ?? 20)),
                                   pack: max(0.05, CalculationEngine.parse(customPack) ?? 1))
     }
 

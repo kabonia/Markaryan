@@ -727,7 +727,7 @@ struct DailyReportEditor: View {
                 Stepper(value: $report.people, in: 1...30) { Text(String(format: "Людей: %lld".tr, report.people)) }
             }
             Section {
-                ForEach($report.lines) { $line in
+                ForEach(rows: $report.lines) { $line in
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Что сделали", text: $line.title)
                         TextField("Подробно, например: осталось у ванны", text: $line.note).font(.subheadline)

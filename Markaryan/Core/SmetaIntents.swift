@@ -447,7 +447,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         var input: [String: String] = [:]
         for field in calc.fields {
             if let spoken = values[field.id] {
-                input[field.id] = spoken.rounded() == spoken ? String(Int(spoken)) : String(format: "%.2f", spoken)
+                input[field.id] = Int(exactly: spoken).map(String.init) ?? String(format: "%.2f", spoken)  // 20 цифр голосом — не Int()
             } else if let value = remembered[field.id], !value.trimmingCharacters(in: .whitespaces).isEmpty {
                 input[field.id] = value
             } else if field.id != "price" && field.id != "labor" {
