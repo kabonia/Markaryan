@@ -57,20 +57,29 @@ struct NikaOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isOff || reduceMotion || !animates)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            let turn = Angle.degrees(nikaPhase(time, period: 4.5) * 360)
-            // 0 → 1 → 0 за 2,6 с: свечение «дышит»
-            let pulse = 0.5 - 0.5 * cos(nikaPhase(time, period: 2.6) * 2 * Double.pi)
+        if isOff || reduceMotion || !animates {
+            // Неподвижный шар: кадр SwiftUI, без таймлайна.
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: true)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let turn = Angle.degrees(nikaPhase(time, period: 4.5) * 360)
+                // 0 → 1 → 0 за 2,6 с: свечение «дышит»
+                let pulse = 0.5 - 0.5 * cos(nikaPhase(time, period: 2.6) * 2 * Double.pi)
 
-            sphere(turn: turn)
-                .shadow(color: isOff ? Color.clear : NikaOrbPalette.glow.opacity(0.55 + 0.25 * pulse),
-                        radius: CGFloat(5 + 4 * pulse))
+                sphere(turn: turn)
+                    .shadow(color: isOff ? Color.clear : NikaOrbPalette.glow.opacity(0.55 + 0.25 * pulse),
+                            radius: CGFloat(5 + 4 * pulse))
+            }
+            .frame(width: size, height: size)
+            .saturation(isOff ? 0 : 1)
+            .opacity(isOff ? 0.45 : 1)
+            .accessibilityHidden(true)
+        } else {
+            // Живой шар: тот же рисунок, кольцо вращается (4,5 с) и свечение «дышит» (2,6 с) силами Core Animation —
+            // раньше таймлайн 30 кадров/с держал главный поток занятым, пока шар на экране (а он на экране всегда).
+            NikaOrbLayer(size: size)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
         }
-        .frame(width: size, height: size)
-        .saturation(isOff ? 0 : 1)
-        .opacity(isOff ? 0.45 : 1)
-        .accessibilityHidden(true)
     }
 
     private func sphere(turn: Angle) -> some View {
@@ -97,6 +106,146 @@ struct NikaOrb: View {
                                startRadius: 0, endRadius: size * 0.45)
             )
         }
+    }
+}
+
+/// Живой шар Ники слоями Core Animation — рисунок тот же, что у `NikaOrb.sphere`: конический градиент кольца
+/// (вращается), тень справа внизу и блик слева вверху (стоят), свечение вокруг (радиус 5…9, прозрачность 0,55…0,8).
+/// Фаза — от абсолютного времени, как у таймлайна: все шары на экране вращаются и «дышат» вместе.
+private struct NikaOrbLayer: UIViewRepresentable {
+    let size: CGFloat
+
+    func makeUIView(context: Context) -> NikaOrbLayerView { NikaOrbLayerView() }
+
+    func updateUIView(_ view: NikaOrbLayerView, context: Context) {
+        view.configure(
+            size: size,
+            ring: NikaOrbPalette.ring.map { $0.resolve(in: context.environment).cgColor },
+            deep: NikaOrbPalette.deep.resolve(in: context.environment),
+            glow: NikaOrbPalette.glow.resolve(in: context.environment).cgColor
+        )
+    }
+}
+
+final class NikaOrbLayerView: UIView {
+    private let body = CALayer()
+    private let ring = CAGradientLayer()
+    private let shade = CAGradientLayer()
+    private let glint = CAGradientLayer()
+    private var size: CGFloat = 0
+    private var foreground: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        clipsToBounds = false
+        ring.type = .conic
+        ring.startPoint = CGPoint(x: 0.5, y: 0.5)
+        ring.endPoint = CGPoint(x: 1, y: 0.5)      // начало кольца — «на 3 часа», как у AngularGradient
+        shade.type = .radial
+        glint.type = .radial
+        for part in [ring, shade, glint] {
+            part.masksToBounds = true
+            body.addSublayer(part)
+        }
+        body.shadowOffset = .zero
+        layer.addSublayer(body)
+        foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ensureRunning() }
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        if let foreground { NotificationCenter.default.removeObserver(foreground) }
+    }
+
+    func configure(size: CGFloat, ring colors: [CGColor], deep: Color.Resolved, glow: CGColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.colors = colors
+        // Тень справа внизу: центр (0,70; 0,78), радиус 0,65 размера, глубокий синий 0,55 → 0.
+        var deepEdge = deep
+        deepEdge.opacity = 0
+        var deepCore = deep
+        deepCore.opacity = deep.opacity * 0.55
+        shade.colors = [deepCore.cgColor, deepEdge.cgColor]
+        shade.startPoint = CGPoint(x: 0.70, y: 0.78)
+        shade.endPoint = CGPoint(x: 0.70 + 0.65, y: 0.78 + 0.65)
+        // Блик слева вверху: центр (0,34; 0,28), радиус 0,45 размера, белый 0,95 → 0,35 (на 48 %) → 0.
+        glint.colors = [UIColor.white.withAlphaComponent(0.95).cgColor, UIColor.white.withAlphaComponent(0.35).cgColor,
+                        UIColor.white.withAlphaComponent(0).cgColor]
+        glint.locations = [0, 0.48, 1]
+        glint.startPoint = CGPoint(x: 0.34, y: 0.28)
+        glint.endPoint = CGPoint(x: 0.34 + 0.45, y: 0.28 + 0.45)
+        body.shadowColor = glow
+        CATransaction.commit()
+        if size != self.size {
+            self.size = size
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard size > 0 else { return }
+        let frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
+        guard body.frame != frame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body.frame = frame
+        body.shadowPath = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: size, height: size)).cgPath
+        for part in [ring, shade, glint] {
+            part.frame = CGRect(x: 0, y: 0, width: size, height: size)
+            part.cornerRadius = size / 2
+        }
+        CATransaction.commit()
+        startLoops()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        ensureRunning()
+    }
+
+    private func ensureRunning() {
+        guard window != nil, size > 0, ring.animation(forKey: "turn") == nil else { return }
+        startLoops()
+    }
+
+    /// Вращение кольца и «дыхание» свечения; фаза — от абсолютного времени (как `nikaPhase` в таймлайне).
+    private func startLoops() {
+        guard window != nil, size > 0 else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = 0
+        turn.toValue = Double.pi * 2
+        turn.duration = 4.5
+        turn.repeatCount = .infinity
+        turn.isRemovedOnCompletion = false
+        turn.timeOffset = nikaPhase(now, period: 4.5) * 4.5
+        ring.add(turn, forKey: "turn")
+
+        // 0 → 1 → 0 за 2,6 с по косинусу: радиус 5…9, прозрачность 0,55…0,8.
+        let steps = 26
+        let pulses = (0...steps).map { 0.5 - 0.5 * cos(Double($0) / Double(steps) * 2 * Double.pi) }
+        let radius = CAKeyframeAnimation(keyPath: "shadowRadius")
+        radius.values = pulses.map { 5 + 4 * $0 }
+        let opacity = CAKeyframeAnimation(keyPath: "shadowOpacity")
+        opacity.values = pulses.map { 0.55 + 0.25 * $0 }
+        let offset = nikaPhase(now, period: 2.6) * 2.6
+        for (key, breath) in [("breathRadius", radius), ("breathOpacity", opacity)] {
+            breath.duration = 2.6
+            breath.repeatCount = .infinity
+            breath.isRemovedOnCompletion = false
+            breath.timeOffset = offset
+            body.add(breath, forKey: key)
+        }
+        body.shadowRadius = 5
+        body.shadowOpacity = 0.55
     }
 }
 

@@ -162,7 +162,9 @@ final class LaunchTourTests: XCTestCase {
         sleep(2)
         timed("12-relaunch-to-home", until: { self.app.buttons["Работы"].firstMatch }, timeout: 30) { self.app.launch() }
         for t in [2, 5, 10] { sleep(UInt32(t == 2 ? 2 : (t == 5 ? 3 : 5))); check("12-relaunch-\(t)s") }
-        // Простой на главной: 20 с без касаний; в середине — снимок стека главного потока (что держит процессор).
+        // Простой на главной: через 40 с после запуска (после запуска SwiftUI ещё разбирает типы экранов в фоне),
+        // 20 с без касаний; в середине — снимок стека (что держит процессор).
+        sleep(30)
         mark("13-idle-start")
         sleep(5)
         requestSample("home-idle")
