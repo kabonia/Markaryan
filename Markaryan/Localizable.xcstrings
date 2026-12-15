@@ -8729,6 +8729,29 @@
         }
       }
     },
+    "AFCI — на группах 120 В 15–20 А жилых комнат, кухни, коридоров и прачечной.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI on 120 V 15–20 A circuits of living rooms, kitchen, hallways and laundry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI en los circuitos de 120 V y 15–20 A de estancias, cocina, pasillos y lavadero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "居室、厨房、走廊和洗衣房的120伏15–20安回路装AFCI。"
+          }
+        }
+      }
+    },
     "AR и выгрузка": {
       "extractionState": "manual",
       "localizations": {
@@ -9049,6 +9072,29 @@
         }
       }
     },
+    "C1 — освещение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C1 — lighting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C1 — iluminación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C1 — 照明"
+          }
+        }
+      }
+    },
     "C16 + УЗО 30 мА": {
       "extractionState": "manual",
       "localizations": {
@@ -9068,6 +9114,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "C16 + 30 mA 漏电保护器"
+          }
+        }
+      }
+    },
+    "C2 — розетки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C2 — sockets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C2 — tomas de uso general"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C2 — 插座"
+          }
+        }
+      }
+    },
+    "C3 — плита и духовка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C3 — cooker and oven"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C3 — cocina y horno"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C3 — 灶具和烤箱"
+          }
+        }
+      }
+    },
+    "C4 — стиральная, посудомоечная, водонагреватель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C4 — washer, dishwasher, water heater"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C4 — lavadora, lavavajillas y termo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C4 — 洗衣机、洗碗机、热水器"
+          }
+        }
+      }
+    },
+    "C5 — розетки ванной и кухни": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C5 — bathroom and kitchen sockets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C5 — tomas de baño y cocina"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C5 — 卫生间和厨房插座"
+          }
+        }
+      }
+    },
+    "C8 — отопление": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C8 — heating"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C8 — calefacción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C8 — 供暖"
+          }
+        }
+      }
+    },
+    "C9 — кондиционер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C9 — air conditioning"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C9 — aire acondicionado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C9 — 空调"
           }
         }
       }
@@ -9458,6 +9642,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "F型条，3米"
+          }
+        }
+      }
+    },
+    "GFCI в ванных, на кухне и в прачечной; AFCI в жилых комнатах; розетки вдоль стен — не дальше 1,8 м, над столешницей — 0,6 м; две группы 20 А на кухне; провод и автомат по NEC 240.4(D); розетки не ближе 0,9 м к ванне; уклоны канализации по IPC; вытяжка по ASHRAE 62.2.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI in bathrooms, kitchen and laundry; AFCI in living areas; wall receptacles within 1.8 m, countertop within 0.6 m; two 20 A kitchen circuits; wire and breaker per NEC 240.4(D); receptacles at least 0.9 m from the tub; drain slopes per IPC; exhaust per ASHRAE 62.2."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI en baños, cocina y lavadero; AFCI en estancias; tomas en paredes a no más de 1,8 m, en encimera a 0,6 m; dos circuitos de 20 A en la cocina; conductor y magnetotérmico según NEC 240.4(D); tomas a 0,9 m como mínimo de la bañera; pendientes según IPC; extracción según ASHRAE 62.2."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室、厨房和洗衣房装GFCI；居室装AFCI；沿墙插座间距不超过1.8米，台面0.6米；厨房两个20安回路；导线和断路器按NEC 240.4(D)；插座距浴缸不小于0.9米；排水坡度按IPC；排风按ASHRAE 62.2。"
+          }
+        }
+      }
+    },
+    "GFCI — на розетках ванных, кухни, прачечной, гаража, улицы и в пределах 1,8 м от мойки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI on receptacles in bathrooms, kitchens, laundry, garages, outdoors and within 1.8 m of a sink."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI en las tomas de baños, cocina, lavadero, garaje, exterior y a menos de 1,8 m de un fregadero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室、厨房、洗衣房、车库、室外及距水槽1.8米以内的插座须装GFCI。"
           }
         }
       }
@@ -10032,29 +10262,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "一分钟为客户生成PDF，并按市场价核查他人报价。"
-          }
-        }
-      }
-    },
-    "PDF и DXF": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF and DXF"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF y DXF"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF和DXF"
           }
         }
       }
@@ -14772,6 +14979,29 @@
         }
       }
     },
+    "Авто: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动：%@"
+          }
+        }
+      }
+    },
     "Автомат": {
       "extractionState": "manual",
       "localizations": {
@@ -14814,6 +15044,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "断路器 1P"
+          }
+        }
+      }
+    },
+    "Автомат 2P": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Breaker 2P"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnetotérmico 2P"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断路器 2P"
+          }
+        }
+      }
+    },
+    "Автомат AFCI": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI breaker"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruptor AFCI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI断路器"
+          }
+        }
+      }
+    },
+    "Автомат AFCI/GFCI": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI/GFCI breaker"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruptor AFCI/GFCI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AFCI/GFCI断路器"
+          }
+        }
+      }
+    },
+    "Автомат GFCI": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI breaker"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruptor GFCI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GFCI断路器"
           }
         }
       }
@@ -21057,29 +21379,6 @@
         }
       }
     },
-    "Больше 10 розеток на одной группе — лучше разделить.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More than 10 sockets on one circuit — better split it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más de 10 enchufes en un circuito: mejor dividirlo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一个回路超过10个插座——最好拆分。"
-          }
-        }
-      }
-    },
     "Больше допуска": {
       "localizations": {
         "en": {
@@ -21167,6 +21466,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "超出计划：%@。"
+          }
+        }
+      }
+    },
+    "Больше пяти цепей на одном дифференциальном выключателе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than five circuits on one RCD."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más de cinco circuitos en un interruptor diferencial."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个漏电开关带超过五个回路。"
+          }
+        }
+      }
+    },
+    "Больше розеток на одной группе, чем советуют нормы, — лучше разделить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More sockets on one circuit than the codes advise — better split it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más tomas en un circuito de las que aconseja la normativa: mejor dividirlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单个回路插座数超过规范建议——最好拆分。"
           }
         }
       }
@@ -27267,6 +27612,29 @@
         }
       }
     },
+    "Вводной автомат квартиры отключает и фазу, и ноль.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dwelling's main breaker disconnects both line and neutral."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El interruptor general de la vivienda corta fase y neutro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住宅总断路器须同时断开相线和中性线。"
+          }
+        }
+      }
+    },
     "Вдвое дешевле Opus": {
       "extractionState": "manual",
       "localizations": {
@@ -27309,6 +27677,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "沿下边缘"
+          }
+        }
+      }
+    },
+    "Вдоль стен жилых комнат розетки ставят так, чтобы от любой точки стены до розетки было не больше 1,8 м; стена от 0,6 м — с розеткой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Along the walls of living rooms, receptacles are placed so no point of the wall is more than 1.8 m from one; any wall 0.6 m or wider gets a receptacle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En las paredes de las estancias, las tomas se colocan de modo que ningún punto quede a más de 1,8 m de una; toda pared de 0,6 m o más lleva una toma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "居室沿墙布置插座，使墙面任意一点距插座不超过1.8米；宽度不小于0.6米的墙面须设插座。"
           }
         }
       }
@@ -32802,6 +33193,29 @@
         }
       }
     },
+    "Воздухообмен — по местным нормам; схема закладывает вытяжку 60 м³/ч из кухни (90 — с газовой плитой) и 25–50 м³/ч из санузла.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventilation follows local codes; the layout uses 60 m³/h extract from the kitchen (90 with a gas stove) and 25–50 m³/h from bathrooms."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventilación sigue la normativa local; el esquema usa una extracción de 60 m³/h en la cocina (90 con cocina de gas) y de 25–50 m³/h en los baños."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通风按当地规范；方案取厨房排风60立方米/小时（燃气灶为90），卫生间25–50立方米/小时。"
+          }
+        }
+      }
+    },
     "Возможен дождь: держите плёнку под рукой.": {
       "extractionState": "manual",
       "localizations": {
@@ -34720,6 +35134,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "浴室所有回路须经动作电流不大于30毫安的漏电保护器。"
+          }
+        }
+      }
+    },
+    "Все цепи жилья — за дифференциальными выключателями 30 мА, не больше пяти цепей на один.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All dwelling circuits go behind 30 mA RCDs, no more than five circuits per RCD."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los circuitos de la vivienda van tras interruptores diferenciales de 30 mA, como máximo cinco circuitos por diferencial."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住宅所有回路均经30毫安漏电开关，每个开关不超过五个回路。"
           }
         }
       }
@@ -39193,6 +39630,29 @@
         }
       }
     },
+    "Выключатель внутри ванны или душа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch inside the tub or shower."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruptor dentro de la bañera o la ducha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开关位于浴缸或淋浴内。"
+          }
+        }
+      }
+    },
     "Выключатель двухклавишный": {
       "extractionState": "manual",
       "localizations": {
@@ -41228,6 +41688,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "燃气设备和管道只能由燃气公司迁移和接驳；燃气管道不得封死。"
+          }
+        }
+      }
+    },
+    "Газовое оборудование и трубы подключает только газовая служба или сертифицированный газовщик.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gas appliances and pipes are connected only by the gas utility or a certified gas fitter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los aparatos y tuberías de gas solo los conecta la compañía de gas o un instalador autorizado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "燃气设备和管道只能由燃气公司或持证燃气工接驳。"
           }
         }
       }
@@ -46973,6 +47456,29 @@
         }
       }
     },
+    "Группа": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回路"
+          }
+        }
+      }
+    },
     "Группа щита": {
       "extractionState": "manual",
       "localizations": {
@@ -47015,6 +47521,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "配电箱回路"
+          }
+        }
+      }
+    },
+    "Группы, автоматы, сечения, защита от утечки, зоны ванной и расстановка розеток — по нормам выбранной страны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuits, breakers, wire sizes, leakage protection, bathroom zones and socket placement follow the selected country's codes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuitos, magnetotérmicos, secciones, protección diferencial, zonas del baño y colocación de tomas según la normativa del país elegido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回路、断路器、截面、漏电保护、浴室分区和插座布置均按所选国家规范。"
           }
         }
       }
@@ -53537,6 +54066,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "漏电断路器"
+          }
+        }
+      }
+    },
+    "Дифференциальный выключатель 2P": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RCD 2P"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruptor diferencial 2P"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漏电开关 2P"
           }
         }
       }
@@ -60723,6 +61275,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "ЕВРАЗ Маркет（索契）— A500C 带肋钢筋 Ø10 mm（2ф），ГОСТ 34028-2016"
+          }
+        }
+      }
+    },
+    "ЕС — IEC 60364, EN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EU — IEC 60364, EN"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UE — IEC 60364, EN"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欧盟 — IEC 60364、EN"
           }
         }
       }
@@ -75409,6 +75984,29 @@
         }
       }
     },
+    "Инженерные сети — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engineering networks — %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalaciones — %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程管线 — %@"
+          }
+        }
+      }
+    },
     "Инженерные системы": {
       "extractionState": "manual",
       "localizations": {
@@ -75727,6 +76325,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索：%@"
+          }
+        }
+      }
+    },
+    "Испания — REBT, CTE": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spain — REBT, CTE"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "España — REBT, CTE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "西班牙 — REBT、CTE"
           }
         }
       }
@@ -81855,6 +82476,29 @@
         }
       }
     },
+    "Канализация до 2½″ (65 мм) — уклон не меньше 2 %, от 3″ (75 мм) — не меньше 1 %.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drain pipes up to 2½″ (65 mm) — slope at least 2 %, 3″ (75 mm) and larger — at least 1 %."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desagües de hasta 2½″ (65 mm): pendiente mínima del 2 %; desde 3″ (75 mm): del 1 %."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2½英寸（65毫米）以下排水管坡度不小于2%，3英寸（75毫米）及以上不小于1%。"
+          }
+        }
+      }
+    },
     "Канализация идёт вверх по ходу стока — вода не уйдёт.": {
       "extractionState": "manual",
       "localizations": {
@@ -84237,6 +84881,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷子"
+          }
+        }
+      }
+    },
+    "Китай — GB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "China — GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "China — GB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中国 — GB"
           }
         }
       }
@@ -94300,6 +94967,29 @@
         }
       }
     },
+    "Кухня — не меньше двух групп 20 А для розеток столешницы, ванные и прачечная — по группе 20 А; плита, духовка и водонагреватель — 240 В.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kitchen — at least two 20 A small-appliance circuits for countertop receptacles; bathrooms and laundry — a 20 A circuit each; range, oven and water heater — 240 V."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina: al menos dos circuitos de 20 A para las tomas de la encimera; baños y lavadero: un circuito de 20 A cada uno; cocina, horno y termo: 240 V."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房台面插座至少两个20安回路，浴室和洗衣房各一个20安回路；灶具、烤箱和热水器为240伏。"
+          }
+        }
+      }
+    },
     "Кухня-гостиная": {
       "extractionState": "manual",
       "localizations": {
@@ -98464,6 +99154,29 @@
         }
       }
     },
+    "Марка, размер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type, size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo, tamaño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型号、规格"
+          }
+        }
+      }
+    },
     "Маркетплейс": {
       "extractionState": "manual",
       "localizations": {
@@ -101410,6 +102123,52 @@
         }
       }
     },
+    "Медь: 14 AWG — не больше 15 А, 12 AWG — не больше 20 А, 10 AWG — не больше 30 А.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copper: 14 AWG — 15 A max, 12 AWG — 20 A max, 10 AWG — 30 A max."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cobre: 14 AWG — 15 A como máximo, 12 AWG — 20 A, 10 AWG — 30 A."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "铜线：14 AWG不超过15安，12 AWG不超过20安，10 AWG不超过30安。"
+          }
+        }
+      }
+    },
+    "Медь: ответвления в квартире — не меньше 2,5 мм², ввод — не меньше 10 мм².": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copper: branch circuits in the dwelling at least 2.5 mm², supply at least 10 mm²."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cobre: derivaciones de la vivienda de 2,5 mm² como mínimo, acometida de 10 mm² como mínimo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "铜芯：户内分支回路不小于2.5平方毫米，进户线不小于10平方毫米。"
+          }
+        }
+      }
+    },
     "Медь: свет — 3×1,5 мм² и автомат 10 А, розетки — 3×2,5 мм² и 16 А, варочная панель — 3×6 мм² и 32 А.": {
       "extractionState": "manual",
       "localizations": {
@@ -102325,6 +103084,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "测量中……请勿移动"
+          }
+        }
+      }
+    },
+    "Местная вытяжка: кухня — 100 cfm (170 м³/ч), ванная — 50 cfm (85 м³/ч), при работе по включению.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local exhaust: kitchen — 100 cfm (170 m³/h), bathroom — 50 cfm (85 m³/h), intermittent operation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extracción local: cocina — 100 cfm (170 m³/h), baño — 50 cfm (85 m³/h), en funcionamiento intermitente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局部排风：厨房100 cfm（170立方米/小时），浴室50 cfm（85立方米/小时），间歇运行。"
           }
         }
       }
@@ -105649,6 +106431,52 @@
         }
       }
     },
+    "Мощность радиаторов — около 100 Вт на 1 м²; точно — по расчёту теплопотерь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radiator output is about 100 W per 1 m²; exact figures come from a heat-loss calculation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potencia de radiadores: unos 100 W por m²; la exacta, según el cálculo de pérdidas de calor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "散热器功率约为每平方米100瓦；精确值按热损失计算确定。"
+          }
+        }
+      }
+    },
+    "Мощность, кВт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power, kW"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potencia, kW"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "功率，千瓦"
+          }
+        }
+      }
+    },
     "Моющаяся краска, светло‑серый тёплый": {
       "extractionState": "manual",
       "localizations": {
@@ -106677,6 +107505,29 @@
         }
       }
     },
+    "На группу 15–20 А — обычно до 8–10 розеток.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 15–20 A circuit usually serves up to 8–10 receptacles."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un circuito de 15–20 A suele alimentar hasta 8–10 tomas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个15–20安回路通常带8–10个插座。"
+          }
+        }
+      }
+    },
     "На какую высоту?": {
       "extractionState": "manual",
       "localizations": {
@@ -106765,6 +107616,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "屋顶上"
+          }
+        }
+      }
+    },
+    "На кухне меньше двух групп 20 А для розеток столешницы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fewer than two 20 A circuits for kitchen countertop receptacles."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos de dos circuitos de 20 A para las tomas de la encimera."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房台面插座少于两个20安回路。"
           }
         }
       }
@@ -108371,6 +109245,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "家具上方会出现菜单：旋转、复制、镜像、删除。尺寸和材质在“›”中。价格会立即计入预算。"
+          }
+        }
+      }
+    },
+    "Над столешницей мало розеток: до любой точки — не больше 0,6 м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too few countertop receptacles: no point may be more than 0.6 m from one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan tomas sobre la encimera: ningún punto puede quedar a más de 0,6 m de una."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "台面上方插座不足：任意一点距插座不得超过0.6米。"
+          }
+        }
+      }
+    },
+    "Над столешницей от любой точки до розетки — не больше 0,6 м; участок столешницы от 0,3 м — с розеткой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Above the countertop, no point is more than 0.6 m from a receptacle; any counter space 0.3 m or wider gets one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobre la encimera, ningún punto queda a más de 0,6 m de una toma; todo tramo de encimera de 0,3 m o más lleva una."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "台面上方任意一点距插座不超过0.6米；不小于0.3米的台面段须设插座。"
           }
         }
       }
@@ -114866,29 +115786,6 @@
         }
       }
     },
-    "Не получилось собрать чертежи": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't build the drawings"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron generar los planos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法生成图纸"
-          }
-        }
-      }
-    },
     "Не получилось сохранить": {
       "extractionState": "manual",
       "localizations": {
@@ -117990,6 +118887,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "无"
+          }
+        }
+      }
+    },
+    "Нет AFCI на группе жилых комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No AFCI on a living-area circuit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta AFCI en un circuito de estancias."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "居室回路没有AFCI。"
+          }
+        }
+      }
+    },
+    "Нет GFCI на группе ванной, кухни или прачечной.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No GFCI on a bathroom, kitchen or laundry circuit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta GFCI en un circuito de baño, cocina o lavadero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室、厨房或洗衣房回路没有GFCI。"
           }
         }
       }
@@ -121589,6 +122532,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "用量参考厂家常用定额（Ceresit、Knauf、Litokol）及俄罗斯建筑规范 SP 71.13330。瓷砖用量按您房间的排砖方案计算，另加 10% 余量。各施工层厚度取决于墙地面的平整度，采购前请用靠尺检查。"
+          }
+        }
+      }
+    },
+    "Нормы: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codes: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normas: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规范：%@"
           }
         }
       }
@@ -125314,6 +126280,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "总说明：混凝土等级、钢筋、保护层"
+          }
+        }
+      }
+    },
+    "Общие стояки и ответвления дома — менять только по согласованию с управляющей организацией.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared risers and branches of the building — change only with the building management's approval."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las bajantes y derivaciones comunes del edificio solo se modifican con la aprobación de la comunidad o la administración."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楼栋公共立管和支管——须经物业管理方同意方可改动。"
           }
         }
       }
@@ -138786,29 +139775,6 @@
         }
       }
     },
-    "Оформление листов — по ГОСТ 21.608 (освещение), 21.613 (силовое оборудование), 21.601 (водопровод и канализация), 21.602 (отопление и вентиляция), основная надпись — ГОСТ Р 21.101.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sheets are drawn per GOST 21.608 (lighting), 21.613 (power), 21.601 (water and drainage), 21.602 (heating and ventilation); title block per GOST R 21.101."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las hojas siguen GOST 21.608 (iluminación), 21.613 (fuerza), 21.601 (fontanería y saneamiento), 21.602 (calefacción y ventilación); cajetín según GOST R 21.101."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图纸按GOST 21.608（照明）、21.613（动力）、21.601（给排水）、21.602（暖通）绘制，标题栏按GOST R 21.101。"
-          }
-        }
-      }
-    },
     "Оформление: Вечер": {
       "extractionState": "manual",
       "localizations": {
@@ -140216,6 +141182,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查项"
+          }
+        }
+      }
+    },
+    "ПУЭ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUE"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUE"
           }
         }
       }
@@ -141658,6 +142647,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "抹灰、刮腻子和刷漆前，基层需先涂刷界面剂。"
+          }
+        }
+      }
+    },
+    "Перед щитом — свободное место 0,9 м; щит не ставят в ванной и в шкафу для одежды.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep 0.9 m of working space in front of the panel; never install it in a bathroom or clothes closet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delante del cuadro, 0,9 m libres; no se instala en baños ni armarios de ropa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配电箱前须留0.9米操作空间；不得装在浴室或衣柜内。"
           }
         }
       }
@@ -145750,6 +146762,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "底板 8 × 10 m"
+          }
+        }
+      }
+    },
+    "Плита и духовка — цепь C3; стиральная, посудомоечная машины и водонагреватель — C4; электроотопление — C8; кондиционер — C9.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cooker and oven — circuit C3; washer, dishwasher and water heater — C4; electric heating — C8; air conditioning — C9."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocina y horno — circuito C3; lavadora, lavavajillas y termo — C4; calefacción eléctrica — C8; aire acondicionado — C9."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灶具和烤箱——C3回路；洗衣机、洗碗机和热水器——C4；电采暖——C8；空调——C9。"
           }
         }
       }
@@ -173795,25 +174830,25 @@
         }
       }
     },
-    "Разрешённая мощность %.0f кВт%@, вводной %@, реле напряжения": {
+    "Разрешённая мощность %.0f кВт%@, вводной %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allowed power %.0f kW%@, main breaker %@, voltage relay"
+            "value": "Allowed power %.0f kW%@, main breaker %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Potencia contratada %.0f kW%@, interruptor general %@, relé de tensión"
+            "value": "Potencia contratada %.0f kW%@, interruptor general %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许功率%.0f千瓦%@，总断路器%@，电压继电器"
+            "value": "允许功率%.0f千瓦%@，总断路器%@"
           }
         }
       }
@@ -178822,6 +179857,29 @@
         }
       }
     },
+    "Розетка ближе 0,9 м к ванне или душу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receptacle closer than 0.9 m to the tub or shower."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toma a menos de 0,9 m de la bañera o la ducha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座距浴缸或淋浴不足0.9米。"
+          }
+        }
+      }
+    },
     "Розетка ближе 60 см к ванне или душу (ГОСТ Р 50571.7.701).": {
       "localizations": {
         "en": {
@@ -179074,6 +180132,52 @@
         }
       }
     },
+    "Розетки ванных — с GFCI, на отдельной группе 20 А.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bathroom receptacles on GFCI, on a dedicated 20 A circuit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomas de baño con GFCI, en un circuito propio de 20 A."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室插座须装GFCI，用独立20安回路。"
+          }
+        }
+      }
+    },
+    "Розетки до 32 А — с дополнительной защитой УЗО на ток не более 30 мА.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sockets up to 32 A get additional protection by an RCD of 30 mA or less."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las tomas de hasta 32 A llevan protección adicional con diferencial de 30 mA como máximo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32安以下插座须加装动作电流不大于30毫安的漏电保护器。"
+          }
+        }
+      }
+    },
     "Розетки и выключатели (механизмы)": {
       "extractionState": "manual",
       "localizations": {
@@ -179115,6 +180219,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "插座与动力线路"
+          }
+        }
+      }
+    },
+    "Розетки кухни и ванной — брызгозащищённые; розетки ниже 1,8 м — с защитными шторками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kitchen and bathroom sockets are splash-proof; sockets below 1.8 m have safety shutters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las tomas de cocina y baño son protegidas contra salpicaduras; las tomas por debajo de 1,8 m llevan obturadores de seguridad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "厨房和卫生间插座须防溅；1.8米以下插座须为安全型（带保护门）。"
           }
         }
       }
@@ -179161,6 +180288,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "卫生间 IP44 插座"
+          }
+        }
+      }
+    },
+    "Розетки — не ближе 0,9 м по горизонтали к ванне или душу до высоты 2,5 м над бортом; выключатели — не внутри ванны и душа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receptacles at least 0.9 m horizontally from the tub or shower up to 2.5 m above the rim; no switches inside the tub or shower."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomas a 0,9 m como mínimo en horizontal de la bañera o la ducha hasta 2,5 m sobre el borde; ningún interruptor dentro de la bañera o la ducha."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座距浴缸或淋浴水平不小于0.9米（至边沿上方2.5米高度内）；浴缸和淋浴内不得装开关。"
           }
         }
       }
@@ -179280,6 +180430,98 @@
         }
       }
     },
+    "Розеток вдоль стены мало: от любой точки стены до розетки — не больше 1,8 м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too few receptacles along the wall: no point of the wall may be more than 1.8 m from one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan tomas a lo largo de la pared: ningún punto puede quedar a más de 1,8 m de una."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿墙插座不足：墙面任意一点距插座不得超过1.8米。"
+          }
+        }
+      }
+    },
+    "Розеток меньше, чем советуют нормы для этой комнаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fewer sockets than the codes advise for this room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos tomas de las que aconseja la normativa para esta estancia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座数量少于该房间的规范建议。"
+          }
+        }
+      }
+    },
+    "Розеток не меньше: гостиная и спальня — одна на 6 м², но не меньше трёх; ванная — одна; над кухонной столешницей — три.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum sockets: living room and bedroom — one per 6 m², at least three; bathroom — one; above the kitchen worktop — three."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomas mínimas: salón y dormitorio — una por cada 6 m², al menos tres; baño — una; sobre la encimera de la cocina — tres."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座数量不少于：客厅和卧室每6平方米一个，至少三个；卫生间一个；厨房台面上方三个。"
+          }
+        }
+      }
+    },
+    "Розеток не меньше: гостиная — три блока, спальня — два, кухня — два, ванная — один; отдельные — под стиральную машину, холодильник, вытяжку и кондиционер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum sockets: living room — three outlets, bedroom — two, kitchen — two, bathroom — one; separate ones for the washer, fridge, cooker hood and air conditioner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomas mínimas: salón — tres, dormitorio — dos, cocina — dos, baño — una; aparte, para lavadora, frigorífico, campana y aire acondicionado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座不少于：客厅三组、卧室两组、厨房两组、卫生间一组；洗衣机、冰箱、抽油烟机和空调另设专用插座。"
+          }
+        }
+      }
+    },
     "Розеточная группа без УЗО 30 мА.": {
       "extractionState": "manual",
       "localizations": {
@@ -179299,6 +180541,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "插座回路没有30毫安漏电保护器。"
+          }
+        }
+      }
+    },
+    "Розеточные группы — с УЗО, кроме розетки настенного сплит‑кондиционера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Socket circuits have RCD protection, except the socket of a wall-mounted split air conditioner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los circuitos de tomas llevan diferencial, salvo la toma del aire acondicionado split de pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插座回路须装漏电保护，壁挂式分体空调插座除外。"
           }
         }
       }
@@ -179529,6 +180794,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "俄罗斯联邦不动产登记局（Rosreestr）未向应用直接提供数据，已打开地籍图。请点选您的地块，再点按“录入地块信息”。"
+          }
+        }
+      }
+    },
+    "Россия — ПУЭ, СП, ГОСТ Р": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Russia — PUE, SP, GOST R"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rusia — PUE, SP, GOST R"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俄罗斯 — PUE、SP、GOST R"
           }
         }
       }
@@ -181519,6 +182807,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "计算中"
+          }
+        }
+      }
+    },
+    "США — NEC, IPC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USA — NEC, IPC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EE. UU. — NEC, IPC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "美国 — NEC、IPC"
           }
         }
       }
@@ -183812,6 +185123,29 @@
         }
       }
     },
+    "Свет, розетки, кухня, ванная и кондиционеры — отдельными группами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lighting, sockets, kitchen, bathroom and air conditioners on separate circuits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iluminación, tomas, cocina, baño y aire acondicionado en circuitos separados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照明、插座、厨房、卫生间和空调分回路设置。"
+          }
+        }
+      }
+    },
     "Свет, ₽ за кВт·ч": {
       "extractionState": "manual",
       "localizations": {
@@ -183900,6 +185234,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "浴室1–2区内的灯具或风扇——防护等级不低于IPX4。"
+          }
+        }
+      }
+    },
+    "Светильник или вентилятор над ванной или душем — для влажных помещений.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light or fan over the tub or shower — must be rated for damp locations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz o extractor sobre la bañera o la ducha: debe ser apto para locales húmedos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴缸或淋浴上方的灯具或风扇——须适用于潮湿场所。"
           }
         }
       }
@@ -184060,6 +185417,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "灯具和五金件通常为甲供材料"
+          }
+        }
+      }
+    },
+    "Светильники над ванной и душем до высоты 2,5 м — для влажных помещений, под струями воды — для мокрых.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luminaires over the tub and shower up to 2.5 m must be rated for damp locations, or for wet locations where exposed to spray."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luminarias sobre la bañera y la ducha hasta 2,5 m: aptas para locales húmedos, o mojados si les alcanza el agua."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴缸和淋浴上方2.5米以内的灯具须适用于潮湿场所，受水喷淋处须适用于淋水场所。"
           }
         }
       }
@@ -205999,6 +207379,29 @@
         }
       }
     },
+    "Стиральная и посудомоечная машины — с GFCI.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Washer and dishwasher on GFCI."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lavadora y lavavajillas con GFCI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "洗衣机和洗碗机须装GFCI。"
+          }
+        }
+      }
+    },
     "Стиральная и посудомоечная машины, водонагреватель — через дифавтомат 30 мА на своей линии.": {
       "extractionState": "manual",
       "localizations": {
@@ -209165,71 +210568,48 @@
         }
       }
     },
-    "Схема инженерных сетей по объекту «%@»: проводка, щиток, трубы. PDF — листы ЭЛ, СС, ВК, ОВ; DXF — слои для CAD.": {
+    "Схема по нормам %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Engineering networks layout for “%@”: wiring, panel, pipes. PDF — electrical, low-voltage, plumbing and HVAC sheets; DXF — layers for CAD."
+            "value": "Layout to %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esquema de instalaciones del proyecto «%@»: cableado, cuadro, tuberías. PDF: hojas de electricidad, baja tensión, fontanería y climatización; DXF: capas para CAD."
+            "value": "Esquema según %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "项目“%@”的工程管线方案：布线、配电箱、管道。PDF——电气、弱电、给排水、暖通图纸；DXF——CAD图层。"
+            "value": "按%@规范的方案"
           }
         }
       }
     },
-    "Схема по нормам РФ": {
+    "Схема строится автоматически по нормам страны: из планировки, мебели и сантехники. Где пункт нормы подтверждён — он указан; где это практика монтажа или укрупнённый расчёт — помечено «рекомендация».": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Layout to Russian codes"
+            "value": "The layout is built automatically to the country's codes from the floor plan, furniture and fixtures. Where a code clause is confirmed, it is cited; installation practice and rough estimates are marked “recommendation”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esquema según la normativa rusa"
+            "value": "El esquema se genera automáticamente según la normativa del país a partir de la distribución, los muebles y los sanitarios. Donde el artículo de la norma está confirmado, se indica; la práctica de instalación y los cálculos aproximados se marcan como «recomendación»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按俄罗斯规范的方案"
-          }
-        }
-      }
-    },
-    "Схема строится по нормам РФ автоматически: из планировки, мебели и сантехники. Где пункт нормы подтверждён — он указан; где это практика монтажа или укрупнённый расчёт — помечено «рекомендация».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The layout is built automatically to Russian codes from the floor plan, furniture and fixtures. Where a code clause is confirmed, it is cited; installation practice and rough estimates are marked “recommendation”."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El esquema se genera automáticamente según la normativa rusa a partir de la distribución, los muebles y los sanitarios. Donde el artículo de la norma está confirmado, se indica; la práctica de instalación y los cálculos aproximados se marcan como «recomendación»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "方案根据平面布局、家具和卫浴按俄罗斯规范自动生成。已核实的规范条款会注明；安装惯例或估算标为“建议”。"
+            "value": "方案根据平面布局、家具和卫浴按所在国家规范自动生成。已核实的规范条款会注明；安装惯例或估算标为“建议”。"
           }
         }
       }
@@ -214030,6 +215410,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一视角呈现为游戏、电影、夜景、冬景或装修后的效果。"
+          }
+        }
+      }
+    },
+    "Точек на цепь не больше: C1 — 30, C2 — 20, C5 — 6; дифференциальный выключатель — не больше чем на пять цепей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Points per circuit at most: C1 — 30, C2 — 20, C5 — 6; one RCD for no more than five circuits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos por circuito como máximo: C1 — 30, C2 — 20, C5 — 6; un diferencial para cinco circuitos como máximo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每回路点位不超过：C1——30，C2——20，C5——6；一个漏电开关不超过五个回路。"
           }
         }
       }
@@ -221289,6 +222692,29 @@
         }
       }
     },
+    "Уклон канализации меньше нормы IPC: до 65 мм — 2 %, от 75 мм — 1 %.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drain slope is below the IPC minimum: up to 65 mm — 2 %, from 75 mm — 1 %."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pendiente del desagüe es inferior al mínimo IPC: hasta 65 mm — 2 %, desde 75 mm — 1 %."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排水坡度低于IPC要求：65毫米以下2%，75毫米及以上1%。"
+          }
+        }
+      }
+    },
     "Уклон канализации меньше нормы: Ø50 — 3 %, Ø110 — 2 % (СП 30.13330.2020, п. 17.3).": {
       "extractionState": "manual",
       "localizations": {
@@ -221308,6 +222734,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "排水坡度低于规范：Ø50 为 3%，Ø110 为 2%（俄罗斯规范 SP 30.13330.2020 第 17.3 条）。"
+          }
+        }
+      }
+    },
+    "Уклон канализации меньше рекомендуемого: Ø50 — 3 %, Ø110 — 2 %.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drain slope is below the recommended value: Ø50 — 3 %, Ø110 — 2 %."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pendiente del desagüe es inferior a la recomendada: Ø50 — 3 %, Ø110 — 2 %."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排水坡度低于建议值：Ø50为3%，Ø110为2%。"
+          }
+        }
+      }
+    },
+    "Уклон канализации — по местным нормам; схема закладывает 0,03 для Ø40–50 и 0,02 для Ø75–110.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drain slope follows local codes; the layout uses 0.03 for Ø40–50 and 0.02 for Ø75–110."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pendiente del desagüe sigue la normativa local; el esquema usa 0,03 para Ø40–50 y 0,02 para Ø75–110."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排水坡度按当地规范；方案对Ø40–50取0.03，对Ø75–110取0.02。"
           }
         }
       }
@@ -223892,6 +225364,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片导览"
+          }
+        }
+      }
+    },
+    "Фаза": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fase"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相位"
           }
         }
       }
@@ -231338,6 +232833,75 @@
         }
       }
     },
+    "Цепи C1–C9 и их автоматы и сечения; дифференциальные выключатели 30 мА — не больше пяти цепей на один; зоны 0–2 ванной; число розеток в комнатах; трассы — вертикально и горизонтально; уклоны канализации; вытяжка в кухне и санузле.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuits C1–C9 with their breakers and sizes; 30 mA RCDs, no more than five circuits each; bathroom zones 0–2; sockets per room; runs only vertical and horizontal; drain slopes; kitchen and bathroom extract."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuitos C1–C9 con sus magnetotérmicos y secciones; diferenciales de 30 mA, como máximo cinco circuitos cada uno; volúmenes 0–2 del baño; tomas por estancia; recorridos solo en vertical y horizontal; pendientes de desagüe; extracción en cocina y baño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C1–C9回路及其断路器和截面；30毫安漏电开关每个不超过五个回路；浴室0–2区；各房间插座数量；线路横平竖直；排水坡度；厨房和卫生间排风。"
+          }
+        }
+      }
+    },
+    "Цепи жилья: C1 свет — 10 А, 1,5 мм²; C2 розетки — 16 А, 2,5 мм²; C3 плита и духовка — 25 А, 6 мм²; C4 стиральная и посудомоечная машины, водонагреватель — 20 А, 4 мм²; C5 розетки ванной и кухни — 16 А, 2,5 мм².": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dwelling circuits: C1 lighting — 10 A, 1.5 mm²; C2 sockets — 16 A, 2.5 mm²; C3 cooker and oven — 25 A, 6 mm²; C4 washer, dishwasher, water heater — 20 A, 4 mm²; C5 bathroom and kitchen sockets — 16 A, 2.5 mm²."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuitos de la vivienda: C1 iluminación — 10 A, 1,5 mm²; C2 tomas — 16 A, 2,5 mm²; C3 cocina y horno — 25 A, 6 mm²; C4 lavadora, lavavajillas y termo — 20 A, 4 mm²; C5 tomas de baño y cocina — 16 A, 2,5 mm²."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住宅回路：C1照明——10安、1.5平方毫米；C2插座——16安、2.5平方毫米；C3灶具和烤箱——25安、6平方毫米；C4洗衣机、洗碗机、热水器——20安、4平方毫米；C5卫生间和厨房插座——16安、2.5平方毫米。"
+          }
+        }
+      }
+    },
+    "Цепь без дифференциального выключателя 30 мА.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuit without a 30 mA RCD."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuito sin interruptor diferencial de 30 mA."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回路没有30毫安漏电开关。"
+          }
+        }
+      }
+    },
     "Цилиндрические сваи одинакового диаметра без уширений. Ростверк рассчитывается отдельно.": {
       "extractionState": "manual",
       "localizations": {
@@ -232982,29 +234546,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "图纸 PDF"
-          }
-        }
-      }
-    },
-    "Чертежи PDF и DXF": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF and DXF drawings"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Planos PDF y DXF"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF和DXF图纸"
           }
         }
       }
@@ -236525,6 +238066,29 @@
         }
       }
     },
+    "Шины нейтрали и заземления, маркировка групп": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neutral and ground bars, circuit labels"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barras de neutro y tierra, etiquetas de circuitos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中性线和接地汇流排、回路标签"
+          }
+        }
+      }
+    },
     "Шире": {
       "extractionState": "manual",
       "localizations": {
@@ -238363,6 +239927,29 @@
         }
       }
     },
+    "Щит на %ld мест · занято %ld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%ld-space panel · %ld used"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuadro de %ld espacios · %ld ocupados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%ld位配电箱 · 已用%ld"
+          }
+        }
+      }
+    },
     "Щит на %ld модулей · занято %ld": {
       "extractionState": "manual",
       "localizations": {
@@ -238471,6 +240058,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "配电箱 — 套"
+          }
+        }
+      }
+    },
+    "Щит — у входа в жильё, на высоте от 1,4 до 2 м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The panel is by the dwelling entrance, 1.4–2 m above the floor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cuadro, junto a la entrada de la vivienda, a una altura de 1,4 a 2 m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配电箱设在住宅入口处，高度1.4–2米。"
+          }
+        }
+      }
+    },
+    "Щит, мест": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel, spaces"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuadro, espacios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配电箱，位数"
           }
         }
       }
@@ -238584,29 +240217,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间明细表"
-          }
-        }
-      }
-    },
-    "ЭОМ, ВК, ОВ · PDF и DXF": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Electrical, plumbing, HVAC · PDF and DXF"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Electricidad, fontanería, climatización · PDF y DXF"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "电气、给排水、暖通 · PDF和DXF"
           }
         }
       }
@@ -239249,6 +240859,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "电地暖"
+          }
+        }
+      }
+    },
+    "Электрический тёплый пол в ванной и на кухне — с GFCI.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electric floor heating in bathrooms and kitchens on GFCI."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suelo radiante eléctrico en baño y cocina con GFCI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浴室和厨房电地暖须装GFCI。"
           }
         }
       }
@@ -244320,6 +245953,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "按不动产登记簿（ЕГРН）摘录填写面积和用途"
+          }
+        }
+      }
+    },
+    "вдоль стены по NEC 210.52": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "along the wall per NEC 210.52"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a lo largo de la pared según NEC 210.52"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按NEC 210.52沿墙布置"
           }
         }
       }
@@ -266994,6 +268650,29 @@
         }
       }
     },
+    "реле напряжения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "voltage relay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "relé de tensión"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电压继电器"
+          }
+        }
+      }
+    },
     "рендеры, прогулка и смета — всё для заказчика.": {
       "extractionState": "manual",
       "localizations": {
@@ -276102,6 +277781,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "L、N、PE汇流排"
+          }
+        }
+      }
+    },
+    "шины L1, L2, N, заземление": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L1, L2, N, ground bars"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "barras L1, L2, N, tierra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L1、L2、N、接地汇流排"
           }
         }
       }

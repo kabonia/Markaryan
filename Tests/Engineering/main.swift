@@ -287,4 +287,95 @@ let fed = MEPPlumbing.routes(plan: room("Кухня", 0, 0, 3, 3), furniture: [i
 check(fed.runs.filter { $0.system == .coldWater || $0.system == .hotWater }.allSatisfy { $0.nodes.first.map { $0.plan.distance(to: waterPoint) < 1e-6 } ?? false },
       "Water starts where the main comes in")
 
+// MARK: Нормы по странам
+
+check(EngStandard.detect(region: "ES", language: "en") == .es && EngStandard.detect(region: "US", language: "ru") == .us, "Country first")
+check(EngStandard.detect(region: "DE", language: "de") == .iec && EngStandard.detect(region: "KZ", language: "kk") == .ru, "EU — IEC, EAEU — Russia")
+check(EngStandard.detect(region: nil, language: "zh-Hans") == .cn && EngStandard.detect(region: nil, language: "es") == .es
+      && EngStandard.detect(region: nil, language: "fr") == .iec, "Language when the country is unknown")
+check(EngNorms.localized(EngNorms.bathZones, .iec)?.document == "IEC 60364‑7‑701", "IEC bathroom zones")
+check(EngNorms.localized(EngNorms.socketRCD, .us)?.clause == "210.8(A)", "US GFCI rule")
+check(EngNorms.localized(EngNorms.sewerSlope, .es)?.status == .recommendation, "Spain slopes — recommendation")
+check(EngNorms.localized(EngNorms.wiringZones, .cn)?.status == .recommendation, "No exact clause — recommendation")
+check(EngNorms.localized(EngNorms.socketRCD, .ru) == EngNorms.socketRCD, "Russia keeps its norms")
+let usNorms = EngNorms.list(for: .us)
+check(usNorms.contains { $0.id == "nec-210.52a" } && Set(usNorms.map(\.id)).count == usNorms.count, "US norm list, no duplicates")
+check(EngStandard.allCases.allSatisfy { standard in EngNorms.list(for: standard).allSatisfy { !$0.rule.isEmpty && !$0.document.isEmpty } }, "Every norm has a rule and a document")
+
+// Испания: цепи C1–C5, все — за дифференциальными выключателями, не больше пяти цепей на один.
+let spain = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .es))
+guard let spanishPanel = spain.panel else { fatalError("FAIL: Spanish panel") }
+check(spain.standard == .es && spanishPanel.circuits.allSatisfy { $0.hasRCD }, "Spain: every circuit behind a 30 mA RCD")
+check(spanishPanel.rcds.allSatisfy { $0.circuits.count <= 5 }, "Spain: up to five circuits per RCD")
+let c3 = spanishPanel.circuits.first { $0.label == "C3 — плита и духовка" }
+check(c3?.breaker == 25 && c3?.section == 6, "Spain: C3 — 25 A, 6 mm² for the hob and the oven together")
+check(spanishPanel.circuits.filter { $0.duty == .hob }.count == 1, "Spain: one C3 circuit")
+check(spanishPanel.circuits.first { $0.label == "C1 — освещение" }?.breaker == 10, "Spain: C1 — 10 A")
+check(spanishPanel.circuits.contains { $0.label == "C5 — розетки ванной и кухни" && $0.breaker == 16 }, "Spain: C5 — bathroom and kitchen sockets")
+check(spanishPanel.circuits.filter { $0.label.hasPrefix("C4") }.allSatisfy { $0.breaker == 20 && $0.section == 4 }, "Spain: C4 — 20 A, 4 mm²")
+check(spanishPanel.mainBreaker == 40 && !spanishPanel.voltageRelay, "Spain: raised electrification 9.2 kW — IGA 40 A")
+check(!spain.issues.contains { ["noRCD", "breakerCable", "socketNoRCD"].contains($0.code) }, "Spain: protection and conductors pass")
+check(spain.issues.compactMap(\.norm).allSatisfy { !$0.document.hasPrefix("ПУЭ") && !$0.document.hasPrefix("ГОСТ") && !$0.document.hasPrefix("СП") },
+      "Spain: no Russian documents in the check")
+
+// США: GFCI и AFCI, две группы 20 А на кухне, 240 В для варочной, розетки вдоль стен по NEC 210.52(A).
+let usFlat = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .us))
+guard let usPanel = usFlat.panel else { fatalError("FAIL: US panel") }
+let usKitchen = usPanel.circuits.filter { $0.duty == .kitchen }
+let usKitchenNumbers = Set(usKitchen.map(\.number))
+let usKitchenSockets = usFlat.devices.filter { device in device.circuit.map { usKitchenNumbers.contains($0) } ?? false }.count
+check(usKitchenSockets < 2 || usKitchen.count >= 2, "US: two small-appliance circuits")
+check(usKitchen.allSatisfy { $0.breaker == 20 && $0.gfci && $0.afci }, "US: kitchen — 20 A, GFCI and AFCI")
+check(usPanel.circuits.filter { $0.duty == .bathroom }.allSatisfy { $0.gfci && $0.breaker == 20 }, "US: bathroom receptacles — GFCI, 20 A")
+check(usPanel.circuits.filter { $0.duty == .lighting }.allSatisfy { $0.afci && $0.breaker == 15 && $0.breakerTitle == "15 A" }, "US: lighting 15 A with AFCI")
+let usHob = usPanel.circuits.first { $0.duty == .hob }
+check(usHob?.poles == 2 && usHob?.voltage == 240 && usHob?.breaker == 40, "US: cooktop on a 240 V two-pole 40 A breaker")
+check(usPanel.rcds.isEmpty && !usPanel.voltageRelay && usPanel.mainBreaker == 100, "US: no group RCDs or voltage relay, 100 A service")
+check(!usFlat.issues.contains { ["noGFCI", "noAFCI", "breakerCable"].contains($0.code) }, "US: protection and conductors pass")
+check(usFlat.issues.compactMap(\.norm).allSatisfy { !$0.document.hasPrefix("ПУЭ") && !$0.document.hasPrefix("ГОСТ") && !$0.document.hasPrefix("СП") },
+      "US: no Russian documents in the check")
+check(usFlat.spec.contains { $0.name == "Автомат AFCI/GFCI" } && usFlat.spec.contains { $0.name == "Щит, мест" }, "US spec: dual-function breakers and panel spaces")
+check(usFlat.devices.first { $0.kind == .exhaust && $0.roomID == kitchenRoom.id }?.value == 170, "US: kitchen exhaust 100 cfm")
+check(EngChecks.panel(badPanel, devices: [], rooms: [], rules: EngRules(.us)).contains { $0.code == "noAFCI" }, "US: a breaker without AFCI is flagged")
+
+let square = singleRooms[0]
+let squareGaps = EngElectric.receptacleGaps(room: square, receptacles: [], spacing: 1.8)
+check(squareGaps.count == 4, "Empty 4×3 room needs four receptacles along 13 m of wall: \(squareGaps.count)")
+check(EngElectric.receptacleGaps(room: square, receptacles: squareGaps, spacing: 1.8).isEmpty, "Placed receptacles close every gap")
+let usLiving = Engineering.plan(EngineeringInput(plans: [lounge], kind: .apartment, standard: .us))
+let livingRoom = usLiving.rooms[0]
+let livingReceptacles = usLiving.devices.filter { $0.roomID == livingRoom.id && EngElectric.isReceptacle($0.kind) }.map(\.position)
+check(EngElectric.receptacleGaps(room: livingRoom, receptacles: livingReceptacles, spacing: 1.8).isEmpty
+      && !usLiving.issues.contains { $0.code == "wallSpacing" }, "US: a receptacle within 1.8 m of every point of the walls")
+check(usLiving.devices.contains { $0.id.hasPrefix("nec-") && $0.circuit != nil }, "US: added receptacles are on a circuit")
+
+// Китай: УЗО на розеточных группах, ответвления не тоньше 2,5 мм².
+let china = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .cn))
+guard let chinaPanel = china.panel else { fatalError("FAIL: Chinese panel") }
+check(chinaPanel.circuits.filter { $0.duty != .lighting && $0.duty != .airConditioner }.allSatisfy { $0.hasRCD }, "China: RCD on socket circuits")
+check(chinaPanel.circuits.allSatisfy { $0.section >= 2.5 }, "China: branch circuits at least 2.5 mm²")
+check(!china.issues.contains { $0.code == "socketNoRCD" || $0.code == "noRCD" || $0.code == "breakerCable" }, "China: protection passes")
+
+// ЕС: группы как в России, кабель — медь без российской марки, без реле напряжения.
+let europe = Engineering.plan(EngineeringInput(plans: [bath, kitchen, hall], kind: .apartment, standard: .iec))
+check(europe.panel?.circuits.map(\.breaker) == panel.circuits.map(\.breaker), "IEC: same breakers as in Russia")
+check((europe.panel?.circuits.first?.cable.hasPrefix("Cu 3×") ?? false) && europe.panel?.voltageRelay == false, "IEC: copper cable, no voltage relay")
+check(europe.issues.first { $0.code == "bathZone" }?.norm?.document ?? "IEC 60364‑7‑701" == "IEC 60364‑7‑701", "IEC: bathroom zones by IEC 60364-7-701")
+
+// MARK: Модель для чертежей (протокол чертежей DrawingEngineeringSource)
+
+let sheetPoints = flat.sheetPoints(level: 0)
+check(sheetPoints.contains { $0.kind == .panel && $0.label == "ЩК" }, "Sheet: panel point")
+check(sheetPoints.contains { $0.kind == .riser && $0.label.hasPrefix("Ст К1") }, "Sheet: drain riser marked")
+check(!sheetPoints.contains { $0.detail == .floorHeating }, "Sheet: a heating mat is not a point")
+let sheetRuns = flat.sheetRuns(level: 0)
+check(sheetRuns.count == flat.runs(level: 0).count && sheetRuns.contains { $0.system == .sewer && $0.slope != nil }, "Sheet: runs keep systems and slopes")
+let sheetCircuits = flat.sheetCircuits()
+check(sheetCircuits.count == panel.circuits.count && sheetCircuits.contains { $0.rcd.hasPrefix("УЗО") } && sheetCircuits.contains { $0.rcd.hasPrefix("АВДТ") },
+      "Sheet: circuits with group RCDs and RCBOs")
+check(sheetCircuits.contains { $0.length > 0 }, "Sheet: cable lengths from the runs")
+check(flat.sheetInlet.hasPrefix("1ф 230 В") && flat.sheetInlet.contains("реле напряжения"), "Sheet: inlet")
+check(EngSheetSystem(.coldWater).code == "В1" && EngSheetSystem(.sewer).code == "К1" && EngSheetPointKind(.thermostat) == .switchOne, "Sheet: codes and kinds")
+check(usFlat.sheetCircuits().contains { $0.rcd == "AFCI/GFCI" } && usFlat.sheetInlet.hasPrefix("120/240 В"), "Sheet: US protection and inlet")
+
 print("Engineering tests: \(passed) passed")

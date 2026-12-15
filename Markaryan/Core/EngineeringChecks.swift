@@ -7,8 +7,10 @@ import Foundation
 enum Engineering {
     static func plan(_ input: EngineeringInput) -> EngineeringPlan {
         let kind = input.kind ?? .apartment
+        let rules = EngRules(input.standard)
         var plan = EngineeringPlan()
         plan.kind = kind
+        plan.standard = input.standard
         let rooms = EngLayout.rooms(input.plans)
         guard !rooms.isEmpty else { return plan }
         plan.rooms = rooms
@@ -19,12 +21,12 @@ enum Engineering {
 
         // Вода и канализация, вентиляция, отопление, газ.
         let water = EngPlumbing.build(rooms: rooms, kind: input.kind, routers: routers)
-        let vent = EngVent.build(rooms: rooms, risers: water.risers, gas: plan.hasGas)
+        let vent = EngVent.build(rooms: rooms, risers: water.risers, gas: plan.hasGas, rules: rules)
         let heating = EngHeating.build(rooms: rooms, kind: kind, routers: routers)
         let gas: (devices: [EngDevice], runs: [EngRun], assumptions: [EngAssumption]) = plan.hasGas ? EngGas.build(rooms: rooms) : ([], [], [])
         plan.devices = water.devices + vent.devices.filter { $0.kind != .fan } + heating.devices + gas.devices
         plan.runs = water.runs + vent.runs + heating.runs + gas.runs
-        plan.issues = water.issues
+        plan.issues = slopes(water.issues, runs: water.runs, rules: rules)
         plan.assumptions = water.assumptions + vent.assumptions + heating.assumptions + gas.assumptions
         if plan.hasGas {
             plan.issues.append(EngIssue(id: "gas-works", severity: .note, code: "gasWorks",
@@ -46,6 +48,20 @@ enum Engineering {
 
         // Электрика: точки комнат, правки, щит и группы, трассы.
         var built = EngElectric.devices(rooms: rooms, options: input.options, gas: plan.hasGas)
+        // США, NEC 210.52(A): розетки вдоль стен жилых комнат — не дальше 1,8 м от любой точки стены.
+        if let spacing = rules.wallSpacing {
+            for room in rooms where room.living {
+                let existing = built.devices.filter { $0.roomID == room.id && EngElectric.isReceptacle($0.kind) }.map(\.position)
+                for (index, point) in EngElectric.receptacleGaps(room: room, receptacles: existing, spacing: spacing).enumerated() {
+                    let id = "nec-\(room.id.uuidString.prefix(8))-\(index)"
+                    built.devices.append(EngDevice(id: id, kind: .socket, roomID: room.id, level: room.level, position: point,
+                                                   height: ElectricPlanner.socketHeight, facing: EngWalls.side(at: point, in: room)?.inward,
+                                                   purpose: "вдоль стены по NEC 210.52", movable: true,
+                                                   wall: MEPGeometry.project(point, on: room.outline).side))
+                    built.duties[id] = .sockets
+                }
+            }
+        }
         for fan in vent.devices where fan.kind == .fan {
             built.devices.append(fan)
             built.duties[fan.id] = .lighting
@@ -58,7 +74,8 @@ enum Engineering {
             plan.devices += electric
             return finish(plan)
         }
-        let panel = EngElectric.panel(devices: &electric, duties: built.duties, wet: built.wet, rooms: rooms, kind: kind, options: input.options, spot: spot)
+        let panel = EngElectric.panel(devices: &electric, duties: built.duties, wet: built.wet, rooms: rooms, kind: kind, options: input.options, spot: spot,
+                                      rules: rules)
         plan.panel = panel
         let panelCeiling = spot.room.ceiling
         plan.devices.append(EngDevice(id: "panel", kind: .panel, roomID: spot.room.id, level: spot.room.level, position: spot.point,
@@ -103,12 +120,39 @@ enum Engineering {
         return finish(plan)
     }
 
-    /// Проверка и спецификация готового плана.
+    /// Проверка и спецификация готового плана; ссылки на нормы — из набора страны.
     static func finish(_ input: EngineeringPlan) -> EngineeringPlan {
         var plan = input
-        plan.issues = EngChecks.dedupe(plan.issues + EngChecks.all(plan))
+        plan.issues = EngChecks.dedupe(plan.issues + EngChecks.all(plan)).map { issue in
+            var localized = issue
+            localized.norm = EngNorms.localized(issue.norm, plan.standard)
+            return localized
+        }
         plan.spec = EngSpec.lines(plan)
         return plan
+    }
+
+    /// Уклоны канализации по нормам страны: США — IPC 704.1 (до 65 мм — 2 %, больше — 1 %), замечание остаётся, только
+    /// если уклон меньше; в остальных странах значения СП 30 — рекомендация.
+    static func slopes(_ issues: [EngIssue], runs: [EngRun], rules: EngRules) -> [EngIssue] {
+        guard rules.standard != .ru else { return issues }
+        return issues.compactMap { issue in
+            guard issue.code == "slopeLow" else { return issue }
+            let message: String
+            if rules.standard == .us {
+                let run = runs.first { run in
+                    run.layer == .sewer && run.nodes.contains { node in issue.at.map { $0.distance(to: node) < 0.01 } ?? false }
+                }
+                if let value = issue.value, value >= rules.minSlope(diameter: run?.diameter ?? 50) - 1e-4 { return nil }
+                message = "Уклон канализации меньше нормы IPC: до 65 мм — 2 %, от 75 мм — 1 %."
+            } else {
+                message = "Уклон канализации меньше рекомендуемого: Ø50 — 3 %, Ø110 — 2 %."
+            }
+            var changed = EngIssue(id: issue.id, severity: issue.severity, code: issue.code, message: message, layer: issue.layer,
+                                   roomID: issue.roomID, level: issue.level, at: issue.at, norm: issue.norm, value: issue.value, target: issue.target)
+            changed.detail = issue.detail
+            return changed
+        }
     }
 
     /// Ручные правки: точка на стене — на стену своей комнаты, свет на потолке — в пределах комнаты.
@@ -171,8 +215,10 @@ enum EngChecks {
 
     static func all(_ plan: EngineeringPlan) -> [EngIssue] {
         var issues: [EngIssue] = []
-        issues += zones(devices: plan.devices, rooms: plan.rooms)
-        if let panel = plan.panel { issues += self.panel(panel, devices: plan.devices, rooms: plan.rooms) }
+        let rules = plan.rules
+        issues += rules.standard == .us ? usZones(devices: plan.devices, rooms: plan.rooms) : zones(devices: plan.devices, rooms: plan.rooms)
+        if let panel = plan.panel { issues += self.panel(panel, devices: plan.devices, rooms: plan.rooms, rules: rules) }
+        issues += receptacles(devices: plan.devices, rooms: plan.rooms, rules: rules)
         issues += wiring(runs: plan.runs, rooms: plan.rooms)
         issues += clearances(runs: plan.runs, rooms: plan.rooms)
         issues += gas(devices: plan.devices, runs: plan.runs, rooms: plan.rooms)
@@ -265,20 +311,45 @@ enum EngChecks {
         return devices.contains { device in device.circuit == circuit.number && (device.roomID.map { id in wet.contains(id) } ?? false) }
     }
 
-    static func panel(_ panel: EngPanel, devices: [EngDevice], rooms: [EngRoom]) -> [EngIssue] {
+    static func panel(_ panel: EngPanel, devices: [EngDevice], rooms: [EngRoom], rules: EngRules = EngRules(.ru)) -> [EngIssue] {
         var issues: [EngIssue] = []
         let level = panel.level
         let at = MEPNode(panel.position, z: EngElectric.panelHeight)
         for circuit in panel.circuits {
             let tag = "\(circuit.number). " + circuit.title
-            if needsRCD(circuit, devices: devices, rooms: rooms) && !circuit.hasRCD {
-                issues.append(issue("noRCD", .error, "Нет УЗО 30 мА на группе санузла или техники с водой.", layer: circuit.layer, room: nil, level: level,
-                                    at: at, norm: EngNorms.bathRCD, detail: tag, target: "circuit-\(circuit.number)"))
-            } else if [.sockets, .kitchen, .oven, .airConditioner, .hob].contains(circuit.duty) && !circuit.hasRCD {
-                issues.append(issue("socketNoRCD", .error, "Розеточная группа без УЗО 30 мА.", layer: .power, room: nil, level: level, at: at,
-                                    norm: EngNorms.socketRCD, detail: tag, target: "circuit-\(circuit.number)"))
+            let target = "circuit-\(circuit.number)"
+            switch rules.standard {
+            case .us:
+                // NEC 210.8: GFCI — ванные, кухня, прачечная, посудомоечная машина, тёплый пол; 210.12: AFCI — жилые комнаты.
+                let wetIDs = Set(rooms.filter(\.wet).map(\.id))
+                let wetSockets = devices.contains { device in
+                    device.circuit == circuit.number && device.kind.isSocket && (device.roomID.map { wetIDs.contains($0) } ?? false)
+                }
+                // Розетки 120 В в мокрых комнатах — GFCI; линии 240 В (водонагреватель, кондиционер) — по своим правилам.
+                if circuit.poles == 1 && (rules.needsGFCI(circuit.duty) || wetSockets) && !circuit.gfci {
+                    issues.append(issue("noGFCI", .error, "Нет GFCI на группе ванной, кухни или прачечной.", layer: circuit.layer, room: nil, level: level,
+                                        at: at, norm: EngNorms.socketRCD, detail: tag, target: target))
+                }
+                if rules.afci(circuit.duty) && !circuit.afci {
+                    issues.append(issue("noAFCI", .error, "Нет AFCI на группе жилых комнат.", layer: circuit.layer, room: nil, level: level,
+                                        at: at, norm: EngNorms.afci, detail: tag, target: target))
+                }
+            case .es:
+                // ITC‑BT‑25: каждая цепь — за дифференциальным выключателем 30 мА.
+                if !circuit.hasRCD {
+                    issues.append(issue("noRCD", .error, "Цепь без дифференциального выключателя 30 мА.", layer: circuit.layer, room: nil, level: level,
+                                        at: at, norm: EngNorms.socketRCD, detail: tag, target: target))
+                }
+            case .ru, .iec, .cn:
+                if needsRCD(circuit, devices: devices, rooms: rooms) && !circuit.hasRCD {
+                    issues.append(issue("noRCD", .error, "Нет УЗО 30 мА на группе санузла или техники с водой.", layer: circuit.layer, room: nil, level: level,
+                                        at: at, norm: EngNorms.bathRCD, detail: tag, target: target))
+                } else if rules.needsLeakage(circuit.duty) && circuit.duty != .lighting && !circuit.hasRCD {
+                    issues.append(issue("socketNoRCD", .error, "Розеточная группа без УЗО 30 мА.", layer: .power, room: nil, level: level, at: at,
+                                        norm: EngNorms.socketRCD, detail: tag, target: target))
+                }
             }
-            let limit = EngElectric.ampacity(circuit.section)
+            let limit = rules.ampacity(circuit.section)
             if circuit.breaker > limit {
                 let section = String(format: "%.1f", circuit.section).replacingOccurrences(of: ".", with: ",")
                 issues.append(issue("breakerCable", .error, "Автомат больше допустимого тока кабеля — кабель не защищён.", layer: circuit.layer, room: nil,
@@ -290,9 +361,11 @@ enum EngChecks {
                                     level: level, at: at, norm: EngNorms.cableSizes, detail: tag, target: "circuit-\(circuit.number)", value: circuit.current))
             }
             let sockets = devices.filter { $0.circuit == circuit.number && $0.kind.isSocket }.count
-            if (circuit.duty == .sockets || circuit.duty == .kitchen) && sockets > EngElectric.socketsPerGroup {
-                issues.append(issue("groupSize", .note, "Больше 10 розеток на одной группе — лучше разделить.", layer: .power, room: nil, level: level, at: at,
-                                    norm: EngNorms.groupSize, detail: tag, target: "circuit-\(circuit.number)", value: Double(sockets)))
+            let spanishWet = rules.standard == .es && circuit.duty == .bathroom
+            let socketLimit = spanishWet ? rules.wetSocketsPerGroup : rules.socketsPerGroup
+            if (circuit.duty == .sockets || circuit.duty == .kitchen || spanishWet) && sockets > socketLimit {
+                issues.append(issue("groupSize", .note, "Больше розеток на одной группе, чем советуют нормы, — лучше разделить.", layer: .power, room: nil,
+                                    level: level, at: at, norm: EngNorms.groupSize, detail: tag, target: target, value: Double(sockets)))
             }
             // Мощная техника — на своей линии.
             if !circuit.duty.dedicated {
@@ -306,9 +379,20 @@ enum EngChecks {
                 }
             }
         }
-        for rcd in panel.rcds where rcd.circuits.count > EngElectric.groupsPerRCD {
-            issues.append(issue("rcdLoad", .note, "Больше трёх групп на одном УЗО — лучше добавить УЗО.", layer: .power, room: nil, level: level, at: at,
-                                norm: EngNorms.groupSize, detail: "УЗО \(rcd.number)", target: "rcd-\(rcd.number)"))
+        for rcd in panel.rcds where rcd.circuits.count > rules.groupsPerRCD {
+            issues.append(issue("rcdLoad", .note, rules.standard == .es ? "Больше пяти цепей на одном дифференциальном выключателе." : "Больше трёх групп на одном УЗО — лучше добавить УЗО.",
+                                layer: .power, room: nil, level: level, at: at, norm: EngNorms.groupSize, detail: "УЗО \(rcd.number)", target: "rcd-\(rcd.number)"))
+        }
+        // США, NEC 210.11(C)(1): розетки столешницы кухни — не меньше двух групп 20 А.
+        if rules.standard == .us {
+            for room in rooms where room.isKitchen {
+                let kitchen = Set(devices.filter { $0.roomID == room.id && $0.kind.isSocket }.compactMap(\.circuit))
+                let groups = panel.circuits.filter { kitchen.contains($0.number) && $0.duty == .kitchen }.count
+                if groups == 1 {
+                    issues.append(issue("kitchenCircuits", .warning, "На кухне меньше двух групп 20 А для розеток столешницы.", layer: .power, room: room.id,
+                                        level: room.level, at: MEPNode(room.label, z: 1.1), norm: EngNorms.cableSizes, detail: room.name, target: room.id.uuidString))
+                }
+            }
         }
         if Double(panel.reserve) < Double(panel.enclosure) * 0.2 - 1e-9 {
             issues.append(issue("panelReserve", .note, "В щите меньше 20 % свободного места.", layer: .power, room: nil, level: level, at: at,
@@ -583,20 +667,31 @@ enum EngSpec {
         let heatedFloor = plan.devices.filter { $0.kind == .floorHeating }.compactMap(\.value).reduce(0, +) / 150
         add(.electric, "Изделия", "Нагревательный мат 150 Вт/м²", "", "м²", (heatedFloor * 10).rounded() / 10)
         if let panel = plan.panel {
-            add(.electric, "Щит", "Щит встраиваемый, модулей", "\(panel.enclosure)", "шт", 1)
+            let us = plan.standard == .us
+            add(.electric, "Щит", us ? "Щит, мест" : "Щит встраиваемый, модулей", "\(panel.enclosure)", "шт", 1)
             add(.electric, "Щит", "Вводной автомат", panel.mainTitle, "шт", 1)
             if panel.voltageRelay { add(.electric, "Щит", "Реле напряжения", "", "шт", 1, note: "рекомендация") }
             for rcd in panel.rcds {
-                add(.electric, "Щит", "УЗО 2P", rcd.title, "шт", 1)
+                add(.electric, "Щит", plan.standard == .es ? "Дифференциальный выключатель 2P" : "УЗО 2P", rcd.title, "шт", 1)
             }
             for circuit in panel.circuits {
-                if case .differential(let leakage) = circuit.protection {
+                if us {
+                    // США: автоматы GFCI и AFCI (или двойного действия), для 240 В — двухполюсные.
+                    let name: String
+                    switch (circuit.gfci, circuit.afci) {
+                    case (true, true): name = "Автомат AFCI/GFCI"
+                    case (true, false): name = "Автомат GFCI"
+                    case (false, true): name = "Автомат AFCI"
+                    case (false, false): name = circuit.poles == 2 ? "Автомат 2P" : "Автомат 1P"
+                    }
+                    add(.electric, "Щит", name, circuit.breakerTitle, "шт", 1)
+                } else if case .differential(let leakage) = circuit.protection {
                     add(.electric, "Щит", "Дифавтомат", "\(circuit.breakerTitle) · \(leakage) мА · A", "шт", 1)
                 } else {
                     add(.electric, "Щит", "Автомат 1P", circuit.breakerTitle, "шт", 1)
                 }
             }
-            add(.electric, "Щит", "Шины N и PE, DIN‑рейка, маркировка групп", "", "компл.", 1)
+            add(.electric, "Щит", us ? "Шины нейтрали и заземления, маркировка групп" : "Шины N и PE, DIN‑рейка, маркировка групп", "", "компл.", 1)
         }
         // Слаботочка.
         for size in [EngElectric.utp, EngElectric.coax, EngElectric.signal] {
@@ -675,5 +770,92 @@ enum EngSpec {
             if cosine < 0.985 { count += 1 }
         }
         return count
+    }
+}
+
+// MARK: - Проверки по нормам других стран
+
+extension EngChecks {
+    /// США: ванная по NEC — розетки не ближе 0,9 м к ванне или душу до высоты 2,5 м над бортом (406.9(C)), выключатели —
+    /// не внутри ванны и душа (404.4(C)), светильники над ними — для влажных помещений (410.10(D)).
+    static func usZones(devices: [EngDevice], rooms: [EngRoom]) -> [EngIssue] {
+        var issues: [EngIssue] = []
+        for room in rooms where room.wet {
+            let fixtures = room.furniture.filter { $0.model == "bathtub" || $0.model == "shower" }
+            guard !fixtures.isEmpty else { continue }
+            for device in devices where device.level == room.level && (device.roomID == room.id || room.contains(device.position)) {
+                var reach = Double.greatestFiniteMagnitude
+                var top = 0.0
+                for item in fixtures {
+                    let rim = item.model == "bathtub" ? max(0.45, min(item.estimatedHeight, 0.7)) : 0.1
+                    let gap = item.footprint.contains(device.position) ? 0 : item.footprint.distance(to: device.position)
+                    if gap < reach { reach = gap; top = rim + EngRules.usBathHeight }
+                }
+                guard device.height <= top + 1e-9 else { continue }
+                let at = device.node
+                if device.kind.isSocket && reach <= EngRules.usBathReach + 1e-9 {
+                    issues.append(issue("bathZone", .error, "Розетка ближе 0,9 м к ванне или душу.", layer: .power, room: room.id, level: room.level,
+                                        at: at, norm: EngNorms.bathZones, detail: room.name, target: device.id, value: reach))
+                } else if device.kind.isSwitch && reach <= 0.05 {
+                    issues.append(issue("bathZone", .error, "Выключатель внутри ванны или душа.", layer: device.layer, room: room.id, level: room.level,
+                                        at: at, norm: EngNorms.bathZones, detail: room.name, target: device.id, value: reach))
+                } else if (device.kind.isLight || device.kind == .fan) && reach <= 0.05 {
+                    issues.append(issue("bathIP", .warning, "Светильник или вентилятор над ванной или душем — для влажных помещений.", layer: .lighting,
+                                        room: room.id, level: room.level, at: at, norm: EngNorms.bathIP, detail: room.name, target: device.id))
+                }
+            }
+        }
+        return issues
+    }
+
+    /// Розетки по нормам страны: США — шаг вдоль стен (NEC 210.52(A)) и над столешницей (210.52(C)); Испания и Китай —
+    /// не меньше рекомендуемого числа в комнате.
+    static func receptacles(devices: [EngDevice], rooms: [EngRoom], rules: EngRules) -> [EngIssue] {
+        var issues: [EngIssue] = []
+        if let spacing = rules.wallSpacing {
+            for room in rooms where room.living {
+                let existing = devices.filter { $0.roomID == room.id && EngElectric.isReceptacle($0.kind) }.map(\.position)
+                for point in EngElectric.receptacleGaps(room: room, receptacles: existing, spacing: spacing) {
+                    issues.append(issue("wallSpacing", .warning, "Розеток вдоль стены мало: от любой точки стены до розетки — не больше 1,8 м.",
+                                        layer: .power, room: room.id, level: room.level, at: MEPNode(point, z: ElectricPlanner.socketHeight),
+                                        norm: EngNorms.wallReceptacles, detail: room.name, target: room.id.uuidString))
+                }
+            }
+        }
+        if let reach = rules.counterSpacing {
+            for room in rooms where room.isKitchen {
+                guard let unit = room.furniture.filter({ $0.model == "kitchen" }).max(by: { $0.width < $1.width }), unit.width >= 0.3 else { continue }
+                // Каждая розетка над столешницей закрывает по 0,6 м в обе стороны.
+                let need = Int((unit.width / (reach * 2)).rounded(.up))
+                let near = devices.filter { device in
+                    device.roomID == room.id && device.kind.isSocket && device.height >= 0.85 && unit.footprint.distance(to: device.position) <= 0.7
+                }.count
+                if near < need {
+                    issues.append(issue("counterSpacing", .warning, "Над столешницей мало розеток: до любой точки — не больше 0,6 м.", layer: .power,
+                                        room: room.id, level: room.level, at: MEPNode(unit.footprint.center, z: 1.1), norm: EngNorms.counterReceptacles,
+                                        detail: room.name, target: room.id.uuidString, value: Double(need - near)))
+                }
+            }
+        }
+        if rules.standard == .es || rules.standard == .cn {
+            for room in rooms {
+                let need: Int
+                switch (rules.standard, room.kind) {
+                case (.es, .living), (.es, .bedroom), (.es, .kids), (.es, .office): need = max(3, Int((room.plan.area / 6).rounded(.up)))
+                case (.es, .bathroom): need = 1
+                case (.cn, .living): need = 3
+                case (.cn, .bedroom), (.cn, .kids), (.cn, .office), (.cn, .kitchen): need = 2
+                case (.cn, .bathroom): need = 1
+                default: need = 0
+                }
+                let have = devices.filter { $0.roomID == room.id && $0.kind.isSocket }.count
+                guard need > 0, have < need else { continue }
+                issues.append(issue("socketCount", .note, "Розеток меньше, чем советуют нормы для этой комнаты.", layer: .power, room: room.id,
+                                    level: room.level, at: MEPNode(room.label, z: ElectricPlanner.socketHeight),
+                                    norm: rules.standard == .es ? EngNorms.spanishSockets : EngNorms.chineseSockets, detail: room.name,
+                                    target: room.id.uuidString, value: Double(need - have)))
+            }
+        }
+        return issues
     }
 }

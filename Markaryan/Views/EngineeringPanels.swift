@@ -31,6 +31,12 @@ struct EngCardModel {
             guard let issue = plan.issues.first(where: { $0.id == id }) else { return }
             self.issue(issue, plan: plan)
         }
+        // Нормы — из набора страны схемы (у замечаний — уже из него).
+        norms = norms.compactMap { EngNorms.localized($0, plan.standard) }
+        if plan.standard == .us, case .device(let id) = selection, let device = plan.device(id) {
+            if EngElectric.isReceptacle(device.kind), plan.room(device.roomID)?.living == true { norms.append(EngNorms.wallReceptacles) }
+            if plan.circuit(device.circuit)?.afci == true { norms.append(EngNorms.afci) }
+        }
     }
 
     private mutating func device(_ device: EngDevice, plan: EngineeringPlan) {
@@ -114,13 +120,7 @@ struct EngCardModel {
 
     private mutating func group(_ circuit: EngCircuit) {
         rows.append(("Группа щита", "\(circuit.number). " + EngText.circuit(circuit)))
-        var protection = circuit.breakerTitle
-        switch circuit.protection {
-        case .breaker: break
-        case .rcd(let n): protection += " · " + String(format: "УЗО %ld · 30 мА".tr, n)
-        case .differential(let mA): protection += " · " + String(format: "дифавтомат %ld мА".tr, mA)
-        }
-        rows.append(("Автомат", protection))
+        rows.append(("Автомат", circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "") + EngText.protection(circuit)))
         rows.append(("Кабель группы", circuit.cable))
     }
 
@@ -181,6 +181,18 @@ enum EngText {
 
     /// «1,5 кВт».
     static func power(_ kilowatts: Double) -> String { StudioNumber.decimal(kilowatts, digits: 1) + " " + "кВт".tr }
+
+    /// « · УЗО 1 · 30 мА», « · дифавтомат 30 мА», « · GFCI», « · AFCI» — переведено.
+    static func protection(_ circuit: EngCircuit) -> String {
+        var text = ""
+        switch circuit.protection {
+        case .breaker: break
+        case .rcd(let n): text = " · " + String(format: "УЗО %ld · 30 мА".tr, n)
+        case .differential(let mA): text = circuit.gfci ? " · GFCI" : " · " + String(format: "дифавтомат %ld мА".tr, mA)
+        }
+        if circuit.afci { text += " · AFCI" }
+        return text
+    }
 
     static func quantity(_ line: EngSpecLine) -> String {
         let value = ["шт", "секц.", "компл."].contains(line.unit) ? String(Int(line.quantity.rounded())) : CalculationEngine.format(line.quantity)
@@ -340,7 +352,7 @@ struct EngineeringPanelPane: View {
                 diagram(panel)
                 groups(panel)
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach([EngNorms.socketRCD, EngNorms.bathRCD, EngNorms.breakerCable, EngNorms.cableSizes, EngNorms.panelPlace], id: \.id) { norm in
+                    ForEach(panelNorms, id: \.id) { norm in
                         EngNormRow(norm: norm)
                     }
                 }
@@ -352,15 +364,24 @@ struct EngineeringPanelPane: View {
         }
     }
 
+    /// Нормы щита — из набора страны схемы.
+    private var panelNorms: [EngNorm] {
+        var list = [EngNorms.socketRCD, EngNorms.bathRCD, EngNorms.breakerCable, EngNorms.cableSizes, EngNorms.panelPlace]
+            .compactMap { EngNorms.localized($0, plan.standard) }
+        if plan.standard == .us { list.insert(EngNorms.afci, at: 1) }
+        return list
+    }
+
     private func header(_ panel: EngPanel) -> some View {
         let place = plan.room(panel.roomID)?.name.tr ?? ""
+        let size = panel.standard == .us ? "Щит на %ld мест · занято %ld" : "Щит на %ld модулей · занято %ld"
         return VStack(alignment: .leading, spacing: 6) {
-            Text(String(format: "Щит на %ld модулей · занято %ld".tr, panel.enclosure, panel.modules)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Text(String(format: size.tr, panel.enclosure, panel.modules)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Text(verbatim: place + " · " + (panel.assumed ? "у входной двери — уточните место".tr : "место отмечено".tr) + " · h "
                  + Units.length(MEPNorms.panelHeight, digits: 1))
                 .font(.subheadline).foregroundStyle(Theme.muted)
-            Text(String(format: "Разрешённая мощность %.0f кВт%@, вводной %@, реле напряжения".tr, panel.allowedPower,
-                        panel.powerAssumed ? " (типовая — уточните)".tr : "", panel.mainTitle))
+            Text(String(format: "Разрешённая мощность %.0f кВт%@, вводной %@".tr, panel.allowedPower,
+                        panel.powerAssumed ? " (типовая — уточните)".tr : "", panel.mainTitle) + (panel.voltageRelay ? ", " + "реле напряжения".tr : ""))
                 .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -398,9 +419,12 @@ struct EngineeringPanelPane: View {
                 HStack(spacing: 10) {
                     device(title: "Ввод", detail: panel.mainTitle, symbol: "arrow.down.to.line", tint: Theme.ink)
                     Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    device(title: "Реле напряжения", detail: panel.phases == 3 ? "3P" : "2P", symbol: "waveform.path.ecg", tint: Theme.ink)
-                    Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    Text("шины L, N, PE").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    if panel.voltageRelay {
+                        device(title: "Реле напряжения", detail: panel.phases == 3 ? "3P" : "2P", symbol: "waveform.path.ecg", tint: Theme.ink)
+                        Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    }
+                    Text(verbatim: (panel.standard == .us ? "шины L1, L2, N, заземление" : "шины L, N, PE").tr)
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(blocks(panel)) { block in
@@ -453,8 +477,11 @@ struct EngineeringPanelPane: View {
         VStack(spacing: 4) {
             Text(verbatim: "QF\(circuit.number)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
             VStack(spacing: 1) {
-                Text(verbatim: circuit.breakerTitle).font(.caption.weight(.heavy)).monospacedDigit()
-                if case .differential(let mA) = circuit.protection {
+                Text(verbatim: circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")).font(.caption.weight(.heavy)).monospacedDigit()
+                if circuit.gfci || circuit.afci {
+                    Text(verbatim: [circuit.afci ? "AFCI" : nil, circuit.gfci ? "GFCI" : nil].compactMap { $0 }.joined(separator: "/"))
+                        .font(.caption2.weight(.bold))
+                } else if case .differential(let mA) = circuit.protection {
                     Text(verbatim: String(format: "%ld мА".tr, mA)).font(.caption2.weight(.bold))
                 }
             }
@@ -496,13 +523,7 @@ struct EngineeringPanelPane: View {
         .softCard(radius: 18)
     }
 
-    private func protection(_ circuit: EngCircuit) -> String {
-        switch circuit.protection {
-        case .breaker: return ""
-        case .rcd(let n): return " · " + String(format: "УЗО %ld · 30 мА".tr, n)
-        case .differential(let mA): return " · " + String(format: "дифавтомат %ld мА".tr, mA)
-        }
-    }
+    private func protection(_ circuit: EngCircuit) -> String { EngText.protection(circuit) }
 }
 
 // MARK: - Проверка по нормам
@@ -510,6 +531,18 @@ struct EngineeringPanelPane: View {
 struct EngineeringLintPane: View {
     let plan: EngineeringPlan
     let onSelect: (EngIssue) -> Void
+
+    /// Что проверяем — по набору норм схемы.
+    private var checks: String {
+        switch plan.standard {
+        case .ru, .iec, .cn:
+            return "Трассы — только вертикально и горизонтально, в зоне под потолком, не ближе 100 мм к углам и проёмам; отступы кабеля от труб и газа; зоны 0–2 ванной и IP; УЗО и дифавтоматы; автомат и сечение кабеля; отдельные линии под технику; уклоны канализации; радиаторы под окнами; вытяжка в кухне и санузле."
+        case .es:
+            return "Цепи C1–C9 и их автоматы и сечения; дифференциальные выключатели 30 мА — не больше пяти цепей на один; зоны 0–2 ванной; число розеток в комнатах; трассы — вертикально и горизонтально; уклоны канализации; вытяжка в кухне и санузле."
+        case .us:
+            return "GFCI в ванных, на кухне и в прачечной; AFCI в жилых комнатах; розетки вдоль стен — не дальше 1,8 м, над столешницей — 0,6 м; две группы 20 А на кухне; провод и автомат по NEC 240.4(D); розетки не ближе 0,9 м к ванне; уклоны канализации по IPC; вытяжка по ASHRAE 62.2."
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -536,7 +569,7 @@ struct EngineeringLintPane: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Что проверяем").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
-                Text("Трассы — только вертикально и горизонтально, в зоне под потолком, не ближе 100 мм к углам и проёмам; отступы кабеля от труб и газа; зоны 0–2 ванной и IP; УЗО и дифавтоматы; автомат и сечение кабеля; отдельные линии под технику; уклоны канализации; радиаторы под окнами; вытяжка в кухне и санузле.")
+                Text(verbatim: checks.tr)
                     .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -586,10 +619,12 @@ struct EngineeringSpecPane: View {
     @EnvironmentObject private var store: AppStore
     let plan: EngineeringPlan
     let demo: Bool
-    let exporting: Bool
     let onShopping: () -> Void
     let onEstimate: () -> Void
-    let onExport: (Bool) -> Void
+    /// «Поделиться с электриком»: текст схемы и таблицы щита и материалов.
+    let onShare: () -> Void
+    /// «Экспорт и отправка» — общий лист выгрузки объекта (чертежи, смета, модель).
+    let onExport: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -600,11 +635,10 @@ struct EngineeringSpecPane: View {
                 HStack(spacing: 10) {
                     MaketButton(title: "В смету", icon: "doc.text", primary: false, fill: true, action: onEstimate)
                         .disabled(demo).opacity(demo ? 0.5 : 1)
-                    MaketButton(title: exporting ? "Собираем…" : "PDF и DXF", icon: "doc.richtext", primary: false, fill: true) { onExport(false) }
-                        .disabled(exporting)
+                    MaketButton(title: "Экспорт и отправка", icon: "square.and.arrow.up.on.square", primary: false, fill: true, action: onExport)
+                        .disabled(demo).opacity(demo ? 0.5 : 1)
                 }
-                MaketButton(title: "Поделиться с электриком", icon: "square.and.arrow.up", primary: false, fill: true) { onExport(true) }
-                    .disabled(exporting)
+                MaketButton(title: "Поделиться с электриком", icon: "square.and.arrow.up", primary: false, fill: true, action: onShare)
                 if demo {
                     Text("Это пример. Закупка и смета — для вашего объекта.").font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -688,19 +722,32 @@ struct EngineeringSettingsSheet: View {
     @State private var options: EngineeringOptions
     @State private var reset = false
     let edited: Bool
+    /// Нормы «по региону и языку» — для подписи пункта «Авто».
+    let automatic: EngStandard
     let onSave: (EngineeringOptions, Bool) -> Void
 
-    init(options: EngineeringOptions, edited: Bool, onSave: @escaping (EngineeringOptions, Bool) -> Void) {
+    init(options: EngineeringOptions, edited: Bool, automatic: EngStandard, onSave: @escaping (EngineeringOptions, Bool) -> Void) {
         _options = State(initialValue: options)
         self.edited = edited
+        self.automatic = automatic
         self.onSave = onSave
     }
 
-    private let powers: [Double] = [5, 7, 10, 12, 15, 20]
+    private let powers: [Double] = [5, 7, 10, 12, 15, 20, 24, 48]
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Нормы", selection: $options.standard) {
+                        Text(String(format: "Авто: %@".tr, automatic.title.tr)).tag(EngStandard?.none)
+                        ForEach(EngStandard.allCases, id: \.self) { standard in
+                            Text(standard.title.tr).tag(EngStandard?.some(standard))
+                        }
+                    }
+                } footer: {
+                    Text("Группы, автоматы, сечения, защита от утечки, зоны ванной и расстановка розеток — по нормам выбранной страны.")
+                }
                 Section {
                     Toggle("Тёплый пол в санузлах", isOn: $options.floorHeating)
                     Toggle("Подготовка под кондиционеры", isOn: $options.airConditioners)
@@ -748,25 +795,25 @@ struct EngineeringSettingsSheet: View {
 
 struct EngineeringNormsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    var standard: EngStandard = .ru
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Схема строится по нормам РФ автоматически: из планировки, мебели и сантехники. Где пункт нормы подтверждён — он указан; где это практика монтажа или укрупнённый расчёт — помечено «рекомендация».")
+                    Text(verbatim: standard.title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                    Text("Схема строится автоматически по нормам страны: из планировки, мебели и сантехники. Где пункт нормы подтверждён — он указан; где это практика монтажа или укрупнённый расчёт — помечено «рекомендация».")
                         .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     ForEach([EngNorm.Status.norm, .recommendation], id: \.self) { status in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: (status == .norm ? "Нормы" : "Рекомендации").tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                            ForEach(EngNorms.all.filter { $0.status == status }, id: \.id) { norm in
+                            ForEach(EngNorms.list(for: standard).filter { $0.status == status }, id: \.id) { norm in
                                 EngNormRow(norm: norm)
                                     .padding(12)
                                     .softCard(radius: 16)
                             }
                         }
                     }
-                    Text("Оформление листов — по ГОСТ 21.608 (освещение), 21.613 (силовое оборудование), 21.601 (водопровод и канализация), 21.602 (отопление и вентиляция), основная надпись — ГОСТ Р 21.101.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Text(EngineeringPlan.disclaimer.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
@@ -779,5 +826,76 @@ struct EngineeringNormsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } }
             }
         }
+    }
+}
+
+// MARK: - «Поделиться с электриком»
+
+/// Схема текстом и таблицы CSV (через общую выгрузку `CSVTable`): щит с группами и материалы. Листы чертежей — в
+/// «Экспорт и отправка».
+enum EngineeringShare {
+    /// «Инженерные сети — Квартира на Лесной. Нормы: … Щит: … Группы: … Замечания: …» — на языке приложения.
+    static func text(_ plan: EngineeringPlan, title: String) -> String {
+        var lines: [String] = [String(format: "Инженерные сети — %@".tr, title), String(format: "Нормы: %@".tr, plan.standard.title.tr)]
+        if let panel = plan.panel {
+            let size = panel.standard == .us ? "Щит на %ld мест · занято %ld" : "Щит на %ld модулей · занято %ld"
+            lines.append(String(format: size.tr, panel.enclosure, panel.modules))
+            lines.append(String(format: "Разрешённая мощность %.0f кВт%@, вводной %@".tr, panel.allowedPower,
+                                panel.powerAssumed ? " (типовая — уточните)".tr : "", panel.mainTitle)
+                         + (panel.voltageRelay ? ", " + "реле напряжения".tr : ""))
+            for rcd in panel.rcds {
+                lines.append(String(format: "УЗО %ld · %ld А · %ld мА".tr, rcd.number, rcd.rating, rcd.leakage)
+                             + " — " + rcd.circuits.map { String($0) }.joined(separator: ", "))
+            }
+            lines.append("")
+            lines.append("Группы щита".tr + ":")
+            for circuit in panel.circuits {
+                lines.append("\(circuit.number). " + EngText.circuit(circuit) + " — " + circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")
+                             + EngText.protection(circuit) + ", " + circuit.cable + ", " + EngText.power(circuit.power))
+            }
+        }
+        let errors = plan.issues.filter { $0.severity == .error }
+        let warnings = plan.issues.filter { $0.severity == .warning }
+        lines.append("")
+        lines.append(String(format: "Ошибок: %lld · предупреждений: %lld".tr, errors.count, warnings.count))
+        for issue in (errors + warnings).prefix(12) {
+            let place = [plan.room(issue.roomID)?.name.tr, issue.detail.isEmpty ? nil : issue.detail].compactMap { $0 }.joined(separator: " · ")
+            lines.append("— " + issue.message.tr + (place.isEmpty ? "" : " (" + place + ")"))
+        }
+        let assumed = Array(Set(plan.assumptions.map(\.message))).sorted()
+        if !assumed.isEmpty {
+            lines.append("")
+            lines.append("Уточнить на месте".tr + ":")
+            lines += assumed.map { "— " + $0.tr }
+        }
+        lines.append("")
+        lines.append(EngineeringPlan.disclaimer.tr)
+        return lines.joined(separator: "\n")
+    }
+
+    /// Таблица щита: номер, группа, автомат, защита, кабель, длина по трассам, мощность, фаза.
+    static func panelTable(_ plan: EngineeringPlan, title: String) -> URL? {
+        guard let panel = plan.panel, !panel.circuits.isEmpty else { return nil }
+        var lengths: [Int: Double] = [:]
+        for run in plan.runs where run.layer.isElectric {
+            if let number = run.circuit { lengths[number, default: 0] += run.length }
+        }
+        let rows = panel.circuits.map { circuit -> [String] in
+            [String(circuit.number), EngText.circuit(circuit), circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : ""),
+             String(EngText.protection(circuit).dropFirst(3)), circuit.cable, CSVTable.number((lengths[circuit.number] ?? 0).rounded()),
+             CSVTable.number((circuit.power * 10).rounded() / 10), panel.phases == 3 ? "L\(circuit.phase)" : "L"]
+        }
+        return CSVTable.write(name: "Щит".tr + " — " + title,
+                              header: ["№", "Группа".tr, "Автомат".tr, "Защита".tr, "Кабель".tr, "Длина, м".tr, "Мощность, кВт".tr, "Фаза".tr], rows: rows)
+    }
+
+    /// Таблица материалов: раздел, наименование, марка, единица, количество с запасом, примечание.
+    static func specTable(_ plan: EngineeringPlan, title: String) -> URL? {
+        guard !plan.spec.isEmpty else { return nil }
+        let rows = plan.spec.map { line -> [String] in
+            [line.section.title.tr, line.name.tr, line.variant, line.unit.tr, CSVTable.number(line.quantity), line.note.tr]
+        }
+        return CSVTable.write(name: "Материалы".tr + " — " + title,
+                              header: ["Раздел".tr, "Наименование".tr, "Марка, размер".tr, "Ед.".tr, "Количество".tr, "Примечание".tr], rows: rows)
     }
 }

@@ -305,12 +305,11 @@ enum EngVent {
     }
 
     /// Расход вытяжки, м³/ч (СП 54.13330.2022; СП 60.13330.2020).
-    static func exhaustRate(_ room: EngRoom, gas: Bool) -> Double {
-        if room.isKitchen { return gas ? 90 : 60 }
+    static func exhaustRate(_ room: EngRoom, gas: Bool, rules: EngRules = EngRules(.ru)) -> Double {
         let list = room.furniture.map(\.model)
         let toilet = list.contains("toilet")
         let bath = list.contains("bathtub") || list.contains("shower")
-        return toilet && bath ? 50 : 25
+        return rules.exhaust(kitchen: room.isKitchen, gas: gas, combined: toilet && bath)
     }
 
     /// Задняя кромка кухонного гарнитура посередине — там варочная панель и вытяжка.
@@ -329,7 +328,7 @@ enum EngVent {
         return MEPGeometry.project(vertex + toward * (0.15 / length), on: room.outline).point
     }
 
-    static func build(rooms: [EngRoom], risers: [UUID: PlanPoint], gas: Bool) -> Build {
+    static func build(rooms: [EngRoom], risers: [UUID: PlanPoint], gas: Bool, rules: EngRules = EngRules(.ru)) -> Build {
         var out = Build()
         for room in rooms {
             let prefix = String(room.id.uuidString.prefix(8))
@@ -339,7 +338,7 @@ enum EngVent {
                 let anchor = hob ?? risers[room.id] ?? room.label
                 let spot = feature.map { MEPGeometry.project($0, on: room.outline).point } ?? corner(near: anchor, in: room)
                 let height = room.ceiling - 0.2
-                let rate = exhaustRate(room, gas: gas)
+                let rate = exhaustRate(room, gas: gas, rules: rules)
                 out.devices.append(EngDevice(id: "\(prefix)-exhaust", kind: .exhaust, roomID: room.id, level: room.level, position: spot, height: height,
                                              facing: EngWalls.side(at: spot, in: room)?.inward, purpose: room.name, value: rate,
                                              detail: String(format: "%ld м³/ч", Int(rate)), assumed: feature == nil))

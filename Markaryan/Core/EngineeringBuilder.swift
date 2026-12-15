@@ -473,7 +473,7 @@ enum EngElectric {
     /// Группы щита, УЗО и вводной: освещение сухих комнат (по этажам, до 20 светильников), свет санузлов
     /// (дифавтомат), розетки по комнатам (до 10 на группу, УЗО на 3 группы), кухня, санузел, отдельные линии.
     static func panel(devices: inout [EngDevice], duties: [String: EngCircuit.Duty], wet: Set<String>, rooms: [EngRoom], kind: ProjectKind,
-                      options: EngineeringOptions, spot: (point: PlanPoint, room: EngRoom, assumed: Bool)) -> EngPanel {
+                      options: EngineeringOptions, spot: (point: PlanPoint, room: EngRoom, assumed: Bool), rules: EngRules = EngRules(.ru)) -> EngPanel {
         struct Group {
             var key: String
             var label: String
@@ -501,6 +501,19 @@ enum EngElectric {
             let wetHome = wet.contains(device.id)
             let name = room?.name ?? ""
             let roomKey = device.roomID?.uuidString ?? ""
+            // Испания, REBT ITC‑BT‑25: цепи C1–C9 на всё жильё (по этажам), а не по комнатам.
+            if let spanish = rules.spanishLabel(duty) {
+                let groupDuty: EngCircuit.Duty
+                switch spanish.key {
+                case "c3": groupDuty = .hob
+                case "c4": groupDuty = .washer
+                case "c5": groupDuty = .bathroom
+                default: groupDuty = duty
+                }
+                add(spanish.key + "-\(device.level)", spanish.label, nil, groupDuty, level: device.level,
+                    wet: wetHome || groupDuty == .bathroom || groupDuty == .washer, device.id)
+                continue
+            }
             switch duty {
             case .lighting:
                 if wetHome {
@@ -525,16 +538,23 @@ enum EngElectric {
             case .floorHeating: add("floor-" + roomKey, "тёплый пол", name, .floorHeating, level: device.level, wet: true, device.id)
             }
         }
-        // Большие группы — на части (до 20 светильников, до 10 розеток).
+        // Большие группы — на части (по нормам страны: свет — до 20, в Испании C1 — до 30; розетки — до 10, C2 — до 20,
+        // C5 — до 6). США: розетки столешницы кухни — не меньше двух групп 20 А (NEC 210.11(C)(1)).
         var split: [Group] = []
         for group in groups {
-            let limit = group.duty == .lighting ? lightsPerGroup : (group.duty == .sockets || group.duty == .kitchen ? socketsPerGroup : Int.max)
+            let spanishWet = rules.standard == .es && group.duty == .bathroom
+            let limit: Int
+            if group.duty == .lighting { limit = rules.lightsPerGroup }
+            else if spanishWet { limit = rules.wetSocketsPerGroup }
+            else if group.duty == .sockets || group.duty == .kitchen { limit = rules.socketsPerGroup }
+            else { limit = Int.max }
             let counted = group.ids.filter { id in
                 guard let d = devices.first(where: { $0.id == id }) else { return false }
                 return group.duty == .lighting ? d.kind.isLight : d.kind.isSocket
             }.count
-            guard counted > limit else { split.append(group); continue }
-            let parts = Int((Double(counted) / Double(limit)).rounded(.up))
+            let minimum = rules.standard == .us && group.duty == .kitchen && counted >= 2 ? 2 : 1
+            guard counted > limit || minimum > 1 else { split.append(group); continue }
+            let parts = max(minimum, Int((Double(counted) / Double(limit)).rounded(.up)))
             let size = Int((Double(group.ids.count) / Double(parts)).rounded(.up))
             for part in 0..<parts {
                 let slice = Array(group.ids.dropFirst(part * size).prefix(size))
@@ -550,11 +570,11 @@ enum EngElectric {
         let order: [EngCircuit.Duty] = [.lighting, .sockets, .kitchen, .bathroom, .hob, .oven, .dishwasher, .washer, .boiler, .airConditioner, .floorHeating]
         split.sort { (order.firstIndex(of: $0.duty) ?? 99, $0.level, $0.key) < (order.firstIndex(of: $1.duty) ?? 99, $1.level, $1.key) }
 
-        let phases = kind == .house ? 3 : 1
+        let phases = rules.phases(house: kind == .house)
         let electricHob = devices.contains { $0.kind == .powerSocket }
-        let allowed = options.allowedPower ?? (kind == .house ? 15 : (electricHob ? 10 : 7))
-        let mainCurrent = phases == 3 ? allowed * 1000 / (sqrt(3) * 400) : allowed * 1000 / 230
-        let main = standard(mainCurrent)
+        let heavy = devices.contains { $0.kind == .floorHeating || $0.kind == .acSocket }
+        let allowed = options.allowedPower ?? rules.allowedPower(house: kind == .house, electricHob: electricHob, heavy: heavy)
+        let main = rules.mainBreaker(allowed, phases: phases)
         let rcdRating = [40, 63, 80, 100].first { $0 >= main } ?? 100
 
         var circuits: [EngCircuit] = []
@@ -562,13 +582,7 @@ enum EngElectric {
         var pending: [Int] = []
         for (index, group) in split.enumerated() {
             let number = index + 1
-            let breaker: Int
-            let section: Double
-            switch group.duty {
-            case .lighting: breaker = 10; section = 1.5
-            case .hob: breaker = 32; section = 6
-            default: breaker = 16; section = 2.5
-            }
+            let line = rules.line(group.duty)
             let points = group.ids.count
             let lights = group.ids.filter { id in devices.first { $0.id == id }?.kind.isLight ?? false }.count
             let power: Double
@@ -584,19 +598,26 @@ enum EngElectric {
             case .airConditioner: power = 1.0
             case .floorHeating: power = group.ids.compactMap { id in devices.first { $0.id == id }?.value }.reduce(0, +) / 1000
             }
+            var load = power
+            // Испания: расчётная мощность цепей по ITC‑BT‑25; США: розетки столешницы — 1 500 ВА на группу (NEC 220.52).
+            if let spanish = rules.spanishPower(String(group.key.prefix(2))), group.duty != .floorHeating { load = spanish }
+            if rules.standard == .us && group.duty == .kitchen { load = 1.5 }
             let protection: EngCircuit.Protection
-            if group.duty == .lighting && !group.wet {
-                protection = .breaker
-            } else if group.wet || group.duty == .hob || group.duty.wet {
-                protection = .differential(30)
-            } else {
-                // Розетки, кухня, духовой шкаф, кондиционер — за групповым УЗО (номер ставим ниже).
+            switch rules.guardFor(group.duty, wet: group.wet) {
+            case .none: protection = .breaker
+            case .rcbo(let leakage): protection = .differential(leakage)
+            case .groupRCD:
+                // За групповым УЗО (номер ставим ниже).
                 protection = .rcd(0)
                 pending.append(number)
             }
             let floorNumber: Int? = levels && group.place == nil ? group.level + 1 : nil
-            var circuit = EngCircuit(number: number, label: group.label, place: group.place, floor: floorNumber, part: group.part, duty: group.duty, breaker: breaker,
-                                     curve: "C", section: section, cable: cable(section), protection: protection, power: max(power, 0.05), level: group.level)
+            var circuit = EngCircuit(number: number, label: group.label, place: group.place, floor: floorNumber, part: group.part, duty: group.duty,
+                                     breaker: line.breaker, curve: line.curve, section: line.section, cable: line.cable, protection: protection,
+                                     power: max(load, 0.05), level: group.level)
+            circuit.poles = line.poles
+            circuit.voltage = line.voltage
+            circuit.afci = rules.afci(group.duty)
             circuit.points = points
             circuit.rooms = Array(Set(group.ids.compactMap { id in devices.first { $0.id == id }?.roomID }))
             circuits.append(circuit)
@@ -615,7 +636,7 @@ enum EngElectric {
         }
         for number in pending {
             chunk.append(number)
-            if chunk.count == groupsPerRCD { flush() }
+            if chunk.count == rules.groupsPerRCD { flush() }
         }
         flush()
         // Три фазы: группы и УЗО со своими группами — на наименее загруженную фазу, крупные первыми.
@@ -636,8 +657,8 @@ enum EngElectric {
             }
         }
         return EngPanel(position: spot.point, level: spot.room.level, roomID: spot.room.id, assumed: spot.assumed, phases: phases,
-                        allowedPower: allowed, powerAssumed: options.allowedPower == nil, mainBreaker: main, voltageRelay: true,
-                        rcds: rcds, circuits: circuits)
+                        allowedPower: allowed, powerAssumed: options.allowedPower == nil, mainBreaker: main, voltageRelay: rules.voltageRelay,
+                        rcds: rcds, circuits: circuits, standard: rules.standard)
     }
 
     // MARK: Трассы
@@ -878,5 +899,86 @@ enum EngElectric {
                                target: device.kind.title, extra: extra))
         }
         return runs
+    }
+}
+
+// MARK: - Розетки вдоль стен (США, NEC 210.52(A))
+
+extension EngElectric {
+    /// Розетка общего назначения для правила NEC 210.52: обычная, двойная, ТВ‑блок, под кондиционер.
+    static func isReceptacle(_ kind: EngDevice.Kind) -> Bool {
+        [.socket, .doubleSocket, .tvBlock, .acSocket].contains(kind)
+    }
+
+    /// Куда добавить розетки вдоль стен комнаты, чтобы от любой точки стены до розетки было не больше `spacing`:
+    /// расстояние — по периметру, с поворотом за угол; дверные проёмы делят стену на участки; участки короче 0,6 м —
+    /// без розетки. Пусто — розеток хватает.
+    static func receptacleGaps(room: EngRoom, receptacles: [PlanPoint], spacing: Double) -> [PlanPoint] {
+        let outline = room.outline
+        let count = outline.count
+        guard count >= 3, spacing > 0 else { return [] }
+        var starts: [Double] = []
+        var total = 0.0
+        for index in 0..<count {
+            starts.append(total)
+            total += outline[index].distance(to: outline[(index + 1) % count])
+        }
+        guard total > 0.5 else { return [] }
+        func arc(_ p: PlanPoint) -> Double {
+            let hit = MEPGeometry.project(p, on: outline)
+            return starts[hit.side] + outline[hit.side].distance(to: hit.point)
+        }
+        func point(_ s: Double) -> PlanPoint {
+            var x = s.truncatingRemainder(dividingBy: total)
+            if x < 0 { x += total }
+            var side = 0
+            for k in 0..<count where starts[k] <= x + 1e-9 { side = k }
+            let a = outline[side], b = outline[(side + 1) % count]
+            let length = max(a.distance(to: b), 1e-9)
+            return a + (b - a) * min(1, max(0, (x - starts[side]) / length))
+        }
+        // Проёмы на периметре.
+        var doors: [(start: Double, end: Double)] = []
+        for door in room.plan.doors {
+            var a = arc(door.start), b = arc(door.end)
+            if a > b { swap(&a, &b) }
+            if b - a > total / 2 { (a, b) = (b, a + total) }
+            doors.append((a - 0.02, b + 0.02))
+        }
+        doors.sort { $0.start < $1.start }
+        // Участки стены между проёмами (по кругу); без проёмов — весь контур.
+        var spaces: [(start: Double, end: Double)] = []
+        if doors.isEmpty {
+            spaces = [(0, total)]
+        } else {
+            for (k, door) in doors.enumerated() {
+                let next = k + 1 < doors.count ? doors[k + 1].start : doors[0].start + total
+                if next - door.end > 0.01 { spaces.append((door.end, next)) }
+            }
+        }
+        let marks = receptacles.map(arc)
+        var out: [PlanPoint] = []
+        for space in spaces where space.end - space.start >= EngRules.shortWall - 1e-9 {
+            var inside: [Double] = []
+            for mark in marks {
+                for shift in [-total, 0, total] where mark + shift >= space.start - 1e-6 && mark + shift <= space.end + 1e-6 {
+                    inside.append(mark + shift)
+                }
+            }
+            let margin = min(0.15, (space.end - space.start) / 2)
+            var cursor = space.start
+            while cursor < space.end - 1e-6 {
+                // Розетка, что покрывает `cursor` и дальше всех продвигает покрытие.
+                if let reach = inside.filter({ abs($0 - cursor) <= spacing + 1e-6 }).max(), reach + spacing > cursor + 1e-6 {
+                    cursor = reach + spacing
+                    continue
+                }
+                let place = min(max(cursor + spacing, space.start + margin), space.end - margin)
+                inside.append(place)
+                out.append(point(place))
+                cursor = place + spacing
+            }
+        }
+        return out
     }
 }

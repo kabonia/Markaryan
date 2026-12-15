@@ -333,7 +333,7 @@ enum DrawingsPDF {
 
     // MARK: Frame and title block (ГОСТ Р 21.101 form 3 + additional columns)
 
-    static func drawFrame(_ cg: CGContext, frame: CGRect) {
+    private static func drawFrame(_ cg: CGContext, frame: CGRect) {
         cg.setStrokeColor(ink.cgColor)
         cg.setLineWidth(s3); cg.stroke(sheet.insetBy(dx: 0.3, dy: 0.3))
         cg.setLineWidth(s1); cg.stroke(frame)
@@ -347,9 +347,7 @@ enum DrawingsPDF {
         for label in labels { text(label.0, at: CGPoint(x: column.minX + mm(2.5), y: column.minY + mm(CGFloat(label.1))), font: font(6.5), centered: true, angle: -.pi / 2) }
     }
 
-    /// `kind` — подпись под названием организации: «Обмерные и рабочие чертежи», «Инженерные сети».
-    static func drawStamp(_ cg: CGContext, rect: CGRect, code: String, object: String, sheetTitle: String, sheetNumber: Int, sheetsCount: Int,
-                          kind: String = "Обмерные и рабочие чертежи") {
+    private static func drawStamp(_ cg: CGContext, rect: CGRect, code: String, object: String, sheetTitle: String, sheetNumber: Int, sheetsCount: Int) {
         cg.setStrokeColor(ink.cgColor); cg.setLineWidth(s1); cg.stroke(rect)
         let left = mm(65)
         // ГОСТ Р 21.101, форма 3: графы 10+10+10+10+15+10 = 65 мм (с первой графой 7 мм последняя вертикаль не доходила до края блока).
@@ -394,7 +392,7 @@ enum DrawingsPDF {
             text(cell.1, at: CGPoint(x: cx, y: r.minY + mm(25)), font: font(10, bold: true), centered: true)
         }
         text(Brand.name.uppercased(), at: CGPoint(x: infoX + mm(25), y: r.minY + mm(39)), font: font(12, bold: true), centered: true)
-        text(kind, at: CGPoint(x: infoX + mm(25), y: r.minY + mm(45)), font: font(7), centered: true)
+        text("Обмерные и рабочие чертежи", at: CGPoint(x: infoX + mm(25), y: r.minY + mm(45)), font: font(7), centered: true)
     }
 
     private static func drawScaleBar(_ cg: CGContext, at point: CGPoint, t: Transform) {

@@ -472,6 +472,12 @@ struct EngCircuit: Identifiable, Hashable {
     /// Точек в группе.
     var points: Int = 0
     let level: Int
+    /// Полюсов автомата: 1, в США для 240 В — 2.
+    var poles = 1
+    /// США: автомат AFCI (защита от дугового пробоя, NEC 210.12).
+    var afci = false
+    /// Напряжение группы, В (США: 120 или 240).
+    var voltage: Double = 230
 
     var id: Int { number }
     /// «Кухня — розетки», «Свет — комнаты · этаж 2» (по‑русски — для чертежей и схемы щита).
@@ -481,18 +487,23 @@ struct EngCircuit: Identifiable, Hashable {
         return floor.map { base + " · этаж \($0)" } ?? base
     }
     var layer: EngLayer { duty == .lighting ? .lighting : .power }
-    /// «C16».
-    var breakerTitle: String { "\(curve)\(breaker)" }
+    /// «C16»; без характеристики (США) — «20 A».
+    var breakerTitle: String { curve.isEmpty ? "\(breaker) A" : "\(curve)\(breaker)" }
     /// Расчётный ток, А (cos φ 0,95).
-    var current: Double { power * 1000 / (230 * 0.95) }
+    var current: Double { power * 1000 / (voltage * 0.95) }
+    /// США: автомат GFCI (дифференциальная защита 4–6 мА).
+    var gfci: Bool {
+        if case .differential(let mA) = protection { return mA <= 6 }
+        return false
+    }
     var hasRCD: Bool {
         if case .breaker = protection { return false }
         return true
     }
-    /// Модулей DIN: автомат 1P — 1, дифавтомат 1P+N — 2.
+    /// Модулей DIN: автомат 1P — 1, дифавтомат 1P+N — 2; в США — мест в щите по полюсам.
     var modules: Int {
-        if case .differential = protection { return 2 }
-        return 1
+        if case .differential = protection, !gfci { return max(2, poles) }
+        return poles
     }
 }
 
@@ -527,6 +538,8 @@ struct EngPanel: Hashable {
     var voltageRelay: Bool
     var rcds: [EngRCD]
     var circuits: [EngCircuit]
+    /// Набор норм: от него — размеры корпуса (модули DIN или места щита США).
+    var standard: EngStandard = .ru
 
     /// Полюсов у вводного: 2 (L+N) или 4 (3L+N).
     var mainPoles: Int { phases == 3 ? 4 : 2 }
@@ -536,12 +549,12 @@ struct EngPanel: Hashable {
         mainPoles + (voltageRelay ? (phases == 3 ? 4 : 2) : 0) + rcds.reduce(0) { $0 + $1.modules } + circuits.reduce(0) { $0 + $1.modules }
     }
     /// Корпус щита: ближайший типовой размер с запасом 20 %.
-    var enclosure: Int { EngPanel.enclosure(for: modules) }
+    var enclosure: Int { EngPanel.enclosure(for: modules, sizes: EngRules(standard).enclosures) }
     var reserve: Int { enclosure - modules }
 
     static let sizes = [12, 18, 24, 36, 48, 54, 72, 96]
 
-    static func enclosure(for modules: Int) -> Int {
+    static func enclosure(for modules: Int, sizes: [Int] = EngPanel.sizes) -> Int {
         let need = Int((Double(modules) * 1.2).rounded(.up))
         return sizes.first { $0 >= need } ?? (sizes.last ?? 96)
     }
@@ -621,6 +634,8 @@ struct EngineeringOptions: Codable, Hashable {
     var alarm = true
     /// Разрешённая мощность, кВт (из ТУ); nil — типовая: квартира 10 кВт с электроплитой и 7 кВт без неё, дом — 15 кВт.
     var allowedPower: Double? = nil
+    /// Нормы страны; nil — по региону объекта и языку.
+    var standard: EngStandard? = nil
 
     init() {}
 
@@ -630,9 +645,10 @@ struct EngineeringOptions: Codable, Hashable {
         airConditioners = (try? c.decode(Bool.self, forKey: .airConditioners)) ?? false
         alarm = (try? c.decode(Bool.self, forKey: .alarm)) ?? true
         allowedPower = try? c.decode(Double.self, forKey: .allowedPower)
+        standard = try? c.decode(EngStandard.self, forKey: .standard)
     }
 
-    private enum CodingKeys: String, CodingKey { case floorHeating, airConditioners, alarm, allowedPower }
+    private enum CodingKeys: String, CodingKey { case floorHeating, airConditioners, alarm, allowedPower, standard }
 }
 
 /// Ручные правки: перенесённые точки (id точки → место на плане объекта) и место щита.
@@ -660,6 +676,8 @@ struct EngineeringInput {
     var kind: ProjectKind?
     var options = EngineeringOptions()
     var edits = EngineeringEdits()
+    /// Нормы, по которым строить и проверять (экран выбирает по настройке, региону объекта и языку).
+    var standard: EngStandard = .ru
 }
 
 /// Инженерные сети объекта целиком.
@@ -674,6 +692,10 @@ struct EngineeringPlan {
     var spec: [EngSpecLine] = []
     var kind: ProjectKind = .apartment
     var hasGas = false
+    /// Набор норм, по которому построена и проверена схема.
+    var standard: EngStandard = .ru
+
+    var rules: EngRules { EngRules(standard) }
 
     static let disclaimer = "Схема‑ориентир по нормам РФ. Электромонтаж — специалист с допуском, газ — только газовая служба."
 

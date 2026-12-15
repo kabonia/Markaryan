@@ -212,7 +212,7 @@ struct EngineeringScreen: View {
     @State private var showInfo = false
     @State private var shopping = false
     @State private var notice: String?
-    @State private var exporting = false
+    @State private var exportSheet = false
     @State private var focused = false
 
     /// Пример вместо пустого объекта: кнопка «Посмотреть пример», пока своих комнат нет.
@@ -224,7 +224,17 @@ struct EngineeringScreen: View {
     private var plans: [FloorPlan] { demoPlans ?? store.floorPlans }
     private var kind: ProjectKind { isDemo ? demoKind : store.objectKind }
     private var objectKey: String { isDemo ? "demo" : (store.activeProjectID?.uuidString ?? "loose") }
-    private var computeKey: String { objectKey + "#" + EngineeringCache.key(plans: plans, kind: kind, saved: saved) }
+    private var computeKey: String { objectKey + "#" + standard.rawValue + "#" + EngineeringCache.key(plans: plans, kind: kind, saved: saved) }
+
+    /// Нормы по региону объекта и языку: город объекта из списка городов России — российские; иначе страна устройства,
+    /// потом язык интерфейса.
+    private var automaticStandard: EngStandard {
+        if let region = store.userRegion, UserRegion.cities.contains(where: { $0.city == region.city }) { return .ru }
+        return EngStandard.detect(region: Locale.current.region?.identifier, language: AppLanguage.code)
+    }
+
+    /// Нормы схемы: выбранные в настройках или автоматически.
+    private var standard: EngStandard { saved.options.standard ?? automaticStandard }
     private var title: String { isDemo ? DemoVilla.name.tr : store.projectDisplayName }
 
     var body: some View {
@@ -293,8 +303,9 @@ struct EngineeringScreen: View {
             WallUnderTileView(planID: route.planID, wall: route.wall, provided: wallTraces(route))
         }
         .navigationDestination(isPresented: $shopping) { ShoppingListView() }
+        .sheet(isPresented: $exportSheet) { ExportSendSheet(planID: nil) }
         .sheet(isPresented: $showSettings) {
-            EngineeringSettingsSheet(options: saved.options, edited: !saved.edits.isEmpty) { options, reset in
+            EngineeringSettingsSheet(options: saved.options, edited: !saved.edits.isEmpty, automatic: automaticStandard) { options, reset in
                 var next = saved
                 next.options = options
                 if reset { next.edits = EngineeringEdits() }
@@ -303,7 +314,7 @@ struct EngineeringScreen: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showInfo) {
-            EngineeringNormsSheet().presentationDetents([.large])
+            EngineeringNormsSheet(standard: result?.standard ?? standard).presentationDetents([.large])
         }
     }
 
@@ -329,7 +340,7 @@ struct EngineeringScreen: View {
             return
         }
         computing = true
-        let input = EngineeringInput(plans: plans, kind: kind, options: saved.options, edits: saved.edits)
+        let input = EngineeringInput(plans: plans, kind: kind, options: saved.options, edits: saved.edits, standard: standard)
         let made = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
         guard !Task.isCancelled else { return }
         EngineeringCache.shared.store(made, key: key)
@@ -396,8 +407,10 @@ struct EngineeringScreen: View {
                     Label("Открыть в отдельном окне", systemImage: "macwindow.badge.plus")
                 }
             }
-            Button { export(share: false) } label: { Label("Чертежи PDF и DXF", systemImage: "doc.richtext") }
-            Button { export(share: true) } label: { Label("Поделиться с электриком", systemImage: "square.and.arrow.up") }
+            if !isDemo {
+                Button { exportSheet = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up.on.square") }
+            }
+            Button { shareWithElectrician() } label: { Label("Поделиться с электриком", systemImage: "square.and.arrow.up") }
             Divider()
             Button { showSettings = true } label: { Label("Настройки схемы", systemImage: "slider.horizontal.3") }
             Button { showInfo = true } label: { Label("Нормы и как считаем", systemImage: "book") }
@@ -594,7 +607,7 @@ struct EngineeringScreen: View {
         HStack(spacing: 12) {
             MaketIcon(asset: "glass-draw", symbol: "bolt.horizontal", size: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Схема по нормам РФ").font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(String(format: "Схема по нормам %@".tr, (result?.standard ?? standard).short.tr)).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                 if let result {
                     let errors = result.errors.count, warnings = result.issues.filter { $0.severity == .warning }.count
                     Text(errors + warnings == 0 ? "Замечаний нет — можно отдавать электрику".tr
@@ -653,10 +666,11 @@ struct EngineeringScreen: View {
                     if sizeClass != .regular { expanded = false }
                 }
             case .spec:
-                EngineeringSpecPane(plan: result, demo: isDemo, exporting: exporting,
+                EngineeringSpecPane(plan: result, demo: isDemo,
                                     onShopping: { addToShopping(result) },
                                     onEstimate: { addToEstimate() },
-                                    onExport: { export(share: $0) })
+                                    onShare: { shareWithElectrician() },
+                                    onExport: { exportSheet = true })
             }
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(30)
@@ -697,23 +711,15 @@ struct EngineeringScreen: View {
         }
     }
 
-    private func export(share: Bool) {
-        guard let result, !exporting else { return }
-        exporting = true
-        let name = title
-        Task { @MainActor in
-            defer { exporting = false }
-            var files: [URL] = []
-            if let pdf = try? EngineeringDrawings.pdf(result, title: name) { files.append(pdf) }
-            if let dxf = try? EngineeringDrawings.dxf(result, title: name) { files.append(dxf) }
-            guard !files.isEmpty else { flash("Не получилось собрать чертежи".tr); return }
-            var items: [Any] = files
-            if share {
-                items.insert(String(format: "Схема инженерных сетей по объекту «%@»: проводка, щиток, трубы. PDF — листы ЭЛ, СС, ВК, ОВ; DXF — слои для CAD.".tr, name), at: 0)
-            }
-            store.track(share ? "engineering_share" : "engineering_export")
-            ContactActions.share(items)
-        }
+    /// «Поделиться с электриком»: схема текстом (щит, группы, замечания) и таблицы CSV щита и материалов — через общий лист
+    /// «Поделиться». Чертежи объекта — в «Экспорт и отправка».
+    private func shareWithElectrician() {
+        guard let result else { return }
+        var items: [Any] = [EngineeringShare.text(result, title: title)]
+        if let panel = EngineeringShare.panelTable(result, title: title) { items.append(panel) }
+        if let spec = EngineeringShare.specTable(result, title: title) { items.append(spec) }
+        store.track("engineering_share")
+        ContactActions.share(items)
     }
 }
 
