@@ -133,7 +133,9 @@ extension SmetaProBackup {
     /// в фоне, создавала своё AppStore, а потом экран — второе: отложенная запись одного могла затереть правки другого.
     static func main() -> AppStore {
         if let existing = mainInstance { return existing }
+        QAPerf.mark("store_init")
         let store = AppStore()
+        QAPerf.mark("store_init_done")
         mainInstance = store
         return store
     }

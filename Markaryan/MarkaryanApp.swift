@@ -7,7 +7,8 @@ import Combine
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
-        QAPerf.start()  // замеры UI‑прогона: только Debug с -qaPerf YES
+        QAPerf.start()  // замеры UI‑прогона: только с -qaPerf YES
+        QAPerf.mark("app_init")
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
         AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
@@ -20,6 +21,7 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         Self.applyAppearance()
+        QAPerf.mark("app_init_done")
     }
     /// Системные части в тон светлой теме: крупные заголовки навигации — 34 heavy с плотным трекингом, точки страниц —
     /// изумрудные. Цвет текста не задаём: его берёт система (на тёмных экранах камеры заголовки остаются светлыми).

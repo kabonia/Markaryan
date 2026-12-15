@@ -1,15 +1,15 @@
 import Foundation
 import QuartzCore
 
-/// Замеры скорости для UI‑прогона (workflow qa-launch.yml): только в Debug и только с аргументом запуска `-qaPerf YES`.
+/// Замеры скорости для UI‑прогона (workflow qa-launch.yml): только с аргументом запуска `-qaPerf YES` (его передаёт
+/// UI‑тест; в обычном запуске флага нет, и функции сразу выходят). Работает и в Release — скорость меряем там.
 /// Пишет в tmp контейнера приложения файл qa-perf.log (время — секунды от 1970, как в steps.tsv теста):
 ///   launch <экран> <секунды от старта процесса> — первый кадр заставки, знакомства, главной;
+///   mark <этап> <секунды от старта процесса> — этапы запуска (init приложения, AppDelegate, AppStore);
 ///   step <имя> <секунды> — работа главного потока на переход (смена вкладки, открытие Ники): от изменения до
 ///                          следующего витка главного цикла, когда SwiftUI уже пересчитал экран;
 ///   hang <секунды> — главный поток не отвечал дольше 100 мс (сторож из фонового потока).
-/// В выпускной сборке все функции пустые.
 enum QAPerf {
-    #if DEBUG
     private static let enabled = UserDefaults.standard.bool(forKey: "qaPerf")
     private static let lock = NSLock()
     private static var logged: Set<String> = []
@@ -43,12 +43,10 @@ enum QAPerf {
         func answer() { lock.lock(); done = true; lock.unlock() }
         var answered: Bool { lock.lock(); defer { lock.unlock() }; return done }
     }
-    #endif
 
     /// Включить сторож главного потока (раз за запуск).
     static func start() {
-        #if DEBUG
-        guard enabled else { return }
+            guard enabled else { return }
         write(String(format: "start %.3f", Date().timeIntervalSince1970 - processStart))
         let thread = Thread {
             while true {
@@ -63,27 +61,28 @@ enum QAPerf {
         }
         thread.qualityOfService = .userInteractive
         thread.start()
-        #endif
+        }
+
+    /// Этап запуска: секунды от старта процесса (сразу, без ожидания кадра).
+    static func mark(_ stage: String) {
+        guard enabled else { return }
+        write(String(format: "mark %@ %.3f", stage, Date().timeIntervalSince1970 - processStart))
     }
 
     /// Первый кадр экрана после запуска (один раз на экран).
     static func firstFrame(_ screen: String) {
-        #if DEBUG
-        guard enabled else { return }
+            guard enabled else { return }
         DispatchQueue.main.async {
             lock.lock(); let fresh = logged.insert("launch " + screen).inserted; lock.unlock()
             guard fresh else { return }
             write(String(format: "launch %@ %.3f", screen, Date().timeIntervalSince1970 - processStart))
         }
-        #endif
-    }
+        }
 
     /// Переход: сколько главный поток считал новый экран (до следующего витка главного цикла).
     static func step(_ name: String) {
-        #if DEBUG
-        guard enabled else { return }
+            guard enabled else { return }
         let begin = CACurrentMediaTime()
         DispatchQueue.main.async { write(String(format: "step %@ %.3f", name.replacingOccurrences(of: " ", with: "_"), CACurrentMediaTime() - begin)) }
-        #endif
-    }
+        }
 }

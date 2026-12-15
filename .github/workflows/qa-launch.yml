@@ -7,7 +7,8 @@ name: Проверка — запуск и проход по экранам
 # Итог — в ветку итогов (снимки .jpg, steps/cpu/summary/speed .txt).
 # Запуск: изменить .github/qa-launch.request в этой ветке; строки в нём (необязательно):
 #   ref=claude/voice-live      — какую ветку приложения проверять (по умолчанию — эту же);
-#   target=launch-voice        — в какую ветку положить итог (по умолчанию launch-check).
+#   target=launch-voice        — в какую ветку положить итог (по умолчанию launch-check);
+#   config=Debug               — конфигурация сборки (по умолчанию Release: скорость как в TestFlight).
 # Или workflow_dispatch с теми же полями (когда файл есть в основной ветке).
 on:
   push:
@@ -21,6 +22,9 @@ on:
       target:
         description: "Ветка для итогов"
         default: "launch-check"
+      config:
+        description: "Конфигурация сборки (Release / Debug)"
+        default: "Release"
 
 concurrency:
   group: qa-launch-${{ github.ref }}
@@ -39,12 +43,14 @@ jobs:
           fetch-depth: 0
       - name: Какую ветку проверяем
         run: |
-          REF="${{ github.event.inputs.ref }}"; TARGET="${{ github.event.inputs.target }}"
+          REF="${{ github.event.inputs.ref }}"; TARGET="${{ github.event.inputs.target }}"; CONFIG="${{ github.event.inputs.config }}"
           if [ -f .github/qa-launch.request ]; then
             R=$(sed -n 's/^ref=//p' .github/qa-launch.request | head -1); T=$(sed -n 's/^target=//p' .github/qa-launch.request | head -1)
-            REF="${REF:-$R}"; TARGET="${TARGET:-$T}"
+            C=$(sed -n 's/^config=//p' .github/qa-launch.request | head -1)
+            REF="${REF:-$R}"; TARGET="${TARGET:-$T}"; CONFIG="${CONFIG:-$C}"
           fi
-          TARGET="${TARGET:-launch-check}"
+          TARGET="${TARGET:-launch-check}"; CONFIG="${CONFIG:-Release}"
+          echo "CONFIG=$CONFIG" >> $GITHUB_ENV
           if [ -n "$REF" ]; then
             git fetch -q origin "$REF" && git worktree add -q app FETCH_HEAD
             APPDIR=app
@@ -53,7 +59,7 @@ jobs:
           fi
           echo "APPDIR=$APPDIR" >> $GITHUB_ENV; echo "TARGET=$TARGET" >> $GITHUB_ENV
           mkdir -p shots
-          echo "ref=${REF:-${GITHUB_REF_NAME}} sha=$(git -C $APPDIR rev-parse --short HEAD) tools=$(git rev-parse --short HEAD) $(date -u)" | tee shots/meta.txt
+          echo "ref=${REF:-${GITHUB_REF_NAME}} config=$CONFIG sha=$(git -C $APPDIR rev-parse --short HEAD) tools=$(git rev-parse --short HEAD) $(date -u)" | tee shots/meta.txt
       - name: Заглушка AIServer.plist
         run: |
           cd "$APPDIR"
@@ -80,7 +86,7 @@ jobs:
       - name: Сборка приложения
         run: |
           set -o pipefail
-          xcodebuild -project "$APPDIR/Markaryan.xcodeproj" -scheme Markaryan -configuration Debug \
+          xcodebuild -project "$APPDIR/Markaryan.xcodeproj" -scheme Markaryan -configuration "$CONFIG" \
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
           tail -3 build.log
@@ -95,7 +101,7 @@ jobs:
           tail -3 ../../qa-build.log
       - name: Проход по экранам
         run: |
-          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          APP=$(ls -d dd/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           EXE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")
           echo "BID=$BID EXE=$EXE"
@@ -108,9 +114,14 @@ jobs:
           LOGPID=$!
           # Загрузка CPU раз в секунду; >85 % шесть секунд подряд — стек главного потока (до 4 раз).
           (
-            hot=0; samples=0
+            hot=0; samples=0; seen=""; starts=0
             while true; do
               PID=$(pgrep -f "$EXE.app/$EXE" | head -1)
+              # Новый процесс — стек главного потока за первые 3 с запуска (до трёх запусков).
+              if [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
+                seen="$PID"; starts=$((starts+1))
+                sample "$PID" 3 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
+              fi
               if [ -n "$PID" ]; then
                 CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
                 echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID" >> "$OUT/cpu.tsv"
@@ -203,6 +214,7 @@ jobs:
           extra = ['', 'изнутри приложения:']
           for (t, k, a) in perf:
               if k == 'launch': extra.append(f"первый кадр «{a[0]}»: {float(a[1]):.2f} с от старта процесса")
+              if k == 'mark': extra.append(f"  этап {a[0]}: {float(a[1]):.2f} с от старта процесса")
               if k == 'step':
                   nm = a[0]
                   if nm.startswith('tab_'): nm = 'вкладка ' + tabs.get(nm[4:], nm[4:])
@@ -212,7 +224,7 @@ jobs:
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
           PY
-          for f in "$OUT"/sample-*.txt; do
+          for f in "$OUT"/launch-sample-1.txt "$OUT"/sample-*.txt; do
             [ -f "$f" ] || continue
             echo "===== MAIN THREAD $f"
             awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>150{exit}' | cut -c1-220 || true
