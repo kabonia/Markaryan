@@ -93,6 +93,12 @@ import Combine
                 DocEstimateCenter.shared.resumeAll()
             }
         }
+        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+            EngineeringWindowRoot(objectID: objectID)
+                .environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
     }
 }
 

@@ -239,7 +239,7 @@ enum EngHeating {
                     nodes += path.map { MEPNode($0, z: -0.05) }
                     nodes += [MEPNode(spot.center, z: -0.05), MEPNode(spot.center, z: returnHeight)]
                     var run = EngRun(id: "\(prefix)-heat-\(k + 1)", layer: .heating, roomID: room.id, level: room.level,
-                                     nodes: MEPGeometry.dedupe(nodes), size: "PEX 16×2,0", target: "Радиатор: " + room.name, diameter: 16)
+                                     nodes: MEPGeometry.dedupe(nodes), size: "PEX 16×2,0", target: "Радиатор", diameter: 16)
                     run.inFloor = true
                     run.paired = true
                     out.runs.append(run)
@@ -266,7 +266,7 @@ enum EngHeating {
                         let nodes = MEPGeometry.dedupe(path.map { MEPNode($0, z: z) })
                         guard nodes.count >= 2 else { continue }
                         out.runs.append(EngRun(id: "\(prefix)-heat-\(k + 1)-\(suffix)", layer: .heating, roomID: room.id, level: room.level,
-                                               nodes: nodes, size: "Ø20", target: (suffix == "s" ? "Подача: " : "Обратка: ") + room.name, diameter: 20))
+                                               nodes: nodes, size: "Ø20", target: suffix == "s" ? "Подача отопления" : "Обратка отопления", diameter: 20))
                     }
                 }
             }

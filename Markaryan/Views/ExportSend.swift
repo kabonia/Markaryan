@@ -17,7 +17,7 @@ struct ExportSendSheet: View {
     enum Scope: Hashable { case room, all }
 
     enum Format: String, CaseIterable, Identifiable {
-        case smeta, csv, drawings, dxf, model, act
+        case smeta, csv, drawings, dxf, engineering, model, act
         var id: String { rawValue }
 
         /// Русские ключи.
@@ -27,6 +27,7 @@ struct ExportSendSheet: View {
             case .csv: return "Таблица · CSV"
             case .drawings: return "Чертежи · PDF"
             case .dxf: return "План · DXF"
+            case .engineering: return "Инженерные сети"
             case .model: return "3D‑модель"
             case .act: return "Акт · PDF"
             }
@@ -38,6 +39,7 @@ struct ExportSendSheet: View {
             case .csv: return "tablecells"
             case .drawings: return "square.split.2x2"
             case .dxf: return "square.split.2x2"
+            case .engineering: return "bolt.horizontal"
             case .model: return "cube"
             case .act: return "checkmark.seal"
             }
@@ -141,6 +143,7 @@ struct ExportSendSheet: View {
         case .csv: return "для Excel".tr
         case .drawings: return "с размерами".tr
         case .dxf: return "для AutoCAD".tr
+        case .engineering: return "ЭОМ, ВК, ОВ · PDF и DXF".tr
         case .model: return "USDZ, GLB"
         case .act: return "скрытые работы".tr
         }
@@ -349,6 +352,14 @@ struct ExportSendSheet: View {
                 return [try PlanDXF.file(apartment: ApartmentLayout(apartment), name: apartment.name)]
             }
             return try plans.map { try PlanDXF.file(plan: $0, proposal: $0.proposals.last, room: RoomKind.detect(plan: $0, proposal: $0.proposals.last)) }
+        case .engineering:
+            // Сети считаются на весь объект (щит, стояки и трассы общие), даже если лист открыли из комнаты.
+            let saved = EngineeringSettings.load(store.activeProjectID)
+            let input = EngineeringInput(plans: store.floorPlans, kind: store.objectKind, options: saved.options, edits: saved.edits)
+            let result = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
+            guard !result.isEmpty else { return [] }
+            let title = store.projectDisplayName
+            return [try EngineeringDrawings.pdf(result, title: title), try EngineeringDrawings.dxf(result, title: title)]
         case .model:
             var out: [URL] = []
             for plan in plans {
