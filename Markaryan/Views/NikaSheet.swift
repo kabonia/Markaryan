@@ -219,12 +219,16 @@ struct NikaSheet: View {
         .padding(.bottom, 18)
         .frame(maxWidth: 600)
         .frame(height: mode == .home ? nil : maxHeight)
-        .frame(maxHeight: maxHeight, alignment: .bottom)
+        // Подложка — по самому листу, до рамки maxHeight: рамка с maxHeight растягивается на всю высоту, и «Чем помочь?»
+        // стоял внизу пустого белого листа во весь экран (ручка посередине).
         .background {
             RoundedRectangle(cornerRadius: NikaInk.sheetRadius, style: .continuous)
                 .fill(Theme.panel)
                 .shadow(color: Color.black.opacity(0.2), radius: 20, x: 0, y: -10)
         }
+        // Касания окно помощника берёт только в видимом листе; над ним — экран приложения.
+        .assistantHitArea()
+        .frame(maxHeight: maxHeight, alignment: .bottom)
         .animation(MaketMotion.resolved(.spring(response: 0.56, dampingFraction: 0.86), reduceMotion: reduceMotion), value: mode)
         .accessibilityElement(children: .contain)
     }

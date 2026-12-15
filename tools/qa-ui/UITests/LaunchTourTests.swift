@@ -83,6 +83,8 @@ final class LaunchTourTests: XCTestCase {
             }
             closeSheet()
             check("08-search-closed")
+            // «Закрыть» поиска возвращает на страницу каталога «Поиск» — назад на главную.
+            if app.navigationBars["Поиск"].exists || app.staticTexts["Что умеет приложение"].exists { goBack(); sleep(1) }
         }
 
         // Экран объекта с главной: карточка примера.
