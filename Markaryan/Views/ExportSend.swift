@@ -4,7 +4,8 @@ import SceneKit
 
 // MARK: - «Экспорт и отправка» — один лист вместо экспорта по разделам
 // Комната или вся квартира; бесплатные форматы готовы сразу (смета PDF, таблица CSV, чертежи PDF, план DXF,
-// 3D‑модель USDZ и GLB, акт скрытых работ PDF); IFC (BIM) и STEP — скоро. Кому: команда объекта, ссылка на 3D, другое.
+// 3D‑модель USDZ и GLB, акт скрытых работ PDF); IFC (BIM) и STEP — за кредиты, собирает сервер (цена до начала).
+// Кому: команда объекта, ссылка на 3D, другое.
 
 struct ExportSendSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -46,7 +47,9 @@ struct ExportSendSheet: View {
     enum Recipient: Hashable { case member(UUID), link, other }
 
     @State private var scope: Scope = .room
-    @State private var picked: Set<Format> = [.smeta]
+    @State private var picked: Set<Format> = [.smeta, .act]
+    @State private var cad: CADExport.Format?
+    @State private var chosenRecipient = false
     @State private var withoutPrices = false
     @State private var recipient: Recipient = .other
     @State private var busy = false
@@ -88,9 +91,9 @@ struct ExportSendSheet: View {
                         Text("цена до начала").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     VStack(spacing: 0) {
-                        soon("IFC (BIM)", subtitle: "модель для проектировщика", symbol: "cube.transparent")
+                        server(.ifc, subtitle: "модель для проектировщика", symbol: "cube.transparent")
                         Divider().padding(.leading, 64)
-                        soon("STEP", subtitle: "для инженера и станков ЧПУ", symbol: "hexagon")
+                        server(.step, subtitle: "для инженера и станков ЧПУ", symbol: "hexagon")
                     }
                     Text("Кому").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
                     recipients
@@ -99,6 +102,16 @@ struct ExportSendSheet: View {
                 .padding(20)
             }
             .safeAreaInset(edge: .bottom) { bottomBar }
+            .sheet(item: $cad) { format in
+                CADExportSheet(format: format, plans: scopePlans,
+                               title: roomScope ? (plan?.name.tr ?? store.projectDisplayName) : store.projectDisplayName)
+                    .presentationDetents([.medium, .large])
+            }
+            .onAppear {
+                // Как в макете: по умолчанию — первый из команды объекта (прораб).
+                if !chosenRecipient, let first = store.projectTeam.first { recipient = .member(first.id) }
+                chosenRecipient = true
+            }
             .background { Theme.background.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -163,22 +176,29 @@ struct ExportSendSheet: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func soon(_ title: String, subtitle: String, symbol: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(Theme.ink)
-                .frame(width: 48, height: 48).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
+    /// IFC и STEP: собирает сервер за кредиты; цена и остаток — на следующем листе, до запуска.
+    private func server(_ format: CADExport.Format, subtitle: String, symbol: String) -> some View {
+        let disabled = scopePlans.isEmpty
+        return Button { Haptics.tap(); cad = format } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.title3).foregroundStyle(Theme.ink)
+                    .frame(width: 48, height: 48).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(format.title).font(.headline).foregroundStyle(Theme.ink)
+                    Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 4)
+                Text("кредиты").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Theme.assistantTint, in: Capsule())
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
-            Spacer(minLength: 4)
-            Text("скоро").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8)
-        .opacity(0.7)
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1)
     }
 
     private var recipients: some View {

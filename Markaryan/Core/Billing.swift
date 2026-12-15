@@ -31,6 +31,8 @@ struct BillingMe: Decodable {
     var helperFreePerDay: Int?
     /// Бесплатно в день (помощник и другие недорогие функции).
     var freePerDay: [String: Int]?
+    /// Сколько бесплатных уже ушло сегодня, по видам (nil — сервер старше: не присылает).
+    var freeUsed: [String: Int]?
     var products: [Item]
     var payUrl: String?
     /// Остатки купленных пакетов: вид функции → единиц.

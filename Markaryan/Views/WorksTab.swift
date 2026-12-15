@@ -9,6 +9,8 @@ import UIKit
 /// Куда ведёт «Работы».
 enum WorksRoute: Hashable {
     case schedule, reports, remarks, acceptance, team, tasks, legacy
+    case work(UUID)
+    case payment(UUID)
     case report(UUID)
     case remark(UUID)
     case act(UUID)
@@ -24,7 +26,9 @@ struct WorksRouteScreen: View {
         case .reports: DailyReportsView()
         case .remarks: RemarksListView()
         case .acceptance: AcceptanceHubView()
-        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { Theme.background.ignoresSafeArea() }
+        case .team: WorksTeamMaketView()
+        case .work(let id): WorkItemDetailView(itemID: id)
+        case .payment(let id): PaymentDetailView(stageID: id)
         case .tasks: ProjectTasksView()
         case .legacy: WorkHubView()
         case .report(let id): DailyReportView(reportID: id)
@@ -42,28 +46,25 @@ struct WorksTabView: View {
     @State private var newRemark = false
     @State private var newObject = false
     @State private var newName = ""
+    @State private var newTask = false
+    @State private var success = false
 
     private var book: ObjectWorks { store.objectWorks }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Работы").font(.largeTitle.weight(.heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                }
-                objectSwitcher
+                MWTabTitle(title: "Работы", onNewObject: { newObject = true })
                 HStack(alignment: .firstTextBaseline) {
                     Text(dayTitle(day)).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                     Spacer()
                     Button("График работ") { route = .schedule }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
-                weekStrip
-                onSite
-                waiting
-                sections
+                weekStrip.maketAppear(1)
+                onSite.maketAppear(2)
+                waiting.maketAppear(3)
+                sections.maketAppear(4)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -75,36 +76,17 @@ struct WorksTabView: View {
         .helperScreen("Работы")
         .navigationDestination(item: $route) { WorksRouteScreen(route: $0) }
         .sheet(isPresented: $newRemark) { RemarkEditor() }
+        .sheet(isPresented: $newTask) {
+            NewProjectTaskSheet { title, assignee, dueDate, notes in
+                store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
+                success = true
+            }
+        }
+        .overlay { MaketSuccess(isPresented: $success) }
         .alert("Новый объект", isPresented: $newObject) {
             TextField("Например, дача", text: $newName)
             Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
             Button("Отмена", role: .cancel) { newName = "" }
-        }
-    }
-
-    // MARK: Объект
-
-    private var objectSwitcher: some View {
-        Menu {
-            ForEach(store.objects) { object in
-                Button { store.selectProject(object.id) } label: {
-                    Label(object.displayName, systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                }
-            }
-            Divider()
-            Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
-        } label: {
-            HStack(spacing: 10) {
-                Image("i3d_apartment").resizable().scaledToFit().frame(width: 34, height: 34)
-                    .background(Theme.gypsum, in: Circle())
-                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr)
-                    .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.leading, 6).padding(.trailing, 16).frame(minHeight: 48)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
     }
 
@@ -135,7 +117,7 @@ struct WorksTabView: View {
                     .background(on ? Theme.accent : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .buttonStyle(MaketPressStyle(scale: 0.95))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -265,6 +247,14 @@ struct WorksTabView: View {
                                button: "Подписать", primary: true) { route = .act(act.id) })
         }
         let soon = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
+        let stages = store.paymentStages
+        let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
+        for (index, stage) in stages.enumerated() where store.paymentPaid(stage) == nil && (stage.due.map { $0 <= soon } ?? false) {
+            let amount = index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) + " · " : ""
+            out.append(Waiting(id: "m\(stage.id)", symbol: "banknote", tint: Theme.accent,
+                               title: stage.payee.isEmpty ? String(format: "Платёж: %@".tr, stage.title.tr) : String(format: "Платёж: %@".tr, stage.payee),
+                               subtitle: amount + (stage.due?.mwShort ?? ""), button: "Открыть", primary: false) { route = .payment(stage.id) })
+        }
         for task in store.projectTasks where task.status != .done && (task.dueDate.map { $0 <= soon } ?? false) {
             out.append(Waiting(id: "t\(task.id)", symbol: "checklist", tint: Theme.warning, title: task.title,
                                subtitle: task.dueDate.map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) } ?? "",
@@ -276,13 +266,19 @@ struct WorksTabView: View {
     @ViewBuilder private var waiting: some View {
         let items = waitingItems
         VStack(alignment: .leading, spacing: 12) {
-            Text(items.isEmpty ? "Ждут вас".tr : String(format: "Ждут вас · %lld".tr, items.count))
-                .font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
+            HStack(alignment: .firstTextBaseline) {
+                Text(items.isEmpty ? "Ждут вас".tr : String(format: "Ждут вас · %lld".tr, items.count))
+                    .font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
+                Spacer()
+                Button { Haptics.tap(); newTask = true } label: {
+                    Label("Задача", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+            }
             if items.isEmpty {
                 Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь.").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { index, item in
                         HStack(spacing: 12) {
                             Image(systemName: item.symbol).font(.headline).foregroundStyle(item.tint)
                                 .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: Circle())
@@ -294,7 +290,7 @@ struct WorksTabView: View {
                             MaketButton(title: item.button, primary: item.primary, action: item.action)
                         }
                         .padding(.vertical, 10)
-                        if index < min(items.count, 6) - 1 { Divider().overlay(Theme.hairline) }
+                        if index < min(items.count, 8) - 1 { Divider().overlay(Theme.hairline) }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -306,29 +302,32 @@ struct WorksTabView: View {
     // MARK: Разделы
 
     private var sections: some View {
-        VStack(spacing: 0) {
-            row("График работ", subtitle: book.schedule.isEmpty ? "Соберите из сметы или добавьте работы".tr
-                    : String(format: "Готово: %lld из %lld".tr, book.schedule.filter { $0.status == .done }.count, book.schedule.count),
-                asset: "i3d_journal", symbol: "calendar") { route = .schedule }
-            Divider().padding(.leading, 82)
-            row("Отчёты мастера", subtitle: book.reports.isEmpty ? "Что сделано за день, фото и план".tr
-                    : String(format: "Отчётов: %lld".tr, book.reports.count),
-                asset: "i3d_photo_diary", symbol: "doc.text") { route = .reports }
-            Divider().padding(.leading, 82)
-            row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble") { route = .remarks }
-            Divider().padding(.leading, 82)
-            row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield") { route = .acceptance }
-            Divider().padding(.leading, 82)
-            row("Задачи", subtitle: String(format: "Открыто: %lld".tr, store.projectTasks.filter { $0.status != .done }.count),
-                asset: "i3d_hammer", symbol: "checklist") { route = .tasks }
-            Divider().padding(.leading, 82)
-            row("Команда", subtitle: store.projectTeam.isEmpty ? "Прораб, мастера, дизайнер".tr : String(format: "Участников: %lld".tr, store.projectTeam.count),
-                asset: "i3d_passport", symbol: "person.2") { route = .team }
-            Divider().padding(.leading, 82)
-            row("Все разделы работ", subtitle: "Этапы, журнал, платежи, материалы".tr, asset: "i3d_folder", symbol: "square.grid.2x2") { route = .legacy }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Все разделы").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
+            VStack(spacing: 0) {
+                row("График работ", subtitle: book.schedule.isEmpty ? "Соберите из сметы или добавьте работы".tr
+                        : String(format: "Готово: %lld из %lld".tr, book.schedule.filter { $0.status == .done }.count, book.schedule.count),
+                    asset: "i3d_journal", symbol: "calendar") { route = .schedule }
+                Divider().padding(.leading, 82)
+                row("Отчёты мастера", subtitle: book.reports.isEmpty ? "Что сделано за день, фото и план".tr
+                        : String(format: "Отчётов: %lld".tr, book.reports.count),
+                    asset: "i3d_photo_diary", symbol: "doc.text") { route = .reports }
+                Divider().padding(.leading, 82)
+                row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble") { route = .remarks }
+                Divider().padding(.leading, 82)
+                row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield") { route = .acceptance }
+                Divider().padding(.leading, 82)
+                row("Задачи", subtitle: String(format: "Открыто: %lld".tr, store.projectTasks.filter { $0.status != .done }.count),
+                    asset: "i3d_hammer", symbol: "checklist") { route = .tasks }
+                Divider().padding(.leading, 82)
+                row("Команда", subtitle: store.projectTeam.isEmpty ? "Прораб, мастера, дизайнер".tr : String(format: "Участников: %lld".tr, store.projectTeam.count),
+                    asset: "i3d_passport", symbol: "person.2") { route = .team }
+                Divider().padding(.leading, 82)
+                row("Этапы, дневник и сводка", subtitle: "Этапы, журнал, фото, паспорт и риски объекта".tr, asset: "i3d_folder", symbol: "square.grid.2x2") { route = .legacy }
+            }
+            .padding(.horizontal, 14)
+            .softCard(radius: 26)
         }
-        .padding(.horizontal, 14)
-        .softCard(radius: 26)
     }
 
     private var remarksLine: String {
@@ -342,7 +341,7 @@ struct WorksTabView: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 }
 
@@ -353,6 +352,7 @@ struct WorkScheduleMaketView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: WorkItem?
     @State private var creating = false
+    @State private var opened: UUID?
 
     private var items: [WorkItem] { store.objectWorks.schedule.sorted { $0.start < $1.start } }
 
@@ -378,10 +378,16 @@ struct WorkScheduleMaketView: View {
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 } else {
-                    summary(items)
-                    WorkGantt(items: items) { editing = $0 }
+                    summary(items).maketAppear(1)
+                    moved(items).maketAppear(2)
+                    HStack(spacing: 8) {
+                        MaketButton(title: "Работа", icon: "plus", primary: false) { creating = true }
+                        MaketButton(title: "Собрать из сметы", icon: "doc.text", primary: false) { fromEstimate() }
+                    }
+                    WorkGantt(items: items) { opened = $0.id }
                         .padding(14)
                         .softCard(radius: 26)
+                        .maketAppear(3)
                     legend
                 }
             }
@@ -415,6 +421,7 @@ struct WorkScheduleMaketView: View {
         .hidesFloatingTabBar()
         .helperScreen("График работ")
         .sheet(item: $editing) { item in WorkItemEditor(item: item, isNew: false) }
+        .navigationDestination(item: $opened) { WorkItemDetailView(itemID: $0) }
         .sheet(isPresented: $creating) {
             WorkItemEditor(item: WorkItem(title: "", start: Calendar.current.startOfDay(for: Date()),
                                           end: Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: Date())) ?? Date()),
@@ -435,6 +442,22 @@ struct WorkScheduleMaketView: View {
             tile(finish?.formatted(.dateTime.day().month(.abbreviated)) ?? "—", "сдача")
             tile(String(format: "%lld из %lld".tr, done, items.count), "готово")
             tile(store.projectTeam.isEmpty ? "—" : "\(store.projectTeam.count)", "в команде")
+        }
+    }
+
+    /// Плашка про перенос: событие графика (доставка) с пометкой — что сдвинулось и держится ли сдача.
+    @ViewBuilder private func moved(_ items: [WorkItem]) -> some View {
+        if let event = items.first(where: { $0.kind == .event && !$0.note.isEmpty && $0.status != .done && $0.end >= Calendar.current.startOfDay(for: Date()) }) {
+            HStack(alignment: .top, spacing: 12) {
+                MWCircleIcon(symbol: "shippingbox", tint: Theme.warning, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.title + " · " + event.start.mwShort).font(.headline).foregroundStyle(Theme.ink)
+                    Text(event.note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 
