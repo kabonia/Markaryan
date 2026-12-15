@@ -346,6 +346,15 @@ enum PlanDXF {
         try writer(plan: plan, proposal: proposal, room: room).data.write(to: url, options: .atomic)
         return url
     }
+
+    /// То же вне главного потока: квартира из многих комнат не подвешивает экран.
+    static func fileAsync(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try file(plan: plan, proposal: proposal, room: room) }.value
+    }
+
+    static func fileAsync(apartment: ApartmentLayout, name: String) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try file(apartment: apartment, name: name) }.value
+    }
 }
 
 /// Файлы выгрузки (чертежи PDF, DXF, презентация): каждый файл — в своей папке tmp/Exports/<номер>/ с понятным
