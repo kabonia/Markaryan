@@ -67556,6 +67556,29 @@
         }
       }
     },
+    "Зеркала — не проёмы: убрано %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirrors are not openings: %lld removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espejos no son vanos: %lld quitados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜子不是洞口：已移除 %lld 个。"
+          }
+        }
+      }
+    },
     "Зеркало": {
       "extractionState": "manual",
       "localizations": {
@@ -98841,6 +98864,29 @@
         }
       }
     },
+    "Медленно обходите комнату: сетка ложится на снятое, белые линии — найденные стены, двери и окна.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk slowly around the room: the mesh covers what is captured, white lines are the walls, doors and windows found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra despacio la habitación: la malla cubre lo captado y las líneas blancas son las paredes, puertas y ventanas encontradas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在房间里慢慢走动：网格覆盖已拍到的部分，白线是找到的墙、门和窗。"
+          }
+        }
+      }
+    },
     "Медленно обходите по кругу, телефон — на предмет. Кольцо внизу показывает, что уже снято.": {
       "extractionState": "manual",
       "localizations": {
@@ -105040,6 +105086,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "将相机对准橙色位置——那里还没拍到。"
+          }
+        }
+      }
+    },
+    "Наведите камеру на стену: найденные стены, двери и окна появятся белыми линиями.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the camera at a wall: walls, doors and windows appear as white lines once found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunte la cámara a una pared: las paredes, puertas y ventanas encontradas aparecerán como líneas blancas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把相机对准墙面：找到的墙、门和窗会显示为白线。"
           }
         }
       }
@@ -125037,6 +125106,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "门窗未计入预算"
+          }
+        }
+      }
+    },
+    "Окна и проходы по откосам: %lld (поправка до %lld см).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows and passages fitted to their reveals: %lld (corrected by up to %lld cm)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventanas y pasos ajustados a sus jambas: %lld (corrección de hasta %lld cm)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按窗洞侧面校正的窗户和通道：%lld 个（最多校正 %lld 厘米）。"
           }
         }
       }
@@ -189908,6 +190000,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先计算"
+          }
+        }
+      }
+    },
+    "Сначала снимаю план — белые линии. Сетку и цвет доснимем сразу после — подскажу, куда навести камеру.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing the plan first — the white lines. The mesh and color come right after — I'll show where to point the camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero capto el plano: las líneas blancas. La malla y el color, justo después: le indicaré hacia dónde apuntar la cámara."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先拍平面图——白线。网格和颜色随后补拍——我会提示把相机对准哪里。"
           }
         }
       }
