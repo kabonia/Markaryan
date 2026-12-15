@@ -7,20 +7,12 @@ import SwiftUI
 // Без своего NavigationStack: экран открывается внутри стека Профиля.
 // Ниже — `NikaMemoryView`, экран макета «Ника · что помнит и что видит»; сюда он ведёт из меню «Ещё».
 
-struct AssistantSettingsView: View {
-    @ObservedObject private var memory = AssistantMemory.shared
-    @ObservedObject private var voice = HumanVoice.shared
+/// «Скорость ответа» (отладка, видна и в TestFlight): сколько прошло от конца фразы до первого звука ответа — последний
+/// замер, из чего он сложился и медиана последних 20. Отдельным видом: перерисовывается только он, когда приходит замер.
+struct AssistantLatencySection: View {
     @ObservedObject private var assistant = VoiceAssistantModel.shared
-    @AppStorage(HumanVoice.voiceKey) private var gender = "female"
-    @AppStorage(HumanVoice.speedKey) private var speed = 1.0
-    @AppStorage(HumanVoice.speakKey) private var speaks = true
-    @AppStorage(VoiceAssistantModel.continuousKey) private var continuous = true
-    @State private var confirmForget = false
-    @State private var previewing = false
-    @State private var previewSerial = 0
 
-    /// Отладка скорости: сколько прошло от конца фразы до первого звука ответа (последний замер и медиана последних).
-    private var latencySection: some View {
+    var body: some View {
         Section {
             if let last = assistant.latency {
                 LabeledContent("Последний ответ", value: VoiceLatency.seconds(last.total))
@@ -41,6 +33,18 @@ struct AssistantSettingsView: View {
         }
         .monospacedDigit()
     }
+}
+
+struct AssistantSettingsView: View {
+    @ObservedObject private var memory = AssistantMemory.shared
+    @ObservedObject private var voice = HumanVoice.shared
+    @AppStorage(HumanVoice.voiceKey) private var gender = "female"
+    @AppStorage(HumanVoice.speedKey) private var speed = 1.0
+    @AppStorage(HumanVoice.speakKey) private var speaks = true
+    @AppStorage(VoiceAssistantModel.continuousKey) private var continuous = true
+    @State private var confirmForget = false
+    @State private var previewing = false
+    @State private var previewSerial = 0
 
     var body: some View {
         List {
@@ -96,7 +100,7 @@ struct AssistantSettingsView: View {
             }
             .tint(Theme.accent)
 
-            latencySection
+            AssistantLatencySection()
 
             Section {
                 TextField(AssistantMemory.defaultName(voice: gender), text: $memory.customName)

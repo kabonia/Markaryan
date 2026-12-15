@@ -2562,6 +2562,15 @@ import os
         voice.showSample((running ? "Ставлю диван у окна в гостиной и открываю 3D." : "Готово: диван у окна в гостиной.").tr)
     }
 
+    /// Снимки экрана: «Скорость ответа» с примером замеров (последний 2,1 с, обычно 2,1 с).
+    func showLatencySample() {
+        let now = Date()
+        for total in [1.9, 2.4, 2.1] {
+            VoiceLatency.record(VoiceLatency(pause: 0.8, server: total - 1.2, voice: 0.4, total: total, at: now, call: true))
+        }
+        latency = VoiceLatency.history.last
+    }
+
     /// Снимки экрана: голосовой режим (звонок) без микрофона — шар и «Слушаю».
     func showCallSample() {
         endConversation()
