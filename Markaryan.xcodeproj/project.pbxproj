@@ -372,6 +372,10 @@
 		AA1000000000000000004E02 /* Markaryan/Core/MEPElectric.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */; };
 		AA1000000000000000004E03 /* Markaryan/Core/MEPChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */; };
 		AA1000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */; };
+		EE1000000000000000000001 /* Markaryan/Core/EngineeringModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000001 /* Markaryan/Core/EngineeringModel.swift */; };
+		EE1000000000000000000002 /* Markaryan/Core/EngineeringBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000002 /* Markaryan/Core/EngineeringBuilder.swift */; };
+		EE1000000000000000000003 /* Markaryan/Core/EngineeringSystems.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000003 /* Markaryan/Core/EngineeringSystems.swift */; };
+		EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */; };
 		AA1000000000000000000D0D /* Markaryan/Core/ElectricPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0D /* Markaryan/Core/ElectricPlan.swift */; };
 		AA1000000000000000000D0E /* Markaryan/Core/TileLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0E /* Markaryan/Core/TileLayout.swift */; };
 		AA1000000000000000000D0F /* Markaryan/Core/PlanDXF.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000D0F /* Markaryan/Core/PlanDXF.swift */; };
@@ -697,6 +701,10 @@
 		AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPElectric.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPChecks.swift; sourceTree = "<group>"; };
 		AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MEPPlumbing.swift; sourceTree = "<group>"; };
+		EE2000000000000000000001 /* Markaryan/Core/EngineeringModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringModel.swift; sourceTree = "<group>"; };
+		EE2000000000000000000002 /* Markaryan/Core/EngineeringBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringBuilder.swift; sourceTree = "<group>"; };
+		EE2000000000000000000003 /* Markaryan/Core/EngineeringSystems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringSystems.swift; sourceTree = "<group>"; };
+		EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringChecks.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D0D /* Markaryan/Core/ElectricPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ElectricPlan.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D0E /* Markaryan/Core/TileLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/TileLayout.swift; sourceTree = "<group>"; };
 		AA2000000000000000000D0F /* Markaryan/Core/PlanDXF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanDXF.swift; sourceTree = "<group>"; };
@@ -1042,6 +1050,10 @@
 				AA2000000000000000004E02 /* Markaryan/Core/MEPElectric.swift */,
 				AA2000000000000000004E03 /* Markaryan/Core/MEPChecks.swift */,
 				AA2000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift */,
+				EE2000000000000000000001 /* Markaryan/Core/EngineeringModel.swift */,
+				EE2000000000000000000002 /* Markaryan/Core/EngineeringBuilder.swift */,
+				EE2000000000000000000003 /* Markaryan/Core/EngineeringSystems.swift */,
+				EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */,
 				AA2000000000000000000D0D /* Markaryan/Core/ElectricPlan.swift */,
 				AA2000000000000000000D0E /* Markaryan/Core/TileLayout.swift */,
 				AA2000000000000000000D0F /* Markaryan/Core/PlanDXF.swift */,
@@ -1688,6 +1700,10 @@
 				AA1000000000000000004E02 /* Markaryan/Core/MEPElectric.swift in Sources */,
 				AA1000000000000000004E03 /* Markaryan/Core/MEPChecks.swift in Sources */,
 				AA1000000000000000004E04 /* Markaryan/Core/MEPPlumbing.swift in Sources */,
+				EE1000000000000000000001 /* Markaryan/Core/EngineeringModel.swift in Sources */,
+				EE1000000000000000000002 /* Markaryan/Core/EngineeringBuilder.swift in Sources */,
+				EE1000000000000000000003 /* Markaryan/Core/EngineeringSystems.swift in Sources */,
+				EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */,
 				AA1000000000000000000D0D /* Markaryan/Core/ElectricPlan.swift in Sources */,
 				AA1000000000000000000D0E /* Markaryan/Core/TileLayout.swift in Sources */,
 				AA1000000000000000000D0F /* Markaryan/Core/PlanDXF.swift in Sources */,
