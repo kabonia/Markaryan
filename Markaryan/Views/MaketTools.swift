@@ -50,7 +50,7 @@ struct MaketCapabilitiesView: View {
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         // Плавающего шара Ники здесь нет, как в макете: свой шар — в «Спросить Нику». Метка встроенного шара прячет
         // плавающий, но не лист Ники; `.hidesAssistantOrb()` спрятал бы и лист — «Спросить Нику» ничего бы не открыл.
         .background { AssistantOrbProbe().accessibilityHidden(true) }
@@ -413,7 +413,7 @@ struct MaketMaterialEntry: View {
                                         Text(MaketWalls.title(index) + " · " + Units.length(side.length))
                                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(Theme.panel, in: Capsule())
+                                            .glassPanel(in: Capsule(), chip: true)
                                             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                                     }
                                     .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -425,7 +425,7 @@ struct MaketMaterialEntry: View {
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .navigationDestination(item: $choice) { item in WallMaterialView(planID: item.planID, wall: item.wall) }
@@ -591,7 +591,7 @@ enum MaketTileMath {
                     line("Примерно", nil, CalculationEngine.money(result.total), accent: true)
                 }
                 .padding(.horizontal, 14)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
                 Text("Цены — ориентир, поправьте под свой магазин. Калькулятор бесплатный.")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -602,7 +602,7 @@ enum MaketTileMath {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
                 MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }
@@ -635,7 +635,7 @@ enum MaketTileMath {
         VStack(alignment: .leading, spacing: 3) {
             Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
             TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
-                .padding(10).background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(10).glassPanel(in: RoundedRectangle(cornerRadius: 12, style: .continuous), chip: true)
         }
     }
 

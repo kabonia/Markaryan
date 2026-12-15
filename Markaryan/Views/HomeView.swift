@@ -1028,7 +1028,7 @@ struct ObjectPassportView: View {
                              : "Паспорт, чек-листы и дневник хранятся только на этом iPhone.").tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Паспорт объекта").helperScreen("Паспорт объекта")
+        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Паспорт объекта").helperScreen("Паспорт объекта")
     }
 }
 
@@ -1258,7 +1258,7 @@ struct ChecklistView: View {
                 }
             }
             Section { Text("Это личный список контроля. Он не заменяет проект, технадзор и условия договора.").font(.footnote).foregroundStyle(Theme.muted) }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Чек‑листы контроля").helperScreen("Чек-листы")
+        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Чек‑листы контроля").helperScreen("Чек-листы")
     }
 
     private func row(_ item: ControlChecklistItem) -> some View {
@@ -1304,7 +1304,7 @@ struct ConstructionDiaryView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Журнал решений").helperScreen("Журнал решений")
+        .scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Журнал решений").helperScreen("Журнал решений")
         .toolbar { if !store.diary.isEmpty { ShareLink(item: diaryText) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Поделиться") } }
     }
     private var diaryText: String {
@@ -1337,7 +1337,7 @@ struct AboutAppView: View {
                 Text("Анонимные технические события (открытие экранов, ошибки) помогают нам исправлять проблемы и не содержат личных данных.")
             }.font(.footnote)
             Section { Text("Версия \(Brand.appVersion)").foregroundStyle(Theme.muted) }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("О приложении").helperScreen("О приложении")
+        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("О приложении").helperScreen("О приложении")
     }
 }
 
@@ -1385,7 +1385,7 @@ struct ProjectHubView: View {
             NavigationLink { ChecklistView() } label: { ProjectHubRow(icon: "checkmark.shield", title: "Чек‑листы контроля", subtitle: "Перед стартом, во время работ и при приёмке") }.buttonStyle(PremiumCardPressStyle())
             ShareLink(item: projectReport, subject: Text("Отчёт по объекту")) { SecondaryActionLabel(title: "Поделиться отчётом по объекту", icon: "square.and.arrow.up") }
             InfoNote(text: "Проект, бюджет и фото хранятся на этом iPhone. Они отправляются исполнителям только после вашего действия.")
-        }.padding(20) }.background(Theme.background).navigationTitle("Мой проект").helperScreen("Мой проект").navigationBarTitleDisplayMode(.inline)
+        }.padding(20) }.background { MeshBackground() }.navigationTitle("Мой проект").helperScreen("Мой проект").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1410,7 +1410,7 @@ struct ProjectPlanView: View {
             Section("Дорожная карта") { ForEach(rows: $store.milestones) { $milestone in
                 Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.caption).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
             } }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("План стройки").helperScreen("План стройки")
+        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("План стройки").helperScreen("План стройки")
     }
 }
 
@@ -1447,7 +1447,7 @@ struct ProjectBudgetTrackerView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Бюджет").helperScreen("Бюджет")
+        .scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Бюджет").helperScreen("Бюджет")
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -1566,7 +1566,7 @@ struct ProjectPhotoDiaryView: View {
                 }
             }.padding(20)
             .readableWidth()
-        }.background(Theme.background).navigationTitle("Фото‑дневник").helperScreen("Фото‑дневник").navigationBarTitleDisplayMode(.inline)
+        }.background { MeshBackground() }.navigationTitle("Фото‑дневник").helperScreen("Фото‑дневник").navigationBarTitleDisplayMode(.inline)
             .onChange(of: item) { _, selected in Task { await importPhoto(selected) } }
             .sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
             .onChange(of: cameraImage) { _, image in

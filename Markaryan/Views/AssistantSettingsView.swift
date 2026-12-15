@@ -325,7 +325,7 @@ struct NikaMemoryView: View {
     var body: some View {
         page
             .scrollIndicators(.hidden)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .hidesFloatingTabBar()
             .navigationDestination(isPresented: $showsSettings) { AssistantSettingsView() }

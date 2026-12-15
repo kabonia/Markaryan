@@ -610,7 +610,7 @@ private struct NikaHintCard: View {
                 .rotationEffect(.degrees(45))
                 .offset(x: onLeft ? tailCenter - 6 : 6 - tailCenter, y: 6)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .compositingGroup()
         .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.07), radius: 3, x: 0, y: 2)
         .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.12), radius: 18, x: 0, y: 16)

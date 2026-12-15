@@ -38,7 +38,7 @@ struct MaketJoinByCodeSheet: View {
                         Text(filled ? String(chars[index]) : " ")
                             .font(.title2.weight(.bold)).monospaced().foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity).frame(height: 54)
-                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .glassPanel(in: RoundedRectangle(cornerRadius: 12, style: .continuous), chip: true)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .strokeBorder(filled || index == chars.count ? Theme.accent : Theme.stroke, lineWidth: filled ? 1.5 : 1)
@@ -68,7 +68,7 @@ struct MaketJoinByCodeSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .presentationDetents([.height(430)])
         .onAppear { focused = true }
     }

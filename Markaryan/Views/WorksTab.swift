@@ -71,7 +71,7 @@ struct WorksTabView: View {
             .padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Работы")
         .navigationDestination(item: $route) { WorksRouteScreen(route: $0) }
@@ -394,7 +394,7 @@ struct WorkScheduleMaketView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             if !items.isEmpty {
                 HStack(alignment: .bottom) {
@@ -409,7 +409,7 @@ struct WorkScheduleMaketView: View {
                         }
                     }
                     .padding(6)
-                    .background(Theme.panel, in: Capsule())
+                    .glassPanel(in: Capsule(), chip: true)
                     .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                     Spacer(minLength: 8)
                     NikaOrbButton()

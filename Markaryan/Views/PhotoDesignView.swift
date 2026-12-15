@@ -497,7 +497,7 @@ struct PhotoDesignView: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
     }
@@ -996,7 +996,7 @@ struct PhotoQualityBanner: View {
         Button(action: action) {
             Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
         }
         .buttonStyle(.plain)
     }

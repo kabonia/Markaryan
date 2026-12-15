@@ -446,7 +446,7 @@ struct PaymentDetailView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             if paid == nil {
                 MWFooterBar(primary: "Перевести".tr, primaryIcon: "paperplane.fill", primaryAction: {
@@ -612,7 +612,7 @@ struct ReceiptsMaketView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Чеки")
@@ -750,7 +750,7 @@ struct PurchaseMaketView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             MWFooterBar(primary: nowSum > 0 ? String(format: "Купить · %@".tr, CalculationEngine.money(nowSum)) : "Список покупок".tr,
                         primaryIcon: nowSum > 0 ? nil : "cart", primaryAction: { openList = true },

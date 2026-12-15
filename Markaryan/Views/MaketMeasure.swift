@@ -258,7 +258,7 @@ struct MaketNumberSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .presentationDetents([.height(500)])
         .onAppear { text = MaketMeasureText.meters(initial) }
     }
@@ -334,14 +334,14 @@ struct MeasureHubView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
                 MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
@@ -386,7 +386,7 @@ struct MeasureTile: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -416,7 +416,7 @@ struct MeasureMethodCard: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(recommended ? Theme.accent : Theme.hairline, lineWidth: recommended ? 2 : 0.75)
@@ -528,7 +528,7 @@ struct MaketManualRoomView: View {
             bottom
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $editing) { draft in
@@ -572,7 +572,7 @@ struct MaketManualRoomView: View {
             TextField("Название, например «Спальня»", text: $name)
                 .font(.body.weight(.semibold))
                 .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(MaketRoomShape.allCases) { item in
@@ -672,7 +672,7 @@ struct MaketManualRoomView: View {
         Button { Haptics.tap(); action() } label: {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -749,7 +749,7 @@ struct MaketOpeningRow: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
         .padding(10)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
     }
 }
@@ -850,7 +850,7 @@ struct MeasureResultView: View {
         Group {
             if let plan { content(plan) } else { MaketEmptyPlot(size: 150) }
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay { MaketSuccess(isPresented: $celebrate) }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
@@ -883,7 +883,7 @@ struct MeasureResultView: View {
                                  title: Units.area(plan.area, digits: 1),
                                  subtitle: sizeLine(plan), onWall: { wall = $0 })
                     .frame(height: 300)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 if !sides.isEmpty {
                     HStack(spacing: 10) {
@@ -896,7 +896,7 @@ struct MeasureResultView: View {
                         Button { wall = check } label: {
                             Text("Сверить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Theme.panel, in: Capsule())
+                                .glassPanel(in: Capsule(), chip: true)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                     }
@@ -970,7 +970,7 @@ struct MeasureResultView: View {
         } label: {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -1043,7 +1043,7 @@ struct MaketPlanPhotoSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .presentationDetents([.height(470), .large])
         .fullScreenCover(isPresented: $reading, onDismiss: markNew) {
             NavigationStack {

@@ -106,7 +106,7 @@ struct LiveHomeView: View {
             .tileScope("liveHome")
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Главная")
         .featureIntro(.home)
@@ -173,7 +173,7 @@ struct LiveHomeView: View {
                             Text(String(format: "%lld кр.".tr, credits)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                         .padding(.horizontal, 10).frame(height: 36)
-                        .background(Theme.panel, in: Capsule())
+                        .glassPanel(in: Capsule(), chip: true)
                         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                     }
@@ -195,7 +195,7 @@ struct LiveHomeView: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 36, height: 36)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
         }
@@ -335,7 +335,7 @@ struct LiveHomeView: View {
             .buttonStyle(PressScaleStyle(scale: 0.98))
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
@@ -410,7 +410,7 @@ struct LiveHomeView: View {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(Theme.panel, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
         }
@@ -530,7 +530,7 @@ struct LiveHomeView: View {
                 }
                 .padding(16)
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)

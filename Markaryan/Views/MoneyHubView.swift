@@ -78,7 +78,7 @@ struct MoneyHubView: View {
             .padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Деньги")
         .navigationDestination(item: $route) { MoneyRouteScreen(route: $0) }

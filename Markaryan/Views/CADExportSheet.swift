@@ -41,7 +41,7 @@ struct CADExportSheet: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(StudioChromeMetrics.cardRadius)

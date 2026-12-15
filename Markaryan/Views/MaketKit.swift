@@ -15,8 +15,17 @@ struct MaketIcon: View {
     var size: CGFloat = 56
 
     var body: some View {
+        if let glass = GlassIcon.name(forAsset: asset) {
+            // «Стекло»: стеклянная плитка набора вместо гипсовой подставки.
+            GlassIconImage(name: glass, size: size, radius: size * 0.28)
+        } else {
+            gypsumIcon
+        }
+    }
+
+    private var gypsumIcon: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-        ZStack {
+        return ZStack {
             shape.fill(Theme.gypsum)
             if UIImage(named: asset) != nil {
                 Image(asset).resizable().interpolation(.high).scaledToFit()
@@ -213,7 +222,7 @@ struct MaketTopBar<Menu: View>: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
@@ -224,7 +233,7 @@ struct MaketTopBar<Menu: View>: View {
                     .font(.headline.weight(.bold))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 48, height: 48)
-                    .background(Theme.panel, in: Circle())
+                    .glassPanel(in: Circle(), chip: true)
                     .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
@@ -238,7 +247,7 @@ struct MaketTopBar<Menu: View>: View {
                 .font(.headline.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 48)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         }
@@ -285,7 +294,7 @@ struct MaketSegments<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(Theme.panel, in: Capsule())
+        .glassPanel(in: Capsule(), chip: true)
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }

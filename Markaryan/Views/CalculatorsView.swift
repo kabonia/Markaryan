@@ -1100,7 +1100,7 @@ struct HouseEstimateView: View {
             if settingsSnapshot != Self.defaultSettings { resetSettingsButton }
         }.padding(20) }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.background).navigationTitle(kind.screenTitle).helperScreen(kind.screenTitle, details: report).navigationBarTitleDisplayMode(.inline)
+            .background { MeshBackground() }.navigationTitle(kind.screenTitle).helperScreen(kind.screenTitle, details: report).navigationBarTitleDisplayMode(.inline)
             .assistantScreen("estimate", title: kind.screenTitle.tr, tools: assistantTools,
                              details: { AssistantScreenText.clip(report) }, snapshot: { voiceSnapshot() },
                              restore: { voiceRestore($0) }, handle: { action in voiceHandle(action) })
@@ -1815,7 +1815,7 @@ struct CalculationHistoryView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-        }.scrollContentBackground(.hidden).background(Theme.background).navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
+        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
     }
 
     /// «Только этот объект», «Все» и калькуляторы, что есть в истории.

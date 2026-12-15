@@ -90,7 +90,7 @@ struct CADCanopySheet: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onDisappear { runner.cancel() }

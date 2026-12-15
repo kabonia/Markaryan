@@ -710,7 +710,7 @@ struct SketchCoach: View {
             }
             .padding(20)
             .frame(maxWidth: 420)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .padding(20)
         }
     }

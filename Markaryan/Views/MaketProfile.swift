@@ -146,7 +146,7 @@ struct MaketProfileView: View {
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Профиль"))
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Профиль")
@@ -181,7 +181,7 @@ struct MaketProfileView: View {
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 
@@ -271,7 +271,7 @@ struct MaketCreditsView: View {
                     price("Кино‑прогулка", MaketPrice.cine(frames: 4), from: true)
                 }
                 .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 header("Пополнить", "оплата через App Store")
                 if packs.isEmpty {
                     HStack(spacing: 8) {
@@ -300,14 +300,14 @@ struct MaketCreditsView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.vertical, 4)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Не получилось — кредиты вернутся сами. Вопросы Нике, скан, рулетка и калькуляторы — бесплатно.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
             .padding(16).padding(.bottom, 90)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             if let product = selected {
                 MaketButton(title: buyTitle(product), icon: billing.busy ? nil : "sparkles", fill: true) {
@@ -487,7 +487,7 @@ struct MaketSettingsView: View {
             }
             .padding(16)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Настройки"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $pickRegion) { RegionPickerView() }
@@ -501,7 +501,7 @@ struct MaketSettingsView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 
@@ -564,11 +564,11 @@ struct MaketNotificationsView: View {
                     Toggle("", isOn: $quiet).labelsHidden().tint(Theme.accent)
                 }
                 .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
             .padding(16)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Уведомления"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -606,7 +606,7 @@ struct MaketNotificationsView: View {
                 }
             }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 }
@@ -760,7 +760,7 @@ struct MaketDataAccountView: View {
             }
             .padding(16)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Данные и аккаунт"))
         .navigationBarTitleDisplayMode(.inline)
         .task { size = await Task.detached(priority: .utility) { AccountData.size() }.value }
@@ -786,7 +786,7 @@ struct MaketDataAccountView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 

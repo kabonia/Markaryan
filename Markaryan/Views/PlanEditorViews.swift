@@ -2064,7 +2064,7 @@ struct OpeningFormView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle(title.tr)
         .navigationBarTitleDisplayMode(.inline)

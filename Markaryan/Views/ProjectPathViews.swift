@@ -818,7 +818,7 @@ struct AppSearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
     }
 
     /// «Все 11 · Закупка 3 · Работы 3 · Фото 4».

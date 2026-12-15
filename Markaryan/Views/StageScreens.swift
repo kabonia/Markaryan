@@ -29,7 +29,7 @@ struct StageScreenView: View {
         GeometryReader { geo in
             let sheetHeight = geo.size.height * 0.6
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 if layout.isEmpty {
                     MaketEmptyPlot(size: 150).padding(.top, 110)
                 } else {
@@ -534,7 +534,7 @@ struct MaketAIPriceSheet: View {
                     .padding(.horizontal, 20).padding(.bottom, 8)
                 }
             }
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationDestination(isPresented: $topUp) { BillingView() }
             .navigationDestination(isPresented: $settings) { AIConsentSettingsView() }
         }
@@ -653,7 +653,7 @@ struct MaketCameraView: View {
                 .font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
     }
 
     private var deniedBody: some View {
@@ -664,7 +664,7 @@ struct MaketCameraView: View {
                     HStack {
                         Button { close() } label: {
                             Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
-                                .frame(width: 48, height: 48).background(Theme.panel, in: Circle())
+                                .frame(width: 48, height: 48).glassPanel(in: Circle(), chip: true)
                                 .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
                         }
                         .accessibilityLabel(Text("Закрыть"))
@@ -699,7 +699,7 @@ struct MaketCameraView: View {
             }
             .padding(20)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if AVCaptureDevice.authorizationStatus(for: .video) == .authorized { granted() }
         }
@@ -771,7 +771,7 @@ struct MaketDemoObjectView: View {
         GeometryReader { geo in
             let sheet: CGFloat = pane == nil ? 190 : geo.size.height * 0.55
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 MaketModelView(layout: layout, rooms: rooms, threeD: threeD, selected: $selected, compactChips: true,
                                insets: EdgeInsets(top: 200, leading: 12, bottom: sheet + 70, trailing: 84))
                     .ignoresSafeArea(edges: .bottom)

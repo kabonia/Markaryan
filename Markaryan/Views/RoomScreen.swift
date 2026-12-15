@@ -36,7 +36,7 @@ struct RoomScreenView: View {
         } else {
             MaketStateView(kind: .empty) { dismiss() }
                 .padding(20)
-                .background { Theme.background.ignoresSafeArea() }
+                .background { MeshBackground() }
         }
     }
 
@@ -47,7 +47,7 @@ struct RoomScreenView: View {
         return GeometryReader { geo in
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.58 : 200
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 Group {
                     switch segment {
                     case .model:
@@ -240,7 +240,7 @@ struct RoomScreenView: View {
                 }
             }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             HStack(spacing: 10) {
                 MaketButton(title: "Рулетка", icon: "ruler", fill: true) { store.showAR = true }
                 MaketButton(title: "Переснять", icon: "viewfinder", primary: false) { store.showRoomScan = true }
@@ -295,7 +295,7 @@ struct RoomScreenView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 if proposal.budgetMax > 0 {
                     HStack(alignment: .firstTextBaseline) {
                         Text(String(format: "%@ целиком, с работами".tr, plan.name.tr)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -304,7 +304,7 @@ struct RoomScreenView: View {
                             .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     }
                     .padding(14)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
             } else {
                 Text("Отделку ещё не выбрали — примерьте её в 3D‑студии или подберите стиль.").font(.subheadline).foregroundStyle(Theme.muted)
@@ -440,7 +440,7 @@ struct MaketAfterInline: View {
                             .background(Theme.assistantTint, in: Capsule())
                     }
                     .padding(12)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             }
@@ -479,7 +479,7 @@ struct WallPickerSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text("Стена под плиткой"))
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -633,7 +633,7 @@ struct WallUnderTileView: View {
             .frame(height: 330)
             .maketSheet()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Стена под плиткой")

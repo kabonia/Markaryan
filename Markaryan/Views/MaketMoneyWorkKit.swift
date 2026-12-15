@@ -234,7 +234,7 @@ struct MWFooterBar: View {
                 }
             }
             .padding(5)
-            .background(Theme.panel, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
             NikaOrbButton()
@@ -311,7 +311,7 @@ struct MWTabTitle: View {
                 Spacer()
                 Button { Haptics.tap(); store.tab = 4 } label: {
                     Image(systemName: "person").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .frame(width: 48, height: 48).background(Theme.panel, in: Circle())
+                        .frame(width: 48, height: 48).glassPanel(in: Circle(), chip: true)
                         .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                         .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
                 }
@@ -337,7 +337,7 @@ struct MWTabTitle: View {
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                 }
                 .padding(.leading, 6).padding(.trailing, 16).frame(minHeight: 48)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
             }

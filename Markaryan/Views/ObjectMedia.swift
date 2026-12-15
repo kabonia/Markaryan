@@ -124,7 +124,7 @@ struct ObjectMediaView: View {
             .padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .bottom) {
                 if selecting { selectBar } else { addBar }
@@ -267,7 +267,7 @@ struct ObjectMediaView: View {
                             Spacer(minLength: 0)
                         }
                         .padding(10)
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -378,7 +378,7 @@ struct ObjectMediaView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
             }
             let known = Set(store.floorPlans.map(\.id))
@@ -407,7 +407,7 @@ struct ObjectMediaView: View {
             }
         }
         .padding(6)
-        .background(Theme.panel, in: Capsule())
+        .glassPanel(in: Capsule(), chip: true)
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
         .padding(.bottom, 12)
@@ -433,7 +433,7 @@ struct ObjectMediaView: View {
             }
         }
         .padding(6)
-        .background(Theme.panel, in: Capsule())
+        .glassPanel(in: Capsule(), chip: true)
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
         .padding(.bottom, 12)
@@ -582,7 +582,7 @@ struct MaketPhotoTagSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text("Куда привязать фото"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -666,7 +666,7 @@ struct MaketPhotoViewer: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text("Фото"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $openWall) {
