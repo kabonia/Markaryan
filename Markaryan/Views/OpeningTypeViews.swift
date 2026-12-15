@@ -316,9 +316,11 @@ struct OpeningTypeSheet: View {
     }
 
     /// Дверь без выбранного типа: межкомнатная из экошпона; шире 1,3 м — двустворчатая; стена по скану толще коробки — с доборами.
-    static func defaultDoor(for segment: PlanSegment, wallThickness: Double? = nil) -> DoorSpec {
+    /// Лидар видел открытое полотно (`scanOpensOut`) — открывание как на скане; видел его из соседней комнаты — зеркально.
+    static func defaultDoor(for segment: PlanSegment, wallThickness: Double? = nil, twin: PlanSegment? = nil) -> DoorSpec {
         var spec = Self.door(.interior, .ecoVeneer, leaves: segment.length > 1.3 ? 2 : 1)
         if let wallThickness { spec.extensionCm = DoorSpec.suggestedExtensionCm(wallThickness: wallThickness) }
+        if let out = segment.scanOpensOut ?? twin?.scanOpensOut.map({ !$0 }) { spec.opensOut = out }
         return spec
     }
 
@@ -330,7 +332,8 @@ struct OpeningTypeSheet: View {
         kind = segment.kind
         window = segment.window ?? Self.defaultWindow(for: segment)
         // Тип общей двери мог быть выбран со стороны соседней комнаты — он и показывается.
-        door = segment.door ?? twinSegment?.door.map { Self.twinDoor($0) } ?? Self.defaultDoor(for: segment, wallThickness: scannedWall)
+        door = segment.door ?? twinSegment?.door.map { Self.twinDoor($0) }
+            ?? Self.defaultDoor(for: segment, wallThickness: scannedWall, twin: twinSegment)
     }
 
     private func save() {

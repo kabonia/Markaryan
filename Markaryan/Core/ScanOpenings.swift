@@ -1,8 +1,9 @@
 import Foundation
 
 /// Проёмы плана по сетке лидара после скана. Окна и проходы без дверей — точно по откосам: RoomPlan ставит их с ошибкой
-/// в 5–20 см. Двери с полотном не трогаются: у них видна коробка, а план хранит проём в стене. Зеркало, которое RoomPlan
-/// принял за окно, дверь или проход, из плана уходит: откосов у него нет, а за стеной лидар видит отражение комнаты.
+/// в 5–20 см. У дверей с полотном размер не трогается (видна коробка, а план хранит проём в стене), но если полотно
+/// было открыто, по нему видно петли и сторону открывания (`ScanDoors`). Зеркало, которое RoomPlan принял за окно,
+/// дверь или проход, из плана уходит: откосов у него нет, а за стеной лидар видит отражение комнаты.
 enum ScanOpenings {
     struct Report: Equatable {
         /// Окна и проходы, у которых поправлен размер.
@@ -11,7 +12,11 @@ enum ScanOpenings {
         var largest = 0.0
         /// Зеркала, убранные из проёмов.
         var mirrors = 0
-        var isEmpty: Bool { resized == 0 && mirrors == 0 }
+        /// Двери, у которых по открытому полотну видно петли и сторону открывания.
+        var swings = 0
+        /// Из них открываются наружу.
+        var outward = 0
+        var isEmpty: Bool { resized == 0 && mirrors == 0 && swings == 0 }
     }
 
     struct Result {
@@ -73,6 +78,9 @@ enum ScanOpenings {
         }
         var done = Set<UUID>()
         let ceiling = max(1.5, plan.ceilingHeight)
+        // Предметы скана (шкаф, холодильник у двери) и колонны: их бок — не полотно.
+        let things = plan.objects.map { PlanRect(center: $0.center, width: $0.width, depth: $0.depth, rotation: $0.rotation) }
+            + plan.columns.map { PlanRect(center: $0.center, width: $0.width, depth: $0.depth, rotation: $0.rotation) }
         // Сначала стены по контуру: проём в перегородке виден с обеих сторон, разбирается один раз.
         for side in sides.sorted(by: { !$0.isPartition && $1.isPartition }) {
             let onWall = (side.doors + side.windows).sorted { $0.from < $1.from }
@@ -105,7 +113,17 @@ enum ScanOpenings {
                         continue
                     }
                 }
-                guard segment.kind != .door else { continue }
+                if segment.kind == .door {
+                    // Проём в перегородке смотрит в эту же комнату с обеих сторон — «внутрь» у него нет.
+                    guard !side.isPartition,
+                          let hung = hung(segment, from: opening.from, to: opening.to, side: side, plane: plane, points: points,
+                                          reveals: reveals, top: top, things: things) else { continue }
+                    result.plan.segments[index] = hung
+                    result.updated.append(hung)
+                    result.report.swings += 1
+                    if hung.scanOpensOut == true { result.report.outward += 1 }
+                    continue
+                }
                 let others = onWall.filter { $0.segment.id != segment.id }
                 guard let fixed = resized(segment, opening: opening, side: side, reveals: reveals, samples: samples,
                                           bottom: bottom, top: top, others: others) else { continue }
@@ -116,6 +134,37 @@ enum ScanOpenings {
             }
         }
         return result
+    }
+
+    /// Дверь, открытая во время скана: петли — в начало сегмента (`start`, так их рисует план), сторона — в
+    /// `scanOpensOut`. Края проёма — по откосам коробки, если они видны рядом с планом; толщина стены — по их глубине.
+    /// Полотна не видно (закрыта, открыта на 180°, загорожена) — nil, дверь как была.
+    private static func hung(_ segment: PlanSegment, from planFrom: Double, to planTo: Double, side: WallSide,
+                             plane: ScanMirrors.Plane, points: [SurfacePoint], reveals: ScanMirrors.Reveals, top: Double,
+                             things: [PlanRect]) -> PlanSegment? {
+        var from = planFrom, to = planTo
+        if let left = reveals.left, left.real, abs(left.at - from) <= 0.15 { from = left.at }
+        if let right = reveals.right, right.real, abs(right.at - to) <= 0.15 { to = right.at }
+        let depth = max(reveals.left.map { $0.real ? $0.depth : 0 } ?? 0, reveals.right.map { $0.real ? $0.depth : 0 } ?? 0)
+        var samples: [WallSample] = []
+        for point in points {
+            let w = plane.sample(point)
+            guard abs(w.nz) < 0.3, w.s >= from - 1.3, w.s <= to + 1.3, w.r >= -1.6, w.r <= 1.3, w.h >= 0.25,
+                  w.h <= top + 0.75 else { continue }
+            samples.append(w)
+        }
+        let blocked: (Double, Double) -> Bool = { s, r in
+            let p = plane.origin + plane.along * s + plane.normal * r
+            let q = PlanPoint(x: p.x, y: p.y)
+            return things.contains { $0.contains(q, margin: 0.03) }
+        }
+        guard let swing = ScanDoors.swing(samples, from: from, to: to, top: top, jambDepth: depth >= 0.03 ? depth : 0.3,
+                                          blocked: blocked) else { return nil }
+        var hung = segment
+        let startAtFrom = side.project(segment.start).along <= side.project(segment.end).along
+        if startAtFrom != swing.hingeAtFrom { swap(&hung.start, &hung.end) }
+        hung.scanOpensOut = !swing.inward
+        return hung.start == segment.start && hung.scanOpensOut == segment.scanOpensOut ? nil : hung
     }
 
     /// Поверхность стены по сетке у проёма: самый частый отступ граней, смотрящих в комнату, в ±15 см от линии плана —

@@ -1122,7 +1122,11 @@ struct RoomScanView: View {
                 found.proposals = []
                 found = PlanEditor.renumbered(found, from: committed)
                 saved.features = PlanFeatures.merge(saved.features, adding: found.features)
-                if let survey = found.survey { saved.survey = survey }
+                if let survey = found.survey {
+                    saved.survey = survey
+                    // Высоту потолка после сохранения не меняли руками — она по сетке лидара.
+                    if saved.ceilingHeight == committed.ceilingHeight { saved = saved.withScannedCeiling(survey.height) }
+                }
                 store.savePlan(saved)
             }
         }
@@ -2615,6 +2619,8 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     @Published var foundColumns = 0
     /// Окна и проходы, поправленные по откосам, и зеркала, которые RoomPlan принял за проёмы (сетка лидара).
     @Published var openings = ScanOpenings.Report()
+    /// Высота потолка по сетке лидара, если она поправила высоту плана (по стенам RoomPlan), м.
+    @Published var measuredCeiling: Double?
     /// Сколько деталей нашли скан и ИИ (короба, балки, плинтусы, розетки…).
     @Published var foundDetails = 0
     /// Мелкие детали по кадрам не разобраны (нет сети, сервера, кредитов) — пояснение под списком деталей.
@@ -2743,7 +2749,15 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
             late(plan.id, added, survey)
             self.late = nil
         }
-        if let survey { plan.survey = survey }
+        if let survey {
+            plan.survey = survey
+            // Высота потолка — по сетке лидара (точнее стен RoomPlan); стены до потолка — до неё же.
+            let measured = plan.withScannedCeiling(survey.height)
+            if measured.ceilingHeight != plan.ceilingHeight {
+                plan = measured
+                measuredCeiling = measured.ceilingHeight
+            }
+        }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             plan.features = PlanFeatures.merge(plan.features, adding: added)
             foundDetails = added.count
@@ -3004,6 +3018,10 @@ struct ScanReviewView: View {
                                     openings.resized, max(2, Int((openings.largest * 100).rounded()))))
             }
             if openings.mirrors > 0 { parts.append(String(format: "Зеркала — не проёмы: убрано %lld.".tr, openings.mirrors)) }
+            if openings.swings > 0 {
+                parts.append(String(format: "Двери по открытому полотну — петли и сторона открывания: %lld.".tr, openings.swings))
+            }
+            if let height = model.measuredCeiling { parts.append(String(format: "Высота потолка по сетке лидара: %@.".tr, Units.length(height))) }
             let count = model.columnsInPlan.count
             parts.append(count == 0 ? "Колонн не нашли — добавьте их, если они есть.".tr
                                     : String(format: "Колонн и пилонов: %lld — проверьте, всё ли верно.".tr, count))
