@@ -84,10 +84,11 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
       - name: Сборка приложения
+        # ONLY_ACTIVE_ARCH=YES: Release для симулятора иначе собирает и arm64, и x86_64 (больше часа вместо ~20 мин).
         run: |
           set -o pipefail
           xcodebuild -project "$APPDIR/Markaryan.xcodeproj" -scheme Markaryan -configuration "$CONFIG" \
-            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
           tail -3 build.log
       - name: Сборка UI‑теста
@@ -117,11 +118,17 @@ jobs:
             hot=0; samples=0; seen=""; starts=0
             while true; do
               PID=$(pgrep -f "$EXE.app/$EXE" | head -1)
-              # Новый процесс — стек главного потока за первые 3 с запуска (до трёх запусков).
+              # Новый процесс — стек главного потока за первые 6 с запуска (до трёх запусков): заставка и сборка главной.
               if [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
                 seen="$PID"; starts=$((starts+1))
-                sample "$PID" 3 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
+                sample "$PID" 6 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
               fi
+              # Тест просит стек (файл sample-request-<имя>): sample на 5 с, например в простое на главной.
+              for req in "$OUT"/sample-request-*; do
+                [ -f "$req" ] || continue
+                name="${req##*/sample-request-}"; rm -f "$req"
+                [ -n "$PID" ] && sample "$PID" 5 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+              done
               if [ -n "$PID" ]; then
                 CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
                 echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID" >> "$OUT/cpu.tsv"
@@ -220,10 +227,27 @@ jobs:
                   if nm.startswith('tab_'): nm = 'вкладка ' + tabs.get(nm[4:], nm[4:])
                   extra.append(f"переход {nm}: главный поток {float(a[1])*1000:.0f} мс")
           extra.append(f"зависаний >100 мс: {len(hangs)}, сумма {sum(h for _, h in hangs):.2f} с, макс {max((h for _, h in hangs), default=0):.2f} с")
+          # Простой на главной: CPU между отметками 13-idle-start и 13-idle-20s (20 с без касаний).
+          marks = {name: t for (t, name, st, note) in steps}
+          if '13-idle-start' in marks and '13-idle-20s' in marks:
+              w = [c[1] for c in cpu if marks['13-idle-start'] <= c[0] <= marks['13-idle-20s']]
+              if w: extra.append(f"простой на главной 20 с: CPU ср {sum(w)/len(w):.0f} %, макс {max(w):.0f} % ({len(w)} замеров)")
           s = '\n'.join(rows) + '\n' + '\n'.join(extra) + '\n'
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
           PY
+          for f in "$OUT"/idle-sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "===== ПРОСТОЙ: самое частое на вершине стека ($f)"
+            awk '/Sort by top of stack/{p=1} p' "$f" | head -45 | cut -c1-200
+            echo "===== ПРОСТОЙ: главный поток ($f)"
+            awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>120{exit}' | cut -c1-220 || true
+          done
+          for f in "$OUT"/launch-sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "===== ЗАПУСК: самое частое на вершине стека ($f)"
+            awk '/Sort by top of stack/{p=1} p' "$f" | head -35 | cut -c1-200
+          done
           for f in "$OUT"/launch-sample-1.txt "$OUT"/sample-*.txt; do
             [ -f "$f" ] || continue
             echo "===== MAIN THREAD $f"
@@ -235,7 +259,7 @@ jobs:
       - name: В ветку
         if: always()
         run: |
-          rm -rf /tmp/out && mkdir -p /tmp/out && cp shots/*.jpg shots/*.txt shots/*.tsv /tmp/out/ 2>/dev/null || true
+          rm -rf /tmp/out && mkdir -p /tmp/out && cp shots/*.jpg shots/*.txt shots/*.tsv shots/*.log /tmp/out/ 2>/dev/null || true
           cd /tmp/out && git init -q && git checkout -q -b "$TARGET"
           git config user.name "qa-launch"; git config user.email "qa-launch@users.noreply.github.com"
           git add -A && git commit -qm "Проверка запуска и прохода по экранам"
