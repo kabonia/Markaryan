@@ -23234,29 +23234,6 @@
         }
       }
     },
-    "В объекте «%@»": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In project “%@”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En el proyecto «%@»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "项目“%@”中"
-          }
-        }
-      }
-    },
     "В очереди": {
       "extractionState": "manual",
       "localizations": {
@@ -60238,6 +60215,28 @@
         }
       }
     },
+    "Ещё %lld фото": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fotos más"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 张照片"
+          }
+        }
+      }
+    },
     "Ещё вариант": {
       "extractionState": "manual",
       "localizations": {
@@ -79349,6 +79348,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "卡卢加州"
+          }
+        }
+      }
+    },
+    "Калькулятор": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculator"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculadora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器"
           }
         }
       }
@@ -143200,6 +143221,28 @@
         }
       }
     },
+    "Плитка, смеситель, задача…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile, faucet, task…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo, grifo, tarea…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖、水龙头、任务…"
+          }
+        }
+      }
+    },
     "Плитка, стяжка, штукатурка, краска, гипсокартон — по размерам скана": {
       "extractionState": "manual",
       "localizations": {
@@ -151771,28 +151814,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "购买未通过 Apple 验证。"
-          }
-        }
-      }
-    },
-    "Покупка, задача, фото, комната, функция": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Purchase, task, photo, room, feature"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compra, tarea, foto, habitación, función"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "采购、任务、照片、房间、功能"
           }
         }
       }
@@ -161673,6 +161694,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "核查估价单"
+          }
+        }
+      }
+    },
+    "Проверить смету бригады": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the crew’s quote"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el presupuesto de la cuadrilla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核查施工队报价"
           }
         }
       }
@@ -196242,28 +196285,6 @@
         }
       }
     },
-    "Спросить %@ про «%@»": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask %@ about “%@”"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preguntar %@ sobre «%@»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "问%@关于“%@”"
-          }
-        }
-      }
-    },
     "Спросить ИИ": {
       "extractionState": "manual",
       "localizations": {
@@ -196310,6 +196331,28 @@
         }
       }
     },
+    "Спросить Макса про %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Max about %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar a Max sobre %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问 Max 关于 %@"
+          }
+        }
+      }
+    },
     "Спросить Нику": {
       "extractionState": "manual",
       "localizations": {
@@ -196329,6 +196372,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "问 Nika"
+          }
+        }
+      }
+    },
+    "Спросить Нику про %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Nika about %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar a Nika sobre %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问 Nika 关于 %@"
           }
         }
       }
@@ -196398,6 +196463,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "询问支持助手"
+          }
+        }
+      }
+    },
+    "Спросить помощника про %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask the assistant about %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar al asistente sobre %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问助手关于 %@"
           }
         }
       }
@@ -203035,6 +203122,28 @@
         }
       }
     },
+    "Стяжка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrapiso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找平层"
+          }
+        }
+      }
+    },
     "Стяжка ЦПС до 60 мм": {
       "extractionState": "manual",
       "localizations": {
@@ -204609,6 +204718,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片计数可快速核对到货数量，但不能替代正式验收。物品摆放过密时，AI 可能漏计或重复计数，请检查标记并轻点修正。"
+          }
+        }
+      }
+    },
+    "Счёт штук": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contar piezas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计数"
           }
         }
       }
@@ -231818,6 +231949,28 @@
         }
       }
     },
+    "Штрихкод": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barcode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de barras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条形码"
+          }
+        }
+      }
+    },
     "Штрихкоды": {
       "extractionState": "manual",
       "localizations": {
@@ -236721,28 +236874,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费"
-          }
-        }
-      }
-    },
-    "бесплатно · %lld в день": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "free · %lld a day"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "gratis · %lld al día"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "免费 · 每天 %lld 次"
           }
         }
       }
@@ -243726,6 +243857,28 @@
         }
       }
     },
+    "и грунт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plus primer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e imprimación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "及底漆"
+          }
+        }
+      }
+    },
     "и ещё %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -243745,6 +243898,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "还有 %lld 项"
+          }
+        }
+      }
+    },
+    "и клей, затирка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plus adhesive, grout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y adhesivo, junta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "及胶粘剂、填缝剂"
+          }
+        }
+      }
+    },
+    "и подложка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plus underlay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y base aislante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "及地垫"
           }
         }
       }
@@ -244801,6 +244998,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "相机"
+          }
+        }
+      }
+    },
+    "камерой iPhone · бесплатно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with the iPhone camera · free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con la cámara del iPhone · gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone 相机 · 免费"
           }
         }
       }
@@ -255540,6 +255759,28 @@
         }
       }
     },
+    "по фото или PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from a photo or PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por foto o PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过照片或 PDF"
+          }
+        }
+      }
+    },
     "по фото плана": {
       "extractionState": "manual",
       "localizations": {
@@ -259695,6 +259936,28 @@
         }
       }
     },
+    "рулоны": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rolls"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rollos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卷数"
+          }
+        }
+      }
+    },
     "рынок %@ за ед.": {
       "extractionState": "manual",
       "localizations": {
@@ -261731,6 +261994,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "冷热混水阀，中心距 150"
+          }
+        }
+      }
+    },
+    "смесь, мешки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mix, bags"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mezcla, sacos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "砂浆、袋数"
           }
         }
       }

@@ -159,6 +159,7 @@ private struct NikaRevealText: View {
         let count = words.count
         if shownAt.count > count { shownAt.removeLast(shownAt.count - count) }
         var next = max(Date(), (shownAt.last ?? .distantPast).addingTimeInterval(0.06))
+        if shownAt.count < count { settled = false }
         while shownAt.count < count {
             shownAt.append(next)
             next = next.addingTimeInterval(0.06)
