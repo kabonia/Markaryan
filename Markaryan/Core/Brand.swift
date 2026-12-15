@@ -521,21 +521,26 @@ struct LocalThumbnail: View {
     let url: URL?
     var maxPixel: CGFloat = 900
     @State private var image: UIImage?
+    /// Файла нет или он не читается — значок вместо вечного спиннера.
+    @State private var failed = false
 
     var body: some View {
         ZStack {
             Theme.panelRaised
             if let image {
                 Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+            } else if failed {
+                Image(systemName: "photo").font(.title3).foregroundStyle(Theme.muted)
             } else {
                 ProgressView().tint(Theme.orange)
             }
         }
         .task(id: url) {
-            guard let url else { return }
+            guard let url else { failed = true; return }
+            failed = false
             let pixel = maxPixel
             let loaded = await Task.detached(priority: .userInitiated) { ThumbnailCache.shared.image(for: url, maxPixel: pixel) }.value
-            withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+            withAnimation(.easeOut(duration: 0.2)) { image = loaded; failed = loaded == nil }
         }
     }
 }

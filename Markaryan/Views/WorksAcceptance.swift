@@ -261,17 +261,6 @@ struct RemarkEditor: View {
                     if hasDue {
                         DatePicker("До", selection: $due, in: Date()..., displayedComponents: .date)
                     }
-                    HStack(spacing: 10) {
-                        Image(systemName: "sparkles").foregroundStyle(Theme.assistant)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Найти другие дефекты").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
-                            Text("ИИ отметит их на этом фото").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        Text("скоро").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(14)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
                 .padding(20)
             }
@@ -525,14 +514,6 @@ struct DailyReportsView: View {
                 MaketTopBar(title: "Отчёты мастера".tr, subtitle: store.projectDisplayName, trailingSymbol: "plus", back: { dismiss() }) {
                     Button { creating = true } label: { Label("Отчёт за день", systemImage: "plus") }
                 }
-                HStack(spacing: 10) {
-                    Image(systemName: "link").foregroundStyle(Theme.muted)
-                    Text("Ссылка для мастера — отчёт без приложения").font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text("скоро").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
-                }
                 if reports.isEmpty {
                     VStack(spacing: 12) {
                         MaketIcon(asset: "i3d_photo_diary", symbol: "doc.text", size: 84)
@@ -745,6 +726,7 @@ struct DailyReportEditor: View {
                         report.lines.append(DailyReport.Line(title: title))
                         newLine = ""
                     } label: { Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent) }
+                    .accessibilityLabel("Добавить")
                 }
             } header: { Text("Сделано") }
             Section {
@@ -828,7 +810,7 @@ struct AcceptanceHubView: View {
                     }
                     .buttonStyle(MaketPressStyle())
                 }
-                Label("Подписи — на этом iPhone. Синхронизация подписей между телефонами — скоро.", systemImage: "info.circle")
+                Label("Подписи хранятся на этом iPhone.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
@@ -944,7 +926,7 @@ struct AcceptanceActView: View {
                             data: act.executorSignature, at: act.executorSignedAt, signer: .executor)
                 }
                 .padding(.horizontal, 16).softCard(radius: 24)
-                Label("Мастер подписывает на этом телефоне. Подпись по ссылке и синхронизация между телефонами — скоро.", systemImage: "info.circle")
+                Label("Мастер подписывает на этом телефоне.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if act.signedByBoth {
                     Label("Подписано обоими — не забудьте отметить оплату этапа в «Деньгах»", systemImage: "banknote")

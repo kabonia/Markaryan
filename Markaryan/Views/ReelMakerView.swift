@@ -559,6 +559,7 @@ struct ReelMakerView: View {
             Image(systemName: symbol).font(.caption2.weight(.bold)).frame(width: 22, height: 22)
                 .foregroundStyle(enabled ? Theme.accent : Theme.faint)
                 .background(Theme.accentTint.opacity(enabled ? 1 : 0.4), in: Circle())
+                .tapArea(8)
         }
         .buttonStyle(.plain).disabled(!enabled)
         .accessibilityLabel(label.tr)

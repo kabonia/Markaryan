@@ -175,8 +175,8 @@ struct WorksTabView: View {
                     }
                     Spacer(minLength: 4)
                     if let phone = member.phone, !phone.isEmpty {
-                        circle("phone") { ContactActions.call(name: member.name, phone: phone) }
-                        circle("message") { ContactActions.sms(phone: phone, body: nil) }
+                        circle("phone", "Позвонить") { ContactActions.call(name: member.name, phone: phone) }
+                        circle("message", "Написать") { ContactActions.sms(phone: phone, body: nil) }
                     }
                 }
             } else {
@@ -207,12 +207,13 @@ struct WorksTabView: View {
         .softCard(radius: 28)
     }
 
-    private func circle(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func circle(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
                 .frame(width: 48, height: 48).background(Theme.accentTint, in: Circle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text(label))
     }
 
     // MARK: Ждут вас
