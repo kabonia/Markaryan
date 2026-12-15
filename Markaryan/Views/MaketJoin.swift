@@ -18,6 +18,7 @@ struct MaketJoinByCodeSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Открыть по коду").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 Text("Код даёт хозяин объекта — в «Доступ» на объекте").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ZStack {
                 TextField("", text: $code)

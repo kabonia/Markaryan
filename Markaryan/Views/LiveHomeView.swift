@@ -33,6 +33,9 @@ struct LiveHomeView: View {
     @State private var showDemo = false
     @State private var showMedia = false
     @State private var showDocs = false
+    @State private var showRenders = false
+    @State private var showVariants = false
+    @State private var show3D = false
     @State private var showTeam = false
     @State private var sending = false
     @ObservedObject private var billing = BillingCenter.shared
@@ -78,7 +81,9 @@ struct LiveHomeView: View {
                     welcomeGrid.maketAppear(1)
                 } else {
                     hero(path).maketAppear(1)
+                    MaketOnSiteRow()
                     nextCard(blank: blank).maketAppear(2)
+                    MaketNikaHint()
                 }
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
@@ -117,9 +122,17 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
         .navigationDestination(isPresented: $showMedia) { ObjectMediaView() }
-        .navigationDestination(isPresented: $showDocs) { ObjectMediaView(filter: .docs) }
+        .navigationDestination(isPresented: $showDocs) { MaketObjectDocsView() }
+        .navigationDestination(isPresented: $showRenders) { MaketObjectRendersView() }
+        .navigationDestination(isPresented: $showVariants) { MaketObjectVariantsView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         .sheet(isPresented: $sending) { ExportSendSheet(planID: nil) }
+        // «3D» на карточке квартиры — макет на весь экран с выбором комнаты.
+        .fullScreenCover(isPresented: $show3D) {
+            MaketHome3DView(walk: { openWalk() }, studio: { id in
+                if let id, let plan = store.floorPlans.first(where: { $0.id == id }) { openStudio(plan) } else { openStudioOrDemo() }
+            })
+        }
         .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
@@ -159,7 +172,7 @@ struct LiveHomeView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Image(systemName: hello.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.Glass.sandGlow)
-                        Text(hello.text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        MaketGreeting(text: hello.text)
                     }
                     if first {
                         Text("Добро пожаловать").font(.system(size: 28, weight: .heavy)).tracking(-0.7)
@@ -235,7 +248,7 @@ struct LiveHomeView: View {
                 HStack(spacing: 8) {
                     statusChip(path)
                     Spacer(minLength: 6)
-                    Button { Haptics.tap(); openStudioOrDemo() } label: {
+                    Button { Haptics.tap(); show3D = true } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
                             Text(verbatim: "3D").font(.footnote.weight(.semibold))
@@ -245,7 +258,7 @@ struct LiveHomeView: View {
                         .glassSurface(in: Capsule())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.94))
-                    .accessibilityLabel(Text("3D‑студия"))
+                    .accessibilityLabel(Text("Квартира в 3D на весь экран"))
                 }
                 .padding(14)
             }
@@ -329,7 +342,7 @@ struct LiveHomeView: View {
 
     private func nextCard(blank: Bool) -> some View {
         let next = nowStep(blank: blank)
-        let due = store.projectTasks.filter { $0.status != .done }.compactMap(\.dueDate).min()
+        let due = Self.nextTask(store.projectTasks)?.dueDate
         let kicker = due.map { String(format: "Дальше · %@".tr, $0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) } ?? "Дальше".tr
         return Button { Haptics.tap(); run(next.action) } label: {
             HStack(spacing: 12) {
@@ -368,15 +381,15 @@ struct LiveHomeView: View {
                 .accessibilityAddTraits(.isHeader)
             MaketGlassShelf(title: "Обмер и 3D", status: measured, tone: .mint, items: [
                 MaketGlassFunction(id: "scan", icon: "scan", title: "Скан", note: "камерой") { scan() },
-                MaketGlassFunction(id: "ruler", icon: "ruler", title: "Рулетка", note: "вручную") { showManualRoom = true },
+                MaketGlassFunction(id: "ruler", icon: "ruler", title: "Рулетка", note: "AR‑камерой") { store.showAR = true },
                 MaketGlassFunction(id: "planfoto", icon: "planfoto", title: "План", note: "по фото") { showPlanFromImage = true },
                 MaketGlassFunction(id: "tour", icon: "tour", title: "3D‑тур", note: "прогулка") { openWalk() }
             ], startIndex: 0).maketAppear(3)
             MaketGlassShelf(title: "Дизайн", status: design, tone: .peach, items: [
                 MaketGlassFunction(id: "dphoto", icon: "dphoto", title: "Дизайн", note: "по фото") { showPhotoDesign = true },
-                MaketGlassFunction(id: "render", icon: "render", title: "Рендер", note: "как будет") { open("live360") },
+                MaketGlassFunction(id: "render", icon: "render", title: "Рендер", note: "как будет") { showRenders = true },
                 MaketGlassFunction(id: "mats", icon: "mats", title: "Материалы", note: "каталог") { open("materials") },
-                MaketGlassFunction(id: "variants", icon: "variants", title: "Варианты", note: "по скану") { open("roomDesign") }
+                MaketGlassFunction(id: "variants", icon: "variants", title: "Варианты", note: path.designs > 0 ? String(format: "комнат: %lld".tr, path.designs) : "дизайна") { showVariants = true }
             ], startIndex: 4).maketAppear(4)
             MaketGlassShelf(title: "Смета и покупки", status: money, tone: .sky, items: [
                 MaketGlassFunction(id: "smeta", icon: "smeta", title: "Смета", note: "по комнатам") {
@@ -450,15 +463,7 @@ struct LiveHomeView: View {
                              action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    MaketIcon(asset: asset, symbol: symbol, size: 64)
-                    Spacer(minLength: 4)
-                    if let badge {
-                        Text(badge.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 9).padding(.vertical, 4)
-                            .background(Theme.accentTint, in: Capsule())
-                    }
-                }
+                MaketBadgedRow(badge: badge) { MaketIcon(asset: asset, symbol: symbol, size: 64) }
                 Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
                 aiNote(note, ai: ai).font(.footnote).lineLimit(2)
             }
@@ -585,8 +590,7 @@ struct LiveHomeView: View {
 
     /// Ближайшая открытая задача со сроком → иначе пустой объект — начать проект → иначе следующий этап пути.
     private func nowStep(blank: Bool) -> (item: LiveHomeNowItem, action: NowAction) {
-        let dated = store.projectTasks.filter { $0.status != .done && $0.dueDate != nil }
-        if let task = dated.min(by: { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }), let due = task.dueDate {
+        if let task = Self.nextTask(store.projectTasks), let due = task.dueDate {
             let overdue = due < Calendar.current.startOfDay(for: .now)
             let when = Calendar.current.isDateInToday(due) ? "Сегодня".tr.lowercased() : due.formatted(date: .abbreviated, time: .omitted)
             return (LiveHomeNowItem(symbol: "checklist", palette: .orange, title: task.title,
@@ -608,6 +612,13 @@ struct LiveHomeView: View {
         case .smeta: return (LiveHomeNowItem(symbol: "rublesign", palette: .green, title: title, subtitle: "", button: "Смета"), .tab(1))
         default: return (LiveHomeNowItem(symbol: "building.2.fill", palette: .amber, title: title, subtitle: "", button: "Открыть"), .object)
         }
+    }
+
+    /// Ближайшее дело со сроком: сначала ещё не начатые (то, что уже идёт, — в строке «Сейчас на объекте»).
+    static func nextTask(_ tasks: [ProjectTask]) -> ProjectTask? {
+        let dated = tasks.filter { $0.status != .done && $0.dueDate != nil }
+        let planned = dated.filter { $0.status != .inProgress }
+        return (planned.isEmpty ? dated : planned).min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
     }
 
     private func run(_ action: NowAction) {

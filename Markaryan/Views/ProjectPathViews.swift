@@ -733,16 +733,18 @@ private struct AppSearchTool: Identifiable {
     var ai = false
     /// Что откроется на самом деле, если в приложении инструмент зовётся иначе (русский ключ, для VoiceOver).
     var hint: String? = nil
+    /// Стеклянный значок «Стекла» (`glass-…`).
+    var glass: String? = nil
 
     static let all: [AppSearchTool] = [
-        AppSearchTool(id: "ruler", title: "Рулетка", symbol: "ruler"),
-        AppSearchTool(id: "area", title: "Площадь", symbol: "cube"),
-        AppSearchTool(id: "scan", title: "Скан", symbol: "viewfinder"),
-        AppSearchTool(id: "level", title: "Уровень", symbol: "level", hint: "Приёмка без приёмщика"),
-        AppSearchTool(id: "barcode", title: "Штрихкод", symbol: "barcode", hint: "Список покупок"),
-        AppSearchTool(id: "receipt", title: "Чек", symbol: "receipt"),
-        AppSearchTool(id: "pano", title: "Панорама", symbol: "pano"),
-        AppSearchTool(id: "count", title: "Счёт штук", symbol: "circle.grid.2x2", ai: true),
+        AppSearchTool(id: "ruler", title: "Рулетка", symbol: "ruler", glass: "glass-ruler"),
+        AppSearchTool(id: "area", title: "Площадь", symbol: "cube", glass: "glass-photomeasure"),
+        AppSearchTool(id: "scan", title: "Скан", symbol: "viewfinder", glass: "glass-scan"),
+        AppSearchTool(id: "level", title: "Уровень", symbol: "level", hint: "Приёмка без приёмщика", glass: "glass-shield"),
+        AppSearchTool(id: "barcode", title: "Штрихкод", symbol: "barcode", hint: "Список покупок", glass: "glass-cart"),
+        AppSearchTool(id: "receipt", title: "Чек", symbol: "receipt", glass: "glass-receipt"),
+        AppSearchTool(id: "pano", title: "Панорама", symbol: "pano", glass: "glass-tour"),
+        AppSearchTool(id: "count", title: "Счёт штук", symbol: "circle.grid.2x2", ai: true, glass: "glass-count"),
     ]
 }
 
@@ -892,7 +894,7 @@ struct AppSearchView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground(intensity: 0.8).ignoresSafeArea() }
         .navigationTitle("Поиск")
         .toolbar(.hidden, for: .navigationBar)
         // Найденное — без вкладок, как в макете «Результаты».
@@ -1413,9 +1415,7 @@ private struct AppSearchField: View {
         .padding(.leading, 15)
         .padding(.trailing, 6)
         .frame(height: 50)
-        .background(Theme.panel, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
-        .appSearchShadow()
+        .glassPanel(in: Capsule(), chip: true)
     }
 
     /// Значок и само поле; касание мимо текста тоже ставит курсор.
@@ -1527,7 +1527,7 @@ private struct AppSearchRecentChip: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background(NikaInk.panel2, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             .tapArea(5, .vertical)
         }
@@ -1573,12 +1573,16 @@ private struct AppSearchToolTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: tool.symbol)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(tool.ai ? Theme.assistant : NikaInk.accentInk)
-                    .frame(width: 36, height: 36)
-                    .background(tool.ai ? Theme.assistantTint : Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
+                if let glass = tool.glass.flatMap({ GlassIcon.name(forAsset: $0) }) {
+                    GlassIconImage(name: glass, size: 38, radius: 12)
+                } else {
+                    Image(systemName: tool.symbol)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(tool.ai ? Theme.assistant : NikaInk.accentInk)
+                        .frame(width: 36, height: 36)
+                        .background(tool.ai ? Theme.assistantTint : Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
+                }
                 Text(verbatim: tool.title.tr)
                     .font(NikaInk.font(12.5, NikaInk.w650))
                     .foregroundStyle(Theme.ink)
@@ -1666,12 +1670,16 @@ private struct AppSearchQuoteCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 11) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(Theme.assistant)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .accessibilityHidden(true)
+                if let glass = GlassIcon.name(forAsset: "glass-quotecheck") {
+                    GlassIconImage(name: glass, size: 40, radius: 13)
+                } else {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Theme.assistant)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Проверить смету бригады")
                         .font(NikaInk.font(15, NikaInk.w650))
@@ -1724,8 +1732,7 @@ private struct AppSearchChip: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background(selected ? Theme.ink : NikaInk.panel2, in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.hairline, lineWidth: 1))
+            .background { if selected { Capsule().fill(Theme.ink) } else { GlassPanelBackground(shape: Capsule(), chip: true) } }
             .tapArea(5, .vertical)
         }
         .buttonStyle(.plain)
@@ -1762,12 +1769,16 @@ private struct AppSearchRowView: View {
     var body: some View {
         Button(action: row.action) {
             HStack(spacing: 11) {
-                Image(systemName: row.icon)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 38, height: 38)
-                    .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
+                if let glass = GlassIcon.name(forSymbol: row.icon, size: Icon3D.minSize) {
+                    GlassIconImage(name: glass, size: 38, radius: 12)
+                } else {
+                    Image(systemName: row.icon)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 38, height: 38)
+                        .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(AppSearchHighlight.text(row.title, needle: needle))
                         .font(.system(size: 15, weight: .semibold))
@@ -1853,9 +1864,14 @@ private extension View {
     }
 
     /// Карточка макета: `--panel`, линия `--line`, тень `--sh-1`.
-    func appSearchCard(_ radius: CGFloat) -> some View {
-        background(Theme.panel, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-            .appSearchShadow()
+    /// «Стекло»: стеклянная подложка (`glassPanel`); стиль выключен — прежняя белая карточка.
+    @ViewBuilder func appSearchCard(_ radius: CGFloat) -> some View {
+        if GlassStyle.on {
+            glassPanel(in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            background(Theme.panel, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                .appSearchShadow()
+        }
     }
 }

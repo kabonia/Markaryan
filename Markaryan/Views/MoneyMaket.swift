@@ -215,18 +215,23 @@ struct MoneyMaketHeader: View {
         let bought = items.filter { $0.status == .bought }.count
         let positions = store.budgetItems.filter(\.included).count
         return HStack(spacing: 7) {
-            tile("Смета", value: positions == 0 ? "—" : String(format: "статей: %lld".tr, positions), symbol: "doc.text") { route = .smeta(.positions) }
-            tile("Закупка", value: items.isEmpty ? "—" : String(format: "%lld из %lld".tr, bought, items.count), symbol: "bag") { route = .shopping }
-            tile("Чеки", value: "\(store.objectMoney.receipts.count)", symbol: "list.bullet.rectangle.portrait") { route = .receipts }
-            tile("Платежи", value: stages.isEmpty ? "—" : String(format: "%lld из %lld".tr, paid, stages.count), symbol: "banknote") { route = .payments }
+            tile("Смета", value: positions == 0 ? "—" : String(format: "статей: %lld".tr, positions), symbol: "doc.text", glass: "glass-smeta") { route = .smeta(.positions) }
+            tile("Закупка", value: items.isEmpty ? "—" : String(format: "%lld из %lld".tr, bought, items.count), symbol: "bag", glass: "glass-cart") { route = .shopping }
+            tile("Чеки", value: "\(store.objectMoney.receipts.count)", symbol: "list.bullet.rectangle.portrait", glass: "glass-receipt") { route = .receipts }
+            tile("Платежи", value: stages.isEmpty ? "—" : String(format: "%lld из %lld".tr, paid, stages.count), symbol: "banknote", glass: "glass-pay") { route = .payments }
         }
     }
 
-    private func tile(_ title: String, value: String, symbol: String, action: @escaping () -> Void) -> some View {
+    /// Вход: стеклянный значок «Стекла» (`glass`), без стиля или без картинки — символ в зелёном круге.
+    private func tile(_ title: String, value: String, symbol: String, glass: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                    .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
+                if let name = GlassIcon.name(forAsset: glass) {
+                    GlassIconImage(name: name, size: 44, radius: 13)
+                } else {
+                    Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
+                        .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
+                }
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                 Text(value).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.6)
             }

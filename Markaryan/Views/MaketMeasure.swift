@@ -424,6 +424,7 @@ struct MeasureMethodCard: View {
             .overlay(alignment: .top) {
                 if recommended {
                     Text("Советуем").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Theme.accent, in: Capsule())
                         .offset(y: -9)

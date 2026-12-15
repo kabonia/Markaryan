@@ -41,6 +41,7 @@ struct MaketObjectsView: View {
     @State private var newName = ""
     @State private var showPlanFromImage = false
     @State private var showManualRoom = false
+    @State private var showSketch = false
     @State private var showTeam = false
     @State private var showArchive = false
     @State private var sharing = false
@@ -94,6 +95,7 @@ struct MaketObjectsView: View {
         .helperScreen("Объекты")
         .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
         .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
+        .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         .navigationDestination(isPresented: $showArchive) { MaketObjectArchiveView() }
         .sheet(isPresented: $sharing) { ExportSendSheet(planID: nil) }
@@ -317,7 +319,7 @@ struct MaketObjectsView: View {
             switch way {
             case .scan: if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
             case .planPhoto: showPlanFromImage = true
-            case .draw: showManualRoom = true
+            case .draw: showSketch = true
             case .blank, nil: withAnimation(MaketMotion.tab) { store.tab = 0 }
             }
         }
@@ -360,11 +362,17 @@ struct MaketObjectsView: View {
 
     private func row(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
+            // Название и подпись — друг под другом: в любом языке и на узком экране подпись не обрезается.
             HStack(spacing: 12) {
                 MaketGlassIcon(name: icon, size: 40)
-                Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(detail.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 6)
-                Text(detail).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)

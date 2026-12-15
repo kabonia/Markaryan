@@ -325,13 +325,7 @@ struct ObjectScreenView: View {
             HStack(spacing: 12) {
                 MaketIcon(asset: asset, symbol: symbol, size: 50)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        if let badge {
-                            Text(badge.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.accentDeep)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accentTint, in: Capsule())
-                        }
-                    }
+                    MaketTitleBadge(title: title, badge: badge, font: .body.weight(.semibold))
                     Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 4)
