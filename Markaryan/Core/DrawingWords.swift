@@ -140,6 +140,7 @@ enum DrawingWords {
         "Фасад восточный": ("East elevation", "Alzado este", "东立面图"),
         "Фасад западный": ("West elevation", "Alzado oeste", "西立面图"),
         "конёк": ("ridge", "cumbrera", "屋脊"),
+        "карниз": ("eave", "alero", "檐口"),
         "Стена": ("Wall", "Pared", "墙"),
         "Номер помещения": ("Room No.", "N.º de estancia", "房间编号"),
         "Площадь, м²": ("Area, m²", "Superficie, m²", "面积 ㎡"),

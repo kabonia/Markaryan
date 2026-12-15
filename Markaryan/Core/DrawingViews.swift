@@ -15,11 +15,26 @@ struct DrawingRoof {
     var pitch: Double = 0
     var flat = false
 
-    /// Скаты по дому: прямоугольник по оси дома (с вылетом карниза), отметки — от ±0,000.
-    init(house: DrawingProject.House) {
-        let a = house.axis
+    /// Скаты над верхним этажом дома: прямоугольник по оси дома (с вылетом карниза) поверх наружных граней стен верхнего
+    /// этажа, карниз — на верху его стен (потолок + перекрытие); вид, уклон и свес — из сборки дома. Отметки — от ±0,000.
+    /// Без дома — крыши нет.
+    init() {}
+
+    init(project: DrawingProject) {
+        guard let house = project.house else { self.init(); return }
+        var outline: [PlanPoint] = house.outer
+        var eaveZ = house.eave - house.plinth
+        if let top = project.levels.last {
+            let pts = top.bodies.flatMap { $0.pieces.filter { !$0.shared && !$0.inner }.flatMap { [$0.outerStart, $0.outerEnd] } }
+            if pts.count >= 3 { outline = pts }
+            eaveZ = top.elevation + top.height + HouseStack.slab
+        }
+        self.init(outline: outline, axis: house.axis, roof: house.roof, eave: eaveZ)
+    }
+
+    init(outline: [PlanPoint], axis a: Double, roof: HouseAssembly.Roof, eave eaveZ: Double) {
         let u = PlanPoint(x: cos(a), y: sin(a)), v = PlanPoint(x: -sin(a), y: cos(a))
-        let us = house.outer.map { $0.dot(u) }, vs = house.outer.map { $0.dot(v) }
+        let us = outline.map { $0.dot(u) }, vs = outline.map { $0.dot(v) }
         guard let u0 = us.min(), let u1 = us.max(), let v0 = vs.min(), let v1 = vs.max() else { return }
         let cu = (u0 + u1) / 2, cv = (v0 + v1) / 2
         var A = (u1 - u0) / 2, B = (v1 - v0) / 2
@@ -30,16 +45,15 @@ struct DrawingRoof {
             let p = center + uu * s + vv * t
             return (p.x, p.y, z)
         }
-        let roof = house.roof
         pitch = roof.pitch
         let tp = tan(roof.pitch * .pi / 180)
         let o = roof.overhang
-        eave = house.eave - house.plinth
+        eave = eaveZ
         let low = eave - o * tp
         switch roof.kind {
         case .flat:
             flat = true
-            ridge = roof.ridge - house.plinth
+            ridge = eaveZ + 0.3
             facets = [Facet(points: [P(-A, -B, ridge), P(A, -B, ridge), P(A, B, ridge), P(-A, B, ridge)], eave: [0, 1, 2, 3])]
         case .gable:
             ridge = eave + B * tp
@@ -263,7 +277,7 @@ extension DrawingComposer {
         // Кровля: сечение скатов плоскостью разреза и скаты за ней.
         var roofTop = top + slab
         if let house {
-            let roof = DrawingRoof(house: house)
+            let roof = DrawingRoof(project: project)
             roofTop = max(roofTop, roof.ridge)
             let thick = 0.25
             for facet in roof.facets {
@@ -349,7 +363,7 @@ extension DrawingComposer {
         if house != nil { marks.append((-plinth, nil)) }
         if let last = project.levels.last { marks.append((last.elevation + last.height, nil)) }
         if let house {
-            let roof = DrawingRoof(house: house)
+            let roof = DrawingRoof(project: project)
             marks.append((roof.eave, nil))
             if !roof.flat { marks.append((roof.ridge, nil)) }
         }
@@ -387,36 +401,71 @@ extension DrawingComposer {
         guard let house = project.house, house.outer.count >= 3 else { return nil }
         var it: [DItem] = []
         let k = scale
-        let roof = DrawingRoof(house: house)
+        let roof = DrawingRoof(project: project)
         let plinth = house.plinth
         func H(_ p: PlanPoint) -> Double { p.dot(side.e) * 1000 }
         func D(_ p: PlanPoint) -> Double { p.dot(side.depth) }
-        struct Poly { var depth: Double; var points: [DPoint]; var kind: Int; var wall: Int }
+        struct Poly { var depth: Double; var points: [DPoint]; var kind: Int; var openings: [(DRect, PlanSegment)] }
         var polys: [Poly] = []
-        let outer = house.outer
-        var area = PlanMath.signedArea2(outer) > 0 ? 1.0 : -1.0
-        _ = area
-        for i in outer.indices {
-            let a = outer[i], b = outer[(i + 1) % outer.count]
-            let dir = (b - a) * (1 / max(1e-6, a.distance(to: b)))
-            // Наружная нормаль: от центра контура.
-            var n = PlanPoint(x: dir.y, y: -dir.x)
-            let c = outer.reduce(PlanPoint(x: 0, y: 0), +) * (1 / Double(outer.count))
-            if n.dot((a + b) * 0.5 - c) < 0 { n = n * -1 }
-            guard n.dot(side.depth) < -0.2 else { continue }
-            let pts = [DPoint(H(a), -plinth * 1000), DPoint(H(b), -plinth * 1000), DPoint(H(b), roof.eave * 1000), DPoint(H(a), roof.eave * 1000)]
-            polys.append(Poly(depth: (D(a) + D(b)) / 2, points: pts, kind: 0, wall: i))
+        let slab = HouseStack.slab
+        // Стены — настоящие наружные грани каждого этажа (как на планах): соседние куски одной грани сливаются,
+        // по высоте — от пола этажа (у первого — от земли) до пола следующего, у верхнего — до карниза.
+        for (li, level) in project.levels.enumerated() {
+            let z0 = li == 0 ? -plinth : level.elevation - slab
+            let z1 = level.elevation + level.height + (li == project.levels.count - 1 ? slab : 0)
+            struct Edge { var a: PlanPoint; var b: PlanPoint; var gap: WallBody.Gap?; var out: PlanPoint }
+            var groups: [(dir: PlanPoint, off: Double, edges: [Edge])] = []
+            for body in level.bodies {
+                var edges: [Edge] = body.pieces.filter { !$0.shared && !$0.inner }.map { Edge(a: $0.outerStart, b: $0.outerEnd, gap: nil, out: $0.outward) }
+                edges += body.gaps.filter { gap in !body.pieces.contains { $0.shared && $0.outward.dot(gap.outward) > 0.9 && abs(($0.innerStart - gap.innerStart).cross(gap.outward)) < 0.05 } }
+                    .map { Edge(a: $0.outerStart, b: $0.outerEnd, gap: $0, out: $0.outward) }
+                for e in edges {
+                    let len = e.a.distance(to: e.b)
+                    guard len > 0.01, e.out.dot(side.depth) < -0.2 else { continue }
+                    var dir = (e.b - e.a) * (1 / len)
+                    if dir.dot(side.e) < 0 { dir = dir * -1 }
+                    let n = PlanPoint(x: -dir.y, y: dir.x)
+                    let off = e.a.dot(n)
+                    if let i = groups.firstIndex(where: { abs($0.dir.dot(dir) - 1) < 0.002 && abs($0.off - off) < 0.03 }) { groups[i].edges.append(e) }
+                    else { groups.append((dir, off, [e])) }
+                }
+            }
+            for g in groups {
+                let spans = g.edges.map { e -> (Double, Double, Edge) in
+                    let s0 = e.a.dot(g.dir), s1 = e.b.dot(g.dir)
+                    return (min(s0, s1), max(s0, s1), e)
+                }.sorted { $0.0 < $1.0 }
+                var merged: [(Double, Double, [Edge])] = []
+                for sp in spans {
+                    if let last = merged.last, sp.0 <= last.1 + 0.03 { merged[merged.count - 1].1 = max(last.1, sp.1); merged[merged.count - 1].2.append(sp.2) }
+                    else { merged.append((sp.0, sp.1, [sp.2])) }
+                }
+                let n = PlanPoint(x: -g.dir.y, y: g.dir.x)
+                for (s0, s1, edges) in merged {
+                    let pa = g.dir * s0 + n * g.off, pb = g.dir * s1 + n * g.off
+                    let pts = [DPoint(H(pa), z0 * 1000), DPoint(H(pb), z0 * 1000), DPoint(H(pb), z1 * 1000), DPoint(H(pa), z1 * 1000)]
+                    var openings: [(DRect, PlanSegment)] = []
+                    for e in edges {
+                        guard let gap = e.gap, gap.opening.kind == .window || gap.opening.kind == .door else { continue }
+                        let seg = gap.opening
+                        let sill = seg.kind == .window ? (seg.elevation ?? 0.85) : 0
+                        let head = min(level.height, sill + seg.height)
+                        let h0 = H(gap.outerStart), h1 = H(gap.outerEnd)
+                        openings.append((DRect(minX: min(h0, h1), minY: (level.elevation + sill) * 1000, maxX: max(h0, h1), maxY: (level.elevation + head) * 1000), seg))
+                    }
+                    polys.append(Poly(depth: D(pa * 0.5 + pb * 0.5), points: pts, kind: 0, openings: openings))
+                }
+            }
         }
-        area = 0
         for g in roof.gables {
             let pts = g.map { DPoint(H(PlanPoint(x: $0.x, y: $0.y)), $0.z * 1000) }
             let depth = g.map { D(PlanPoint(x: $0.x, y: $0.y)) }.reduce(0, +) / Double(g.count)
-            if abs(pts[0].x - pts[1].x) > 10 { polys.append(Poly(depth: depth, points: pts, kind: 1, wall: -1)) }
+            if abs(pts[0].x - pts[1].x) > 10 { polys.append(Poly(depth: depth, points: pts, kind: 1, openings: [])) }
         }
         for f in roof.facets {
             let pts = f.points.map { DPoint(H(PlanPoint(x: $0.x, y: $0.y)), $0.z * 1000) }
             let depth = f.points.map { D(PlanPoint(x: $0.x, y: $0.y)) }.reduce(0, +) / Double(f.points.count)
-            if abs(DGeom.signedArea(pts)) > 1000 { polys.append(Poly(depth: depth - 0.01, points: pts, kind: 2, wall: -1)) }
+            if abs(DGeom.signedArea(pts)) > 1000 { polys.append(Poly(depth: depth - 0.01, points: pts, kind: 2, openings: [])) }
         }
         polys.sort { $0.depth > $1.depth }
         var minX = Double.infinity, maxX = -Double.infinity
@@ -430,15 +479,15 @@ extension DrawingComposer {
                 it.poly(poly.points, closed: true, .facade, pen: .medium)
             default:
                 it.poly(poly.points, closed: true, .facade, pen: .medium)
-                // Цоколь: линия верха цоколя (на 50 мм ниже ±0,000).
-                let x0 = poly.points[0].x, x1 = poly.points[1].x
-                it.line(DPoint(x0, -50), DPoint(x1, -50), .facade, pen: .thin)
-                let band = [DPoint(x0, -plinth * 1000), DPoint(x1, -plinth * 1000), DPoint(x1, -50), DPoint(x0, -50)]
-                it.append(DItem(.hatch(DHatch(loops: [band], pattern: .dots, spacing: 2.4)), .facade))
-                // Проёмы этой стены.
-                for o in house.openings where o.wall == poly.wall {
-                    it += facadeOpening(o, h: H(o.center), scale: k, side: side)
+                // Цоколь: линия верха цоколя (на 50 мм ниже ±0,000) — у стен первого этажа.
+                if poly.points[0].y < -1 {
+                    let x0 = poly.points[0].x, x1 = poly.points[1].x
+                    it.line(DPoint(x0, -50), DPoint(x1, -50), .facade, pen: .thin)
+                    let band = [DPoint(x0, -plinth * 1000), DPoint(x1, -plinth * 1000), DPoint(x1, -50), DPoint(x0, -50)]
+                    it.append(DItem(.hatch(DHatch(loops: [band], pattern: .dots, spacing: 2.4)), .facade))
                 }
+                // Проёмы этой стены — по проёмам плана, с их створками.
+                for (r, seg) in poly.openings { it += facadeOpening(r, seg) }
             }
             for p in poly.points { minX = min(minX, p.x); maxX = max(maxX, p.x) }
         }
@@ -450,8 +499,9 @@ extension DrawingComposer {
         let mx = maxX + 1500 + 4 * k
         var marks: [Double] = [-plinth, 0, roof.eave] + project.levels.dropFirst().map(\.elevation)
         if !roof.flat { marks.append(roof.ridge) }
-        if let w = house.openings.first(where: { !$0.isDoor && $0.level == (project.levels.first.map { _ in house.openings.map(\.level).min() ?? 0 } ?? 0) }) {
-            marks += [w.bottom - plinth, w.bottom + w.height - plinth]
+        // Низ и верх окон первого этажа (по первому окну, обращённому на этот фасад).
+        if let w = polys.flatMap(\.openings).first(where: { $0.1.kind == .window && $0.0.minY < (project.levels.dropFirst().first?.elevation ?? 99) * 1000 }) {
+            marks += [w.0.minY / 1000, w.0.maxY / 1000]
         }
         it += markColumn(marks, from: maxX + 300, x: mx, scale: k)
         // Крайние оси фасада.
@@ -478,24 +528,20 @@ extension DrawingComposer {
     }
 
     /// Окно или дверь на фасаде: коробка, переплёты по створкам из спецификации окна, знаки открывания.
-    private func facadeOpening(_ o: HouseAssembly.Opening, h: Double, scale: Double, side: FacadeSide) -> [DItem] {
+    private func facadeOpening(_ r: DRect, _ seg: PlanSegment) -> [DItem] {
         var it: [DItem] = []
-        let plinth = project.house?.plinth ?? 0
-        let x0 = h - o.width * 500, x1 = h + o.width * 500
-        let y0 = (o.bottom - plinth) * 1000, y1 = (o.bottom + o.height - plinth) * 1000
-        let r = DRect(minX: min(x0, x1), minY: y0, maxX: max(x0, x1), maxY: y1)
         it.append(DItem(.fill([r.corners], gray: 1), .facadeOpening))
         it.rect(r, .facadeOpening, pen: .medium)
         let frame = 60.0
         let inner = r.inset(frame)
         it.rect(inner, .facadeOpening, pen: .thin)
-        // Спецификация окна — по ближайшему проёму плана.
-        let seg = nearestOpening(o)
-        if o.isDoor {
+        if seg.kind == .door {
             it.line(DPoint(inner.minX, inner.minY + inner.height * 0.45), DPoint(inner.maxX, inner.minY + inner.height * 0.45), .facadeOpening, pen: .hair)
+            if (seg.door?.leaves ?? 1) >= 2 || inner.width > 1300 { it.line(DPoint(inner.center.x, inner.minY), DPoint(inner.center.x, inner.maxY), .facadeOpening, pen: .thin) }
             return it
         }
-        let sashes = seg?.window?.sashes ?? (o.width > 1.0 ? [.fixed, .tiltTurn] : [.tiltTurn])
+        let width = r.width / 1000
+        let sashes = seg.window?.sashes ?? (width > 1.0 ? [.fixed, .tiltTurn] : [.tiltTurn])
         let n = max(1, sashes.count)
         let w = inner.width / Double(n)
         for i in 0..<n {
@@ -516,7 +562,6 @@ extension DrawingComposer {
                 break
             }
         }
-        _ = scale; _ = side
         return it
     }
 
@@ -537,12 +582,23 @@ extension DrawingComposer {
 
     func roofPlanItems(scale: Double) -> (items: [DItem], box: DRect)? {
         guard let house = project.house else { return nil }
-        let roof = DrawingRoof(house: house)
+        let roof = DrawingRoof(project: project)
         guard !roof.facets.isEmpty else { return nil }
         var it: [DItem] = []
         let k = scale
-        // Контур наружных стен — штриховой (под кровлей).
-        it.poly(house.outer.map(m), closed: true, .hidden, pen: .thin, type: .dashed)
+        // Наружные грани стен всех этажей: под скатами — штриховой (невидимый контур), вне скатов — сплошной
+        // (это кровли нижних частей дома, их край виден сверху).
+        let roofBox = DGeom.bounds(roof.facets.flatMap { $0.points.map { m(PlanPoint(x: $0.x, y: $0.y)) } })
+        for level in project.levels {
+            for body in level.bodies {
+                for piece in body.pieces where !piece.shared && !piece.inner {
+                    let a = m(piece.outerStart), b = m(piece.outerEnd)
+                    let hidden = roofBox.contains(a) && roofBox.contains(b)
+                    it.line(a, b, hidden ? .hidden : .roofLine, pen: .thin, type: hidden ? .dashed : nil)
+                }
+            }
+        }
+        _ = house
         var box = DRect.empty
         for f in roof.facets {
             let pts = f.points.map { m(PlanPoint(x: $0.x, y: $0.y)) }
@@ -567,7 +623,9 @@ extension DrawingComposer {
                 case .iso: label = std.decimal(roof.pitch, 0) + "°"
                 case .us: label = String(format: "%.0f:12", t * 12)
                 }
-                it.text(label, c + down.left * (2.4 * k), std.hSmall, .roofLine, h: .center, angle: normalAngle(down.angle))
+                // Подпись — сбоку от стрелки, по направлению «вверх» самого текста (не налезает при любом направлении ската).
+                let ta = normalAngle(down.angle)
+                it.text(label, c + DPoint.polar(ta).left * (3.2 * k), std.hSmall, .roofLine, h: .center, v: .middle, angle: ta)
             }
             // Желоб вдоль карниза и водосточные трубы по концам (Ст К2).
             if !roof.flat {
@@ -587,13 +645,34 @@ extension DrawingComposer {
             let p = m(PlanPoint(x: top.x, y: top.y))
             it += elevationMark(roof.ridge, at: p + DPoint(4 * k, 0), scale: k, right: true, note: std.t("конёк"))
         }
+        // Отметка карниза (по линии стены) — у середины первого карниза.
+        if !roof.flat, let f = roof.facets.first {
+            let pts = f.points.map { m(PlanPoint(x: $0.x, y: $0.y)) }
+            let a = pts[f.eave[0]], b = pts[(f.eave[0] + 1) % pts.count]
+            it += elevationMark(roof.eave, at: (a + b) * 0.5 + DPoint(6 * k, 0), scale: k, right: true, note: std.t("карниз"))
+        }
+        // Оси здания по крайним стенам — как на планах.
+        if let first = project.levels.first, !box.isEmpty {
+            let a = axes(first)
+            let r = std.axisBubble / 2 * k
+            let bottom = box.minY - (std.dim.firstOffset + 6) * k
+            let left = box.minX - (std.dim.firstOffset + 14) * k
+            for (x, name) in [a.xs.first, a.xs.last].compactMap({ $0 }) {
+                it.line(DPoint(x, bottom + r), DPoint(x, box.maxY), .axis)
+                it.insert("AXIS", DPoint(x, bottom), .axisBubble, attributes: ["AXIS": name])
+            }
+            for (y, name) in [a.ys.first, a.ys.last].compactMap({ $0 }) {
+                it.line(DPoint(left + r, y), DPoint(box.maxX, y), .axis)
+                it.insert("AXIS", DPoint(left, y), .axisBubble, attributes: ["AXIS": name])
+            }
+        }
         // Габариты кровли со свесами.
         if !box.isEmpty {
             let d = std.dim
             it.dim(DPoint(box.minX, box.maxY), DPoint(box.maxX, box.maxY), line: DPoint(box.minX, box.maxY + d.firstOffset * k), angle: 0)
             it.dim(DPoint(box.minX, box.minY), DPoint(box.minX, box.maxY), line: DPoint(box.minX - d.firstOffset * k, box.minY), angle: 90)
         }
-        let out = DRect(minX: box.minX - 24 * k, minY: box.minY - 10 * k, maxX: box.maxX + 40 * k, maxY: box.maxY + 20 * k)
+        let out = DRect(minX: box.minX - (std.dim.firstOffset + 22) * k, minY: box.minY - (std.dim.firstOffset + 14) * k, maxX: box.maxX + 40 * k, maxY: box.maxY + 20 * k)
         return (it, out)
     }
 
