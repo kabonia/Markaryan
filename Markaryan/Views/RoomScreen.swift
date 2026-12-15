@@ -26,6 +26,7 @@ struct RoomScreenView: View {
     @State private var switching = false
     @State private var shownPlanID: UUID?
     @State private var photoDesign = false
+    @State private var engineering = false
 
     private var currentID: UUID { shownPlanID ?? planID }
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == currentID } }
@@ -70,6 +71,7 @@ struct RoomScreenView: View {
                         Button { export = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
                         Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
                         Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
+                        Button { engineering = true } label: { Label("Проводка и трубы этой комнаты", systemImage: "bolt.horizontal") }
                         Button { openStudio(plan, mode: .plan) } label: { Label("План в 3D‑студии", systemImage: "square.on.square") }
                         Button { route = .roomDetail(plan.id) } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
                     }
@@ -112,6 +114,7 @@ struct RoomScreenView: View {
         }
         .sheet(isPresented: $export) { ExportSendSheet(planID: plan.id) }
         .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
+        .navigationDestination(isPresented: $engineering) { EngineeringScreen(focus: EngineeringFocus(room: plan.id.uuidString)) }
         .confirmationDialog("Комнаты", isPresented: $switching) {
             ForEach(store.floorPlans) { other in
                 Button(other.name.tr) { shownPlanID = other.id }
@@ -240,6 +243,22 @@ struct RoomScreenView: View {
                 }
             }
             .padding(.vertical, 4)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Button { engineering = true } label: {
+                HStack(spacing: 12) {
+                    MaketIcon(asset: "glass-draw", symbol: "bolt.horizontal", size: 40)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Проводка и трубы этой комнаты").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Розетки, свет, вода, слив, отопление — по нормам; где нельзя сверлить").font(.footnote).foregroundStyle(Theme.muted)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             HStack(spacing: 10) {
                 MaketButton(title: "Рулетка", icon: "ruler", fill: true) { store.showAR = true }
@@ -494,6 +513,10 @@ struct WallTrace: Identifiable {
     let system: MEPSystem
     let points: [CGPoint]
     let length: Double
+    /// Свой цвет и подпись (схема «Инженерные сети»: отопление, слаботочка, газ…); nil — по системе.
+    var tint: Color? = nil
+    /// Русский ключ: «Отопление», «Слаботочка».
+    var label: String? = nil
 }
 
 enum WallTraces {
@@ -507,18 +530,32 @@ enum WallTraces {
         let room = RoomKind.detect(plan: plan, proposal: proposal)
         let electric = ElectricPlanner.plan(for: plan, proposal: proposal, room: room)
         let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: proposal?.furniture ?? [], room: room)
-        let dx = side.b.x - side.a.x, dy = side.b.y - side.a.y
-        let length = max(side.length, 0.01)
+        return traces(runs: mep.runs.map { WallRun(id: $0.id, system: $0.system, nodes: $0.nodes) }, a: side.a, b: side.b)
+    }
+
+    /// Трасса для развёртки: id, система, узлы; свой цвет и подпись — по желанию.
+    struct WallRun {
+        let id: String
+        let system: MEPSystem
+        let nodes: [MEPNode]
+        var tint: Color? = nil
+        var label: String? = nil
+    }
+
+    /// Куски трасс, что идут по стене a→b (ближе 15 см к её линии): расстояние от начала стены и высота.
+    static func traces(runs: [WallRun], a: PlanPoint, b: PlanPoint) -> [WallTrace] {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let length = max(a.distance(to: b), 0.01)
         func onWall(_ node: MEPNode) -> CGPoint? {
-            let t = ((node.x - side.a.x) * dx + (node.y - side.a.y) * dy) / (length * length)
+            let t = ((node.x - a.x) * dx + (node.y - a.y) * dy) / (length * length)
             guard t > -0.02, t < 1.02 else { return nil }
-            let px = side.a.x + dx * t, py = side.a.y + dy * t
+            let px = a.x + dx * t, py = a.y + dy * t
             let off = ((node.x - px) * (node.x - px) + (node.y - py) * (node.y - py)).squareRoot()
             guard off < 0.15 else { return nil }
             return CGPoint(x: min(max(t, 0), 1) * length, y: node.z)
         }
         var out: [WallTrace] = []
-        for run in mep.runs {
+        for run in runs {
             var current: [CGPoint] = []
             var pieces: [[CGPoint]] = []
             for node in run.nodes {
@@ -527,7 +564,7 @@ enum WallTraces {
             if !current.isEmpty { pieces.append(current) }
             for (n, piece) in pieces.enumerated() where piece.count >= 2 {
                 let len = zip(piece, piece.dropFirst()).reduce(0.0) { $0 + hypot(Double($1.1.x - $1.0.x), Double($1.1.y - $1.0.y)) }
-                out.append(WallTrace(id: "\(run.id)-\(n)", system: run.system, points: piece, length: len))
+                out.append(WallTrace(id: "\(run.id)-\(n)", system: run.system, points: piece, length: len, tint: run.tint, label: run.label))
             }
         }
         return out
@@ -567,6 +604,8 @@ struct WallUnderTileView: View {
     @Environment(\.dismiss) private var dismiss
     let planID: UUID
     let wall: Int
+    /// Трассы уже посчитаны (схема «Инженерные сети» всего объекта) — показать их, а не комнатные.
+    var provided: [WallTrace]? = nil
 
     @State private var under = true
     @State private var traces: [WallTrace] = []
@@ -639,6 +678,10 @@ struct WallUnderTileView: View {
         .helperScreen("Стена под плиткой")
         .navigationDestination(isPresented: $material) { WallMaterialView(planID: planID, wall: wall) }
         .task(id: planID) {
+            if let provided {
+                traces = provided
+                return
+            }
             guard let plan else { return }
             let index = wall
             let found = await Task.detached(priority: .userInitiated) { WallTraces.traces(plan: plan, wall: index) }.value
@@ -700,17 +743,49 @@ struct WallUnderTileView: View {
         .background((traces.isEmpty ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private var legend: some View {
+    /// Строка легенды: подпись, пояснение, цвет, тонкая ли линия (кабель), длина на стене.
+    private struct LegendEntry: Identifiable {
+        let id: String
+        let short: String
+        let long: String
+        let color: Color
+        let thin: Bool
+        let sum: Double
+    }
+
+    /// По системам (ГВС, ХВС, слив, кабель) или — у схемы «Инженерные сети» — по слоям, что есть на стене.
+    private var legendEntries: [LegendEntry] {
+        if traces.contains(where: { $0.label != nil }) {
+            var order: [String] = []
+            var found: [String: LegendEntry] = [:]
+            for trace in traces {
+                let key = trace.label ?? WallTraces.short(trace.system)
+                let previous = found[key]
+                if previous == nil { order.append(key) }
+                let long = trace.label == nil ? WallTraces.long(trace.system) : "по схеме инженерных сетей"
+                found[key] = LegendEntry(id: key, short: key, long: previous?.long ?? long,
+                                         color: previous?.color ?? trace.tint ?? WallTraces.color(trace.system),
+                                         thin: trace.system == .power || trace.system == .lighting, sum: (previous?.sum ?? 0) + trace.length)
+            }
+            return order.compactMap { found[$0] }
+        }
         let systems: [MEPSystem] = [.hotWater, .coldWater, .sewer, .power]
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            ForEach(systems, id: \.self) { system in
-                let sum = traces.filter { $0.system == system || (system == .power && $0.system == .lighting) }.reduce(0) { $0 + $1.length }
+        return systems.map { system in
+            let sum = traces.filter { $0.system == system || (system == .power && $0.system == .lighting) }.reduce(0) { $0 + $1.length }
+            return LegendEntry(id: system.rawValue, short: WallTraces.short(system), long: WallTraces.long(system), color: WallTraces.color(system),
+                               thin: system == .power, sum: sum)
+        }
+    }
+
+    private var legend: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(legendEntries) { entry in
                 HStack(spacing: 10) {
-                    Capsule().fill(WallTraces.color(system)).frame(width: 26, height: system == .power ? 3 : 6)
+                    Capsule().fill(entry.color).frame(width: 26, height: entry.thin ? 3 : 6)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: WallTraces.short(system).tr + " · " + (sum > 0 ? Units.length(sum) : "—"))
+                        Text(verbatim: entry.short.tr + " · " + (entry.sum > 0 ? Units.length(entry.sum) : "—"))
                             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        Text(WallTraces.long(system).tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(entry.long.tr).font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -763,7 +838,7 @@ struct WallCanvas: View {
                     var line = Path()
                     line.addLines(trace.points.map(point))
                     let cable = trace.system == .power || trace.system == .lighting
-                    context.stroke(line, with: .color(WallTraces.color(trace.system)),
+                    context.stroke(line, with: .color(trace.tint ?? WallTraces.color(trace.system)),
                                    style: StrokeStyle(lineWidth: cable ? 2.5 : (trace.system == .sewer ? 9 : 5), lineCap: .round, lineJoin: .round,
                                                       dash: cable ? [7, 5] : []))
                 }

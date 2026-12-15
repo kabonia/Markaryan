@@ -25,6 +25,16 @@ enum ScreenshotRoute {
     /// Every route, tabs included, opens one screen directly.
     static var tab: Int? { nil }
 
+    /// eng-plan, eng-panel, eng-lint, eng-spec → вкладка экрана «Инженерные сети».
+    static func engineeringTab(_ route: String) -> EngineeringTab {
+        switch route {
+        case "eng-panel": return .panel
+        case "eng-lint": return .lint
+        case "eng-spec": return .spec
+        default: return .layers
+        }
+    }
+
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
@@ -37,6 +47,12 @@ enum ScreenshotRoute {
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
         } else if route == "maket-object" {
             ObjectScreenView()
+        } else if route.hasPrefix("eng-") {
+            // «Инженерные сети» на примере «Дом в соснах» (первый этаж): план со слоями, щиток, проверка, материалы.
+            NavigationStack {
+                EngineeringScreen(demo: DemoContent.apartment().rooms, demoKind: .house, startTab: engineeringTab(route),
+                                  startExpanded: route != "eng-plan")
+            }
         } else if route.hasPrefix("maket-onboarding") {
             MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
         } else if route == "maket-join" {

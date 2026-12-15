@@ -188,3 +188,8 @@ swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"
+# Инженерные сети объекта: трассы по нормам между комнатами, щит и группы, зоны ванной, газ, вода от коллектора, отопление,
+# вентиляция, проверка по нормам и спецификация (Engineering*).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
+"$OUT/markaryan-engineering-tests"
