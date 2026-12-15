@@ -63,14 +63,16 @@ struct MeshBackground: View {
             ZStack {
                 if GlassStyle.on {
                     Theme.background
-                    blob(Theme.liquidLilac, center: CGPoint(x: 330, y: 70), radii: CGSize(width: 140, height: 130),
-                         period: 20, reverse: false, size: size, scale: scale)
-                    blob(Theme.liquidMint, center: CGPoint(x: 80, y: 190), radii: CGSize(width: 170, height: 150),
-                         period: 18, reverse: false, size: size, scale: scale)
-                    blob(Theme.liquidSky, center: CGPoint(x: 350, y: 400), radii: CGSize(width: 150, height: 140),
-                         period: 22, reverse: true, size: size, scale: scale)
-                    blob(Theme.liquidPeach, center: CGPoint(x: 100, y: 710), radii: CGSize(width: 160, height: 150),
-                         period: 26, reverse: false, size: size, scale: scale)
+                    if drifting && !reduceMotion {
+                        // Плывущие пятна ведёт Core Animation: анимация SwiftUI (`phaseAnimator`) считалась бы в
+                        // приложении на каждом кадре, пока экран открыт.
+                        GlassMeshBlobs(spots: Self.glassSpots, intensity: intensity, animated: true)
+                    } else {
+                        ForEach(Self.glassSpots, id: \.self) { spot in
+                            blob(spot.color, center: CGPoint(x: spot.cx, y: spot.cy), radii: CGSize(width: spot.rx, height: spot.ry),
+                                 size: size, scale: scale)
+                        }
+                    }
                 } else {
                     Theme.meshBase
                     spot(Theme.meshBlue, 0.30, radii: CGSize(width: 420, height: 320), at: CGPoint(x: -0.10, y: -0.05), size: size, scale: scale)
@@ -87,11 +89,17 @@ struct MeshBackground: View {
         .accessibilityHidden(true)
     }
 
-    /// Пятно «Стекла» (координаты макета 390×844): размытый круг — плотный в середине и мягко тающий к краю, как
-    /// blur 60 px на макете. Плывёт: сдвиг (40; 22) и увеличение ×1,12 за `period` секунд туда и обратно.
-    @ViewBuilder
-    private func blob(_ color: Color, center: CGPoint, radii: CGSize, period: Double, reverse: Bool,
-                      size: CGSize, scale: CGFloat) -> some View {
+    /// Пятна «Стекла» (координаты макета 390×844): сирень, мята, небо, персик. Плывут (GlassMeshBlobs): сдвиг (40; 22)
+    /// — у неба в обратную сторону — и увеличение ×1,12 за `period` секунд туда и обратно.
+    static let glassSpots: [GlassMeshBlobs.Spot] = [
+        .init(color: Theme.liquidLilac, cx: 330, cy: 70, rx: 140, ry: 130, period: 20, reverse: false),
+        .init(color: Theme.liquidMint, cx: 80, cy: 190, rx: 170, ry: 150, period: 18, reverse: false),
+        .init(color: Theme.liquidSky, cx: 350, cy: 400, rx: 150, ry: 140, period: 22, reverse: true),
+        .init(color: Theme.liquidPeach, cx: 100, cy: 710, rx: 160, ry: 150, period: 26, reverse: false)
+    ]
+
+    /// Неподвижное пятно «Стекла»: размытый круг — плотный в середине и мягко тающий к краю, как blur 60 px на макете.
+    private func blob(_ color: Color, center: CGPoint, radii: CGSize, size: CGSize, scale: CGFloat) -> some View {
         let spot = EllipticalGradient(
             stops: [
                 Gradient.Stop(color: color.opacity(intensity), location: 0),
@@ -103,21 +111,7 @@ struct MeshBackground: View {
             center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
         )
         .frame(width: (radii.width + 120) * 2 * scale, height: (radii.height + 120) * 2 * scale)
-        let point = CGPoint(x: center.x / 390 * size.width, y: center.y / 844 * size.height)
-        if drifting && !reduceMotion {
-            let shift = CGSize(width: (reverse ? -40 : 40) * scale, height: (reverse ? -22 : 22) * scale)
-            spot
-                .phaseAnimator([false, true]) { view, moved in
-                    view
-                        .scaleEffect(moved ? 1.12 : 1)
-                        .offset(moved ? shift : .zero)
-                } animation: { _ in
-                    .easeInOut(duration: period)
-                }
-                .position(point)
-        } else {
-            spot.position(point)
-        }
+        return spot.position(x: center.x / 390 * size.width, y: center.y / 844 * size.height)
     }
 
     /// Одно пятно: эллипс с радиусами `radii`, к 62 % радиуса цвет растворяется (как radial-gradient на макете).

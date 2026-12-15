@@ -7,6 +7,8 @@ import Combine
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
+        QAPerf.start()  // замеры UI‑прогона: только с -qaPerf YES
+        QAPerf.mark("app_init")
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
         AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
@@ -19,6 +21,7 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         Self.applyAppearance()
+        QAPerf.mark("app_init_done")
     }
     /// Системные части в тон светлой теме: крупные заголовки навигации — 34 heavy с плотным трекингом, точки страниц —
     /// изумрудные. Цвет текста не задаём: его берёт система (на тёмных экранах камеры заголовки остаются светлыми).
@@ -126,6 +129,7 @@ struct SplashView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear {
+            QAPerf.firstFrame("splash")
             if reduceMotion { built = true } else { withAnimation(.easeOut(duration: 1.0)) { built = true } }
             withAnimation(.easeInOut(duration: 1.2).delay(0.15)) { measured = true }
         }
@@ -381,7 +385,6 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var support = SupportCenter.shared
-    @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Последняя основная вкладка (не профиль): сюда возвращаемся, когда закрыли профиль на iPhone.
@@ -397,10 +400,6 @@ struct RootView: View {
     /// Выбор страницы TabView: профиль‑лист не переключает страницу под ним.
     private var tabSelection: Binding<Int> {
         Binding(get: { profileAsSheet ? lastMainTab : store.tab }, set: { store.tab = $0 })
-    }
-
-    private var detailShown: Binding<Bool> {
-        Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })
     }
 
     private var profileSheetShown: Binding<Bool> {
@@ -507,25 +506,16 @@ struct RootView: View {
         .sheet(isPresented: profileSheetShown) { profileSheet }
         // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над панелью и шаром.
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
-        // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
-        .sheet(isPresented: detailShown) { ProcessDetailView(startID: tasks.detailID) }
-        .fullScreenCover(item: $tasks.presented) { screen in
-            switch screen {
-            case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
-            case .house(let twin, let look):
-                NavigationStack {
-                    HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
-                }
-            }
-        }
+        // «Что сейчас происходит» и экраны задач — в своём модификаторе: тики прогресса не перерисовывают RootView.
+        .modifier(TaskPresentations())
         // «Авто» в оформлении: восход и закат — в точке объекта или в городе проекта.
         .modifier(AppearancePlaceSync())
         .onAppear {
+            QAPerf.firstFrame("main")
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
             if store.tab != 4 { lastMainTab = store.tab }
-            tasks.openKind = { kind in
+            TaskCenter.shared.openKind = { kind in
                 switch kind {
                 case "smeta": MoneyHubSection.estimate.open(in: store)
                 case "walk", "render": store.tab = 2
@@ -624,6 +614,30 @@ private struct RootHosts: ViewModifier {
 /// Студия поверх приложения — по AssistantBus (помощник открывает её сам, когда просьба про мебель, стены, отделку).
 /// Держит свою копию запроса, а не наблюдает за шиной целиком: громкость микрофона меняется 15–20 раз в секунду
 /// и не должна перерисовывать всё приложение. Панель разговора живёт в своём окне и студии не мешает.
+/// Листы задач (TaskCenter): «Что сейчас происходит» и прогулка / дом на весь экран. Своя подписка на TaskCenter —
+/// прогресс задач (360°, рендеры, прогулка) меняет `items` много раз в секунду и раньше перерисовывал весь RootView.
+private struct TaskPresentations: ViewModifier {
+    @ObservedObject private var tasks = TaskCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
+            .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
+                ProcessDetailView(startID: tasks.detailID)
+            }
+            .fullScreenCover(item: $tasks.presented) { screen in
+                switch screen {
+                case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
+                case .house(let twin, let look):
+                    NavigationStack {
+                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                    }
+                }
+            }
+    }
+}
+
 private struct AssistantPresentations: ViewModifier {
     @State private var studio: StudioRequest?
 

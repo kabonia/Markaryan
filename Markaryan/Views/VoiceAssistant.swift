@@ -77,7 +77,9 @@ import os
     /// Панель разговора открыта.
     @Published private(set) var panelOpen = false
     /// Человек пишет, а не говорит (шумно, рядом люди): микрофон выключен, ответ — голосом и текстом.
-    @Published private(set) var typing = false
+    @Published private(set) var typing = false {
+        didSet { if bus.assistantTyping != typing { bus.assistantTyping = typing } }
+    }
     /// Вопрос «делаем?» перед тем, что трудно вернуть (удаление, стены, бюджет, траты): в панели — «Да» и «Не надо».
     @Published private(set) var confirmQuestion: String? { didSet { if confirmQuestion == nil { plan = [] } } }
     /// План отложенной просьбы («Поняла так: 1… 2…») с ценой шагов — карточкой, пока ждём «Выполнить».
@@ -327,6 +329,7 @@ import os
     /// Касание шара Ники: лист «Чем помочь?» без микрофона — голос включает кнопка микрофона в листе.
     func openSheet() {
         guard !sampleMode else { return }
+        QAPerf.step("nika_sheet")
         Haptics.tap()
         collapseTask?.cancel()
         openPanel()
@@ -501,6 +504,7 @@ import os
 
     /// Касание шара в панели или на экране.
     func orbTapped() {
+        QAPerf.step("nika_orb")
         Haptics.tap()
         guard panelOpen else { listen(); return }
         switch phase {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Metal palette shared by the credit coin and the illustrations
 
@@ -23,41 +24,155 @@ enum Lux {
 
 /// Реалистичный рендер «Дом в соснах» (ассет DemoPinesHero) с медленным наездом камеры и солнечным бликом.
 /// Герой примера на Главной, в витрине функций, в инструкциях и в галерее идей.
+/// Наезд (×1,12 к точке `focus` и сдвиг на 2 % влево за 16 с туда и обратно) и блик ведёт Core Animation
+/// (PinesHeroLayerView): анимация SwiftUI считалась в приложении на каждом кадре — и пока карточка была за краем
+/// экрана. `paused` замирает на текущем кадре и продолжает с него (раньше пауза не останавливала начатый наезд).
 struct PinesHeroVisual: View {
     var paused = false
     /// Куда «едет» камера: центр наезда.
     var focus = UnitPoint(x: 0.56, y: 0.52)
     var sunGlint = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color(red: 0.16, green: 0.22, blue: 0.18)
-                Image("DemoPinesHero").resizable().scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .scaleEffect(drift ? 1.12 : 1.0, anchor: focus)
-                    .offset(x: drift ? -geo.size.width * 0.02 : 0)
-                if sunGlint {
-                    Glow(color: Color(red: 1, green: 0.93, blue: 0.78).opacity(drift ? 0.38 : 0.18), size: geo.size.width * 0.9)
-                        .offset(x: geo.size.width * 0.36, y: -geo.size.height * 0.42)
-                        .blendMode(.screen)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-        }
-        .onAppear { animate() }
-        .onChange(of: paused) { _, _ in animate() }
-        .accessibilityElement()
-        .accessibilityLabel(Text("Дом в соснах"))
+        PinesHeroLayer(focus: focus, sunGlint: sunGlint, animated: !reduceMotion, paused: paused)
+            .accessibilityElement()
+            .accessibilityLabel(Text("Дом в соснах"))
+    }
+}
+
+private struct PinesHeroLayer: UIViewRepresentable {
+    let focus: UnitPoint
+    let sunGlint: Bool
+    let animated: Bool
+    let paused: Bool
+
+    func makeUIView(context: Context) -> PinesHeroLayerView { PinesHeroLayerView() }
+
+    func updateUIView(_ view: PinesHeroLayerView, context: Context) {
+        view.configure(.init(focusX: focus.x, focusY: focus.y, sunGlint: sunGlint, animated: animated))
+        view.setPaused(paused)
+    }
+}
+
+/// Фото с наездом к точке и тёплый блик (режим наложения «экран») — слои Core Animation.
+final class PinesHeroLayerView: UIView {
+    struct Config: Equatable {
+        let focusX: CGFloat
+        let focusY: CGFloat
+        let sunGlint: Bool
+        let animated: Bool
     }
 
-    private func animate() {
-        guard !reduceMotion else { return }
-        if paused { return }
-        withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
+    /// Свой отсчёт времени: пауза — скорость 0 на этом слое (кадр замирает), продолжение — с того же места.
+    private let stage = CALayer()
+    private let photo = CALayer()
+    private let glow = CAGradientLayer()
+    private var config: Config?
+    private var laidOut: CGSize = .zero
+    private var paused = false
+    private var foreground: NSObjectProtocol?
+    /// Блик: тёплый свет 0,18 в покое → 0,38 в конце наезда (цвет градиента — 0,38, меняется прозрачность слоя).
+    private static let glowPeak: Double = 0.38
+    private static let glowRest: Double = 0.18
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        backgroundColor = UIColor(red: 0.16, green: 0.22, blue: 0.18, alpha: 1)
+        if let image = UIImage(named: "DemoPinesHero") {
+            photo.contents = image.cgImage
+            photo.contentsScale = image.scale
+        }
+        photo.contentsGravity = .resizeAspectFill
+        glow.type = .radial
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+        let warm = UIColor(red: 1, green: 0.93, blue: 0.78, alpha: 1)
+        glow.colors = [warm.withAlphaComponent(Self.glowPeak).cgColor, warm.withAlphaComponent(0).cgColor]
+        glow.compositingFilter = "screenBlendMode"
+        glow.opacity = Float(Self.glowRest / Self.glowPeak)
+        stage.addSublayer(photo)
+        stage.addSublayer(glow)
+        layer.addSublayer(stage)
+        foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ensureRunning() }
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        if let foreground { NotificationCenter.default.removeObserver(foreground) }
+    }
+
+    func configure(_ new: Config) {
+        guard new != config else { return }
+        config = new
+        laidOut = .zero
+        setNeedsLayout()
+    }
+
+    /// Пауза: время слоя останавливается на текущем кадре; снятие — идёт дальше с него.
+    func setPaused(_ value: Bool) {
+        guard value != paused else { return }
+        paused = value
+        if value {
+            let now = stage.convertTime(CACurrentMediaTime(), from: nil)
+            stage.speed = 0
+            stage.timeOffset = now
+        } else {
+            let frozen = stage.timeOffset
+            stage.speed = 1
+            stage.timeOffset = 0
+            stage.beginTime = 0
+            stage.beginTime = stage.convertTime(CACurrentMediaTime(), from: nil) - frozen
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let config, bounds.size != laidOut, bounds.width > 0 else { return }
+        laidOut = bounds.size
+        let w = bounds.width, h = bounds.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stage.frame = bounds
+        // Наезд к точке `focus`: она же точка привязки слоя — масштаб растёт от неё, как scaleEffect(anchor:).
+        photo.anchorPoint = CGPoint(x: config.focusX, y: config.focusY)
+        photo.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        photo.position = CGPoint(x: config.focusX * w, y: config.focusY * h)
+        let side = w * 0.9
+        glow.isHidden = !config.sunGlint
+        glow.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        glow.position = CGPoint(x: w / 2 + w * 0.36, y: h / 2 - h * 0.42)
+        CATransaction.commit()
+        startDrift()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        ensureRunning()
+    }
+
+    private func ensureRunning() {
+        guard window != nil, config?.animated == true, laidOut != .zero, photo.animation(forKey: "transform.scale") == nil else { return }
+        startDrift()
+    }
+
+    private func startDrift() {
+        photo.removeAllAnimations()
+        glow.removeAllAnimations()
+        guard let config, config.animated, window != nil, laidOut != .zero else { return }
+        let begin = stage.convertTime(CACurrentMediaTime(), from: nil)
+        let loops: [(CALayer, GlassLoop)] = [
+            (photo, GlassLoop(keyPath: "transform.scale", from: 1.0, to: 1.12, duration: 16)),
+            (photo, GlassLoop(keyPath: "transform.translation.x", from: 0.0, to: Double(-laidOut.width * 0.02), duration: 16)),
+            (glow, GlassLoop(keyPath: "opacity", from: Self.glowRest / Self.glowPeak, to: 1.0, duration: 16))
+        ]
+        for (target, loop) in loops { target.add(loop.animation(begin: begin), forKey: loop.keyPath) }
     }
 }
 

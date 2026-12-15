@@ -50,6 +50,7 @@ struct MaketOnboardingView: View {
         }
         .background { MeshBackground() }
         .task { await animateBuild() }
+        .onAppear { QAPerf.firstFrame("onboarding") }
     }
 
     // MARK: Низ: точки, «Сначала», «Дальше»
