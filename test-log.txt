@@ -1,0 +1,78 @@
+Test Case '-[QAUITests.LaunchTourTests testUserTour]' started.
+2026-12-15 12:44:51.840364+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338691.836523	00-launch-start	1	
+2026-12-15 12:45:04.210944+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338704.20887	01-launch	4	ok
+2026-12-15 12:45:32.049150+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338732.0483398	02-onboarding-last	4	ok
+2026-12-15 12:45:46.435404+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338746.434931	03-after-onboarding	4	ok
+2026-12-15 12:45:50.933130+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338750.932571	03-demo-object	4	ok
+2026-12-15 12:45:56.625812+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338756.6250129	04-nika-object	4	ok
+2026-12-15 12:46:02.659066+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338762.658472	04-nika-object-5s	4	ok
+2026-12-15 12:46:06.562247+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338766.5604072	04-nika-object-closed	4	ok
+2026-12-15 12:46:11.970816+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338771.97022	05-demo-exit	4	ok
+2026-12-15 12:46:18.252428+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338778.245963	ensureTabBar-exit-demo	4	MISS Выйти
+2026-12-15 12:46:33.611499+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338793.610559	06-tab-Работы	4	ok
+2026-12-15 12:46:39.743790+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338799.7423282	06-tab-Работы-scrolled	4	ok
+2026-12-15 12:46:48.829337+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338808.828837	06-tab-Деньги	4	ok
+2026-12-15 12:46:56.322933+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338816.322021	06-tab-Деньги-scrolled	4	ok
+2026-12-15 12:47:06.964079+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338826.963402	06-tab-Дом	4	ok
+2026-12-15 12:47:14.530548+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338834.5298839	06-tab-Дом-scrolled	4	ok
+2026-12-15 12:47:24.176677+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338844.176179	07-profile	4	ok
+2026-12-15 12:47:30.392878+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338850.392836	07-profile-scrolled	4	ok
+2026-12-15 12:47:34.415218+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338854.414878	07-profile-closed	4	ok
+2026-12-15 12:47:39.290184+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338859.2901359	08-search	4	ok
+2026-12-15 12:47:50.786587+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338870.7857451	08-search-typed	4	ok
+2026-12-15 12:47:55.810145+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338875.8097482	08-search-closed	4	ok
+2026-12-15 12:48:03.235239+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338883.234469	09-object-open	4	MISS Открыть пример
+2026-12-15 12:48:09.694823+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338889.694261	09-object	4	MISS card «Дом в соснах»
+2026-12-15 12:48:14.915078+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338894.914417	10-nika-home	4	ok
+2026-12-15 12:48:21.736394+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338901.7354178	10-nika-home-5s	4	ok
+2026-12-15 12:48:25.866659+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338905.866375	10-nika-home-closed	4	ok
+2026-12-15 12:48:26.187041+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338906.186977	11-relaunch-start	4	
+2026-12-15 12:48:34.570612+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338914.569951	11-relaunch-2s	4	ok
+2026-12-15 12:48:37.983203+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338917.982997	11-relaunch-5s	4	ok
+2026-12-15 12:48:43.461667+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338923.461205	11-relaunch-10s	4	ok
+2026-12-15 12:48:54.192566+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338934.1919699	12-idle-20s	4	ok
+2026-12-15 12:48:56.165168+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338936.164989	END	4	
+Test Case '-[QAUITests.LaunchTourTests testUserTour]' passed (249.856 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-15 12:48:58.456.
+Test Suite 'QAUITests.xctest' passed at 2026-12-15 12:48:58.459.
+Test Suite 'All tests' passed at 2026-12-15 12:48:58.459.
+
+    t =   217.59s Terminate com.sochiart.markaryan:31606
+    t =   218.67s Open com.sochiart.markaryan
+    t =   218.67s     Launch com.sochiart.markaryan
+    t =   219.32s         Setting up automation session
+    t =   221.34s         Wait for com.sochiart.markaryan to idle
+    t =   225.84s Checking existence of `Alert (First Match)`
+2026-12-15 12:48:34.570612+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338914.569951	11-relaunch-2s	4	ok
+
+    t =   229.22s Checking existence of `Alert (First Match)`
+2026-12-15 12:48:37.983203+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338917.982997	11-relaunch-5s	4	ok
+
+    t =   234.70s Checking existence of `Alert (First Match)`
+2026-12-15 12:48:43.461667+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338923.461205	11-relaunch-10s	4	ok
+
+    t =   245.34s Checking existence of `Alert (First Match)`
+2026-12-15 12:48:54.192566+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338934.1919699	12-idle-20s	4	ok
+
+    t =   246.13s Requesting snapshot of accessibility hierarchy for app with pid 36858
+    t =   247.32s Requesting snapshot of accessibility hierarchy for app with pid 36858
+2026-12-15 12:48:56.165168+0000 QAUITests-Runner[30900:81413] QA-STEP 1797338936.164989	END	4	
+
+    t =   247.64s Tear Down
+Test Case '-[QAUITests.LaunchTourTests testUserTour]' passed (249.856 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-15 12:48:58.456.
+	 Executed 1 test, with 0 failures (0 unexpected) in 249.856 (249.864) seconds
+Test Suite 'QAUITests.xctest' passed at 2026-12-15 12:48:58.459.
+	 Executed 1 test, with 0 failures (0 unexpected) in 249.856 (249.867) seconds
+Test Suite 'All tests' passed at 2026-12-15 12:48:58.459.
+	 Executed 1 test, with 0 failures (0 unexpected) in 249.856 (249.876) seconds
+2026-12-15 12:49:03.655 xcodebuild[30014:79103] [MT] IDETestOperationsObserverDebug: 273.071 elapsed -- Testing started completed.
+2026-12-15 12:49:03.659 xcodebuild[30014:79103] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-15 12:49:03.659 xcodebuild[30014:79103] [MT] IDETestOperationsObserverDebug: 273.071 sec, +273.071 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Markaryan/Markaryan/qa.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
