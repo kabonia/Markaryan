@@ -1,0 +1,37 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		0/0	0	
+01-launch	4	ok	56/69	413	
+02-onboarding-last	4	ok	70/70	407	
+03-after-onboarding	4	ok	92/142	410	
+03-demo-object	4	ok	58/92	394	
+04-nika-object	4	ok	58/64	395	
+04-nika-object-5s	4	ok	54/55	395	
+04-nika-object-closed	4	ok	45/112	411	
+05-demo-exit	4	ok	39/67	391	
+ensureTabBar-exit-demo	4	MISS Выйти	49/85	401	
+06-tab-Работы	4	ok	38/53	394	
+06-tab-Работы-scrolled	4	ok	47/72	419	
+06-tab-Деньги	4	ok	31/48	410	
+06-tab-Деньги-scrolled	4	ok	47/61	401	
+06-tab-Дом	4	ok	64/76	374	
+06-tab-Дом-scrolled	4	ok	76/100	390	
+07-profile	4	ok	88/88	389	
+07-profile-scrolled	4	ok	46/88	351	
+07-profile-closed	4	ok	89/118	347	
+08-search	4	ok	28/34	336	
+08-search-typed	4	ok	0/0	0	
+08-search-closed	4	ok	12/12	333	
+09-object-open	4	MISS Открыть пример	0/0	0	
+09-object	4	MISS card «Дом в соснах»	0/0	0	
+10-nika-home	4	ok	38/45	331	
+10-nika-home-5s	4	ok	25/25	330	
+10-nika-home-closed	4	ok	0/0	0	
+11-relaunch-start	4		108/126	302	
+11-relaunch-2s	4	ok	95/95	404	
+11-relaunch-5s	4	ok	52/61	367	
+11-relaunch-10s	4	ok	59/65	360	
+12-idle-20s	4	ok	0/0	0	
+END	4		53/63	365	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: нет
