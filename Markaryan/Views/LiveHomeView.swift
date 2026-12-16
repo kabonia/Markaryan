@@ -455,10 +455,10 @@ struct LiveHomeView: View {
 
     private var welcomeGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-            welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
-            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: String(format: "читает план · %@".tr, MaketPrice.label(MaketPrice.credits(.planPhoto))), ai: true) { showPlanFromImage = true }
-            welcomeCard("Нарисовать комнату", asset: "glass-draw", symbol: "pencil.and.ruler", note: "Пальцем на плане · бесплатно", ai: false) { showSketch = true }
-            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: String(format: "подберёт стиль · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesign))), ai: true) { showPhotoDesign = true }
+            welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", clip: "tile-scan", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
+            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", clip: "tile-plan", note: String(format: "читает план · %@".tr, MaketPrice.label(MaketPrice.credits(.planPhoto))), ai: true) { showPlanFromImage = true }
+            welcomeCard("Нарисовать комнату", asset: "glass-draw", symbol: "pencil.and.ruler", clip: "tile-draw", note: "Пальцем на плане · бесплатно", ai: false) { showSketch = true }
+            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", clip: "tile-design", note: String(format: "подберёт стиль · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesign))), ai: true) { showPhotoDesign = true }
         }
     }
 
@@ -473,16 +473,34 @@ struct LiveHomeView: View {
         }
     }
 
-    private func welcomeCard(_ title: String, asset: String, symbol: String, note: String, ai: Bool, badge: String? = nil,
-                             action: @escaping () -> Void) -> some View {
+    /// Плашка способа начать: сверху ролик о функции (`clip`, под ним значок — пока ролик не готов), ниже название
+    /// и подпись. `badge` — «Советуем» поверх ролика.
+    private func welcomeCard(_ title: String, asset: String, symbol: String, clip: String, note: String, ai: Bool,
+                             badge: String? = nil, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                MaketBadgedRow(badge: badge) { MaketIcon(asset: asset, symbol: symbol, size: 64) }
-                Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
-                aiNote(note, ai: ai).font(.footnote).lineLimit(2)
+            VStack(alignment: .leading, spacing: 0) {
+                TileClipView(clip) {
+                    ZStack { Theme.gypsum; MaketIcon(asset: asset, symbol: symbol, size: 56) }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 104)
+                .clipped()
+                .overlay(alignment: .topLeading) {
+                    if let badge {
+                        Text(badge.tr).font(.caption2.weight(.bold)).foregroundStyle(Color.white)
+                            .padding(.horizontal, 8).frame(minHeight: 22)
+                            .background(Theme.accentDeep, in: Capsule())
+                            .padding(8)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                    aiNote(note, ai: ai).font(.footnote).lineLimit(2)
+                }
+                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .softCard(radius: 26)
         }
         .buttonStyle(PremiumCardPressStyle())

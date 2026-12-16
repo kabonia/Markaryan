@@ -465,7 +465,7 @@ private struct HowToPlayerLayer: UIViewRepresentable {
     @Binding var step: Int
     let playing: Bool
 
-    func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView() }
+    func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: HowToClip.name) }
 
     func updateUIView(_ view: HowToPlayerView, context: Context) {
         let binding = $step
@@ -483,10 +483,12 @@ final class HowToPlayerView: UIView {
     private var looper: AVPlayerLooper?
     private var timeObserver: Any?
     private var reported = -1
+    private let clip: String
     var onStep: ((Int) -> Void)?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(clip: String) {
+        self.clip = clip
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
         backgroundColor = .clear
         playerLayer.videoGravity = .resizeAspectFill
@@ -503,7 +505,7 @@ final class HowToPlayerView: UIView {
             if player.rate != 0 { player.pause() }
             // Стоим на кадре выбранного сюжета (его могли сменить жестом VoiceOver).
             let current = Int(player.currentTime().seconds / HowToClip.segment)
-            if current != step {
+            if onStep != nil, current != step {
                 reported = step
                 player.seek(to: CMTime(seconds: Double(step) * HowToClip.segment + 1.5, preferredTimescale: 600),
                             toleranceBefore: .zero, toleranceAfter: .zero)
@@ -522,7 +524,7 @@ final class HowToPlayerView: UIView {
     }
 
     private func build() {
-        guard let url = LiveClips.url(HowToClip.name) else { return }
+        guard let url = LiveClips.url(clip) else { return }
         let queue = AVQueuePlayer()
         queue.isMuted = true
         queue.preventsDisplaySleepDuringVideoPlayback = false
@@ -537,4 +539,44 @@ final class HowToPlayerView: UIView {
         }
         player = queue
     }
+}
+
+/// Короткий зацикленный ролик в плашке «Добро пожаловать» (DemoRenders/tile-*.mp4, 5 с, без звука). Под ним —
+/// значок функции: он виден, пока первый кадр не готов, и когда файла нет. Играет на тех же условиях, что
+/// «Как это работает»; иначе стоит на первом кадре.
+struct TileClipView<Poster: View>: View {
+    let clip: String
+    let poster: Poster
+
+    @State private var onScreen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
+    init(_ clip: String, @ViewBuilder poster: () -> Poster) {
+        self.clip = clip
+        self.poster = poster()
+    }
+
+    var body: some View {
+        ZStack {
+            poster
+            if LiveClips.exists(clip) {
+                TileClipLayer(clip: clip, playing: onScreen && phase == .active && !reduceMotion
+                              && !ProcessInfo.processInfo.isLowPowerModeEnabled)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+    }
+}
+
+private struct TileClipLayer: UIViewRepresentable {
+    let clip: String
+    let playing: Bool
+
+    func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: clip) }
+    func updateUIView(_ view: HowToPlayerView, context: Context) { view.update(playing: playing, step: 0) }
+    static func dismantleUIView(_ view: HowToPlayerView, coordinator: ()) { view.stop() }
 }

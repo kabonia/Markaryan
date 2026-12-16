@@ -105,6 +105,10 @@
 		C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */; };
 		C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */; };
 		B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */; };
+		8DEB4A22BEC2CEA8B0F49932 /* Markaryan/DemoRenders/tile-scan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */; };
+		4D485184BE7F06D8846F8E8C /* Markaryan/DemoRenders/tile-plan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */; };
+		0F193A2211228CF1396464EE /* Markaryan/DemoRenders/tile-draw.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */; };
+		C1061B89FECFB708CF888C9A /* Markaryan/DemoRenders/tile-design.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */; };
 		C10784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */; };
 		C119C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */; };
 		C11F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */; };
@@ -814,6 +818,10 @@
 		C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-2.jpg; sourceTree = "<group>"; };
 		C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-1.jpg; sourceTree = "<group>"; };
 		3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/howto.mp4; sourceTree = "<group>"; };
+		75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-scan.mp4; sourceTree = "<group>"; };
+		054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-plan.mp4; sourceTree = "<group>"; };
+		0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-draw.mp4; sourceTree = "<group>"; };
+		228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-design.mp4; sourceTree = "<group>"; };
 		C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-house.mp4; sourceTree = "<group>"; };
 		C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-docs.mp4; sourceTree = "<group>"; };
 		C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-pile.mp4; sourceTree = "<group>"; };
@@ -1252,6 +1260,10 @@
 				C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */,
 				C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */,
 				3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */,
+				75821262552A9DD4AFCA9B2A /* Markaryan/DemoRenders/tile-scan.mp4 */,
+				054BEBB6D9289E5BEAA55DFB /* Markaryan/DemoRenders/tile-plan.mp4 */,
+				0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */,
+				228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */,
 				C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */,
 				C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */,
 				C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */,
@@ -1436,6 +1448,10 @@
 				C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */,
 				C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */,
 				B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */,
+				8DEB4A22BEC2CEA8B0F49932 /* Markaryan/DemoRenders/tile-scan.mp4 in Resources */,
+				4D485184BE7F06D8846F8E8C /* Markaryan/DemoRenders/tile-plan.mp4 in Resources */,
+				0F193A2211228CF1396464EE /* Markaryan/DemoRenders/tile-draw.mp4 in Resources */,
+				C1061B89FECFB708CF888C9A /* Markaryan/DemoRenders/tile-design.mp4 in Resources */,
 				C10784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 in Resources */,
 				C119C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 in Resources */,
 				C11F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 in Resources */,
