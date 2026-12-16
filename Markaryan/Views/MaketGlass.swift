@@ -18,6 +18,9 @@ extension Theme {
                                         UIColor(red: 0.369, green: 0.227, blue: 0.118, alpha: 0.50))   // #5E3A1E
         static let blobLilac = Theme.adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),   // #DCD3FF
                                         UIColor(red: 0.227, green: 0.173, blue: 0.431, alpha: 0.55))   // #3A2C6E
+        /// Вуаль фона под заголовком («Утренняя комната»): сливочная днём, тёмная вечером.
+        static let veil = Theme.adaptive(UIColor(red: 0.953, green: 0.929, blue: 0.894, alpha: 0.88),   // #F3EDE4
+                                   UIColor(red: 0.070, green: 0.070, blue: 0.078, alpha: 0.60))
         /// Заливка стекла сверху вниз (поверх размытия).
         static let fillTop = Theme.adaptive(UIColor(white: 1, alpha: 0.74), UIColor(red: 0.173, green: 0.188, blue: 0.212, alpha: 0.62))
         static let fillBottom = Theme.adaptive(UIColor(white: 1, alpha: 0.50), UIColor(red: 0.110, green: 0.122, blue: 0.137, alpha: 0.50))
@@ -44,28 +47,53 @@ extension Theme {
     }
 }
 
-/// Фон под стеклом: четыре размытых пятна (мята, небо, персик, фиалка) медленно плывут туда и обратно (18 с),
-/// весь фон чуть растёт от центра (×1,08). «Уменьшение движения» — пятна стоят. Движение ведёт Core Animation
-/// (GlassBlurredBlobs): раньше анимация SwiftUI держала главный поток занятым каждый кадр, пока открыта главная.
+/// Фон под стеклом — «Утренняя комната»: светлая комната, солнце из окна (картинка `MorningRoomBackdrop`).
+/// Фон «дышит»: медленно растёт (×1,06) и чуть сдвигается за 26 с туда и обратно. Движение ведёт Core Animation
+/// (`MorningRoomDrift` на `GlassDriftView`), главный поток в покое не работает. «Уменьшение движения» — фон стоит.
+/// Сверху — светлая вуаль под заголовком, чтобы текст читался; в «Вечере» комната приглушена.
 struct MaketGlassBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Пятна: размер, центр (небо и фиалка — от правого края), сдвиг в конце петли.
-    private static let spots: [GlassBlurredBlobs.Spot] = [
-        .init(color: Theme.Glass.blobMint, width: 340, height: 300, x: 80, y: 190, moveX: 40, moveY: 22),
-        .init(color: Theme.Glass.blobSky, width: 300, height: 280, x: 40, y: 400, fromTrailing: true, moveX: -30, moveY: 34),
-        .init(color: Theme.Glass.blobPeach, width: 320, height: 300, x: 100, y: 710, moveX: 36, moveY: -24),
-        .init(color: Theme.Glass.blobLilac, width: 280, height: 260, x: 60, y: 70, fromTrailing: true, moveX: -24, moveY: 30)
-    ]
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
             Theme.background
-            GlassBlurredBlobs(spots: Self.spots, blur: 60, grow: 1.08, period: 18, animated: !reduceMotion)
+            MorningRoomDrift(animated: !reduceMotion)
+            if scheme == .dark {
+                Color.black.opacity(0.55)
+            }
+            LinearGradient(stops: [
+                .init(color: Theme.Glass.veil, location: 0),
+                .init(color: Theme.Glass.veil, location: 0.16),
+                .init(color: Theme.Glass.veil.opacity(0), location: 0.42)
+            ], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Картинка фона на слое Core Animation: на 12 % больше экрана (поле на рост и сдвиг), заполняет его с обрезкой.
+struct MorningRoomDrift: UIViewRepresentable {
+    let animated: Bool
+
+    func makeUIView(context: Context) -> GlassDriftView { GlassDriftView() }
+
+    func updateUIView(_ view: GlassDriftView, context: Context) {
+        view.configure(key: AnyHashable(animated)) { size in
+            let layer = CALayer()
+            layer.contents = UIImage(named: "MorningRoomBackdrop")?.cgImage
+            layer.contentsGravity = .resizeAspectFill
+            layer.masksToBounds = true
+            layer.bounds = CGRect(x: 0, y: 0, width: size.width * 1.12, height: size.height * 1.12)
+            layer.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            guard animated else { return ([GlassDriftView.Blob(layer: layer, loops: [])], []) }
+            let shift = CGSize(width: -size.width * 0.03, height: -size.height * 0.02)
+            let loops = [GlassLoop(keyPath: "transform.translation", from: NSValue(cgSize: .zero), to: NSValue(cgSize: shift), duration: 26)]
+            return ([GlassDriftView.Blob(layer: layer, loops: loops)],
+                    [GlassLoop(keyPath: "transform.scale", from: 1.0, to: 1.06, duration: 26)])
+        }
     }
 }
 

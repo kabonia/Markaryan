@@ -46867,6 +46867,29 @@
         }
       }
     },
+    "Готовый интерьер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished interior"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interior terminado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完工室内效果"
+          }
+        }
+      }
+    },
     "Готовый макет": {
       "localizations": {
         "en": {
@@ -82113,6 +82136,29 @@
         }
       }
     },
+    "Как это работает · %d из %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it works · %d of %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo funciona · %d de %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用方法 · 第 %d / %d 段"
+          }
+        }
+      }
+    },
     "Как:": {
       "extractionState": "manual",
       "localizations": {
@@ -114113,6 +114159,29 @@
         }
       }
     },
+    "Нарисовать комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujar una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画出房间"
+          }
+        }
+      }
+    },
     "Нарисовать пальцем": {
       "extractionState": "manual",
       "localizations": {
@@ -114224,6 +114293,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "我们将按测量尺寸，用估算中的外墙和屋面绘制房屋。"
+          }
+        }
+      }
+    },
+    "Нарисуйте стены пальцем — комната станет объёмной.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw the walls with your finger — the room becomes 3D."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuja las paredes con el dedo: la habitación se vuelve 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指画出墙体——房间立刻变成 3D。"
           }
         }
       }
@@ -142886,6 +142978,29 @@
         }
       }
     },
+    "Пальцем на плане · бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With your finger · free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el dedo · gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指绘制 · 免费"
+          }
+        }
+      }
+    },
     "Памятки к функциям, подсказки студий, скана и голосового помощника покажутся, как в первый раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -161023,6 +161138,29 @@
         }
       }
     },
+    "Посмотрите дом в 3D ещё до стройки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See your house in 3D before it is built."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mira tu casa en 3D antes de construirla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开工前就能看到房子的 3D 效果。"
+          }
+        }
+      }
+    },
     "Посмотрите на фасад": {
       "extractionState": "manual",
       "localizations": {
@@ -167674,6 +167812,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "沿着破洞边缘划动即可补上，颜色与边缘一致。"
+          }
+        }
+      }
+    },
+    "Проведите телефоном по комнате — LiDAR построит 3D‑план.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sweep your phone around the room — LiDAR builds a 3D plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre la habitación con el teléfono: el LiDAR crea un plano 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿手机扫一圈房间——LiDAR 自动生成 3D 平面图。"
           }
         }
       }
@@ -199793,6 +199954,29 @@
         }
       }
     },
+    "Снимите пустую комнату — ИИ подберёт мебель и стиль.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoot an empty room — AI picks furniture and style."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía una habitación vacía: la IA elige muebles y estilo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下空房间——AI 为你搭配家具和风格。"
+          }
+        }
+      }
+    },
     "Снимите стены Б и В": {
       "extractionState": "manual",
       "localizations": {
@@ -212708,6 +212892,29 @@
         }
       }
     },
+    "Сфотографируйте план — ИИ превратит его в 3D.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of a plan — AI turns it into 3D."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía un plano: la IA lo convierte en 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下平面图——AI 将其变成 3D。"
+          }
+        }
+      }
+    },
     "Сфотографируйте плитку в магазине — она сразу ляжет на ваш пол.": {
       "localizations": {
         "en": {
@@ -222290,6 +222497,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "提前看到装修效果，不多花钱"
+          }
+        }
+      }
+    },
+    "Увидьте интерьер до начала ремонта.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the interior before the renovation starts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mira el interior antes de empezar la reforma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修开始前就能看到室内效果。"
           }
         }
       }
