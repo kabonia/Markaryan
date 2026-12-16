@@ -79,6 +79,7 @@ struct LiveHomeView: View {
                 if !network.online { MaketOfflineBanner() }
 
                 if first {
+                    HowItWorksCard { openHowTo($0) }.maketAppear(1)
                     welcomeGrid.maketAppear(1)
                 } else {
                     hero(path).maketAppear(1)
@@ -92,8 +93,6 @@ struct LiveHomeView: View {
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
                 shelves(path, blank: blank)
-                // Ролик «Как это работает» — ниже всех кнопок, чтобы они остались на прежних местах.
-                if first { HowItWorksCard { openHowTo($0) }.padding(.top, 14).maketAppear(8) }
                 exampleSection(first: first).padding(.top, 14).maketAppear(9)
                 ideasSection.padding(.top, 14).maketAppear(10)
                 allFunctionsLink.maketAppear(11)
