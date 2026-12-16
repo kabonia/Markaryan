@@ -1,0 +1,1 @@
+ref=claude/qa-speed-base config=Release sha=6efcd5f tools=6efcd5f Wed Dec 16 00:22:11 UTC 2026
