@@ -469,6 +469,9 @@ struct LiveHomeView: View {
         case 1: showPlanFromImage = true
         case 2: showSketch = true
         case 3: showPhotoDesign = true
+        case 4: openStudioOrDemo()
+        case 5: openWalk()
+        case 7: open("engineering")
         default: showDemo = true
         }
     }
@@ -483,7 +486,7 @@ struct LiveHomeView: View {
                     ZStack { Theme.gypsum; MaketIcon(asset: asset, symbol: symbol, size: 56) }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 104)
+                .frame(height: 80)
                 .clipped()
                 .overlay(alignment: .topLeading) {
                     if let badge {
@@ -493,13 +496,14 @@ struct LiveHomeView: View {
                             .padding(8)
                     }
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
                     aiNote(note, ai: ai).font(.footnote).lineLimit(2)
                 }
-                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
+                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 16)
             }
-            .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
+            // Тот же размер, что у прежних плашек: заголовок на том же месте, ролик — вместо значка.
+            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .softCard(radius: 26)
         }

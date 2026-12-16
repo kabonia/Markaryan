@@ -283572,6 +283572,144 @@
           }
         }
       }
+    },
+    "Студия 2D и 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2D & 3D studio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estudio 2D y 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2D 与 3D 工作室"
+          }
+        }
+      }
+    },
+    "«Дом в соснах»: план в 2D, дом в 3D и в разрезе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“House in the Pines”: 2D plan, 3D house and a cutaway."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Casa entre pinos»: plano en 2D, casa en 3D y en corte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“松林之家”：2D 平面、3D 房屋和剖面。"
+          }
+        }
+      }
+    },
+    "Прогулки и кино": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walks & cinema"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorridos y cine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游与电影"
+          }
+        }
+      }
+    },
+    "Пройдите по дому, с рендером и как в кино — видео для соцсетей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the house, rendered and cinematic — a video for social media."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra la casa, con render y como en el cine: un vídeo para redes sociales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在房屋中漫游，渲染效果、电影般的镜头——可发布到社交媒体的视频。"
+          }
+        }
+      }
+    },
+    "Чертежи и сети": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawings & utilities"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos e instalaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸与管线"
+          }
+        }
+      }
+    },
+    "Чертежи по нормам и разводка сетей — готовы к печати.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code-compliant drawings and utility layouts — ready to print."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planos según normativa e instalaciones, listos para imprimir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符合规范的图纸和管线布置——可直接打印。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
