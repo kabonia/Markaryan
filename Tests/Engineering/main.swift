@@ -405,6 +405,18 @@ check(europe.panel?.circuits.map(\.breaker) == panel.circuits.map(\.breaker), "I
 check((europe.panel?.circuits.first?.cable.hasPrefix("Cu 3×") ?? false) && europe.panel?.voltageRelay == false, "IEC: copper cable, no voltage relay")
 check(europe.issues.first { $0.code == "bathZone" }?.norm?.document ?? "IEC 60364‑7‑701" == "IEC 60364‑7‑701", "IEC: bathroom zones by IEC 60364-7-701")
 
+// MARK: Пример «Дом в соснах» и квартира: генератор не даёт ни одной ошибки проверки, свет — по назначению и площади
+
+let villa = DemoVilla.apartment()
+for (name, plans) in [("ground floor", villa.onLevel(0).rooms), ("whole house", villa.rooms)] {
+    let made = Engineering.plan(EngineeringInput(plans: plans, kind: .house))
+    let errors = made.issues.filter { $0.severity == .error }
+    check(errors.isEmpty, "Demo house, \(name): no check errors \(errors.map(\.code))")
+    let general = made.rooms.map { room in made.devices.filter { $0.roomID == room.id && $0.kind == .ceilingLight }.count }
+    check(general.allSatisfy { (1...6).contains($0) }, "Demo house, \(name): one to six ceiling lights per room \(general)")
+}
+check(flat.issues.allSatisfy { $0.severity != .error }, "Apartment: no check errors \(flat.issues.filter { $0.severity == .error }.map(\.code))")
+
 // MARK: Модель для чертежей (протокол чертежей DrawingEngineeringSource)
 
 let sheetPoints = flat.sheetPoints(level: 0)
