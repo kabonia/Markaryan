@@ -1,0 +1,3 @@
+Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' started.
+<unknown>:0: Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' measured [Duration (Scroll_DraggingAndDeceleration), s] average: 2.576, relative standard deviation: 0.279%, values: [2.566887, 2.578362, 2.584202], performanceMetricID:com.apple.dt.XCTMetric_OSSignpost-Scroll_DraggingAndDecelerat
+Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' passed (45.199 seconds).
