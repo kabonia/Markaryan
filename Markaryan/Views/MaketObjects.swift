@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 // MARK: - Вкладка «Объекты»
-// Открытый объект крупно (3D‑макет, ход ремонта) и четыре действия: открыть, участники, поделиться, в архив.
+// Открытый объект крупно (3D‑макет, ход ремонта) и четыре действия: открыть, участники, поделиться, в архив;
+// под ними всё про объект — «Сейчас на объекте», «Дальше», подсказка Ники и полки «Всё для объекта».
 // Ниже — другие объекты, «Новый объект» (скан, по фото плана, нарисовать, с нуля), «Открыть по коду» и архив.
-// Переключить объект можно и названием сверху на главной — оно ведёт сюда.
 
 /// Архив объектов на этом iPhone: убранные объекты не мешают в списке, их можно вернуть или удалить насовсем.
 @MainActor final class MaketObjectArchive: ObservableObject {
@@ -44,6 +44,7 @@ struct MaketObjectsView: View {
     @State private var showSketch = false
     @State private var showTeam = false
     @State private var showArchive = false
+    @State private var showObject = false
     @State private var sharing = false
     @State private var joining = false
     @State private var cameraBlocked = false
@@ -65,12 +66,13 @@ struct MaketObjectsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header.maketAppear(0)
-                if let active {
-                    currentCard(active).maketAppear(1)
-                    actions(active).maketAppear(2)
+                header.id("objectsTop").maketAppear(0)
+                if active != nil {
+                    // Всё про открытый объект: макет и ход ремонта, действия, «Сейчас на объекте», «Дальше», «Всё для объекта».
+                    LiveHomeView(part: .object, belowHero: active.map { AnyView(actions($0)) })
                 }
                 if !others.isEmpty {
                     sectionTitle("Другие объекты").padding(.top, 10)
@@ -87,6 +89,8 @@ struct MaketObjectsView: View {
             .padding(.bottom, 28)
             .readableWidth()
         }
+        .onChange(of: store.activeProjectID) { _, _ in withAnimation(MaketMotion.tab) { scroll.scrollTo("objectsTop", anchor: .top) } }
+        }
         .scrollIndicators(.hidden)
         .background { MaketGlassBackground() }
         .navigationTitle(Text("Объекты"))
@@ -98,6 +102,7 @@ struct MaketObjectsView: View {
         .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         .navigationDestination(isPresented: $showArchive) { MaketObjectArchiveView() }
+        .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
         .sheet(isPresented: $sharing) { ExportSendSheet(planID: nil) }
         .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .deleteProjectSheet(item: $deleting)
@@ -164,38 +169,6 @@ struct MaketObjectsView: View {
         .clipped()
     }
 
-    private func currentCard(_ workspace: ProjectWorkspace) -> some View {
-        let path = MaketPath.active(store)
-        return Button { Haptics.tap(); store.tab = 0 } label: {
-            VStack(spacing: 0) {
-                model(workspace, height: 200)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 6) {
-                            Circle().fill(Theme.accent).frame(width: 8, height: 8)
-                            Text("Открыт сейчас").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-                        }
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .glassSurface(in: Capsule())
-                        .padding(14)
-                    }
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.projectDisplayName).font(.system(size: 20, weight: .heavy)).tracking(-0.3)
-                            .foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(summary(path)).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    MaketProgressRing(progress: path.overall)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 14)
-            }
-            .maketGlass(radius: 30)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-        .accessibilityLabel(Text(verbatim: store.projectDisplayName + ", " + summary(path)))
-        .accessibilityHint(Text("Открыть на главной"))
-    }
-
     private func summary(_ path: MaketPath) -> String {
         var parts: [String] = [path.stepLine]
         if path.area >= 0.5 { parts.append(Units.area(path.area, digits: 0)) }
@@ -205,7 +178,7 @@ struct MaketObjectsView: View {
 
     private func actions(_ workspace: ProjectWorkspace) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            action("house", "Открыть") { store.tab = 0 }
+            action("house", "Открыть") { showObject = true }
             action("team", "Участники") { showTeam = true }
             action("send", "Поделиться") { sharing = true }
             action("archive", "В архив") { archiving = workspace }
@@ -263,8 +236,8 @@ struct MaketObjectsView: View {
 
     private func open(_ workspace: ProjectWorkspace) {
         Haptics.tap()
-        store.selectProject(workspace.id)
-        withAnimation(MaketMotion.tab) { store.tab = 0 }
+        // Объект открывается здесь же, наверху вкладки «Объекты».
+        withAnimation(MaketMotion.tab) { store.selectProject(workspace.id) }
     }
 
     // MARK: Новый объект
@@ -320,7 +293,7 @@ struct MaketObjectsView: View {
             case .scan: if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
             case .planPhoto: showPlanFromImage = true
             case .draw: showSketch = true
-            case .blank, nil: withAnimation(MaketMotion.tab) { store.tab = 0 }
+            case .blank, nil: break  // пустой объект уже открыт наверху вкладки — «Дальше» подскажет, с чего начать
             }
         }
     }
