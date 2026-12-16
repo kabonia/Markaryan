@@ -180,7 +180,8 @@ struct DrawingStandard {
     /// 3962,4 мм → «13'-0"»; дроби до 1/16″, нули дюймов пишутся («10'-0"»).
     static func feetInches(_ mm: Double, denominator: Int = 16) -> String {
         let negative = mm < 0
-        let totalUnits = Int((abs(mm) / 25.4 * Double(denominator)).rounded())
+        let units: Double = abs(mm) / 25.4 * Double(denominator)
+        let totalUnits = Int(units.rounded())
         let feet = totalUnits / (12 * denominator)
         let restUnits = totalUnits % (12 * denominator)
         let inches = restUnits / denominator

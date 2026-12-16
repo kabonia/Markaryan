@@ -171,7 +171,9 @@ extension DrawingComposer {
                         it.line(a, b, .opening, pen: .thin, type: .dashed)
                         if !isShared(gap, body) { it.line(oa, ob, .opening, pen: .thin, type: .dashed) }
                     case .door:
-                        let key = "\(Int(((a.x + b.x) / 200).rounded())):\(Int(((a.y + b.y) / 200).rounded()))"
+                        let keyX = Int(((a.x + b.x) / 200).rounded())
+                        let keyY = Int(((a.y + b.y) / 200).rounded())
+                        let key = "\(keyX):\(keyY)"
                         if drawnDoors.contains(key) || !level.doorIDs.contains(seg.id) && level.rooms.count > 1 { continue }
                         drawnDoors.insert(key)
                         drawDoor(gap, into: &it, background: style.background)
@@ -459,9 +461,18 @@ extension DrawingComposer {
             if style.dims == .full {
                 // 1 — проёмы и простенки с привязкой к осям, 2 — между осями, 3 — между крайними осями (ГОСТ 21.501, п. 5.2.2).
                 let mk = marks[side] ?? []
-                if !mk.isEmpty { chain(mk + axisValues.filter { x in (mk.min() ?? 0) - 1 <= x && x <= (mk.max() ?? 0) + 1 }, level: 0) }
+                if !mk.isEmpty {
+                    let low: Double = (mk.min() ?? 0) - 1
+                    let high: Double = (mk.max() ?? 0) + 1
+                    chain(mk + axisValues.filter { $0 >= low && $0 <= high }, level: 0)
+                }
                 if axisValues.count > 2 { chain(axisValues, level: 1) }
-                chain([axisValues.first ?? 0, axisValues.last ?? 0] + (style.axes ? [] : [horizontal ? ext.minX : ext.minY, horizontal ? ext.maxX : ext.maxY]), level: 2)
+                var overall: [Double] = [axisValues.first ?? 0, axisValues.last ?? 0]
+                if !style.axes {
+                    overall.append(horizontal ? ext.minX : ext.minY)
+                    overall.append(horizontal ? ext.maxX : ext.maxY)
+                }
+                chain(overall, level: 2)
             } else {
                 chain(horizontal ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY], level: 0)
             }

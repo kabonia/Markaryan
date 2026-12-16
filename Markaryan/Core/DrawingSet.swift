@@ -174,10 +174,19 @@ extension DrawingComposer {
         // Основной масштаб плана — 1:100 (США 1/8″): крупнее — только на основном формате; мельче 1:100 не уходим,
         // пока он помещается на большом формате.
         let standardScale = std.imperial ? 96.0 : 100.0
-        let order: [(Double, DPaper)] = keepScale
-            ? list.filter { $0 <= standardScale }.map { ($0, papers[0]) } + papers.dropFirst().map { (standardScale, $0) }
-                + list.filter { $0 > standardScale }.flatMap { s in papers.map { (s, $0) } }
-            : papers.flatMap { p in list.map { ($0, p) } }
+        // Порядок перебора (масштаб, формат) — простыми циклами: длинное выражение Xcode проверяет по типам слишком долго.
+        var order: [(Double, DPaper)] = []
+        if keepScale {
+            for s in list where s <= standardScale { order.append((s, papers[0])) }
+            for p in papers.dropFirst() { order.append((standardScale, p)) }
+            for s in list where s > standardScale {
+                for p in papers { order.append((s, p)) }
+            }
+        } else {
+            for p in papers {
+                for s in list { order.append((s, p)) }
+            }
+        }
         for (i, (scale, paper)) in order.enumerated() {
             do {
                 // 1) Таблицы справа.

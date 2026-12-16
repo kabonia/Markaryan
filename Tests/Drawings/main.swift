@@ -223,7 +223,57 @@ check(byParts.map(\.code) == wholeSet.map(\.code) && byParts.map(\.title) == who
 // Кабели одной трассы — одна выноска со списком групп («гр.3, 5, 7 — …»); у групп из выноски нет своих подписей.
 let powerPlan = sheets.first { $0.kind == "eom-power" }
 let powerTexts = (powerPlan?.views.flatMap(\.items) ?? []).compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
-check(powerTexts.contains { $0.hasPrefix("гр.") && $0.contains(", ") && $0.contains(" — ") }, "bundle leader lists several groups")
+// Над полкой — номера групп «гр.7, 9, 19», под полкой — марка кабеля.
+check(powerTexts.contains { $0.hasPrefix("гр.") && $0.contains(", ") }, "bundle leader lists several groups")
+// Соседние участки одной трассы (поворот коридора) — одна выноска: расстояние между участками считается верно.
+let corridor = DrawingComposer.CableBundle(horizontal: true, coord: 0, from: 0, to: 1000, circuits: [1: "3x2.5", 2: "3x2.5"])
+let corner = DrawingComposer.CableBundle(horizontal: false, coord: 1000, from: 0, to: 2000, circuits: [1: "3x2.5"])
+let parallel = DrawingComposer.CableBundle(horizontal: true, coord: 500, from: 200, to: 800, circuits: [1: "3x2.5"])
+let aside = DrawingComposer.CableBundle(horizontal: false, coord: 1500, from: -500, to: 500, circuits: [2: "3x2.5"])
+check(corridor.distance(to: corner) == 0 && corner.distance(to: corridor) == 0, "bundle tracks meeting at a corner touch")
+check(abs(corridor.distance(to: parallel) - 500) < 1e-9, "parallel bundle tracks: distance between lines")
+check(abs(corridor.distance(to: aside) - 500) < 1e-9, "bundle tracks apart: distance from the end")
+// Полка выноски обходит стены и кабели: пересечение отрезка с прямоугольником, перенос длинного списка групп.
+check(DrawingComposer.segment(DPoint(0, 0), DPoint(10, 10), hits: DRect(minX: 4, minY: 4, maxX: 6, maxY: 6)), "diagonal segment crosses box")
+check(!DrawingComposer.segment(DPoint(0, 0), DPoint(10, 10), hits: DRect(minX: 6, minY: 0, maxX: 9, maxY: 3)), "diagonal segment passes the box corner")
+check(!DrawingComposer.segment(DPoint(0, 0), DPoint(10, 0), hits: DRect(minX: 2, minY: 1, maxX: 4, maxY: 3)), "segment below the box")
+let groupRows = composer.groupLines([31, 7, 8, 9, 11, 19, 20, 21, 25, 26, 30], height: ru.hSmall, maxWidth: 30)
+check(groupRows.count >= 2 && groupRows[0].hasPrefix("гр.7, 8"), "long group list wraps: \(groupRows)")
+check(groupRows.allSatisfy { DrawingText.width($0, height: ru.hSmall) <= 30 }, "group rows fit the shelf")
+check(groupRows.joined(separator: " ") == "гр.7, 8, 9, 11, 19, 20, 21, 25, 26, 30, 31", "group rows keep every group in order")
+// Выноски пучков не перекрывают размерные линии подложки (цепочки снаружи плана).
+for sheet in sheets where sheet.kind == "eom-power" || sheet.kind == "eom-light" {
+    for view in sheet.views {
+        var dimBoxes: [DRect] = []
+        for item in view.items {
+            guard case .dimension(let d) = item.element else { continue }
+            let u = DPoint.polar(d.angle)
+            let a = d.line + u * (d.p1 - d.line).dot(u)
+            let b = d.line + u * (d.p2 - d.line).dot(u)
+            dimBoxes.append(DRect(minX: min(a.x, b.x), minY: min(a.y, b.y), maxX: max(a.x, b.x), maxY: max(a.y, b.y)))
+        }
+        for item in view.items {
+            guard case .text(let t) = item.element, t.string.hasPrefix("гр."), t.string.contains(", "), t.angle == 0 else { continue }
+            let w = DrawingText.width(t.string, height: t.height) * view.scale
+            let low = t.position.y - 0.3 * t.height * view.scale
+            let high = t.position.y + 1.1 * t.height * view.scale
+            let box = DRect(minX: t.position.x, minY: low, maxX: t.position.x + w, maxY: high)
+            check(!dimBoxes.contains { $0.intersects(box) }, "bundle list «\(t.string)» clear of dimension lines on \(sheet.code)")
+        }
+    }
+}
+// На одном плане одинаковый список групп не повторяется у соседних участков (ближе 25 мм листа).
+for sheet in sheets where sheet.kind == "eom-power" || sheet.kind == "eom-light" {
+    for view in sheet.views {
+        var bundleSpots: [String: [DPoint]] = [:]
+        for item in view.items {
+            guard case .text(let t) = item.element, t.string.hasPrefix("гр."), t.string.contains(", ") else { continue }
+            let near = (bundleSpots[t.string] ?? []).contains { $0.distance(t.position) < 25 * view.scale }
+            check(!near, "bundle list «\(t.string)» not repeated next to itself on \(sheet.code)")
+            bundleSpots[t.string, default: []].append(t.position)
+        }
+    }
+}
 let engKinds = Set(sheets.map(\.kind))
 for k in ["eom-low", "eom-norms", "eom-spec", "vk-norms", "vk-spec", "ov-plan", "ov-norms", "ov-spec"] { check(engKinds.contains(k), "set has \(k)") }
 // Однолинейная схема: вводной QF1, групповые УЗО QD, все группы щита.
