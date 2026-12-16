@@ -817,6 +817,14 @@ struct AppSearchView: View {
 
     private var features: [ShowcaseItem] { ShowcaseItem.all.filter { hit($0.name, $0.why) } }
     private var calculators: [CalculationKind] { CalculationKind.allCases.filter { hit($0.title, $0.summary) } }
+
+    /// Строка поиска. В UI‑прогоне (`-qaPerf YES`) каждое нажатие — замер «search»: сколько главный поток считал выдачу.
+    private var searchText: Binding<String> {
+        Binding(get: { query }, set: { value in
+            if value != query { QAPerf.step("search") }
+            query = value
+        })
+    }
     private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
     private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
 
@@ -941,7 +949,7 @@ struct AppSearchView: View {
                     .transition(.opacity)
             }
             HStack(spacing: 10) {
-                AppSearchField(text: $query, focused: $focused, searching: searching,
+                AppSearchField(text: searchText, focused: $focused, searching: searching,
                                onSubmit: { remember() }, onMic: { VoiceAssistantModel.shared.listen() })
                 if searching {
                     Button { cancel() } label: {
