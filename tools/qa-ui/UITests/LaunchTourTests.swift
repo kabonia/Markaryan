@@ -64,6 +64,9 @@ final class LaunchTourTests: XCTestCase {
         for (name, heading) in [("Работы", "Работы"), ("Деньги", "Деньги"), ("Объекты", "Объекты"), ("Дом", "Добро пожаловать")] {
             let homeHeadings = ["Мои объекты", "Мой объект"]
             ensureTabBar()
+            // Стек на самом переходе (до порога зависания в 2 с он не дотягивает, а «Работы» и «Деньги» — главные
+            // подозреваемые): в круге со стеками sample на 5 с, в чистом круге запрос пропускается — пауза та же.
+            if name == "Работы" || name == "Деньги" { requestSample("tab-\(name)"); sleep(2) }
             let ok = timed("06-tab-\(name)", until: { self.heading(heading, orAnyOf: name == "Дом" ? homeHeadings : []) }) {
                 _ = self.tap([name], step: "06-tab-\(name)")
             }
