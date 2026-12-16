@@ -157,6 +157,8 @@ enum DrawingWords {
         "Тип, марка, обозначение документа, опросного листа": ("Type, model, document", "Tipo, modelo, documento", "型号、规格、标准"),
         "Код продукции": ("Product code", "Código", "产品代码"),
         "Цвет": ("Color", "Color", "颜色"),
+        "Высота здания от планировочной отметки земли до конька": ("Building height, grade to ridge", "Altura del edificio, de la rasante a la cumbrera", "建筑高度（室外地坪至屋脊）"),
+        "Высота этажа / помещений (в чистоте)": ("Floor height / clear room height", "Altura de planta / altura libre", "层高／净高"),
         "Цоколь": ("Plinth", "Zócalo", "勒脚"),
         "Водосточная система": ("Gutters and downspouts", "Canalones y bajantes", "排水系统"),
         "Окна": ("Windows", "Ventanas", "窗"),

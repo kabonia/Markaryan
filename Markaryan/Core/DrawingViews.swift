@@ -71,7 +71,12 @@ struct FacadePaint {
 }
 
 struct DrawingRoof {
-    struct Facet { var points: [(x: Double, y: Double, z: Double)]; var eave: [Int] }
+    struct Facet {
+        var points: [(x: Double, y: Double, z: Double)]
+        var eave: [Int]
+        /// Свой уклон ската (односкатная кровля пристройки), nil — уклон основной кровли.
+        var pitch: Double? = nil
+    }
     var facets: [Facet] = []
     /// Фронтоны (треугольники стен над карнизом) — для фасадов.
     var gables: [[(x: Double, y: Double, z: Double)]] = []
@@ -95,6 +100,85 @@ struct DrawingRoof {
             eaveZ = top.elevation + top.height + HouseStack.slab
         }
         self.init(outline: outline, axis: house.axis, roof: house.roof, eave: eaveZ)
+        addWings(project)
+    }
+
+    /// Уклон односкатной кровли пристройки, градусы (не меньше допустимого для листовых покрытий).
+    static let wingPitch = 15.0
+
+    /// Одноэтажные пристройки (гараж, тамбур — помещения нижнего этажа вне контура верхнего): односкатная кровля
+    /// с уклоном от дома, карниз на верху стен пристройки, свес 0,5 м внизу и 0,3 м по торцам; торцевые стены
+    /// под скатом — фронтонами.
+    mutating func addWings(_ project: DrawingProject) {
+        guard project.levels.count >= 2 else { return }
+        for li in 0..<(project.levels.count - 1) {
+            let level = project.levels[li]
+            let upper = project.levels[li + 1]
+            let upperOutlines = upper.rooms.map(\.plan.outline).filter { $0.count >= 3 }
+            let upperPoints = upperOutlines.flatMap { $0 }
+            guard let ux0 = upperPoints.map(\.x).min(), let ux1 = upperPoints.map(\.x).max(),
+                  let uy0 = upperPoints.map(\.y).min(), let uy1 = upperPoints.map(\.y).max() else { continue }
+            // Помещения вне верхнего этажа, сгруппированные по касанию.
+            var groups: [(x0: Double, y0: Double, x1: Double, y1: Double)] = []
+            for room in level.rooms where room.plan.outline.count >= 3 {
+                let pts = room.plan.outline
+                let c = pts.reduce(PlanPoint(x: 0, y: 0), +) * (1 / Double(pts.count))
+                if upperOutlines.contains(where: { PlanMath.contains($0, c) }) { continue }
+                var box = (x0: pts.map(\.x).min() ?? 0, y0: pts.map(\.y).min() ?? 0, x1: pts.map(\.x).max() ?? 0, y1: pts.map(\.y).max() ?? 0)
+                if let i = groups.firstIndex(where: { $0.x0 - 0.6 <= box.x1 && box.x0 <= $0.x1 + 0.6 && $0.y0 - 0.6 <= box.y1 && box.y0 <= $0.y1 + 0.6 }) {
+                    let g = groups[i]
+                    box = (min(g.x0, box.x0), min(g.y0, box.y0), max(g.x1, box.x1), max(g.y1, box.y1))
+                    groups[i] = box
+                } else {
+                    groups.append(box)
+                }
+            }
+            // Наружные грани стен пристройки и верхнего этажа (верх ската — у стены дома, не заходит под основную кровлю).
+            let faces = level.bodies.flatMap { $0.pieces.filter { !$0.shared && !$0.inner }.flatMap { [$0.outerStart, $0.outerEnd] } }
+            let upperFaces = upper.bodies.flatMap { $0.pieces.filter { !$0.shared && !$0.inner }.flatMap { [$0.outerStart, $0.outerEnd] } }
+            let fx0 = upperFaces.map(\.x).min() ?? ux0, fx1 = upperFaces.map(\.x).max() ?? ux1
+            let fy0 = upperFaces.map(\.y).min() ?? uy0, fy1 = upperFaces.map(\.y).max() ?? uy1
+            let eaveZ = level.elevation + level.height
+            let t = tan(Self.wingPitch * .pi / 180)
+            for g in groups {
+                let near = faces.filter { $0.x >= g.x0 - 0.7 && $0.x <= g.x1 + 0.7 && $0.y >= g.y0 - 0.7 && $0.y <= g.y1 + 0.7 }
+                var x0 = near.map(\.x).min() ?? g.x0, x1 = near.map(\.x).max() ?? g.x1
+                var y0 = near.map(\.y).min() ?? g.y0, y1 = near.map(\.y).max() ?? g.y1
+                // Низ ската — сторона, дальняя от дома.
+                let gaps: [(String, Double)] = [("left", ux0 - g.x1), ("right", g.x0 - ux1), ("down", uy0 - g.y1), ("up", g.y0 - uy1)]
+                guard let side = gaps.max(by: { $0.1 < $1.1 })?.0 else { continue }
+                switch side {
+                case "left": x1 = min(x1, fx0)
+                case "right": x0 = max(x0, fx1)
+                case "down": y1 = min(y1, fy0)
+                default: y0 = max(y0, fy1)
+                }
+                guard x1 - x0 > 1, y1 - y0 > 1 else { continue }
+                let ov = 0.5, end = 0.3
+                var pts: [(x: Double, y: Double, z: Double)] = []
+                var gable: [[(x: Double, y: Double, z: Double)]] = []
+                switch side {
+                case "left":
+                    let run = x1 - x0, zh = eaveZ + run * t, zl = eaveZ - ov * t
+                    pts = [(x0 - ov, y1 + end, zl), (x0 - ov, y0 - end, zl), (x1, y0 - end, zh), (x1, y1 + end, zh)]
+                    gable = [[(x0, y0, eaveZ), (x1, y0, eaveZ), (x1, y0, zh)], [(x0, y1, eaveZ), (x1, y1, eaveZ), (x1, y1, zh)]]
+                case "right":
+                    let run = x1 - x0, zh = eaveZ + run * t, zl = eaveZ - ov * t
+                    pts = [(x1 + ov, y0 - end, zl), (x1 + ov, y1 + end, zl), (x0, y1 + end, zh), (x0, y0 - end, zh)]
+                    gable = [[(x1, y0, eaveZ), (x0, y0, eaveZ), (x0, y0, zh)], [(x1, y1, eaveZ), (x0, y1, eaveZ), (x0, y1, zh)]]
+                case "down":
+                    let run = y1 - y0, zh = eaveZ + run * t, zl = eaveZ - ov * t
+                    pts = [(x0 - end, y0 - ov, zl), (x1 + end, y0 - ov, zl), (x1 + end, y1, zh), (x0 - end, y1, zh)]
+                    gable = [[(x0, y0, eaveZ), (x0, y1, eaveZ), (x0, y1, zh)], [(x1, y0, eaveZ), (x1, y1, eaveZ), (x1, y1, zh)]]
+                default:
+                    let run = y1 - y0, zh = eaveZ + run * t, zl = eaveZ - ov * t
+                    pts = [(x1 + end, y1 + ov, zl), (x0 - end, y1 + ov, zl), (x0 - end, y0, zh), (x1 + end, y0, zh)]
+                    gable = [[(x0, y1, eaveZ), (x0, y0, eaveZ), (x0, y0, zh)], [(x1, y1, eaveZ), (x1, y0, eaveZ), (x1, y0, zh)]]
+                }
+                facets.append(Facet(points: pts, eave: [0], pitch: Self.wingPitch))
+                gables += gable
+            }
+        }
     }
 
     init(outline: [PlanPoint], axis a: Double, roof: HouseAssembly.Roof, eave eaveZ: Double) {
@@ -376,7 +460,7 @@ extension DrawingComposer {
                 if pts.count == 2 {
                     // Правый скат — для выноски состава кровли.
                     let right = pts[0].x + pts[1].x > (roofBand.map { $0.0.x + $0.1.x } ?? -Double.infinity)
-                    if right && abs(pts[0].x - pts[1].x) > 1000 { roofBand = (pts[0], pts[1]) }
+                    if right && abs(pts[0].x - pts[1].x) > 1000 && facet.pitch == nil { roofBand = (pts[0], pts[1]) }
                     let band = [pts[0], pts[1], pts[1] + DPoint(0, -thick * 1000), pts[0] + DPoint(0, -thick * 1000)]
                     it.append(DItem(.hatch(DHatch(loops: [band], pattern: .insulation, spacing: 1.6)), .roof))
                     it.poly(band, closed: true, .roof, pen: .thick)
@@ -387,7 +471,7 @@ extension DrawingComposer {
                         let b = pts[0].x < pts[1].x ? pts[1] : pts[0]
                         let ang = normalAngle((b - a).angle)
                         let at = (a + b) * 0.5 + DPoint.polar(ang).left * (2.5 * k)
-                        it.text(slopeLabel(roof.pitch), at, std.hSmall, .roofLine, h: .center, angle: ang)
+                        it.text(slopeLabel(facet.pitch ?? roof.pitch), at, std.hSmall, .roofLine, h: .center, angle: ang)
                     }
                 }
                 // За разрезом — проекция части ската дальше плоскости (тонкой линией).
@@ -953,8 +1037,23 @@ extension DrawingComposer {
         }
         _ = house
         var box = DRect.empty
+        let covering = project.house?.coveringKind ?? .metalTile
         for f in roof.facets {
             let pts = f.points.map { m(PlanPoint(x: $0.x, y: $0.y)) }
+            // Рисунок покрытия: фальцы и рёбра — вдоль ската (поперёк карниза), черепица — рядами вдоль карниза.
+            if !roof.flat, let idx = f.eave.first {
+                let ea = pts[idx], eb = pts[(idx + 1) % pts.count]
+                let along = (eb - ea).angle
+                let step: Double
+                var angle = along
+                switch covering {
+                case .seam: step = 560; angle = along + 90
+                case .profiled: step = 1000; angle = along + 90
+                case .metalTile: step = 350
+                case .softTile: step = 600
+                }
+                for (a, b) in FacadePaint.lines([pts], angle: angle, step: step, origin: ea) { it.line(a, b, .roofLine, pen: .hair) }
+            }
             it.poly(pts, closed: true, .roof, pen: .medium)
             pts.forEach { box = box.union($0) }
             // Стрелка уклона: от верхнего ребра к карнизу, с уклоном в % (РФ, КНР), градусах (ISO) или «x:12» (США).
@@ -968,14 +1067,7 @@ extension DrawingComposer {
                 it.line(s, e, .roofLine, pen: .thin)
                 it.poly([e - down * (3 * k) + down.left * (1 * k), e, e - down * (3 * k) - down.left * (1 * k)], closed: true, .roofLine, pen: .thin)
                 it.append(DItem(.fill([[e - down * (3 * k) + down.left * (1 * k), e, e - down * (3 * k) - down.left * (1 * k)]], gray: 0), .roofLine))
-                let t = tan(roof.pitch * .pi / 180)
-                let label: String
-                switch std.kind {
-                case .spds: label = "i=\(Int((t * 100).rounded()))%"
-                case .gb: label = "i=\(Int((t * 100).rounded()))%"
-                case .iso: label = std.decimal(roof.pitch, 0) + "°"
-                case .us: label = String(format: "%.0f:12", t * 12)
-                }
+                let label = slopeLabel(f.pitch ?? roof.pitch)
                 // Подпись — сбоку от стрелки, по направлению «вверх» самого текста (не налезает при любом направлении ската).
                 let ta = normalAngle(down.angle)
                 it.text(label, c + DPoint.polar(ta).left * (3.2 * k), std.hSmall, .roofLine, h: .center, v: .middle, angle: ta)
