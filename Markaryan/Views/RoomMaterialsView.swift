@@ -500,10 +500,13 @@ struct RoomMaterialsView: View {
                     SkeletonBlock(height: 180, radius: 20)
                     HStack(spacing: 10) {
                         Image(systemName: "wand.and.stars").foregroundStyle(Theme.accent).symbolEffect(.pulse, isActive: rendering)
-                        Text("Рисуем комнату… около 1–2 минут").font(.subheadline).foregroundStyle(Theme.muted)
+                        Text("Рисуем комнату… обычно 1–2 минуты, иногда дольше. Остановить — на плашке задачи.").font(.subheadline).foregroundStyle(Theme.muted)
                     }
                 }
                 .frame(maxWidth: .infinity)
+            } else if RoomMaterialsRender.running.contains(plan.id) {
+                // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
+                Label("Рендер этой комнаты ещё идёт — он появится в «Мои файлы».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
                 PrimaryButton(title: render == nil ? "Показать комнату с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
                     .disabled(!(store.photorealAvailable || store.usesAIServer))
@@ -521,8 +524,11 @@ struct RoomMaterialsView: View {
     private func visualize() async {
         let dressed = look.proposal(plan: plan, works: works, room: room)
         // Кнопка гаснет сразу: съёмка эскиза тоже идёт под индикатором, второе нажатие не начнёт второй запуск.
+        guard !RoomMaterialsRender.running.contains(plan.id) else { return }
         rendering = true; renderError = nil
-        defer { rendering = false }
+        let planID = plan.id
+        RoomMaterialsRender.running.insert(planID)
+        defer { rendering = false; RoomMaterialsRender.running.remove(planID) }
         guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: dressed) else { renderError = "Не получилось построить вид комнаты."; return }
         var recipe = RenderRecipe(feature: .materials, view: .interior, fov: sketch.fov, aspect: "4:3")
         recipe.light = .day
@@ -531,6 +537,10 @@ struct RoomMaterialsView: View {
         let facts = Room3DBuilder.facts(plan: plan, proposal: dressed) + " The room right after renovation, ready to move in."
         let job = RenderJobState.shared("materials-\(plan.id)")
         job.begin(frames: 1)
+        // Плашка задачи: ход и «Остановить» (ключ «render:materials-…» — та же задача, что «render-materials-…»).
+        let liveID = "render-materials-\(plan.id)"
+        LiveProgress.shared.start(liveID, kind: "render", title: "Комната с отделкой".tr, symbol: "wand.and.stars", stage: "Рисуем фото комнаты…".tr,
+                                  place: plan.name, expected: 60)
         do {
             // Свой ключ на каждое нажатие: повтор после обрыва связи или возврата из фона присоединяется к рисующемуся
             // кадру (или берёт готовый из кэша) и не оплачивается второй раз; «Нарисовать заново» — новый вариант.
@@ -543,7 +553,7 @@ struct RoomMaterialsView: View {
                 // заменяется им, прежний одобренный облик остаётся; «Нарисовать заново» доступно. Шторка «до/после»
                 // не нужна — обе стороны были бы одним и тем же кадром.
                 before = nil
-                renderError = GeometryLockedRender.fallbackNote
+                renderError = result.fallbackMessage(" ")
                 Haptics.warning()
             } else {
                 before = sketch.beauty
@@ -551,7 +561,11 @@ struct RoomMaterialsView: View {
                 RoomLookStore.saveBase(sketch.beauty, for: plan.id)
                 Haptics.success()
             }
+            LiveProgress.shared.finish(liveID, stage: result.doneMessage(), action: "Смотреть".tr)
         } catch {
+            LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
+            // Остановили с плашки — без извинений.
+            if error is CancellationError || (error as? RenderStop) == .cancelled { return }
             renderError = error.localizedDescription
             HelperCenter.shared.failed(error, action: "Визуализация комнаты")
         }
@@ -687,4 +701,9 @@ enum RoomLookStore {
     static func saveBase(_ image: UIImage, for id: UUID) {
         if let url = url(id)?.deletingPathExtension().appendingPathExtension("base.jpg"), let data = image.jpegData(compressionQuality: 0.8) { try? data.write(to: url) }
     }
+}
+
+/// Рендеры отделки комнат в работе (по плану): экран закрыли и открыли снова — кнопка не начнёт второй платный рендер.
+@MainActor enum RoomMaterialsRender {
+    static var running: Set<UUID> = []
 }

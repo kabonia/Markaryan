@@ -414,11 +414,13 @@ struct FinishTryOnView: View {
                 progress = value
                 stage = text
             }
+            // Во время примерки выбрали другое фото — результат прежнего к нему не прикладываем.
+            guard self.source === source else { return }
             withAnimation(.snappy) { result = output.image }
             var missing: [String] = []
-            if wall != nil && !output.found.walls { missing.append("стены".tr) }
-            if floor != nil && !output.found.floor { missing.append("пол".tr) }
-            if ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
+            if choice.wall != nil && !output.found.walls { missing.append("стены".tr) }
+            if choice.floor != nil && !output.found.floor { missing.append("пол".tr) }
+            if choice.ceiling != nil && !output.found.ceiling { missing.append("потолок".tr) }
             if !missing.isEmpty { error = "На этом фото не видно: ".tr + missing.joined(separator: ", ") + "." }
             Haptics.success()
             store.registerMeaningfulAction()

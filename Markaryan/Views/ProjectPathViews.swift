@@ -601,15 +601,63 @@ struct ShowcaseThumb: View {
 }
 
 
-// MARK: - Поиск по приложению: объекты, комнаты, задачи, журнал, бюджет, расчёты, сметы и функции — одной строкой.
+// MARK: - Поиск по приложению (макет «Поиск» и «Результаты»). Без запроса — «Поиск» и «?», своё поле с микрофоном,
+// недавние запросы, инструменты камерой, калькуляторы и проверка сметы бригады. С запросом — поле и «Отмена», чипы
+// «Все · Закупка · Работы · Фото · Калькулятор…» и разделы найденного: закупка, задачи, фото, калькуляторы, расчёты,
+// сметы, объекты, комнаты, журнал, бюджет и функции; внизу — «Спросить Нику про …».
 
-/// Что открыть после выбора найденного в объекте (объект сначала становится текущим).
-private enum AppSearchDestination: Hashable { case tasks, diary, budget }
+/// Куда перейти: найденное в объекте (объект сначала становится текущим), калькуляторы, сметы и экраны пустого поиска.
+private enum AppSearchDestination: Hashable {
+    case tasks, diary, budget, shopping, photos
+    case capabilities, calculators, tileCalculator
+    case calculator(CalculationKind)
+    case saved(UUID)
+    case estimate(String)
+}
 
-/// Найденное в одном объекте: само объект (название, адрес), комнаты, задачи, записи журнала и статьи бюджета.
+/// Чипы над найденным и разделы — в одном порядке. Первые пять — как в макете (видны всегда), остальные — когда нашлось.
+private enum AppSearchFilter: String, CaseIterable, Identifiable {
+    case all, shopping, works, photos, calculators, calculations, estimates, objects, rooms, diary, budget, features
+    var id: String { rawValue }
+
+    /// Подпись чипа (русский ключ); «Калькулятор» — в единственном числе, как в макете.
+    var chip: String {
+        switch self {
+        case .calculators: return "Калькулятор"
+        default: return section
+        }
+    }
+
+    /// Заголовок раздела найденного (русский ключ).
+    var section: String {
+        switch self {
+        case .all: return "Все"
+        case .shopping: return "Закупка"
+        case .works: return "Работы"
+        case .photos: return "Фото"
+        case .calculators: return "Калькуляторы"
+        case .calculations: return "Мои расчёты"
+        case .estimates: return "Сметы"
+        case .objects: return "Объекты"
+        case .rooms: return "Комнаты"
+        case .diary: return "Журнал"
+        case .budget: return "Бюджет"
+        case .features: return "Функции"
+        }
+    }
+
+    /// Чип виден, даже когда в нём ничего нет.
+    var always: Bool { [AppSearchFilter.all, .shopping, .works, .photos, .calculators].contains(self) }
+    /// Число на чипе; у «Калькулятор» его нет, как в макете.
+    var showsCount: Bool { self != .calculators }
+    /// Разделы найденного по порядку чипов.
+    static let sections: [AppSearchFilter] = allCases.filter { $0 != .all }
+}
+
+/// Найденное в одном объекте: сам объект (название, адрес), комнаты, задачи, записи журнала, статьи бюджета, позиции
+/// списка покупок и фото (по подписи).
 private struct ObjectSearchHits: Identifiable {
     let objectID: UUID?
-    let header: String
     let name: String
     let address: String
     let objectMatch: Bool
@@ -617,19 +665,151 @@ private struct ObjectSearchHits: Identifiable {
     let tasks: [ProjectTask]
     let diary: [DiaryEntry]
     let budget: [ProjectBudgetItem]
+    let shopping: [ShoppingItem]
+    /// Запас списка покупок — «сколько купить» как в самом списке.
+    let shoppingReserve: Double
+    let photos: [ProjectPhoto]
     var id: String { objectID?.uuidString ?? "current" }
-    var isEmpty: Bool { !objectMatch && rooms.isEmpty && tasks.isEmpty && diary.isEmpty && budget.isEmpty }
+    var isEmpty: Bool { !objectMatch && rooms.isEmpty && tasks.isEmpty && diary.isEmpty && budget.isEmpty && shopping.isEmpty && photos.isEmpty }
+
+    /// Сколько найдено в этом объекте под чипом (калькуляторы, расчёты, сметы и функции — не про объект).
+    func count(_ filter: AppSearchFilter) -> Int {
+        switch filter {
+        case .all: return (objectMatch ? 1 : 0) + rooms.count + tasks.count + diary.count + budget.count + shopping.count + photos.count
+        case .shopping: return shopping.count
+        case .works: return tasks.count
+        case .photos: return photos.count
+        case .objects: return objectMatch ? 1 : 0
+        case .rooms: return rooms.count
+        case .diary: return diary.count
+        case .budget: return budget.count
+        case .calculators, .calculations, .estimates, .features: return 0
+        }
+    }
+}
+
+/// Недавние запросы: последние шесть, новые первыми. Хранятся только на этом iPhone (строкой через перевод строки).
+private enum AppSearchRecents {
+    static let key = "search.recent"
+    static let limit = 6
+
+    static func list(_ raw: String) -> [String] {
+        raw.split(separator: "\n").map { String($0) }.filter { !$0.isEmpty }
+    }
+
+    /// Запрос — первым; такой же (без учёта регистра) уходит из середины.
+    static func adding(_ query: String, to raw: String) -> String {
+        let clean = String(query.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ").prefix(60))
+        guard clean.count >= 2 else { return raw }
+        let rest = list(raw).filter { $0.compare(clean, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame }
+        return ([clean] + rest).prefix(limit).joined(separator: "\n")
+    }
+
+    static func removing(_ query: String, from raw: String) -> String {
+        list(raw).filter { $0 != query }.joined(separator: "\n")
+    }
+}
+
+/// Подсветка совпадения в названии: фон rgba(14,143,110,.14) — один и тот же днём и вечером.
+private enum AppSearchHighlight {
+    static let color = Color(red: 14 / 255, green: 143 / 255, blue: 110 / 255).opacity(0.14)
+
+    static func text(_ title: String, needle: String) -> AttributedString {
+        var text = AttributedString(title)
+        guard !needle.isEmpty, let range = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) else { return text }
+        let fill: Color = color
+        text[range].backgroundColor = fill
+        return text
+    }
+}
+
+/// Инструмент сетки «Инструменты» (4 × 2): что открыть — решает `AppSearchView.runTool`.
+private struct AppSearchTool: Identifiable {
+    let id: String
+    /// Русский ключ.
+    let title: String
+    let symbol: String
+    /// Платный разбор ИИ: фиолетовая плитка и цена в углу.
+    var ai = false
+    /// Что откроется на самом деле, если в приложении инструмент зовётся иначе (русский ключ, для VoiceOver).
+    var hint: String? = nil
+    /// Стеклянный значок «Стекла» (`glass-…`).
+    var glass: String? = nil
+
+    static let all: [AppSearchTool] = [
+        AppSearchTool(id: "ruler", title: "Рулетка", symbol: "ruler", glass: "glass-ruler"),
+        AppSearchTool(id: "area", title: "Площадь", symbol: "cube", glass: "glass-photomeasure"),
+        AppSearchTool(id: "scan", title: "Скан", symbol: "viewfinder", glass: "glass-scan"),
+        AppSearchTool(id: "level", title: "Уровень", symbol: "level", hint: "Приёмка без приёмщика", glass: "glass-shield"),
+        AppSearchTool(id: "barcode", title: "Штрихкод", symbol: "barcode", hint: "Список покупок", glass: "glass-cart"),
+        AppSearchTool(id: "receipt", title: "Чек", symbol: "receipt", glass: "glass-receipt"),
+        AppSearchTool(id: "pano", title: "Панорама", symbol: "pano", glass: "glass-tour"),
+        AppSearchTool(id: "count", title: "Счёт штук", symbol: "circle.grid.2x2", ai: true, glass: "glass-count"),
+    ]
+}
+
+/// Калькулятор сетки «Калькуляторы» (3 × 2 вместе с «Все N»).
+private struct AppSearchCalc: Identifiable {
+    /// Русские ключи.
+    let title: String
+    let detail: String
+    let kind: CalculationKind
+    var id: String { kind.rawValue }
+
+    static let all: [AppSearchCalc] = [
+        AppSearchCalc(title: "Плитка", detail: "и клей, затирка", kind: .tiles),
+        AppSearchCalc(title: "Обои", detail: "рулоны", kind: .wallpaper),
+        AppSearchCalc(title: "Ламинат", detail: "и подложка", kind: .laminate),
+        AppSearchCalc(title: "Краска", detail: "и грунт", kind: .paint),
+        AppSearchCalc(title: "Стяжка", detail: "смесь, мешки", kind: .screed),
+    ]
+}
+
+/// Строка найденного: плитка со значком, название (с подсветкой), подпись и справа — цена, галочка или шеврон.
+private struct AppSearchRow: Identifiable {
+    enum Trailing { case chevron, check, value(String) }
+    let id: String
+    let icon: String
+    let title: String
+    var subtitle: String = ""
+    var trailing: Trailing = .chevron
+    let action: () -> Void
+}
+
+/// Фото из найденного и его объект.
+private struct AppSearchPhoto: Identifiable {
+    let objectID: UUID?
+    let photo: ProjectPhoto
+    var id: String { (objectID?.uuidString ?? "current") + "-" + photo.id.uuidString }
 }
 
 struct AppSearchView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var docs = DocEstimateCenter.shared
+    @ObservedObject private var memory = AssistantMemory.shared
+    @ObservedObject private var billing = BillingCenter.shared
+    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
+    @AppStorage(AppSearchRecents.key) private var recentRaw = ""
+    @Environment(\.dismiss) private var dismiss
+    /// Открыт переходом (с «Дома»): слева от заголовка — круг «Назад».
+    @Environment(\.isPresented) private var isPresented
+    @FocusState private var focused: Bool
     @State private var query = ""
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
     @State private var destination: AppSearchDestination?
+    @State private var filter: AppSearchFilter = .all
+    @State private var panorama = false
+    @State private var savedPanorama: PanoramaItem?
+    /// Списки покупок объектов (файлы, не AppStore) — читаются раз на открытие поиска.
+    @State private var shoppingLists: [UUID: ShoppingList] = [:]
 
     private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
+    private var topic: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Идёт поиск: поле в фокусе или в нём запрос — заголовок уходит, рядом с полем «Отмена».
+    private var searching: Bool { focused || !needle.isEmpty }
+    private var recents: [String] { AppSearchRecents.list(recentRaw) }
+
     private func hit(_ texts: String...) -> Bool {
         needle.isEmpty || texts.contains { $0.lowercased().contains(needle) || $0.tr.lowercased().contains(needle) }
     }
@@ -645,165 +825,1053 @@ struct AppSearchView: View {
         let active = store.activeProjectID
         var result: [ObjectSearchHits] = []
         if let current = hits(objectID: active, passport: store.passport, plans: store.floorPlans, tasks: store.projectTasks,
-                              diary: store.diary, budget: store.budgetItems) {
+                              diary: store.diary, budget: store.budgetItems,
+                              shopping: shoppingLists[active ?? AppStore.looseWorkID], photos: store.projectPhotos) {
             result.append(current)
         }
         for workspace in store.objects where workspace.id != active {
             if let found = hits(objectID: workspace.id, passport: workspace.passport, plans: workspace.floorPlans, tasks: workspace.tasks,
-                                diary: workspace.diary, budget: workspace.budgetItems) {
+                                diary: workspace.diary, budget: workspace.budgetItems,
+                                shopping: shoppingLists[workspace.id], photos: workspace.projectPhotos) {
                 result.append(found)
             }
         }
         return result
     }
 
-    private var empty: Bool { features.isEmpty && calculators.isEmpty && calculations.isEmpty && estimates.isEmpty && objectHits.isEmpty }
-
     private func hits(objectID: UUID?, passport: ObjectPassport, plans: [FloorPlan], tasks: [ProjectTask],
-                      diary: [DiaryEntry], budget: [ProjectBudgetItem]) -> ObjectSearchHits? {
+                      diary: [DiaryEntry], budget: [ProjectBudgetItem], shopping: ShoppingList?, photos: [ProjectPhoto]) -> ObjectSearchHits? {
         let loose = objectID == nil || objectID == AppStore.looseWorkID
         let clean = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = loose ? "Без объекта".tr : (clean.isEmpty ? "Мой объект".tr : clean)
         let found = ObjectSearchHits(
             objectID: objectID,
-            header: loose ? name : String(format: "В объекте «%@»".tr, name),
             name: name,
             address: passport.address,
             objectMatch: !loose && hit(passport.name, passport.address),
             rooms: Array(plans.filter { hit($0.name) }.prefix(30)),
             tasks: Array(tasks.filter { hit($0.title, $0.notes, $0.assignee) }.prefix(30)),
             diary: Array(diary.filter { hit($0.text) }.prefix(30)),
-            budget: Array(budget.filter { hit($0.title) }.prefix(30)))
+            budget: Array(budget.filter { hit($0.title) }.prefix(30)),
+            shopping: Array((shopping?.items ?? []).filter { hit($0.name, $0.note) }.prefix(30)),
+            shoppingReserve: shopping?.reserve ?? 0,
+            photos: Array(photos.filter { hit($0.caption) }.sorted { $0.createdAt > $1.createdAt }.prefix(24)))
         return found.isEmpty ? nil : found
     }
 
+    /// Списки покупок всех объектов — с диска, один раз.
+    private func loadShopping() async {
+        let ids = [store.activeProjectID ?? AppStore.looseWorkID] + store.objects.map(\.id)
+        let lists = await Task.detached(priority: .userInitiated) { () -> [UUID: ShoppingList] in
+            let io = ShoppingListStore()
+            var out: [UUID: ShoppingList] = [:]
+            for id in Set(ids) { if let list = io.load(id.uuidString) { out[id] = list } }
+            return out
+        }.value
+        shoppingLists = lists
+    }
+
+    /// Сколько найдено под каждым чипом.
+    private func tally(_ found: [ObjectSearchHits]) -> [AppSearchFilter: Int] {
+        var out: [AppSearchFilter: Int] = [:]
+        for kind in AppSearchFilter.sections {
+            out[kind] = found.reduce(0) { $0 + $1.count(kind) }
+        }
+        out[.calculators] = calculators.count
+        out[.calculations] = calculations.count
+        out[.estimates] = estimates.count
+        out[.features] = features.count
+        out[.all] = out.values.reduce(0, +)
+        return out
+    }
+
     var body: some View {
-        // Один и тот же контейнер (не Group): поиск, переходы и пульт не пересоздаются, когда каталог сменяется
-        // найденным — строка поиска не теряет фокус на первой букве.
-        ZStack {
-            if needle.isEmpty { catalog } else { results }
-        }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Объект, комната, задача, функция"))
-        .navigationTitle("Поиск").navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $destination) { target in
-            switch target {
-            case .tasks: ProjectTasksView()
-            case .diary: ConstructionDiaryView()
-            case .budget: ProjectBudgetTrackerView()
+        // Поле одно на оба вида (без запроса и с ним): строка поиска не теряет фокус, когда пустой поиск сменяется найденным.
+        VStack(spacing: 0) {
+            header
+            ZStack {
+                if needle.isEmpty { idle } else { results }
             }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
+        .background { MeshBackground(intensity: 0.8).ignoresSafeArea() }
+        .navigationTitle("Поиск")
+        .toolbar(.hidden, for: .navigationBar)
+        // Найденное — без вкладок, как в макете «Результаты».
+        .hidesFloatingTabBar(!needle.isEmpty)
+        .animation(.snappy(duration: 0.25), value: searching)
+        .onChange(of: needle.isEmpty) { _, empty in
+            if empty { filter = .all }
+        }
+        .navigationDestination(item: $destination) { target in destinationView(target) }
+        .fullScreenCover(isPresented: $panorama) {
+            PanoramaCaptureView { item in savedPanorama = item }
+        }
+        .fullScreenCover(item: $savedPanorama) { item in PanoramaScreen(item: item) }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
+        .task { await loadShopping() }
     }
 
-    /// Пустой запрос — «Что умеет приложение»: «Лучшее» и все функции по шагам, с ценой.
-    /// Нажатие — открыть, ▶ — посмотреть вживую (как на «Все функции»).
-    private var catalog: some View {
+    @ViewBuilder private func destinationView(_ target: AppSearchDestination) -> some View {
+        switch target {
+        case .tasks: ProjectTasksView()
+        case .diary: ConstructionDiaryView()
+        case .budget: ProjectBudgetTrackerView()
+        case .shopping: ShoppingListView()
+        case .photos: ProjectPhotoDiaryView()
+        case .capabilities: MaketCapabilitiesView()
+        case .calculators: CalculatorsView()
+        case .tileCalculator: MaketTileCalcView()
+        case .calculator(let kind): CalculatorView(kind: kind)
+        case .saved(let id):
+            if let item = store.calculations.first(where: { $0.id == id }) { SavedCalculationView(item: item) }
+        case .estimate(let id): DocEstimateResultLoader(id: id)
+        }
+    }
+
+    // MARK: Шапка
+
+    /// Без запроса — «Поиск» 32 и «?» над полем; пока ищут — поле и «Отмена».
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !searching {
+                titleRow
+                    .padding(.bottom, 18)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 10) {
+                AppSearchField(text: $query, focused: $focused, searching: searching,
+                               onSubmit: { remember() }, onMic: { VoiceAssistantModel.shared.listen() })
+                if searching {
+                    Button { cancel() } label: {
+                        Text("Отмена")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(NikaInk.accentInk)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .readableWidth()
+    }
+
+    private var titleRow: some View {
+        HStack(spacing: 10) {
+            if isPresented {
+                AppSearchRoundButton(symbol: "chevron.left", label: "Назад") { dismiss() }
+            }
+            Text("Поиск")
+                .font(NikaInk.font(32, NikaInk.w750))
+                .tracking(-0.8)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            AppSearchRoundButton(symbol: "questionmark.circle", label: "Что умеет приложение") { destination = .capabilities }
+        }
+        .padding(.leading, isPresented ? 0 : 4)
+    }
+
+    // MARK: Без запроса
+
+    /// Недавние, «Инструменты» 4 × 2, «Калькуляторы» 3 × 2 и «Проверить смету бригады».
+    private var idle: some View {
         ScrollView {
-            FeatureCatalogContent(
-                onOpen: { item in Haptics.tap(); open = item },
-                onWatch: { item in Haptics.tap(); watch = ShowcaseStart(item: item.id, step: item.step) })
-                .padding(20)
-                .readableWidth()
+            VStack(alignment: .leading, spacing: 0) {
+                if !recents.isEmpty { recentRow }
+                AppSearchSectionTitle(title: "Инструменты".tr) {
+                    Text("камерой iPhone · бесплатно")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                toolsGrid
+                AppSearchSectionTitle(title: "Калькуляторы".tr) {
+                    Button { openCalculators() } label: {
+                        Text(String(format: "Все %lld".tr, CalculationKind.allCases.count))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(NikaInk.accentInk)
+                    }
+                    .buttonStyle(.plain)
+                }
+                calculatorsGrid
+                AppSearchQuoteCard(price: quotePrice) {
+                    Haptics.tap()
+                    launch("quoteCheck")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 28)
+            .readableWidth()
         }
+        .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .screenBackground(mesh: false)
     }
 
-    /// Найденное по запросу: объекты, сметы, расчёты, функции и калькуляторы.
+    private var recentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(recents, id: \.self) { text in
+                    AppSearchRecentChip(text: text, onPick: { pick(text) }, onForget: { forget(text) })
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.horizontal, -16)
+        .padding(.top, 10)
+    }
+
+    private var toolsGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(AppSearchTool.all) { tool in
+                AppSearchToolTile(tool: tool, badge: tool.ai ? countBadge : nil) { runTool(tool) }
+            }
+        }
+    }
+
+    private var calculatorsGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(AppSearchCalc.all) { calc in
+                Button { openCalculator(calc.kind) } label: {
+                    AppSearchCalcCell(title: calc.title.tr, detail: calc.detail.tr)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+            }
+            Button { openCalculators() } label: {
+                AppSearchAllCalcCell(count: CalculationKind.allCases.count)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+        }
+    }
+
+    /// Метка цены на «Счёт штук» — цена разбора фото, как в каталоге функций. «Бесплатно» и «Из пакета» — без метки.
+    private var countBadge: String? {
+        guard let label = FeatureCatalog.label(FeatureCatalog.price(of: "count"), billing: billing), label.style == .credits else { return nil }
+        return label.text
+    }
+
+    /// «от 3 кр.» у проверки сметы — цена из каталога функций (разбор фото и цены рынка).
+    private var quotePrice: String? {
+        FeatureCatalog.label(FeatureCatalog.price(of: "quoteCheck"), billing: billing)?.text
+    }
+
+    // MARK: С запросом
+
+    /// Чипы, разделы найденного (или «Ничего не найдено») и «Спросить Нику про …».
     private var results: some View {
-        List {
-            if empty {
-                ContentUnavailableView.search(text: query)
-            }
-            ForEach(objectHits) { found in objectSection(found) }
-            if !estimates.isEmpty {
-                Section("Сметы") {
-                    ForEach(estimates) { item in
-                        NavigationLink { DocEstimateResultLoader(id: item.id) } label: {
-                            row("doc.richtext", item.title, "\(item.city) · \(CalculationEngine.money(item.total))")
-                        }
-                    }
+        let found = objectHits
+        let counts = tally(found)
+        let shown = AppSearchFilter.sections.filter { (filter == .all || filter == $0) && (counts[$0] ?? 0) > 0 }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                chips(counts)
+                if (counts[filter] ?? 0) == 0 {
+                    ContentUnavailableView.search(text: query)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 24)
                 }
-            }
-            if !calculations.isEmpty {
-                Section("Мои расчёты") {
-                    ForEach(calculations) { item in
-                        NavigationLink { SavedCalculationView(item: item) } label: {
-                            row(item.kind.icon, item.kind.title.tr, "\(item.object) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
-                        }
-                    }
+                ForEach(shown) { kind in
+                    section(kind, found: found, count: counts[kind] ?? 0)
                 }
+                AppSearchAskRow(label: askLabel, price: askPrice) { ask() }
             }
-            if !features.isEmpty {
-                Section("Функции") {
-                    ForEach(features) { item in
-                        Button { Haptics.tap(); open = item } label: { row("sparkles", item.name.tr, item.why.tr) }
-                    }
-                }
-            }
-            if !calculators.isEmpty {
-                Section("Калькуляторы") {
-                    ForEach(calculators) { kind in
-                        NavigationLink { CalculatorView(kind: kind) } label: { row(kind.icon, kind.title.tr, kind.summary.tr) }
-                    }
-                }
-            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 28)
+            .readableWidth()
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        // Плавающего шара на найденном нет, как в макете; лист Ники («Спросить Нику про …») при этом открывается.
+        .background { AssistantOrbProbe().accessibilityHidden(true) }
     }
 
-    /// Секция одного объекта: сам объект, комнаты, задачи, журнал и бюджет.
-    private func objectSection(_ found: ObjectSearchHits) -> some View {
-        Section(found.header) {
-            if found.objectMatch {
-                Button { go(found.objectID) { store.tab = 3 } } label: {
-                    row("building.2.fill", found.name, found.address.isEmpty ? "Адрес не указан".tr : found.address)
+    /// «Все 11 · Закупка 3 · Работы 3 · Фото 4 · Калькулятор» и остальное найденное.
+    private func chips(_ counts: [AppSearchFilter: Int]) -> some View {
+        let visible = AppSearchFilter.allCases.filter { $0.always || $0 == filter || (counts[$0] ?? 0) > 0 }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(visible) { item in
+                    AppSearchChip(title: item.chip.tr, count: item.showsCount ? (counts[item] ?? 0) : nil, selected: filter == item) {
+                        Haptics.selection()
+                        filter = item
+                    }
                 }
             }
-            ForEach(found.rooms) { plan in
-                Button { go(found.objectID) { store.tab = 2; store.planToOpen = plan.id } } label: {
-                    row("square.split.bottomrightquarter", plan.name.tr, Units.area(plan.area))
-                }
+            .padding(.horizontal, 16)
+        }
+        .padding(.horizontal, -16)
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder private func section(_ kind: AppSearchFilter, found: [ObjectSearchHits], count: Int) -> some View {
+        AppSearchSectionTitle(title: kind.section.tr, top: 16) {
+            Text(verbatim: "\(count)")
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(NikaInk.accentInk)
+        }
+        if kind == .photos {
+            photoStrip(found)
+        } else {
+            AppSearchCard(rows: rows(kind, found: found), needle: needle)
+        }
+    }
+
+    private func rows(_ kind: AppSearchFilter, found: [ObjectSearchHits]) -> [AppSearchRow] {
+        switch kind {
+        case .all, .photos: return []
+        case .shopping: return found.flatMap { shoppingRows($0) }
+        case .works: return found.flatMap { taskRows($0) }
+        case .objects: return found.compactMap { objectRow($0) }
+        case .rooms: return found.flatMap { roomRows($0) }
+        case .diary: return found.flatMap { diaryRows($0) }
+        case .budget: return found.flatMap { budgetRows($0) }
+        case .calculators: return calculatorRows
+        case .calculations: return calculationRows
+        case .estimates: return estimateRows
+        case .features: return featureRows
+        }
+    }
+
+    /// Найдено не в открытом объекте — подпись называет объект: разделы общие для всех объектов.
+    private func tag(_ hits: ObjectSearchHits) -> String? {
+        hits.objectID == store.activeProjectID ? nil : hits.name
+    }
+
+    private func join(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Купленное — с галочкой, остальное — с ценой по плану (если она есть).
+    private func shoppingRows(_ hits: ObjectSearchHits) -> [AppSearchRow] {
+        hits.shopping.map { item -> AppSearchRow in
+            let total = item.plannedTotal(reserve: hits.shoppingReserve) ?? 0
+            let trailing: AppSearchRow.Trailing = item.isBought ? .check : (total > 0 ? .value(CalculationEngine.money(total)) : .chevron)
+            return AppSearchRow(id: "shop-\(hits.id)-\(item.id)", icon: item.symbol, title: item.name.tr,
+                                subtitle: join([item.status.title.tr, item.buyText(reserve: hits.shoppingReserve), tag(hits)]),
+                                trailing: trailing) {
+                show(hits.objectID, .shopping)
             }
-            ForEach(found.tasks) { task in
-                Button { go(found.objectID) { destination = .tasks } } label: {
-                    row(task.status == .done ? "checkmark.circle.fill" : "circle", task.title.tr,
-                        [task.assignee, task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? ""]
-                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                }
+        }
+    }
+
+    private func taskRows(_ hits: ObjectSearchHits) -> [AppSearchRow] {
+        hits.tasks.map { task -> AppSearchRow in
+            let due = task.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) }
+            return AppSearchRow(id: "task-\(hits.id)-\(task.id)", icon: "pencil", title: task.title.tr,
+                                subtitle: join([task.status.title.tr.lowercased(), task.assignee, due, tag(hits)])) {
+                show(hits.objectID, .tasks)
             }
-            ForEach(found.diary) { entry in
-                Button { go(found.objectID) { destination = .diary } } label: {
-                    row("book.closed.fill", entry.text, entry.date.formatted(date: .abbreviated, time: .shortened))
-                }
-            }
-            ForEach(found.budget) { item in
-                Button { go(found.objectID) { destination = .budget } } label: {
-                    row("rublesign.circle.fill", item.title.tr,
-                        item.planned > 0 ? String(format: "План %@".tr, CalculationEngine.money(item.planned)) : "")
+        }
+    }
+
+    private func objectRow(_ hits: ObjectSearchHits) -> AppSearchRow? {
+        guard hits.objectMatch else { return nil }
+        return AppSearchRow(id: "object-\(hits.id)", icon: "building.2", title: hits.name,
+                            subtitle: hits.address.isEmpty ? "Адрес не указан".tr : hits.address) {
+            go(hits.objectID) { store.tab = 3 }
+        }
+    }
+
+    private func roomRows(_ hits: ObjectSearchHits) -> [AppSearchRow] {
+        hits.rooms.map { plan -> AppSearchRow in
+            AppSearchRow(id: "room-\(hits.id)-\(plan.id)", icon: "square.split.bottomrightquarter", title: plan.name.tr,
+                         subtitle: join([Units.area(plan.area), tag(hits)])) {
+                go(hits.objectID) {
+                    store.tab = 2
+                    store.planToOpen = plan.id
                 }
             }
         }
+    }
+
+    private func diaryRows(_ hits: ObjectSearchHits) -> [AppSearchRow] {
+        hits.diary.map { entry -> AppSearchRow in
+            AppSearchRow(id: "diary-\(hits.id)-\(entry.id)", icon: "book.closed", title: entry.text,
+                         subtitle: join([entry.date.formatted(date: .abbreviated, time: .shortened), tag(hits)])) {
+                show(hits.objectID, .diary)
+            }
+        }
+    }
+
+    private func budgetRows(_ hits: ObjectSearchHits) -> [AppSearchRow] {
+        hits.budget.map { item -> AppSearchRow in
+            let plan: String? = item.planned > 0 ? String(format: "План %@".tr, CalculationEngine.money(item.planned)) : nil
+            return AppSearchRow(id: "budget-\(hits.id)-\(item.id)", icon: "rublesign.circle", title: item.title.tr,
+                                subtitle: join([plan, tag(hits)])) {
+                show(hits.objectID, .budget)
+            }
+        }
+    }
+
+    private var calculatorRows: [AppSearchRow] {
+        calculators.map { kind -> AppSearchRow in
+            AppSearchRow(id: "calc-\(kind.rawValue)", icon: kind.icon, title: kind.title.tr, subtitle: kind.summary.tr) {
+                push(.calculator(kind))
+            }
+        }
+    }
+
+    private var calculationRows: [AppSearchRow] {
+        calculations.map { item -> AppSearchRow in
+            AppSearchRow(id: "saved-\(item.id)", icon: item.kind.icon, title: item.kind.title.tr,
+                         subtitle: join([item.object, item.date.formatted(date: .abbreviated, time: .omitted)])) {
+                push(.saved(item.id))
+            }
+        }
+    }
+
+    private var estimateRows: [AppSearchRow] {
+        estimates.map { item -> AppSearchRow in
+            AppSearchRow(id: "estimate-\(item.id)", icon: "doc.richtext", title: item.title,
+                         subtitle: join([item.city, CalculationEngine.money(item.total)])) {
+                push(.estimate(item.id))
+            }
+        }
+    }
+
+    private var featureRows: [AppSearchRow] {
+        features.map { item -> AppSearchRow in
+            AppSearchRow(id: "feature-\(item.id)", icon: "sparkles", title: item.name.tr, subtitle: item.why.tr) {
+                Haptics.tap()
+                remember()
+                open = item
+            }
+        }
+    }
+
+    /// «Фото»: под «Все» — лента из четырёх (на последнем «+N» открывает чип «Фото»), под «Фото» — все найденные.
+    private func photoStrip(_ found: [ObjectSearchHits]) -> some View {
+        let all = found.flatMap { hits in hits.photos.map { AppSearchPhoto(objectID: hits.objectID, photo: $0) } }
+        let shown = filter == .photos ? all : Array(all.prefix(4))
+        let more = all.count - shown.count
+        let lastID = shown.last?.id
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(shown) { item in
+                photoThumb(item, more: item.id == lastID ? more : 0)
+            }
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+    }
+
+    private func photoThumb(_ item: AppSearchPhoto, more: Int) -> some View {
+        Button {
+            if more > 0 {
+                Haptics.selection()
+                filter = .photos
+            } else {
+                show(item.objectID, .photos)
+            }
+        } label: {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 64)
+                .overlay { LocalThumbnail(url: store.projectPhotoURL(item.photo), maxPixel: 240) }
+                .overlay {
+                    if more > 0 {
+                        ZStack {
+                            Color.black.opacity(0.45)
+                            Text(verbatim: "+\(more)")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Color.white)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityLabel(more > 0 ? Text(String(format: "Ещё %lld фото".tr, more))
+                                     : Text(item.photo.caption.isEmpty ? "Фото объекта".tr : item.photo.caption))
+    }
+
+    /// «Спросить Нику про плитку» — запрос без кавычек; имя помощника склоняется, как у шара.
+    private var askLabel: String {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return String(format: "Спросить Нику про %@".tr, topic)
+        case .max: return String(format: "Спросить Макса про %@".tr, topic)
+        case .custom: return String(format: "Спросить помощника про %@".tr, topic)
+        }
+    }
+
+    /// Цена вопроса: пока есть бесплатные на сегодня — «бесплатно», иначе — кредиты.
+    private var askPrice: String? {
+        guard let me = billing.me else { return nil }
+        guard me.enabled else { return "бесплатно".tr }
+        let perDay = me.helperFreePerDay ?? 0
+        let left = perDay - (me.freeUsed?["helper"] ?? 0)
+        let credits = me.prices["assistant"] ?? 0
+        if perDay > 0 && (left > 0 || credits <= 0) { return "бесплатно".tr }
+        if credits > 0 { return String(format: "%lld кр.".tr, credits) }
+        return nil
+    }
+
+    // MARK: Действия
+
+    /// Вопрос Нике по данным объекта: лист открывается без микрофона, фраза уходит как написанная.
+    private func ask() {
+        Haptics.tap()
+        remember()
+        focused = false
+        VoiceAssistantModel.shared.ask(String(format: "Что по объекту есть про «%@»?".tr, topic))
+    }
+
+    /// «Отмена»: запрос стирается, поиск возвращается к виду без запроса.
+    private func cancel() {
+        Haptics.tap()
+        query = ""
+        filter = .all
+        focused = false
+    }
+
+    private func remember() {
+        recentRaw = AppSearchRecents.adding(query, to: recentRaw)
+    }
+
+    private func pick(_ text: String) {
+        Haptics.selection()
+        query = text
+        recentRaw = AppSearchRecents.adding(text, to: recentRaw)
+    }
+
+    private func forget(_ text: String) {
+        recentRaw = AppSearchRecents.removing(text, from: recentRaw)
     }
 
     /// Сначала сделать объект текущим (если он другой), затем открыть найденное.
     private func go(_ objectID: UUID?, then action: () -> Void) {
         Haptics.tap()
+        remember()
         if let objectID, objectID != store.activeProjectID { store.selectProject(objectID) }
         action()
     }
 
-    private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 12) {
-            GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(2) }
-            }
-            Spacer(minLength: 0)
+    private func show(_ objectID: UUID?, _ target: AppSearchDestination) {
+        go(objectID) { destination = target }
+    }
+
+    private func push(_ target: AppSearchDestination) {
+        Haptics.tap()
+        remember()
+        destination = target
+    }
+
+    /// Функция витрины по id — тем же пультом, что на «Доме» и в «Что умеет приложение».
+    private func launch(_ id: String) {
+        open = ShowcaseItem.all.first { $0.id == id }
+    }
+
+    /// Инструменты макета → настоящие функции: рулетка и площадь — AR‑рулетка, уровень — ровность стен лидаром
+    /// («Приёмка без приёмщика»), штрихкод — список покупок со сканером, панорама — съёмка 360°, остальное — функции
+    /// витрины с тем же id (скан комнаты, чек → в бюджет, счёт по фото).
+    private func runTool(_ tool: AppSearchTool) {
+        Haptics.tap()
+        switch tool.id {
+        case "ruler", "area": launch("ar")
+        case "level": launch("acceptance")
+        case "barcode": destination = .shopping
+        case "pano": panorama = true
+        default: launch(tool.id)
         }
-        .contentShape(Rectangle())
+    }
+
+    /// Плитка — калькулятор плитки по обмеру из макета, остальные — свои калькуляторы.
+    private func openCalculator(_ kind: CalculationKind) {
+        Haptics.tap()
+        let target: AppSearchDestination = kind == .tiles ? .tileCalculator : .calculator(kind)
+        destination = target
+    }
+
+    private func openCalculators() {
+        Haptics.tap()
+        destination = .calculators
+    }
+}
+
+// MARK: Детали экрана поиска
+
+/// Поле 50: без запроса — заглушка и микрофон 38 (голос Ники), пока ищут — значок поиска, запрос и «×» 24.
+private struct AppSearchField: View {
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    let searching: Bool
+    let onSubmit: () -> Void
+    let onMic: () -> Void
+
+    var body: some View {
+        HStack(spacing: 9) {
+            entry
+            if text.isEmpty { mic } else { clear }
+        }
+        .padding(.leading, 15)
+        .padding(.trailing, 6)
+        .frame(height: 50)
+        .glassPanel(in: Capsule(), chip: true)
+    }
+
+    /// Значок и само поле; касание мимо текста тоже ставит курсор.
+    private var entry: some View {
+        HStack(spacing: 9) {
+            if searching {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                    .accessibilityHidden(true)
+            }
+            TextField(text: $text, prompt: Text("Плитка, смеситель, задача…").font(.system(size: 16)).foregroundColor(NikaInk.text3)) {
+                Text("Поиск")
+            }
+            .font(NikaInk.font(16, NikaInk.w550))
+            .foregroundStyle(Theme.ink)
+            .tint(Theme.accent)
+            .focused(focused)
+            .submitLabel(.search)
+            .autocorrectionDisabled()
+            .onSubmit(onSubmit)
+        }
+        .frame(maxHeight: .infinity)
+        .overlay {
+            if !focused.wrappedValue {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused.wrappedValue = true }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var mic: some View {
+        Button {
+            focused.wrappedValue = false
+            onMic()
+        } label: {
+            Image(systemName: "mic")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 38, height: 38)
+                .background(NikaInk.panel2, in: Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel(Text("Сказать голосом"))
+    }
+
+    private var clear: some View {
+        Button {
+            Haptics.tap()
+            text = ""
+            focused.wrappedValue = true
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .heavy))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 24, height: 24)
+                .background(Theme.stroke, in: Circle())
+                .frame(width: 38, height: 38)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Очистить поиск"))
+    }
+}
+
+/// Круглая кнопка 36 у заголовка: `--panel`, линия, `--sh-1`.
+private struct AppSearchRoundButton: View {
+    let symbol: String
+    /// Русский ключ для VoiceOver.
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 36, height: 36)
+                .appSearchCard(18)
+                .tapArea(4)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel(Text(label.tr))
+    }
+}
+
+/// Недавний запрос — капсула 34 со значком истории; долгое нажатие — «Удалить».
+private struct AppSearchRecentChip: View {
+    let text: String
+    let onPick: () -> Void
+    let onForget: () -> Void
+
+    var body: some View {
+        Button(action: onPick) {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(NikaInk.text3)
+                    .accessibilityHidden(true)
+                Text(verbatim: text)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .glassPanel(in: Capsule(), chip: true)
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .tapArea(5, .vertical)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .contextMenu {
+            Button(role: .destructive, action: onForget) {
+                Label("Удалить", systemImage: "trash")
+            }
+        }
+        .accessibilityHint(Text("Недавние"))
+    }
+}
+
+/// Заголовок раздела: 16.5 жирным слева, справа — подпись, ссылка или число найденного.
+private struct AppSearchSectionTitle<Trailing: View>: View {
+    /// Уже переведён.
+    let title: String
+    var top: CGFloat = 18
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: title)
+                .font(.system(size: 16.5, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 2)
+        .padding(.top, top)
+        .padding(.bottom, 8)
+    }
+}
+
+/// Плитка инструмента 80: значок в плитке 36 (зелёной, у платного ИИ — фиолетовой) и подпись; цена — в углу.
+private struct AppSearchToolTile: View {
+    let tool: AppSearchTool
+    let badge: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                if let glass = tool.glass.flatMap({ GlassIcon.name(forAsset: $0) }) {
+                    GlassIconImage(name: glass, size: 38, radius: 12)
+                } else {
+                    Image(systemName: tool.symbol)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(tool.ai ? Theme.assistant : NikaInk.accentInk)
+                        .frame(width: 36, height: 36)
+                        .background(tool.ai ? Theme.assistantTint : Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: tool.title.tr)
+                    .font(NikaInk.font(12.5, NikaInk.w650))
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 80)
+            .appSearchCard(18)
+            .overlay(alignment: .topTrailing) {
+                if let badge {
+                    Text(verbatim: badge)
+                        .font(NikaInk.font(10, NikaInk.w750))
+                        .foregroundStyle(Theme.assistant)
+                        .padding(.top, 5)
+                        .padding(.trailing, 6)
+                }
+            }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityHint(Text(verbatim: tool.hint?.tr ?? ""))
+    }
+}
+
+/// Карточка калькулятора: название 14 и подпись 11.5.
+private struct AppSearchCalcCell: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title)
+                .font(NikaInk.font(14, NikaInk.w650))
+                .foregroundStyle(Theme.ink)
+            Text(verbatim: detail)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.muted)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 11)
+        .appSearchCard(16)
+    }
+}
+
+/// «Все N ›» — той же высоты, что карточки калькуляторов.
+private struct AppSearchAllCalcCell: View {
+    let count: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "Ag").font(NikaInk.font(14, NikaInk.w650))
+            Text(verbatim: "Ag").font(.system(size: 11.5, weight: .medium))
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity)
+        .overlay {
+            HStack(spacing: 2) {
+                Text(verbatim: String(format: "Все %lld".tr, count))
+                    .font(NikaInk.font(14, NikaInk.w650))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(NikaInk.accentInk)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 11)
+        .appSearchCard(16)
+    }
+}
+
+/// «Проверить смету бригады» / «по фото или PDF» · цена.
+private struct AppSearchQuoteCard: View {
+    let price: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                if let glass = GlassIcon.name(forAsset: "glass-quotecheck") {
+                    GlassIconImage(name: glass, size: 40, radius: 13)
+                } else {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Theme.assistant)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Проверить смету бригады")
+                        .font(NikaInk.font(15, NikaInk.w650))
+                        .foregroundStyle(Theme.ink)
+                    Text("по фото или PDF")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                if let price {
+                    Text(verbatim: price)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.assistant)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .padding(.vertical, 11)
+            .padding(.horizontal, 12)
+            .appSearchCard(18)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .padding(.top, 8)
+    }
+}
+
+/// Чип фильтра 34: выбранный — заливка цветом текста, текст цветом фона.
+private struct AppSearchChip: View {
+    /// Уже переведён.
+    let title: String
+    let count: Int?
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(verbatim: title)
+                    .font(NikaInk.font(13.5, NikaInk.w650))
+                if let count {
+                    Text(verbatim: "\(count)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(selected ? Theme.background.opacity(0.7) : Theme.muted)
+                }
+            }
+            .foregroundStyle(selected ? Theme.background : Theme.ink)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background { if selected { Capsule().fill(Theme.ink) } else { GlassPanelBackground(shape: Capsule(), chip: true) } }
+            .tapArea(5, .vertical)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Карточка раздела найденного: строки через тонкую линию, отступы 0/14.
+private struct AppSearchCard: View {
+    let rows: [AppSearchRow]
+    let needle: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                AppSearchRowView(row: row, needle: needle)
+                    .overlay(alignment: .top) {
+                        if index > 0 {
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, 14)
+        .appSearchCard(22)
+    }
+}
+
+/// Строка найденного: плитка 38, название 15 с подсветкой совпадения, подпись 12.5; справа — цена, галочка или шеврон.
+private struct AppSearchRowView: View {
+    let row: AppSearchRow
+    let needle: String
+
+    var body: some View {
+        Button(action: row.action) {
+            HStack(spacing: 11) {
+                if let glass = GlassIcon.name(forSymbol: row.icon, size: Icon3D.minSize) {
+                    GlassIconImage(name: glass, size: 38, radius: 12)
+                } else {
+                    Image(systemName: row.icon)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 38, height: 38)
+                        .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(AppSearchHighlight.text(row.title, needle: needle))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    if !row.subtitle.isEmpty {
+                        Text(verbatim: row.subtitle)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                trailing
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch row.trailing {
+        case .chevron:
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(NikaInk.text3)
+                .accessibilityHidden(true)
+        case .check:
+            Image(systemName: "checkmark")
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(NikaInk.accentInk)
+                .accessibilityLabel(Text("Куплено"))
+        case .value(let text):
+            Text(verbatim: text)
+                .font(NikaInk.font(13, NikaInk.w650))
+                .monospacedDigit()
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+}
+
+/// «Спросить Нику про плитку · бесплатно»: шар 26, фиолетовая подложка, отступы 11/12, радиус 18.
+private struct AppSearchAskRow: View {
+    /// Уже переведена.
+    let label: String
+    let price: String?
+    let action: () -> Void
+    @ObservedObject private var consent = AIConsent.shared
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                NikaOrb(size: 26, isOff: consent.record?.granted == false)
+                Text(verbatim: label)
+                    .font(NikaInk.font(14.5, NikaInk.w650))
+                    .foregroundStyle(Theme.assistant)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let price {
+                    Text(verbatim: price)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize()
+                }
+            }
+            .padding(.vertical, 11)
+            .padding(.horizontal, 12)
+            .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .padding(.top, 10)
+    }
+}
+
+private extension View {
+    /// Тень `--sh-1`: тонкая под краем и мягкая ниже.
+    func appSearchShadow() -> some View {
+        shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 6)
+    }
+
+    /// Карточка макета: `--panel`, линия `--line`, тень `--sh-1`.
+    /// «Стекло»: стеклянная подложка (`glassPanel`); стиль выключен — прежняя белая карточка.
+    @ViewBuilder func appSearchCard(_ radius: CGFloat) -> some View {
+        if GlassStyle.on {
+            glassPanel(in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            background(Theme.panel, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                .appSearchShadow()
+        }
     }
 }

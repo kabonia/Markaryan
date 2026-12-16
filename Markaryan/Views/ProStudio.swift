@@ -1320,7 +1320,7 @@ extension ProStudioView {
             }
             .frame(width: leftPanelWidth)
             .frame(maxHeight: .infinity)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 8)
             .padding(.leading, 8).padding(.top, StudioChromeMetrics.topReserve).padding(.bottom, 8)

@@ -28,6 +28,29 @@ enum ScreenshotRoute {
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
+            // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
+            // для сверки с макетом.
+            MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
+        } else if route.hasPrefix("maket-a2-") {
+            // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
+            MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
+        } else if route == "maket-object" {
+            ObjectScreenView()
+        } else if route.hasPrefix("maket-onboarding") {
+            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+        } else if route == "maket-join" {
+            MaketJoinByCodeSheet()
+        } else if route == "maket-profile" {
+            MaketProfileView()
+        } else if route == "maket-measure" {
+            MeasureHubView()
+        } else if route == "maket-payments" {
+            PaymentsMaketView()
+        } else if route == "maket-smeta" {
+            SmetaMaketView()
+        } else if route == "maket-team" {
+            WorksTeamMaketView()
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {
@@ -603,7 +626,7 @@ struct LiveActivityPreviewRoute: View {
             .padding(.horizontal, 12)
             .padding(.top, 6)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .environment(\.colorScheme, .dark)
         .environment(\.processStaticGhost, true)
     }
@@ -880,3 +903,68 @@ struct LiveActivityPreviewRoute: View {
         return (attributes, state)
     }
 }
+
+#if DEBUG
+/// Пример для снимков зоны A2: квартира из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
+private struct MaketA2Route: View {
+    let route: String
+    @EnvironmentObject private var store: AppStore
+    @State private var seeded = false
+
+    var body: some View {
+        Group {
+            if !seeded {
+                Theme.background.ignoresSafeArea()
+            } else {
+                switch route {
+                case "home": RootView().onAppear { store.tab = 0 }
+                case "objects": RootView().onAppear { store.tab = 5 }
+                case "3d": MaketHome3DView(walk: {}, studio: { _ in })
+                case "docs": NavigationStack { MaketObjectDocsView() }
+                case "renders": NavigationStack { MaketObjectRendersView() }
+                case "variants": NavigationStack { MaketObjectVariantsView() }
+                case "search": NavigationStack { AppSearchView() }
+                default: RootView().onAppear { store.tab = 1 }
+                }
+            }
+        }
+        .onAppear(perform: seed)
+    }
+
+    /// Пример кладётся как объект целиком (`replaceWorkspace`) — как при загрузке объекта, без системного вопроса
+    /// про уведомления, который всплывал бы поверх снимков (его задаёт только правка срока человеком).
+    private func seed() {
+        guard !seeded else { return }
+        if store.floorPlans.isEmpty {
+            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Квартира на Лесной", address: ""))
+                                    : store.createProject(name: "Квартира на Лесной", address: "")
+            if var workspace = store.workspaceSnapshot(id) {
+                let calendar = Calendar.current
+                let now = Date()
+                workspace.passport.name = "Квартира на Лесной"
+                workspace.floorPlans = ScreenshotRoute.sampleApartment().rooms
+                workspace.team = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
+                workspace.tasks = [
+                    ProjectTask(title: "Плитка в санузле", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 2, to: now), status: .inProgress),
+                    ProjectTask(title: "Приёмка санузла", assignee: "Олег", dueDate: calendar.date(byAdding: .day, value: 3, to: now)),
+                    ProjectTask(title: "Покраска стен в спальне", assignee: "Игорь", dueDate: calendar.date(byAdding: .day, value: 12, to: now)),
+                    ProjectTask(title: "Демонтаж", assignee: "Олег", status: .done),
+                ]
+                store.replaceWorkspace(workspace)
+            }
+            UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
+        }
+        seeded = true
+    }
+}
+
+/// Корневой экран с выбранной вкладкой (снимки «Работ» и «Денег» по макету).
+private struct MaketTabRoute: View {
+    let tab: Int
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        RootView().onAppear { store.tab = tab }
+    }
+}
+#endif

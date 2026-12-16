@@ -31,7 +31,7 @@ struct MaketRouteScreen: View {
         switch route {
         case .tasks: ProjectTasksView()
         case .shopping: ShoppingListView()
-        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { Theme.background.ignoresSafeArea() }
+        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { MeshBackground() }
         case .project: ProjectsTabView()
         case .media: ObjectMediaView()
         case .export: ExportSendSheet(planID: nil)
@@ -90,7 +90,7 @@ struct ObjectScreenView: View {
     @ObservedObject private var links = ObjectLinks.shared
     @ObservedObject private var network = MaketNetwork.shared
 
-    enum SheetTab: Hashable { case stages, rooms, team }
+    enum SheetTab: Hashable { case stages, rooms, money, team, files }
 
     @State private var threeD = true
     @State private var selected: UUID?
@@ -104,6 +104,7 @@ struct ObjectScreenView: View {
     @State private var newObject = false
     @State private var newName = ""
     @State private var export = false
+    @State private var joining = false
 
     private var path: MaketPath { MaketPath.active(store) }
     private var rooms: [MaketRoomInfo] { MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks) }
@@ -117,7 +118,7 @@ struct ObjectScreenView: View {
         GeometryReader { geo in
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.62 : (selectedPlan != nil ? 290 : 200)
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 if layout.isEmpty {
                     emptyModel
                         .frame(maxWidth: .infinity)
@@ -162,6 +163,7 @@ struct ObjectScreenView: View {
         // «Экспорт и отправка» — листом поверх экрана, а не переходом.
         .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
         .sheet(isPresented: $export) { ExportSendSheet(planID: selected) }
+        .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .fullScreenCover(item: $liveWalk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
@@ -195,6 +197,7 @@ struct ObjectScreenView: View {
             Button { route = .team } label: { Label("Команда", systemImage: "person.2") }
             Divider()
             Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
+            Button { joining = true } label: { Label("Открыть по коду", systemImage: "key") }
         }
     }
 
@@ -243,7 +246,9 @@ struct ObjectScreenView: View {
                     switch tab {
                     case .stages: stagesList(path)
                     case .rooms: roomsGrid(rooms)
-                    case .team: ObjectTeamCard().padding(16)
+                    case .money: moneyPane
+                    case .team: teamPane
+                    case .files: filesPane
                     case nil: EmptyView()
                     }
                 }
@@ -280,46 +285,70 @@ struct ObjectScreenView: View {
             if dated != nil {
                 MaketButton(title: "Задачи") { route = .tasks }
             } else {
-                MaketButton(title: action.title, action: action.run)
+                MaketButton(title: action.title, action: action.run).maketShine()
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
     }
 
-    /// Пустой объект: «С чего начать» — три способа.
+    /// Пустой объект: «С чего начать» — шаг 1 из 6 и три способа списком (как на макете).
     private var startList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("С чего начать").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("С чего начать").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Text("шаг 1 · Обмер").font(.subheadline).foregroundStyle(Theme.muted)
             }
-            HStack(spacing: 12) {
-                Button { scan() } label: { startChip("Скан камерой", asset: "i3d_scan") }
-                Button { route = .manualRoom } label: { startChip("Ввести размеры", asset: "i3d_dims") }
-                Button { route = .planFromImage } label: { startChip("План по фото", asset: "i3d_plan_image") }
+            HStack(spacing: 4) {
+                ForEach(0..<6, id: \.self) { index in
+                    Capsule().fill(index == 0 ? Theme.accent : Theme.track).frame(height: 6)
+                }
             }
-            .buttonStyle(PressScaleStyle(scale: 0.96))
+            VStack(spacing: 0) {
+                startRow("i3d_scan", "viewfinder", "Скан камерой", "2 минуты на комнату · ±1 см", badge: "Советуем") { scan() }
+                Divider().overlay(Theme.hairline)
+                startRow("i3d_dims", "ruler", "Ввести размеры", "рулеткой и вручную · бесплатно") { route = .manualRoom }
+                Divider().overlay(Theme.hairline)
+                startRow("i3d_plan_image", "doc.viewfinder", "План по фото", "фото плана из БТИ",
+                         price: "ИИ · " + MaketPrice.label(MaketPrice.credits(.planPhoto))) { route = .planFromImage }
+            }
+            .padding(.horizontal, 12)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
     }
 
-    private func startChip(_ title: String, asset: String) -> some View {
-        VStack(spacing: 6) {
-            MaketIcon(asset: asset, size: 50)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                .multilineTextAlignment(.center)
+    private func startRow(_ asset: String, _ symbol: String, _ title: String, _ detail: String, badge: String? = nil, price: String? = nil,
+                          action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 12) {
+                MaketIcon(asset: asset, symbol: symbol, size: 50)
+                VStack(alignment: .leading, spacing: 2) {
+                    MaketTitleBadge(title: title, badge: badge, font: .body.weight(.semibold))
+                    Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 4)
+                if let price {
+                    Text(price).font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.assistantTint, in: Capsule())
+                } else {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                }
+            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.plain)
     }
 
     private var tabs: some View {
         HStack(spacing: 2) {
             MaketSheetTab(title: "Этапы", symbol: "point.topleft.down.to.point.bottomright.curvepath", on: tab == .stages) { toggle(.stages) }
             MaketSheetTab(title: "Комнаты", symbol: "square.split.2x2", on: tab == .rooms) { toggle(.rooms) }
-            MaketSheetTab(title: "Деньги", symbol: "banknote", on: false) { MoneyHubSection.spending.open(in: store) }
+            MaketSheetTab(title: "Деньги", symbol: "banknote", on: tab == .money) { toggle(.money) }
             MaketSheetTab(title: "Команда", symbol: "person.2", on: tab == .team) { toggle(.team) }
-            MaketSheetTab(title: "Файлы", symbol: "folder", on: false) { route = .media }
+            MaketSheetTab(title: "Файлы", symbol: "folder", on: tab == .files) { toggle(.files) }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
     }
@@ -416,6 +445,191 @@ struct ObjectScreenView: View {
             }
         }
         .padding(16)
+    }
+
+    // MARK: Деньги, команда, файлы — в шторке
+
+    private func paneHeader(_ title: String, note: String? = nil, link: String? = nil, action: (() -> Void)? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+            Spacer()
+            if let link, let action {
+                Button(link.tr, action: action).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+            } else if let note {
+                Text(note).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    /// Деньги: потрачено из плана, ближайший платёж и что купить (как на макете); «Подробно» — вкладка «Деньги».
+    private var moneyPane: some View {
+        let planned = store.budgetPlanned
+        let spent = store.budgetActual
+        let over = planned > 0 && spent > planned
+        let stages = store.paymentStages
+        let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
+        let next = stages.enumerated().filter { store.paymentPaid($0.element) == nil }
+            .min { ($0.element.due ?? .distantFuture) < ($1.element.due ?? .distantFuture) }
+        let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
+        let toBuy = (ShoppingListStore().load(projectKey)?.items ?? []).filter { !$0.isBought }
+        var payCaption = "Платежи".tr
+        var payValue = "—"
+        var payDetail = "этапов оплаты нет".tr
+        if let next {
+            let stage = next.element
+            if let due = stage.due {
+                payCaption = String(format: "Платёж · %@".tr, due.formatted(.dateTime.weekday(.abbreviated).day()))
+            } else {
+                payCaption = "Платёж".tr
+            }
+            let amount = next.offset < amounts.count ? amounts[next.offset] : 0
+            payValue = amount > 0 ? CalculationEngine.money(amount) : stage.title.tr
+            payDetail = (stage.payee.isEmpty ? "" : stage.payee + " · ") + stage.title.tr
+        }
+        let buyDetail = toBuy.first?.name ?? "закупка".tr
+        return VStack(alignment: .leading, spacing: 12) {
+            paneHeader("Деньги", link: "Подробно") { MoneyHubSection.spending.open(in: store) }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Потрачено").font(.subheadline).foregroundStyle(Theme.muted)
+                    Spacer()
+                    if planned > 0 {
+                        Label(over ? String(format: "перерасход · %@".tr, LiveHomeMoney.short(spent - planned))
+                                   : String(format: "укладываемся · запас %@".tr, LiveHomeMoney.short(planned - spent)),
+                              systemImage: over ? "exclamationmark.triangle" : "checkmark")
+                            .font(.caption.weight(.bold)).foregroundStyle(over ? Theme.danger : Theme.accentDeep)
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(spent > 0 ? LiveHomeMoney.short(spent) : "—").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    if planned > 0 { Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3).foregroundStyle(Theme.muted) }
+                }
+                if planned > 0 {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.track)
+                            Capsule().fill(over ? Theme.danger : Theme.accent).frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                        }
+                    }
+                    .frame(height: 8)
+                }
+                HStack(spacing: 10) {
+                    Button { MoneyHubSection.payments.open(in: store) } label: {
+                        miniCard(payCaption, payValue, payDetail)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    Button { route = .shopping } label: {
+                        miniCard("Купить".tr, String(format: "%lld поз.".tr, toBuy.count), buyDetail)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                }
+            }
+            .padding(14)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+        }
+        .padding(16)
+    }
+
+    private func miniCard(_ caption: String, _ value: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(caption).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Text(detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Команда: кто на объекте — имя, роль, заметка; «Работы» — вкладка работ.
+    private var teamPane: some View {
+        let team = store.projectTeam
+        let tints: [(Color, Color)] = [(Theme.accentTint, Theme.accentDeep), (Theme.panelRaised, Theme.warning), (Theme.assistantTint, Theme.assistant)]
+        return VStack(alignment: .leading, spacing: 12) {
+            paneHeader("Команда", link: "Работы") { store.tab = 3 }
+            VStack(spacing: 0) {
+                ForEach(Array(team.enumerated()), id: \.element.id) { index, member in
+                    Button { route = .team } label: {
+                        HStack(spacing: 12) {
+                            let tint = tints[index % tints.count]
+                            let roleText: String = Self.roleLine(member)
+                            Text(Self.initials(member.name)).font(.subheadline.weight(.bold)).foregroundStyle(tint.1)
+                                .frame(width: 44, height: 44).background(tint.0, in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(member.name + roleText)
+                                    .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                Text(member.note ?? member.phone ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if member.id != team.last?.id { Divider().overlay(Theme.hairline) }
+                }
+                Button { route = .team } label: {
+                    Label(team.isEmpty ? "Позвать мастера или семью" : "Добавить в команду", systemImage: "person.badge.plus")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+        }
+        .padding(16)
+    }
+
+    /// « · плиточник» — роль участника строчными (своя подпись — как есть).
+    static func roleLine(_ member: ObjectTeamMember) -> String {
+        if let role = ContactRole(rawValue: member.role) { return " · " + role.title.tr.lowercased() }
+        return member.role.isEmpty ? "" : " · " + member.role
+    }
+
+    static func initials(_ name: String) -> String {
+        let letters = name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
+        return letters.isEmpty ? "?" : letters
+    }
+
+    /// Файлы: экспорт и отправка, фото и документы объекта.
+    private var filesPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            paneHeader("Файлы", note: String(format: "%lld фото".tr, store.projectPhotos.count))
+            VStack(spacing: 0) {
+                fileRow("square.and.arrow.up", "Экспорт и отправка", "PDF, Excel, план, IFC и STEP") { export = true }
+                Divider().overlay(Theme.hairline)
+                fileRow("photo.on.rectangle", "Фото и файлы", "фото работ, скрытые работы, чеки") { route = .media }
+                Divider().overlay(Theme.hairline)
+                fileRow("doc.text", "Договоры и акты", "акты приёмки, договоры, КП") { route = .project }
+            }
+            .padding(.horizontal, 14)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+        }
+        .padding(16)
+    }
+
+    private func fileRow(_ symbol: String, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.body).foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Выбранная комната
@@ -532,7 +746,7 @@ struct MaketRoomCard: View {
                     Text(room.statusTitle.tr).font(.caption.weight(.bold)).foregroundStyle(room.status.ink).lineLimit(1)
                 }
                 .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .padding(8)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -599,7 +813,7 @@ struct MaketAfterSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .task {
             if let look = RoomLookStore.load(plan.id) { image = look }
             else { image = await ObjectVisuals.latestRender(object: nil, plans: [plan]) }
