@@ -25,9 +25,45 @@ enum ScreenshotRoute {
     /// Every route, tabs included, opens one screen directly.
     static var tab: Int? { nil }
 
+    /// eng-plan, eng-panel, eng-lint, eng-spec → вкладка экрана «Инженерные сети».
+    static func engineeringTab(_ route: String) -> EngineeringTab {
+        switch route {
+        case "eng-panel": return .panel
+        case "eng-lint": return .lint
+        case "eng-spec": return .spec
+        default: return .layers
+        }
+    }
+
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
+            // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
+            // для сверки с макетом.
+            MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
+        } else if route == "maket-object" {
+            ObjectScreenView()
+        } else if route.hasPrefix("eng-") {
+            // «Инженерные сети» на примере «Дом в соснах» (первый этаж): план со слоями, щиток, проверка, материалы.
+            NavigationStack {
+                EngineeringScreen(demo: DemoContent.apartment().rooms, demoKind: .house, startTab: engineeringTab(route),
+                                  startExpanded: route != "eng-plan")
+            }
+        } else if route.hasPrefix("maket-onboarding") {
+            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+        } else if route == "maket-join" {
+            MaketJoinByCodeSheet()
+        } else if route == "maket-profile" {
+            MaketProfileView()
+        } else if route == "maket-measure" {
+            MeasureHubView()
+        } else if route == "maket-payments" {
+            PaymentsMaketView()
+        } else if route == "maket-smeta" {
+            SmetaMaketView()
+        } else if route == "maket-team" {
+            WorksTeamMaketView()
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {
@@ -603,7 +639,7 @@ struct LiveActivityPreviewRoute: View {
             .padding(.horizontal, 12)
             .padding(.top, 6)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .environment(\.colorScheme, .dark)
         .environment(\.processStaticGhost, true)
     }
@@ -880,3 +916,15 @@ struct LiveActivityPreviewRoute: View {
         return (attributes, state)
     }
 }
+
+#if DEBUG
+/// Корневой экран с выбранной вкладкой (снимки «Работ» и «Денег» по макету).
+private struct MaketTabRoute: View {
+    let tab: Int
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        RootView().onAppear { store.tab = tab }
+    }
+}
+#endif

@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Вкладка «Дом» в стиле «Макет» — «Мои объекты»: карусель объектов с гипсовым макетом квартиры, путь из шести
-/// этапов и «Дальше»; «Создать» (скан, план по фото, по размерам, дизайн по фото); «Попробуйте на примере»
-/// («Дом в соснах»); «Идеи»; «Все возможности». Первый запуск — «Добро пожаловать» с крупными способами начать.
-/// Аватар и баланс — в шапке вкладки (оболочка). Все прежние входы на месте: смета, траты, студия, прогулка, скан,
-/// задачи, поиск, город, «День / Вечер», каталог функций.
+/// Вкладка «Дом» в стиле «Стекло»: сверху открытый объект — 3D‑макет, ход ремонта и ближайшее дело; ниже пять полок
+/// по смыслу, на каждой по четыре стеклянные кнопки (обмер и 3D, дизайн, смета и покупки, ремонт, помощники) —
+/// ничего не спрятано. Объекты — отдельной вкладкой «Объекты»; туда же ведёт название объекта сверху.
+/// Первый запуск — «Добро пожаловать» с крупными способами начать. Ниже полок — «Попробуйте на примере», «Идеи»
+/// и «Все функции». Все прежние входы на месте: смета, закупка, студия, прогулка, скан, задачи, поиск, медиатека.
 struct LiveHomeView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
@@ -31,14 +31,15 @@ struct LiveHomeView: View {
     @State private var showPhotoRoom = false
     @State private var showSearch = false
     @State private var showDemo = false
+    @State private var showMedia = false
+    @State private var showDocs = false
+    @State private var showTeam = false
+    @State private var sending = false
+    @ObservedObject private var billing = BillingCenter.shared
     @State private var cameraBlocked = false
     @ObservedObject private var network = MaketNetwork.shared
     @ObservedObject private var consent = AIConsent.shared
-    @State private var newObject = false
-    @State private var newName = ""
     @State private var unsentScans = 0
-    /// Карточка карусели в центре.
-    @State private var page: UUID?
 
     /// Что открыть кнопкой «Дальше».
     private enum NowAction {
@@ -64,41 +65,30 @@ struct LiveHomeView: View {
         isBlank && store.objects.allSatisfy { $0.id == store.activeProjectID || MaketPath(workspace: $0).isEmpty }
     }
 
-    /// Объекты карусели: открытый — первым.
-    private var carouselObjects: [ProjectWorkspace] {
-        let all = store.objects
-        guard let active = store.activeProjectID, let index = all.firstIndex(where: { $0.id == active }) else { return all }
-        var out = all
-        out.insert(out.remove(at: index), at: 0)
-        return out
-    }
-
     var body: some View {
         let blank = isBlank
         let first = firstRun
+        let path = MaketPath.active(store)
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                header(first: first).wowRise(index: 0, key: "liveHome")
+            VStack(alignment: .leading, spacing: 14) {
+                header(first: first).maketAppear(0)
                 if !network.online { MaketOfflineBanner() }
 
                 if first {
-                    welcomeGrid.wowRise(index: 1, key: "liveHome")
+                    welcomeGrid.maketAppear(1)
                 } else {
-                    VStack(spacing: 14) {
-                        carousel(blank: blank)
-                        quickRow(blank: blank)
-                    }
-                    .wowRise(index: 1, key: "liveHome")
+                    hero(path).maketAppear(1)
+                    nextCard(blank: blank).maketAppear(2)
                 }
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
                 if unsentScans > 0 { unsentBanner }
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
-                if !first { createSection.wowRise(index: 2, key: "liveHome") }
-                exampleSection(first: first).wowRise(index: 3, key: "liveHome")
-                ideasSection.wowRise(index: 4, key: "liveHome")
-                allFeaturesSection.wowRise(index: 5, key: "liveHome")
+                shelves(path, blank: blank)
+                exampleSection(first: first).padding(.top, 14).maketAppear(9)
+                ideasSection.padding(.top, 14).maketAppear(10)
+                allFunctionsLink.maketAppear(11)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -106,7 +96,8 @@ struct LiveHomeView: View {
             .tileScope("liveHome")
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .scrollIndicators(.hidden)
+        .background { MaketGlassBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Главная")
         .featureIntro(.home)
@@ -125,6 +116,10 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
+        .navigationDestination(isPresented: $showMedia) { ObjectMediaView() }
+        .navigationDestination(isPresented: $showDocs) { ObjectMediaView(filter: .docs) }
+        .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
+        .sheet(isPresented: $sending) { ExportSendSheet(planID: nil) }
         .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
@@ -143,38 +138,67 @@ struct LiveHomeView: View {
         .fullScreenCover(item: $liveWalk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
         }
-        .alert("Новый объект", isPresented: $newObject) {
-            TextField("Например, дача", text: $newName)
-            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
-            Button("Отмена", role: .cancel) { newName = "" }
-        } message: {
-            Text("Всё, что вы сделаете дальше, сохранится в этот объект.")
+    }
+
+    // MARK: Шапка: приветствие, название объекта (→ «Объекты»), баланс, профиль
+
+    /// «Добрый вечер» и значок времени суток.
+    private var greeting: (text: String, symbol: String) {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: return ("Доброе утро", "sun.max")
+        case 12..<17: return ("Добрый день", "sun.max")
+        case 17..<23: return ("Добрый вечер", "moon")
+        default: return ("Доброй ночи", "moon")
         }
     }
 
-    // MARK: Шапка: «Мои объекты» / «Добро пожаловать», город, поиск, «День / Вечер»
-
     private func header(first: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text((first ? "Добро пожаловать" : "Мои объекты").tr)
-                    .font(.largeTitle.weight(.heavy)).tracking(-1.1)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
+        let hello = greeting
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: hello.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.Glass.sandGlow)
+                        Text(hello.text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                    if first {
+                        Text("Добро пожаловать").font(.system(size: 28, weight: .heavy)).tracking(-0.7)
+                            .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                            .accessibilityAddTraits(.isHeader)
+                    } else {
+                        // Название объекта — переключатель: ведёт во вкладку «Объекты».
+                        Button { Haptics.tap(); withAnimation(MaketMotion.tab) { store.tab = 5 } } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(store.inObject ? store.projectDisplayName : "Мои объекты".tr)
+                                    .font(.system(size: 28, weight: .heavy)).tracking(-0.7)
+                                    .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                                Image(systemName: "chevron.down").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.97))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityHint(Text("Другие объекты"))
+                    }
+                }
                 Spacer(minLength: 6)
-                DayEveningChip()
+                // Баланс кредитов и профиль (поиск — круглая кнопка у вкладок, тема — в профиле).
+                if !first, let credits = billing.me?.enabled == true ? billing.me?.credits : nil {
+                    NavigationLink { MaketCreditsView() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "bolt.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                            Text(String(format: "%lld кр.".tr, credits)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        .padding(.horizontal, 10).frame(height: 36)
+                        .glassSurface(in: Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.95))
+                }
+                roundButton("person", label: "Профиль") { store.tab = 4 }
             }
             if first {
                 Text("Начните со своей квартиры или дома — или откройте готовый пример.")
                     .font(.body).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
-                cityButton
-                Spacer(minLength: 6)
-                roundButton("magnifyingglass", label: "Поиск по приложению") { showSearch = true }
-                roundButton("square.grid.2x2", label: "Все функции") { showCatalog = true }
             }
         }
     }
@@ -182,267 +206,228 @@ struct LiveHomeView: View {
     private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: symbol)
-                .font(.subheadline.weight(.bold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(Theme.ink)
-                .frame(width: 40, height: 40)
-                .background(Theme.panel, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
+                .frame(width: 42, height: 42)
+                .glassSurface(in: Circle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityLabel(Text(label.tr))
     }
 
-    private var cityButton: some View {
-        Button { Haptics.tap(); store.showRegionPicker = true } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "mappin.and.ellipse").font(.caption.weight(.semibold))
-                Text(store.projectCityOrNil ?? "Выбрать город".tr).font(.footnote.weight(.semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(Theme.muted)
-            .frame(minHeight: 40)
-        }
-        .buttonStyle(.plain)
-        // Город не выбран — не запасной город цен, а «Выбрать город».
-        .accessibilityLabel(store.projectCityOrNil.map { String(format: "Город для цен: %@".tr, $0) } ?? "Выбрать город".tr)
-    }
+    // MARK: Квартира в 3D и ход ремонта
 
-    // MARK: Карусель объектов
-
-    private func carousel(blank: Bool) -> some View {
-        let objects = carouselObjects
-        let width = sizeClass == .regular ? 420 : max(280, (UIScreen.main.bounds.width - 40) * 0.88)
-        return VStack(spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
-                    ForEach(objects) { workspace in
-                        objectCard(workspace, blank: blank)
-                            .frame(width: width)
-                            .id(workspace.id)
-                    }
-                    newObjectCard.frame(width: width * 0.62).id(Self.newCardID)
+    private func hero(_ path: MaketPath) -> some View {
+        let rooms = MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks)
+        let layout = MaketLayout(plans: store.floorPlans)
+        return VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                LinearGradient(colors: [Theme.Glass.fillTop.opacity(0.45), Theme.accentTint.opacity(0.45)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                if layout.isEmpty {
+                    MaketEmptyPlot(size: 150).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    MaketModelView(layout: layout, rooms: rooms, threeD: true, selected: .constant(nil),
+                                   compactChips: true, chipIDs: Set(rooms.filter { $0.status != .idle }.prefix(3).map(\.id)),
+                                   interactive: false,
+                                   insets: EdgeInsets(top: 44, leading: 12, bottom: 8, trailing: 12))
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $page)
-            .padding(.horizontal, -20)
-            if objects.count > 1 { pageDots(objects) }
-        }
-    }
-
-    private static let newCardID = UUID()
-
-    private func pageDots(_ objects: [ProjectWorkspace]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(objects) { workspace in
-                let on = (page ?? objects.first?.id) == workspace.id
-                Capsule().fill(on ? Theme.inkSecondary : Theme.track)
-                    .frame(width: on ? 22 : 7, height: 7)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .animation(.snappy, value: page)
-        .accessibilityHidden(true)
-    }
-
-    private func objectCard(_ workspace: ProjectWorkspace, blank: Bool) -> some View {
-        let active = workspace.id == store.activeProjectID
-        let plans = active ? store.floorPlans : workspace.floorPlans
-        let tasks = active ? store.projectTasks : workspace.tasks
-        let path = active ? MaketPath.active(store) : MaketPath(workspace: workspace)
-        let rooms = MaketRoomInfo.all(plans: plans, tasks: tasks)
-        let layout = MaketLayout(plans: plans)
-        let next = active ? nowStep(blank: blank) : nil
-        let name = workspace.displayName
-        return VStack(alignment: .leading, spacing: 0) {
-            Button { openObject(workspace) } label: {
-                ZStack(alignment: .topLeading) {
-                    Theme.panelRaised
-                    if layout.isEmpty {
-                        MaketEmptyPlot(size: 150).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        MaketModelView(layout: layout, rooms: rooms, threeD: true, selected: .constant(nil),
-                                       compactChips: true, chipIDs: Set(rooms.filter { $0.status != .idle }.prefix(3).map(\.id)),
-                                       interactive: false)
-                    }
-                    Label("3D", systemImage: "cube")
-                        .font(.subheadline.weight(.bold))
+                HStack(spacing: 8) {
+                    statusChip(path)
+                    Spacer(minLength: 6)
+                    Button { Haptics.tap(); openStudioOrDemo() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
+                            Text(verbatim: "3D").font(.footnote.weight(.semibold))
+                        }
                         .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).frame(minHeight: 34)
-                        .background(Theme.panel, in: Capsule())
-                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-                        .padding(14)
-                }
-                .frame(height: 210)
-                .clipped()
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(name).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(summary(path)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.right").font(.headline).foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .glassSurface(in: Capsule())
                     }
-                    MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
-                    HStack {
-                        Text(path.stepLine).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Spacer(minLength: 6)
-                        if path.planned > 0 {
-                            Text(String(format: "%@ из %@".tr, LiveHomeMoney.short(path.spent), LiveHomeMoney.short(path.planned)))
-                                .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
+                    .accessibilityLabel(Text("3D‑студия"))
                 }
-                .padding(.horizontal, 18).padding(.top, 14)
+                .padding(14)
             }
-            .buttonStyle(PremiumCardPressStyle())
-            .accessibilityLabel(Text(verbatim: name + ", " + path.stepLine))
+            .frame(height: 250)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture { Haptics.tap(); showObject = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: store.projectDisplayName))
             .accessibilityHint(Text("Открыть объект"))
 
-            Button {
-                if let next { run(next.action) } else { openObject(workspace) }
-            } label: {
-                HStack(spacing: 12) {
-                    MaketIcon(asset: (path.current ?? .priemka).asset, symbol: (path.current ?? .priemka).symbol, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Дальше").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
-                        Text(next?.item.title ?? (path.current?.title.tr ?? "Открыть объект".tr))
-                            .font(.headline).foregroundStyle(next?.item.alert == true ? Theme.danger : Theme.ink).lineLimit(1)
+            progressInfo(path)
+        }
+        .maketGlass(radius: 32)
+    }
+
+    /// «Идёт ремонт» (точка пульсирует) или название текущего этапа.
+    private func statusChip(_ path: MaketPath) -> some View {
+        let title: String
+        switch path.current {
+        case .remont?: title = "Идёт ремонт".tr
+        case let stage?: title = stage.title.tr
+        case nil: title = "Всё готово".tr
+        }
+        return HStack(spacing: 7) {
+            Circle().fill(Theme.accent).frame(width: 8, height: 8)
+                .overlay(Circle().stroke(Theme.accent.opacity(0.4), lineWidth: 3).scaleEffect(1.8))
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep).lineLimit(1)
+        }
+        .padding(.leading, 11).padding(.trailing, 13).frame(height: 34)
+        .glassSurface(in: Capsule())
+    }
+
+    private func progressInfo(_ path: MaketPath) -> some View {
+        let percent = Int((path.overall * 100).rounded())
+        let due = store.projectTasks.filter { $0.status != .done }.compactMap(\.dueDate).max()
+        let days = due.map { max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: $0).day ?? 0) }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom) {
+                HStack(alignment: .lastTextBaseline, spacing: 2) {
+                    MaketCountUp(value: Double(percent)) { String(Int($0.rounded())) }
+                        .font(.system(size: 44, weight: .heavy)).tracking(-1.6)
+                        .foregroundStyle(Theme.accentGradient)
+                    Text(verbatim: "%").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.accentDeep)
+                    Text("готово").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.leading, 6)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(String(format: "Готово: %lld %%".tr, percent)))
+                Spacer(minLength: 6)
+                if let days {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("до сдачи").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        HStack(spacing: 5) {
+                            Image(systemName: "clock").font(.caption.weight(.bold))
+                            Text(String(format: "%lld дн.".tr, days)).font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(Theme.warning)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Theme.Glass.sandGlow.opacity(0.14), in: Capsule())
                     }
-                    Spacer(minLength: 6)
-                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .accessibilityElement(children: .combine)
                 }
-                .padding(10)
-                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
+            MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
+                .padding(.top, 14)
+            HStack {
+                Text(path.current.map { String(format: "Этап %lld из %lld · %@".tr, $0.number, MaketStage.allCases.count, path.detail($0)) }
+                     ?? "Все этапы пройдены".tr)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 6)
+                if let due {
+                    Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.top, 9)
+        }
+        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 16)
+    }
+
+    // MARK: «Дальше» — одно дело
+
+    private func nextCard(blank: Bool) -> some View {
+        let next = nowStep(blank: blank)
+        let due = store.projectTasks.filter { $0.status != .done }.compactMap(\.dueDate).min()
+        let kicker = due.map { String(format: "Дальше · %@".tr, $0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) } ?? "Дальше".tr
+        return Button { Haptics.tap(); run(next.action) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: next.item.symbol)
+                    .font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.warning)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.Glass.sandGlow.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(next.item.alert ? Theme.danger : Theme.warning).lineLimit(1)
+                    Text(next.item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 6)
+                Text(next.item.button.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 16).frame(height: 40)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .maketShine()
+            }
             .padding(14)
+            .maketGlass(radius: 24)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
-        .shadow(color: Theme.raisedShadow, radius: 18, x: 0, y: 12)
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    /// «74 м² · комнат: 3» или «Новый объект».
-    private func summary(_ path: MaketPath) -> String {
-        guard path.rooms > 0 else { return "Новый объект · пока без комнат".tr }
-        return String(format: "%@ · комнат: %lld".tr, Units.area(path.area, digits: 0), path.rooms)
-    }
+    // MARK: Пять полок
 
-    private var newObjectCard: some View {
-        Button { Haptics.tap(); newObject = true } label: {
-            VStack(spacing: 12) {
-                Image(systemName: "plus").font(.title.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(width: 60, height: 60)
-                    .background(Theme.accentTint, in: Circle())
-                Text("Новый объект").font(.headline).foregroundStyle(Theme.ink)
-                Text("Квартира, дом или комната").font(.footnote).foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 360)
-            .background {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
-        .accessibilityLabel(Text("Новый объект"))
-    }
-
-    private func openObject(_ workspace: ProjectWorkspace) {
-        Haptics.tap()
-        if workspace.id != store.activeProjectID { store.selectProject(workspace.id) }
-        showObject = true
-    }
-
-    // MARK: Быстрые входы: прогулка, 3D‑студия, смета, траты, задачи
-
-    private func quickRow(blank: Bool) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                quick("Прогулка", symbol: "figure.walk") { openWalk() }
-                quick("3D‑студия", symbol: "cube") {
-                    if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
-                }
-                quick("Смета", symbol: "doc.text") {
-                    if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
-                }
-                quick("Траты", symbol: "creditcard") { MoneyHubSection.spending.open(in: store) }
-                quick("Задачи", symbol: "checklist") { showTasks = true }
-                quick("Скан", symbol: "viewfinder") { scan() }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 4)
-        }
-        .padding(.horizontal, -20)
-    }
-
-    private func quick(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            }
-            .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.95))
-    }
-
-    // MARK: «Создать»
-
-    /// ИИ выключен (человек не дал согласия): только бесплатные способы, крупно.
-    private var aiOff: Bool { consent.record?.granted == false }
-
-    private var createSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Создать").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+    private func shelves(_ path: MaketPath, blank: Bool) -> some View {
+        let toBuy = max(0, path.itemsPlanned - path.itemsBought)
+        let measured = path.rooms > 0 ? String(format: "%@ · комнат: %lld".tr, Units.area(path.area, digits: 0), path.rooms) : "не начат".tr
+        let design = path.designs > 0 ? String(format: "комнат: %lld".tr, path.designs) : (path.isDone(.dizain) ? "готов".tr : "не начат".tr)
+        let money = path.planned > 0 ? LiveHomeMoney.short(path.planned) : "не посчитана".tr
+        let work = path.current.map { String(format: "этап %lld из %lld".tr, $0.number, MaketStage.allCases.count) } ?? "всё готово".tr
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Всё для объекта".tr.uppercased()).font(.system(size: 13, weight: .bold)).tracking(0.5)
+                .foregroundStyle(Theme.faint).padding(.horizontal, 4).padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
-            if aiOff {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                    welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
-                    welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
-                }
-            } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
-                    createTile("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "2 мин", ai: false) { scan() }
-                    createTile("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "по фото плана", ai: true) { showPlanFromImage = true }
-                    createTile("По размерам", asset: "i3d_dims", symbol: "ruler", note: "бесплатно", ai: false) { showManualRoom = true }
-                    createTile("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "новый стиль", ai: true) { showPhotoDesign = true }
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-            }
-            .padding(.horizontal, -20)
-            }
+            MaketGlassShelf(title: "Обмер и 3D", status: measured, tone: .mint, items: [
+                MaketGlassFunction(id: "scan", icon: "scan", title: "Скан", note: "камерой") { scan() },
+                MaketGlassFunction(id: "ruler", icon: "ruler", title: "Рулетка", note: "вручную") { showManualRoom = true },
+                MaketGlassFunction(id: "planfoto", icon: "planfoto", title: "План", note: "по фото") { showPlanFromImage = true },
+                MaketGlassFunction(id: "tour", icon: "tour", title: "3D‑тур", note: "прогулка") { openWalk() }
+            ], startIndex: 0).maketAppear(3)
+            MaketGlassShelf(title: "Дизайн", status: design, tone: .peach, items: [
+                MaketGlassFunction(id: "dphoto", icon: "dphoto", title: "Дизайн", note: "по фото") { showPhotoDesign = true },
+                MaketGlassFunction(id: "render", icon: "render", title: "Рендер", note: "как будет") { open("live360") },
+                MaketGlassFunction(id: "mats", icon: "mats", title: "Материалы", note: "каталог") { open("materials") },
+                MaketGlassFunction(id: "variants", icon: "variants", title: "Варианты", note: "по скану") { open("roomDesign") }
+            ], startIndex: 4).maketAppear(4)
+            MaketGlassShelf(title: "Смета и покупки", status: money, tone: .sky, items: [
+                MaketGlassFunction(id: "smeta", icon: "smeta", title: "Смета", note: "по комнатам") {
+                    if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
+                },
+                MaketGlassFunction(id: "cart", icon: "cart", title: "Закупка", note: toBuy > 0 ? String(format: "позиций: %lld".tr, toBuy) : "список",
+                                   badge: toBuy) { MoneyHubSection.shopping.open(in: store) },
+                MaketGlassFunction(id: "pay", icon: "pay", title: "Оплаты", note: "платежи") { MoneyHubSection.payments.open(in: store) },
+                MaketGlassFunction(id: "receipt", icon: "receipt", title: "Чеки", note: "в бюджет") { open("receipt") }
+            ], startIndex: 8).maketAppear(5)
+            MaketGlassShelf(title: "Ремонт", status: work, tone: .sand, items: [
+                MaketGlassFunction(id: "cal", icon: "cal", title: "График", note: "задачи") { showTasks = true },
+                MaketGlassFunction(id: "crew", icon: "crew", title: "Бригада", note: "команда") { showTeam = true },
+                MaketGlassFunction(id: "shield", icon: "shield", title: "Приёмка", note: "по нормам") { open("acceptance") },
+                MaketGlassFunction(id: "photo", icon: "photo", title: "Фото", note: "отчёты") { showMedia = true }
+            ], startIndex: 12).maketAppear(6)
+            MaketGlassShelf(title: "Помощники", status: "всегда под рукой".tr, tone: .violet, items: [
+                MaketGlassFunction(id: "nika", icon: "nika", title: "Ника", note: aiOff ? "выключена" : "спросить") { VoiceOrbButton.openVoice() },
+                MaketGlassFunction(id: "calc", icon: "calc", title: "Расчёты", note: "плитка, краска") { open("calculators") },
+                MaketGlassFunction(id: "docs", icon: "docs", title: "Документы", note: "акты, смета") { showDocs = true },
+                MaketGlassFunction(id: "send", icon: "send", title: "Отправить", note: "PDF, ссылка") { sending = true }
+            ], startIndex: 16).maketAppear(7)
         }
     }
 
-    private func createTile(_ title: String, asset: String, symbol: String, note: String, ai: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 8) {
-                MaketIcon(asset: asset, symbol: symbol, size: 84)
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center).lineLimit(2)
-                aiNote(note, ai: ai).font(.footnote)
+    /// «Все функции»: полный каталог (AR‑рулетка, участок по ЕГРН, фасад, ролики и остальное).
+    private var allFunctionsLink: some View {
+        Button { Haptics.tap(); showCatalog = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.grid.2x2").font(.headline).foregroundStyle(Theme.accentDeep)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Все функции").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("AR‑рулетка, участок, фасад, ролики и другое").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
-            .frame(width: 96)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .maketGlass(radius: 22)
         }
-        .buttonStyle(TiltPressStyle(haptic: false))
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
+
+    private func openStudioOrDemo() {
+        if let plan = latestPlan { openStudio(plan) } else { AssistantBus.shared.openStudio(demo: true, mode: .inside) }
+    }
+
+    /// ИИ выключен (человек не дал согласия).
+    private var aiOff: Bool { consent.record?.granted == false }
 
     /// «ИИ · по фото плана» — «ИИ» фиолетовым, как на макете.
     private func aiNote(_ note: String, ai: Bool) -> Text {
@@ -455,9 +440,9 @@ struct LiveHomeView: View {
     private var welcomeGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
             welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
-            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: "читает план", ai: true) { showPlanFromImage = true }
+            welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: String(format: "читает план · %@".tr, MaketPrice.label(MaketPrice.credits(.planPhoto))), ai: true) { showPlanFromImage = true }
             welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
-            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: "подберёт стиль", ai: true) { showPhotoDesign = true }
+            welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: String(format: "подберёт стиль · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesign))), ai: true) { showPhotoDesign = true }
         }
     }
 
@@ -518,7 +503,7 @@ struct LiveHomeView: View {
                 }
                 .padding(16)
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
@@ -537,10 +522,10 @@ struct LiveHomeView: View {
     private var ideasSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Идеи").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
+                Text("Идеи для дома").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Все идеи") { showIdeas = true }
+                Button("Все") { showIdeas = true }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -569,37 +554,6 @@ struct LiveHomeView: View {
             }
             .padding(.horizontal, -20)
         }
-    }
-
-    // MARK: «Все возможности»
-
-    private var allFeaturesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Все возможности").font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                featureRow("Размеры по фото", subtitle: "Без лидара, любой iPhone", asset: "i3d_photo_measure", symbol: "camera.aperture") { showPhotoRoom = true }
-                Divider().padding(.leading, 82)
-                featureRow("Дом целиком", subtitle: "Скан дома снаружи и внутри", asset: "i3d_house_scan", symbol: "house") { store.showHouseScan = true }
-                Divider().padding(.leading, 82)
-                featureRow("Смета по площади", subtitle: "Типовая смета без документов", asset: "i3d_template", symbol: "square.grid.2x2") { open("fullEstimate") }
-                Divider().padding(.leading, 82)
-                featureRow("С чего начать", subtitle: "Приложение поведёт по шагам", asset: "i3d_ai", symbol: "sparkles") { showStart = true }
-                Divider().padding(.leading, 82)
-                featureRow("Все функции", subtitle: "Каталог: обмер, дизайн, смета, приёмка", asset: "i3d_magic", symbol: "square.grid.2x2") { showCatalog = true }
-            }
-            .padding(.horizontal, 14)
-            .softCard(radius: 26)
-        }
-    }
-
-    private func featureRow(_ title: String, subtitle: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle.tr) {
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-        }
-        .buttonStyle(PremiumPressStyle())
     }
 
     // MARK: Студия, прогулка
@@ -712,6 +666,7 @@ struct LiveHomeView: View {
         case "maket.manual": helper.pendingFeature = nil; showManualRoom = true; return
         case "maket.demo": helper.pendingFeature = nil; showDemo = true; return
         case "maket.camera": helper.pendingFeature = nil; cameraBlocked = true; return
+        case "maket.search": helper.pendingFeature = nil; showSearch = true; return
         default: break
         }
         guard let id, let item = ShowcaseItem.all.first(where: { $0.id == id }) else { return }

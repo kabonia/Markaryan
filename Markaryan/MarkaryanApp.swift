@@ -93,6 +93,12 @@ import Combine
                 DocEstimateCenter.shared.resumeAll()
             }
         }
+        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+            EngineeringWindowRoot(objectID: objectID)
+                .environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
     }
 }
 
@@ -314,6 +320,8 @@ struct PrimaryButton: View {
                 .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
         .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
+        // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
+        .nikaOrbAvoids()
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
@@ -369,7 +377,7 @@ struct InfoNote: View {
     }
 }
 
-/// Корень приложения: вкладки, плавающая панель со строкой помощника, листы и полноэкранные окна поверх всего.
+/// Корень приложения: вкладки, плавающая панель вкладок, листы и полноэкранные окна поверх всего (шар Ники — в окне помощника).
 ///
 /// Почему одна TabView и на iPhone: стеки NavigationStack всех вкладок живут всё время (TabView хранит их стек экранов,
 /// прокрутку и состояние, как раньше), работают onAppear/onDisappear вкладок (помощник знает экран,
@@ -382,7 +390,7 @@ struct RootView: View {
     @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Последняя основная вкладка (0…3): сюда возвращаемся, когда закрыли профиль на iPhone.
+    /// Последняя основная вкладка (не профиль): сюда возвращаемся, когда закрыли профиль на iPhone.
     @State private var lastMainTab = 0
     /// Экскурсия показала профиль страницей вкладки — лист профиля не открываем, пока не уйдём с неё.
     @State private var profileSheetSuppressed = false
@@ -406,14 +414,16 @@ struct RootView: View {
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
     }
 
-    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 2 «Студия», 4 «Профиль». На iPhone — без системной
-    /// полосы: её заменяет FloatingTabBar (Дом, Студия, Работы, Деньги и строка помощника; Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми пятью.
+    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 5 «Объекты», 2 «Студия», 4 «Профиль». На iPhone —
+    /// без системной полосы: её заменяет FloatingTabBar (Дом, Работы, Деньги, Объекты и поиск; Студия — кнопкой «3D» на
+    /// главной, Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми.
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
                 Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
+                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack(chrome: false) { MaketObjectsView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
@@ -430,6 +440,9 @@ struct RootView: View {
                 tabStack { MoneyHubView() }
                     .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
                     .tag(1)
+                tabStack(chrome: false) { MaketObjectsView() }
+                    .tabItem { Label("Объекты", systemImage: "square.grid.2x2.fill") }
+                    .tag(5)
                 tabStack(chrome: false) { FloorPlansView() }
                     .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
@@ -462,7 +475,6 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .overlay { floatingBar }
-        .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
         .onChange(of: helper.tourStep) { _, step in tourChanged(step) }
@@ -518,7 +530,7 @@ struct RootView: View {
         .onAppear {
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
-            if store.tab < 4 { lastMainTab = store.tab }
+            if store.tab != 4 { lastMainTab = store.tab }
             tasks.openKind = { kind in
                 switch kind {
                 case "smeta": MoneyHubSection.estimate.open(in: store)
@@ -546,24 +558,19 @@ struct RootView: View {
         }
     }
 
-    /// Плавающая панель вкладок со строкой помощника — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
+    /// Плавающая панель вкладок — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
             // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
             // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
-                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+                FloatingTabBar(selection: tabSelection)
                     // Настоящий верх панели (без сдвига при скрытии) — по нему вкладки оставляют место внизу прокрутки.
                     .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
-    }
-
-    /// Шар помощника на широком экране: плавает внизу справа (над системной полосой вкладок iOS 17).
-    @ViewBuilder private var regularOrb: some View {
-        if !compact { RegularOrb() }
     }
 
     /// Профиль на iPhone — лист с кнопкой «Готово».
@@ -578,38 +585,17 @@ struct RootView: View {
     }
 }
 
-/// Шар помощника на широком экране (iPad): внизу справа. Экраны со своим нижним доком (`.hidesFloatingTabBar()`)
-/// и клавиатура прячут его так же, как панель на iPhone, — чтобы шар не закрывал инструменты.
-private struct RegularOrb: View {
-    @ObservedObject private var bar = FloatingTabBarState.shared
-
-    var body: some View {
-        let visible = bar.isVisible
-        VoiceOrbButton(size: 60, tracksVisibility: false)
-            .padding(.trailing, 28)
-            .padding(.bottom, bottom)
-            .opacity(visible ? 1 : 0)
-            .scaleEffect(visible ? 1 : 0.6)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: visible)
-    }
-
-    private var bottom: CGFloat {
-        if #available(iOS 18.0, *) { return 24 }
-        return 64
-    }
-}
-
-/// TaskPill над плавающей панелью (выше строки помощника); когда панель спрятана — у нижнего края.
+/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
+/// ему место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
         TaskPill()
-            .padding(.leading, 12)
-            .padding(.trailing, compact ? 12 : 100)
+            .padding(.leading, orbOnLeft ? 84 : 12)
+            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
             .padding(.bottom, bottom)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
     }

@@ -33,7 +33,7 @@ struct AsBuiltCheckHubView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
-                .background(Theme.background)
+                .background { MeshBackground() }
             }
         }
         .navigationTitle("Приёмка по LiDAR")
@@ -98,7 +98,7 @@ struct AsBuiltCheckView: View {
                 .padding(.vertical, 12)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .navigationTitle("Приёмка по LiDAR")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -47,11 +47,11 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" Tests/Lidar/main.swift -o "$OUT/markaryan-lidar-tests"
 "$OUT/markaryan-lidar-tests"
 # «3D‑модель как есть»: сетка лидара + план + кадры → комната по слоям (мебель, техника, часть здания), без людей и «призраков».
-swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" Tests/RoomModel/main.swift -o "$OUT/markaryan-room-model-tests"
+swiftc -swift-version 5 -O "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/ScanMirrors.swift" Tests/RoomModel/main.swift -o "$OUT/markaryan-room-model-tests"
 "$OUT/markaryan-room-model-tests"
 # План комнаты → вход сборщика; модель остаётся на стенах, когда план поворачивают и сдвигают.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/RoomModelPlan.swift" Tests/RoomModel/Plan/main.swift -o "$OUT/markaryan-room-model-plan-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/LidarMesher.swift" "$CORE/RoomModel.swift" "$CORE/RoomModelBuilder.swift" "$CORE/ScanMirrors.swift" "$CORE/RoomModelPlan.swift" Tests/RoomModel/Plan/main.swift -o "$OUT/markaryan-room-model-plan-tests"
 "$OUT/markaryan-room-model-plan-tests"
 
 # Готовые комнаты: строятся, мебель стоит по правилам (проходы, двери, окна), отделка и материалы читаются.
@@ -63,7 +63,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanOpenings.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
 # Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
 # shellcheck disable=SC2086
@@ -119,8 +119,10 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
-# Голос помощника не скачет: кэш только голосом помощника, голос iPhone — до конца разговора, отказ — голос iPhone и для
-# готовых фраз, голос iPhone нужного пола. AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем их import.
+# Один голос — живой, голоса iPhone нет: кэш только голосом помощника; сервер не успел — остаток текстом, следующая
+# реплика снова живым голосом, две осечки подряд — пауза; без связи и при отказе — готовые фразы тем же голосом, новые
+# текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
+# убираем их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
 swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
@@ -183,3 +185,8 @@ swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"
+# Инженерные сети объекта: трассы по нормам между комнатами, щит и группы, зоны ванной, газ, вода от коллектора, отопление,
+# вентиляция, проверка по нормам и спецификация (Engineering*).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
+"$OUT/markaryan-engineering-tests"
