@@ -117,7 +117,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
 
     private static var asked = false
     static func askForNotificationsOnce() {
-        guard !asked else { return }
+        guard !asked, !ScreenshotMode.active else { return }
         asked = true
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
@@ -237,6 +237,7 @@ enum TaskReminders {
 
     /// Человек сам поставил срок задаче: тут и спросить разрешение (один раз). После ответа напоминания пересоберутся.
     static func askIfNeeded() {
+        guard !ScreenshotMode.active else { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
@@ -276,5 +277,18 @@ enum TaskReminders {
                 }
             }
         }
+    }
+}
+
+
+/// Снимки экранов в CI (`-screenshotRoute`, только отладочная сборка): системный вопрос про уведомления не задаём —
+/// он закрывал бы экран на снимке. В выпуске всегда false.
+enum ScreenshotMode {
+    static var active: Bool {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "screenshotRoute") != nil
+        #else
+        return false
+        #endif
     }
 }

@@ -162,7 +162,7 @@ struct MaketNikaHint: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(String(format: "%@ — «%@». Напомнить вам накануне, чтобы %@ всё подготовил?".tr,
-                                due.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)), task.title, task.assignee))
+                                Self.capitalizedFirst(due.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))), task.title, task.assignee))
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
@@ -185,6 +185,9 @@ struct MaketNikaHint: View {
             .maketGlass(radius: 22)
         }
     }
+
+    /// «пятница, 18 дек.» в начале фразы — с большой буквы.
+    static func capitalizedFirst(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     private func close(_ task: ProjectTask) {
         Haptics.tap()
