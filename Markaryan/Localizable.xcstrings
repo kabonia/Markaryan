@@ -17541,6 +17541,29 @@
         }
       }
     },
+    "Архитектура": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Architecture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arquitectura"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建筑"
+          }
+        }
+      }
+    },
     "Архитектурные решения": {
       "localizations": {
         "en": {
@@ -60310,6 +60333,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "装修后仍能检修阀门和分水器"
+          }
+        }
+      }
+    },
+    "Досчитываем остальные листы…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building the remaining sheets…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el resto de planos…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成其余图纸…"
           }
         }
       }

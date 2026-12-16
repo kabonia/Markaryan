@@ -71,20 +71,33 @@ enum DrawingExport {
         }
     }()
 
-    /// Файлы набора: PDF (всегда), DXF и IFC — по запросу. Имена — понятные: «Чертежи — Дом в соснах — Электрику.pdf».
-    static func write(project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, sections: Set<String>? = nil,
-                      hidden: Set<DLayer> = [], dxf: Bool = false, ifc: Bool = false) throws -> Files {
+    /// Листы набора (без записи файлов) — для просмотра по шагам: сначала первый лист, потом весь комплект.
+    static func sheets(project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, sections: Set<String>? = nil,
+                       hidden: Set<DLayer> = []) -> [DSheet] {
         useAppCatalog()
         var set = DrawingSet(std: std, project: project, audience: audience)
         set.sections = sections
         set.hidden = hidden
-        let sheets = set.sheets()
+        return set.sheets()
+    }
+
+    /// PDF из готовых листов: «Чертежи — Дом в соснах.pdf»; `suffix` — для промежуточного файла (первый лист).
+    static func pdf(_ sheets: [DSheet], project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, suffix: String = "") throws -> URL {
         let base = fileName(project.info.object.isEmpty ? project.name : project.info.object) + (audience == .full ? "" : " — " + audience.title)
-        let pdfURL = ExportFiles.url("Чертежи — \(base).pdf")
+        let url = ExportFiles.url("Чертежи — \(base)\(suffix).pdf")
         var writer = DrawingPDFWriter(standard: std)
         writer.title = project.info.object.isEmpty ? project.name : project.info.object
         writer.author = project.info.organization.isEmpty ? project.info.author : project.info.organization
-        try writer.data(sheets).write(to: pdfURL, options: .atomic)
+        try writer.data(sheets).write(to: url, options: .atomic)
+        return url
+    }
+
+    /// Файлы набора: PDF (всегда), DXF и IFC — по запросу. Имена — понятные: «Чертежи — Дом в соснах — Электрику.pdf».
+    static func write(project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, sections: Set<String>? = nil,
+                      hidden: Set<DLayer> = [], dxf: Bool = false, ifc: Bool = false) throws -> Files {
+        let sheets = Self.sheets(project: project, std: std, audience: audience, sections: sections, hidden: hidden)
+        let base = fileName(project.info.object.isEmpty ? project.name : project.info.object) + (audience == .full ? "" : " — " + audience.title)
+        let pdfURL = try Self.pdf(sheets, project: project, std: std, audience: audience)
         var files = Files(pdf: pdfURL, dxf: nil, ifc: nil, sheets: sheets.count)
         if dxf {
             let url = ExportFiles.url("Чертежи — \(base).dxf")
