@@ -56,17 +56,27 @@ struct DrawingSet {
         let project = self.project.withEngineering(std)
         let c = DrawingComposer(std: std, project: project)
         var docs: [(section: String, sheets: [DSheet])] = []
-        let ar = c.architectureSheets().filter { audience.includes($0.kind) }
-        if !ar.isEmpty { docs.append(("AR", ar)) }
+        // Считаются только выбранные разделы (документы нумеруются каждый сам по себе).
+        func wanted(_ section: String) -> Bool { sections?.contains(section) ?? true }
+        if wanted("AR") {
+            let ar = c.architectureSheets().filter { audience.includes($0.kind) }
+            if !ar.isEmpty { docs.append(("AR", ar)) }
+        }
         if project.engineering != nil {
-            let eom = c.eomSheets().filter { audience.includes($0.kind) }
             // Документ — только если есть что показать, кроме «Общих данных» и норм.
             func content(_ list: [DSheet]) -> Bool { list.contains { !$0.kind.hasSuffix("general") && !$0.kind.hasSuffix("norms") } }
-            if content(eom) { docs.append(("EOM", eom)) }
-            let vk = c.vkSheets().filter { audience.includes($0.kind) }
-            if content(vk) { docs.append(("VK", vk)) }
-            let ov = c.ovSheets().filter { audience.includes($0.kind) }
-            if content(ov) { docs.append(("OV", ov)) }
+            if wanted("EOM") {
+                let eom = c.eomSheets().filter { audience.includes($0.kind) }
+                if content(eom) { docs.append(("EOM", eom)) }
+            }
+            if wanted("VK") {
+                let vk = c.vkSheets().filter { audience.includes($0.kind) }
+                if content(vk) { docs.append(("VK", vk)) }
+            }
+            if wanted("OV") {
+                let ov = c.ovSheets().filter { audience.includes($0.kind) }
+                if content(ov) { docs.append(("OV", ov)) }
+            }
         }
         var result: [DSheet] = []
         for (section, list) in docs where sections?.contains(section) ?? true {

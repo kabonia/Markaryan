@@ -210,6 +210,16 @@ for level in wired.levels {
 check(modelPoints > 100, "points placed on the drawing: \(modelPoints)")
 check(model.devices.filter { $0.kind != .gasRiser && $0.kind != .gasStove }.count == wired.levels.reduce(0) { $0 + src.points(level: $1.index).count },
       "every model point except gas is on the sheets")
+// Просмотр по шагам: документы по одному разделу подряд — тот же комплект, что целиком (номера, листы, порядок).
+let wholeSet = DrawingSet(std: ru, project: wired).sheets()
+var byParts: [DSheet] = []
+for section in ["AR", "EOM", "VK", "OV"] {
+    var part = DrawingSet(std: ru, project: wired)
+    part.sections = [section]
+    byParts += part.sheets()
+}
+check(byParts.map(\.code) == wholeSet.map(\.code) && byParts.map(\.title) == wholeSet.map(\.title) && byParts.map(\.count) == wholeSet.map(\.count),
+      "sections one by one = the whole set")
 let engKinds = Set(sheets.map(\.kind))
 for k in ["eom-low", "eom-norms", "eom-spec", "vk-norms", "vk-spec", "ov-plan", "ov-norms", "ov-spec"] { check(engKinds.contains(k), "set has \(k)") }
 // Однолинейная схема: вводной QF1, групповые УЗО QD, все группы щита.

@@ -40,8 +40,11 @@ enum ScreenshotRoute {
             RootView()
         } else if route == "drw-viewer" {
             DrawingSetView(source: .apartment(DemoContent.villa(), house: true), objectName: "Дом в соснах")
+        } else if route == "drw-plan-zoom" {
+            // Крупный фрагмент плана 1 этажа: оси и цепочки размеров по ГОСТ 21.501 — видно, что размеры читаются.
+            DrawingSheetPreview(kind: "plan", zoom: true)
         } else if route.hasPrefix("drw-") {
-            // Один лист примера «Дом в соснах»: план, разрез, фасад, кровля, ЭОМ, ВК — для снимков листов.
+            // Один лист примера «Дом в соснах» целиком, вписанный в экран: план, разрез, фасад, кровля, ЭОМ, ВК, ОВ.
             DrawingSheetPreview(kind: ["drw-plan": "plan", "drw-section": "section", "drw-facade": "facade", "drw-roof": "roof",
                                        "drw-eom": "eom-power", "drw-vk": "vk-plan", "drw-ov": "ov-plan", "drw-scheme": "eom-scheme",
                                        "drw-norms": "eom-norms"][route] ?? "plan")
