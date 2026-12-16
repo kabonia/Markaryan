@@ -1,2 +1,3 @@
-maket-home@10 maket-objects
-ipad: maket-home@10
+maket-home@10 maket-objects@10
+ipad: maket-home@10 maket-objects@10
+video:maket-home@8
