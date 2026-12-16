@@ -1,4 +1,4 @@
 compare=claude/qa-speed-base
-target=launch-speed-280
+target=launch-speed-280b
 config=Release
-# 280 (эта ветка) против базы, два круга A B B A: Wed Dec 16 07:21:31 UTC 2026
+# 280 против базы ещё раз: тест касается видимого элемента, закрывает экскурсию, стеки на «Работах» и «Деньгах»: Wed Dec 16 11:31:56 UTC 2026

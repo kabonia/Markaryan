@@ -131,7 +131,13 @@ jobs:
           bash tools/qa-ui/publish.sh shots "$TARGET"
       - name: Сборка «было»
         if: env.BASEDIR != ''
-        run: bash tools/qa-ui/build.sh "$BASEDIR" ddb
+        # Симулятор на время сборки выключен: Release одного варианта берёт несколько ГБ памяти, а у раннера их 7
+        # (в прогоне 49743085314 вторая сборка при включённом симуляторе шла 117 мин против 78 у первой).
+        run: |
+          xcrun simctl shutdown "$UDID" || true
+          bash tools/qa-ui/build.sh "$BASEDIR" ddb
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
       - name: Круг 1 — «было», со стеками
         if: env.BASEDIR != ''
         env:
