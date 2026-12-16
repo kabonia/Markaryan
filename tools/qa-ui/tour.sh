@@ -32,7 +32,7 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
       sample "$PID" 6 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
     fi
     n=$(grep -c "hang-start" "$PERF" 2>/dev/null || true); n=${n:-0}
-    if [ -n "$PID" ] && [ "$n" -gt "$hangs" ] && [ $hangsamples -lt 8 ]; then
+    if [ -n "$PID" ] && [ "$n" -gt "$hangs" ] && [ $hangsamples -lt 16 ]; then
       hangs=$n; hangsamples=$((hangsamples+1))
       sample "$PID" 4 -file "$OUT/hang-sample-$hangsamples.txt" >/dev/null 2>&1 &
     fi
