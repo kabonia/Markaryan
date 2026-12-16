@@ -5,6 +5,71 @@ import Foundation
 // Крыша — набор скатов в 3D (двускатная, вальмовая, плоская по `HouseAssembly.Roof`): из одних и тех же скатов
 // строятся и план кровли, и силуэт на фасадах, и сечение в разрезах — они всегда согласованы.
 
+/// Цвет и рисунок отделки на фасаде. Стены — цвет отделки, которую человек выбрал для дома (как у макета дома);
+/// кровля, цоколь, водосток, стёкла — условные нейтральные тона: марок и цветов RAL не придумываем.
+struct FacadePaint {
+    typealias RGB = (Double, Double, Double)
+    var facade: HouseAssembly.FacadeMaterial
+    var covering: HouseAssembly.RoofCovering
+    var wall: RGB
+    var wallLine: RGB
+    var roof: RGB
+    var roofLine: RGB
+    static let plinth: RGB = (0.66, 0.63, 0.60)
+    static let metal: RGB = (0.42, 0.44, 0.47)
+    static let glass: RGB = (0.82, 0.89, 0.93)
+    static let door: RGB = (0.55, 0.57, 0.60)
+
+    init(house: DrawingProject.House) {
+        facade = house.facadeKind
+        covering = house.coveringKind
+        wall = Self.rgb(house.facadeKind.hex)
+        wallLine = (wall.0 * 0.7, wall.1 * 0.7, wall.2 * 0.7)
+        roof = house.coveringKind == .softTile ? (0.42, 0.36, 0.33) : (0.36, 0.38, 0.41)
+        roofLine = (roof.0 * 0.65, roof.1 * 0.65, roof.2 * 0.65)
+    }
+
+    /// «#ECE7DF» → (0,93; 0,91; 0,87).
+    static func rgb(_ hex: String) -> RGB {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let v = Int(digits, radix: 16) else { return (1, 1, 1) }
+        let r = Double((v >> 16) & 0xFF) / 255
+        let g = Double((v >> 8) & 0xFF) / 255
+        let b = Double(v & 0xFF) / 255
+        return (r, g, b)
+    }
+
+    /// Рисунок стены, мм натуры: кирпич — ряды 75 мм и тычковые швы вразбежку, сайдинг — доски 200 мм, дерево — вертикальная
+    /// доска 140 мм, штукатурка — без рисунка.
+    func wallStrokes(_ loops: [[DPoint]]) -> [(DPoint, DPoint)] {
+        switch facade {
+        case .plaster: return []
+        case .brick:
+            var out = Self.lines(loops, angle: 0, step: 75, origin: .zero)
+            out += Self.lines(loops, angle: 90, step: 250, origin: .zero, dashes: [75, -75])
+            out += Self.lines(loops, angle: 90, step: 250, origin: DPoint(125, 75), dashes: [75, -75])
+            return out
+        case .siding: return Self.lines(loops, angle: 0, step: 200, origin: .zero)
+        case .wood: return Self.lines(loops, angle: 90, step: 140, origin: .zero)
+        }
+    }
+
+    /// Рисунок кровли: фальцы и рёбра — вдоль ската, черепица — рядами поперёк.
+    func roofStrokes(_ loops: [[DPoint]]) -> [(DPoint, DPoint)] {
+        switch covering {
+        case .seam: return Self.lines(loops, angle: 90, step: 560, origin: .zero)
+        case .profiled: return Self.lines(loops, angle: 90, step: 200, origin: .zero)
+        case .metalTile: return Self.lines(loops, angle: 0, step: 350, origin: .zero)
+        case .softTile: return Self.lines(loops, angle: 0, step: 200, origin: .zero)
+        }
+    }
+
+    static func lines(_ loops: [[DPoint]], angle: Double, step: Double, origin: DPoint, dashes: [Double] = []) -> [(DPoint, DPoint)] {
+        let line = DPatternLine(angle: angle, origin: origin, delta: DPoint(0, step), dashes: dashes)
+        return DrawingPatterns.segments(loops, line)
+    }
+}
+
 struct DrawingRoof {
     struct Facet { var points: [(x: Double, y: Double, z: Double)]; var eave: [Int] }
     var facets: [Facet] = []
@@ -118,16 +183,20 @@ extension DrawingComposer {
     }
 
     /// Столбец отметок справа от изображения: близкие по высоте (ближе 7 мм на листе) — уступом вправо, без наложений.
-    func markColumn(_ values: [Double], from x0: Double, x: Double, scale k: Double) -> [DItem] {
+    func markColumn(_ values: [Double], from x0: Double, x: Double, scale k: Double, right: Bool = true) -> [DItem] {
         var it: [DItem] = []
         var lastZ = -Double.infinity
+        var lastWidth = 0.0
         var shift = 0.0
+        let dir: Double = right ? 1 : -1
         for z in Array(Set(values.map { ($0 * 1000).rounded() / 1000 })).sorted() {
-            if (z - lastZ) * 1000 / k < 7 { shift = shift == 0 ? 20 : 0 } else { shift = 0 }
+            // Близкие отметки (ближе 7 мм) — уступом на ширину подписи предыдущей, чтобы тексты не налезали.
+            if (z - lastZ) * 1000 / k < 7 { shift = shift == 0 ? max(20, lastWidth + 8) : 0 } else { shift = 0 }
             lastZ = z
-            let px = x + shift * k
+            lastWidth = DrawingText.width(std.level(z), height: std.hSmall)
+            let px = x + dir * shift * k
             it.line(DPoint(x0, z * 1000), DPoint(px, z * 1000), .level, pen: .hair)
-            it += elevationMark(z, at: DPoint(px, z * 1000), scale: k, right: true)
+            it += elevationMark(z, at: DPoint(px, z * 1000), scale: k, right: right)
         }
         return it
     }
@@ -200,6 +269,8 @@ extension DrawingComposer {
         let plinth = house?.plinth ?? 0
         var minH = Double.infinity, maxH = -Double.infinity
         var top = 0.0
+        // Проёмы в сечении наружных стен (м): для цепочек высот слева и справа.
+        var cutOpenings: [(h0: Double, h1: Double, z0: Double, z1: Double)] = []
         for (li, level) in project.levels.enumerated() {
             let z0 = level.elevation, z1 = level.elevation + level.height
             top = max(top, z1)
@@ -221,6 +292,7 @@ extension DrawingComposer {
                         let seg = gap.opening
                         let sill = seg.kind == .window ? (seg.elevation ?? 0.85) : 0
                         let head = min(level.height, sill + seg.height)
+                        if seg.kind == .window || seg.kind == .door { cutOpenings.append((h0, h1, z0 + sill, z0 + head)) }
                         if sill > 0.01 {
                             let r = DRect(minX: h0 * 1000, minY: z0 * 1000, maxX: h1 * 1000, maxY: (z0 + sill) * 1000)
                             it.append(DItem(.hatch(DHatch(loops: [r.corners], pattern: .diagonal, spacing: 1.4)), .wallHatch))
@@ -274,6 +346,7 @@ extension DrawingComposer {
             }
         }
         guard minH < maxH else { return ([], DRect(x: 0, y: 0, w: 1000, h: 1000)) }
+        it += stairSectionItems(cut)
         // Кровля: сечение скатов плоскостью разреза и скаты за ней.
         var roofTop = top + slab
         if let house {
@@ -299,6 +372,14 @@ extension DrawingComposer {
                     it.append(DItem(.hatch(DHatch(loops: [band], pattern: .insulation, spacing: 1.6)), .roof))
                     it.poly(band, closed: true, .roof, pen: .thick)
                     minH = min(minH, pts.map { $0.x / 1000 }.min() ?? minH); maxH = max(maxH, pts.map { $0.x / 1000 }.max() ?? maxH)
+                    // Уклон ската над ним: % (РФ, КНР), градусы (ISO), «x:12» (США).
+                    if !roof.flat, abs(pts[1].x - pts[0].x) > 1500 {
+                        let a = pts[0].x < pts[1].x ? pts[0] : pts[1]
+                        let b = pts[0].x < pts[1].x ? pts[1] : pts[0]
+                        let ang = normalAngle((b - a).angle)
+                        let at = (a + b) * 0.5 + DPoint.polar(ang).left * (2.5 * k)
+                        it.text(slopeLabel(roof.pitch), at, std.hSmall, .roofLine, h: .center, angle: ang)
+                    }
                 }
                 // За разрезом — проекция части ската дальше плоскости (тонкой линией).
                 var clipped: [(Double, Double, Double)] = []
@@ -357,30 +438,85 @@ extension DrawingComposer {
                 }
             }
         }
-        // Отметки справа: земля, полы этажей, потолки, карниз, конёк.
-        let mx = (maxH + 0.6) * 1000 + 8 * k
-        var marks: [(Double, String?)] = project.levels.map { ($0.elevation, nil) }
-        if house != nil { marks.append((-plinth, nil)) }
-        if let last = project.levels.last { marks.append((last.elevation + last.height, nil)) }
-        if let house {
-            let roof = DrawingRoof(project: project)
-            marks.append((roof.eave, nil))
-            if !roof.flat { marks.append((roof.ridge, nil)) }
+        // Цепочки высот слева и справа (ГОСТ 21.501): цоколь, этажи, низ и верх проёмов в наружной стене этой стороны.
+        var floors: [Double] = project.levels.map(\.elevation)
+        if let last = project.levels.last { floors.append(last.elevation + last.height) }
+        if house != nil { floors.append(-plinth) }
+        func chainValues(left: Bool) -> [Double] {
+            var zs = floors
+            for o in cutOpenings where left ? o.h0 <= minH + 0.7 : o.h1 >= maxH - 0.7 { zs += [o.z0, o.z1] }
+            var out: [Double] = []
+            for z in zs.sorted() where out.last.map({ z - $0 > 0.02 }) ?? true { out.append(z) }
+            return out.map { $0 * 1000 }
         }
-        it += markColumn(marks.map(\.0), from: maxH * 1000, x: mx, scale: k)
-        // Вертикальная цепочка высот этажей слева.
-        let chainX = (minH - 0.6) * 1000 - std.dim.firstOffset * k
-        var zs = project.levels.map { $0.elevation } + [project.levels.last.map { $0.elevation + $0.height } ?? 0]
-        if house != nil { zs.insert(-plinth, at: 0) }
-        zs = Array(Set(zs.map { ($0 * 1000).rounded() })).sorted()
-        if zs.count >= 2 {
-            for i in 0..<(zs.count - 1) {
-                it.dim(DPoint(minH * 1000, zs[i]), DPoint(minH * 1000, zs[i + 1]), line: DPoint(chainX, zs[i]), angle: 90)
+        let leftChain = (minH - 0.6) * 1000 - std.dim.firstOffset * k
+        let rightChain = (maxH + 0.6) * 1000 + std.dim.firstOffset * k
+        chainDims(chainValues(left: true), horizontal: false, at: minH * 1000, line: leftChain, scale: k, into: &it)
+        chainDims(chainValues(left: false), horizontal: false, at: maxH * 1000, line: rightChain, scale: k, into: &it)
+        // Отметки с обеих сторон: земля, полы этажей, потолок верхнего, карниз, конёк.
+        var marks: [Double] = floors
+        if let house {
+            _ = house
+            let roof = DrawingRoof(project: project)
+            marks.append(roof.eave)
+            if !roof.flat { marks.append(roof.ridge) }
+        }
+        let mx = rightChain + (std.dim.chainStep + 4) * k
+        let lx = leftChain - (std.dim.chainStep + 4) * k
+        it += markColumn(marks, from: maxH * 1000, x: mx, scale: k)
+        it += markColumn(marks, from: minH * 1000, x: lx, scale: k, right: false)
+        let box = DRect(minX: min((minH - 1.5) * 1000, lx - 2 * k) - 30 * k, minY: gz - (std.dim.firstOffset + std.dim.chainStep + 8 + std.axisBubble) * k,
+                        maxX: max((maxH + 1.5) * 1000, mx) + 30 * k, maxY: roofTop * 1000 + 14 * k)
+        return (it, box)
+    }
+
+    /// Уклон кровли подписью по стандарту: «i=58%» (РФ, КНР), «30°» (ISO), «7:12» (США).
+    func slopeLabel(_ pitch: Double) -> String {
+        let t = tan(pitch * .pi / 180)
+        switch std.kind {
+        case .spds, .gb: return "i=\(Int((t * 100).rounded()))%"
+        case .iso: return std.decimal(pitch, 0) + "°"
+        case .us: return String(format: "%.0f:12", t * 12)
+        }
+    }
+
+    /// Марш лестницы на разрезе: плоскость вдоль марша — ступени и плита в сечении (толстой линией, штриховкой);
+    /// марш за плоскостью (до 6 м) — тонкой линией. Число подъёмов — по высоте этажа, подступёнок около 170 мм.
+    func stairSectionItems(_ cut: SectionCut) -> [DItem] {
+        var it: [DItem] = []
+        for stair in project.stairs {
+            guard stair.lower < project.levels.count, stair.upper < project.levels.count else { continue }
+            let z0 = project.levels[stair.lower].elevation * 1000
+            let z1 = project.levels[stair.upper].elevation * 1000
+            let rise = z1 - z0
+            guard rise > 500, abs(stair.run.dot(cut.e)) > 0.9 else { continue }
+            let depth = stair.center.dot(cut.depth) - cut.offset
+            let through = abs(depth) <= stair.width / 2
+            guard through || (depth > 0 && depth < 6) else { continue }
+            let n = max(2, Int((rise / 170).rounded()))
+            let h = rise / Double(n)
+            let s0 = stair.bottom.dot(cut.e) * 1000
+            let s1 = stair.top.dot(cut.e) * 1000
+            let g = (s1 - s0) / Double(n)
+            var profile: [DPoint] = [DPoint(s0, z0)]
+            for i in 0..<n {
+                let x = s0 + g * Double(i)
+                let z = z0 + h * Double(i + 1)
+                profile.append(DPoint(x, z))
+                profile.append(DPoint(x + g, z))
+            }
+            // Низ плиты марша — параллельно линии ступеней, толщина 150 мм по нормали.
+            let pitchLen = hypot(s1 - s0, rise)
+            let drop = 150 * pitchLen / abs(s1 - s0)
+            let outline = profile + [DPoint(s1, z1 - drop), DPoint(s0 + g, z0)]
+            if through {
+                it.append(DItem(.hatch(DHatch(loops: [outline], pattern: .diagonal, spacing: 1.4)), .stair))
+                it.poly(outline, closed: true, .stair, pen: .thick)
+            } else {
+                it.poly(outline, closed: true, .beyond, pen: .thin)
             }
         }
-        let box = DRect(minX: (minH - 1.5) * 1000 - 30 * k, minY: gz - (std.dim.firstOffset + std.dim.chainStep + 8 + std.axisBubble) * k,
-                        maxX: (maxH + 1.5) * 1000 + 36 * k, maxY: roofTop * 1000 + 14 * k)
-        return (it, box)
+        return it
     }
 
     // MARK: Фасады
@@ -468,42 +604,146 @@ extension DrawingComposer {
             if abs(DGeom.signedArea(pts)) > 1000 { polys.append(Poly(depth: depth - 0.01, points: pts, kind: 2, openings: [])) }
         }
         polys.sort { $0.depth > $1.depth }
+        let paint = FacadePaint(house: house)
         var minX = Double.infinity, maxX = -Double.infinity
+        var openingsShown: [(DRect, PlanSegment)] = []
+        var wallsShown: [Poly] = []
+        var roofShown: [Poly] = []
         for poly in polys {
-            it.append(DItem(.fill([poly.points], gray: 1), .facade))
             switch poly.kind {
             case 2:
-                // Кровля: контур и линии покрытия вдоль ската (тонко).
+                // Кровля: цвет покрытия и рисунок по виду покрытия (фальцы, волна черепицы, рёбра профнастила).
+                it.append(DItem(.fill([poly.points], gray: 1), .roof, color: paint.roof))
+                for (a, b) in paint.roofStrokes([poly.points]) { it.append(DItem(.line(a, b), .roof, pen: .hair, color: paint.roofLine)) }
                 it.poly(poly.points, closed: true, .roof, pen: .medium)
-            case 1:
-                it.poly(poly.points, closed: true, .facade, pen: .medium)
+                roofShown.append(poly)
             default:
+                // Стены и фронтоны: цвет отделки из настроек дома и её рисунок (кирпич, сайдинг, доска).
+                it.append(DItem(.fill([poly.points], gray: 1), .facade, color: paint.wall))
+                for (a, b) in paint.wallStrokes([poly.points]) { it.append(DItem(.line(a, b), .facade, pen: .hair, color: paint.wallLine)) }
                 it.poly(poly.points, closed: true, .facade, pen: .medium)
-                // Цоколь: линия верха цоколя (на 50 мм ниже ±0,000) — у стен первого этажа.
-                if poly.points[0].y < -1 {
-                    let x0 = poly.points[0].x, x1 = poly.points[1].x
-                    it.line(DPoint(x0, -50), DPoint(x1, -50), .facade, pen: .thin)
-                    let band = [DPoint(x0, -plinth * 1000), DPoint(x1, -plinth * 1000), DPoint(x1, -50), DPoint(x0, -50)]
-                    it.append(DItem(.hatch(DHatch(loops: [band], pattern: .dots, spacing: 2.4)), .facade))
+                if poly.kind == 0 {
+                    // Цоколь (от земли до −0,050) — у стен первого этажа.
+                    if poly.points[0].y < -1 {
+                        let x0 = poly.points[0].x, x1 = poly.points[1].x
+                        let band = [DPoint(x0, -plinth * 1000), DPoint(x1, -plinth * 1000), DPoint(x1, -50), DPoint(x0, -50)]
+                        it.append(DItem(.fill([band], gray: 1), .facade, color: FacadePaint.plinth))
+                        it.append(DItem(.hatch(DHatch(loops: [band], pattern: .dots, spacing: 2.4)), .facade))
+                        it.line(DPoint(x0, -50), DPoint(x1, -50), .facade, pen: .thin)
+                    }
+                    // Проёмы этой стены — по проёмам плана, с их створками.
+                    for (r, seg) in poly.openings { it += facadeOpening(r, seg) }
+                    openingsShown += poly.openings
+                    wallsShown.append(poly)
                 }
-                // Проёмы этой стены — по проёмам плана, с их створками.
-                for (r, seg) in poly.openings { it += facadeOpening(r, seg) }
             }
             for p in poly.points { minX = min(minX, p.x); maxX = max(maxX, p.x) }
         }
         guard minX < maxX else { return nil }
-        // Земля.
         let gz = -plinth * 1000
+        // Водосток: желоб по карнизу скатов, обращённых к зрителю, и трубы по краям до отмостки.
+        var pipes: [DPoint] = []
+        if !roof.flat {
+            for f in roof.facets {
+                for idx in f.eave {
+                    let a = f.points[idx], b = f.points[(idx + 1) % f.points.count]
+                    let pa = PlanPoint(x: a.x, y: a.y), pb = PlanPoint(x: b.x, y: b.y)
+                    let mid = (pa + pb) * 0.5
+                    let centre = f.points.reduce(PlanPoint(x: 0, y: 0)) { $0 + PlanPoint(x: $1.x, y: $1.y) } * (1 / Double(f.points.count))
+                    let outward = mid - centre
+                    let facing = outward.dot(side.depth) / max(1e-6, outward.length)
+                    let z = a.z * 1000
+                    let ha = H(pa), hb = H(pb)
+                    if facing < -0.3 {
+                        let lo = min(ha, hb), hi = max(ha, hb)
+                        it.append(DItem(.fill([[DPoint(lo, z - 140), DPoint(hi, z - 140), DPoint(hi, z), DPoint(lo, z)]], gray: 1), .gutter, color: FacadePaint.metal))
+                        it.rect(DRect(minX: lo, minY: z - 140, maxX: hi, maxY: z), .gutter, pen: .thin)
+                        pipes += [DPoint(lo + 350, z - 140), DPoint(hi - 350, z - 140)]
+                    } else if abs(facing) <= 0.3 {
+                        // Скат боком: труба у ближнего к зрителю угла.
+                        let near = D(pa) < D(pb) ? pa : pb
+                        let other = near == pa ? pb : pa
+                        let at = near + (other - near) * (0.35 / max(0.35, near.distance(to: other)))
+                        pipes.append(DPoint(H(at), z - 140))
+                    }
+                }
+            }
+        }
+        var pipeDone: [Double] = []
+        for top in pipes where !pipeDone.contains(where: { abs($0 - top.x) < 200 }) {
+            pipeDone.append(top.x)
+            let r = DRect(minX: top.x - 50, minY: gz + 150, maxX: top.x + 50, maxY: top.y)
+            it.append(DItem(.fill([r.corners], gray: 1), .gutter, color: FacadePaint.metal))
+            it.rect(r, .gutter, pen: .thin)
+            // Хомуты через 1,5–2 м и отвод внизу.
+            var y = r.minY + 600
+            while y < r.maxY - 300 { it.line(DPoint(r.minX - 25, y), DPoint(r.maxX + 25, y), .gutter, pen: .thin); y += 1800 }
+            it.line(DPoint(r.minX, r.minY), DPoint(r.maxX + 120, r.minY - 120), .gutter, pen: .thin)
+        }
+        // Земля.
         it.line(DPoint(minX - 1500, gz), DPoint(maxX + 1500, gz), .ground, pen: .thick)
-        // Отметки справа.
+        // Отметки с обеих сторон (ГОСТ 21.501): земля, чистый пол, этажи, низ и верх окон, карниз, конёк.
         let mx = maxX + 1500 + 4 * k
         var marks: [Double] = [-plinth, 0, roof.eave] + project.levels.dropFirst().map(\.elevation)
         if !roof.flat { marks.append(roof.ridge) }
-        // Низ и верх окон первого этажа (по первому окну, обращённому на этот фасад).
-        if let w = polys.flatMap(\.openings).first(where: { $0.1.kind == .window && $0.0.minY < (project.levels.dropFirst().first?.elevation ?? 99) * 1000 }) {
+        if let w = openingsShown.first(where: { $0.1.kind == .window && $0.0.minY < (project.levels.dropFirst().first?.elevation ?? 99) * 1000 }) {
             marks += [w.0.minY / 1000, w.0.maxY / 1000]
         }
         it += markColumn(marks, from: maxX + 300, x: mx, scale: k)
+        let lx = minX - 1500 - 4 * k
+        it += markColumn(marks, from: minX - 300, x: lx, scale: k, right: false)
+        // Позиции по ведомости отделки фасадов (номер в кружке): на поверхности — без выноски, у мелких элементов — с выноской.
+        var bubbles: [DRect] = []
+        func bubble(_ n: Int, at c: DPoint, target: DPoint? = nil) {
+            let r = 3.2 * k
+            if let t = target {
+                it.line(t, c + (t - c).unit * r, .symbolText, pen: .hair)
+                it.circle(t, 0.5 * k, .symbolText, pen: .thin)
+            }
+            it.append(DItem(.fill([DGeom.arcPoints(c, r, 0, 360, step: 20)], gray: 1), .symbolText))
+            it.circle(c, r, .symbolText, pen: .thin)
+            it.text("\(n)", c, std.hSmall, .symbolText, h: .center, v: .middle)
+            bubbles.append(DRect(minX: c.x - r, minY: c.y - r, maxX: c.x + r, maxY: c.y + r))
+        }
+        func clearOfOpenings(_ c: DPoint) -> Bool {
+            let r = 5 * k
+            let box = DRect(minX: c.x - r, minY: c.y - r, maxX: c.x + r, maxY: c.y + r)
+            if openingsShown.contains(where: { $0.0.intersects(box) }) { return false }
+            return !bubbles.contains { $0.intersects(box) }
+        }
+        // 1 — стены: на самой широкой стене, в простенке.
+        if let wall = wallsShown.max(by: { ($0.points[1].x - $0.points[0].x) < ($1.points[1].x - $1.points[0].x) }) {
+            let x0 = wall.points[0].x, x1 = wall.points[1].x
+            let y0 = max(0, wall.points[0].y), y1 = wall.points[2].y
+            var spot: DPoint?
+            search: for fy in [0.5, 0.3, 0.7] {
+                for fx in [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9] {
+                    let c = DPoint(x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy)
+                    if clearOfOpenings(c) { spot = c; break search }
+                }
+            }
+            if let spot { bubble(1, at: spot) }
+            // 2 — цоколь: кружок под землёй между размерной линией и осями, выноска к цоколю.
+            let px = x0 + (x1 - x0) * 0.3
+            bubble(2, at: DPoint(px, gz - 10 * k), target: DPoint(px, gz + plinth * 500))
+        }
+        // 3 — кровля: на самом большом видимом скате.
+        if let face = roofShown.max(by: { abs(DGeom.signedArea($0.points)) < abs(DGeom.signedArea($1.points)) }) {
+            let c = face.points.reduce(DPoint.zero, +) * (1 / Double(face.points.count))
+            bubble(3, at: c)
+        }
+        // 4 — водосток: у первой трубы.
+        if let pipe = pipeDone.first {
+            let y = gz + (roof.eave * 1000 - gz) * 0.45
+            bubble(4, at: DPoint(pipe + 7 * k, y), target: DPoint(pipe + 50, y))
+        }
+        // 5 — окна, 6 — двери: у первого проёма, с выноской.
+        if let w = openingsShown.first(where: { $0.1.kind == .window }) {
+            bubble(5, at: DPoint(w.0.maxX + 6 * k, w.0.minY + w.0.height * 0.3), target: DPoint(w.0.maxX - 60, w.0.minY + w.0.height * 0.3))
+        }
+        if let d = openingsShown.first(where: { $0.1.kind == .door }) {
+            bubble(6, at: DPoint(d.0.minX - 6 * k, d.0.minY + d.0.height * 0.55), target: DPoint(d.0.minX + 60, d.0.minY + d.0.height * 0.55))
+        }
         // Крайние оси фасада.
         var axisNames = ("", "")
         if let first = project.levels.first {
@@ -523,17 +763,19 @@ extension DrawingComposer {
                 it.dim(DPoint(l.0, gz), DPoint(r.0, gz), line: DPoint(l.0, gz - 6 * k), angle: 0)
             }
         }
-        let box = DRect(minX: minX - 1500 - 8 * k, minY: gz - (std.dim.firstOffset + 6 + std.axisBubble) * k, maxX: mx + 26 * k, maxY: max(roof.ridge, roof.eave) * 1000 + 10 * k)
+        let box = DRect(minX: lx - 26 * k, minY: gz - (std.dim.firstOffset + 6 + std.axisBubble) * k, maxX: mx + 26 * k, maxY: max(roof.ridge, roof.eave) * 1000 + 10 * k)
         return (it, box, axisNames)
     }
 
     /// Окно или дверь на фасаде: коробка, переплёты по створкам из спецификации окна, знаки открывания.
     private func facadeOpening(_ r: DRect, _ seg: PlanSegment) -> [DItem] {
         var it: [DItem] = []
-        it.append(DItem(.fill([r.corners], gray: 1), .facadeOpening))
-        it.rect(r, .facadeOpening, pen: .medium)
         let frame = 60.0
         let inner = r.inset(frame)
+        it.append(DItem(.fill([r.corners], gray: 1), .facadeOpening))
+        // Остекление — голубым, полотно двери — серым (условно, без марки цвета).
+        it.append(DItem(.fill([inner.corners], gray: 1), .facadeOpening, color: seg.kind == .door ? FacadePaint.door : FacadePaint.glass))
+        it.rect(r, .facadeOpening, pen: .medium)
         it.rect(inner, .facadeOpening, pen: .thin)
         if seg.kind == .door {
             it.line(DPoint(inner.minX, inner.minY + inner.height * 0.45), DPoint(inner.maxX, inner.minY + inner.height * 0.45), .facadeOpening, pen: .hair)

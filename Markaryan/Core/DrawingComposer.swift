@@ -85,7 +85,8 @@ struct DrawingComposer {
 
     /// Таблица по форме: шапка (15 мм у ГОСТ, 10 — иначе), строки 8 мм (ГОСТ Р 21.101) — длинный текст переносится.
     /// Возвращает элементы и высоту. `at` — левый верхний угол.
-    func table(_ title: String?, columns: [Column], rows: [[String]], at: DPoint, maxHeight: Double = .infinity) -> (items: [DItem], height: Double, fitted: Int) {
+    func table(_ title: String?, columns: [Column], rows: [[String]], at: DPoint, maxHeight: Double = .infinity,
+               fills: [Int: [Int: (Double, Double, Double)]] = [:]) -> (items: [DItem], height: Double, fitted: Int) {
         var it: [DItem] = []
         let L = DLayer.table
         let h = std.hSmall
@@ -123,6 +124,12 @@ struct DrawingComposer {
             if top - (y - height) > maxHeight - (title == nil ? 0 : 7) { break }
             var cx = at.x
             for (i, c) in columns.enumerated() {
+                // Образец цвета в ячейке (эталон цвета в ведомости отделки).
+                if let color = fills[fitted]?[i] {
+                    let swatch = DRect(minX: cx + 2, minY: y - height + 1.5, maxX: cx + c.width - 2, maxY: y - 1.5)
+                    it.append(DItem(.fill([swatch.corners], gray: 1), L, color: color))
+                    it.rect(swatch, L, pen: .hair)
+                }
                 for (k, line) in cellLines[i].enumerated() {
                     let ty = y - 2.2 - h - Double(k) * h * 1.65 + (n == 1 ? -(height - 4.4 - h) / 2 + 0.0 : 0)
                     let px: Double = c.align == .left ? cx + 1.2 : c.align == .center ? cx + c.width / 2 : cx + c.width - 1.2
