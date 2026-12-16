@@ -13,7 +13,9 @@ enum DrawingTitleBlock {
     static func rect(_ std: DrawingStandard, paper: DPaper, first: Bool) -> DRect {
         let f = std.frame(paper)
         switch std.kind {
-        case .spds: return DRect(x: f.maxX - 185, y: f.minY, w: 185, h: first ? 55 : 15)
+        // РФ: форма 3 на каждом листе чертежей — с наименованием изображений, стадией, листом и числом листов
+        // (ГОСТ Р 21.101 допускает её и на последующих листах; так оформлен образец заказчика).
+        case .spds: return DRect(x: f.maxX - 185, y: f.minY, w: 185, h: 55)
         case .iso: return DRect(x: f.maxX - 180, y: f.minY, w: 180, h: 36)
         case .us: return DRect(x: f.maxX - 63.5, y: f.minY, w: 63.5, h: f.height)
         case .gb: return DRect(x: f.maxX - 240, y: f.minY, w: 240, h: 40)
@@ -55,7 +57,7 @@ enum DrawingTitleBlock {
         let cols: [Double] = [10, 10, 10, 10, 15, 10]
         let heads = ["Изм.", "Кол.уч.", "Лист", "№ док.", "Подп.", "Дата"]
         let top = b.maxY
-        if s.first {
+        do {
             // Строки по 5 мм: 4 строки изменений, строка заголовков, 6 строк подписей.
             for r in 1...10 {
                 let yy = top - Double(r) * 5
@@ -110,21 +112,6 @@ enum DrawingTitleBlock {
                 it.text(value, DPoint(cx, top - 35), 3.5, L, h: .center, v: .middle)
             }
             it.text(s.info.organization, DPoint(rx + 95, top - 47.5), 3.5, L, h: .center, v: .middle, maxWidth: 47)
-        } else {
-            // Форма 6: две строки изменений и строка заголовков (по 5 мм), графа 1 — 110 мм, «Лист» — 10 мм (7 + 8).
-            for r in 1...2 { it.line(DPoint(b.minX, b.minY + Double(r) * 5), DPoint(b.minX + 65, b.minY + Double(r) * 5), L, pen: r == 1 ? .thick : .thin) }
-            var x = b.minX
-            for w in cols { x += w; it.line(DPoint(x, b.minY), DPoint(x, b.maxY), L, pen: .thick) }
-            var hx = b.minX
-            for (i, h) in heads.enumerated() {
-                it.text(h, DPoint(hx + cols[i] / 2, b.minY + 2.5), 2.5, L, h: .center, v: .middle, maxWidth: cols[i] - 0.8)
-                hx += cols[i]
-            }
-            it.line(DPoint(b.maxX - 10, b.minY), DPoint(b.maxX - 10, b.maxY), L, pen: .thick)
-            it.line(DPoint(b.maxX - 10, b.maxY - 7), DPoint(b.maxX, b.maxY - 7), L, pen: .thick)
-            it.text("Лист", DPoint(b.maxX - 5, b.maxY - 3.5), 2.5, L, h: .center, v: .middle)
-            it.text("\(s.number)", DPoint(b.maxX - 5, b.minY + 4), 3.5, L, h: .center, v: .middle)
-            it.text(s.info.code, DPoint(b.minX + 65 + 55, b.minY + 7.5), 5, L, h: .center, v: .middle, maxWidth: 106)
         }
         // Формат — под рамкой справа (ГОСТ 2.104).
         it.text("Формат " + s.paper.name.replacingOccurrences(of: "A", with: "А"), DPoint(f.maxX - 30, f.minY - 3.2), 2.5, L, v: .middle)

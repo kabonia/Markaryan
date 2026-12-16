@@ -17,7 +17,8 @@ near(DPaper.a3.points.0, 1190.55, "A3 in points", 0.05); near(DPaper.a3.points.1
 let f = ru.frame(.a3)
 near(f.minX, 20, "frame left 20"); near(f.minY, 5, "frame bottom 5"); near(DPaper.a3.width - f.maxX, 5, "frame right 5"); near(DPaper.a3.height - f.maxY, 5, "frame top 5")
 let form3 = DrawingTitleBlock.rect(ru, paper: .a3, first: true), form6 = DrawingTitleBlock.rect(ru, paper: .a3, first: false)
-near(form3.width, 185, "form 3 width"); near(form3.height, 55, "form 3 height"); near(form6.height, 15, "form 6 height")
+// Форма 3 (185×55) — на каждом листе чертежей, как в образце заказчика (наименование, стадия, лист, листов).
+near(form3.width, 185, "form 3 width"); near(form3.height, 55, "form 3 height"); near(form6.height, 55, "form 3 on later sheets too")
 near(form3.maxX, f.maxX, "stamp in the corner"); near(form3.minY, f.minY, "stamp on the bottom")
 near(DrawingTitleBlock.rect(iso, paper: .a3, first: true).width, 180, "ISO 7200 width 180")
 near(gb.frame(.a3).minX, 25, "GB binding margin a=25"); near(gb.frame(.a2).minY, 10, "GB c=10 for A2"); near(gb.frame(.a3).minY, 5, "GB c=5 for A3")

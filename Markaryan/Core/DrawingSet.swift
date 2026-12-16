@@ -231,14 +231,17 @@ extension DrawingComposer {
     /// Лист с видом, который пересчитывается под каждый масштаб (разрезы, фасады, развёртки, кровля): вид строится
     /// заново в масштабе — размеры подписей и переносы рядов зависят от него; берётся самый крупный масштаб, при котором
     /// вид помещается на основной формат (потом — на большой).
-    func fittedSheet(title: String, kind: String, viewTitle: String, scales: [Double],
+    /// `bottom` — полоса внизу поля под таблицы (мм): вид ставится выше неё, таблицы `side` — в ней.
+    func fittedSheet(title: String, kind: String, viewTitle: String, scales: [Double], bottom: Double = 0,
                      build: (_ scale: Double, _ width: Double) -> (items: [DItem], box: DRect)?, side: (Field) -> [DItem] = { _ in [] }) -> DSheet? {
         let papers: [DPaper] = std.kind == .us ? [std.paper, .ansiD] : [std.paper, std.bigPaper]
-        for paper in papers {
+        // Масштаб важнее формата (как у планов): 1:100 на А2 лучше 1:150 на А3.
+        for scale in scales {
+            for paper in papers {
             let f = field(paper, sideWidth: 0)
             var area = f.main
             area.maxY -= 14
-            for scale in scales {
+            area.minY += bottom
                 guard let r = build(scale, area.width), !r.items.isEmpty else { continue }
                 let w = r.box.width / scale, h = r.box.height / scale
                 guard w <= area.width && h <= area.height else { continue }
@@ -339,7 +342,8 @@ extension DrawingComposer {
             // План этажа: оси, три цепочки, внутренние размеры, марки, помещения, экспликация.
             var style = PlanStyle()
             style.furniture = .fixtures
-            style.tags = .numberArea
+            style.tags = .full
+            style.cuts = true
             let title = planTitle("План", level)
             if let s = viewSheet(title: title, kind: "plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: tableSide,
                                  build: { planItems(level, style: style, scale: $0) },
@@ -350,17 +354,25 @@ extension DrawingComposer {
             var title = std.t("Разрез") + " " + cut.name
             if std.kind == .gb { title = cut.name + "剖面图" }
             if std.kind == .us { title = "SECTION " + cut.name }
+            // Под разрезом дома (СПДС) — примечания и условные обозначения материалов, как в рабочих чертежах ИЖД.
+            let band: Double = std.kind == .spds && project.house != nil ? 42 : 0
             if let s = fittedSheet(title: title, kind: "section", viewTitle: title, scales: planScales().filter { $0 >= (project.kind == .room ? 25 : 50) },
-                                   build: { scale, _ in let r = sectionItems(cut, scale: scale); return r.items.isEmpty ? nil : r }) { sheets.append(s) }
+                                   bottom: band,
+                                   build: { scale, _ in let r = sectionItems(cut, scale: scale); return r.items.isEmpty ? nil : r },
+                                   side: { f in band > 0 ? sectionNotes(at: DPoint(f.main.minX + 2, f.main.minY + band - 2), width: f.main.width - 197) : [] }) {
+                sheets.append(s)
+            }
         }
         // Фасады.
         if project.house != nil {
             for side in facadeSides {
                 guard let probe = facadeItems(side, scale: 100) else { continue }
                 let name = facadeName(side, axes: probe.axes)
-                if let s = fittedSheet(title: name, kind: "facade", viewTitle: name, scales: planScales(),
+                // Главный фасад — с ведомостью отделки фасадов под ним (позиции в кружках — по ней).
+                let main = side.key == "S"
+                if let s = fittedSheet(title: name, kind: "facade", viewTitle: name, scales: planScales(), bottom: main ? 88 : 0,
                                        build: { scale, _ in facadeItems(side, scale: scale).map { ($0.items, $0.box) } },
-                                       side: { f in side.key == "S" ? facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.maxY - 2)) : [] }) {
+                                       side: { f in main ? facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.minY + 86)) : [] }) {
                     sheets.append(s)
                 }
             }
@@ -648,15 +660,68 @@ extension DrawingComposer {
         return table(std.t("Расход плитки"), columns: cols, rows: rows, at: at).items
     }
 
+    /// Примечания и условные обозначения к разрезу (СПДС): отметки, типовые конструкции, единицы; штриховки материалов.
+    func sectionNotes(at: DPoint, width: Double) -> [DItem] {
+        guard let house = project.house, width > 120 else { return [] }
+        var it: [DItem] = []
+        let legendW = 78.0
+        let lines = ["1. За относительную отметку 0,000 принят уровень чистого пола 1‑го этажа; планировочная отметка земли у здания " + std.level(-house.plinth) + ".",
+                     "2. Фундаменты, составы полов, перекрытий и кровли — типовые решения; уточняются в разделе КР и теплотехническим расчётом для района строительства.",
+                     "3. Размеры даны в миллиметрах, отметки уровней — в метрах."]
+        it += notes("Примечания", lines, at: at, width: width - legendW - 8).items
+        // Условные обозначения материалов в разрезе (ГОСТ 2.306).
+        let x0 = at.x + width - legendW
+        it.text(std.caps("Условные обозначения"), DPoint(x0, at.y - 3), std.hNormal, .note, v: .middle)
+        let samples: [(DHatchPattern, String)] = [(.diagonal, "кладка стен (в сечении)"), (.reinforced, "железобетон монолитный"),
+                                                  (.insulation, "утеплитель"), (.dots, "песок уплотнённый"), (.earth, "грунт")]
+        for (i, item) in samples.enumerated() {
+            let y = at.y - 9 - Double(i) * 6.2
+            let box = DRect(x: x0, y: y - 4, w: 14, h: 4.5)
+            it.append(DItem(.hatch(DHatch(loops: [box.corners], pattern: item.0, spacing: 1.4)), .note))
+            it.rect(box, .note, pen: .thin)
+            it.text("— " + item.1, DPoint(x0 + 16, y - 1.8), std.hSmall, .note, v: .middle)
+        }
+        return it
+    }
+
+    /// Ведомость отделки фасадов (ГОСТ 21.501): позиции 1–6 — те же номера в кружках на фасадах. Материал и цвет —
+    /// только то, что выбрано для дома; чего нет — пусто.
     func facadeFinishTable(at: DPoint) -> [DItem] {
         guard let house = project.house else { return [] }
-        let cols = [Column(title: std.t("Элемент фасада"), width: 40), Column(title: std.t("Материал отделки"), width: 60), Column(title: std.t("Площадь, м²"), width: 24, align: .center)]
-        let wallArea = house.outer.indices.reduce(0.0) { $0 + house.outer[$1].distance(to: house.outer[($1 + 1) % house.outer.count]) } * house.eave
+        let cols = [Column(title: std.t("Поз."), width: 10, align: .center), Column(title: std.t("Элемент фасада"), width: 38),
+                    Column(title: std.t("Материал отделки"), width: 52), Column(title: std.t("Цвет"), width: 14),
+                    Column(title: std.t("Ед. изм."), width: 12, align: .center), Column(title: std.t("Кол."), width: 16, align: .center)]
+        var perimeter = 0.0
+        for i in house.outer.indices { perimeter += house.outer[i].distance(to: house.outer[(i + 1) % house.outer.count]) }
         let openings = house.openings.reduce(0.0) { $0 + $1.width * $1.height }
-        let wallNet = max(0, wallArea + house.roof.gables - openings)
-        let rows = [[std.t("Стены наружные"), std.name(house.facade), std.area(wallNet)],
-                    [std.t("Кровля"), std.name(house.covering), std.area(house.roof.area)]]
-        return table(std.t("Ведомость отделки фасадов"), columns: cols, rows: rows, at: at).items
+        let wallNet = max(0, perimeter * house.eave + house.roof.gables - openings)
+        let roof = DrawingRoof(project: project)
+        var gutters = 0.0
+        var pipes = 0
+        if !roof.flat {
+            for f in roof.facets {
+                for idx in f.eave {
+                    let a = f.points[idx], b = f.points[(idx + 1) % f.points.count]
+                    gutters += hypot(b.x - a.x, b.y - a.y)
+                    pipes += 2
+                }
+            }
+        }
+        let windows = house.openings.filter { !$0.isDoor }.count
+        let doors = house.openings.filter(\.isDoor).count
+        let byList = std.t("По спецификации элементов заполнения проёмов")
+        var rows: [[String]] = []
+        rows.append(["1", std.t("Стены наружные"), std.name(house.facade), "", std.t("м²"), std.area(wallNet)])
+        rows.append(["2", std.t("Цоколь"), "", "", std.t("м²"), std.area(perimeter * house.plinth)])
+        rows.append(["3", std.t("Кровля"), std.name(house.covering), "", std.t("м²"), std.area(house.roof.area)])
+        if gutters > 0 {
+            rows.append(["4", std.t("Водосточная система"), "", "", std.t("м"), std.decimal(gutters, 1) + " / \(pipes) " + std.t("шт.")])
+        }
+        if windows > 0 { rows.append(["5", std.t("Окна"), byList, "", std.t("шт."), "\(windows)"]) }
+        if doors > 0 { rows.append(["6", std.t("Двери наружные"), byList, "", std.t("шт."), "\(doors)"]) }
+        // Цвет стен — образцом (цвет отделки, выбранной для дома).
+        let fills: [Int: [Int: (Double, Double, Double)]] = [0: [3: FacadePaint.rgb(house.facadeKind.hex)]]
+        return table(std.t("Ведомость отделки фасадов"), columns: cols, rows: rows, at: at, fills: fills).items
     }
 
     // MARK: Ведомости на отдельных листах

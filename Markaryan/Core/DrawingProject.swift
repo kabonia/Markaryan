@@ -49,6 +49,9 @@ struct DrawingProject {
         var exterior: Double
         var facade: String
         var covering: String
+        /// Вид отделки и покрытия (для цвета и рисунка на фасадах).
+        var facadeKind: HouseAssembly.FacadeMaterial = .plaster
+        var coveringKind: HouseAssembly.RoofCovering = .metalTile
     }
 
     var kind: Kind
@@ -138,7 +141,8 @@ struct DrawingProject {
                 let roof = ext.roof(roofKind, pitch: settings?.pitch)
                 house = House(outer: ext.outer, inner: ext.inner, openings: ext.openings, eave: ext.eave, roof: roof, axis: ext.axis,
                               plinth: options.plinth, exterior: options.exterior,
-                              facade: (settings?.facade ?? .plaster).title, covering: (settings?.covering ?? .metalTile).title)
+                              facade: (settings?.facade ?? .plaster).title, covering: (settings?.covering ?? .metalTile).title,
+                              facadeKind: settings?.facade ?? .plaster, coveringKind: settings?.covering ?? .metalTile)
             }
         }
         engineering = nil

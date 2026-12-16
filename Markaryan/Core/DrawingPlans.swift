@@ -25,6 +25,8 @@ extension DrawingComposer {
         var survey = false
         var openings = true
         var columns = true
+        /// Линии разрезов 1–1, 2–2 (ГОСТ 2.305): штрихи за марками осей, стрелки взгляда, номера.
+        var cuts = false
     }
 
     // MARK: Габарит
@@ -50,9 +52,10 @@ extension DrawingComposer {
     func margins(_ style: PlanStyle) -> (Double, Double, Double, Double) {
         let chains = chainsReach(style)
         let axis = style.axes ? std.axisBubble + 6 : 0
-        let m = chains + axis
+        let m = chains + axis + (style.cuts ? 16 : 0)
         let house = project.kind == .house
-        return (m, house ? m : (style.axes ? axis + 6 : 6), house ? m : 8, m)
+        let small = (style.axes ? axis + 6 : 6) + (style.cuts ? 16 : 0)
+        return (m, house ? m : small, house ? m : 8 + (style.cuts ? 16 : 0), m)
     }
 
     // MARK: Оси
@@ -193,6 +196,7 @@ extension DrawingComposer {
         if style.marks { drawOpeningMarks(level, scale: scale, survey: style.survey, into: &it) }
         // Помещения.
         if style.tags != .none { drawRoomTags(level, mode: style.tags, scale: scale, survey: style.survey, into: &it) }
+        if style.cuts { it += cutMarks(level, style: style, scale: scale) }
         // Отметка чистого пола этажа (на плане — в прямоугольнике).
         if style.levelMark, let hall = level.rooms.first(where: { $0.kind == .hall }) ?? level.rooms.first {
             let p = m(hall.label) + DPoint(0, -pm(11))
@@ -606,7 +610,52 @@ extension DrawingComposer {
         return it
     }
 
+    // MARK: Линии разрезов
+
+    /// Линии разрезов на плане (ГОСТ 2.305, ГОСТ 21.501): разомкнутая линия — толстые штрихи по концам за марками
+    /// осей, стрелки направления взгляда и номер разреза у каждой стрелки. Только разрезы, проходящие через этаж.
+    func cutMarks(_ level: DrawingProject.Level, style: PlanStyle, scale k: Double) -> [DItem] {
+        var it: [DItem] = []
+        let points = level.rooms.flatMap(\.plan.outline)
+        guard !points.isEmpty else { return it }
+        let reach = chainsReach(style) + (style.axes ? std.axisBubble + 6 : 0) + 3
+        for cut in sectionCuts() {
+            let crosses = level.rooms.contains { !cutSpans($0.plan.outline, cut).isEmpty }
+            guard crosses else { continue }
+            let along = points.map { $0.dot(cut.e) }
+            guard let s0 = along.min(), let s1 = along.max() else { continue }
+            let base = cut.depth * cut.offset
+            let a = m(base + cut.e * s0), b = m(base + cut.e * s1)
+            let u = (b - a).unit
+            let view = (m(base + cut.depth) - m(base)).unit
+            let wall = 0.6 * 1000
+            for (end, out) in [(a, u * -1), (b, u)] {
+                let start = end + out * (wall + reach * k)
+                let stop = start + out * (10 * k)
+                it.line(start, stop, .sectionCut, pen: .thick)
+                // Стрелка взгляда от внешнего конца штриха.
+                let tip = stop + view * (7 * k)
+                it.line(stop, tip, .sectionCut, pen: .thin)
+                let head = [tip, tip - view * (3 * k) + view.left * (1 * k), tip - view * (3 * k) - view.left * (1 * k)]
+                it.append(DItem(.fill([head], gray: 0), .sectionCut))
+                // У концов линии — только номер разреза («1»), полное «1–1» — в названии разреза.
+                let number = String(cut.name.split(whereSeparator: { $0 == "-" || $0 == "–" }).first ?? Substring(cut.name))
+                it.text(number, tip + view * (1.5 * k) + out * (2.5 * k), std.hTitle, .sectionCut, h: .center, v: .middle)
+            }
+        }
+        return it
+    }
+
     // MARK: Помещения
+
+    /// Наименование с номером помещается в помещение (иначе — номер и площадь, наименование — в экспликации).
+    private func fitsName(_ room: DrawingProject.Room, scale: Double) -> Bool {
+        let xs = room.plan.outline.map(\.x)
+        guard let lo = xs.min(), let hi = xs.max() else { return false }
+        let width = (hi - lo) * 1000 / scale
+        let need = 6 + 1.5 + DrawingText.width(room.name, height: std.hNormal) + 3
+        return need <= width
+    }
 
     private func drawRoomTags(_ level: DrawingProject.Level, mode: TagMode, scale: Double, survey: Bool, into it: inout [DItem]) {
         for room in level.rooms {
@@ -614,6 +663,22 @@ extension DrawingComposer {
             let area = std.area(room.area)
             switch (std.kind, mode) {
             case (_, .none): break
+            case (.spds, .full) where project.kind != .room && fitsName(room, scale: scale):
+                // ГОСТ 21.501: номер в кружке слева от наименования, площадь под ними — подчёркнутая.
+                let r = 3.0 * scale
+                let nameW = min(DrawingText.width(room.name, height: std.hNormal), 60)
+                let total = 6.0 + 1.5 + nameW
+                let x0 = p.x - total / 2 * scale
+                let c = DPoint(x0 + r, p.y + 2.2 * scale)
+                it.append(DItem(.fill([DGeom.arcPoints(c, r, 0, 360, step: 15)], gray: 1), .roomTag))
+                it.circle(c, r, .roomTag, pen: .thin)
+                it.text(room.number, c, std.hSmall, .roomTag, h: .center, v: .middle, maxWidth: 5.4)
+                it.text(room.name, DPoint(x0 + (6 + 1.5) * scale, c.y), std.hNormal, .roomTag, v: .middle, maxWidth: 60)
+                let w = DrawingText.width(area, height: std.hNormal)
+                let ap = p + DPoint(0, -4.2 * scale)
+                it.text(area, ap, std.hNormal, .roomTag, h: .center)
+                it.line(ap + DPoint(-w / 2 * scale, -1 * scale), ap + DPoint(w / 2 * scale, -1 * scale), .roomTag, pen: .thin)
+                if survey { it.text("h=" + std.decimal(room.plan.ceilingHeight, 2), ap + DPoint(0, -5 * scale), std.hSmall, .roomTag, h: .center) }
             case (.spds, .numberArea), (.spds, .full):
                 // ГОСТ 21.501: номер помещения в кружке (овале), площадь — подчёркнутая.
                 let r = 3.6 * scale

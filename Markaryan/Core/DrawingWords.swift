@@ -156,6 +156,12 @@ enum DrawingWords {
     static let table: [String: (String, String, String)] = [
         "Тип, марка, обозначение документа, опросного листа": ("Type, model, document", "Tipo, modelo, documento", "型号、规格、标准"),
         "Код продукции": ("Product code", "Código", "产品代码"),
+        "Цвет": ("Color", "Color", "颜色"),
+        "Цоколь": ("Plinth", "Zócalo", "勒脚"),
+        "Водосточная система": ("Gutters and downspouts", "Canalones y bajantes", "排水系统"),
+        "Окна": ("Windows", "Ventanas", "窗"),
+        "Двери наружные": ("Exterior doors", "Puertas exteriores", "外门"),
+        "По спецификации элементов заполнения проёмов": ("See door and window schedule", "Según la tabla de puertas y ventanas", "见门窗表"),
         "Поставщик": ("Supplier", "Proveedor", "供应商"),
         "Ед. измерения": ("Unit", "Ud.", "单位"),
         "Масса 1 ед., кг": ("Unit mass, kg", "Masa ud., kg", "单重, kg"),
