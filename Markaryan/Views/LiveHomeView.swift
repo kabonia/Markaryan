@@ -79,7 +79,6 @@ struct LiveHomeView: View {
                 if !network.online { MaketOfflineBanner() }
 
                 if first {
-                    HowItWorksCard { openHowTo($0) }.maketAppear(1)
                     welcomeGrid.maketAppear(1)
                 } else {
                     hero(path).maketAppear(1)
@@ -93,6 +92,8 @@ struct LiveHomeView: View {
                 if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
                 shelves(path, blank: blank)
+                // Ролик «Как это работает» — ниже всех кнопок, чтобы они остались на прежних местах.
+                if first { HowItWorksCard { openHowTo($0) }.padding(.top, 14).maketAppear(8) }
                 exampleSection(first: first).padding(.top, 14).maketAppear(9)
                 ideasSection.padding(.top, 14).maketAppear(10)
                 allFunctionsLink.maketAppear(11)
@@ -483,7 +484,7 @@ struct LiveHomeView: View {
                     ZStack { Theme.gypsum; MaketIcon(asset: asset, symbol: symbol, size: 56) }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 104)
+                .frame(height: 80)
                 .clipped()
                 .overlay(alignment: .topLeading) {
                     if let badge {
@@ -493,13 +494,14 @@ struct LiveHomeView: View {
                             .padding(8)
                     }
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
                     aiNote(note, ai: ai).font(.footnote).lineLimit(2)
                 }
-                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
+                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 16)
             }
-            .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
+            // Тот же размер, что у прежних плашек: заголовок на том же месте, ролик — вместо значка.
+            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .softCard(radius: 26)
         }
