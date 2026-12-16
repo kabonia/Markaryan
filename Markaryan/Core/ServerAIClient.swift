@@ -811,6 +811,7 @@ enum RenderRetry {
         let context = RenderContext(job: job, item: item, title: title)
         let watch = RenderWatch(limit: limit)
         var failed = 0
+        var busy = 0
         while true {
             // Экран закрыли или задачу отменили во время паузы перед повтором — новый запрос не начинаем.
             if Task.isCancelled {
@@ -842,13 +843,16 @@ enum RenderRetry {
                 throw CancellationError()
             }
             let failure = classify(error, stop: watch.stop)
-            guard case .retry(let pause) = RenderPolicy.decide(failure, attempt: failed, attempts: attempts, active: watch.clock.active, limit: limit) else {
+            guard case .retry(let pause) = RenderPolicy.decide(failure, attempt: failure == .busy ? busy : failed, attempts: attempts,
+                                                               active: watch.clock.active, limit: limit) else {
                 if track { RenderJobs.report(context, nil) }
                 if failure == .lostInBackground { throw RenderStop.timedOut }
                 if let stop = watch.stop { throw stop }
                 throw error
             }
             if failure == .transport { failed += 1 }
+            // «Сервер занят»: счёт повторов и пауза — в срок кадра (`RenderPolicy.busyAttempts`).
+            if failure == .busy { busy += 1; watch.clock.spend(pause) }
             // Свернули приложение — ждём возвращения (срок в фоне не идёт), потом повтор с тем же ключом.
             if UIApplication.shared.applicationState != .active { RenderJobs.report(context, .waiting) }
             while UIApplication.shared.applicationState != .active, !Task.isCancelled, !RenderJobs.isStopped(context.job) {
