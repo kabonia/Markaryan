@@ -19,6 +19,9 @@ struct FacadePaint {
     static let metal: RGB = (0.42, 0.44, 0.47)
     static let glass: RGB = (0.82, 0.89, 0.93)
     static let door: RGB = (0.55, 0.57, 0.60)
+    static let glassShadow: RGB = (0.66, 0.74, 0.79)
+    /// Тень на стене — тон отделки темнее.
+    var shadow: RGB { (wall.0 * 0.8, wall.1 * 0.8, wall.2 * 0.8) }
 
     init(house: DrawingProject.House) {
         facade = house.facadeKind
@@ -502,7 +505,7 @@ extension DrawingComposer {
         var extraTop = 0.0
         if house != nil {
             let detail = constructionItems(footings: footings, roomSpans: roomSpans, plinth: plinth, roofBand: roofBand,
-                                           limits: (minH * 1000, maxH * 1000), scale: k)
+                                           limits: (minH * 1000, maxH * 1000), avoid: stairRanges(cut), scale: k)
             it += detail.items
             base = min(base - 1700, detail.bottom - 2 * k)
             extraTop = detail.top
@@ -578,7 +581,7 @@ extension DrawingComposer {
     /// чердачного перекрытия и кровли — выносками с полками. Составы подписываются у листов СПДС (типовые решения РФ).
     /// Возвращает элементы, низ (мм модели) и верх выносок над кровлей.
     func constructionItems(footings: [(Double, Double)], roomSpans: [Int: [(Double, Double)]], plinth: Double, roofBand: (DPoint, DPoint)?,
-                           limits: (Double, Double), scale k: Double) -> (items: [DItem], bottom: Double, top: Double) {
+                           limits: (Double, Double), avoid: [(Double, Double)] = [], scale k: Double) -> (items: [DItem], bottom: Double, top: Double) {
         var it: [DItem] = []
         let slab = HouseStack.slab
         let ground = -plinth * 1000
@@ -641,7 +644,22 @@ extension DrawingComposer {
         }
         // Междуэтажные перекрытия — под плитой, в помещении нижнего этажа.
         for (li, level) in project.levels.enumerated() where li > 0 {
-            guard let spans = roomSpans[li - 1], let span = spans.max(by: { ($0.1 - $0.0) < ($1.1 - $1.0) }) else { continue }
+            guard let spans = roomSpans[li - 1], !spans.isEmpty else { continue }
+            // Полка — в помещении без лестницы (марш на разрезе не закрывается выноской).
+            // Свободные от марша куски помещений; полка — в самом широком.
+            var pool: [(Double, Double)] = []
+            for sp in spans {
+                var pieces = [sp]
+                for a in avoid {
+                    pieces = pieces.flatMap { p -> [(Double, Double)] in
+                        guard a.0 < p.1 && a.1 > p.0 else { return [p] }
+                        return [(p.0, max(p.0, a.0)), (min(p.1, a.1), p.1)].filter { $0.1 - $0.0 > 0.3 }
+                    }
+                }
+                pool += pieces
+            }
+            if pool.isEmpty { pool = spans }
+            guard let span = pool.max(by: { ($0.1 - $0.0) < ($1.1 - $1.0) }) else { continue }
             let x = (span.0 + (span.1 - span.0) * 0.1) * 1000
             let z = level.elevation * 1000
             block(["Покрытие пола — 15", "Стяжка ц.‑п. армированная — 55", "Звукоизоляция (мин. вата) — 30", "Плита монолитная ж/б — " + slabMM],
@@ -672,6 +690,14 @@ extension DrawingComposer {
         case .spds, .gb: return "i=\(Int((t * 100).rounded()))%"
         case .iso: return std.decimal(pitch, 0) + "°"
         case .us: return String(format: "%.0f:12", t * 12)
+        }
+    }
+
+    /// Участки разреза вдоль `e` (м), занятые маршами лестниц, идущими вдоль разреза.
+    func stairRanges(_ cut: SectionCut) -> [(Double, Double)] {
+        project.stairs.filter { abs($0.run.dot(cut.e)) > 0.9 }.map { st in
+            let a = st.bottom.dot(cut.e), b = st.top.dot(cut.e)
+            return (min(a, b) - 0.3, max(a, b) + 0.3)
         }
     }
 
@@ -874,6 +900,26 @@ extension DrawingComposer {
             var y = r.minY + 600
             while y < r.maxY - 300 { it.line(DPoint(r.minX - 25, y), DPoint(r.maxX + 25, y), .gutter, pen: .thin); y += 1800 }
             it.line(DPoint(r.minX, r.minY), DPoint(r.maxX + 120, r.minY - 120), .gutter, pen: .thin)
+        }
+        // Тени (лучи по диагонали куба — слева, сверху, спереди; тень под 45°): от свеса кровли на стене — полоса
+        // высотой в вылет карниза; в проёмах — от откосов сверху и слева. Цвет — тон стены и стекла темнее.
+        let overhang = house.roof.overhang * 1000
+        if !roof.flat && overhang > 50 {
+            for wall in wallsShown where abs(wall.points[2].y - roof.eave * 1000) < 400 {
+                let x0 = wall.points[0].x, x1 = wall.points[1].x
+                let top = wall.points[2].y
+                let band = [DPoint(x0, top - overhang), DPoint(x1, top - overhang), DPoint(x1, top), DPoint(x0, top)]
+                it.append(DItem(.fill([band], gray: 1), .facade, color: paint.shadow))
+            }
+        }
+        for (r, seg) in openingsShown where seg.kind == .window {
+            let reveal = min(160, r.height * 0.15)
+            let topBand = [DPoint(r.minX, r.maxY - reveal), DPoint(r.maxX, r.maxY - reveal), DPoint(r.maxX, r.maxY), DPoint(r.minX, r.maxY)]
+            let leftBand = [DPoint(r.minX, r.minY), DPoint(r.minX + reveal, r.minY), DPoint(r.minX + reveal, r.maxY), DPoint(r.minX, r.maxY)]
+            // Отдельными заливками: при чётно‑нечётном правиле общий угол двух полос остался бы пустым.
+            it.append(DItem(.fill([topBand], gray: 1), .facadeOpening, color: FacadePaint.glassShadow))
+            it.append(DItem(.fill([leftBand], gray: 1), .facadeOpening, color: FacadePaint.glassShadow))
+            it.rect(r, .facadeOpening, pen: .medium)
         }
         // Земля.
         it.line(DPoint(minX - 1500, gz), DPoint(maxX + 1500, gz), .ground, pen: .thick)

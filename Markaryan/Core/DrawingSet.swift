@@ -231,6 +231,37 @@ extension DrawingComposer {
     /// Лист с видом, который пересчитывается под каждый масштаб (разрезы, фасады, развёртки, кровля): вид строится
     /// заново в масштабе — размеры подписей и переносы рядов зависят от него; берётся самый крупный масштаб, при котором
     /// вид помещается на основной формат (потом — на большой).
+    /// Лист с двумя фасадами рядом в одном масштабе (не мельче 1:100) на большом формате; не помещаются — nil.
+    func facadePair(_ a: (FacadeSide, String), _ b: (FacadeSide, String), bottom: Double) -> DSheet? {
+        let paper: DPaper = std.kind == .us ? .ansiD : std.bigPaper
+        let f = field(paper, sideWidth: 0)
+        var area = f.main
+        area.maxY -= 14
+        area.minY += bottom
+        for scale in planScales() where scale <= 100 {
+            guard let ra = facadeItems(a.0, scale: scale), let rb = facadeItems(b.0, scale: scale) else { continue }
+            let wa = ra.box.width / scale, wb = rb.box.width / scale
+            let h = max(ra.box.height, rb.box.height) / scale
+            let gap = 10.0
+            guard wa + wb + gap <= area.width, h <= area.height else { continue }
+            let x0 = area.minX + (area.width - wa - wb - gap) / 2
+            let y0 = area.minY + (area.height - h) / 2
+            var sheet = DSheet(number: 0, code: "", title: a.1 + ". " + b.1, paper: paper)
+            sheet.kind = "facade"
+            let oa = DPoint(x0, y0 + h - ra.box.height / scale)
+            let ob = DPoint(x0 + wa + gap, y0 + h - rb.box.height / scale)
+            sheet.views = [DView(name: a.1, scale: scale, items: ra.items, modelBox: ra.box, paperOrigin: oa),
+                           DView(name: b.1, scale: scale, items: rb.items, modelBox: rb.box, paperOrigin: ob)]
+            let titleY = min(f.main.maxY - 5, y0 + h + 8)
+            sheet.items += viewTitle(a.1, scale: scale, at: DPoint(oa.x + wa / 2, titleY))
+            sheet.items += viewTitle(b.1, scale: scale, at: DPoint(ob.x + wb / 2, titleY))
+            sheet.contents = [a.1, b.1]
+            sheet.scaleText = std.scaleLabel(scale).replacingOccurrences(of: "М ", with: "")
+            return sheet
+        }
+        return nil
+    }
+
     /// `bottom` — полоса внизу поля под таблицы (мм): вид ставится выше неё, таблицы `side` — в ней.
     func fittedSheet(title: String, kind: String, viewTitle: String, scales: [Double], bottom: Double = 0,
                      build: (_ scale: Double, _ width: Double) -> (items: [DItem], box: DRect)?, side: (Field) -> [DItem] = { _ in [] }) -> DSheet? {
@@ -348,7 +379,11 @@ extension DrawingComposer {
             let title = planTitle("План", level)
             if let s = viewSheet(title: title, kind: "plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: tableSide,
                                  build: { planItems(level, style: style, scale: $0) },
-                                 side: { f in explicationTable(level, at: DPoint(f.side.minX, f.side.maxY), width: f.side.width) }) { sheets.append(s) }
+                                 side: { f in
+                                     let table = explicationTable(level, at: DPoint(f.side.minX, f.side.maxY), width: f.side.width)
+                                     let below = paperBounds(table).minY - 8
+                                     return table + planNotes(level, at: DPoint(f.side.minX, below), width: f.side.width, floor: f.side.minY)
+                                 }) { sheets.append(s) }
         }
         // Разрезы.
         for cut in sectionCuts() {
@@ -366,7 +401,24 @@ extension DrawingComposer {
         }
         // Фасады.
         if project.house != nil {
-            for side in facadeSides {
+            // Два фасада на листе (главный с боковым, задний с другим боковым), как в рабочих чертежах ИЖД;
+            // не помещаются вместе в 1:100 — по одному на лист.
+            var placed = Set<String>()
+            let sides = Dictionary(uniqueKeysWithValues: facadeSides.map { ($0.key, $0) })
+            for (a, b) in [("S", "E"), ("N", "W")] {
+                guard let sa = sides[a], let sb = sides[b], let pa = facadeItems(sa, scale: 100), let pb = facadeItems(sb, scale: 100) else { continue }
+                let main = a == "S"
+                if let sheet = facadePair((sa, facadeName(sa, axes: pa.axes)), (sb, facadeName(sb, axes: pb.axes)), bottom: main ? 88 : 0) {
+                    var s = sheet
+                    if main {
+                        let f = field(s.paper, sideWidth: 0)
+                        s.items += facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.minY + 86))
+                    }
+                    sheets.append(s)
+                    placed.formUnion([a, b])
+                }
+            }
+            for side in facadeSides where !placed.contains(side.key) {
                 guard let probe = facadeItems(side, scale: 100) else { continue }
                 let name = facadeName(side, axes: probe.axes)
                 // Главный фасад — с ведомостью отделки фасадов под ним (позиции в кружках — по ней).
@@ -659,6 +711,25 @@ extension DrawingComposer {
             [std.t("Купить с запасом 10 %"), "\(layout.toBuy)"],
             [std.t("Площадь, м²"), std.area(layout.area)]]
         return table(std.t("Расход плитки"), columns: cols, rows: rows, at: at).items
+    }
+
+    /// Примечания к плану этажа (СПДС) — под экспликацией, как в рабочих чертежах ИЖД; не помещаются — не выводятся.
+    func planNotes(_ level: DrawingProject.Level, at: DPoint, width: Double, floor: Double) -> [DItem] {
+        guard std.kind == .spds else { return [] }
+        var lines: [String] = []
+        let first = level.index == 0
+        lines.append(first ? "За относительную отметку 0,000 принят уровень чистого пола 1‑го этажа."
+                           : "Отметка чистого пола этажа " + std.level(level.elevation) + "; 0,000 — уровень чистого пола 1‑го этажа.")
+        if let house = project.house {
+            lines.append("Наружные стены толщиной " + std.length(house.exterior * 1000) + " мм; привязка к координационным осям — по размерам на плане.")
+        }
+        lines.append("Площади помещений — по внутренним граням стен; в площадь не включены площади под лестницей высотой менее 1,6 м.")
+        lines.append("Марки окон (ОК‑) и номера дверей в кружках — по ведомости заполнения проёмов.")
+        if !sectionCuts().isEmpty { lines.append("Линии разрезов 1–1, 2–2 — см. листы разрезов.") }
+        lines.append("Размеры проёмов даны по кладке.")
+        let numbered = lines.enumerated().map { "\($0.offset + 1). \($0.element)" }
+        let n = notes("Примечания", numbered, at: at, width: width)
+        return at.y - n.height < floor ? [] : n.items
     }
 
     /// Примечания и условные обозначения к разрезу (СПДС): отметки, типовые конструкции, единицы; штриховки материалов.
