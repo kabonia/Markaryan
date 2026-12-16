@@ -73,6 +73,8 @@ struct ProStudioView: View {
 
     @State private var editOpenings: FloorPlan.ID?
     @State private var walk: StudioWalkTarget?
+    /// «Щиток и проверка» из слоя «Сети»: экран «Инженерные сети» поверх студии.
+    @State private var engineeringOpen = false
     @State private var render: UIImage?
     @State private var renderBusy = false
     @State private var library: [ImportedModels.Meta] = []
@@ -354,6 +356,7 @@ extension ProStudioView {
             }
         }
         StudioPriceBook.userFloorPrice = { key in UserMaterialFiles.material(key)?.pricePerM2 }
+        loadNetworkSettings()
         library = ImportedModels.all()
         // Что стоит в комнатах сейчас — чтобы после удаления предложить «Отменить».
         itemsSeen = StudioItemsSeen(studio.rooms)
@@ -900,6 +903,10 @@ extension ProStudioView {
                     if studio.mode == .outside, studio.twinIsSample, !isDemo { sampleBanner }
                     if studio.brush { brushCapsule }
                     if studio.mode == .inside, studio.tool == .measure, !studio.rooms.isEmpty { measureCapsule }
+                    if studio.layers.networks, studio.mode != .outside, !studio.rooms.isEmpty {
+                        StudioNetworksCard(studio: studio, open: { afterPanel { engineeringOpen = true } })
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                 }
             }
             .padding(.leading, leftPanelOpen ? leftPanelWidth + 4 : 0)
@@ -967,6 +974,23 @@ extension ProStudioView {
         #endif
         return configure == nil && studio.mode == .inside && !studio.rooms.isEmpty
             && !firstVisit && !coachPending && studio.coachStep == nil
+    }
+
+    /// Настройки и правки схемы объекта (экран «Инженерные сети») и нормы — слой «Сети» строится по ним же.
+    /// Пример — без сохранённых правок.
+    private func loadNetworkSettings() {
+        let saved = isDemo ? EngineeringSettings.Saved() : EngineeringSettings.load(store.activeProjectID)
+        studio.networksSettingsChanged(saved, standard: StudioNetworks.automaticStandard(region: store.userRegion))
+    }
+
+    /// «Инженерные сети» объекта целиком: щиток, проверка по нормам, материалы, правка трасс. У примера — его комнаты.
+    private var engineeringScreen: some View {
+        NavigationStack {
+            EngineeringScreen(demo: isDemo ? StudioNetworks.objectPlans(plans: studio.plans, rooms: studio.rooms) : nil,
+                              demoKind: studio.setting.kind, startTab: .panel, startExpanded: true,
+                              onClose: { engineeringOpen = false })
+        }
+        .environmentObject(store)
     }
 
     private var brushCapsule: some View {
@@ -1742,7 +1766,7 @@ extension ProStudioView {
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
             // Дом снаружи: касание этажа открывает разрез, рулетке там нечего мерить — сначала внутрь.
-            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(studio.houseCutPreset) }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
             studio.tool = .measure
         }
     }
@@ -2174,6 +2198,7 @@ extension ProStudioView {
                     .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }
             .background(Color.clear.fullScreenCover(item: $walk) { target in walkView(target) })
+            .background(Color.clear.fullScreenCover(isPresented: $engineeringOpen, onDismiss: loadNetworkSettings) { engineeringScreen })
             .background(Color.clear.sheet(item: $share) { item in ActivityShareSheet(items: item.items).presentationDetents([.medium, .large]) })
             .background(Color.clear.sheet(item: $market) { target in NavigationStack { MarketEstimateView(plan: target.plan, proposal: target.proposal) } })
     }
@@ -2737,7 +2762,7 @@ extension ProStudioView {
             studio.planTool = .measure
         } else {
             if studio.mode == .outside { withAnimation(modeAnimation) { studio.mode = .inside } }
-            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(studio.houseCutPreset) }
+            if studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
             studio.measureLongestWall()
         }
         reply(String(format: "Самая длинная стена — %@ м".tr, ProStudioController.metres(longest)), detail: room.plan.name.tr)
@@ -3117,7 +3142,7 @@ extension ProStudioView {
     /// Камера плавно опускается к глазам (как ползунок «Глаза»); из плана — сначала в 3D.
     private func cameraToEyes() {
         guard !studio.rooms.isEmpty else { return }
-        if studio.wholeHouse, studio.housePreset == .outside { withAnimation(modeAnimation) { studio.enterHouse(studio.houseCutPreset) } }
+        if studio.wholeHouse, studio.housePreset == .outside { withAnimation(modeAnimation) { studio.enterHouse(.inside) } }
         let rig = studio.cameraRig
         inThreeD {
             rig.finishHeightChange()

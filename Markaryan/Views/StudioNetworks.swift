@@ -19,10 +19,15 @@ struct StudioNetworkDrawing: Equatable {
     }
     var lines: [Line] = []
     var dots: [Dot] = []
+    /// Слои, которые есть на этом этаже (для легенды), — и убранные касанием.
+    var layers: [EngLayer] = []
+    /// Замечания проверки по нормам у всего объекта: ошибки и предупреждения.
+    var errors = 0
+    var warnings = 0
     /// +1 при каждом пересчёте — ключ перерисовки плана.
     var token = 0
 
-    var isEmpty: Bool { lines.isEmpty && dots.isEmpty }
+    var isEmpty: Bool { lines.isEmpty && dots.isEmpty && layers.isEmpty }
 
     static func == (a: StudioNetworkDrawing, b: StudioNetworkDrawing) -> Bool { a.token == b.token }
 }
@@ -83,25 +88,40 @@ enum StudioNetworks {
     }
 
     /// Схема для расчёта: все этажи проекта, а у текущего — комнаты, как они сейчас в студии (с правками).
-    static func input(plans: [FloorPlan], rooms: [StudioRoom], kind: ProjectKind) -> EngineeringInput {
+    static func input(plans: [FloorPlan], rooms: [StudioRoom], kind: ProjectKind, saved: EngineeringSettings.Saved,
+                      standard: EngStandard) -> EngineeringInput {
+        EngineeringInput(plans: objectPlans(plans: plans, rooms: rooms), kind: kind, options: saved.options, edits: saved.edits,
+                         standard: saved.options.standard ?? standard)
+    }
+
+    /// Комнаты объекта для схемы и экрана «Инженерные сети»: все этажи, текущий — как сейчас в студии.
+    static func objectPlans(plans: [FloorPlan], rooms: [StudioRoom]) -> [FloorPlan] {
         let current = Set(rooms.map(\.id))
-        let all = plans.filter { !current.contains($0.id) } + rooms.map(\.plan)
-        let standard = EngStandard.detect(region: Locale.current.region?.identifier, language: AppLanguage.code)
-        return EngineeringInput(plans: all, kind: kind, standard: standard)
+        return plans.filter { !current.contains($0.id) } + rooms.map(\.plan)
+    }
+
+    /// Нормы по региону объекта и языку — как на экране «Инженерные сети»: город из списка городов России — российские.
+    static func automaticStandard(region: UserRegion?) -> EngStandard {
+        if let region, UserRegion.cities.contains(where: { $0.city == region.city }) { return .ru }
+        return EngStandard.detect(region: Locale.current.region?.identifier, language: AppLanguage.code)
     }
 
     /// Линии и точки этажа для 2D.
-    static func drawing(_ plan: EngineeringPlan, rooms: [StudioRoom], level: Int, token: Int) -> StudioNetworkDrawing {
+    static func drawing(_ plan: EngineeringPlan, rooms: [StudioRoom], level: Int, hidden: Set<EngLayer>, token: Int) -> StudioNetworkDrawing {
         let mapper = Mapper(plan: plan, rooms: rooms, level: level)
         var out = StudioNetworkDrawing()
         out.token = token
+        out.errors = plan.issues.filter { $0.severity == .error }.count
+        out.warnings = plan.issues.filter { $0.severity == .warning }.count
+        let present = Set(plan.runs(level: level).map(\.layer) + plan.devices(level: level).map(\.layer))
+        out.layers = EngLayer.allCases.filter { present.contains($0) && $0 != .ventilation }
         guard !mapper.isEmpty else { return out }
-        for run in plan.runs(level: level) where run.layer != .ventilation {
+        for run in plan.runs(level: level) where run.layer != .ventilation && !hidden.contains(run.layer) {
             let points = run.nodes.compactMap { mapper.map($0.plan, room: run.roomID) }
             guard points.count > 1 else { continue }
             out.lines.append(.init(layer: run.layer, points: points))
         }
-        for device in plan.devices(level: level) {
+        for device in plan.devices(level: level) where !hidden.contains(device.layer) {
             guard let p = mapper.map(device.position, room: device.roomID) else { continue }
             out.dots.append(.init(layer: device.layer, point: p))
         }
@@ -109,7 +129,7 @@ enum StudioNetworks {
     }
 
     /// Узел 3D: трубки трасс и шарики приборов этажа. «Рентген» — видны сквозь стены и мебель, как на схеме.
-    static func node(_ plan: EngineeringPlan, rooms: [StudioRoom], level: Int) -> SCNNode {
+    static func node(_ plan: EngineeringPlan, rooms: [StudioRoom], level: Int, hidden: Set<EngLayer>) -> SCNNode {
         let root = SCNNode()
         root.name = "networks-level"
         let mapper = Mapper(plan: plan, rooms: rooms, level: level)
@@ -125,7 +145,7 @@ enum StudioNetworks {
             materials[layer] = m
             return m
         }
-        for run in plan.runs(level: level) where run.layer != .ventilation {
+        for run in plan.runs(level: level) where run.layer != .ventilation && !hidden.contains(run.layer) {
             let points = run.nodes.compactMap { node -> SIMD3<Float>? in
                 guard let p = mapper.map(node.plan, room: run.roomID) else { return nil }
                 return SIMD3(Float(p.x), Float(max(0.02, node.z)), Float(p.y))
@@ -156,7 +176,7 @@ enum StudioNetworks {
                 root.addChildNode(joint)
             }
         }
-        for device in plan.devices(level: level) {
+        for device in plan.devices(level: level) where !hidden.contains(device.layer) {
             guard let p = mapper.map(device.position, room: device.roomID) else { continue }
             let box = SCNBox(width: 0.14, height: 0.14, length: 0.14, chamferRadius: 0.035)
             box.materials = [material(device.layer)]
@@ -185,5 +205,84 @@ enum StudioNetworks {
             context.fill(Path(ellipseIn: rect), with: .color(Theme.panel))
             context.stroke(Path(ellipseIn: rect), with: .color(EngPalette.color(dot.layer)), lineWidth: 1.6)
         }
+    }
+}
+
+// MARK: - Плашка слоя «Сети»
+
+/// Плашка слоя «Сети» под верхними кнопками студии: итог проверки по нормам, легенда (касание убирает или возвращает
+/// слой на плане и в 3D) и «Щиток и проверка» — экран «Инженерные сети» объекта.
+struct StudioNetworksCard: View {
+    @ObservedObject var studio: ProStudioController
+    let open: () -> Void
+
+    var body: some View {
+        let drawing = studio.networkDrawing
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "bolt.horizontal.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                Text(title(drawing)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if studio.networksBusy { ProgressView().controlSize(.mini) }
+                Spacer(minLength: 4)
+                Button { Haptics.tap(); studio.layers.networks = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Скрыть сети"))
+            }
+            if !drawing.layers.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(drawing.layers) { layer in chip(layer) }
+                    }
+                }
+            }
+            Button { Haptics.tap(); open() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checklist").font(.system(size: 13, weight: .bold))
+                    Text("Щиток и проверка").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(Theme.accentDeep)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(Theme.accent.opacity(0.12), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .frame(maxWidth: 300, alignment: .leading)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func title(_ drawing: StudioNetworkDrawing) -> String {
+        if studio.networksBusy && drawing.layers.isEmpty { return "Сети · считаем…".tr }
+        if drawing.errors > 0 { return String(format: "Сети · ошибок: %lld".tr, drawing.errors) }
+        if drawing.warnings > 0 { return String(format: "Сети · замечаний: %lld".tr, drawing.warnings) }
+        return "Сети · по нормам".tr
+    }
+
+    private func chip(_ layer: EngLayer) -> some View {
+        let on = !studio.networksHidden.contains(layer)
+        return Button {
+            Haptics.selection()
+            if on { studio.networksHidden.insert(layer) } else { studio.networksHidden.remove(layer) }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(EngPalette.color(layer)).frame(width: 8, height: 8)
+                Text(LocalizedStringKey(layer.chip)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
+            .padding(.horizontal, 9).frame(height: 28)
+            .background(Theme.panel.opacity(on ? 1 : 0.45), in: Capsule())
+            .overlay(Capsule().strokeBorder(on ? EngPalette.color(layer).opacity(0.55) : Theme.stroke, lineWidth: 1))
+            .opacity(on ? 1 : 0.6)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(layer.title)))
+        .accessibilityValue(Text(LocalizedStringKey(on ? "Показано" : "Скрыто")))
     }
 }

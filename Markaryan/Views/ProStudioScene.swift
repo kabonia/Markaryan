@@ -274,9 +274,22 @@ final class ProStudioController: NSObject, ObservableObject {
     var flagged: [Int: Set<Int>] { issues.mapValues { Set($0.flatMap(\.items)) } }
     /// Слой «Сети»: схема из «Инженерных сетей» для 2D (координаты квартиры) и узел трасс в 3D.
     @Published private(set) var networkDrawing = StudioNetworkDrawing()
+    /// Схема считается (у большого дома — секунду‑две).
+    @Published private(set) var networksBusy = false
+    /// Слои сетей, убранные касанием по легенде («Силовая», «ХВС»…).
+    @Published var networksHidden: Set<EngLayer> = [] {
+        didSet { if networksHidden != oldValue, layers.networks, let ready = networksPlan { showNetworks(ready.plan, key: ready.key) } }
+    }
+    /// Настройки и ручные правки схемы объекта — те же, что на экране «Инженерные сети» (`EngineeringSettings`).
+    var networkSettings = EngineeringSettings.Saved()
+    /// Нормы схемы: выбранные в настройках или по региону объекта (как на экране «Инженерные сети»).
+    var networkStandard = EngStandard.ru
     let networksNode = SCNNode()
     private var networksPlan: (key: Int, plan: EngineeringPlan)?
     private var networksTask: Task<Void, Never>?
+    /// Ключ схемы, которая считается сейчас, и той, что уже на экране.
+    private var networksPending: Int?
+    private var networksShown: Int?
     private var networksToken = 0
 
     // MARK: Весь дом (ProStudioHouse.swift)
@@ -342,8 +355,6 @@ final class ProStudioController: NSObject, ObservableObject {
     var corner = 0
     /// Камера опустилась к глазам внутри квартиры: все комнаты этажа — изнутри (стены во всю высоту, потолок).
     private var eyeLevelInside = false
-    /// Разрез дома уже открывался сам (`offerCutaway`).
-    private var cutawayOffered = false
     /// Комнаты, которые сейчас стоят изнутри (id плана) — что перестроить при смене «сверху» ↔ «у глаз».
     private var interiorBuilt: Set<UUID> = []
     /// Фоновая перестройка комнат (к глазам и обратно): новый заказ отменяет прежний.
@@ -880,14 +891,6 @@ final class ProStudioController: NSObject, ObservableObject {
         if mode == .inside { riseWallsIfNeeded() }
     }
 
-    /// Дом в 3D сразу открывается в разрезе — с фасадами, участком и мебелью внутри (один раз за открытие студии:
-    /// вышли к этажу — студия больше не возвращает разрез сама).
-    func offerCutaway() {
-        guard !cutawayOffered, setting.kind.hasExterior, hasHouse, !wholeHouse, !rooms.isEmpty, selection == nil else { return }
-        cutawayOffered = true
-        enterHouse(.cutaway)
-    }
-
     // MARK: Режимы и инструменты
 
     private func modeChanged(from old: Mode) {
@@ -1072,11 +1075,11 @@ final class ProStudioController: NSObject, ObservableObject {
     static let dayBackground = UIColor(red: 0.929, green: 0.937, blue: 0.953, alpha: 1)
     static let duskBackground = UIColor(red: 0.169, green: 0.192, blue: 0.251, alpha: 1)
 
-    /// Фон сцены. Студия — светлая, к закату — смешение с сумерками. «Весь дом» у дома — небо до горизонта с дымкой
-    /// (трава участка уходит в неё), как на улице: дом стоит на земле, а не висит в пустоте.
+    /// Фон сцены. Студия — светлая, к закату — смешение с сумерками (и «Весь дом» снаружи — как прежде). Дом
+    /// «В разрезе» — небо до горизонта с дымкой (трава участка уходит в неё): кукольный домик стоит на земле.
     func refreshBackdrop() {
         let dusk = evening ? 1.0 : max(0, min(1, (daylightHour - 17.5) / 2))
-        if wholeHouse && houseStage.exterior {
+        if dollhouse && houseStage.exterior {
             scene.background.contents = Self.sky(dusk: dusk)
             scene.fogColor = Self.blend(Self.horizon, Self.duskBackground, dusk)
             scene.fogStartDistance = 40
@@ -1162,8 +1165,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Слой «Мебель» и «Скрыть мебель» («Вид и привязки») прячут предметы в 3D.
     func applyLayers() {
         let shown = furnitureShown
-        // Вокруг дома настоящий участок: картинка «вида из окна» за окнами не нужна.
-        let outdoors = wholeHouse && houseStage.exterior
+        // В разрезе вокруг дома настоящий участок: картинка «вида из окна» за окнами не нужна.
+        let outdoors = dollhouse && houseStage.exterior
         for group in roomsNode.childNodes {
             // Потолок с плафонами — у комнат изнутри (у глаз), если слой «Потолок» не выключен. В разрезе дома сверху
             // открыто: потолок — только когда камера опустилась к глазам.
@@ -1186,10 +1189,15 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// «Сети»: схема считается в фоне тем же расчётом, что экран «Инженерные сети»; правка или другой этаж — заново.
+    /// Вызывается часто (`applyLayers`): готовая схема того же ключа не перестраивается, считающаяся — не перезапускается.
     func refreshNetworks() {
         guard layers.networks, !rooms.isEmpty else {
             networksTask?.cancel()
+            networksTask = nil
+            networksPending = nil
+            networksShown = nil
             networksNode.isHidden = true
+            if networksBusy { networksBusy = false }
             if !networkDrawing.isEmpty { networkDrawing = StudioNetworkDrawing() }
             return
         }
@@ -1197,24 +1205,40 @@ final class ProStudioController: NSObject, ObservableObject {
         if networksNode.parent == nil { roomsNode.addChildNode(networksNode) }
         let key = revision &* 31 &+ level
         if let ready = networksPlan, ready.key == key {
-            if networkDrawing.isEmpty { showNetworks(ready.plan) }
+            if networksShown != key { showNetworks(ready.plan, key: key) }
             return
         }
+        guard networksPending != key else { return }
         networksTask?.cancel()
-        let input = StudioNetworks.input(plans: plans, rooms: rooms, kind: setting.kind)
+        networksPending = key
+        networksBusy = true
+        let input = StudioNetworks.input(plans: plans, rooms: rooms, kind: setting.kind, saved: networkSettings, standard: networkStandard)
         networksTask = Task { [weak self] in
             let made = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.networksPending == key else { return }
+            self.networksPending = nil
+            self.networksBusy = false
             self.networksPlan = (key, made)
-            self.showNetworks(made)
+            self.showNetworks(made, key: key)
         }
     }
 
-    private func showNetworks(_ plan: EngineeringPlan) {
+    /// Схему поменяли на экране «Инженерные сети» (правки, настройки, нормы) — пересчитать.
+    func networksSettingsChanged(_ saved: EngineeringSettings.Saved, standard: EngStandard) {
+        guard saved != networkSettings || standard != networkStandard else { return }
+        networkSettings = saved
+        networkStandard = standard
+        networksPlan = nil
+        networksPending = nil
+        refreshNetworks()
+    }
+
+    private func showNetworks(_ plan: EngineeringPlan, key: Int) {
+        networksShown = key
         networksToken += 1
         networksNode.childNodes.forEach { $0.removeFromParentNode() }
-        networksNode.addChildNode(StudioNetworks.node(plan, rooms: rooms, level: level))
-        networkDrawing = StudioNetworks.drawing(plan, rooms: rooms, level: level, token: networksToken)
+        networksNode.addChildNode(StudioNetworks.node(plan, rooms: rooms, level: level, hidden: networksHidden))
+        networkDrawing = StudioNetworks.drawing(plan, rooms: rooms, level: level, hidden: networksHidden, token: networksToken)
     }
 
     /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
