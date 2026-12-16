@@ -46,10 +46,10 @@ enum StudioNetworks {
     /// Толщина трассы в 3D, м: кабели тонкие, трубы толще, канализация и вентиляция — толще всех.
     static func radius(_ layer: EngLayer) -> CGFloat {
         switch layer {
-        case .power, .lighting, .lowVoltage: return 0.012
-        case .coldWater, .hotWater, .heating, .gas: return 0.018
-        case .sewer: return 0.03
-        case .ventilation: return 0.04
+        case .power, .lighting, .lowVoltage: return 0.028
+        case .coldWater, .hotWater, .heating, .gas: return 0.038
+        case .sewer: return 0.055
+        case .ventilation: return 0.06
         }
     }
 
@@ -158,7 +158,7 @@ enum StudioNetworks {
         }
         for device in plan.devices(level: level) {
             guard let p = mapper.map(device.position, room: device.roomID) else { continue }
-            let box = SCNBox(width: 0.08, height: 0.08, length: 0.08, chamferRadius: 0.02)
+            let box = SCNBox(width: 0.14, height: 0.14, length: 0.14, chamferRadius: 0.035)
             box.materials = [material(device.layer)]
             let dot = SCNNode(geometry: box)
             dot.simdPosition = SIMD3(Float(p.x), Float(max(0.04, device.height)), Float(p.y))
