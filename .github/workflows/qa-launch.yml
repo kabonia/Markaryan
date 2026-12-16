@@ -3,20 +3,26 @@ name: Проверка — запуск и проход по экранам
 # Обычный запуск на симуляторе (без -screenshotRoute, как у пользователя) и проход UI‑тестом (tools/qa-ui):
 # знакомство до конца, пример «Дом в соснах», вкладки Дом/Работы/Деньги/Объекты, свой объект, профиль, поиск,
 # пример с главной, Ника, повторный запуск и простой на главной, прокрутка главной.
-# Замеры (tools/qa-ui/tour.sh, summarize.py): секунды на каждый шаг, CPU приложения и главного потока, зависания
-# главного потока и переходы изнутри приложения (QAPerf, аргумент -qaPerf YES), стеки, вылеты, снимки.
-# Итог — в ветку итогов: speed.txt (скорость), summary.txt (шаги, CPU, вылеты), снимки .jpg, стеки .txt.
+# Замеры (tools/qa-ui/tour.sh, summarize.py, stacks.py): секунды на каждый шаг, CPU приложения и главного потока,
+# зависания главного потока и переходы изнутри приложения (QAPerf, аргумент -qaPerf YES), стеки, вылеты, снимки.
+# Итог — в ветку итогов: speed.txt (скорость), summary.txt (шаги, CPU, вылеты), stacks.txt (стеки коротко), снимки.
 #
-# Запуск: изменить .github/qa-launch.request в одной из веток ниже; строки в нём (все необязательны):
+# Запуск пушем: изменить .github/qa-launch.request в одной из веток ниже; строки в нём (все необязательны):
 #   ref=claude/voice-live      — какую ветку приложения проверять (по умолчанию — эту же);
-#   compare=claude/glass-276   — с чем сравнить: обе собираются и проходятся подряд на одной машине («стало» первым),
-#                                итог — compare.txt и папки after/ и before/;
+#   compare=claude/glass-276   — с чем сравнить на той же машине (итог — compare.txt, папки after/ и before/);
 #   target=launch-voice        — в какую ветку положить итог (по умолчанию launch-check);
-#   config=Debug               — конфигурация сборки (по умолчанию Debug; Release на симуляторе CI собирается >50 мин).
-# Или workflow_dispatch с теми же полями (когда файл есть в основной ветке).
+#   config=Debug               — конфигурация сборки (по умолчанию Debug; Release на CI — около часа на вариант).
+# Или workflow_dispatch с теми же полями: тогда берутся только поля запуска, файл заявки не читается (он мог
+# приехать в ветку слиянием, и прогон сравнился бы не с тем).
+#
+# Сравнение — два круга в обратном порядке (A B B A): разница засчитывается, только если она в одну сторону в обоих.
+#   Круг 1 со стеками: «стало» (после короткого прогрева) — итоги сразу в ветку, затем сборка «было», прогрев,
+#   «было». Круг 2 без профилировщика (sample, подключённый к процессу, сам замедляет запуск): «было», «стало».
+# Итоги пушатся после каждого прохода (токен задания к концу долгого прогона может уже не пускать), а также лежат
+# в журнале задания (сводки и стеки) и в артефакте.
 on:
   push:
-    branches: ['claude/qa-fixes', 'claude/qa-speed', 'claude/qa-speed-base']
+    branches: ['claude/qa-fixes', 'claude/qa-speed', 'claude/qa-speed-base', 'claude/qa-speed-280']
     paths: ['.github/qa-launch.request']
   workflow_dispatch:
     inputs:
@@ -49,13 +55,19 @@ jobs:
         with:
           fetch-depth: 0
       - name: Что проверяем
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_REF: ${{ github.event.inputs.ref }}
+          IN_CMP: ${{ github.event.inputs.compare }}
+          IN_TARGET: ${{ github.event.inputs.target }}
+          IN_CONFIG: ${{ github.event.inputs.config }}
         run: |
-          REF="${{ github.event.inputs.ref }}"; CMP="${{ github.event.inputs.compare }}"
-          TARGET="${{ github.event.inputs.target }}"; CONFIG="${{ github.event.inputs.config }}"
-          if [ -f .github/qa-launch.request ]; then
-            R=$(sed -n 's/^ref=//p' .github/qa-launch.request | head -1); P=$(sed -n 's/^compare=//p' .github/qa-launch.request | head -1)
-            T=$(sed -n 's/^target=//p' .github/qa-launch.request | head -1); C=$(sed -n 's/^config=//p' .github/qa-launch.request | head -1)
-            REF="${REF:-$R}"; CMP="${CMP:-$P}"; TARGET="${TARGET:-$T}"; CONFIG="${CONFIG:-$C}"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            REF="$IN_REF"; CMP="$IN_CMP"; TARGET="$IN_TARGET"; CONFIG="$IN_CONFIG"
+          else
+            f=.github/qa-launch.request
+            REF=$(sed -n 's/^ref=//p' "$f" | head -1); CMP=$(sed -n 's/^compare=//p' "$f" | head -1)
+            TARGET=$(sed -n 's/^target=//p' "$f" | head -1); CONFIG=$(sed -n 's/^config=//p' "$f" | head -1)
           fi
           TARGET="${TARGET:-launch-check}"; CONFIG="${CONFIG:-Debug}"
           if [ -n "$REF" ]; then git fetch -q origin "$REF" && git worktree add -q app FETCH_HEAD; APPDIR=app; else APPDIR=.; fi
@@ -66,7 +78,7 @@ jobs:
           {
             echo "стало: ref=${REF:-${GITHUB_REF_NAME}} sha=$(git -C $APPDIR rev-parse --short HEAD)"
             [ -n "$BASEDIR" ] && echo "было: ref=$CMP sha=$(git -C base rev-parse --short HEAD)"
-            echo "config=$CONFIG tools=$(git rev-parse --short HEAD) $(date -u)"
+            echo "config=$CONFIG event=$EVENT tools=$(git rev-parse --short HEAD) $(date -u)"
           } | tee shots/meta.txt
       - name: Заглушка AIServer.plist
         run: |
@@ -92,18 +104,6 @@ jobs:
           echo "UDID=$UDID" >> $GITHUB_ENV
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
-      - name: Сборка приложения
-        # ONLY_ACTIVE_ARCH=YES: иначе Release для симулятора собирает и arm64, и x86_64.
-        run: |
-          set -o pipefail
-          build() {
-            xcodebuild -project "$1/Markaryan.xcodeproj" -scheme Markaryan -configuration "$CONFIG" \
-              -destination "id=$UDID" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build > "$2.log" 2>&1 \
-              || { grep -E "error:" "$2.log" | sort -u | head -40; tail -5 "$2.log"; exit 1; }
-            tail -2 "$2.log"
-          }
-          build "$APPDIR" dd
-          if [ -n "$BASEDIR" ]; then build "$BASEDIR" ddb; fi
       - name: Сборка UI‑теста
         run: |
           brew install xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -113,25 +113,61 @@ jobs:
             build-for-testing > ../../qa-build.log 2>&1 \
             || { grep -E "error:" ../../qa-build.log | sort -u | head -40; tail -20 ../../qa-build.log; exit 1; }
           tail -3 ../../qa-build.log
-      - name: Проход по экранам
+      - name: Сборка «стало»
+        run: bash tools/qa-ui/build.sh "$APPDIR" dd
+      - name: Круг 1 — «стало», со стеками
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           APP=$(ls -d dd/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
           if [ -n "$BASEDIR" ]; then
-            BASEAPP=$(ls -d ddb/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
-            # «Стало» первым: прогрев машины, если и помогает, то второму проходу — «было».
+            # Прогрев: самый первый проход на машине медленнее любого следующего (система впервые грузит
+            # библиотеки и бандлы специальных возможностей). Короткий проход без замера, в сравнение не идёт.
+            DIAG=0 bash tools/qa-ui/tour.sh "$APP" "$PWD/shots/warmup-after" test1FirstLaunch > /dev/null 2>&1
             bash tools/qa-ui/tour.sh "$APP" "$PWD/shots/after"
-            bash tools/qa-ui/tour.sh "$BASEAPP" "$PWD/shots/before"
-            python3 tools/qa-ui/compare.py shots/before shots/after | tee shots/compare.txt
           else
             bash tools/qa-ui/tour.sh "$APP" "$PWD/shots"
           fi
+          bash tools/qa-ui/publish.sh shots "$TARGET"
+      - name: Сборка «было»
+        if: env.BASEDIR != ''
+        run: bash tools/qa-ui/build.sh "$BASEDIR" ddb
+      - name: Круг 1 — «было», со стеками
+        if: env.BASEDIR != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASEAPP=$(ls -d ddb/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
+          DIAG=0 bash tools/qa-ui/tour.sh "$BASEAPP" "$PWD/shots/warmup-before" test1FirstLaunch > /dev/null 2>&1
+          bash tools/qa-ui/tour.sh "$BASEAPP" "$PWD/shots/before"
+          python3 tools/qa-ui/compare.py shots/before shots/after > shots/compare-1.txt
+          cat shots/compare-1.txt
+          bash tools/qa-ui/publish.sh shots "$TARGET"
+      - name: Круг 2 — без профилировщика, «было» первым
+        if: env.BASEDIR != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP=$(ls -d dd/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
+          BASEAPP=$(ls -d ddb/Build/Products/$CONFIG-iphonesimulator/*.app | head -1)
+          DIAG=0 bash tools/qa-ui/tour.sh "$BASEAPP" "$PWD/shots/before-2"
+          DIAG=0 bash tools/qa-ui/tour.sh "$APP" "$PWD/shots/after-2"
+          python3 tools/qa-ui/compare.py shots/before shots/after shots/before-2 shots/after-2 | tee shots/compare.txt
+          bash tools/qa-ui/publish.sh shots "$TARGET"
       - name: В ветку
         if: always()
-        run: |
-          rm -rf /tmp/out && mkdir -p /tmp/out
-          (cd shots && find . -type f \( -name '*.jpg' -o -name '*.txt' -o -name '*.tsv' -o -name '*.log' \) ! -name '.*' ! -path '*.xcresult/*' \
-            -exec sh -c 'mkdir -p "/tmp/out/$(dirname "$1")" && cp "$1" "/tmp/out/$1"' _ {} \;)
-          cd /tmp/out && git init -q && git checkout -q -b "$TARGET"
-          git config user.name "qa-launch"; git config user.email "qa-launch@users.noreply.github.com"
-          git add -A && git commit -qm "Проверка запуска и прохода по экранам"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/qa-ui/publish.sh shots "$TARGET"
+      - name: Артефакт
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-${{ env.TARGET }}
+          path: |
+            shots/**/*.txt
+            shots/**/*.tsv
+            shots/**/*.log
+            shots/**/*.jpg
+          if-no-files-found: ignore
+          retention-days: 14

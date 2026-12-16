@@ -1,4 +1,4 @@
 compare=claude/qa-speed-base
-target=launch-speed-ab
-config=Debug
-# Wed Dec 16 02:22:44 UTC 2026
+target=launch-speed-280
+config=Release
+# 280 (эта ветка) против базы, два круга A B B A: Wed Dec 16 07:21:31 UTC 2026

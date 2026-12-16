@@ -2,16 +2,19 @@
 # Один проход UI‑теста (tools/qa-ui) по приложению на симуляторе: CPU приложения и главного потока раз в секунду,
 # стеки (первые 6 с каждого запуска, зависания главного потока дольше 2 с, простой на главной по запросу теста,
 # загрузка >85 % шесть секунд подряд), отчёты о вылетах, замеры изнутри приложения (QAPerf) и сводки.
-#   tour.sh <путь к .app> <папка итогов>
+#   tour.sh <путь к .app> <папка итогов> [тест, например test1FirstLaunch — только он]
+# DIAG=0 — без стеков: профилировщик `sample`, подключённый к процессу, сам замедляет загрузку библиотек (dyld ждёт
+# его на каждой) и держит блокировку загрузчика — запуск и первые переходы под ним медленнее. Время для сравнения
+# честнее мерить без него, стеки — отдельным проходом.
 # Нужны: UDID (загруженный симулятор), собранный тест (ddqa, build-for-testing). Приложение ставится заново —
 # первый запуск каждого прохода холодный.
 set -u
-APP="$1"; OUT="$2"
+APP="$1"; OUT="$2"; ONLY="${3:-}"; DIAG="${DIAG:-1}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 EXE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")
-echo "BID=$BID EXE=$EXE OUT=$OUT"
+echo "BID=$BID EXE=$EXE OUT=$OUT ONLY=${ONLY:-все} DIAG=$DIAG $(date -u +%H:%M:%S)"
 xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
 xcrun simctl uninstall "$UDID" "$BID" 2>/dev/null || true
 xcrun simctl install "$UDID" "$APP"
@@ -27,12 +30,12 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
   while true; do
     PID=$(pgrep -f "$EXE.app/$EXE" | head -1)
     # Новый процесс — стек за первые 6 с запуска (до трёх запусков): заставка и сборка главной.
-    if [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
+    if [ "$DIAG" = 1 ] && [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
       seen="$PID"; starts=$((starts+1))
       sample "$PID" 6 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
     fi
     n=$(grep -c "hang-start" "$PERF" 2>/dev/null || true); n=${n:-0}
-    if [ -n "$PID" ] && [ "$n" -gt "$hangs" ] && [ $hangsamples -lt 16 ]; then
+    if [ "$DIAG" = 1 ] && [ -n "$PID" ] && [ "$n" -gt "$hangs" ] && [ $hangsamples -lt 16 ]; then
       hangs=$n; hangsamples=$((hangsamples+1))
       sample "$PID" 4 -file "$OUT/hang-sample-$hangsamples.txt" >/dev/null 2>&1 &
     fi
@@ -40,7 +43,7 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
     for req in "$OUT"/sample-request-*; do
       [ -f "$req" ] || continue
       name="${req##*/sample-request-}"; rm -f "$req"
-      [ -n "$PID" ] && sample "$PID" 5 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+      [ "$DIAG" = 1 ] && [ -n "$PID" ] && sample "$PID" 5 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
     done
     if [ -n "$PID" ]; then
       CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
@@ -48,7 +51,7 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
       MAIN=$(ps -M -p "$PID" 2>/dev/null | awk 'NR==2{print $4}')
       echo "$(date +%s) ${CPU:-0} ${RSS:-0} $PID ${MAIN:-0}" >> "$OUT/cpu.tsv"
       if [ "${CPU%.*}" -gt 85 ] 2>/dev/null; then hot=$((hot+1)); else hot=0; fi
-      if [ $hot -ge 6 ] && [ $samples -lt 4 ]; then
+      if [ "$DIAG" = 1 ] && [ $hot -ge 6 ] && [ $samples -lt 4 ]; then
         samples=$((samples+1)); hot=0
         sample "$PID" 3 -file "$OUT/sample-$(date +%s).txt" >/dev/null 2>&1 || true
       fi
@@ -59,8 +62,10 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
   done
 ) &
 CPUPID=$!
+FILTER=()
+[ -n "$ONLY" ] && FILTER=(-only-testing:"QAUITests/LaunchTourTests/$ONLY")
 TEST_RUNNER_QA_OUT="$OUT" TEST_RUNNER_QA_BID="$BID" xcodebuild test-without-building \
-  -project "$HERE/QAUI.xcodeproj" -scheme QAUI -destination "id=$UDID" -derivedDataPath ddqa \
+  -project "$HERE/QAUI.xcodeproj" -scheme QAUI -destination "id=$UDID" -derivedDataPath ddqa ${FILTER[@]+"${FILTER[@]}"} \
   -resultBundlePath "$OUT.xcresult" > "$OUT/.qa-test.log" 2>&1
 echo "xcodebuild test exit: $?" | tee "$OUT/test-exit.txt"
 kill $CPUPID $LOGPID 2>/dev/null || true
@@ -79,10 +84,13 @@ comm -13 <(sort "$OUT/.before-reports") <(sort "$OUT/.after-reports") | while re
   [ -n "$f" ] && cp ~/Library/Logs/DiagnosticReports/"$f" "$OUT/crash-$f.txt"
 done
 python3 "$HERE/summarize.py" "$OUT"
-for f in "$OUT"/hang-sample-*.txt "$OUT"/idle-sample-*.txt; do
-  [ -f "$f" ] || continue
-  echo "===== СТЕК: самое частое на вершине ($f)"
-  awk '/Sort by top of stack/{p=1} p' "$f" | head -30 | cut -c1-200
-done
+# Стеки коротко (stacks.py): чем занят главный поток и на каком потоке горячие функции, с вызывающими. Пишется в
+# stacks.txt и в журнал задания — на случай, если итоги не доедут в ветку.
+SAMPLES=$(ls "$OUT"/launch-sample-*.txt "$OUT"/hang-sample-*.txt "$OUT"/idle-sample-*.txt "$OUT"/sample-*.txt 2>/dev/null)
+if [ -n "$SAMPLES" ]; then
+  # shellcheck disable=SC2086
+  python3 "$HERE/stacks.py" $SAMPLES > "$OUT/stacks.txt" 2>&1 || true
+  echo "===== СТЕКИ ($OUT)"; cat "$OUT/stacks.txt"
+fi
 for f in "$OUT"/*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 800 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
 exit 0
