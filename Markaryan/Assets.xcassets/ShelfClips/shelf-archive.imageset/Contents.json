@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "shelf-archive.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

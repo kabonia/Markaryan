@@ -216,7 +216,7 @@ struct MaketObjectsView: View {
     private func action(_ icon: String, _ title: String, run: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 7) {
-                MaketGlassIcon(name: icon, size: 54)
+                MaketShelfClipIcon(name: icon, size: 54, playing: true)
                 Text(title.tr).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
@@ -295,7 +295,7 @@ struct MaketObjectsView: View {
     private func newOption(_ way: NewWay, icon: String, title: String, note: String) -> some View {
         Button { Haptics.tap(); newWay = way; newName = ""; naming = true } label: {
             VStack(spacing: 0) {
-                MaketGlassIcon(name: icon, size: 58)
+                MaketShelfClipIcon(name: icon, size: 58, playing: true)
                 Text(title.tr).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.75).padding(.top, 8)
                 Text(note.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
@@ -364,7 +364,7 @@ struct MaketObjectsView: View {
         Button { Haptics.tap(); action() } label: {
             // Название и подпись — друг под другом: в любом языке и на узком экране подпись не обрезается.
             HStack(spacing: 12) {
-                MaketGlassIcon(name: icon, size: 40)
+                MaketShelfClipIcon(name: icon, size: 40, playing: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -399,7 +399,7 @@ struct MaketObjectArchiveView: View {
                 }
                 ForEach(archived) { workspace in
                     HStack(spacing: 12) {
-                        MaketGlassIcon(name: "archive", size: 44)
+                        MaketShelfClipIcon(name: "archive", size: 44, playing: true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(workspace.displayName).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                             Text(MaketPath(workspace: workspace).stepLine).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)

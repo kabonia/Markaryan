@@ -243,6 +243,15 @@ struct MaketGlassShelf: View {
     var startIndex = 0
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Полка на экране: на iOS 18+ — по прокрутке, раньше — пока открыт экран.
+    @State private var onScreen = false
+
+    /// Ролики играют на всех плитках полки, пока она на экране; ушла с экрана, «Уменьшение движения» или
+    /// энергосбережение — плитки стоят на кадре с итогом, плееров нет.
+    private var playing: Bool {
+        onScreen && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -262,7 +271,8 @@ struct MaketGlassShelf: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     Button { Haptics.tap(); item.action() } label: {
                         VStack(spacing: 0) {
-                            MaketGlassIcon(name: item.icon, size: 64, badge: item.badge, delay: Double(startIndex + index) * 0.35)
+                            MaketShelfClipIcon(name: item.icon, size: 64, badge: item.badge,
+                                               delay: Double(startIndex + index) * 0.35, playing: playing)
                             Text(item.title.tr).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.75)
                                 .padding(.top, 8)
@@ -290,6 +300,79 @@ struct MaketGlassShelf: View {
                 .allowsHitTesting(false)
         }
         .maketGlass(radius: 26)
+        .modifier(MaketShelfVisibility(visible: $onScreen))
+    }
+}
+
+// MARK: - Ролики на полках
+
+/// Ролики функций на полках: `DemoRenders/shelf-<значок>.mp4` (192×192, ровно 4 с, без звука) и его последний
+/// кадр с итогом (готовая модель, обставленная комната, галочка) — картинка `shelf-<значок>` (папка ShelfClips).
+enum MaketShelfClip {
+    static func name(_ icon: String) -> String { "shelf-" + icon }
+
+    static func exists(_ icon: String) -> Bool { LiveClips.exists(name(icon)) }
+}
+
+/// Плитка функции на полке: короткий ролик о том, что делает функция, вместо стеклянного значка — на том же
+/// месте и того же размера. Пока ролик не играет (полка вне экрана, «Уменьшение движения», энергосбережение) —
+/// его последний кадр: по нему видно, для чего функция. Играет через `TileClipView` по кругу.
+/// Нет ролика — прежний стеклянный значок.
+struct MaketShelfClipIcon: View {
+    let name: String
+    var size: CGFloat = 64
+    var badge: Int = 0
+    var delay: Double = 0
+    var playing = false
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if MaketShelfClip.exists(name) {
+            let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            let clip = MaketShelfClip.name(name)
+            ZStack {
+                Image(clip).resizable().interpolation(.high).scaledToFill()
+                if playing {
+                    TileClipView(clip) { Color.clear }
+                        .transition(.opacity)
+                }
+                if scheme == .dark {
+                    Color.black.opacity(0.12).allowsHitTesting(false)
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.Glass.edge, lineWidth: 1))
+            .shadow(color: Theme.Glass.iconShadow, radius: 11, x: 0, y: 10)
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text(verbatim: badge > 99 ? "99+" : "\(badge)")
+                        .font(.system(size: 11, weight: .heavy)).foregroundStyle(Color.white)
+                        .padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19)
+                        .background(Theme.danger, in: Capsule())
+                        .offset(x: 4, y: -4)
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            MaketGlassIcon(name: name, size: size, badge: badge, delay: delay)
+        }
+    }
+}
+
+/// Полка на экране: на iOS 18+ — по прокрутке (ушла из вида — ролик стоит, плеер отдан), раньше — по появлению.
+private struct MaketShelfVisibility: ViewModifier {
+    @Binding var visible: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollVisibilityChange(threshold: 0.3) { visible = $0 }
+        } else {
+            content
+                .onAppear { visible = true }
+                .onDisappear { visible = false }
+        }
     }
 }
 

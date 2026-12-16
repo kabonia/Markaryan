@@ -347,7 +347,7 @@ struct MaketObjectEmptyCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            MaketGlassIcon(name: icon, size: 72)
+            MaketShelfClipIcon(name: icon, size: 72, playing: true)
             Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
