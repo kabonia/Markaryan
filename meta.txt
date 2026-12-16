@@ -1,0 +1,3 @@
+стало: ref=claude/release-279 sha=ae93820
+было: ref=claude/release-278 sha=4eebb6d
+config=Release tools=4ed9997 Wed Dec 16 04:34:54 UTC 2026
