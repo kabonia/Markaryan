@@ -220,6 +220,10 @@ for section in ["AR", "EOM", "VK", "OV"] {
 }
 check(byParts.map(\.code) == wholeSet.map(\.code) && byParts.map(\.title) == wholeSet.map(\.title) && byParts.map(\.count) == wholeSet.map(\.count),
       "sections one by one = the whole set")
+// Кабели одной трассы — одна выноска со списком групп («гр.3, 5, 7 — …»); у групп из выноски нет своих подписей.
+let powerPlan = sheets.first { $0.kind == "eom-power" }
+let powerTexts = (powerPlan?.views.flatMap(\.items) ?? []).compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
+check(powerTexts.contains { $0.hasPrefix("гр.") && $0.contains(", ") && $0.contains(" — ") }, "bundle leader lists several groups")
 let engKinds = Set(sheets.map(\.kind))
 for k in ["eom-low", "eom-norms", "eom-spec", "vk-norms", "vk-spec", "ov-plan", "ov-norms", "ov-spec"] { check(engKinds.contains(k), "set has \(k)") }
 // Однолинейная схема: вводной QF1, групповые УЗО QD, все группы щита.
