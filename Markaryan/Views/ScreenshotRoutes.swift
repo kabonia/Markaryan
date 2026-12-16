@@ -116,7 +116,7 @@ enum ScreenshotRoute {
         } else if route == "docsnew" {
             DocEstimateNewView()
         } else if route == "splash" {
-            SplashView(revealed: true)
+            SplashView(revealed: true, still: true)
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
