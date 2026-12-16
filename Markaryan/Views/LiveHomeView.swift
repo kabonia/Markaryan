@@ -469,6 +469,9 @@ struct LiveHomeView: View {
         case 1: showPlanFromImage = true
         case 2: showSketch = true
         case 3: showPhotoDesign = true
+        case 4: openStudioOrDemo()
+        case 5: openWalk()
+        case 7: open("engineering")
         default: showDemo = true
         }
     }

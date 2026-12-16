@@ -387,26 +387,37 @@ private struct LivePeekCard: View {
 
 enum HowToClip {
     static let name = "howto"
-    /// Длина одного сюжета в ролике, с.
-    static let segment: Double = 5
 
     struct Step {
         let title: String
         let text: String
+        /// Длина сюжета в ролике, с.
+        let length: Double
     }
 
     static let steps: [Step] = [
-        Step(title: "Скан комнаты", text: "Проведите телефоном по комнате — LiDAR построит 3D‑план."),
-        Step(title: "План по фото", text: "Сфотографируйте план — ИИ превратит его в 3D."),
-        Step(title: "Нарисовать комнату", text: "Нарисуйте стены пальцем — комната станет объёмной."),
-        Step(title: "Дизайн по фото", text: "Снимите пустую комнату — ИИ подберёт мебель и стиль."),
-        Step(title: "Дом снаружи", text: "Посмотрите дом в 3D ещё до стройки."),
-        Step(title: "Готовый интерьер", text: "Увидьте интерьер до начала ремонта.")
+        Step(title: "Скан комнаты", text: "Проведите телефоном по комнате — LiDAR построит 3D‑план.", length: 5),
+        Step(title: "План по фото", text: "Сфотографируйте план — ИИ превратит его в 3D.", length: 5),
+        Step(title: "Нарисовать комнату", text: "Нарисуйте стены пальцем — комната станет объёмной.", length: 5),
+        Step(title: "Дизайн по фото", text: "Снимите пустую комнату — ИИ подберёт мебель и стиль.", length: 5),
+        Step(title: "Студия 2D и 3D", text: "«Дом в соснах»: план в 2D, дом в 3D и в разрезе.", length: 8),
+        Step(title: "Прогулки и кино", text: "Пройдите по дому, с рендером и как в кино — видео для соцсетей.", length: 9),
+        Step(title: "Дом снаружи", text: "Посмотрите дом в 3D ещё до стройки.", length: 5),
+        Step(title: "Чертежи и сети", text: "Чертежи по нормам и разводка сетей — готовы к печати.", length: 6)
     ]
+
+    /// Начало каждого сюжета в ролике, с.
+    static let starts: [Double] = steps.indices.map { i in steps[..<i].reduce(0) { $0 + $1.length } }
+
+    /// Номер сюжета, который идёт на этой секунде.
+    static func step(at seconds: Double) -> Int {
+        guard seconds.isFinite else { return 0 }
+        return max(0, (starts.lastIndex { $0 <= seconds + 0.01 }) ?? 0)
+    }
 }
 
 struct HowItWorksCard: View {
-    /// Открыть сюжет по номеру (0…5).
+    /// Открыть сюжет по номеру (см. `HowToClip.steps`).
     let open: (Int) -> Void
 
     @State private var step = 0
@@ -507,10 +518,10 @@ final class HowToPlayerView: UIView {
             // время плеера не определено (NaN) — Int(NaN) уронил бы приложение, поэтому только конечное.
             guard onStep != nil else { return }
             let seconds = player.currentTime().seconds
-            let current = seconds.isFinite ? Int(seconds / HowToClip.segment) : -1
-            if current != step {
+            let current = seconds.isFinite ? HowToClip.step(at: seconds) : -1
+            if current != step, HowToClip.starts.indices.contains(step) {
                 reported = step
-                player.seek(to: CMTime(seconds: Double(step) * HowToClip.segment + 1.5, preferredTimescale: 600),
+                player.seek(to: CMTime(seconds: HowToClip.starts[step] + 1.5, preferredTimescale: 600),
                             toleranceBefore: .zero, toleranceAfter: .zero)
             }
         }
@@ -535,7 +546,7 @@ final class HowToPlayerView: UIView {
         playerLayer.player = queue
         timeObserver = queue.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
             guard let self, time.seconds.isFinite else { return }
-            let s = min(max(Int(time.seconds / HowToClip.segment), 0), HowToClip.steps.count - 1)
+            let s = min(HowToClip.step(at: time.seconds), HowToClip.steps.count - 1)
             guard s != self.reported else { return }
             self.reported = s
             self.onStep?(s)
