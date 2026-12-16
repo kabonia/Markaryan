@@ -416,6 +416,11 @@ for (name, plans) in [("ground floor", villa.onLevel(0).rooms), ("whole house", 
     check(general.allSatisfy { (1...6).contains($0) }, "Demo house, \(name): one to six ceiling lights per room \(general)")
 }
 check(flat.issues.allSatisfy { $0.severity != .error }, "Apartment: no check errors \(flat.issues.filter { $0.severity == .error }.map(\.code))")
+for standard in EngStandard.allCases {
+    let made = Engineering.plan(EngineeringInput(plans: villa.onLevel(0).rooms, kind: .house, standard: standard))
+    let errors = made.issues.filter { $0.severity == .error }.map(\.code)
+    check(errors.isEmpty, "Demo house by \(standard.rawValue) rules: no check errors \(errors)")
+}
 
 // MARK: Модель для чертежей (протокол чертежей DrawingEngineeringSource)
 
