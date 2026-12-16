@@ -1,0 +1,1 @@
+ref=claude/qa-speed config=Debug sha=3828809 tools=3828809 Wed Dec 16 01:52:53 UTC 2026
