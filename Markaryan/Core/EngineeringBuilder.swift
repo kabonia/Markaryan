@@ -1042,13 +1042,27 @@ enum EngElectric {
                 let top = door.height + (door.elevation ?? 0) + 0.05
                 // Датчик открытия — над проёмом у края, провод подходит по стене сбоку от проёма (не ближе 100 мм).
                 let along = door.end - door.start
-                // У края проёма, где стена (не окно в пол рядом с дверью).
-                let edges = [door.end + along * (0.12 / max(door.length, 0.01)), door.start - along * (0.12 / max(door.length, 0.01))]
-                    .map { MEPGeometry.project($0, on: room.outline).point }
+                // У края проёма, где стена (не окно в пол рядом с дверью), и не ближе 8 см к силовым точкам: провод датчика
+                // не идёт рядом с силовым спуском (слаботочка — не ближе 50 мм к силовому кабелю).
+                let unit: PlanPoint = along * (1 / max(door.length, 0.01))
+                var edges: [PlanPoint] = []
+                for offset in [0.12, 0.25, 0.4] {
+                    edges.append(MEPGeometry.project(door.end + unit * offset, on: room.outline).point)
+                    edges.append(MEPGeometry.project(door.start - unit * offset, on: room.outline).point)
+                }
                 let openings = room.plan.doors.filter { $0.id != door.id } + room.plan.windows
-                let edge = edges.first { e in !openings.contains { MEPGeometry.distance(e, toSegment: $0.start, $0.end) < 0.12 } } ?? edges[0]
+                func onWall(_ e: PlanPoint) -> Bool { !openings.contains { MEPGeometry.distance(e, toSegment: $0.start, $0.end) < 0.12 } }
+                func free(_ e: PlanPoint) -> Bool {
+                    let byPower = taken.contains { $0.distance(to: e) < 0.08 } || panel.position.distance(to: e) < 0.2
+                    return onWall(e) && !byPower
+                }
+                let edge = edges.first(where: free) ?? edges.first(where: onWall) ?? edges[0]
+                // Не выше зоны слаботочки: при двери почти до потолка датчик — на высоте трассы, без спуска рядом с силовым.
+                let storey = rooms.filter { $0.level == room.level }
+                let lowCeiling: Double = storey.map(\.ceiling).min() ?? room.ceiling
+                let lowZone = EngElectric.routeHeight(ceiling: lowCeiling, rooms: storey, below: EngElectric.lowZone, raised: 0.05)
                 out.append(EngDevice(id: "lv-door", kind: .doorContact, roomID: room.id, level: room.level, position: edge,
-                                     height: min(top, room.ceiling - 0.2), purpose: "входная дверь", movable: false))
+                                     height: min(top, lowZone, room.ceiling - 0.05), purpose: "входная дверь", movable: false))
                 // Датчик движения — в углу прихожей напротив входа, под потолком.
                 let far = room.outline.max { $0.distance(to: middle) < $1.distance(to: middle) } ?? middle
                 let spot = EngWalls.along(far, by: 0.2, in: room) ?? far
