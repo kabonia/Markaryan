@@ -242,9 +242,11 @@ struct EngineeringScreen: View {
             let wide = sizeClass == .regular && geo.size.width >= 760
             let sideWidth: CGFloat = wide ? min(420, geo.size.width * 0.38) : 0
             let sheetHeight: CGFloat = wide ? 0 : (expanded ? geo.size.height * 0.6 : 176)
+            // iPad: план — левее колонки кнопок (66 + отступы 12); iPhone: по ширине экрана, кнопки поверх.
+            let toolsSpace: CGFloat = wide ? 90 : 12
             ZStack(alignment: .top) {
                 MeshBackground(intensity: 0.55, drifting: false)
-                canvas(insets: EdgeInsets(top: 150, leading: 12, bottom: sheetHeight + 12, trailing: sideWidth + (wide ? 24 : 12)))
+                canvas(insets: EdgeInsets(top: 150, leading: 12, bottom: sheetHeight + 12, trailing: sideWidth + toolsSpace))
                 VStack(spacing: 10) {
                     topBar
                     controls
