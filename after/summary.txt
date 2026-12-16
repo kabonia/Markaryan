@@ -1,0 +1,62 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		0/0	0	
+01-cold-launch-first-screen	4	10.74 s 	0/0	0	
+01-launch	4	ok	19/92	381	
+02-onboarding-last	4	ok	24/24	283	
+03-onboarding-to-demo-object	4	11.77 s 	0/0	0	
+03-demo-object	4	ok	0/0	0	
+04-nika-object-open	4	2.20 s 	0/0	0	
+04-nika-object	4	ok	45/45	316	
+04-nika-object-3s	4	ok	32/64	327	
+04-nika-object-closed	4	ok	0/0	326	
+05-demo-exit	4	6.72 s 	58/58	341	
+05-demo-exit	4	ok	2/2	338	
+start-tabs	4		62/115	418	
+start-tabs	4	ok	2/2	392	
+00-baseline-tap	4	1.85 s 	79/118	402	
+06-tab-Работы	4	5.71 s 	0/0	0	
+06-tab-Работы	4	ok	59/78	397	
+06-tab-Работы-scrolled	4	ok	49/92	417	
+06-tab-Деньги	4	4.64 s 	0/0	0	
+06-tab-Деньги	4	ok	33/44	409	
+06-tab-Деньги-scrolled	4	ok	48/103	412	
+06-tab-Объекты	4	3.48 s 	0/0	0	
+06-tab-Объекты	4	ok	10/10	388	
+06-tab-Объекты-scrolled	4	ok	27/39	388	
+06-tab-Дом	4	3.92 s 	0/0	0	
+06-tab-Дом	4	ok	52/65	401	
+06-tab-Дом-scrolled	4	ok	41/71	359	
+07-objects-open-object	4	3.42 s 	0/0	0	
+07-objects-open-object	4	ok	38/44	339	
+start-profile	4		77/100	417	
+start-profile	4	ok	34/66	391	
+08-profile	4	5.72 s 	0/0	0	
+08-profile	4	ok	49/91	393	
+08-profile-scrolled	4	ok	0/0	0	
+08-profile-closed	4	ok	66/92	386	
+09-search-open	4	3.62 s 	0/0	0	
+09-search	4	ok	18/18	345	
+09-search-results	4	1.46 s 	0/0	0	
+09-search-typed	4	ok	0/0	0	
+09-search-closed	4	ok	8/15	339	
+start-example	4		106/148	368	
+start-example	4	ok	72/107	372	
+10-object-open	4	40.81 s TIMEOUT	53/60	386	
+11-nika-home-open	4	2.39 s 	0/0	0	
+11-nika-home	4	ok	6/15	384	
+11-nika-home-3s	4	ok	43/43	383	
+11-nika-home-closed	4	ok	0/0	381	
+12-relaunch-start	4		102/112	327	
+12-relaunch-to-home	4	7.96 s 	0/0	0	
+12-relaunch-2s	4	ok	2/2	363	
+12-relaunch-5s	4	ok	14/16	363	
+12-relaunch-10s	4	ok	12/35	366	
+13-idle-start	4		0/1	364	
+sample-home-idle	4		0/1	364	
+13-idle-20s	4	ok	0/0	0	
+END	4		82/121	395	
+20-scroll-start	4		72/102	451	
+20-scroll-end	4		2/4	379	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: нет

@@ -1,0 +1,3 @@
+стало: ref=claude/qa-speed sha=3e0b750
+было: ref=claude/qa-speed-base sha=6efcd5f
+config=Debug tools=3e0b750 Wed Dec 16 02:45:42 UTC 2026

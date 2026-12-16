@@ -1,0 +1,927 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.01s Start Test at 2026-12-16 03:15:30.560
+    t =     0.50s Set Up
+2026-12-16 03:15:31.340129+0000 QAUITests-Runner[59236:149985] QA-STEP 1797390931.259964	00-launch-start	1	
+    t =     0.79s Open com.sochiart.markaryan
+    t =     0.79s     Launch com.sochiart.markaryan
+    t =     4.13s         Setting up automation session
+    t =     4.49s         Wait for com.sochiart.markaryan to idle
+    t =     6.60s Checking existence of `"Дальше" Button`
+    t =     6.79s Checking existence of `"Дальше" Button`
+    t =     6.88s Checking existence of `"Дальше" Button`
+    t =     6.96s Checking existence of `"Дальше" Button`
+    t =     7.02s Checking existence of `"Дальше" Button`
+    t =     7.11s Checking existence of `"Дальше" Button`
+    t =    10.40s Find the "Дальше" Button
+2026-12-16 03:15:41.678629+0000 QAUITests-Runner[59236:149985] QA-STEP 1797390941.677703	01-cold-launch-first-screen	4	10.19 s 
+    t =    11.18s Checking existence of `Alert (First Match)`
+2026-12-16 03:15:42.286684+0000 QAUITests-Runner[59236:149985] QA-STEP 1797390942.286288	01-launch	4	ok
+    t =    12.40s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =    15.21s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =    22.73s Waiting 8.0s for "Дальше" Button to exist
+    t =    23.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    23.81s         Checking existence of `"Дальше" Button`
+    t =    23.85s Find the "Дальше" Button
+    t =    23.97s Tap "Дальше" Button
+    t =    23.97s     Wait for com.sochiart.markaryan to idle
+    t =    24.00s     Find the "Дальше" Button
+    t =    24.04s     Check for interrupting elements affecting "Дальше" Button
+    t =    24.47s     Synthesize event
+    t =    24.93s     Wait for com.sochiart.markaryan to idle
+    t =    26.62s Waiting 8.0s for "Дальше" Button to exist
+    t =    27.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    27.63s         Checking existence of `"Дальше" Button`
+    t =    27.66s Find the "Дальше" Button
+    t =    27.74s Tap "Дальше" Button
+    t =    27.74s     Wait for com.sochiart.markaryan to idle
+    t =    27.75s     Find the "Дальше" Button
+    t =    27.82s     Check for interrupting elements affecting "Дальше" Button
+    t =    28.27s     Synthesize event
+    t =    28.96s     Wait for com.sochiart.markaryan to idle
+    t =    30.73s Waiting 8.0s for "Дальше" Button to exist
+    t =    31.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    31.76s         Checking existence of `"Дальше" Button`
+    t =    31.80s Find the "Дальше" Button
+    t =    31.89s Tap "Дальше" Button
+    t =    31.89s     Wait for com.sochiart.markaryan to idle
+    t =    31.90s     Find the "Дальше" Button
+    t =    31.96s     Check for interrupting elements affecting "Дальше" Button
+    t =    32.28s     Synthesize event
+    t =    32.77s     Wait for com.sochiart.markaryan to idle
+    t =    34.43s Waiting 8.0s for "Дальше" Button to exist
+    t =    35.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    35.45s         Checking existence of `"Дальше" Button`
+    t =    35.47s Find the "Дальше" Button
+    t =    35.54s Tap "Дальше" Button
+    t =    35.54s     Wait for com.sochiart.markaryan to idle
+    t =    35.54s     Find the "Дальше" Button
+    t =    35.55s     Check for interrupting elements affecting "Дальше" Button
+    t =    35.72s     Synthesize event
+    t =    36.08s     Wait for com.sochiart.markaryan to idle
+    t =    37.85s Waiting 8.0s for "Дальше" Button to exist
+    t =    38.91s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    38.91s         Checking existence of `"Дальше" Button`
+    t =    38.95s Find the "Дальше" Button
+    t =    39.03s Tap "Дальше" Button
+    t =    39.03s     Wait for com.sochiart.markaryan to idle
+    t =    39.03s     Find the "Дальше" Button
+    t =    39.06s     Check for interrupting elements affecting "Дальше" Button
+    t =    39.35s     Synthesize event
+    t =    39.87s     Wait for com.sochiart.markaryan to idle
+    t =    41.45s Waiting 8.0s for "Дальше" Button to exist
+    t =    42.51s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    42.51s         Checking existence of `"Дальше" Button`
+    t =    42.54s Find the "Дальше" Button
+    t =    42.60s Tap "Дальше" Button
+    t =    42.60s     Wait for com.sochiart.markaryan to idle
+    t =    42.61s     Find the "Дальше" Button
+    t =    42.66s     Check for interrupting elements affecting "Дальше" Button
+    t =    42.91s     Synthesize event
+    t =    43.26s     Wait for com.sochiart.markaryan to idle
+    t =    44.89s Waiting 8.0s for "Дальше" Button to exist
+    t =    45.91s     Checking `Expect predicate `existsNoRetry == 1` for object "Дальше" Button`
+    t =    45.91s         Checking existence of `"Дальше" Button`
+    t =    46.03s Find the "Дальше" Button
+    t =    46.09s Tap "Дальше" Button
+    t =    46.09s     Wait for com.sochiart.markaryan to idle
+    t =    46.10s     Find the "Дальше" Button
+    t =    46.12s     Check for interrupting elements affecting "Дальше" Button
+    t =    46.35s     Synthesize event
+    t =    46.67s     Wait for com.sochiart.markaryan to idle
+    t =    48.36s Checking existence of `Alert (First Match)`
+2026-12-16 03:16:19.000308+0000 QAUITests-Runner[59236:149985] QA-STEP 1797390978.9980478	02-onboarding-last	4	ok
+    t =    48.92s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =    50.96s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =    51.58s Waiting 5.0s for "Дом в соснах" Button to exist
+    t =    52.66s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом в соснах" Button`
+    t =    52.66s         Checking existence of `"Дом в соснах" Button`
+    t =    53.03s         Capturing element debug description
+    t =    53.64s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом в соснах" Button`
+    t =    53.64s         Checking existence of `"Дом в соснах" Button`
+    t =    54.03s         Capturing element debug description
+    t =    54.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом в соснах" Button`
+    t =    54.63s         Checking existence of `"Дом в соснах" Button`
+    t =    54.98s         Capturing element debug description
+    t =    55.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом в соснах" Button`
+    t =    55.61s         Checking existence of `"Дом в соснах" Button`
+    t =    55.97s         Capturing element debug description
+    t =    56.58s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом в соснах" Button`
+    t =    56.58s         Checking existence of `"Дом в соснах" Button`
+    t =    56.88s         Capturing element debug description
+    t =    56.88s     Checking existence of `"Дом в соснах" Button`
+    t =    57.24s Collecting debug information to assist test failure triage
+    t =    57.24s     Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =    57.64s Waiting 0.5s for Any (First Match) to exist
+    t =    58.14s     Checking existence of `Any (First Match)`
+    t =    58.27s Find the Any (First Match)
+    t =    58.44s Tap "Дом в соснах" StaticText
+    t =    58.44s     Wait for com.sochiart.markaryan to idle
+    t =    58.45s     Find the "Дом в соснах" StaticText
+    t =    58.66s     Check for interrupting elements affecting "Дом в соснах" StaticText
+    t =    59.06s     Synthesize event
+    t =    59.72s     Wait for com.sochiart.markaryan to idle
+    t =    59.84s Checking existence of `StaticText (First Match)`
+    t =    60.26s Checking existence of `StaticText (First Match)`
+    t =    60.83s Checking existence of `StaticText (First Match)`
+    t =    91.89s Checking existence of `StaticText (First Match)` (retry 1)
+2026-12-16 03:17:06.688445+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391026.666183	03-onboarding-to-demo-object	4	44.53 s TIMEOUT
+    t =    96.62s Waiting 4.0s for "Не сейчас" Button to exist
+    t =    97.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Не сейчас" Button`
+    t =    97.64s         Checking existence of `"Не сейчас" Button`
+    t =   100.92s         Capturing element debug description
+    t =   100.93s     Checking existence of `"Не сейчас" Button`
+    t =   101.03s Find the "Не сейчас" Button
+    t =   101.52s Tap "Не сейчас" Button
+    t =   101.53s     Wait for com.sochiart.markaryan to idle
+    t =   101.63s     Find the "Не сейчас" Button
+    t =   101.66s     Check for interrupting elements affecting "Не сейчас" Button
+    t =   102.21s     Synthesize event
+    t =   102.60s     Wait for com.sochiart.markaryan to idle
+    t =   104.73s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:15.514814+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391035.514118	03-demo-object	4	ok
+    t =   105.34s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   106.02s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   106.19s Waiting 6.0s for "Спросить Нику" Button to exist
+    t =   107.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Спросить Нику" Button`
+    t =   107.21s         Checking existence of `"Спросить Нику" Button`
+    t =   107.28s Find the "Спросить Нику" Button
+    t =   107.36s Tap "Спросить Нику" Button
+    t =   107.36s     Wait for com.sochiart.markaryan to idle
+    t =   107.37s     Find the "Спросить Нику" Button
+    t =   107.41s     Check for interrupting elements affecting "Спросить Нику" Button
+    t =   107.48s     Synthesize event
+    t =   107.83s     Wait for com.sochiart.markaryan to idle
+    t =   108.11s Checking existence of `StaticText (First Match)`
+    t =   108.15s Checking existence of `StaticText (First Match)`
+    t =   108.21s Find the StaticText (First Match)
+2026-12-16 03:17:19.028910+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391039.028796	04-nika-object-open	4	2.29 s 
+    t =   108.48s Checking existence of `Alert (First Match)`
+    t =   108.54s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:19.300676+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391039.300597	04-nika-object	4	ok
+    t =   109.18s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   110.24s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   113.44s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:24.191923+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391044.191804	04-nika-object-3s	4	ok
+    t =   114.15s Waiting 3.0s for "Закрыть" Button to exist
+    t =   115.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Закрыть" Button`
+    t =   115.23s         Checking existence of `"Закрыть" Button`
+    t =   115.29s Find the "Закрыть" Button
+    t =   115.43s Tap "xmark" Button
+    t =   115.43s     Wait for com.sochiart.markaryan to idle
+    t =   115.43s     Find the "xmark" Button
+    t =   115.46s     Check for interrupting elements affecting "xmark" Button
+    t =   115.55s     Synthesize event
+    t =   115.93s     Wait for com.sochiart.markaryan to idle
+    t =   117.94s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:28.638673+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391048.6385589	04-nika-object-closed	4	ok
+    t =   118.46s Waiting 4.0s for "Выйти" Button to exist
+    t =   119.52s     Checking `Expect predicate `existsNoRetry == 1` for object "Выйти" Button`
+    t =   119.52s         Checking existence of `"Выйти" Button`
+    t =   119.61s Find the "Выйти" Button
+    t =   119.72s Tap "Выйти" Button
+    t =   119.72s     Wait for com.sochiart.markaryan to idle
+    t =   119.73s     Find the "Выйти" Button
+    t =   119.78s     Check for interrupting elements affecting "Выйти" Button
+    t =   119.86s     Synthesize event
+    t =   120.21s     Wait for com.sochiart.markaryan to idle
+    t =   120.35s Checking existence of `"Понятно, начнём" Button`
+    t =   120.88s Checking existence of `"Работы" Button`
+    t =   121.84s Find the "Работы" Button
+    t =   122.11s Checking existence of `"Понятно, начнём" Button`
+    t =   122.24s Find the "Понятно, начнём" Button
+    t =   122.40s Checking existence of `"Понятно, начнём" Button`
+    t =   122.53s Find the "Понятно, начнём" Button
+2026-12-16 03:17:33.570755+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391053.570349	05-demo-exit	4	4.55 s 
+    t =   123.02s Waiting 3.0s for "Понятно, начнём" Button to exist
+    t =   124.11s     Checking `Expect predicate `existsNoRetry == 1` for object "Понятно, начнём" Button`
+    t =   124.11s         Checking existence of `"Понятно, начнём" Button`
+    t =   124.23s Find the "Понятно, начнём" Button
+    t =   124.38s Tap "Понятно, начнём" Button
+    t =   124.38s     Wait for com.sochiart.markaryan to idle
+    t =   124.50s     Find the "Понятно, начнём" Button
+    t =   124.60s     Check for interrupting elements affecting "Понятно, начнём" Button
+    t =   124.92s     Synthesize event
+    t =   125.53s     Wait for com.sochiart.markaryan to idle
+    t =   126.81s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:37.557786+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391057.557662	05-demo-exit	4	ok
+    t =   127.54s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   129.62s Requesting snapshot of accessibility hierarchy for app with pid 59408
+    t =   130.03s Tear Down
+    t =     0.00s Start Test at 2026-12-16 03:17:42.089
+    t =     0.14s Set Up
+2026-12-16 03:17:42.236513+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391062.236408	start-tabs	4	
+    t =     0.15s Open com.sochiart.markaryan
+    t =     0.15s     Launch com.sochiart.markaryan
+    t =     0.15s         Terminate com.sochiart.markaryan:59408
+    t =     3.28s         Setting up automation session
+    t =     3.85s         Wait for com.sochiart.markaryan to idle
+    t =     5.96s Waiting 30.0s for "Работы" Button to exist
+    t =     6.98s     Checking `Expect predicate `existsNoRetry == 1` for object "Работы" Button`
+    t =     6.98s         Checking existence of `"Работы" Button`
+    t =     9.37s Checking existence of `"Пропустить" Button`
+    t =    11.71s Checking existence of `"Работы" Button`
+    t =    11.76s Find the "Работы" Button
+    t =    11.84s Checking existence of `Alert (First Match)`
+2026-12-16 03:17:54.097772+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391074.0929961	start-tabs	4	ok
+    t =    12.49s Checking existence of `"Работы" Button`
+    t =    12.52s Find the "Работы" Button
+    t =    12.58s Waiting 6.0s for "Дом" Button to exist
+    t =    13.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом" Button`
+    t =    13.61s         Checking existence of `"Дом" Button`
+    t =    13.64s Find the "Дом" Button
+    t =    13.74s Tap "Дом" Button
+    t =    13.74s     Wait for com.sochiart.markaryan to idle
+    t =    13.75s     Find the "Дом" Button
+    t =    13.78s     Check for interrupting elements affecting "Дом" Button
+    t =    14.02s     Synthesize event
+    t =    14.35s     Wait for com.sochiart.markaryan to idle
+    t =    14.36s Checking existence of `"Работы" Button`
+    t =    20.50s Find the "Работы" Button
+2026-12-16 03:18:02.628675+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391082.628377	00-baseline-tap	4	7.96 s 
+    t =    20.54s Checking existence of `"Работы" Button`
+    t =    20.60s Find the "Работы" Button
+    t =    20.74s Waiting 6.0s for "Работы" Button to exist
+    t =    21.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Работы" Button`
+    t =    21.78s         Checking existence of `"Работы" Button`
+    t =    21.81s Find the "Работы" Button
+    t =    21.89s Tap "Работы" Button
+    t =    21.89s     Wait for com.sochiart.markaryan to idle
+    t =    21.90s     Find the "Работы" Button
+    t =    21.99s     Check for interrupting elements affecting "Работы" Button
+    t =    22.27s     Synthesize event
+    t =    22.61s     Wait for com.sochiart.markaryan to idle
+    t =    25.16s Get all elements bound by index for: Elements matching predicate 'label == "Работы"'
+    t =    25.34s Find the StaticText (Element at index 0)
+    t =    25.52s Find the StaticText (Element at index 1)
+    t =    25.66s Find the "Работы" StaticText
+    t =    25.79s Checking existence of `"Работы" StaticText`
+    t =    25.93s Find the "Работы" StaticText
+2026-12-16 03:18:08.166508+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391088.165878	06-tab-Работы	4	5.34 s 
+    t =    26.08s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:08.382679+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391088.382622	06-tab-Работы	4	ok
+    t =    26.69s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    28.83s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    29.02s Swipe up Application 'com.sochiart.markaryan'
+    t =    29.02s     Wait for com.sochiart.markaryan to idle
+    t =    29.03s     Find the Application 'com.sochiart.markaryan'
+    t =    29.13s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    29.25s     Synthesize event
+    t =    29.70s     Wait for com.sochiart.markaryan to idle
+    t =    31.79s Swipe up Application 'com.sochiart.markaryan'
+    t =    31.79s     Wait for com.sochiart.markaryan to idle
+    t =    31.80s     Find the Application 'com.sochiart.markaryan'
+    t =    31.90s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    32.05s     Synthesize event
+    t =    32.53s     Wait for com.sochiart.markaryan to idle
+    t =    33.47s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:15.798068+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391095.797889	06-tab-Работы-scrolled	4	ok
+    t =    34.26s Swipe down Application 'com.sochiart.markaryan'
+    t =    34.26s     Wait for com.sochiart.markaryan to idle
+    t =    34.30s     Find the Application 'com.sochiart.markaryan'
+    t =    34.40s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    34.52s     Synthesize event
+    t =    34.98s     Wait for com.sochiart.markaryan to idle
+    t =    36.56s Swipe down Application 'com.sochiart.markaryan'
+    t =    36.56s     Wait for com.sochiart.markaryan to idle
+    t =    36.57s     Find the Application 'com.sochiart.markaryan'
+    t =    36.76s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    36.95s     Synthesize event
+    t =    37.40s     Wait for com.sochiart.markaryan to idle
+    t =    37.88s Checking existence of `"Работы" Button`
+    t =    37.90s Find the "Работы" Button
+    t =    37.95s Waiting 6.0s for "Деньги" Button to exist
+    t =    39.03s     Checking `Expect predicate `existsNoRetry == 1` for object "Деньги" Button`
+    t =    39.03s         Checking existence of `"Деньги" Button`
+    t =    39.06s Find the "Деньги" Button
+    t =    39.08s Tap "Деньги" Button
+    t =    39.09s     Wait for com.sochiart.markaryan to idle
+    t =    39.19s     Find the "Деньги" Button
+    t =    39.24s     Check for interrupting elements affecting "Деньги" Button
+    t =    39.50s     Synthesize event
+    t =    39.83s     Wait for com.sochiart.markaryan to idle
+    t =    42.22s Get all elements bound by index for: Elements matching predicate 'label == "Деньги"'
+    t =    42.42s Find the StaticText (Element at index 0)
+    t =    42.57s Find the StaticText (Element at index 1)
+    t =    42.72s Find the "Деньги" StaticText
+    t =    42.86s Checking existence of `"Деньги" StaticText`
+    t =    42.99s Find the "Деньги" StaticText
+2026-12-16 03:18:25.238209+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391105.2378001	06-tab-Деньги	4	5.20 s 
+    t =    43.16s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:25.367032+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391105.366984	06-tab-Деньги	4	ok
+    t =    43.67s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    44.88s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    45.09s Swipe up Application 'com.sochiart.markaryan'
+    t =    45.09s     Wait for com.sochiart.markaryan to idle
+    t =    45.11s     Find the Application 'com.sochiart.markaryan'
+    t =    45.24s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    45.36s     Synthesize event
+    t =    45.83s     Wait for com.sochiart.markaryan to idle
+    t =    48.94s Swipe up Application 'com.sochiart.markaryan'
+    t =    48.94s     Wait for com.sochiart.markaryan to idle
+    t =    49.20s     Find the Application 'com.sochiart.markaryan'
+    t =    49.30s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    49.40s     Synthesize event
+    t =    49.83s     Wait for com.sochiart.markaryan to idle
+    t =    50.54s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:32.762622+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391112.7624202	06-tab-Деньги-scrolled	4	ok
+    t =    51.16s Swipe down Application 'com.sochiart.markaryan'
+    t =    51.17s     Wait for com.sochiart.markaryan to idle
+    t =    51.18s     Find the Application 'com.sochiart.markaryan'
+    t =    51.30s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    51.45s     Synthesize event
+    t =    51.90s     Wait for com.sochiart.markaryan to idle
+    t =    54.00s Swipe down Application 'com.sochiart.markaryan'
+    t =    54.00s     Wait for com.sochiart.markaryan to idle
+    t =    54.30s     Find the Application 'com.sochiart.markaryan'
+    t =    54.44s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    54.55s     Synthesize event
+    t =    55.00s     Wait for com.sochiart.markaryan to idle
+    t =    55.82s Checking existence of `"Работы" Button`
+    t =    55.85s Find the "Работы" Button
+    t =    55.92s Waiting 6.0s for "Объекты" Button to exist
+    t =    56.94s     Checking `Expect predicate `existsNoRetry == 1` for object "Объекты" Button`
+    t =    56.95s         Checking existence of `"Объекты" Button`
+    t =    57.00s Find the "Объекты" Button
+    t =    57.20s Tap "Объекты" Button
+    t =    57.20s     Wait for com.sochiart.markaryan to idle
+    t =    57.21s     Find the "Объекты" Button
+    t =    57.24s     Check for interrupting elements affecting "Объекты" Button
+    t =    57.42s     Synthesize event
+    t =    57.76s     Wait for com.sochiart.markaryan to idle
+    t =    58.95s Get all elements bound by index for: Elements matching predicate 'label == "Объекты"'
+    t =    59.12s Find the StaticText (Element at index 0)
+    t =    59.19s Find the StaticText (Element at index 1)
+    t =    59.29s Find the "Объекты" StaticText
+    t =    59.39s Checking existence of `"Объекты" StaticText`
+    t =    59.48s Find the "Объекты" StaticText
+2026-12-16 03:18:41.670672+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391121.67051	06-tab-Объекты	4	3.66 s 
+    t =    59.59s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:41.806296+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391121.8062449	06-tab-Объекты	4	ok
+    t =    60.13s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    61.00s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    61.14s Swipe up Application 'com.sochiart.markaryan'
+    t =    61.14s     Wait for com.sochiart.markaryan to idle
+    t =    61.15s     Find the Application 'com.sochiart.markaryan'
+    t =    61.24s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    61.34s     Synthesize event
+    t =    61.81s     Wait for com.sochiart.markaryan to idle
+    t =    63.30s Swipe up Application 'com.sochiart.markaryan'
+    t =    63.30s     Wait for com.sochiart.markaryan to idle
+    t =    63.31s     Find the Application 'com.sochiart.markaryan'
+    t =    63.40s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    63.49s     Synthesize event
+    t =    63.94s     Wait for com.sochiart.markaryan to idle
+    t =    64.42s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:46.669969+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391126.669794	06-tab-Объекты-scrolled	4	ok
+    t =    65.00s Swipe down Application 'com.sochiart.markaryan'
+    t =    65.00s     Wait for com.sochiart.markaryan to idle
+    t =    65.01s     Find the Application 'com.sochiart.markaryan'
+    t =    65.07s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    65.15s     Synthesize event
+    t =    65.58s     Wait for com.sochiart.markaryan to idle
+    t =    66.07s Swipe down Application 'com.sochiart.markaryan'
+    t =    66.07s     Wait for com.sochiart.markaryan to idle
+    t =    66.08s     Find the Application 'com.sochiart.markaryan'
+    t =    66.13s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    66.21s     Synthesize event
+    t =    66.65s     Wait for com.sochiart.markaryan to idle
+    t =    67.13s Checking existence of `"Работы" Button`
+    t =    67.16s Find the "Работы" Button
+    t =    67.20s Waiting 6.0s for "Дом" Button to exist
+    t =    68.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом" Button`
+    t =    68.25s         Checking existence of `"Дом" Button`
+    t =    68.28s Find the "Дом" Button
+    t =    68.34s Tap "Дом" Button
+    t =    68.34s     Wait for com.sochiart.markaryan to idle
+    t =    68.35s     Find the "Дом" Button
+    t =    68.37s     Check for interrupting elements affecting "Дом" Button
+    t =    68.47s     Synthesize event
+    t =    68.84s     Wait for com.sochiart.markaryan to idle
+    t =    70.42s Get all elements bound by index for: Elements matching predicate 'label == "Добро пожаловать"'
+    t =    70.62s Find the StaticText (Element at index 0)
+    t =    70.84s Find the "Добро пожаловать" StaticText
+    t =    71.01s Checking existence of `"Добро пожаловать" StaticText`
+    t =    71.23s Find the "Добро пожаловать" StaticText
+2026-12-16 03:18:53.505406+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391133.504955	06-tab-Дом	4	4.22 s 
+    t =    71.42s Checking existence of `Alert (First Match)`
+2026-12-16 03:18:53.675850+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391133.675805	06-tab-Дом	4	ok
+    t =    71.99s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    73.55s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    73.84s Swipe up Application 'com.sochiart.markaryan'
+    t =    73.84s     Wait for com.sochiart.markaryan to idle
+    t =    73.85s     Find the Application 'com.sochiart.markaryan'
+    t =    74.01s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    74.21s     Synthesize event
+    t =    74.67s     Wait for com.sochiart.markaryan to idle
+    t =    77.85s Swipe up Application 'com.sochiart.markaryan'
+    t =    77.85s     Wait for com.sochiart.markaryan to idle
+    t =    77.99s     Find the Application 'com.sochiart.markaryan'
+    t =    78.23s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    78.45s     Synthesize event
+    t =    78.92s     Wait for com.sochiart.markaryan to idle
+    t =    81.10s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:03.352865+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391143.352604	06-tab-Дом-scrolled	4	ok
+    t =    81.80s Swipe down Application 'com.sochiart.markaryan'
+    t =    81.80s     Wait for com.sochiart.markaryan to idle
+    t =    82.15s     Find the Application 'com.sochiart.markaryan'
+    t =    82.27s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    82.47s     Synthesize event
+    t =    82.91s     Wait for com.sochiart.markaryan to idle
+    t =    85.06s Swipe down Application 'com.sochiart.markaryan'
+    t =    85.06s     Wait for com.sochiart.markaryan to idle
+    t =    85.15s     Find the Application 'com.sochiart.markaryan'
+    t =    85.33s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    85.52s     Synthesize event
+    t =    85.96s     Wait for com.sochiart.markaryan to idle
+    t =    88.09s Checking existence of `"Работы" Button`
+    t =    88.12s Find the "Работы" Button
+    t =    88.21s Waiting 6.0s for "Объекты" Button to exist
+    t =    89.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Объекты" Button`
+    t =    89.23s         Checking existence of `"Объекты" Button`
+    t =    89.29s Find the "Объекты" Button
+    t =    89.37s Tap "Объекты" Button
+    t =    89.37s     Wait for com.sochiart.markaryan to idle
+    t =    89.39s     Find the "Объекты" Button
+    t =    89.43s     Check for interrupting elements affecting "Объекты" Button
+    t =    89.77s     Synthesize event
+    t =    90.09s     Wait for com.sochiart.markaryan to idle
+    t =    93.35s Waiting 4.0s for Button (First Match) to exist
+    t =    94.39s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    94.40s         Checking existence of `Button (First Match)`
+    t =    94.51s Find the Button (First Match)
+    t =    94.79s Tap "Мой объект, Обмер · шаг 1 из 6" Button
+    t =    94.80s     Wait for com.sochiart.markaryan to idle
+    t =    94.81s     Find the "Мой объект, Обмер · шаг 1 из 6" Button
+    t =    94.90s     Check for interrupting elements affecting "Мой объект, Обмер · шаг 1 из 6" Button
+    t =    95.09s     Synthesize event
+    t =    95.40s     Wait for com.sochiart.markaryan to idle
+    t =    96.58s Get all elements bound by index for: Elements matching predicate 'label == "Объекты"'
+    t =    96.93s Find the StaticText (Element at index 0)
+    t =    97.14s Checking existence of `"Работы" Button`
+    t =    97.16s Find the "Работы" Button
+2026-12-16 03:19:19.279437+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391159.278503	07-objects-open-object	4	3.84 s 
+    t =    97.20s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:19.421474+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391159.421422	07-objects-open-object	4	ok
+    t =    97.92s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    99.55s Requesting snapshot of accessibility hierarchy for app with pid 62161
+    t =    99.83s Tear Down
+    t =     0.00s Start Test at 2026-12-16 03:19:26.613
+    t =     0.06s Set Up
+2026-12-16 03:19:26.677978+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391166.677864	start-profile	4	
+    t =     0.07s Open com.sochiart.markaryan
+    t =     0.07s     Launch com.sochiart.markaryan
+    t =     0.07s         Terminate com.sochiart.markaryan:62161
+    t =     1.89s         Setting up automation session
+    t =     2.61s         Wait for com.sochiart.markaryan to idle
+    t =     4.57s Waiting 30.0s for "Работы" Button to exist
+    t =     5.58s     Checking `Expect predicate `existsNoRetry == 1` for object "Работы" Button`
+    t =     5.58s         Checking existence of `"Работы" Button`
+    t =     6.89s Checking existence of `"Пропустить" Button`
+    t =     9.27s Checking existence of `"Работы" Button`
+    t =     9.31s Find the "Работы" Button
+    t =     9.43s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:36.202068+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391176.201859	start-profile	4	ok
+    t =    10.11s Checking existence of `"Работы" Button`
+    t =    10.14s Find the "Работы" Button
+    t =    10.22s Waiting 6.0s for "Профиль" Button to exist
+    t =    11.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Профиль" Button`
+    t =    11.25s         Checking existence of `"Профиль" Button`
+    t =    11.40s Find the "Профиль" Button
+    t =    11.61s Tap "person.fill" Button
+    t =    11.61s     Wait for com.sochiart.markaryan to idle
+    t =    11.62s     Find the "person.fill" Button
+    t =    11.73s     Check for interrupting elements affecting "person.fill" Button
+    t =    12.02s     Synthesize event
+    t =    12.39s     Wait for com.sochiart.markaryan to idle
+    t =    13.65s Get all elements bound by index for: Elements matching predicate 'label == "Профиль"'
+    t =    14.30s Find the StaticText (Element at index 0)
+    t =    14.76s Find the "Профиль" StaticText
+    t =    15.12s Checking existence of `"Профиль" StaticText`
+    t =    15.54s Find the "Профиль" StaticText
+2026-12-16 03:19:42.515028+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391182.514466	08-profile	4	5.68 s 
+    t =    15.91s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:42.654008+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391182.653965	08-profile	4	ok
+    t =    16.54s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    17.89s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    18.35s Swipe up Application 'com.sochiart.markaryan'
+    t =    18.35s     Wait for com.sochiart.markaryan to idle
+    t =    18.35s     Find the Application 'com.sochiart.markaryan'
+    t =    18.55s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    18.84s     Synthesize event
+    t =    19.29s     Wait for com.sochiart.markaryan to idle
+    t =    19.95s Swipe up Application 'com.sochiart.markaryan'
+    t =    19.95s     Wait for com.sochiart.markaryan to idle
+    t =    19.96s     Find the Application 'com.sochiart.markaryan'
+    t =    20.23s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    20.58s     Synthesize event
+    t =    21.04s     Wait for com.sochiart.markaryan to idle
+    t =    22.72s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:49.510907+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391189.510845	08-profile-scrolled	4	ok
+    t =    23.51s Checking existence of `"Закрыть" Button`
+    t =    24.08s Checking existence of `"Готово" Button`
+    t =    24.16s Find the "Готово" Button
+    t =    24.37s Tap "Готово" Button
+    t =    24.37s     Wait for com.sochiart.markaryan to idle
+    t =    24.39s     Find the "Готово" Button
+    t =    24.56s     Check for interrupting elements affecting "Готово" Button
+    t =    24.79s     Synthesize event
+    t =    25.15s     Wait for com.sochiart.markaryan to idle
+    t =    27.15s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:53.895158+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391193.89507	08-profile-closed	4	ok
+    t =    27.68s Checking existence of `"Работы" Button`
+    t =    27.69s Find the "Работы" Button
+    t =    27.71s Waiting 6.0s for "Поиск" Button to exist
+    t =    28.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Поиск" Button`
+    t =    28.77s         Checking existence of `"Поиск" Button`
+    t =    28.80s Find the "Поиск" Button
+    t =    28.87s Tap "magnifyingglass" Button
+    t =    28.87s     Wait for com.sochiart.markaryan to idle
+    t =    28.88s     Find the "magnifyingglass" Button
+    t =    28.90s     Check for interrupting elements affecting "magnifyingglass" Button
+    t =    29.11s     Synthesize event
+    t =    29.44s     Wait for com.sochiart.markaryan to idle
+    t =    29.89s Checking existence of `SearchField (First Match)`
+    t =    30.66s Checking existence of `TextField (First Match)`
+    t =    30.76s Checking existence of `TextField (First Match)`
+    t =    30.82s Find the TextField (First Match)
+2026-12-16 03:19:57.559721+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391197.559577	09-search-open	4	3.23 s 
+    t =    30.95s Checking existence of `Alert (First Match)`
+2026-12-16 03:19:57.721890+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391197.72177	09-search	4	ok
+    t =    31.46s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    31.97s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    32.05s Get number of matches for: Descendants matching type Keyboard
+    t =    32.08s Checking existence of `SearchField (First Match)`
+    t =    32.13s Checking existence of `TextField (First Match)`
+    t =    32.16s Waiting 2.0s for TextField (First Match) to exist
+    t =    33.20s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =    33.20s         Checking existence of `TextField (First Match)`
+    t =    33.22s Find the TextField (First Match)
+    t =    33.28s Tap "Плитка, смеситель, задача…" TextField
+    t =    33.28s     Wait for com.sochiart.markaryan to idle
+    t =    33.28s     Find the "Плитка, смеситель, задача…" TextField
+    t =    33.32s     Check for interrupting elements affecting "Плитка, смеситель, задача…" TextField
+    t =    33.37s     Synthesize event
+    t =    33.72s     Wait for com.sochiart.markaryan to idle
+    t =    34.98s Get number of matches for: Descendants matching type Keyboard
+    t =    35.46s Type 'смет' into Application 'com.sochiart.markaryan'
+    t =    35.46s     Wait for com.sochiart.markaryan to idle
+    t =    35.49s     Find the Application 'com.sochiart.markaryan'
+    t =    35.62s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    35.75s     Synthesize event
+    t =    35.76s         Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =    36.13s     Wait for com.sochiart.markaryan to idle
+    t =    36.90s Type 'а' into Application 'com.sochiart.markaryan'
+    t =    36.90s     Wait for com.sochiart.markaryan to idle
+    t =    36.91s     Find the Application 'com.sochiart.markaryan'
+    t =    37.04s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    37.12s     Synthesize event
+    t =    37.13s         Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =    37.40s     Wait for com.sochiart.markaryan to idle
+    t =    37.40s Checking existence of `StaticText (First Match)`
+    t =    37.46s Checking existence of `StaticText (First Match)`
+    t =    37.51s Find the StaticText (First Match)
+2026-12-16 03:20:04.195833+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391204.195224	09-search-results	4	0.68 s 
+    t =    37.59s Checking existence of `Alert (First Match)`
+2026-12-16 03:20:04.265166+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391204.265112	09-search-typed	4	ok
+    t =    37.93s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    38.65s Requesting snapshot of accessibility hierarchy for app with pid 63061
+    t =    38.88s Checking existence of `"Закрыть" Button`
+    t =    39.01s Checking existence of `"Готово" Button`
+    t =    39.08s Checking existence of `"Отмена" Button`
+    t =    39.17s Find the "Отмена" Button
+    t =    39.29s Tap "Отмена" Button
+    t =    39.29s     Wait for com.sochiart.markaryan to idle
+    t =    39.29s     Find the "Отмена" Button
+    t =    39.36s     Check for interrupting elements affecting "Отмена" Button
+    t =    39.42s     Synthesize event
+    t =    39.89s     Wait for com.sochiart.markaryan to idle
+    t =    41.16s Get all elements bound by index for: Elements matching predicate 'label == "Поиск"'
+    t =    41.20s Find the StaticText (Element at index 0)
+    t =    41.25s Find the "Поиск" StaticText
+    t =    41.29s Checking existence of `"Назад" Button`
+    t =    41.31s Find the "Назад" Button
+    t =    41.37s Tap "chevron.left" Button
+    t =    41.37s     Wait for com.sochiart.markaryan to idle
+    t =    41.37s     Find the "chevron.left" Button
+    t =    41.39s     Check for interrupting elements affecting "chevron.left" Button
+    t =    41.44s     Synthesize event
+    t =    41.77s     Wait for com.sochiart.markaryan to idle
+    t =    42.92s Get all elements bound by index for: Elements matching predicate 'label == "Поиск"'
+    t =    43.15s Checking existence of `"Что умеет приложение" StaticText`
+    t =    43.38s Checking existence of `Alert (First Match)`
+2026-12-16 03:20:10.243097+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391210.242979	09-search-closed	4	ok
+    t =    44.13s Tear Down
+    t =     0.00s Start Test at 2026-12-16 03:20:11.129
+    t =     0.08s Set Up
+2026-12-16 03:20:11.211832+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391211.21175	start-example	4	
+    t =     0.09s Open com.sochiart.markaryan
+    t =     0.09s     Launch com.sochiart.markaryan
+    t =     0.09s         Terminate com.sochiart.markaryan:63061
+    t =     1.87s         Setting up automation session
+    t =     2.67s         Wait for com.sochiart.markaryan to idle
+    t =     4.60s Waiting 30.0s for "Работы" Button to exist
+    t =     5.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Работы" Button`
+    t =     5.63s         Checking existence of `"Работы" Button`
+    t =     7.00s Checking existence of `"Пропустить" Button`
+    t =     9.36s Checking existence of `"Работы" Button`
+    t =     9.38s Find the "Работы" Button
+    t =     9.46s Checking existence of `Alert (First Match)`
+2026-12-16 03:20:20.706079+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391220.70537	start-example	4	ok
+    t =    10.11s Checking existence of `"Работы" Button`
+    t =    10.14s Find the "Работы" Button
+    t =    10.18s Waiting 6.0s for "Дом" Button to exist
+    t =    11.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом" Button`
+    t =    11.24s         Checking existence of `"Дом" Button`
+    t =    11.25s Find the "Дом" Button
+    t =    11.31s Tap "Дом" Button
+    t =    11.31s     Wait for com.sochiart.markaryan to idle
+    t =    11.32s     Find the "Дом" Button
+    t =    11.34s     Check for interrupting elements affecting "Дом" Button
+    t =    11.55s     Synthesize event
+    t =    11.88s     Wait for com.sochiart.markaryan to idle
+    t =    12.90s Checking existence of `"Открыть пример" Button`
+    t =    13.10s Find the "Открыть пример" Button
+    t =    13.39s Swipe up Application 'com.sochiart.markaryan'
+    t =    13.39s     Wait for com.sochiart.markaryan to idle
+    t =    13.41s     Find the Application 'com.sochiart.markaryan'
+    t =    13.63s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    13.85s     Synthesize event
+    t =    14.39s     Wait for com.sochiart.markaryan to idle
+    t =    17.36s Checking existence of `"Открыть пример" Button`
+    t =    17.51s Find the "Открыть пример" Button
+    t =    17.80s Swipe up Application 'com.sochiart.markaryan'
+    t =    17.80s     Wait for com.sochiart.markaryan to idle
+    t =    17.82s     Find the Application 'com.sochiart.markaryan'
+    t =    18.03s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    18.25s     Synthesize event
+    t =    18.80s     Wait for com.sochiart.markaryan to idle
+    t =    21.79s Checking existence of `"Открыть пример" Button`
+    t =    21.99s Find the "Открыть пример" Button
+    t =    22.22s Find the "Открыть пример" Button
+    t =    22.41s Find the Window (First Match)
+    t =    22.43s Swipe up Application 'com.sochiart.markaryan'
+    t =    22.43s     Wait for com.sochiart.markaryan to idle
+    t =    22.44s     Find the Application 'com.sochiart.markaryan'
+    t =    22.59s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    22.77s     Synthesize event
+    t =    23.30s     Wait for com.sochiart.markaryan to idle
+    t =    26.02s Checking existence of `"Открыть пример" Button`
+    t =    26.18s Find the "Открыть пример" Button
+    t =    26.41s Find the "Открыть пример" Button
+    t =    26.59s Find the Window (First Match)
+    t =    26.62s Checking existence of `"Открыть пример" Button`
+    t =    26.77s Find the "Открыть пример" Button
+    t =    26.97s Find the "Открыть пример" Button
+    t =    27.13s Find the Window (First Match)
+    t =    27.14s Checking existence of `"Открыть пример" Button`
+    t =    27.30s Find the "Открыть пример" Button
+    t =    27.42s Find the "Открыть пример" Button
+    t =    27.58s Find the Window (First Match)
+    t =    27.60s Checking existence of `"Открыть пример" Button`
+    t =    27.73s Find the "Открыть пример" Button
+    t =    27.81s Find the "Открыть пример" Button
+    t =    27.96s Find the Window (First Match)
+    t =    27.97s Checking existence of `"Открыть пример" Button`
+    t =    28.09s Find the "Открыть пример" Button
+    t =    28.21s Find the "Открыть пример" Button
+    t =    28.36s Find the Window (First Match)
+    t =    28.39s Checking existence of `"Открыть пример" Button`
+    t =    28.55s Find the "Открыть пример" Button
+    t =    28.64s Tap "Открыть пример" Button
+    t =    28.64s     Wait for com.sochiart.markaryan to idle
+    t =    28.64s     Find the "Открыть пример" Button
+    t =    28.78s     Check for interrupting elements affecting "Открыть пример" Button
+    t =    29.04s     Synthesize event
+    t =    29.35s     Wait for com.sochiart.markaryan to idle
+    t =    32.79s Checking existence of `StaticText (First Match)`
+    t =    32.83s Checking existence of `StaticText (First Match)`
+    t =    33.10s Find the StaticText (First Match)
+2026-12-16 03:20:44.348432+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391244.348127	10-object-open	4	4.58 s 
+    t =    33.22s Waiting 2.0s for "Не сейчас" Button to exist
+    t =    34.27s     Checking `Expect predicate `existsNoRetry == 1` for object "Не сейчас" Button`
+    t =    34.27s         Checking existence of `"Не сейчас" Button`
+    t =    34.42s         Capturing element debug description
+    t =    35.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Не сейчас" Button`
+    t =    35.24s         Checking existence of `"Не сейчас" Button`
+    t =    35.37s         Capturing element debug description
+    t =    35.37s     Checking existence of `"Не сейчас" Button`
+    t =    35.47s Collecting debug information to assist test failure triage
+    t =    35.47s     Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    35.59s Waiting 0.5s for Any (First Match) to exist
+    t =    36.10s     Checking existence of `Any (First Match)`
+    t =    36.22s Collecting debug information to assist test failure triage
+    t =    36.23s     Requesting snapshot of accessibility hierarchy for app with pid 63970
+2026-12-16 03:20:47.499763+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391247.499552	10-tour-offer	4	MISS Не сейчас
+    t =    36.73s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    37.29s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    37.44s Checking existence of `Alert (First Match)`
+2026-12-16 03:20:48.699303+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391248.699246	10-object	4	ok
+    t =    38.00s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    38.56s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    38.69s Waiting 3.0s for "Смета" Button to exist
+    t =    39.70s     Checking `Expect predicate `existsNoRetry == 1` for object "Смета" Button`
+    t =    39.70s         Checking existence of `"Смета" Button`
+    t =    39.77s Find the "Смета" Button
+    t =    39.91s Tap "Смета" Button
+    t =    39.91s     Wait for com.sochiart.markaryan to idle
+    t =    39.92s     Find the "Смета" Button
+    t =    39.99s     Check for interrupting elements affecting "Смета" Button
+    t =    40.10s     Synthesize event
+    t =    40.43s     Wait for com.sochiart.markaryan to idle
+    t =    40.73s Checking existence of `StaticText (First Match)`
+    t =    40.86s Checking existence of `StaticText (First Match)`
+    t =    40.97s Find the StaticText (First Match)
+2026-12-16 03:20:52.252996+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391252.2528028	10-object-estimate	4	2.43 s 
+    t =    41.13s Checking existence of `Alert (First Match)`
+2026-12-16 03:20:52.383557+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391252.3835058	10-object-estimate	4	ok
+    t =    41.68s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    42.60s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    42.84s Checking existence of `"Закрыть" Button`
+    t =    42.98s Find the "Закрыть" Button
+    t =    43.27s Tap "Закрыть" Button
+    t =    43.27s     Wait for com.sochiart.markaryan to idle
+    t =    43.28s     Find the "Закрыть" Button
+    t =    43.32s     Check for interrupting elements affecting "Закрыть" Button
+    t =    43.45s     Synthesize event
+    t =    43.82s     Wait for com.sochiart.markaryan to idle
+    t =    45.59s Waiting 4.0s for "Выйти" Button to exist
+    t =    46.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Выйти" Button`
+    t =    46.64s         Checking existence of `"Выйти" Button`
+    t =    46.72s Find the "Выйти" Button
+    t =    46.85s Tap "Выйти" Button
+    t =    46.86s     Wait for com.sochiart.markaryan to idle
+    t =    46.86s     Find the "Выйти" Button
+    t =    46.96s     Check for interrupting elements affecting "Выйти" Button
+    t =    47.07s     Synthesize event
+    t =    47.43s     Wait for com.sochiart.markaryan to idle
+    t =    48.13s Waiting 2.0s for "Понятно, начнём" Button to exist
+    t =    49.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Понятно, начнём" Button`
+    t =    49.17s         Checking existence of `"Понятно, начнём" Button`
+    t =    50.39s         Capturing element debug description
+    t =    50.39s     Checking existence of `"Понятно, начнём" Button`
+    t =    50.73s Collecting debug information to assist test failure triage
+    t =    50.73s     Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    51.52s Waiting 0.5s for Any (First Match) to exist
+    t =    52.04s     Checking existence of `Any (First Match)`
+    t =    52.54s Collecting debug information to assist test failure triage
+    t =    52.55s     Requesting snapshot of accessibility hierarchy for app with pid 63970
+2026-12-16 03:21:04.197893+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391264.197565	10-welcome	4	MISS Понятно, начнём
+    t =    53.68s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    54.48s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    56.74s Swipe down Application 'com.sochiart.markaryan'
+    t =    56.74s     Wait for com.sochiart.markaryan to idle
+    t =    56.75s     Find the Application 'com.sochiart.markaryan'
+    t =    56.91s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    57.09s     Synthesize event
+    t =    57.54s     Wait for com.sochiart.markaryan to idle
+    t =    60.22s Swipe down Application 'com.sochiart.markaryan'
+    t =    60.22s     Wait for com.sochiart.markaryan to idle
+    t =    60.22s     Find the Application 'com.sochiart.markaryan'
+    t =    60.45s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    60.67s     Synthesize event
+    t =    61.12s     Wait for com.sochiart.markaryan to idle
+    t =    63.23s Swipe down Application 'com.sochiart.markaryan'
+    t =    63.23s     Wait for com.sochiart.markaryan to idle
+    t =    63.64s     Find the Application 'com.sochiart.markaryan'
+    t =    63.83s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    63.97s     Synthesize event
+    t =    64.42s     Wait for com.sochiart.markaryan to idle
+    t =    64.96s Checking existence of `"Работы" Button`
+    t =    64.97s Find the "Работы" Button
+    t =    65.01s Waiting 6.0s for "Спросить Нику" Button to exist
+    t =    66.03s     Checking `Expect predicate `existsNoRetry == 1` for object "Спросить Нику" Button`
+    t =    66.03s         Checking existence of `"Спросить Нику" Button`
+    t =    66.09s Find the "Спросить Нику" Button
+    t =    66.20s Tap "Спросить Нику" Button
+    t =    66.20s     Wait for com.sochiart.markaryan to idle
+    t =    66.23s     Find the "Спросить Нику" Button
+    t =    66.30s     Check for interrupting elements affecting "Спросить Нику" Button
+    t =    66.55s     Synthesize event
+    t =    66.94s     Wait for com.sochiart.markaryan to idle
+    t =    67.14s Checking existence of `StaticText (First Match)`
+    t =    67.19s Checking existence of `StaticText (First Match)`
+    t =    67.24s Find the StaticText (First Match)
+2026-12-16 03:21:18.526256+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391278.525758	11-nika-home-open	4	2.39 s 
+    t =    67.40s Checking existence of `Alert (First Match)`
+    t =    67.62s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:18.921290+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391278.921247	11-nika-home	4	ok
+    t =    68.37s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    70.11s Requesting snapshot of accessibility hierarchy for app with pid 63970
+    t =    73.49s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:24.779933+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391284.779844	11-nika-home-3s	4	ok
+    t =    74.18s Waiting 3.0s for "Закрыть" Button to exist
+    t =    75.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Закрыть" Button`
+    t =    75.22s         Checking existence of `"Закрыть" Button`
+    t =    75.26s Find the "Закрыть" Button
+    t =    75.33s Tap "xmark" Button
+    t =    75.33s     Wait for com.sochiart.markaryan to idle
+    t =    75.35s     Find the "xmark" Button
+    t =    75.45s     Check for interrupting elements affecting "xmark" Button
+    t =    75.71s     Synthesize event
+    t =    76.09s     Wait for com.sochiart.markaryan to idle
+    t =    78.11s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:29.386888+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391289.3868442	11-nika-home-closed	4	ok
+    t =    78.74s Tear Down
+    t =     0.00s Start Test at 2026-12-16 03:21:30.455
+    t =     0.06s Set Up
+2026-12-16 03:21:30.513524+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391290.513423	12-relaunch-start	4	
+    t =     0.06s Terminate com.sochiart.markaryan:63970
+    t =     3.08s Open com.sochiart.markaryan
+    t =     3.08s     Launch com.sochiart.markaryan
+    t =     3.93s         Setting up automation session
+    t =     4.56s         Wait for com.sochiart.markaryan to idle
+    t =     6.55s Checking existence of `"Работы" Button`
+    t =     6.69s Checking existence of `"Работы" Button`
+    t =     6.76s Checking existence of `"Работы" Button`
+    t =     6.83s Checking existence of `"Работы" Button`
+    t =     6.91s Checking existence of `"Работы" Button`
+    t =     6.97s Checking existence of `"Работы" Button`
+    t =     7.04s Checking existence of `"Работы" Button`
+    t =     7.11s Checking existence of `"Работы" Button`
+    t =     8.79s Find the "Работы" Button
+2026-12-16 03:21:39.376841+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391299.3767061	12-relaunch-to-home	4	5.84 s 
+    t =    10.94s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:41.521270+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391301.520625	12-relaunch-2s	4	ok
+    t =    14.49s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:45.067342+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391305.067297	12-relaunch-5s	4	ok
+    t =    20.05s Checking existence of `Alert (First Match)`
+2026-12-16 03:21:50.644088+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391310.643694	12-relaunch-10s	4	ok
+2026-12-16 03:22:21.061172+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391341.0596042	13-idle-start	4	
+2026-12-16 03:22:26.069347+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391346.069135	sample-home-idle	4	
+    t =    70.64s Checking existence of `Alert (First Match)`
+2026-12-16 03:22:41.326046+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391361.325992	13-idle-20s	4	ok
+    t =    71.40s Requesting snapshot of accessibility hierarchy for app with pid 66674
+    t =    73.61s Requesting snapshot of accessibility hierarchy for app with pid 66674
+2026-12-16 03:22:44.358773+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391364.358705	END	4	
+    t =    73.91s Tear Down
+    t =     0.00s Start Test at 2026-12-16 03:22:45.232
+    t =     0.06s Set Up
+    t =     0.06s Open com.sochiart.markaryan
+    t =     0.07s     Launch com.sochiart.markaryan
+    t =     0.07s         Terminate com.sochiart.markaryan:66674
+    t =     1.51s         Setting up automation session
+    t =     2.79s         Wait for com.sochiart.markaryan to idle
+    t =     4.91s Waiting 20.0s for "Работы" Button to exist
+    t =     5.93s     Checking `Expect predicate `existsNoRetry == 1` for object "Работы" Button`
+    t =     5.93s         Checking existence of `"Работы" Button`
+    t =     8.00s Waiting 5.0s for "Дом" Button to exist
+    t =     9.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Дом" Button`
+    t =     9.08s         Checking existence of `"Дом" Button`
+    t =     9.11s Find the "Дом" Button
+    t =     9.19s Tap "Дом" Button
+    t =     9.20s     Wait for com.sochiart.markaryan to idle
+    t =     9.78s     Find the "Дом" Button
+    t =     9.81s     Check for interrupting elements affecting "Дом" Button
+    t =    10.26s     Synthesize event
+    t =    10.60s     Wait for com.sochiart.markaryan to idle
+2026-12-16 03:22:58.105410+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391378.104526	20-scroll-start	4	
+    t =    12.91s Swipe up Application 'com.sochiart.markaryan'
+    t =    12.91s     Wait for com.sochiart.markaryan to idle
+    t =    12.93s     Find the Application 'com.sochiart.markaryan'
+    t =    13.12s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    13.31s     Synthesize event
+    t =    13.73s     Wait for com.sochiart.markaryan to idle
+    t =    15.98s Swipe down Application 'com.sochiart.markaryan'
+    t =    15.98s     Wait for com.sochiart.markaryan to idle
+    t =    16.51s     Find the Application 'com.sochiart.markaryan'
+    t =    16.71s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    16.94s     Synthesize event
+    t =    17.35s     Wait for com.sochiart.markaryan to idle
+    t =    22.04s Swipe up Application 'com.sochiart.markaryan'
+    t =    22.04s     Wait for com.sochiart.markaryan to idle
+    t =    22.06s     Find the Application 'com.sochiart.markaryan'
+    t =    22.23s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    22.43s     Synthesize event
+    t =    22.84s     Wait for com.sochiart.markaryan to idle
+    t =    25.13s Swipe down Application 'com.sochiart.markaryan'
+    t =    25.13s     Wait for com.sochiart.markaryan to idle
+    t =    25.43s     Find the Application 'com.sochiart.markaryan'
+    t =    25.61s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    25.81s     Synthesize event
+    t =    26.24s     Wait for com.sochiart.markaryan to idle
+    t =    29.18s Swipe up Application 'com.sochiart.markaryan'
+    t =    29.18s     Wait for com.sochiart.markaryan to idle
+    t =    29.34s     Find the Application 'com.sochiart.markaryan'
+    t =    29.57s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    29.75s     Synthesize event
+    t =    30.14s     Wait for com.sochiart.markaryan to idle
+    t =    32.41s Swipe down Application 'com.sochiart.markaryan'
+    t =    32.41s     Wait for com.sochiart.markaryan to idle
+    t =    32.51s     Find the Application 'com.sochiart.markaryan'
+    t =    32.66s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    32.86s     Synthesize event
+    t =    33.26s     Wait for com.sochiart.markaryan to idle
+    t =    36.99s Swipe up Application 'com.sochiart.markaryan'
+    t =    36.99s     Wait for com.sochiart.markaryan to idle
+    t =    36.99s     Find the Application 'com.sochiart.markaryan'
+    t =    37.20s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    37.41s     Synthesize event
+    t =    37.83s     Wait for com.sochiart.markaryan to idle
+    t =    40.34s Swipe down Application 'com.sochiart.markaryan'
+    t =    40.34s     Wait for com.sochiart.markaryan to idle
+    t =    40.35s     Find the Application 'com.sochiart.markaryan'
+    t =    40.55s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    40.76s     Synthesize event
+    t =    41.17s     Wait for com.sochiart.markaryan to idle
+2026-12-16 03:23:29.370659+0000 QAUITests-Runner[59236:149985] QA-STEP 1797391409.3704262	20-scroll-end	4	
+    t =    44.21s Tear Down
