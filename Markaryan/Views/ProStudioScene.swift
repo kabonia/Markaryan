@@ -264,7 +264,7 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Итог последней голосовой команды (`ProStudioView.reply`) — экран помощника возвращает его голосу.
     var voiceOutcome: AssistantOutcome?
     /// +1 при каждой правке, отмене, возврате, смене этажа — ключ кэшей 2D‑холста.
-    @Published var revision = 0
+    @Published var revision = 0 { didSet { if layers.networks { refreshNetworks() } } }
     @Published private(set) var level = 0
     @Published private(set) var estimate = StudioEstimate.empty
     @Published var issues: [Int: [LayoutIssue]] = [:]
@@ -272,6 +272,12 @@ final class ProStudioController: NSObject, ObservableObject {
     var plans: [FloorPlan] = []
     private(set) var levels: [Int] = []
     var flagged: [Int: Set<Int>] { issues.mapValues { Set($0.flatMap(\.items)) } }
+    /// Слой «Сети»: схема из «Инженерных сетей» для 2D (координаты квартиры) и узел трасс в 3D.
+    @Published private(set) var networkDrawing = StudioNetworkDrawing()
+    let networksNode = SCNNode()
+    private var networksPlan: (key: Int, plan: EngineeringPlan)?
+    private var networksTask: Task<Void, Never>?
+    private var networksToken = 0
 
     // MARK: Весь дом (ProStudioHouse.swift)
     /// «Весь дом»: все этажи на своей высоте вокруг этажа `level` (он правится); остальные — коробками, фасады и участок.
@@ -438,6 +444,9 @@ final class ProStudioController: NSObject, ObservableObject {
         sun.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
         scene.rootNode.addChildNode(sun)
         scene.rootNode.addChildNode(roomsNode)
+        networksNode.name = "networks"
+        networksNode.isHidden = true
+        roomsNode.addChildNode(networksNode)
         scene.rootNode.addChildNode(eveningLights)
         scene.rootNode.addChildNode(marker)
         camera.camera = SCNCamera()
@@ -453,6 +462,7 @@ final class ProStudioController: NSObject, ObservableObject {
         interiorToken += 1
         roomsNode.childNodes.forEach { $0.removeFromParentNode() }
         for index in rooms.indices { roomsNode.addChildNode(roomNode(index)) }
+        roomsNode.addChildNode(networksNode)
         applyLight()
         applyLayers()
         refreshMarkers()
@@ -868,7 +878,6 @@ final class ProStudioController: NSObject, ObservableObject {
         view.defaultCameraController.target = pivot
         frameIfNeeded()
         if mode == .inside { riseWallsIfNeeded() }
-        if mode == .inside { offerCutaway() }
     }
 
     /// Дом в 3D сразу открывается в разрезе — с фасадами, участком и мебелью внутри (один раз за открытие студии:
@@ -895,7 +904,6 @@ final class ProStudioController: NSObject, ObservableObject {
         if old == .plan, mode == .inside { morphIntoPerspective() }
         if old == .inside, mode == .plan { morphToTop() }
         if old == .outside, mode == .inside { riseWallsIfNeeded() }
-        if mode == .inside { offerCutaway() }
         // Ракурс 3D переживает переход 2D ↔ 3D; кадр заново — только при входе и выходе «Снаружи».
         guard mode == .outside || old == .outside else { return }
         needsFraming = true
@@ -1174,6 +1182,39 @@ final class ProStudioController: NSObject, ObservableObject {
         if let twin, twin.roofHidden == layers.ceiling { twin.setRoofHidden(!layers.ceiling) }
         if wholeHouse { houseStage.setFurniture(shown) }
         applyScanLayer()
+        refreshNetworks()
+    }
+
+    /// «Сети»: схема считается в фоне тем же расчётом, что экран «Инженерные сети»; правка или другой этаж — заново.
+    func refreshNetworks() {
+        guard layers.networks, !rooms.isEmpty else {
+            networksTask?.cancel()
+            networksNode.isHidden = true
+            if !networkDrawing.isEmpty { networkDrawing = StudioNetworkDrawing() }
+            return
+        }
+        networksNode.isHidden = false
+        if networksNode.parent == nil { roomsNode.addChildNode(networksNode) }
+        let key = revision &* 31 &+ level
+        if let ready = networksPlan, ready.key == key {
+            if networkDrawing.isEmpty { showNetworks(ready.plan) }
+            return
+        }
+        networksTask?.cancel()
+        let input = StudioNetworks.input(plans: plans, rooms: rooms, kind: setting.kind)
+        networksTask = Task { [weak self] in
+            let made = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
+            guard !Task.isCancelled, let self else { return }
+            self.networksPlan = (key, made)
+            self.showNetworks(made)
+        }
+    }
+
+    private func showNetworks(_ plan: EngineeringPlan) {
+        networksToken += 1
+        networksNode.childNodes.forEach { $0.removeFromParentNode() }
+        networksNode.addChildNode(StudioNetworks.node(plan, rooms: rooms, level: level))
+        networkDrawing = StudioNetworks.drawing(plan, rooms: rooms, level: level, token: networksToken)
     }
 
     /// Готовый узел скана комнаты между потоками (читается с диска не на главном).
@@ -1295,7 +1336,9 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Копия комнат этажа для экспорта (USDZ, GLB) — без меток и камеры.
     func exportScene() -> SCNScene {
         let copy = SCNScene()
-        copy.rootNode.addChildNode(roomsNode.clone())
+        let rooms = roomsNode.clone()
+        rooms.childNode(withName: "networks", recursively: false)?.removeFromParentNode()
+        copy.rootNode.addChildNode(rooms)
         return copy
     }
 

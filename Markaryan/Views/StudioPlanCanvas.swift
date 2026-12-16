@@ -39,6 +39,8 @@ struct StudioLayers: Equatable {
     var snap = true
     /// 3D: «Скан как есть» — цветная модель комнаты, как снята (у комнат, снятых вариантом «План + 3D как есть»).
     var scan = false
+    /// 2D и 3D: «Сети» — проводка и трубы из «Инженерных сетей» поверх плана и модели.
+    var networks = false
 }
 
 /// Слой предметов «Скана как есть» в «Этажах»: мебель, техника, сантехника или остальное — у всех снятых комнат этажа.
@@ -126,6 +128,8 @@ struct StudioPlanCanvas: View {
     let sheetBottom: CGFloat
     /// +1 — приблизить текущую комнату `focus` (выбор в «Комнатах», меню комнаты, голос).
     let roomFocusToken: Int
+    /// Слой «Сети»: трассы и приборы этажа в координатах квартиры.
+    let networks: StudioNetworkDrawing
 
     @StateObject private var model = StudioPlanModel()
     /// «Вид и привязки»: привязки, замок стен, скрытая мебель, размеры, единицы.
@@ -156,12 +160,14 @@ struct StudioPlanCanvas: View {
          landing: StudioLanding? = nil,               // «сюда встанет» из каталога
          railBottom: CGFloat? = nil,                  // низ рельса с «ИИ‑дизайн» от верха экрана (nil — по метрикам)
          sheetBottom: CGFloat = 0,                    // поднятый лист вкладок снизу: «сюда встанет» не прячется под ним
-         roomFocusToken: Int = 0) {                   // +1 — приблизить текущую комнату
+         roomFocusToken: Int = 0,                     // +1 — приблизить текущую комнату
+         networks: StudioNetworkDrawing = StudioNetworkDrawing()) {   // слой «Сети»
         self.rooms = rooms; self.revision = revision; self.focus = focus; self.selection = selection; self._tool = tool
         self._openingTemplate = openingTemplate; self.layers = layers; self.flagged = flagged; self.insets = insets
         self.cardBottom = cardBottom; self.selectionBottom = selectionBottom
         self.fitToken = fitToken; self.actions = actions; self.isActive = isActive
         self.landing = landing; self.railBottom = railBottom; self.sheetBottom = sheetBottom; self.roomFocusToken = roomFocusToken
+        self.networks = networks
     }
 
     var body: some View {
@@ -287,7 +293,8 @@ struct StudioPlanCanvas: View {
 
     private var staticKey: StudioPlanStaticKey {
         StudioPlanStaticKey(revision: model.cacheToken, transform: model.transformToken, size: model.size, layers: planLayers, focus: focus,
-                            hidden: model.hiddenItem, tool: tool, flagged: flagged, selectionRoom: selection?.room, prefs: planPrefs)
+                            hidden: model.hiddenItem, tool: tool, flagged: flagged, selectionRoom: selection?.room, prefs: planPrefs,
+                            networks: planLayers.networks ? networks.token : 0)
     }
 
     /// Рамка выбранного предмета на холсте; nil — выбора нет, мебель скрыта или другой инструмент.
@@ -1097,6 +1104,7 @@ struct StudioPlanStaticKey: Equatable {
     var flagged: [Int: Set<Int>]
     var selectionRoom: Int?
     var prefs: StudioPlanPrefs
+    var networks = 0
 }
 
 /// «Вид и привязки» для рисования плана: какие размеры, в каких единицах, шаг сетки.
@@ -1151,6 +1159,8 @@ struct StudioPlanScene {
     /// Круглая ручка поворота у выбранного предмета — на экране, там же, где её ловит касание (`selectionGrips`);
     /// nil — предмет на экране меньше 36 pt (поворот — кнопкой меню или двумя пальцами).
     var rotateGrip: CGPoint?
+    /// Слой «Сети» (рисуется поверх стен, если включён).
+    var networks = StudioNetworkDrawing()
 }
 
 @MainActor
@@ -1696,6 +1706,7 @@ final class StudioPlanModel: ObservableObject {
         scene.prefs = host.planPrefs
         scene.flagged = host.flagged
         scene.hidden = hiddenItem
+        scene.networks = host.networks
         if !dynamic {
             var rooms: [StudioPlanRoom]
             if let cached = neighboured, cached.token == placedToken { rooms = cached.rooms } else {
@@ -2815,6 +2826,7 @@ enum StudioPlanDraw {
             furniture(&context, room, index: index, scene)
         }
         for room in scene.rooms { walls(&context, room, scene.transform) }
+        if scene.layers.networks { StudioNetworks.draw(&context, scene.networks, scene.transform) }
         if scene.rooms.count > 1, scene.focus >= 0, scene.rooms.indices.contains(scene.focus), scene.tool != .select || scene.hidden == nil {
             focusOutline(&context, scene.rooms[scene.focus], scene.transform)
         }

@@ -2220,6 +2220,11 @@ struct StudioDemoRoute: View {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     if state == "house-cut-turn" { studio.setHousePreset(studio.houseCutPreset) } else { Self.selectSofa(studio) }
                 }
+            // Слой «Сети»: проводка и трубы в 3D, на плане и в разрезе дома.
+            case "3d-networks", "2d-networks": studio.layers.networks = true
+            case "house-cut-networks":
+                studio.enterHouse(studio.houseCutPreset)
+                studio.layers.networks = true
             case "finish": studio.finishSurface = .floor
             case "render": studio.openRequest = "render"
             case "settings", "2d-settings": studio.openRequest = "settings"

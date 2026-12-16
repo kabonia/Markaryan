@@ -563,7 +563,8 @@ extension ProStudioView {
                                 tool: $studio.planTool, openingTemplate: $studio.openingTemplate, layers: studio.layers,
                                 flagged: studio.flagged, insets: planInsets, cardBottom: planCardBottom, selectionBottom: planSelectionBottom,
                                 fitToken: fitToken, actions: planActions, isActive: on, landing: studio.landing,
-                                railBottom: railBottom, sheetBottom: planSheetBottom, roomFocusToken: studio.roomFocusToken)
+                                railBottom: railBottom, sheetBottom: planSheetBottom, roomFocusToken: studio.roomFocusToken,
+                                networks: studio.networkDrawing)
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
             .accessibilityHidden(!on)
@@ -1320,7 +1321,7 @@ extension ProStudioView {
             }
             .frame(width: leftPanelWidth)
             .frame(maxHeight: .infinity)
-            .glassPanel(in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 8)
             .padding(.leading, 8).padding(.top, StudioChromeMetrics.topReserve).padding(.bottom, 8)
@@ -1596,6 +1597,8 @@ extension ProStudioView {
                 Toggle(isOn: furnitureLayer) { Label("Мебель", systemImage: "sofa") }
                 Toggle(isOn: $studio.layers.ceiling) { Label(LocalizedStringKey(studio.setting.kind.hasExterior ? "Потолок и крыша" : "Потолок"), systemImage: "light.panel") }
                 Toggle(isOn: $studio.layers.grid) { Label("Сетка", systemImage: "grid") }
+                // Проводка и трубы из «Инженерных сетей» — прямо на плане и в 3D.
+                Toggle(isOn: $studio.layers.networks) { Label("Сети", systemImage: "bolt.horizontal") }
                 // Комнаты, снятые с 3D‑моделью: поверх макета — цветной скан, как комната выглядела при съёмке.
                 if studio.rooms.contains(where: { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }) {
                     Toggle(isOn: $studio.layers.scan) { Label("Скан как есть", systemImage: "cube.transparent") }
