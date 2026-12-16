@@ -31,7 +31,7 @@ struct PaymentsMaketView: View {
                         InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
                     } else if stages.isEmpty {
                         VStack(spacing: 12) {
-                            MaketIcon(asset: "i3d_estimate", symbol: "banknote", size: 84)
+                            MaketIcon(asset: "i3d_estimate", symbol: "banknote", size: 84, clip: "pay")
                             Text("Платежей пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
                             Text("Разбейте договор на этапы: сколько и когда платить, кому — напомним накануне и в день оплаты.")
                                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)

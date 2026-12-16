@@ -308,23 +308,23 @@ struct WorksTabView: View {
             VStack(spacing: 0) {
                 row("График работ", subtitle: book.schedule.isEmpty ? "Соберите из сметы или добавьте работы".tr
                         : String(format: "Готово: %lld из %lld".tr, book.schedule.filter { $0.status == .done }.count, book.schedule.count),
-                    asset: "i3d_journal", symbol: "calendar") { route = .schedule }
+                    asset: "i3d_journal", symbol: "calendar", clip: "cal") { route = .schedule }
                 Divider().padding(.leading, 82)
                 row("Отчёты мастера", subtitle: book.reports.isEmpty ? "Что сделано за день, фото и план".tr
                         : String(format: "Отчётов: %lld".tr, book.reports.count),
-                    asset: "i3d_photo_diary", symbol: "doc.text") { route = .reports }
+                    asset: "i3d_photo_diary", symbol: "doc.text", clip: "photo") { route = .reports }
                 Divider().padding(.leading, 82)
-                row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble") { route = .remarks }
+                row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble", clip: "remarks") { route = .remarks }
                 Divider().padding(.leading, 82)
-                row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield") { route = .acceptance }
+                row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield", clip: "shield") { route = .acceptance }
                 Divider().padding(.leading, 82)
                 row("Задачи", subtitle: String(format: "Открыто: %lld".tr, store.projectTasks.filter { $0.status != .done }.count),
-                    asset: "i3d_hammer", symbol: "checklist") { route = .tasks }
+                    asset: "i3d_hammer", symbol: "checklist", clip: "hammer") { route = .tasks }
                 Divider().padding(.leading, 82)
                 row("Команда", subtitle: store.projectTeam.isEmpty ? "Прораб, мастера, дизайнер".tr : String(format: "Участников: %lld".tr, store.projectTeam.count),
-                    asset: "i3d_passport", symbol: "person.2") { route = .team }
+                    asset: "i3d_passport", symbol: "person.2", clip: "team") { route = .team }
                 Divider().padding(.leading, 82)
-                row("Этапы, дневник и сводка", subtitle: "Этапы, журнал, фото, паспорт и риски объекта".tr, asset: "i3d_folder", symbol: "square.grid.2x2") { route = .legacy }
+                row("Этапы, дневник и сводка", subtitle: "Этапы, журнал, фото, паспорт и риски объекта".tr, asset: "i3d_folder", symbol: "square.grid.2x2", clip: "archive") { route = .legacy }
             }
             .padding(.horizontal, 14)
             .softCard(radius: 26)
@@ -336,9 +336,9 @@ struct WorksTabView: View {
         return book.remarks.isEmpty ? "Номер, фото «было / стало», срок".tr : String(format: "Открыто: %lld из %lld".tr, open, book.remarks.count)
     }
 
-    private func row(_ title: String, subtitle: String, asset: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, subtitle: String, asset: String, symbol: String, clip: String? = nil, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle) {
+            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle, clip: clip) {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
@@ -370,7 +370,7 @@ struct WorkScheduleMaketView: View {
                 }
                 if items.isEmpty {
                     VStack(spacing: 12) {
-                        MaketIcon(asset: "i3d_journal", symbol: "calendar", size: 90)
+                        MaketIcon(asset: "i3d_journal", symbol: "calendar", size: 90, clip: "cal")
                         Text("Графика пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
                         Text("Соберите его из сметы комнат — этапы и сроки встанут сами — или добавьте работы вручную. График хранится в объекте.")
                             .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)

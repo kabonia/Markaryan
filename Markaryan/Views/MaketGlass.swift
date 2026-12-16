@@ -311,7 +311,28 @@ struct MaketGlassShelf: View {
 enum MaketShelfClip {
     static func name(_ icon: String) -> String { "shelf-" + icon }
 
-    static func exists(_ icon: String) -> Bool { LiveClips.exists(name(icon)) }
+    /// Есть ли ролик в ресурсах. Ответ запоминается: спрашивают из `body` каждого значка.
+    static func exists(_ icon: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = present[icon] { return known }
+        let found = LiveClips.exists(name(icon))
+        present[icon] = found
+        return found
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var present: [String: Bool] = [:]
+
+    /// Ролик стеклянного значка `glass-<имя>`: то же имя, у части значков — ролик той же функции под другим именем.
+    /// Нет ролика — nil, остаётся стеклянный значок.
+    static func forGlass(_ glass: String) -> String? {
+        let key = glass.hasPrefix("glass-") ? String(glass.dropFirst("glass-".count)) : glass
+        let icon = aliases[key] ?? key
+        return exists(icon) ? icon : nil
+    }
+
+    private static let aliases = ["journal": "cal", "fullestimate": "smeta", "folder": "archive", "parcel": "facadesite"]
 }
 
 /// Плитка функции на полке: короткий ролик о том, что делает функция, вместо стеклянного значка — на том же
@@ -324,12 +345,14 @@ struct MaketShelfClipIcon: View {
     var badge: Int = 0
     var delay: Double = 0
     var playing = false
+    /// Скругление; по умолчанию — как у плиток полки.
+    var radius: CGFloat? = nil
 
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if MaketShelfClip.exists(name) {
-            let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius ?? size * 0.27, style: .continuous)
             let clip = MaketShelfClip.name(name)
             ZStack {
                 Image(clip).resizable().interpolation(.high).scaledToFill()
