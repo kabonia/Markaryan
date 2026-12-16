@@ -127,10 +127,10 @@ struct DrawingStandard {
 
     var dim: DimStyle {
         switch kind {
-        case .spds: return DimStyle(tick: 3, extBeyond: 2, extOffset: 1.5, lineBeyond: 2, textHeight: 2.5, textGap: 0.8, firstOffset: 10, chainStep: 7)
-        case .iso: return DimStyle(tick: 3, extBeyond: 2, extOffset: 1.5, lineBeyond: 2, textHeight: 2.5, textGap: 0.8, firstOffset: 10, chainStep: 7)
+        case .spds: return DimStyle(tick: 3, extBeyond: 2, extOffset: 1.5, lineBeyond: 2, textHeight: 2.5, textGap: 0.8, firstOffset: 10, chainStep: 8)
+        case .iso: return DimStyle(tick: 3, extBeyond: 2, extOffset: 1.5, lineBeyond: 2, textHeight: 2.5, textGap: 0.8, firstOffset: 10, chainStep: 8)
         case .us: return DimStyle(tick: 2.5, extBeyond: 1.6, extOffset: 1.6, lineBeyond: 1.6, textHeight: 2.5, textGap: 0.8, firstOffset: 10, chainStep: 8)
-        case .gb: return DimStyle(tick: 2.5, extBeyond: 2.5, extOffset: 2, lineBeyond: 2.5, textHeight: 3.5, textGap: 0.8, firstOffset: 10, chainStep: 7)
+        case .gb: return DimStyle(tick: 2.5, extBeyond: 2.5, extOffset: 2, lineBeyond: 2.5, textHeight: 3.5, textGap: 0.8, firstOffset: 10, chainStep: 10)
         }
     }
 

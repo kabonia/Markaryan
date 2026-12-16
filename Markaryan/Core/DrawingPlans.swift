@@ -355,7 +355,8 @@ extension DrawingComposer {
 
     /// Цепочка размеров: `values` — координаты вдоль цепочки (мм модели), `at` — координата объекта (выносные от неё),
     /// `line` — координата размерной линии. Текст, который не помещается между засечками, уходит за крайнюю засечку
-    /// или во второй ряд над цепочкой — так, чтобы подписи не налезали друг на друга.
+    /// или во второй ряд над первым, а совсем тесно — дальше вдоль цепочки на выноске; подписи не налезают друг
+    /// на друга и на соседние цепочки.
     func chainDims(_ values: [Double], horizontal: Bool, at: Double, line: Double, scale k: Double, minStep: Double = 15, into it: inout [DItem]) {
         var v: [Double] = []
         for x in values.sorted() where v.last.map({ x - $0 > minStep }) ?? true { v.append(x) }
@@ -381,9 +382,22 @@ extension DrawingComposer {
             if choice == nil {
                 for c in [mid, mid + w * 0.6, mid - w * 0.6] where free(1, c - w / 2 - gap, c + w / 2 + gap) { choice = (c, 1); break }
             }
+            if choice == nil {
+                // Совсем тесно — дальше вдоль цепочки, где свободно (от середины звена к подписи — выноска).
+                search: for n in 1...6 {
+                    for c in [mid + Double(n) * w, mid - Double(n) * w] {
+                        for row in [1, 0] where free(row, c - w / 2 - gap, c + w / 2 + gap) {
+                            choice = (c, row)
+                            break search
+                        }
+                    }
+                }
+            }
             let (c, row) = choice ?? (mid, 1)
             rows[row].append((c - w / 2 - gap, c + w / 2 + gap))
-            let lift = (d.textGap + Double(row) * (d.textHeight + 1.6)) * k
+            // Второй ряд — над первым вплотную (зазор 0,4 мм): он помещается до соседней цепочки
+            // (между цепочками 8 мм, ГОСТ 2.307 — 7–10 мм).
+            let lift = (d.textGap + Double(row) * (d.textHeight + 0.4)) * k
             if horizontal {
                 let textAt = DPoint(c, line + lift)
                 it.dim(DPoint(lo, at), DPoint(hi, at), line: DPoint(lo, line), angle: 0, text: label, textAt: textAt)
