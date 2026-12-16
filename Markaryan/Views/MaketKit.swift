@@ -13,9 +13,13 @@ struct MaketIcon: View {
     let asset: String
     var symbol = "square.grid.2x2"
     var size: CGFloat = 56
+    /// Ролик `shelf-<clip>` вместо стеклянного значка — на том же месте и того же размера (нет ролика — значок).
+    var clip: String? = nil
 
     var body: some View {
-        if let glass = GlassIcon.name(forAsset: asset) {
+        if let clip, GlassStyle.on, MaketShelfClip.exists(clip) {
+            MaketShelfClipIcon(name: clip, size: size, playing: true)
+        } else if let glass = GlassIcon.name(forAsset: asset) {
             // «Стекло»: стеклянная плитка набора вместо гипсовой подставки.
             GlassIconImage(name: glass, size: size, radius: size * 0.28)
         } else {
@@ -969,11 +973,12 @@ struct MaketRow<Trailing: View>: View {
     let title: String
     let subtitle: String
     var iconSize: CGFloat = 52
+    var clip: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 14) {
-            MaketIcon(asset: asset, symbol: symbol, size: iconSize)
+            MaketIcon(asset: asset, symbol: symbol, size: iconSize, clip: clip)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)

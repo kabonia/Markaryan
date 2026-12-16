@@ -558,10 +558,18 @@ final class HowToPlayerView: UIView {
 /// Короткий зацикленный ролик в плашке «Добро пожаловать» (DemoRenders/tile-*.mp4, 5 с, без звука). Под ним —
 /// значок функции: он виден, пока первый кадр не готов, и когда файла нет. Играет на тех же условиях, что
 /// «Как это работает»; иначе стоит на первом кадре.
+/// Сколько роликов‑плиток играет разом. На экране со множеством значков остальные стоят на кадре‑постере:
+/// плееры не плодятся без меры (память, декодер, батарея). Место освобождается, когда плитка уходит с экрана.
+@MainActor enum TileClipBudget {
+    static let limit = 20
+    static var active = 0
+}
+
 struct TileClipView<Poster: View>: View {
     let clip: String
     let poster: Poster
 
+    /// Плитка на экране и получила место в `TileClipBudget`.
     @State private var onScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -574,15 +582,23 @@ struct TileClipView<Poster: View>: View {
     var body: some View {
         ZStack {
             poster
-            if LiveClips.exists(clip) {
+            if onScreen, LiveClips.exists(clip) {
                 TileClipLayer(clip: clip, playing: onScreen && phase == .active && !reduceMotion
                               && !ProcessInfo.processInfo.isLowPowerModeEnabled)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }
-        .onAppear { onScreen = true }
-        .onDisappear { onScreen = false }
+        .onAppear {
+            guard !onScreen, TileClipBudget.active < TileClipBudget.limit else { return }
+            TileClipBudget.active += 1
+            onScreen = true
+        }
+        .onDisappear {
+            guard onScreen else { return }
+            TileClipBudget.active -= 1
+            onScreen = false
+        }
     }
 }
 

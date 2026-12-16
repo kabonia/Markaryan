@@ -272,9 +272,18 @@ struct GlassIconImage: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        // Значок функции с роликом — ролик на том же месте и того же размера; мелкие значки (меньше 36 pt) — стекло.
+        if size >= 36, let clip = MaketShelfClip.forGlass(name) {
+            MaketShelfClipIcon(name: clip, size: size, playing: true, radius: radius ?? size * 17 / 52)
+        } else {
+            glass
+        }
+    }
+
+    private var glass: some View {
         let shape = RoundedRectangle(cornerRadius: radius ?? size * 17 / 52, style: .continuous)
         let dark = scheme == .dark
-        Image(name)
+        return Image(name)
             .resizable()
             .interpolation(.high)
             .antialiased(true)
