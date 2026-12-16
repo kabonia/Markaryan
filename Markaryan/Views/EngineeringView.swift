@@ -809,7 +809,8 @@ struct EngProjection {
         let minX = raws.map(\.x).min() ?? 0, maxX = raws.map(\.x).max() ?? 1
         let minY = raws.map(\.y).min() ?? 0, maxY = raws.map(\.y).max() ?? 1
         // План — по ширине экрана (кнопки справа лежат поверх); 3D — с запасом на поворот.
-        let fit = min(frame.width / max(maxX - minX, 0.5), frame.height / max(maxY - minY, 0.5)) * (threeD ? 0.92 : 0.98)
+        let margin: CGFloat = threeD ? 0.92 : 0.98
+        let fit = min(frame.width / max(maxX - minX, 0.5), frame.height / max(maxY - minY, 0.5)) * margin
         scale = max(4, fit * zoom)
         origin = CGPoint(x: frame.midX - (minX + maxX) / 2 * scale + pan.width, y: frame.midY - (minY + maxY) / 2 * scale + pan.height)
     }
