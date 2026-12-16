@@ -337,6 +337,8 @@ enum EngElectric {
             var counters: [String: Int] = [:]
             let prefix = room.id.uuidString
             for point in electric.points {
+                // Сетка споточников через 1,2 м — заготовка экрана комнаты; общий свет схемы — свой, ниже.
+                if point.kind == .ceilingLight && point.purpose == "общий свет" { continue }
                 var kind = EngDevice.Kind(rawValue: point.kind.rawValue) ?? .socket
                 let title = electric.circuits.first { $0.number == point.circuit }?.title ?? ""
                 var role = EngElectric.duty(circuitTitle: title, room: room)
@@ -360,9 +362,22 @@ enum EngElectric {
                                        position: MEPGeometry.project(point.position, on: neighbour.outline).point, height: point.height,
                                        facing: point.facing, purpose: purpose, movable: true, wall: point.wall)
                 }
+                // Точка на стене не в проёме: у двери рядом может начинаться окно в пол — сдвиг к ближайшему месту стены.
+                if !device.onCeiling, let host = rooms.first(where: { $0.id == device.roomID }) {
+                    device.position = clearOfOpenings(device.position, in: host)
+                }
                 devices.append(device)
                 duties[device.id] = role
                 if room.wet { wet.insert(device.id) }
+            }
+            // Общий свет: по назначению и площади комнаты (люстра или 2–6 светильников рядами).
+            let general = generalLights(room: room)
+            for (index, spot) in general.enumerated() {
+                let id = "\(prefix)-light-\(index + 1)"
+                devices.append(EngDevice(id: id, kind: .ceilingLight, roomID: room.id, level: room.level, position: spot, height: room.ceiling,
+                                         purpose: general.count == 1 ? "основной свет" : "общий свет", movable: true))
+                duties[id] = .lighting
+                if room.wet { wet.insert(id) }
             }
             // Кондиционер: из дизайна («кондиционер», «сплит»), или подготовка трассы в жилых комнатах.
             let units = room.furniture.filter { item in
@@ -427,6 +442,62 @@ enum EngElectric {
         return devices.first { $0.id == matID && $0.kind == .floorHeating }?.roomID ?? device.roomID
     }
 
+    /// Общий свет комнаты по назначению и площади (рекомендация; освещённость — СП 52.13330, EN 12464‑1, IES, GB 50034):
+    /// жилая комната до 16 м² — одна люстра, до 30 м² — два светильника, до 45 м² — четыре, больше — шесть; санузел —
+    /// 1, 2 или 4; прихожая и коридор — один на ~8 м²; гараж, кладовая, техпомещение — один на ~12 м². Ряды — вдоль
+    /// длинной стороны, точки — внутри контура (в Г‑образной комнате лишние отбрасываются).
+    static func generalLights(room: EngRoom) -> [PlanPoint] {
+        let outline = room.outline
+        guard outline.count >= 3 else { return [] }
+        let area = room.plan.area
+        guard area > 0.5 else { return [] }
+        var count: Int
+        switch room.kind {
+        case .bathroom: count = area <= 6 ? 1 : (area <= 12 ? 2 : 4)
+        case .hall: count = Int((area / 8).rounded(.up))
+        case .garage, .warehouse, .other, .shop: count = Int((area / 12).rounded(.up))
+        default: count = area <= 16 ? 1 : (area <= 30 ? 2 : (area <= 45 ? 4 : 6))
+        }
+        count = min(6, max(1, count))
+        if count == 5 { count = 4 }
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [] }
+        let wide = maxX - minX >= maxY - minY
+        let rows = count >= 4 ? 2 : 1
+        let cols = count / rows
+        var out: [PlanPoint] = []
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let u = (Double(c) + 0.5) / Double(cols), v = (Double(r) + 0.5) / Double(rows)
+                let p = wide ? PlanPoint(x: minX + (maxX - minX) * u, y: minY + (maxY - minY) * v)
+                             : PlanPoint(x: minX + (maxX - minX) * v, y: minY + (maxY - minY) * u)
+                let gap = MEPGeometry.project(p, on: outline).point.distance(to: p)
+                if room.contains(p) && gap >= 0.4 { out.append(p) }
+            }
+        }
+        return out.isEmpty ? [room.label] : out
+    }
+
+    /// Высота горизонтальных трасс этажа: 150 мм под потолком (`below` — отступ от потолка); если верх двери или окна
+    /// этажа выше этой зоны, трасса идёт над проёмами — у потолка (`raised` — отступ от потолка для такого этажа).
+    static func routeHeight(ceiling: Double, rooms: [EngRoom], below: Double, raised: Double) -> Double {
+        let base = ceiling - below
+        let top = rooms.flatMap { room in
+            room.plan.doors.map { $0.height + ($0.elevation ?? 0) } + room.plan.windows.map { ($0.elevation ?? 0.85) + $0.height }
+        }.max() ?? 0
+        return top > base - 0.05 - 1e-9 ? ceiling - raised : base
+    }
+
+    /// Точка на стене вне дверей и окон (не ближе 12 см к проёму): ближайшее свободное место той же стены.
+    static func clearOfOpenings(_ p: PlanPoint, in room: EngRoom) -> PlanPoint {
+        let openings = room.plan.doors + room.plan.windows
+        guard openings.contains(where: { MEPGeometry.distance(p, toSegment: $0.start, $0.end) < 0.12 }) else { return p }
+        for step in stride(from: 0.1, through: 3.0, by: 0.05) {
+            if let q = EngWalls.along(p, by: step, in: room) { return q }
+        }
+        return p
+    }
+
     /// Соседняя комната, на стене которой стоит точка «снаружи у двери».
     static func outside(_ p: PlanPoint, facing: PlanPoint, from room: EngRoom, rooms: [EngRoom]) -> EngRoom? {
         guard !room.contains(p) else { return nil }
@@ -466,7 +537,7 @@ enum EngElectric {
             let door = entrance.door
             let dir = door.end - door.start
             let length = max(dir.length, 1e-6)
-            let others = entrance.room.plan.doors.filter { $0.id != door.id }
+            let others = entrance.room.plan.doors.filter { $0.id != door.id } + entrance.room.plan.windows
             for p in [door.start - dir * (0.3 / length), door.end + dir * (0.3 / length)] {
                 let point = MEPGeometry.project(p, on: entrance.room.outline).point
                 if others.contains(where: { MEPGeometry.distance(point, toSegment: $0.start, $0.end) < 0.2 }) { continue }
@@ -680,12 +751,13 @@ enum EngElectric {
     /// Трасса одной группы шлейфом: от щита (или подъёма на этаж) к ближайшей комнате, в комнате — от ближней точки
     /// к следующей; свет на потолке одной комнаты — по потолку, параллельно стенам.
     static func routes(for circuit: EngCircuit, devices: [EngDevice], panel: EngPanel, router: EngRouter, rooms: [EngRoom],
-                       riser: EngDevice?, panelCeiling: Double, assumptions: inout [EngAssumption]) -> [EngRun] {
+                       riser: EngDevice?, panelCeiling: Double, assumptions: inout [EngAssumption], gas: [EngRun] = []) -> [EngRun] {
         let members = devices.filter { $0.circuit == circuit.number }
         guard let first = members.first else { return [] }
         let level = first.level
-        let ceiling = rooms.filter { $0.level == level }.map(\.ceiling).min() ?? 2.7
-        let zone = ceiling - EngElectric.zone
+        let storey = rooms.filter { $0.level == level }
+        let ceiling = storey.map(\.ceiling).min() ?? 2.7
+        let zone = EngElectric.routeHeight(ceiling: ceiling, rooms: storey, below: EngElectric.zone, raised: 0)
         // Откуда: щит или подъём кабелей на этом этаже.
         let start: MEPNode
         let startRoom: Int?
@@ -731,12 +803,49 @@ enum EngElectric {
                 cursor = next.position
             }
         }
+        // Газ (ПУЭ 2.1.56–2.1.57): кабель не ближе 10 см при пересечении и 40 см вдоль газовой трубы. Прибор, к которому
+        // спуск с потолка прошёл бы через газовую трубу (розетки столешницы под трубой), питается снизу: спуск у входа в
+        // комнату, дальше — в стяжке пола до прибора; следующий такой прибор — по полу от предыдущего.
+        var gasPipes: [(a: MEPNode, b: MEPNode, radius: Double)] = gas.filter { $0.level == level }.flatMap { run in
+            zip(run.nodes, run.nodes.dropFirst()).map { (a: $0.0, b: $0.1, radius: Double(run.diameter ?? 20) / 2000) }
+        }
+        for room in storey {
+            for pipe in MEPChecks.pipes(room.plan) where pipe.gas {
+                gasPipes.append((a: MEPNode(pipe.center, z: 0), b: MEPNode(pipe.center, z: room.ceiling), radius: pipe.radius))
+            }
+        }
+        func hitsGas(_ nodes: [MEPNode]) -> Bool {
+            guard !gasPipes.isEmpty else { return false }
+            for (a, b) in zip(nodes, nodes.dropFirst()) {
+                for pipe in gasPipes {
+                    let gap = MEPGeometry.distance(a, b, to: pipe.a, pipe.b).distance - pipe.radius - MEPNorms.cableRadius
+                    let limit = MEPGeometry.parallel(a, b, pipe.a, pipe.b) ? MEPNorms.gasClearance : MEPNorms.gasCrossing
+                    if gap < limit + 0.02 { return true }
+                }
+            }
+            return false
+        }
+        let screed = -0.03
+        var floorAt: PlanPoint?
         var runs: [EngRun] = []
         var from = start
         var fromCeiling = false
         var fromRoom = startRoom
         for (index, device) in ordered.enumerated() {
             guard let deviceRoom = router.index(of: device.roomID) else { continue }
+            // Следующий прибор под газовой трубой — по полу от предыдущего, что питался снизу.
+            if !device.onCeiling, let floor = floorAt, !gasPipes.isEmpty {
+                let direct = MEPGeometry.dedupe([MEPNode(device.position, z: zone), MEPNode(device.position, z: device.height)])
+                let under = [MEPNode(floor, z: screed), MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)]
+                if hitsGas(direct) && !hitsGas(under) {
+                    var run = EngRun(id: "el-\(circuit.number)-\(index + 1)", layer: circuit.layer, roomID: device.roomID, level: level,
+                                     nodes: under, size: circuit.cable, target: device.purpose, circuit: circuit.number)
+                    run.inFloor = true
+                    runs.append(run)
+                    floorAt = device.position
+                    continue
+                }
+            }
             var nodes: [MEPNode] = []
             var runExtra = index == 0 ? extra : 0
             if let a = fromRoom, let piece = EngElectric.hop(from: from, fromCeiling: fromCeiling, fromRoom: a, to: device, deviceRoom: deviceRoom,
@@ -755,6 +864,33 @@ enum EngElectric {
                 }
             }
             guard nodes.count >= 2 else { continue }
+            if !device.onCeiling && hitsGas(nodes) {
+                // Питание снизу: спуск у входа в комнату (не в проёме и не у угла), дальше — в стяжке пола до прибора.
+                let room = router.rooms[deviceRoom]
+                func inRoom(_ n: MEPNode) -> Bool { room.contains(n.plan) || MEPGeometry.project(n.plan, on: room.outline).point.distance(to: n.plan) < 0.05 }
+                let k = nodes.indices.first { i in nodes[i...].allSatisfy(inRoom) } ?? 0
+                let entry = nodes[k].plan
+                var fed = false
+                for shift in [0.6, 1.0, 1.5, 0.3] {
+                    guard let q = EngWalls.along(entry, by: shift, in: room) else { continue }
+                    let down = MEPGeometry.dedupe(Array(nodes[...k]) + [MEPNode(q, z: zone), MEPNode(q, z: screed)])
+                    let under = [MEPNode(q, z: screed), MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)]
+                    guard down.count >= 2, !hitsGas(down), !hitsGas(under) else { continue }
+                    runs.append(EngRun(id: "el-\(circuit.number)-\(index + 1)", layer: circuit.layer, roomID: device.roomID, level: level, nodes: down,
+                                       size: circuit.cable, target: device.purpose, circuit: circuit.number, extra: runExtra))
+                    var floorRun = EngRun(id: "el-\(circuit.number)-\(index + 1)-floor", layer: circuit.layer, roomID: device.roomID, level: level,
+                                          nodes: under, size: circuit.cable, target: device.purpose, circuit: circuit.number)
+                    floorRun.inFloor = true
+                    runs.append(floorRun)
+                    floorAt = device.position
+                    from = MEPNode(q, z: zone)
+                    fromCeiling = false
+                    fromRoom = deviceRoom
+                    fed = true
+                    break
+                }
+                if fed { continue }
+            }
             runs.append(EngRun(id: "el-\(circuit.number)-\(index + 1)", layer: device.layer == .lighting ? .lighting : circuit.layer, roomID: device.roomID,
                                level: level, nodes: nodes, size: circuit.cable, target: device.purpose, circuit: circuit.number, extra: runExtra))
             fromCeiling = device.onCeiling
@@ -874,7 +1010,11 @@ enum EngElectric {
                 let top = door.height + (door.elevation ?? 0) + 0.05
                 // Датчик открытия — над проёмом у края, провод подходит по стене сбоку от проёма (не ближе 100 мм).
                 let along = door.end - door.start
-                let edge = MEPGeometry.project(door.end + along * (0.12 / max(door.length, 0.01)), on: room.outline).point
+                // У края проёма, где стена (не окно в пол рядом с дверью).
+                let edges = [door.end + along * (0.12 / max(door.length, 0.01)), door.start - along * (0.12 / max(door.length, 0.01))]
+                    .map { MEPGeometry.project($0, on: room.outline).point }
+                let openings = room.plan.doors.filter { $0.id != door.id } + room.plan.windows
+                let edge = edges.first { e in !openings.contains { MEPGeometry.distance(e, toSegment: $0.start, $0.end) < 0.12 } } ?? edges[0]
                 out.append(EngDevice(id: "lv-door", kind: .doorContact, roomID: room.id, level: room.level, position: edge,
                                      height: min(top, room.ceiling - 0.2), purpose: "входная дверь", movable: false))
                 // Датчик движения — в углу прихожей напротив входа, под потолком.
@@ -893,8 +1033,10 @@ enum EngElectric {
         var runs: [EngRun] = []
         for device in lv where device.kind != .lowPanel {
             guard let router = routers[device.level], let b = router.index(of: device.roomID) else { continue }
-            let ceiling = rooms.filter { $0.level == device.level }.map(\.ceiling).min() ?? 2.7
-            let zone = ceiling - EngElectric.lowZone
+            let storey = rooms.filter { $0.level == device.level }
+            let ceiling = storey.map(\.ceiling).min() ?? 2.7
+            // Слаботочка — на 50 мм ниже силовой (ПУЭ 2.1.16 и практика: не ближе 50 мм к силовому кабелю).
+            let zone = EngElectric.routeHeight(ceiling: ceiling, rooms: storey, below: EngElectric.lowZone, raised: 0.05)
             var start = MEPNode(panel.position, z: panel.height)
             var startRoom = router.index(of: panel.roomID)
             var extra = 0.0
