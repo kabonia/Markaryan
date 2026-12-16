@@ -52,6 +52,10 @@ enum ScreenshotRoute {
             // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
             // для сверки с макетом.
             MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
+        } else if route == "maket-home-shelves" {
+            // Главная, прокрученная к полкам «Всё для объекта» под четырьмя плашками.
+            let _ = (LiveHomeView.shotScrollTarget = "homeShelves")
+            MaketTabRoute(tab: 0)
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))

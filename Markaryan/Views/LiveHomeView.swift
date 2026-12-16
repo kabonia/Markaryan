@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Вкладка «Дом» в стиле «Стекло» (вариант B): «Добро пожаловать», большая карточка «Как это работает» с роликом
-/// и четыре плашки с роликами — способы начать; ниже «Попробуйте на примере», «Идеи» и «Все функции».
+/// и четыре плашки с роликами — способы начать; под ними полки «Всё для объекта», ниже «Попробуйте на примере» и «Все функции».
 /// Всё про объект — ход ремонта, «Сейчас на объекте», «Дальше» и пять полок по смыслу (обмер и 3D, дизайн,
 /// смета и покупки, ремонт, помощники) — во вкладке «Объекты» под открытым объектом: `LiveHomeView(part: .object)`.
 /// Все прежние входы на месте: смета, закупка, студия, прогулка, скан, задачи, поиск, медиатека.
@@ -105,9 +105,14 @@ struct LiveHomeView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
+    /// Только для снимков экрана: к какому месту главной прокрутить при открытии (`maket-home-shelves`).
+    @MainActor static var shotScrollTarget: String?
+
     private var homeBody: some View {
         let first = firstRun
-        return routes(ScrollView {
+        let blank = isBlank
+        let path = MaketPath.active(store)
+        return routes(ScrollViewReader { scroll in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header(first: first).maketAppear(0)
                 if !network.online { MaketOfflineBanner() }
@@ -115,11 +120,13 @@ struct LiveHomeView: View {
                 HowItWorksCard { openHowTo($0) }.maketAppear(1)
                 welcomeGrid.maketAppear(1)
 
+                // «Всё для объекта» — пять полок сразу под четырьмя плашками (как во вкладке «Объекты»).
+                shelves(path, blank: blank).id("homeShelves").padding(.top, 6)
+
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
                 if unsentScans > 0 { unsentBanner }
 
                 exampleSection(first: first).padding(.top, 14).maketAppear(9)
-                ideasSection.padding(.top, 14).maketAppear(10)
                 allFunctionsLink.maketAppear(11)
             }
             .padding(.horizontal, 20)
@@ -127,6 +134,11 @@ struct LiveHomeView: View {
             .padding(.bottom, 28)
             .tileScope("liveHome")
             .readableWidth()
+        }
+        .onAppear {
+            guard let target = Self.shotScrollTarget else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { scroll.scrollTo(target, anchor: .top) }
+        }
         }
         .scrollIndicators(.hidden)
         .background { MaketGlassBackground() }
