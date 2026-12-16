@@ -136,6 +136,18 @@ check(usSheets.contains { $0.code.hasPrefix("A-3") }, "US sections A-3xx")
 check(usSheets.contains { $0.code.hasPrefix("E-1") }, "US E-1xx")
 check(Set(usSheets.map(\.code)).count == usSheets.count, "US sheet numbers unique: \(usSheets.map(\.code))")
 check(usSheets.contains { $0.code == "A-001" } && usSheets.contains { $0.code == "E-001" } && usSheets.contains { $0.code.hasPrefix("E-6") }, "US series 0xx and 6xx")
+// На листах США нет ссылок на ГОСТ (ведомость проёмов и др.).
+var usTexts: [String] = []
+for sheet in usSheets {
+    for item in sheet.items + sheet.views.flatMap(\.items) {
+        if case .text(let t) = item.element { usTexts.append(t.string) }
+    }
+}
+check(!usTexts.contains { $0.contains("ГОСТ ") }, "no GOST references on US sheets: \(usTexts.filter { $0.contains("ГОСТ ") })")
+// Квартира в один уровень (США): «FLOOR PLAN», «POWER PLAN» — без «of the apartment».
+let flatUS = DrawingSet(std: us, project: DrawingProject(apartment: DemoVilla.apartment().onLevel(0), house: false, info: info)).sheets()
+check(flatUS.contains { $0.kind == "plan" && $0.title == "FLOOR PLAN" }, "US single-level plan title: \(flatUS.filter { $0.kind == "plan" }.map(\.title))")
+check(!flatUS.contains { $0.title.contains("of the") }, "US titles without genitive: \(flatUS.map(\.title).filter { $0.contains("of the") })")
 
 // MARK: PDF: размер страниц в пунктах, листов столько же
 let pdf = String(decoding: set.pdf(), as: UTF8.self)
@@ -220,6 +232,60 @@ for section in ["AR", "EOM", "VK", "OV"] {
 }
 check(byParts.map(\.code) == wholeSet.map(\.code) && byParts.map(\.title) == wholeSet.map(\.title) && byParts.map(\.count) == wholeSet.map(\.count),
       "sections one by one = the whole set")
+// Кабели одной трассы — одна выноска со списком групп («гр.3, 5, 7 — …»); у групп из выноски нет своих подписей.
+let powerPlan = sheets.first { $0.kind == "eom-power" }
+let powerTexts = (powerPlan?.views.flatMap(\.items) ?? []).compactMap { item -> String? in if case .text(let t) = item.element { return t.string }; return nil }
+// Над полкой — номера групп «гр.7, 9, 19», под полкой — марка кабеля.
+check(powerTexts.contains { $0.hasPrefix("гр.") && $0.contains(", ") }, "bundle leader lists several groups")
+// Соседние участки одной трассы (поворот коридора) — одна выноска: расстояние между участками считается верно.
+let corridor = DrawingComposer.CableBundle(horizontal: true, coord: 0, from: 0, to: 1000, circuits: [1: "3x2.5", 2: "3x2.5"])
+let corner = DrawingComposer.CableBundle(horizontal: false, coord: 1000, from: 0, to: 2000, circuits: [1: "3x2.5"])
+let parallel = DrawingComposer.CableBundle(horizontal: true, coord: 500, from: 200, to: 800, circuits: [1: "3x2.5"])
+let aside = DrawingComposer.CableBundle(horizontal: false, coord: 1500, from: -500, to: 500, circuits: [2: "3x2.5"])
+check(corridor.distance(to: corner) == 0 && corner.distance(to: corridor) == 0, "bundle tracks meeting at a corner touch")
+check(abs(corridor.distance(to: parallel) - 500) < 1e-9, "parallel bundle tracks: distance between lines")
+check(abs(corridor.distance(to: aside) - 500) < 1e-9, "bundle tracks apart: distance from the end")
+// Полка выноски обходит стены и кабели: пересечение отрезка с прямоугольником, перенос длинного списка групп.
+check(DrawingComposer.segment(DPoint(0, 0), DPoint(10, 10), hits: DRect(minX: 4, minY: 4, maxX: 6, maxY: 6)), "diagonal segment crosses box")
+check(!DrawingComposer.segment(DPoint(0, 0), DPoint(10, 10), hits: DRect(minX: 6, minY: 0, maxX: 9, maxY: 3)), "diagonal segment passes the box corner")
+check(!DrawingComposer.segment(DPoint(0, 0), DPoint(10, 0), hits: DRect(minX: 2, minY: 1, maxX: 4, maxY: 3)), "segment below the box")
+let groupRows = composer.groupLines([31, 7, 8, 9, 11, 19, 20, 21, 25, 26, 30], height: ru.hSmall, maxWidth: 30)
+check(groupRows.count >= 2 && groupRows[0].hasPrefix("гр.7, 8"), "long group list wraps: \(groupRows)")
+check(groupRows.allSatisfy { DrawingText.width($0, height: ru.hSmall) <= 30 }, "group rows fit the shelf")
+check(groupRows.joined(separator: " ") == "гр.7, 8, 9, 11, 19, 20, 21, 25, 26, 30, 31", "group rows keep every group in order")
+// Выноски пучков не перекрывают размерные линии подложки (цепочки снаружи плана).
+for sheet in sheets where sheet.kind == "eom-power" || sheet.kind == "eom-light" {
+    for view in sheet.views {
+        var dimBoxes: [DRect] = []
+        for item in view.items {
+            guard case .dimension(let d) = item.element else { continue }
+            let u = DPoint.polar(d.angle)
+            let a = d.line + u * (d.p1 - d.line).dot(u)
+            let b = d.line + u * (d.p2 - d.line).dot(u)
+            dimBoxes.append(DRect(minX: min(a.x, b.x), minY: min(a.y, b.y), maxX: max(a.x, b.x), maxY: max(a.y, b.y)))
+        }
+        for item in view.items {
+            guard case .text(let t) = item.element, t.string.hasPrefix("гр."), t.string.contains(", "), t.angle == 0 else { continue }
+            let w = DrawingText.width(t.string, height: t.height) * view.scale
+            let low = t.position.y - 0.3 * t.height * view.scale
+            let high = t.position.y + 1.1 * t.height * view.scale
+            let box = DRect(minX: t.position.x, minY: low, maxX: t.position.x + w, maxY: high)
+            check(!dimBoxes.contains { $0.intersects(box) }, "bundle list «\(t.string)» clear of dimension lines on \(sheet.code)")
+        }
+    }
+}
+// На одном плане одинаковый список групп не повторяется у соседних участков (ближе 25 мм листа).
+for sheet in sheets where sheet.kind == "eom-power" || sheet.kind == "eom-light" {
+    for view in sheet.views {
+        var bundleSpots: [String: [DPoint]] = [:]
+        for item in view.items {
+            guard case .text(let t) = item.element, t.string.hasPrefix("гр."), t.string.contains(", ") else { continue }
+            let near = (bundleSpots[t.string] ?? []).contains { $0.distance(t.position) < 25 * view.scale }
+            check(!near, "bundle list «\(t.string)» not repeated next to itself on \(sheet.code)")
+            bundleSpots[t.string, default: []].append(t.position)
+        }
+    }
+}
 let engKinds = Set(sheets.map(\.kind))
 for k in ["eom-low", "eom-norms", "eom-spec", "vk-norms", "vk-spec", "ov-plan", "ov-norms", "ov-spec"] { check(engKinds.contains(k), "set has \(k)") }
 // Однолинейная схема: вводной QF1, групповые УЗО QD, все группы щита.
@@ -254,14 +320,19 @@ if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.
     let catalog = DrawingCatalog.table(xcstrings: data)
     DrawingCatalog.shared.use { key, language in catalog[key]?[language] }
     check(us.t("Свет — комнаты") != "Свет — комнаты" && gb.t("Кабель") != "Кабель", "model labels translated from the catalog")
-    let usScheme = DrawingSet(std: us, project: house, audience: .electrician).sheets().filter { $0.kind == "eom-scheme" || $0.kind == "eom-spec" }
+    // Схемы, спецификации и планы сетей (подписи кабелей: «КСПВ», «Ом» — тоже по‑английски).
+    let usScheme = DrawingSet(std: us, project: house).sheets().filter { $0.kind.hasPrefix("eom") || $0.kind.hasPrefix("vk") || $0.kind.hasPrefix("ov") }
+    check(usScheme.contains { $0.kind == "eom-low" }, "US set has the low-voltage plan")
     for s in usScheme {
-        // Штамп — данные человека (объект, стадия, организация); проверяем поле листа.
-        for item in s.items where item.layer != .titleBlock {
+        // Штамп — данные человека (объект, стадия, организация); проверяем поле листа и виды.
+        let fieldItems = s.items.filter { $0.layer != .titleBlock }
+        for item in fieldItems + s.views.flatMap(\.items) {
             if case .text(let t) = item.element, t.string.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }) {
                 // Названия объекта и помещений — данные человека (их не переводим); остальное — по‑английски.
-                check(t.string.contains(house.info.object) || t.string.contains(house.name) || house.allRooms.contains { t.string.contains($0.name) },
-                      "US \(s.kind) text in English: '\(t.string)'")
+                let text = t.string.lowercased()
+                let userData = text.contains(house.info.object.lowercased()) || text.contains(house.name.lowercased())
+                    || house.allRooms.contains { text.contains($0.name.lowercased()) }
+                check(userData, "US \(s.kind) text in English: '\(t.string)'")
             }
         }
     }

@@ -537,10 +537,10 @@ struct DrawingDXFWriter {
         }
         w.g(0, "ENDTAB")
         // BLOCK_RECORD
-        let blockRecords: [(String, String, String?)] = [("*Model_Space", hModelRec, hModelLayout)]
-            + refs.map { ($0.blockName, $0.record, $0.layout) }
-            + symbolRecords.map { ($0.0, $0.1, nil) }
-            + ctx.dimBlocks.map { ($0.name, $0.record, nil) }
+        var blockRecords: [(String, String, String?)] = [("*Model_Space", hModelRec, hModelLayout)]
+        for ref in refs { blockRecords.append((ref.blockName, ref.record, ref.layout)) }
+        for symbol in symbolRecords { blockRecords.append((symbol.0, symbol.1, nil)) }
+        for dim in ctx.dimBlocks { blockRecords.append((dim.name, dim.record, nil)) }
         table("BLOCK_RECORD", hBlockRec, blockRecords.count)
         for (name, handle, layout) in blockRecords {
             w.g(0, "BLOCK_RECORD"); w.g(5, handle); w.g(330, hBlockRec); w.g(100, "AcDbSymbolTableRecord"); w.g(100, "AcDbBlockTableRecord")

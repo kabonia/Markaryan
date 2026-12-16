@@ -580,12 +580,16 @@ struct DrawingSheetPreview: View {
         .task(id: kind) {
             let kind = kind, zoom = zoom
             let result = try? await Task.detached(priority: .userInitiated) { () throws -> (URL, CGRect?) in
+                // Стандарт — как у просмотрщика по умолчанию (страна и язык устройства): ru — СПДС, en — США.
+                let std = DrawingExportSettings().resolvedStandard()
                 var info = DTitleInfo()
                 info.object = DemoVilla.name
-                info.stage = "Р"
-                let std = DrawingExportSettings().resolvedStandard(country: "RU", language: "ru")
+                if std.kind == .spds { info.stage = "Р" }
                 // Считается только нужный раздел; архитектурным листам инженерные сети не нужны.
-                let section = kind.hasPrefix("eom") ? "EOM" : kind.hasPrefix("vk") ? "VK" : kind.hasPrefix("ov") ? "OV" : "AR"
+                var section = "AR"
+                if kind.hasPrefix("eom") { section = "EOM" }
+                if kind.hasPrefix("vk") { section = "VK" }
+                if kind.hasPrefix("ov") { section = "OV" }
                 var project = DrawingProject(apartment: DemoVilla.apartment(), house: true, info: info)
                 if section == "AR" { project.engineeringInput = nil }
                 var set = DrawingSet(std: std, project: project)

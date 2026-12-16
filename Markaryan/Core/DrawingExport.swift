@@ -81,9 +81,17 @@ enum DrawingExport {
         return set.sheets()
     }
 
+    /// «Дом в соснах» или «Дом в соснах — Электрику»: объект из штампа (иначе имя проекта) и адресат комплекта.
+    static func baseName(_ project: DrawingProject, audience: DrawingAudience) -> String {
+        let object = project.info.object.isEmpty ? project.name : project.info.object
+        var base = fileName(object)
+        if audience != .full { base += " — " + audience.title }
+        return base
+    }
+
     /// PDF из готовых листов: «Чертежи — Дом в соснах.pdf»; `suffix` — для промежуточного файла (первый лист).
     static func pdf(_ sheets: [DSheet], project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, suffix: String = "") throws -> URL {
-        let base = fileName(project.info.object.isEmpty ? project.name : project.info.object) + (audience == .full ? "" : " — " + audience.title)
+        let base = baseName(project, audience: audience)
         let url = ExportFiles.url("Чертежи — \(base)\(suffix).pdf")
         var writer = DrawingPDFWriter(standard: std)
         writer.title = project.info.object.isEmpty ? project.name : project.info.object
@@ -96,7 +104,7 @@ enum DrawingExport {
     static func write(project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, sections: Set<String>? = nil,
                       hidden: Set<DLayer> = [], dxf: Bool = false, ifc: Bool = false) throws -> Files {
         let sheets = Self.sheets(project: project, std: std, audience: audience, sections: sections, hidden: hidden)
-        let base = fileName(project.info.object.isEmpty ? project.name : project.info.object) + (audience == .full ? "" : " — " + audience.title)
+        let base = baseName(project, audience: audience)
         let pdfURL = try Self.pdf(sheets, project: project, std: std, audience: audience)
         var files = Files(pdf: pdfURL, dxf: nil, ifc: nil, sheets: sheets.count)
         if dxf {

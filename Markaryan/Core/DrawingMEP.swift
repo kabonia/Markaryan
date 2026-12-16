@@ -141,14 +141,137 @@ extension DrawingComposer {
         for room in level.rooms {
             taken.append(textBox(std.caps(room.name), at: m(room.label) + DPoint(0, 0.8 * k), height: std.hNormal, k: k, h: .center, v: .middle, angle: 0))
         }
+        // Размерные цепочки, кружки осей и надписи подложки — подписи сетей их не перекрывают.
+        taken += obstacles(it, k: k)
         func free(_ r: DRect) -> Bool { !taken.contains { $0.intersects(r) } }
+        // Знаки и их подписи (группа, высота, щит, стояк) — первыми: выноски и подписи трасс их обходят.
+        // Рисуются поверх трасс (в конце списка).
+        var marks: [DItem] = []
+        var groupsLabelled = Set<String>()
+        var heightNoted: [String: [PlanPoint]] = [:]
+        let groupKinds: Set<DrawingMEPPoint.Kind> = [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight, .fan, .heatingMat]
+        let noteOffsets: [(Double, Double)] = [(5.5, 0), (5.5, 4), (5.5, -4), (9, 0), (9, 5), (9, -5), (12.5, 0), (12.5, 7), (12.5, -7), (16, 0),
+                                               (16, 8), (16, -8), (20, 0), (20, 10), (20, -10), (24, 0)]
+        // Сколько уже занятого места перекрывает рамка (мм² модели): свободного места нет — подпись туда, где перекрытие меньше.
+        func overlap(_ r: DRect) -> Double {
+            var sum = 0.0
+            for t in taken {
+                let w = min(r.maxX, t.maxX) - max(r.minX, t.minX)
+                let h = min(r.maxY, t.maxY) - max(r.minY, t.minY)
+                if w > 0 && h > 0 { sum += w * h }
+            }
+            return sum
+        }
+        for p in all where kinds.contains(p.kind) {
+            let at = spot(p)
+            let kindShown = ceilingKind(p, level: level, points: all)
+            var rot = 0.0
+            if let f = p.facing { rot = DPoint(f.x, -f.y).angle - 90 }
+            marks.insert(Self.block(kindShown), at, Self.layer(p.kind), rotation: rot)
+            // Высота, если не типовая; номер группы — у розеток и светильников.
+            var standardH: Double?
+            if p.kind == .socket || p.kind == .doubleSocket || p.kind == .wetSocket { standardH = 0.3 }
+            if p.kind == .switchOne || p.kind == .switchTwo { standardH = 0.9 }
+            var note: [String] = []
+            // Номер группы — у первой точки группы в помещении (дальше по шлейфу он тот же).
+            if let c = p.circuit, groupKinds.contains(p.kind) {
+                let key = "\(p.room?.uuidString ?? "")-\(c)-\(p.system == .lighting)"
+                if !groupsLabelled.contains(key) { groupsLabelled.insert(key); note.append(std.t("гр.") + "\(c)") }
+            }
+            if let sh = standardH, abs(p.height - sh) > 0.05 {
+                // Одинаковые розетки на одной высоте рядом (столешница) — высота один раз на группу знаков.
+                let centimeters = Int((p.height * 100).rounded())
+                let key = "\(p.room?.uuidString ?? "")-\(p.kind.rawValue)-\(centimeters)"
+                if !(heightNoted[key] ?? []).contains(where: { $0.distance(to: p.at) < 1.6 }) { note.append("h=" + std.length(p.height * 1000)) }
+                heightNoted[key, default: []].append(p.at)
+            }
+            switch p.kind {
+            case .panel: note.append(std.panelTag(low: false))
+            case .lowPanel: note.append(std.panelTag(low: true))
+            case .riser, .heatingRiser: note.append(std.riserTag(p.label, system: p.system))
+            case .radiator, .grille, .supplyValve: if !p.label.isEmpty { note.append(std.data(p.label)) }
+            case .heatingMat: if let watts = p.value { note.append(std.decimal(watts / 1000, 2) + " " + std.t("кВт")) }
+            default: break
+            }
+            if p.assumed { note.append("*") }
+            if !note.isEmpty {
+                // Подпись — от стены в помещение; занято — дальше, вбок, иначе на выноске.
+                let text = note.joined(separator: " ")
+                let dir = p.facing.map { DPoint($0.x, -$0.y) } ?? DPoint(1, 1).unit
+                let side = DPoint(-dir.y, dir.x)
+                var q = at
+                var box = DRect.empty
+                var least = Double.infinity
+                for (forward, sideways) in noteOffsets {
+                    let d = dir * forward + side * sideways
+                    let candidate = at + d * k + DPoint(1.2 * k, 0)
+                    let candidateBox = textBox(text, at: candidate, height: std.hSmall, k: k, h: .left, v: .middle, angle: 0)
+                    let covered = overlap(candidateBox)
+                    if covered < least {
+                        least = covered
+                        q = candidate
+                        box = candidateBox
+                    }
+                    if covered == 0 { break }
+                }
+                if q.distance(at) > 8 * k { marks.line(at + (q - at).unit * (3 * k), q - DPoint(0.6 * k, 0), .symbolText, pen: .hair) }
+                marks.text(text, q, std.hSmall, .symbolText, v: .middle)
+                taken.append(box)
+            }
+        }
+        // Кабели одной трассы (коридор): одна выноска со списком групп, а не подпись у каждого кабеля.
+        var bundled = Set<Int>()
+        if systems.contains(.power) || systems.contains(.lighting) {
+            // Полка и текст выноски не пересекают стены, окна и кабели плана: список групп — в свободном месте помещения
+            // или снаружи плана.
+            var blocked = wallSegments(it)
+            for run in src.runs(level: level.index) where systems.contains(run.system) {
+                var previous: DPoint?
+                for (p, _) in run.path {
+                    let q = m(p)
+                    if let a = previous { blocked.append((a, q)) }
+                    previous = q
+                }
+            }
+            func clear(_ r: DRect) -> Bool {
+                if !free(r) { return false }
+                return !blocked.contains { Self.segment($0.0, $0.1, hits: r) }
+            }
+            var shown: [CableBundle] = []
+            // Сначала — участки, где вместе идёт больше всего групп: их выноска покрывает и соседние участки трассы.
+            let found = cableBundles(level, systems: systems, scale: k)
+            let order = found.indices.sorted { i, j in
+                let a = found[i].circuits.count
+                let b = found[j].circuits.count
+                return a != b ? a > b : i < j
+            }
+            for index in order {
+                let bundle = found[index]
+                // Те же группы на соседнем участке той же трассы (поворот коридора) уже подписаны — второй выноски нет.
+                let groups = Set(bundle.circuits.keys)
+                let repeated = shown.contains { groups.isSubset(of: Set($0.circuits.keys)) && $0.distance(to: bundle) < 12 * k }
+                if repeated { continue }
+                if let items = bundleLabel(bundle, scale: k, free: clear) {
+                    it += items.items
+                    taken.append(items.box)
+                    bundled.formUnion(bundle.circuits.keys)
+                    shown.append(bundle)
+                }
+            }
+        }
         // Трассы.
         var labelled = Set<String>()
         for run in src.runs(level: level.index) where systems.contains(run.system) {
             // Т3 идёт рядом с В1, обратка Т2 — рядом с подачей Т1: сдвиг на 0,8 мм листа, чтобы линии не сливались.
-            let lines: [(DrawingSystem, DPoint)] = run.paired && run.system == .heating
-                ? [(.heating, .zero), (.heatingReturn, DPoint(1.0, 1.0) * k)]
-                : [(run.system, run.system == .hotWater || run.system == .heatingReturn ? DPoint(0.8, 0.8) * k : run.system == .hotWaterReturn ? DPoint(1.6, 1.6) * k : .zero)]
+            var lines: [(DrawingSystem, DPoint)] = []
+            if run.paired && run.system == .heating {
+                lines = [(.heating, .zero), (.heatingReturn, DPoint(1.0, 1.0) * k)]
+            } else {
+                var shift = DPoint.zero
+                if run.system == .hotWater || run.system == .heatingReturn { shift = DPoint(0.8, 0.8) * k }
+                if run.system == .hotWaterReturn { shift = DPoint(1.6, 1.6) * k }
+                lines = [(run.system, shift)]
+            }
             var pts: [DPoint] = []
             for (system, shift) in lines {
                 var line: [DPoint] = []
@@ -162,7 +285,12 @@ extension DrawingComposer {
             guard pts.count >= 2 else { continue }
             // Подпись: группа и кабель (ЭОМ), кабель слаботочки, «В1 Ø20», «К1 Ø110 i=0,02», «Т1, Т2 PEX 16×2,0» —
             // у длинного отрезка, где свободно, один раз на группу (трубу) в помещении.
-            let segments = (0..<(pts.count - 1)).map { ($0, pts[$0].distance(pts[$0 + 1])) }.filter { $0.1 > 14 * k }.sorted { $0.1 > $1.1 }
+            var segments: [(Int, Double)] = []
+            for i in 0..<(pts.count - 1) {
+                let length: Double = pts[i].distance(pts[i + 1])
+                if length > 14 * k { segments.append((i, length)) }
+            }
+            segments.sort { $0.1 > $1.1 }
             guard !segments.isEmpty else { continue }
             var label: String
             let key: String
@@ -180,6 +308,7 @@ extension DrawingComposer {
                 if let s = run.slope { label += " i=" + std.decimal(s, 3) }
             }
             if labelled.contains(key) { continue }
+            if let c = run.circuit, bundled.contains(c) { continue }
             label = label.trimmingCharacters(in: .whitespaces)
             let width = DrawingText.width(label, height: std.hSmall) * k
             // Вдоль отрезка у линии; занято (кабели одной трассой) — дальше от линии на выноске; места нет — без подписи
@@ -206,59 +335,271 @@ extension DrawingComposer {
                 taken.append(placed.box)
             }
         }
-        // Знаки.
-        var groupsLabelled = Set<String>()
-        var heightNoted: [String: [PlanPoint]] = [:]
-        for p in all where kinds.contains(p.kind) {
-            let at = spot(p)
-            let kindShown = ceilingKind(p, level: level, points: all)
-            var rot = 0.0
-            if let f = p.facing { rot = DPoint(f.x, -f.y).angle - 90 }
-            it.insert(Self.block(kindShown), at, Self.layer(p.kind), rotation: rot)
-            // Высота, если не типовая; номер группы — у розеток и светильников.
-            let standardH: Double? = [.socket, .doubleSocket, .wetSocket].contains(p.kind) ? 0.3 : [.switchOne, .switchTwo].contains(p.kind) ? 0.9 : nil
-            var note: [String] = []
-            // Номер группы — у первой точки группы в помещении (дальше по шлейфу он тот же).
-            if let c = p.circuit, [.socket, .doubleSocket, .wetSocket, .powerOutlet, .ceilingLight, .downlight, .wallLight, .fan, .heatingMat].contains(p.kind) {
-                let key = "\(p.room?.uuidString ?? "")-\(c)-\(p.system == .lighting)"
-                if !groupsLabelled.contains(key) { groupsLabelled.insert(key); note.append(std.t("гр.") + "\(c)") }
+        it += marks
+        return it
+    }
+
+    /// Участок трассы, по которому идут кабели нескольких групп: прямая (по x или по y), отрезок вдоль неё,
+    /// группы и их кабели.
+    struct CableBundle {
+        var horizontal: Bool
+        /// Положение прямой (y у горизонтальной, x у вертикальной) и участок вдоль неё, мм модели.
+        var coord: Double
+        var from: Double
+        var to: Double
+        var circuits: [Int: String]
+
+        /// Концы участка, мм модели.
+        var ends: (DPoint, DPoint) {
+            horizontal ? (DPoint(from, coord), DPoint(to, coord)) : (DPoint(coord, from), DPoint(coord, to))
+        }
+
+        /// Наименьшее расстояние между участками (0 — пересекаются).
+        func distance(to other: CableBundle) -> Double {
+            if horizontal != other.horizontal {
+                let h = horizontal ? self : other
+                let v = horizontal ? other : self
+                let crossX = v.coord >= h.from && v.coord <= h.to
+                let crossY = h.coord >= v.from && h.coord <= v.to
+                if crossX && crossY { return 0 }
             }
-            if let sh = standardH, abs(p.height - sh) > 0.05 {
-                // Одинаковые розетки на одной высоте рядом (столешница) — высота один раз на группу знаков.
-                let key = "\(p.room?.uuidString ?? "")-\(p.kind.rawValue)-\(Int((p.height * 100).rounded()))"
-                if !(heightNoted[key] ?? []).contains(where: { $0.distance(to: p.at) < 1.6 }) { note.append("h=" + std.length(p.height * 1000)) }
-                heightNoted[key, default: []].append(p.at)
-            }
-            switch p.kind {
-            case .panel: note.append(std.panelTag(low: false))
-            case .lowPanel: note.append(std.panelTag(low: true))
-            case .riser, .heatingRiser: note.append(std.riserTag(p.label, system: p.system))
-            case .radiator, .grille, .supplyValve: if !p.label.isEmpty { note.append(std.data(p.label)) }
-            case .heatingMat: if p.value != nil { note.append(std.decimal((p.value ?? 0) / 1000, 2) + " " + std.t("кВт")) }
-            default: break
-            }
-            if p.assumed { note.append("*") }
-            if !note.isEmpty {
-                // Подпись — от стены в помещение; занято — дальше, вбок, иначе на выноске.
-                let text = note.joined(separator: " ")
-                let dir = p.facing.map { DPoint($0.x, -$0.y) } ?? DPoint(1, 1).unit
-                let side = DPoint(-dir.y, dir.x)
-                var spot: (DPoint, DRect)?
-                let tries: [DPoint] = [dir * 5.5, dir * 5.5 + side * 4, dir * 5.5 - side * 4, dir * 9, dir * 9 + side * 5, dir * 9 - side * 5, dir * 12.5,
-                                       dir * 12.5 + side * 7, dir * 12.5 - side * 7, dir * 16]
-                for d in tries {
-                    let q = at + d * k + DPoint(1.2 * k, 0)
-                    let box = textBox(text, at: q, height: std.hSmall, k: k, h: .left, v: .middle, angle: 0)
-                    if free(box) { spot = (q, box); break }
+            let (a1, a2) = ends
+            let (b1, b2) = other.ends
+            let fromSelf = min(Self.gap(a1, b1, b2), Self.gap(a2, b1, b2))
+            let fromOther = min(Self.gap(b1, a1, a2), Self.gap(b2, a1, a2))
+            return min(fromSelf, fromOther)
+        }
+
+        /// Расстояние от точки до отрезка по оси x или y (ближайшая точка — в рамке отрезка).
+        static func gap(_ p: DPoint, _ a: DPoint, _ b: DPoint) -> Double {
+            let x = min(max(p.x, min(a.x, b.x)), max(a.x, b.x))
+            let y = min(max(p.y, min(a.y, b.y)), max(a.y, b.y))
+            return p.distance(DPoint(x, y))
+        }
+    }
+
+    /// Общие участки кабелей разных групп на плане этажа: на каждой прямой — участок, где вместе идёт больше всего групп
+    /// (от двух), длиной не меньше 15 мм листа.
+    func cableBundles(_ level: DrawingProject.Level, systems: Set<DrawingSystem>, scale k: Double) -> [CableBundle] {
+        guard let src = project.engineering else { return [] }
+        struct Piece { var circuit: Int; var size: String; var a: Double; var b: Double }
+        var tracks: [String: (horizontal: Bool, coord: Double, pieces: [Piece])] = [:]
+        for run in src.runs(level: level.index) where systems.contains(run.system) {
+            guard let circuit = run.circuit else { continue }
+            var previous: DPoint?
+            for (p, _) in run.path {
+                let q = m(p)
+                defer { previous = q }
+                guard let a = previous, a.distance(q) > 5 * k else { continue }
+                if abs(a.y - q.y) < 1 {
+                    let key = "h\(Int((a.y / 60).rounded()))"
+                    var track = tracks[key] ?? (horizontal: true, coord: a.y, pieces: [Piece]())
+                    track.pieces.append(Piece(circuit: circuit, size: run.size, a: min(a.x, q.x), b: max(a.x, q.x)))
+                    tracks[key] = track
+                } else if abs(a.x - q.x) < 1 {
+                    let key = "v\(Int((a.x / 60).rounded()))"
+                    var track = tracks[key] ?? (horizontal: false, coord: a.x, pieces: [Piece]())
+                    track.pieces.append(Piece(circuit: circuit, size: run.size, a: min(a.y, q.y), b: max(a.y, q.y)))
+                    tracks[key] = track
                 }
-                let q = spot?.0 ?? at + dir * (16 * k) + DPoint(1.2 * k, 0)
-                let box = spot?.1 ?? textBox(text, at: q, height: std.hSmall, k: k, h: .left, v: .middle, angle: 0)
-                if q.distance(at) > 8 * k { it.line(at + (q - at).unit * (3 * k), q - DPoint(0.6 * k, 0), .symbolText, pen: .hair) }
-                it.text(text, q, std.hSmall, .symbolText, v: .middle)
-                taken.append(box)
             }
         }
-        return it
+        var out: [CableBundle] = []
+        for key in tracks.keys.sorted() {
+            guard let track = tracks[key] else { continue }
+            let cuts = Set(track.pieces.flatMap { [$0.a, $0.b] }).sorted()
+            guard cuts.count >= 2 else { continue }
+            // Участки между соседними концами: на каждом — какие группы идут вместе.
+            var spans: [(a: Double, b: Double, circuits: [Int: String])] = []
+            for i in 0..<(cuts.count - 1) {
+                let a = cuts[i], b = cuts[i + 1]
+                let middle = (a + b) / 2
+                var active: [Int: String] = [:]
+                for piece in track.pieces where piece.a <= middle && piece.b >= middle { active[piece.circuit] = piece.size }
+                spans.append((a, b, active))
+            }
+            guard let best = spans.filter({ $0.circuits.count >= 2 }).max(by: { lhs, rhs in
+                lhs.circuits.count != rhs.circuits.count ? lhs.circuits.count < rhs.circuits.count : (lhs.b - lhs.a) < (rhs.b - rhs.a)
+            }) else { continue }
+            // Участок продлевается, пока все эти группы идут вместе.
+            let set = Set(best.circuits.keys)
+            guard let index = spans.firstIndex(where: { $0.a == best.a }) else { continue }
+            var lower = index, upper = index
+            while lower > 0, set.isSubset(of: Set(spans[lower - 1].circuits.keys)) { lower -= 1 }
+            while upper + 1 < spans.count, set.isSubset(of: Set(spans[upper + 1].circuits.keys)) { upper += 1 }
+            let from = spans[lower].a, to = spans[upper].b
+            guard to - from >= 15 * k else { continue }
+            out.append(CableBundle(horizontal: track.horizontal, coord: track.coord, from: from, to: to, circuits: best.circuits))
+        }
+        return out
+    }
+
+    /// Выноска пучка (ГОСТ 2.316): наклонная линия от трассы к полке; над полкой — номера групп «гр.3, 5, 7»
+    /// (длинный список — в несколько строк), под полкой — марка кабеля. Кабели разных марок — строками
+    /// «гр.3, 5 — ВВГнг(А)‑LS 3×2,5» над полкой. Место — где свободно; совсем негде — nil.
+    func bundleLabel(_ bundle: CableBundle, scale k: Double, free: (DRect) -> Bool) -> (items: [DItem], box: DRect)? {
+        var bySize: [String: [Int]] = [:]
+        for (circuit, size) in bundle.circuits { bySize[size, default: []].append(circuit) }
+        let sizes = bySize.keys.sorted()
+        let h = std.hSmall
+        // Основная марка — у большинства групп: номера над полкой (в несколько строк), марка под полкой;
+        // остальные марки — отдельными строками «гр.27 — ВВГнг(А)‑LS 5×6» над ними.
+        var main = sizes.first ?? ""
+        var mainCount = 0
+        for size in sizes {
+            let count = bySize[size]?.count ?? 0
+            if count > mainCount {
+                main = size
+                mainCount = count
+            }
+        }
+        var above: [String] = []
+        for size in sizes where size != main {
+            let numbers = (bySize[size] ?? []).sorted().map { "\($0)" }.joined(separator: ", ")
+            above.append(std.t("гр.") + numbers + " — " + std.cable(size))
+        }
+        above += groupLines(bySize[main] ?? [], height: h, maxWidth: 30)
+        let below = [std.cable(main)]
+        let step = h * 1.7
+        var widest = 0.0
+        for line in above + below { widest = max(widest, DrawingText.width(line, height: h)) }
+        let width = (widest + 1.5) * k
+        let top = (Double(above.count) * step + 0.6) * k
+        let bottom = below.isEmpty ? 0.6 * k : (h + 1.6) * k
+        for t in [0.5, 0.3, 0.7, 0.15, 0.85] {
+            let along = bundle.from + (bundle.to - bundle.from) * t
+            let foot = bundle.horizontal ? DPoint(along, bundle.coord) : DPoint(bundle.coord, along)
+            for distance in [7.0, 11.0, 15.0, 20.0] {
+                for side in [1.0, -1.0] {
+                    for toRight in [true, false] {
+                        let normal = bundle.horizontal ? DPoint(0, side) : DPoint(side, 0)
+                        let shift = DPoint(toRight ? 3 * k : -3 * k, side * 2 * k)
+                        let elbow = foot + normal * (distance * k) + shift
+                        let left = toRight ? elbow.x : elbow.x - width
+                        let box = DRect(minX: left, minY: elbow.y - bottom, maxX: left + width, maxY: elbow.y + top)
+                        guard free(box) else { continue }
+                        var items: [DItem] = []
+                        items.line(foot, elbow, .symbolText, pen: .hair)
+                        items.line(DPoint(left, elbow.y), DPoint(left + width, elbow.y), .symbolText, pen: .thin)
+                        items.circle(foot, 0.5 * k, .symbolText, pen: .thin)
+                        for (i, line) in above.reversed().enumerated() {
+                            let y = elbow.y + (0.8 + Double(i) * step) * k
+                            items.text(line, DPoint(left + 0.6 * k, y), h, .symbolText)
+                        }
+                        for (i, line) in below.enumerated() {
+                            let y = elbow.y - (h + 0.9 + Double(i) * step) * k
+                            items.text(line, DPoint(left + 0.6 * k, y), h, .symbolText)
+                        }
+                        return (items, box)
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// «гр.7, 8, 9, 11,» / «19, 20, 21» — номера групп строками не шире `maxWidth` мм листа.
+    func groupLines(_ circuits: [Int], height h: Double, maxWidth: Double) -> [String] {
+        var lines: [String] = []
+        var current = ""
+        for number in circuits.sorted() {
+            if current.isEmpty {
+                current = (lines.isEmpty ? std.t("гр.") : "") + "\(number)"
+                continue
+            }
+            let candidate = current + ", \(number)"
+            if DrawingText.width(candidate, height: h) > maxWidth {
+                lines.append(current + ",")
+                current = "\(number)"
+            } else {
+                current = candidate
+            }
+        }
+        if !current.isEmpty { lines.append(current) }
+        return lines
+    }
+
+    /// Стены (контуры заливки), колонны и окна подложки — отрезками: полка выноски их не пересекает.
+    func wallSegments(_ items: [DItem]) -> [(DPoint, DPoint)] {
+        var out: [(DPoint, DPoint)] = []
+        func ring(_ loop: [DPoint]) {
+            guard loop.count >= 2 else { return }
+            for i in loop.indices { out.append((loop[i], loop[(i + 1) % loop.count])) }
+        }
+        for item in items {
+            switch item.element {
+            case .fill(let loops, gray: _) where item.layer == .wallHatch:
+                for loop in loops { ring(loop) }
+            case .hatch(let hatch) where item.layer == .wallHatch:
+                for loop in hatch.loops { ring(loop) }
+            case .line(let a, let b) where item.layer == .window:
+                out.append((a, b))
+            case .polyline(let pts, closed: _) where item.layer == .window && pts.count >= 2:
+                for i in 1..<pts.count { out.append((pts[i - 1], pts[i])) }
+            default:
+                break
+            }
+        }
+        return out
+    }
+
+    /// Пересекает ли отрезок прямоугольник (отсечение Лианга — Барски).
+    static func segment(_ a: DPoint, _ b: DPoint, hits r: DRect) -> Bool {
+        let loX = min(a.x, b.x), hiX = max(a.x, b.x)
+        let loY = min(a.y, b.y), hiY = max(a.y, b.y)
+        if hiX < r.minX || loX > r.maxX || hiY < r.minY || loY > r.maxY { return false }
+        var t0 = 0.0
+        var t1 = 1.0
+        func clip(_ p: Double, _ q: Double) -> Bool {
+            if p == 0 { return q >= 0 }
+            let t = q / p
+            if p < 0 {
+                if t > t1 { return false }
+                t0 = max(t0, t)
+            } else {
+                if t < t0 { return false }
+                t1 = min(t1, t)
+            }
+            return true
+        }
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        return clip(-dx, a.x - r.minX) && clip(dx, r.maxX - a.x) && clip(-dy, a.y - r.minY) && clip(dy, r.maxY - a.y)
+    }
+
+    /// Занятые места подложки плана (мм модели): размеры — выносные и размерные линии с текстом, кружки осей, надписи.
+    func obstacles(_ items: [DItem], k: Double) -> [DRect] {
+        var out: [DRect] = []
+        for item in items {
+            if case .dimension(let d) = item.element {
+                for var part in DrawingExpand.dimension(d, std: std, k: k, unit: 1) {
+                    // Высота текста размера здесь уже в мм модели (× k), у подписей плана — в мм листа.
+                    if case .text(var t) = part.element {
+                        t.height /= k
+                        part.element = .text(t)
+                    }
+                    if let box = obstacle(part, k: k) { out.append(box) }
+                }
+            } else if let box = obstacle(item, k: k) {
+                out.append(box)
+            }
+        }
+        return out
+    }
+
+    private func obstacle(_ item: DItem, k: Double) -> DRect? {
+        switch item.element {
+        case .text(let t):
+            return textBox(t.string, at: t.position, height: t.height, k: k, h: t.h, v: t.v, angle: t.angle)
+        case .line(let a, let b) where item.layer == .dimension:
+            let pad = 0.5 * k
+            return DRect(minX: min(a.x, b.x) - pad, minY: min(a.y, b.y) - pad, maxX: max(a.x, b.x) + pad, maxY: max(a.y, b.y) + pad)
+        case .insert(let ins) where item.layer == .axisBubble:
+            let r = std.axisBubble / 2 * k
+            return DRect(minX: ins.at.x - r, minY: ins.at.y - r, maxX: ins.at.x + r, maxY: ins.at.y + r)
+        default:
+            return nil
+        }
     }
 
     /// Рамка подписи в координатах модели (для обхода наложений): ширина по шрифту, поворот — по углу текста.
@@ -481,7 +822,8 @@ extension DrawingComposer {
                     labelled.insert(key)
                     let a = pts[best.0], b = pts[best.0 + 1]
                     let ang = normalAngle((b - a).angle)
-                    var label = run.system.code + " " + run.size
+                    // Обозначение по стандарту листа: В1 (РФ), CW (США, ISO), J (КНР).
+                    var label = std.pipeCode(run.system) + " " + std.cable(run.size)
                     if let sl = run.slope { label += " i=" + std.decimal(sl, 3) }
                     // В1 — над линией, Т3 — под своей (они идут парой).
                     let below = run.system == .hotWater
@@ -509,7 +851,8 @@ extension DrawingComposer {
         // Приборы: одна подпись на прибор (у В1 и Т3 концы рядом), отметка вывода от ±0,000.
         var done: [DPoint] = []
         var tags: [DRect] = []
-        for (p, name, z) in ends {
+        for (p, fixture, z) in ends {
+            let name = std.name(fixture)
             it.circle(p, 0.7 * k, .plumbingFixture, pen: .thin)
             if done.contains(where: { $0.distance(p) < 6 * k }) { continue }
             done.append(p)
@@ -536,7 +879,7 @@ extension DrawingComposer {
         for (p, sys) in starts where !startDone.contains(where: { $0.distance(p) < 6 * k }) {
             startDone.append(p)
             it.circle(p, 1.2 * k, .riser, pen: .medium)
-            it.text(std.t("Ст") + " " + sys.code, p + DPoint(-2 * k, -5 * k), std.hSmall, .symbolText, h: .right)
+            it.text(std.t("Ст") + " " + std.pipeCode(sys), p + DPoint(-2 * k, -5 * k), std.hSmall, .symbolText, h: .right)
             box = box.union(p + DPoint(-14 * k, -7 * k))
         }
         return (it, DRect(minX: box.minX - 6 * k, minY: box.minY - 6 * k, maxX: box.maxX + 6 * k, maxY: box.maxY + 6 * k))

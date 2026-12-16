@@ -748,7 +748,7 @@ extension DrawingComposer {
                 let fr = DRect(minX: x + (along - w / 2) * 1000, minY: bottom * 1000, maxX: x + (along + w / 2) * 1000, maxY: (bottom + h) * 1000)
                 it.append(DItem(.fill([fr.corners], gray: 1), .furniture))
                 it.rect(fr, .furniture, pen: .thin)
-                it.text(f.name, DPoint(fr.center.x, fr.maxY - 4 * k), std.hSmall, .text, h: .center, maxWidth: fr.width / k - 1)
+                it.text(std.name(f.name), DPoint(fr.center.x, fr.maxY - 4 * k), std.hSmall, .text, h: .center, maxWidth: fr.width / k - 1)
                 items.append((fr.minX, fr.maxX))
             }
             // Выводы и электроточки на стене (кружки с высотой); у соседних точек — одна подпись.
