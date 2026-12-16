@@ -48,6 +48,7 @@ final class LaunchTourTests: XCTestCase {
         }
         _ = tap(["Понятно, начнём"], step: "05-welcome", timeout: 3)
         sleep(1)
+        dismissTourOffer(wait: 3)
         check("05-demo-exit", tree: true)
     }
 
@@ -198,6 +199,8 @@ final class LaunchTourTests: XCTestCase {
         // Первый тест оборвался посреди знакомства — пропустить его, чтобы дойти до главной.
         if app.buttons["Пропустить"].exists { app.buttons["Пропустить"].tap(); sleep(3) }
         sleep(2)
+        // Предложение экскурсии выплывает через пару секунд после первой главной — дождаться и закрыть до замеров.
+        dismissTourOffer(wait: 3)
         ensureTabBar()
         check("start-" + name)
     }
@@ -303,14 +306,45 @@ final class LaunchTourTests: XCTestCase {
     private func tap(_ labels: [String], step: String, timeout: TimeInterval = 6) -> Bool {
         for (i, label) in labels.enumerated() {
             let wait = i == 0 ? timeout : 1
-            if tapAny(app.buttons[label].firstMatch, timeout: wait) { return true }
-            let any = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-            if tapAny(any, timeout: 0.5) { return true }
+            if let e = onScreen(label, timeout: wait) {
+                if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                return true
+            }
         }
         mark(step, "MISS " + labels.joined(separator: "|"))
         shot(step + "-MISS")
         FileManager.default.createFile(atPath: out + "/tree-\(step)-MISS.txt", contents: Data(app.debugDescription.utf8))
         return false
+    }
+
+    /// Элемент с такой подписью на экране (кнопка — в первую очередь, доступный для касания — раньше прочих).
+    /// Первое совпадение по подписи бывает за краем экрана: на последней странице знакомства в 280 есть и карточка
+    /// «Дом в соснах» на экране, и такой же текст в каталоге ниже — касание первого совпадения не открывало пример.
+    private func onScreen(_ label: String, timeout: TimeInterval) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let screen = app.windows.firstMatch.frame
+            func visible(_ e: XCUIElement) -> Bool { screen.contains(CGPoint(x: e.frame.midX, y: e.frame.midY)) }
+            // Быстрый путь — как раньше (первая кнопка с этой подписью), чтобы не удлинять замеры шагов.
+            let first = app.buttons[label].firstMatch
+            if first.exists, first.isHittable, visible(first) { return first }
+            let buttons = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", label, label)).allElementsBoundByIndex
+            let others = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+            let candidates = (buttons + others).filter { $0.exists && visible($0) }
+            if let e = candidates.first(where: { $0.isHittable }) ?? candidates.first { return e }
+            usleep(200_000)
+        } while Date() < deadline
+        return nil
+    }
+
+    /// Предложение экскурсии «Показать, что где?» поверх главной: пока оно открыто, касания по вкладкам не доходят.
+    private func dismissTourOffer(wait: TimeInterval = 0) {
+        let offer = app.staticTexts["Показать, что где?"].firstMatch
+        guard offer.waitForExistence(timeout: wait) else { return }
+        if let later = onScreen("Не сейчас", timeout: 2) {
+            if later.isHittable { later.tap() } else { later.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            mark("tour-offer", "закрыто «Не сейчас»"); sleep(1)
+        }
     }
 
     /// Касание только видимого элемента: за краем экрана (спрятанная панель вкладок) — не касание.
@@ -342,6 +376,7 @@ final class LaunchTourTests: XCTestCase {
     /// Панель вкладок скрыта листом, примером или полноэкранным окном — закрыть их (до трёх попыток).
     private func ensureTabBar() {
         for _ in 0..<3 {
+            dismissTourOffer()
             let tab = app.buttons["Работы"].firstMatch
             if tab.exists && tab.isHittable { return }
             for label in ["Выйти", "Понятно, начнём"] {
