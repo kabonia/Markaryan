@@ -154,7 +154,9 @@ extension DrawingComposer {
                 var line: [DPoint] = []
                 for (p, _) in run.path { let q = m(p) + shift; if line.last.map({ $0.distance(q) > 5 }) ?? true { line.append(q) } }
                 guard line.count >= 2 else { continue }
-                it.append(DItem(.polyline(line, closed: false), system.layer, pen: .medium, color: Self.color(system)))
+                // Кабель в стяжке пола (питание снизу) — пунктиром, как прокладка в полу.
+                let inFloorCable = run.inFloor && system.section == "EOM"
+                it.append(DItem(.polyline(line, closed: false), system.layer, pen: .medium, lineType: inFloorCable ? .dashed : nil, color: Self.color(system)))
                 if pts.isEmpty { pts = line }
             }
             guard pts.count >= 2 else { continue }
