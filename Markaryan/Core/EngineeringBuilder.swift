@@ -751,7 +751,7 @@ enum EngElectric {
     /// Трасса одной группы шлейфом: от щита (или подъёма на этаж) к ближайшей комнате, в комнате — от ближней точки
     /// к следующей; свет на потолке одной комнаты — по потолку, параллельно стенам.
     static func routes(for circuit: EngCircuit, devices: [EngDevice], panel: EngPanel, router: EngRouter, rooms: [EngRoom],
-                       riser: EngDevice?, panelCeiling: Double, assumptions: inout [EngAssumption], gas: [EngRun] = []) -> [EngRun] {
+                       riser: EngDevice?, panelCeiling: Double, assumptions: inout [EngAssumption], gas: [EngRun] = [], pipes: [EngRun] = []) -> [EngRun] {
         let members = devices.filter { $0.circuit == circuit.number }
         guard let first = members.first else { return [] }
         let level = first.level
@@ -826,7 +826,18 @@ enum EngElectric {
             return false
         }
         let screed = -0.03
-        var floorAt: PlanPoint?
+        // Трубы воды и отопления этажа (в плане): спуск кабеля — не на их линии; в полу кабель идёт в 30 см от стены
+        // (трубы стяжки идут вдоль стен), к прибору подходит поперёк — одно пересечение с трубой у стены.
+        let pipeLines: [(PlanPoint, PlanPoint)] = pipes.filter { $0.level == level }.flatMap { run in
+            zip(run.nodes, run.nodes.dropFirst()).map { ($0.0.plan, $0.1.plan) }
+        }
+        func pipeGap(_ p: PlanPoint) -> Double { pipeLines.map { MEPGeometry.distance(p, toSegment: $0.0, $0.1) }.min() ?? .infinity }
+        func inside(_ p: PlanPoint, _ room: EngRoom) -> PlanPoint {
+            guard let side = EngWalls.side(at: p, in: room) else { return p }
+            let q = p + side.inward * 0.3
+            return room.contains(q) ? q : p
+        }
+        var floorAt: (point: PlanPoint, room: EngRoom)?
         var runs: [EngRun] = []
         var from = start
         var fromCeiling = false
@@ -836,13 +847,16 @@ enum EngElectric {
             // Следующий прибор под газовой трубой — по полу от предыдущего, что питался снизу.
             if !device.onCeiling, let floor = floorAt, !gasPipes.isEmpty {
                 let direct = MEPGeometry.dedupe([MEPNode(device.position, z: zone), MEPNode(device.position, z: device.height)])
-                let under = [MEPNode(floor, z: screed), MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)]
+                let here = router.rooms[deviceRoom]
+                let under = MEPGeometry.dedupe([MEPNode(floor.point, z: screed), MEPNode(inside(floor.point, floor.room), z: screed),
+                                                MEPNode(inside(device.position, here), z: screed), MEPNode(device.position, z: screed),
+                                                MEPNode(device.position, z: device.height)])
                 if hitsGas(direct) && !hitsGas(under) {
                     var run = EngRun(id: "el-\(circuit.number)-\(index + 1)", layer: circuit.layer, roomID: device.roomID, level: level,
                                      nodes: under, size: circuit.cable, target: device.purpose, circuit: circuit.number)
                     run.inFloor = true
                     runs.append(run)
-                    floorAt = device.position
+                    floorAt = (device.position, here)
                     continue
                 }
             }
@@ -871,10 +885,11 @@ enum EngElectric {
                 let k = nodes.indices.first { i in nodes[i...].allSatisfy(inRoom) } ?? 0
                 let entry = nodes[k].plan
                 var fed = false
-                for shift in [0.6, 1.0, 1.5, 0.3] {
-                    guard let q = EngWalls.along(entry, by: shift, in: room) else { continue }
+                let spots = [0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 0.3].compactMap { EngWalls.along(entry, by: $0, in: room) }
+                for q in spots.filter({ pipeGap($0) >= MEPNorms.pipeClearance }) + spots.filter({ pipeGap($0) < MEPNorms.pipeClearance }) {
                     let down = MEPGeometry.dedupe(Array(nodes[...k]) + [MEPNode(q, z: zone), MEPNode(q, z: screed)])
-                    let under = [MEPNode(q, z: screed), MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)]
+                    let under = MEPGeometry.dedupe([MEPNode(q, z: screed), MEPNode(inside(q, room), z: screed), MEPNode(inside(device.position, room), z: screed),
+                                                    MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)])
                     guard down.count >= 2, !hitsGas(down), !hitsGas(under) else { continue }
                     runs.append(EngRun(id: "el-\(circuit.number)-\(index + 1)", layer: circuit.layer, roomID: device.roomID, level: level, nodes: down,
                                        size: circuit.cable, target: device.purpose, circuit: circuit.number, extra: runExtra))
@@ -882,7 +897,7 @@ enum EngElectric {
                                           nodes: under, size: circuit.cable, target: device.purpose, circuit: circuit.number)
                     floorRun.inFloor = true
                     runs.append(floorRun)
-                    floorAt = device.position
+                    floorAt = (device.position, room)
                     from = MEPNode(q, z: zone)
                     fromCeiling = false
                     fromRoom = deviceRoom

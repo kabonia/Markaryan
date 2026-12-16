@@ -105,7 +105,8 @@ enum Engineering {
         for circuit in panel.circuits {
             guard let router = routers[circuit.level] else { continue }
             plan.runs += EngElectric.routes(for: circuit, devices: electric, panel: panel, router: router, rooms: rooms,
-                                            riser: risers[circuit.level], panelCeiling: panelCeiling, assumptions: &assumptions, gas: gas.runs)
+                                            riser: risers[circuit.level], panelCeiling: panelCeiling, assumptions: &assumptions, gas: gas.runs,
+                                            pipes: plan.runs.filter { $0.layer.isPipe && $0.layer != .gas })
         }
         plan.assumptions = assumptions
         plan.devices += electric
