@@ -382,6 +382,7 @@ struct DrawingPDFView: UIViewRepresentable {
             thumbs.heightAnchor.constraint(equalToConstant: 64)
         ])
         context.coordinator.pdf = pdf
+        context.coordinator.thumbs = thumbs
         context.coordinator.load(url, generation: generation)
         return container
     }
@@ -392,6 +393,7 @@ struct DrawingPDFView: UIViewRepresentable {
 
     final class Coordinator {
         weak var pdf: SheetPDFView?
+        weak var thumbs: PDFThumbnailView?
         private var loaded: URL?
         private var loadedGeneration = -1
 
@@ -404,6 +406,10 @@ struct DrawingPDFView: UIViewRepresentable {
                 for index in current.pageCount..<next.pageCount {
                     if let page = next.page(at: index) { current.insert(page, at: current.pageCount) }
                 }
+                // Миниатюры — заново по всем листам (лист и увеличение просмотра не меняются).
+                pdf.layoutDocumentView()
+                thumbs?.pdfView = nil
+                thumbs?.pdfView = pdf
                 return
             }
             pdf.document = next
