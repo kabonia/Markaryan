@@ -7,6 +7,3 @@ drw-viewer drw-plan drw-section drw-facade drw-roof drw-eom drw-vk
 frames:perf
 ipad: maket-home maket-a2-home maket-a2-objects billing drw-viewer
 duo: maket-home maket-a2-objects
-maket-home@10 maket-objects@10
-ipad: maket-home@10 maket-objects@10
-video:maket-objects@6
