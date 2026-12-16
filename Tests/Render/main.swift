@@ -98,6 +98,12 @@ check(RenderSpeed.pacerWait(starts: paced, now: 161, limit: 17) == 0, "мину�
 // Сервер занят (429) — пауза и повтор, попытка не тратится, но не дольше срока кадра.
 check(RenderPolicy.decide(.busy, attempt: 2, active: 10) == .retry(after: RenderPolicy.busyPause), "занят — повтор после паузы")
 check(RenderPolicy.decide(.busy, attempt: 0, active: 590) == .giveUp, "занят, а срок кончается — не ждём")
+check(RenderPolicy.decide(.busy, attempt: RenderPolicy.busyAttempts - 1, active: 10) == .giveUp,
+      "занят много раз подряд — не повторяем бесконечно (быстрый 429 почти не двигал часы)")
+var busyClock = RenderClock(limit: 180)
+for _ in 0..<RenderPolicy.busyAttempts { busyClock.spend(RenderPolicy.busyPause) }
+check(busyClock.active == Double(RenderPolicy.busyAttempts) * RenderPolicy.busyPause && busyClock.remaining == 60,
+      "паузы повторов — в срок кадра")
 
 // Оценки на экране: было — точки по очереди по 1,6 мин и волны прогулки по 4 кадра × 75 с.
 check(RenderSpeed.hdSeconds(fast: true) < RenderSpeed.hdSeconds(fast: false), "HD быстрым движком — быстрее")

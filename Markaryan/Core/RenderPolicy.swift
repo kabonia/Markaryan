@@ -62,6 +62,10 @@ enum RenderPolicy {
     /// Пауза перед повтором, когда сервер занят (429): окно счёта запросов на сервере — минута, треть её хватает,
     /// чтобы освободилось место (`RenderPacer` и так держит темп ниже предела сервера).
     static let busyPause: TimeInterval = 20
+    /// Повторов «сервер занят» на попытку кадра: не больше ~2 минут ожидания. Без предела быстрый ответ 429 почти не
+    /// двигал часы кадра (сторож считает раз в секунду, паузы не считались) — грань повторяла запрос часами
+    /// и висела на «ИИ рисует фотореализм» с 0 %.
+    static let busyAttempts = 6
 
     /// Повторять ли: `attempt` — номер неудачной попытки с нуля (возвраты из фона не в счёт), `active` — сколько активного
     /// времени уже ушло, `limit` — общий срок.
@@ -70,7 +74,7 @@ enum RenderPolicy {
         case .cancelled, .timedOut, .server: return .giveUp
         case .lostInBackground: return active < limit ? .retry(after: 0) : .giveUp
         // Попытку не тратит (кадр не рисовался), ограничен общим сроком кадра.
-        case .busy: return active + busyPause < limit ? .retry(after: busyPause) : .giveUp
+        case .busy: return attempt + 1 < busyAttempts && active + busyPause < limit ? .retry(after: busyPause) : .giveUp
         case .transport:
             let pause = backoff(attempt)
             return attempt + 1 < attempts && active + pause < limit ? .retry(after: pause) : .giveUp
@@ -96,6 +100,9 @@ struct RenderClock {
     }
 
     var remaining: TimeInterval { max(0, limit - active) }
+
+    /// Пауза перед повтором (приложение на экране) — тоже время кадра: иначе повторы без конца не упирались бы в срок.
+    mutating func spend(_ seconds: TimeInterval) { active += max(0, seconds) }
 
     /// Прошло `dt` секунд по часам; `appActive` — приложение на экране сейчас.
     mutating func tick(_ dt: TimeInterval, appActive: Bool) -> Event {
