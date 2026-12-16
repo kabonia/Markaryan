@@ -1,12 +1,25 @@
 import SwiftUI
 import UIKit
 
-/// Вкладка «Дом» в стиле «Стекло»: сверху открытый объект — 3D‑макет, ход ремонта и ближайшее дело; ниже пять полок
-/// по смыслу, на каждой по четыре стеклянные кнопки (обмер и 3D, дизайн, смета и покупки, ремонт, помощники) —
-/// ничего не спрятано. Объекты — отдельной вкладкой «Объекты»; туда же ведёт название объекта сверху.
-/// Первый запуск — «Добро пожаловать» с крупными способами начать. Ниже полок — «Попробуйте на примере», «Идеи»
-/// и «Все функции». Все прежние входы на месте: смета, закупка, студия, прогулка, скан, задачи, поиск, медиатека.
+/// Вкладка «Дом» в стиле «Стекло» (вариант B): «Добро пожаловать», большая карточка «Как это работает» с роликом
+/// и четыре плашки с роликами — способы начать; ниже «Попробуйте на примере», «Идеи» и «Все функции».
+/// Всё про объект — ход ремонта, «Сейчас на объекте», «Дальше» и пять полок по смыслу (обмер и 3D, дизайн,
+/// смета и покупки, ремонт, помощники) — во вкладке «Объекты» под открытым объектом: `LiveHomeView(part: .object)`.
+/// Все прежние входы на месте: смета, закупка, студия, прогулка, скан, задачи, поиск, медиатека.
 struct LiveHomeView: View {
+    /// Что показать: главную или блок открытого объекта (во вкладке «Объекты»).
+    enum Part { case home, object }
+
+    var part: Part = .home
+
+    /// Что показать сразу под макетом объекта (во вкладке «Объекты» — открыть, участники, поделиться, в архив).
+    private var belowHero: AnyView?
+
+    init(part: Part = .home, belowHero: AnyView? = nil) {
+        self.part = part
+        self.belowHero = belowHero
+    }
+
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var smeta = DocEstimateCenter.shared
@@ -70,29 +83,41 @@ struct LiveHomeView: View {
     }
 
     var body: some View {
+        switch part {
+        case .home: homeBody
+        case .object: routes(objectBlock)
+        }
+    }
+
+    /// Блок открытого объекта для вкладки «Объекты»: ход ремонта, «Сейчас на объекте», «Дальше», пять полок.
+    private var objectBlock: some View {
         let blank = isBlank
-        let first = firstRun
         let path = MaketPath.active(store)
-        ScrollView {
+        return VStack(alignment: .leading, spacing: 14) {
+            hero(path).maketAppear(1)
+            if let belowHero { belowHero.maketAppear(2) }
+            MaketOnSiteRow()
+            nextCard(blank: blank).maketAppear(3)
+            MaketNikaHint()
+            if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
+            shelves(path, blank: blank)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    private var homeBody: some View {
+        let first = firstRun
+        return routes(ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header(first: first).maketAppear(0)
                 if !network.online { MaketOfflineBanner() }
 
-                if first {
-                    HowItWorksCard { openHowTo($0) }.maketAppear(1)
-                    welcomeGrid.maketAppear(1)
-                } else {
-                    hero(path).maketAppear(1)
-                    MaketOnSiteRow()
-                    nextCard(blank: blank).maketAppear(2)
-                    MaketNikaHint()
-                }
+                HowItWorksCard { openHowTo($0) }.maketAppear(1)
+                welcomeGrid.maketAppear(1)
 
                 // Скан дома, который не дошёл до сервера (оборвалась связь) — напоминаем и продолжаем загрузку.
                 if unsentScans > 0 { unsentBanner }
-                if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
 
-                shelves(path, blank: blank)
                 exampleSection(first: first).padding(.top, 14).maketAppear(9)
                 ideasSection.padding(.top, 14).maketAppear(10)
                 allFunctionsLink.maketAppear(11)
@@ -107,12 +132,25 @@ struct LiveHomeView: View {
         .background { MaketGlassBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Главная")
-        .featureIntro(.home)
+        .featureIntro(.home))
         .refreshable { await store.refreshPriceBook(silent: true) }
         .task {
             unsentScans = HouseScanStore.pending().count
             await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
         }
+        // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт. Только у главной,
+        // чтобы блок объекта во вкладке «Объекты» не открыл ту же функцию второй раз.
+        .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
+        .onAppear { openPending(helper.pendingFeature) }
+        // Удалили объект, комнату или файл — напоминание о скане перечитывается сразу.
+        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
+            unsentScans = HouseScanStore.pending().count
+        }
+    }
+
+    /// Переходы, листы и пульт функций — общие у главной и у блока объекта.
+    private func routes<Content: View>(_ content: Content) -> some View {
+        content
         .navigationDestination(isPresented: $showTasks) { ProjectTasksView() }
         .navigationDestination(isPresented: $showCatalog) { MaketCapabilitiesView() }
         .navigationDestination(isPresented: $showIdeas) { IdeasGalleryView() }
@@ -138,13 +176,6 @@ struct LiveHomeView: View {
         }
         .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
-        // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт.
-        .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
-        .onAppear { openPending(helper.pendingFeature) }
-        // Удалили объект, комнату или файл — напоминание о скане перечитывается сразу.
-        .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
-            unsentScans = HouseScanStore.pending().count
-        }
         .sheet(isPresented: $showStart) {
             ProjectStartSheet { id in startPath(id) }
         }
@@ -156,7 +187,7 @@ struct LiveHomeView: View {
         }
     }
 
-    // MARK: Шапка: приветствие, название объекта (→ «Объекты»), баланс, профиль
+    // MARK: Шапка: приветствие, «Добро пожаловать», баланс, профиль
 
     /// «Добрый вечер» и значок времени суток.
     private var greeting: (text: String, symbol: String) {
@@ -177,24 +208,10 @@ struct LiveHomeView: View {
                         Image(systemName: hello.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.Glass.sandGlow)
                         MaketGreeting(text: hello.text)
                     }
-                    if first {
-                        Text("Добро пожаловать").font(.system(size: 28, weight: .heavy)).tracking(-0.7)
-                            .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                            .accessibilityAddTraits(.isHeader)
-                    } else {
-                        // Название объекта — переключатель: ведёт во вкладку «Объекты».
-                        Button { Haptics.tap(); withAnimation(MaketMotion.tab) { store.tab = 5 } } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(store.inObject ? store.projectDisplayName : "Мои объекты".tr)
-                                    .font(.system(size: 28, weight: .heavy)).tracking(-0.7)
-                                    .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                                Image(systemName: "chevron.down").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.muted)
-                            }
-                        }
-                        .buttonStyle(PressScaleStyle(scale: 0.97))
+                    // Вариант B: всегда «Добро пожаловать»; объект и переключатель объектов — во вкладке «Объекты».
+                    Text("Добро пожаловать").font(.system(size: 28, weight: .heavy)).tracking(-0.7)
+                        .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityHint(Text("Другие объекты"))
-                    }
                 }
                 Spacer(minLength: 6)
                 // Баланс кредитов и профиль (поиск — круглая кнопка у вкладок, тема — в профиле).
@@ -211,11 +228,9 @@ struct LiveHomeView: View {
                 }
                 roundButton("person", label: "Профиль") { store.tab = 4 }
             }
-            if first {
-                Text("Начните со своей квартиры или дома — или откройте готовый пример.")
-                    .font(.body).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("Начните со своей квартиры или дома — или откройте готовый пример.")
+                .font(.body).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
