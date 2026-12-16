@@ -481,10 +481,18 @@ enum EngElectric {
     /// Высота горизонтальных трасс этажа: 150 мм под потолком (`below` — отступ от потолка); если верх двери или окна
     /// этажа выше этой зоны, трасса идёт над проёмами — у потолка (`raised` — отступ от потолка для такого этажа).
     static func routeHeight(ceiling: Double, rooms: [EngRoom], below: Double, raised: Double) -> Double {
-        let base = ceiling - below
-        let top = rooms.flatMap { room in
-            room.plan.doors.map { $0.height + ($0.elevation ?? 0) } + room.plan.windows.map { ($0.elevation ?? 0.85) + $0.height }
-        }.max() ?? 0
+        let base: Double = ceiling - below
+        var top: Double = 0
+        for room in rooms {
+            for door in room.plan.doors {
+                let bottom: Double = door.elevation ?? 0
+                top = max(top, bottom + door.height)
+            }
+            for window in room.plan.windows {
+                let sill: Double = window.elevation ?? 0.85
+                top = max(top, sill + window.height)
+            }
+        }
         return top > base - 0.05 - 1e-9 ? ceiling - raised : base
     }
 
@@ -735,7 +743,13 @@ enum EngElectric {
                 units.append(Unit(circuits: [circuit.number], rcd: nil, power: circuit.power))
             }
             for unit in units.sorted(by: { $0.power > $1.power }) {
-                let phase = [1, 2, 3].min { (load[$0] ?? 0, $0) < (load[$1] ?? 0, $1) } ?? 1
+                // Наименее загруженная фаза (при равенстве — с меньшим номером).
+                var phase = 1
+                var least = Double.infinity
+                for candidate in [1, 2, 3] {
+                    let value: Double = load[candidate] ?? 0
+                    if value < least { least = value; phase = candidate }
+                }
                 load[phase, default: 0] += unit.power
                 for n in unit.circuits { if let k = circuits.firstIndex(where: { $0.number == n }) { circuits[k].phase = phase } }
                 if let r = unit.rcd, let k = rcds.firstIndex(where: { $0.number == r }) { rcds[k].phase = phase }
@@ -828,8 +842,9 @@ enum EngElectric {
         let screed = -0.03
         // Трубы воды и отопления этажа (в плане): спуск кабеля — не на их линии; в полу кабель идёт в 30 см от стены
         // (трубы стяжки идут вдоль стен), к прибору подходит поперёк — одно пересечение с трубой у стены.
-        let pipeLines: [(PlanPoint, PlanPoint)] = pipes.filter { $0.level == level }.flatMap { run in
-            zip(run.nodes, run.nodes.dropFirst()).map { ($0.0.plan, $0.1.plan) }
+        var pipeLines: [(PlanPoint, PlanPoint)] = []
+        for run in pipes where run.level == level {
+            for (a, b) in zip(run.nodes, run.nodes.dropFirst()) { pipeLines.append((a.plan, b.plan)) }
         }
         func pipeGap(_ p: PlanPoint) -> Double { pipeLines.map { MEPGeometry.distance(p, toSegment: $0.0, $0.1) }.min() ?? .infinity }
         func inside(_ p: PlanPoint, _ room: EngRoom) -> PlanPoint {
@@ -886,7 +901,9 @@ enum EngElectric {
                 let entry = nodes[k].plan
                 var fed = false
                 let spots = [0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 0.3].compactMap { EngWalls.along(entry, by: $0, in: room) }
-                for q in spots.filter({ pipeGap($0) >= MEPNorms.pipeClearance }) + spots.filter({ pipeGap($0) < MEPNorms.pipeClearance }) {
+                let clearSpots: [PlanPoint] = spots.filter { pipeGap($0) >= MEPNorms.pipeClearance }
+                let nearSpots: [PlanPoint] = spots.filter { pipeGap($0) < MEPNorms.pipeClearance }
+                for q in clearSpots + nearSpots {
                     let down = MEPGeometry.dedupe(Array(nodes[...k]) + [MEPNode(q, z: zone), MEPNode(q, z: screed)])
                     let under = MEPGeometry.dedupe([MEPNode(q, z: screed), MEPNode(inside(q, room), z: screed), MEPNode(inside(device.position, room), z: screed),
                                                     MEPNode(device.position, z: screed), MEPNode(device.position, z: device.height)])
