@@ -104,6 +104,7 @@
 		C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */; };
 		C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */; };
 		C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */; };
+		B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */; };
 		C10784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */; };
 		C119C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */; };
 		C11F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */; };
@@ -812,6 +813,7 @@
 		C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-walk.mp4; sourceTree = "<group>"; };
 		C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-2.jpg; sourceTree = "<group>"; };
 		C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-1.jpg; sourceTree = "<group>"; };
+		3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/howto.mp4; sourceTree = "<group>"; };
 		C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-house.mp4; sourceTree = "<group>"; };
 		C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-docs.mp4; sourceTree = "<group>"; };
 		C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/clip-pile.mp4; sourceTree = "<group>"; };
@@ -1249,6 +1251,7 @@
 				C49481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 */,
 				C484B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg */,
 				C48710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg */,
+				3CE869673E92A4E515E5820B /* Markaryan/DemoRenders/howto.mp4 */,
 				C20784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 */,
 				C219C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 */,
 				C21F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 */,
@@ -1432,6 +1435,7 @@
 				C39481EAEAAE3C2CF97AAEF9 /* Markaryan/DemoRenders/demo-walk.mp4 in Resources */,
 				C384B9CE30B9065AEFCBEA9B /* Markaryan/DemoRenders/demo-house-2.jpg in Resources */,
 				C38710289BEA47740E88A6AD /* Markaryan/DemoRenders/demo-house-1.jpg in Resources */,
+				B72EB39EA365C7BD28A1E8C4 /* Markaryan/DemoRenders/howto.mp4 in Resources */,
 				C10784CDFE829A2E1DC3B0BC /* Markaryan/DemoRenders/clip-house.mp4 in Resources */,
 				C119C4F9C3D81A2DDD51398B /* Markaryan/DemoRenders/clip-docs.mp4 in Resources */,
 				C11F6AEAA1C7E769DA82F601 /* Markaryan/DemoRenders/clip-pile.mp4 in Resources */,

@@ -27,6 +27,7 @@ struct LiveHomeView: View {
     @State private var showObject = false
     @State private var showPlanFromImage = false
     @State private var showManualRoom = false
+    @State private var showSketch = false
     @State private var showPhotoDesign = false
     @State private var showPhotoRoom = false
     @State private var showSearch = false
@@ -78,6 +79,7 @@ struct LiveHomeView: View {
                 if !network.online { MaketOfflineBanner() }
 
                 if first {
+                    HowItWorksCard { openHowTo($0) }.maketAppear(1)
                     welcomeGrid.maketAppear(1)
                 } else {
                     hero(path).maketAppear(1)
@@ -117,6 +119,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
         .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
         .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
+        .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
         .navigationDestination(isPresented: $showPhotoDesign) { PhotoDesignView() }
         .navigationDestination(isPresented: $showPhotoRoom) { PhotoRoomView() }
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
@@ -454,8 +457,19 @@ struct LiveHomeView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
             welcomeCard("Скан комнаты", asset: "i3d_scan", symbol: "viewfinder", note: "LiDAR · 2 минуты", ai: false, badge: "Советуем") { scan() }
             welcomeCard("План по фото", asset: "i3d_plan_image", symbol: "doc.viewfinder", note: String(format: "читает план · %@".tr, MaketPrice.label(MaketPrice.credits(.planPhoto))), ai: true) { showPlanFromImage = true }
-            welcomeCard("По размерам", asset: "i3d_dims", symbol: "ruler", note: "Вручную · бесплатно", ai: false) { showManualRoom = true }
+            welcomeCard("Нарисовать комнату", asset: "glass-draw", symbol: "pencil.and.ruler", note: "Пальцем на плане · бесплатно", ai: false) { showSketch = true }
             welcomeCard("Дизайн по фото", asset: "i3d_photo_design", symbol: "photo.artframe", note: String(format: "подберёт стиль · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesign))), ai: true) { showPhotoDesign = true }
+        }
+    }
+
+    /// Касание ролика «Как это работает»: открыть то, что сейчас показано.
+    private func openHowTo(_ step: Int) {
+        switch step {
+        case 0: scan()
+        case 1: showPlanFromImage = true
+        case 2: showSketch = true
+        case 3: showPhotoDesign = true
+        default: showDemo = true
         }
     }
 
