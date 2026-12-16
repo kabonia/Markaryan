@@ -94,6 +94,20 @@ for item in chainItems {
 for i in spans.indices { for j in spans.indices where i < j && abs(spans[i].2 - spans[j].2) < 1 {
     check(spans[i].1 <= spans[j].0 || spans[j].1 <= spans[i].0, "chain texts do not overlap")
 } }
+// Короткие звенья (четверти проёмов по 100 мм): второй ряд подписей над первым, и оба ряда не доходят
+// до соседней цепочки (между цепочками 8 мм; зазор не меньше 0,5 мм).
+var tightItems: [DItem] = []
+composer.chainDims([0, 100, 2000, 2100, 2200, 2300, 4000], horizontal: true, at: 0, line: 1000, scale: 100, into: &tightItems)
+var tightOffsets: [Double] = []
+for item in tightItems {
+    if case .dimension(let d) = item.element, let at = d.textAt { tightOffsets.append((at.y - 1000) / 100) }
+}
+let farEdge = ru.dim.chainStep - 0.5 - ru.dim.textHeight
+check(Set(tightOffsets.map { ($0 * 10).rounded() }).count >= 2, "short segments use a second row: \(tightOffsets)")
+check(tightOffsets.allSatisfy { $0 > 0 && $0 <= farEdge }, "chain texts stay off the next chain: \(tightOffsets)")
+for std in [ru, us, iso, gb] {
+    check(std.dim.textGap + 2 * std.dim.textHeight + 0.4 <= std.dim.chainStep - 0.5, "two text rows fit between chains (\(std.kind))")
+}
 
 // Оси плана: цифры и буквы, не меньше двух в каждом направлении.
 let axes = composer.axes(house.levels[0])
