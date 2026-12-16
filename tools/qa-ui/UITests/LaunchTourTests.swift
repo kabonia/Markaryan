@@ -79,7 +79,9 @@ final class LaunchTourTests: XCTestCase {
         if tap(["Объекты"], step: "07-objects") {
             sleep(2)
             let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Мой объект")).firstMatch
-            timed("07-objects-open-object", until: { self.app.buttons["Работы"].firstMatch.isHittable ? self.heading("Мой объект", orAnyOf: ["Добро пожаловать", "Мои объекты"]) : nil }) {
+            // Главная открылась: заголовка «Объекты» больше нет, панель вкладок доступна (заголовок главной бывает
+            // прикрыт плавающей шапкой — для XCUITest он тогда «недоступен», хотя виден).
+            timed("07-objects-open-object", until: { self.heading("Объекты") == nil ? self.app.buttons["Работы"].firstMatch : nil }) {
                 if !self.tapAny(card, timeout: 4) { self.mark("07-objects-open-object", "MISS card «Мой объект»") }
             }
             check("07-objects-open-object", tree: true)
