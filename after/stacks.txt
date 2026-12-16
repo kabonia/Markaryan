@@ -1,0 +1,183 @@
+== hang-sample-1.txt
+   главный поток: 1856 отсчётов, свободен (ждёт событий) 0, занят 1856
+   приложение на главном (включительно):
+        141  protocol witness for View.body.getter in conformance MaketOnboardingView
+        139  MaketOnboardingView.body.getter MaketOnboarding.swift:28
+        137  closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:37
+         51  closure #2 in closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:42
+         45  LiveHomeView.body.getter LiveHomeView.swift:75
+         44  MaketOnboardingView.design.getter MaketOnboarding.swift:260
+         43  closure #1 in LiveHomeView.body.getter LiveHomeView.swift:76
+         39  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+   листья на главном (собственное время, без ожидания событий):
+        732  __memmove_chk [libsystem_c.dylib]
+        467  __ulock_wait2 [libsystem_kernel.dylib]
+        257  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         15  specialized BidirectionalCollection._index(_:offsetBy:) [libswiftCore.dylib]
+         13  _platform_memmove [libsystem_platform.dylib]
+          9  CF_IS_OBJC [CoreFoundation]
+   соответствия протоколам: com.apple.root.utility-qos 1769, главный 267
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+     главный: closure #1 in static DynamicPropertyCache.fields(of:) [SwiftUICore] ← AGTypeApplyFields2::Visitor::visit_field(AG::swift::metadata const*, AG::swift::field_reco [AttributeGraph] ← AG::swift::metadata::visit(AG::swift::metadata_visitor&) const [AttributeGraph]
+   ожидание блокировки: главный 467, AXBinaryMonitorQueue 25
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_header_containing_address(void const*) [dyld_sim]
+     AXBinaryMonitorQueue: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::_dyld_get_image_name(unsigned int) [dyld_sim] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   загрузка библиотек: AXBundleLoadQueue 608, главный 44
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+     главный: MaketOnboardingView.design.getter MaketOnboarding.swift:260 [приложение] ← closure #2 in closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:42 [приложение] ← closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:37 [приложение]
+== hang-sample-2.txt
+   главный поток: 796 отсчётов, свободен (ждёт событий) 0, занят 796
+   приложение на главном (включительно):
+         85  protocol witness for View.body.getter in conformance MaketOnboardingView
+         84  MaketOnboardingView.body.getter MaketOnboarding.swift:28
+         82  closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:37
+         56  partial apply for thunk for @escaping @callee_guaranteed (@unowned Int, @guaranteed MaketGlassFunction) -> (@o
+         56  closure #1 in closure #2 in closure #1 in MaketGlassShelf.body.getter MaketGlass.swift:235
+         56  closure #2 in closure #1 in closure #2 in closure #1 in MaketGlassShelf.body.getter MaketGlass.swift:236
+         52  LiveHomeView.body.getter LiveHomeView.swift:75
+         50  closure #1 in LiveHomeView.body.getter LiveHomeView.swift:76
+   листья на главном (собственное время, без ожидания событий):
+        176  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         92  __psynch_cvwait [libsystem_kernel.dylib]
+         36  __ulock_wait2 [libsystem_kernel.dylib]
+         19  _platform_memmove [libsystem_platform.dylib]
+         18  aj_prog_decode_AC_refine [AppleJPEG]
+         18  __CFStringDecodeByteStream3 [CoreFoundation]
+   соответствия протоколам: com.apple.root.utility-qos 745, главный 182
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+     главный: ??? [приложение]
+   ожидание блокировки: com.apple.SwiftUI.prepare-image 180, главный 36
+     com.apple.SwiftUI.prepare-image: dyld4::APIs::dlopen_from(char const*, int, void*) [dyld_sim] ← MTLDeviceArrayInitialize() [Metal] ← MTLCreateSystemDefaultDevice [Metal]
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_header_containing_address(void const*) [dyld_sim]
+   Metal‑устройство: com.apple.SwiftUI.prepare-image 205
+     com.apple.SwiftUI.prepare-image: vtmtsCreateDefaultDevice [VideoToolbox] ← VTMetalTransferSessionCreate [VideoToolbox] ← VTPixelTransferSessionCreate [VideoToolbox]
+   загрузка библиотек: com.apple.SwiftUI.prepare-image 203
+     com.apple.SwiftUI.prepare-image: MTLDeviceArrayInitialize() [Metal] ← MTLCreateSystemDefaultDevice [Metal] ← vtmtsCreateDefaultDevice [VideoToolbox]
+== idle-sample-home-idle.txt
+   главный поток: 3456 отсчётов, свободен (ждёт событий) 3441, занят 15
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+== idle-sample-tab-Работы.txt
+   главный поток: 1878 отсчётов, свободен (ждёт событий) 1059, занят 819
+   приложение на главном (включительно):
+         27  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+         23  WorksTabView.body.getter WorksTab.swift:55
+         23  closure #1 in WorksTabView.body.getter WorksTab.swift:56
+         17  closure #1 in closure #1 in WorksTabView.body.getter WorksTab.swift:67
+         17  closure #1 in WorksTabView.sections.getter WorksTab.swift:308
+   листья на главном (собственное время, без ожидания событий):
+        104  kevent_id [libsystem_kernel.dylib]
+         32  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         21  objc_msgSend [libobjc.A.dylib]
+         14  _platform_memmove [libsystem_platform.dylib]
+         13  <deduplicated_symbol> [SwiftUICore]
+         11  ??? [UIKitCore]
+   соответствия протоколам: com.apple.root.utility-qos 1014, главный 32
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+     главный: closure #1 in static DynamicPropertyCache.fields(of:) [SwiftUICore] ← AGTypeApplyFields2::Visitor::visit_field(AG::swift::metadata const*, AG::swift::field_reco [AttributeGraph] ← AG::swift::metadata::visit(AG::swift::metadata_visitor&) const [AttributeGraph]
+== idle-sample-tab-Деньги.txt
+   главный поток: 2614 отсчётов, свободен (ждёт событий) 1336, занят 1278
+   приложение на главном (включительно):
+         97  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+         30  protocol witness for View.body.getter in conformance HubLinkTile
+         30  HubLinkTile.body.getter WorkHubView.swift:152
+         16  closure #1 in HubLinkTile.body.getter WorkHubView.swift:155
+         14  closure #1 in HubLinkTile.body.getter WorkHubView.swift:157
+          7  MoneyMaketHeader.body.getter MoneyMaket.swift:111
+          6  closure #1 in MoneyMaketHeader.body.getter MoneyMaket.swift:113
+          6  MoneyMaketHeader.tiles.getter MoneyMaket.swift:217
+   листья на главном (собственное время, без ожидания событий):
+         83  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         39  objc_msgSend [libobjc.A.dylib]
+         28  pthread_setspecific [libsystem_pthread.dylib]
+         24  <deduplicated_symbol> [SwiftUICore]
+         14  pthread_getspecific [libsystem_pthread.dylib]
+         14  specialized BidirectionalCollection._index(_:offsetBy:) [libswiftCore.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 533, главный 85
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+     главный: closure #1 in static DynamicPropertyCache.fields(of:) [SwiftUICore] ← AGTypeApplyFields2::Visitor::visit_field(AG::swift::metadata const*, AG::swift::field_reco [AttributeGraph] ← AG::swift::metadata::visit(AG::swift::metadata_visitor&) const [AttributeGraph]
+== launch-sample-1.txt
+   главный поток: 865 отсчётов, свободен (ждёт событий) 0, занят 865
+   приложение на главном (включительно):
+         26  protocol witness for View.body.getter in conformance MaketOnboardingView
+         25  MaketOnboardingView.body.getter MaketOnboarding.swift:28
+         25  closure #1 in MaketOnboardingView.body.getter MaketOnboarding.swift:37
+         17  RootView.body.getter MarkaryanApp.swift:508
+         17  RootView.shell.getter MarkaryanApp.swift:472
+         17  RootView.tabs.getter MarkaryanApp.swift:421
+         13  closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+         13  closure #1 in closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+   листья на главном (собственное время, без ожидания событий):
+        575  __ulock_wait2 [libsystem_kernel.dylib]
+        115  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         16  _platform_memmove [libsystem_platform.dylib]
+          7  -[UIApplication _gestureEnvironment] [UIKitCore]
+          6  ____CFBinaryPlistCreateObjectFiltered_block_invoke_2 [CoreFoundation]
+          6  one-time initialization function for sheetOut [Markaryan]
+   соответствия протоколам: com.apple.root.utility-qos 743, главный 118
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+     главный: closure #2 in static DynamicPropertyCache.fields(of:) [SwiftUICore] ← AGTypeApplyFields2::Visitor::visit_case(AG::swift::metadata const*, AG::swift::field_recor [AttributeGraph] ← AG::swift::metadata::visit(AG::swift::metadata_visitor&) const [AttributeGraph]
+   ожидание блокировки: главный 575, AXBinaryMonitorQueue 161
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_header_containing_address(void const*) [dyld_sim]
+     AXBinaryMonitorQueue: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::_dyld_get_image_name(unsigned int) [dyld_sim] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   загрузка библиотек: AXBundleLoadQueue 751, главный 26
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+     главный: _sl_dlopen [SoftLinking] ← AXRuntimeLibrary [SwiftUI] ← AXIsVoiceControlMakingRequest [SwiftUI]
+== launch-sample-2.txt
+   главный поток: 3595 отсчётов, свободен (ждёт событий) 1370, занят 2225
+   приложение на главном (включительно):
+         78  @objc AppDelegate.application(_:didFinishLaunchingWithOptions:)
+         68  LiveHomeView.body.getter LiveHomeView.swift:75
+         68  closure #1 in LiveHomeView.body.getter LiveHomeView.swift:76
+         59  implicit closure #2 in implicit closure #1 in variable initialization expression of MarkaryanApp._store
+         59  partial apply for thunk for @escaping @callee_guaranteed (@unowned Int, @guaranteed MaketGlassFunction) -> (@o
+         59  closure #1 in closure #2 in closure #1 in MaketGlassShelf.body.getter MaketGlass.swift:235
+         59  closure #2 in closure #1 in closure #2 in closure #1 in MaketGlassShelf.body.getter MaketGlass.swift:236
+         51  specialized AppDelegate.application(_:didFinishLaunchingWithOptions:) BackgroundAI.swift:139
+   листья на главном (собственное время, без ожидания событий):
+        527  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+        476  __ulock_wait2 [libsystem_kernel.dylib]
+         43  mach_o::Header::forEachLoadCommand(void (load_command const*, bool&) block_pointer) const [dyld_sim]
+         39  aj_prog_decode_AC_refine [AppleJPEG]
+         24  getMethodNoSuper_nolock(objc_class*, objc_selector*) [libobjc.A.dylib]
+         23  __CFStringDecodeByteStream3 [CoreFoundation]
+   соответствия протоколам: com.apple.root.utility-qos 1943, главный 541
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+     главный: swift::_conformsToProtocol(swift::OpaqueValue const*, swift::TargetMetadata<swift::InProce [libswiftCore.dylib] ← swift::_checkGenericRequirements(__swift::__runtime::llvm::ArrayRef<swift::GenericParamDes [libswiftCore.dylib] ← _gatherGenericParameters(swift::TargetContextDescriptor<swift::InProcess> const*, __swift: [libswiftCore.dylib]
+   ожидание блокировки: главный 476, AXBinaryMonitorQueue 165, com.apple.SwiftUI.prepare-image 81, com.apple.root.user-initiated-qos.cooperative 60
+     главный: specialized AppDelegate.application(_:didFinishLaunchingWithOptions:) BackgroundAI.swift:139 [приложение] ← @objc AppDelegate.application(_:didFinishLaunchingWithOptions:) [приложение]
+     AXBinaryMonitorQueue: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::_dyld_get_image_name(unsigned int) [dyld_sim] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   Metal‑устройство: com.apple.SwiftUI.prepare-image 90
+     com.apple.SwiftUI.prepare-image: vtmtsCreateDefaultDevice [VideoToolbox] ← VTMetalTransferSessionCreate [VideoToolbox] ← VTPixelTransferSessionCreate [VideoToolbox]
+   загрузка библиотек: AXBundleLoadQueue 1188, главный 86, com.apple.SwiftUI.prepare-image 80
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+     главный: closure #1 in variable initialization expression of static DemoRenders.apartment PhotoTour.swift:817 [приложение] ← one-time initialization function for apartment PhotoTour.swift:813 [приложение] ← LiveHomeView.ideaPictures.getter LiveHomeView.swift:522 [приложение]
+== launch-sample-3.txt
+   главный поток: 3819 отсчётов, свободен (ждёт событий) 646, занят 3173
+   приложение на главном (включительно):
+         69  @objc AppDelegate.application(_:didFinishLaunchingWithOptions:)
+         65  LiveHomeView.body.getter LiveHomeView.swift:75
+         64  closure #1 in LiveHomeView.body.getter LiveHomeView.swift:76
+         55  specialized static QAPerf.mark(_:) QAPerf.swift:78
+         55  specialized AppDelegate.application(_:didFinishLaunchingWithOptions:) BackgroundAI.swift:137
+         55  specialized static QAPerf.write(_:) QAPerf.swift:31
+         55  partial apply for thunk for @escaping @callee_guaranteed (@unowned Int, @guaranteed MaketGlassFunction) -> (@o
+         54  closure #1 in closure #2 in closure #1 in MaketGlassShelf.body.getter MaketGlass.swift:235
+   листья на главном (собственное время, без ожидания событий):
+        507  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+        376  __ulock_wait2 [libsystem_kernel.dylib]
+         78  strcmp [dyld_sim]
+         61  PatchTableV2::clientsExportsForImageAndClient(unsigned int, unsigned int) const [dyld_sim]
+         57  mach_o::Header::forEachLoadCommand(void (load_command const*, bool&) block_pointer) const [dyld_sim]
+         38  <deduplicated_symbol> [dyld]
+   соответствия протоколам: com.apple.root.utility-qos 1957, главный 524, smetapro.store.save 28
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+     главный: swift::_conformsToProtocol(swift::OpaqueValue const*, swift::TargetMetadata<swift::InProce [libswiftCore.dylib] ← swift::_checkGenericRequirements(__swift::__runtime::llvm::ArrayRef<swift::GenericParamDes [libswiftCore.dylib] ← _gatherGenericParameters(swift::TargetContextDescriptor<swift::InProcess> const*, __swift: [libswiftCore.dylib]
+   ожидание блокировки: главный 387, AXBinaryMonitorQueue 226, com.apple.SwiftUI.prepare-image 49, com.apple.dt.xctest.targetsession 35
+     главный: specialized static QAPerf.write(_:) QAPerf.swift:31 [приложение] ← specialized static QAPerf.mark(_:) QAPerf.swift:78 [приложение] ← specialized AppDelegate.application(_:didFinishLaunchingWithOptions:) BackgroundAI.swift:137 [приложение]
+     AXBinaryMonitorQueue: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::_dyld_get_image_name(unsigned int) [dyld_sim] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   Metal‑устройство: com.apple.SwiftUI.prepare-image 52
+     com.apple.SwiftUI.prepare-image: vtmtsCreateDefaultDevice [VideoToolbox] ← VTMetalTransferSessionCreate [VideoToolbox] ← VTPixelTransferSessionCreate [VideoToolbox]
+   загрузка библиотек: AXBundleLoadQueue 747, главный 106, com.apple.SwiftUI.prepare-image 45, com.apple.dt.xctest.targetsession 20
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+     главный: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
