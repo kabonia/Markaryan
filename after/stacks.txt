@@ -1,0 +1,127 @@
+== hang-sample-1.txt
+   главный поток: 612 отсчётов, свободен (ждёт событий) 610, занят 2
+   листья на главном (собственное время, без ожидания событий):
+   соответствия протоколам: com.apple.root.utility-qos 576
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== hang-sample-10.txt
+   главный поток: 1201 отсчётов, свободен (ждёт событий) 1166, занят 35
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+   соответствия протоколам: com.apple.root.utility-qos 1186
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== hang-sample-11.txt
+   главный поток: 1240 отсчётов, свободен (ждёт событий) 1225, занят 15
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 810
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   пути URL: com.apple.root.background-qos.cooperative 323
+     com.apple.root.background-qos.cooperative: specialized static HouseScanStore.cleanupUploaded() HouseScan.swift:760 [приложение] ← <deduplicated_symbol> [приложение] ← <deduplicated_symbol> [приложение]
+   соответствия протоколам: com.apple.root.utility-qos 1220
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== hang-sample-12.txt
+   главный поток: 606 отсчётов, свободен (ждёт событий) 524, занят 82
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 606
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 589
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== hang-sample-2.txt
+   главный поток: 15 отсчётов, свободен (ждёт событий) 1, занят 14
+   листья на главном (собственное время, без ожидания событий):
+== hang-sample-3.txt
+   главный поток: 294 отсчётов, свободен (ждёт событий) 268, занят 26
+   листья на главном (собственное время, без ожидания событий):
+== hang-sample-4.txt
+   главный поток: 939 отсчётов, свободен (ждёт событий) 902, занят 37
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 939
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 920
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== hang-sample-5.txt
+   главный поток: 918 отсчётов, свободен (ждёт событий) 773, занят 145
+   приложение на главном (включительно):
+         13  <deduplicated_symbol>
+         12  closure #1 in AppearanceCenter.startClock() AppChrome.swift:167
+   листья на главном (собственное время, без ожидания событий):
+         11  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+          9  objc_msgSend [libobjc.A.dylib]
+== hang-sample-6.txt
+   главный поток: 204 отсчётов, свободен (ждёт событий) 52, занят 152
+   приложение на главном (включительно):
+         20  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+   листья на главном (собственное время, без ожидания событий):
+          7  nanov2_try_free_default [libsystem_malloc.dylib]
+          7  argb32_shade_axial_RGB [CoreGraphics]
+          7  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+          5  objc_msgSend [libobjc.A.dylib]
+          5  -[CUIStructuredThemeStore lookupAssetForKey:] [CoreUI]
+   соответствия протоколам: com.apple.root.utility-qos 202
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== hang-sample-7.txt
+   главный поток: 402 отсчётов, свободен (ждёт событий) 7, занят 395
+   приложение на главном (включительно):
+         42  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+   листья на главном (собственное время, без ожидания событий):
+         13  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         12  argb32_shade_axial_RGB [CoreGraphics]
+         11  objc_release_x20 [libobjc.A.dylib]
+          9  objc_msgSend [libobjc.A.dylib]
+          9  _CFNumberGetType2 [CoreFoundation]
+          9  <deduplicated_symbol> [dyld_sim]
+   соответствия протоколам: com.apple.root.utility-qos 399, главный 34
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+     главный: closure #1 in MeshBackground.body.getter DesignSystem.swift:61 [приложение]
+== hang-sample-8.txt
+   главный поток: 324 отсчётов, свободен (ждёт событий) 292, занят 32
+   листья на главном (собственное время, без ожидания событий):
+== hang-sample-9.txt
+   главный поток: 831 отсчётов, свободен (ждёт событий) 766, занят 65
+   листья на главном (собственное время, без ожидания событий):
+          5  objc::DenseMapBase<objc::DenseMap<DisguisedPtr<objc_object>, objc::DenseMap<void const*, o [libobjc.A.dylib]
+== idle-sample-home-idle.txt
+   главный поток: 2626 отсчётов, свободен (ждёт событий) 2615, занят 11
+   приложение на главном (включительно):
+          8  <deduplicated_symbol>
+          8  closure #1 in AssistantOverlay.startPolling() AssistantOverlay.swift:178
+   листья на главном (собственное время, без ожидания событий):
+== launch-sample-1.txt
+   главный поток: 532 отсчётов, свободен (ждёт событий) 531, занят 1
+   соответствия протоколам: com.apple.root.utility-qos 498
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== launch-sample-2.txt
+   главный поток: 1173 отсчётов, свободен (ждёт событий) 1139, занят 34
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 1173
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 1155
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== launch-sample-3.txt
+   главный поток: 389 отсчётов, свободен (ждёт событий) 234, занят 155
+   приложение на главном (включительно):
+         14  closure #1 in MeshBackground.body.getter DesignSystem.swift:61
+   листья на главном (собственное время, без ожидания событий):
+          6  argb32_shade_axial_RGB [CoreGraphics]
+          6  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 386
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== sample-1797411143.txt
+   главный поток: 868 отсчётов, свободен (ждёт событий) 655, занят 213
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+         19  objc_msgSend [libobjc.A.dylib]
+          5  ??? [UIKitCore]
+          5  pthread_setspecific [libsystem_pthread.dylib]
+          5  pthread_getspecific [libsystem_pthread.dylib]
+   поиск строк: AXBinaryMonitorQueue 836
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+== sample-1797411422.txt
+   главный поток: 557 отсчётов, свободен (ждёт событий) 494, занят 63
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 557
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 546
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]

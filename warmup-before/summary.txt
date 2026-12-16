@@ -1,0 +1,16 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		120/120	323	
+01-cold-launch-first-screen	4	9.00 s 	0/0	0	
+01-launch	4	ok	75/109	460	
+02-onboarding-last	4	ok	50/60	379	
+03-onboarding-to-demo-object	4	12.30 s 	0/0	0	
+03-demo-object	4	ok	69/69	381	
+04-nika-object-open	4	2.35 s 	0/0	0	
+04-nika-object	4	ok	92/92	386	
+04-nika-object-3s	4	ok	53/88	385	
+04-nika-object-closed	4	ok	51/85	392	
+05-demo-exit	4	4.49 s 	48/67	392	
+05-demo-exit	4	ok	42/58	392	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: нет

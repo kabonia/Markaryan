@@ -1,0 +1,57 @@
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' started.
+2026-12-16 10:56:37.941415+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418597.9325352	00-launch-start	1	
+2026-12-16 10:56:47.184777+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418607.184338	01-cold-launch-first-screen	4	9.00 s 
+2026-12-16 10:56:47.601791+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418607.601625	01-launch	4	ok
+2026-12-16 10:57:17.279517+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418637.278448	02-onboarding-last	4	ok
+2026-12-16 10:57:33.040636+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418653.040168	03-onboarding-to-demo-object	4	12.30 s 
+2026-12-16 10:57:36.010807+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418656.010758	03-demo-object	4	ok
+2026-12-16 10:57:39.510972+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418659.510917	04-nika-object-open	4	2.35 s 
+2026-12-16 10:57:39.837075+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418659.8370209	04-nika-object	4	ok
+2026-12-16 10:57:44.648257+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418664.648202	04-nika-object-3s	4	ok
+2026-12-16 10:57:48.919154+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418668.918792	04-nika-object-closed	4	ok
+2026-12-16 10:57:53.817075+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418673.817024	05-demo-exit	4	4.49 s 
+2026-12-16 10:57:58.163720+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418678.163451	05-demo-exit	4	ok
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (83.736 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 10:58:01.198.
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 10:58:01.200.
+Test Suite 'Selected tests' passed at 2026-12-16 10:58:01.201.
+    t =    75.36s Find the "Работы" Button
+    t =    75.60s Checking existence of `"Понятно, начнём" Button`
+    t =    75.78s Find the "Понятно, начнём" Button
+    t =    75.90s Checking existence of `"Понятно, начнём" Button`
+    t =    76.08s Find the "Понятно, начнём" Button
+2026-12-16 10:57:53.817075+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418673.817024	05-demo-exit	4	4.49 s 
+
+    t =    76.36s Waiting 3.0s for "Понятно, начнём" Button to exist
+    t =    77.38s     Checking `Expect predicate `existsNoRetry == 1` for object "Понятно, начнём" Button`
+    t =    77.39s         Checking existence of `"Понятно, начнём" Button`
+    t =    77.66s Find the "Понятно, начнём" Button
+    t =    78.11s Tap "Понятно, начнём" Button
+    t =    78.11s     Wait for com.sochiart.markaryan to idle
+    t =    78.21s     Find the "Понятно, начнём" Button
+    t =    78.28s     Check for interrupting elements affecting "Понятно, начнём" Button
+    t =    78.73s     Synthesize event
+    t =    79.33s     Wait for com.sochiart.markaryan to idle
+    t =    80.53s Checking existence of `Alert (First Match)`
+2026-12-16 10:57:58.163720+0000 QAUITests-Runner[71765:1076819] QA-STEP 1797418678.163451	05-demo-exit	4	ok
+
+    t =    81.21s Requesting snapshot of accessibility hierarchy for app with pid 72131
+    t =    82.68s Requesting snapshot of accessibility hierarchy for app with pid 72131
+    t =    83.00s Tear Down
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (83.736 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 10:58:01.198.
+	 Executed 1 test, with 0 failures (0 unexpected) in 83.736 (83.739) seconds
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 10:58:01.200.
+	 Executed 1 test, with 0 failures (0 unexpected) in 83.736 (83.740) seconds
+Test Suite 'Selected tests' passed at 2026-12-16 10:58:01.201.
+	 Executed 1 test, with 0 failures (0 unexpected) in 83.736 (83.743) seconds
+2026-12-16 10:58:02.641 xcodebuild[71159:1075261] [MT] IDETestOperationsObserverDebug: 92.919 elapsed -- Testing started completed.
+2026-12-16 10:58:02.641 xcodebuild[71159:1075261] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-16 10:58:02.641 xcodebuild[71159:1075261] [MT] IDETestOperationsObserverDebug: 92.919 sec, +92.919 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Markaryan/Markaryan/shots/warmup-before.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
