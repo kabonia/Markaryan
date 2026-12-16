@@ -503,9 +503,12 @@ final class HowToPlayerView: UIView {
             if player.rate == 0 { player.play() }
         } else {
             if player.rate != 0 { player.pause() }
-            // Стоим на кадре выбранного сюжета (его могли сменить жестом VoiceOver).
-            let current = Int(player.currentTime().seconds / HowToClip.segment)
-            if onStep != nil, current != step {
+            // Стоим на кадре выбранного сюжета (его могли сменить жестом VoiceOver). Пока ролик не загружен,
+            // время плеера не определено (NaN) — Int(NaN) уронил бы приложение, поэтому только конечное.
+            guard onStep != nil else { return }
+            let seconds = player.currentTime().seconds
+            let current = seconds.isFinite ? Int(seconds / HowToClip.segment) : -1
+            if current != step {
                 reported = step
                 player.seek(to: CMTime(seconds: Double(step) * HowToClip.segment + 1.5, preferredTimescale: 600),
                             toleranceBefore: .zero, toleranceAfter: .zero)
@@ -531,7 +534,7 @@ final class HowToPlayerView: UIView {
         looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: url))
         playerLayer.player = queue
         timeObserver = queue.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
-            guard let self else { return }
+            guard let self, time.seconds.isFinite else { return }
             let s = min(max(Int(time.seconds / HowToClip.segment), 0), HowToClip.steps.count - 1)
             guard s != self.reported else { return }
             self.reported = s
