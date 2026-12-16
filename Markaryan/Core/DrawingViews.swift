@@ -242,7 +242,7 @@ extension DrawingComposer {
     }
 
     /// Пересечение прямой разреза с многоугольником плана: отрезки по координате `e`.
-    private func cutSpans(_ poly: [PlanPoint], _ cut: SectionCut) -> [(Double, Double)] {
+    func cutSpans(_ poly: [PlanPoint], _ cut: SectionCut) -> [(Double, Double)] {
         let n = cut.depth
         var ts: [Double] = []
         for i in poly.indices {
@@ -271,6 +271,9 @@ extension DrawingComposer {
         var top = 0.0
         // Проёмы в сечении наружных стен (м): для цепочек высот слева и справа.
         var cutOpenings: [(h0: Double, h1: Double, z0: Double, z1: Double)] = []
+        // Сечения наружных стен первого этажа (под ними — фундаменты) и помещения по этажам (для выносок составов).
+        var footings: [(Double, Double)] = []
+        var roomSpans: [Int: [(Double, Double)]] = [:]
         for (li, level) in project.levels.enumerated() {
             let z0 = level.elevation, z1 = level.elevation + level.height
             top = max(top, z1)
@@ -280,6 +283,7 @@ extension DrawingComposer {
                 for piece in body.pieces {
                     for (h0, h1) in cutSpans(piece.polygon, cut) {
                         let lowZ = li == 0 && !piece.shared && house != nil ? -plinth : z0
+                        if li == 0 && !piece.shared && !piece.inner { footings.append((h0, h1)) }
                         let r = DRect(minX: h0 * 1000, minY: lowZ * 1000, maxX: h1 * 1000, maxY: z1 * 1000)
                         it.append(DItem(.hatch(DHatch(loops: [r.corners], pattern: .diagonal, spacing: 1.4)), .wallHatch))
                         it.rect(r, .sectionCut, pen: .thick)
@@ -337,9 +341,10 @@ extension DrawingComposer {
                     if seg.kind == .window { it.line(DPoint(r.minX, r.center.y), DPoint(r.maxX, r.center.y), .beyond, pen: .hair) }
                 }
                 // Название и высота помещения.
+                roomSpans[li, default: []].append(span)
                 let cx = (span.0 + span.1) / 2 * 1000
                 if span.1 - span.0 > 1.4 {
-                    it.text(room.name, DPoint(cx + 3 * k, (z0 + level.height * 0.72) * 1000), std.hSmall, .text, h: .center, maxWidth: (span.1 - span.0) * 1000 / k - 10)
+                    it.text(room.name, DPoint(cx + 3 * k, (z0 + level.height * 0.3) * 1000), std.hSmall, .text, h: .center, maxWidth: (span.1 - span.0) * 1000 / k - 10)
                     it.dim(DPoint(span.0 * 1000, z0 * 1000), DPoint(span.0 * 1000, (z0 + room.plan.ceilingHeight) * 1000),
                            line: DPoint(span.0 * 1000 + 4 * k, z0 * 1000), angle: 90)
                 }
@@ -349,6 +354,7 @@ extension DrawingComposer {
         it += stairSectionItems(cut)
         // Кровля: сечение скатов плоскостью разреза и скаты за ней.
         var roofTop = top + slab
+        var roofBand: (DPoint, DPoint)?
         if let house {
             let roof = DrawingRoof(project: project)
             roofTop = max(roofTop, roof.ridge)
@@ -368,6 +374,9 @@ extension DrawingComposer {
                     }
                 }
                 if pts.count == 2 {
+                    // Правый скат — для выноски состава кровли.
+                    let right = pts[0].x + pts[1].x > (roofBand.map { $0.0.x + $0.1.x } ?? -Double.infinity)
+                    if right && abs(pts[0].x - pts[1].x) > 1000 { roofBand = (pts[0], pts[1]) }
                     let band = [pts[0], pts[1], pts[1] + DPoint(0, -thick * 1000), pts[0] + DPoint(0, -thick * 1000)]
                     it.append(DItem(.hatch(DHatch(loops: [band], pattern: .insulation, spacing: 1.6)), .roof))
                     it.poly(band, closed: true, .roof, pen: .thick)
@@ -404,6 +413,16 @@ extension DrawingComposer {
                 }
             }
         }
+        // Фундаменты и составы конструкций — типовые решения (в модели их нет; уточняются в разделе КР).
+        var base = -plinth * 1000 - (house == nil ? slab * 1000 : 0)
+        var extraTop = 0.0
+        if house != nil {
+            let detail = constructionItems(footings: footings, roomSpans: roomSpans, plinth: plinth, roofBand: roofBand,
+                                           limits: (minH * 1000, maxH * 1000), scale: k)
+            it += detail.items
+            base = min(base - 1700, detail.bottom - 2 * k)
+            extraTop = detail.top
+        }
         // Земля.
         let g0 = (minH - 1.5) * 1000, g1 = (maxH + 1.5) * 1000
         let gz = -plinth * 1000 - (house == nil ? slab * 1000 : 0)
@@ -418,23 +437,23 @@ extension DrawingComposer {
             let vertical = abs(cut.e.y) > 0.5
             let list = vertical ? a.ys : a.xs
             let r = std.axisBubble / 2 * k
-            let bottom = gz - (std.dim.firstOffset + std.dim.chainStep + 8) * k
+            let bottom = base - (std.dim.firstOffset + std.dim.chainStep + 8) * k
             var axisH: [Double] = []
             for (value, name) in list {
                 // Координата оси вдоль e: оси x — значение X (мм), оси y — −Y плана.
                 let h = vertical ? -value * cut.e.y : value * cut.e.x
                 guard h >= minH * 1000 - 50 && h <= maxH * 1000 + 50 else { continue }
                 axisH.append(h)
-                it.line(DPoint(h, bottom + r), DPoint(h, gz), .axis)
+                it.line(DPoint(h, bottom + r), DPoint(h, base), .axis)
                 it.insert("AXIS", DPoint(h, bottom), .axisBubble, attributes: ["AXIS": name])
             }
             axisH.sort()
             if axisH.count >= 2 {
                 for i in 0..<(axisH.count - 1) {
-                    it.dim(DPoint(axisH[i], gz), DPoint(axisH[i + 1], gz), line: DPoint(axisH[i], gz - std.dim.firstOffset * k), angle: 0)
+                    it.dim(DPoint(axisH[i], base), DPoint(axisH[i + 1], base), line: DPoint(axisH[i], base - std.dim.firstOffset * k), angle: 0)
                 }
                 if axisH.count > 2 {
-                    it.dim(DPoint(axisH[0], gz), DPoint(axisH[axisH.count - 1], gz), line: DPoint(axisH[0], gz - (std.dim.firstOffset + std.dim.chainStep) * k), angle: 0)
+                    it.dim(DPoint(axisH[0], base), DPoint(axisH[axisH.count - 1], base), line: DPoint(axisH[0], base - (std.dim.firstOffset + std.dim.chainStep) * k), angle: 0)
                 }
             }
         }
@@ -465,9 +484,101 @@ extension DrawingComposer {
         let lx = leftChain - (std.dim.chainStep + 4) * k
         it += markColumn(marks, from: maxH * 1000, x: mx, scale: k)
         it += markColumn(marks, from: minH * 1000, x: lx, scale: k, right: false)
-        let box = DRect(minX: min((minH - 1.5) * 1000, lx - 2 * k) - 30 * k, minY: gz - (std.dim.firstOffset + std.dim.chainStep + 8 + std.axisBubble) * k,
-                        maxX: max((maxH + 1.5) * 1000, mx) + 30 * k, maxY: roofTop * 1000 + 14 * k)
+        let box = DRect(minX: min((minH - 1.5) * 1000, lx - 2 * k) - 30 * k, minY: base - (std.dim.firstOffset + std.dim.chainStep + 8 + std.axisBubble) * k,
+                        maxX: max((maxH + 1.5) * 1000, mx) + 30 * k, maxY: max(roofTop * 1000, extraTop) + 14 * k)
         return (it, box)
+    }
+
+    /// Типовые конструкции на разрезе (их нет в модели дома — показываются как в рабочих чертежах ИЖД, с примечанием
+    /// «уточнить в разделе КР»): ленточные фундаменты под наружными стенами, составы пола по грунту, перекрытий,
+    /// чердачного перекрытия и кровли — выносками с полками. Составы подписываются у листов СПДС (типовые решения РФ).
+    /// Возвращает элементы, низ (мм модели) и верх выносок над кровлей.
+    func constructionItems(footings: [(Double, Double)], roomSpans: [Int: [(Double, Double)]], plinth: Double, roofBand: (DPoint, DPoint)?,
+                           limits: (Double, Double), scale k: Double) -> (items: [DItem], bottom: Double, top: Double) {
+        var it: [DItem] = []
+        let slab = HouseStack.slab
+        let ground = -plinth * 1000
+        // Фундамент: стена в толщину наружной стены до подошвы, подушка 1000×300 мм, песчаная подготовка 100 мм;
+        // подошва — на 1,5 м ниже земли (глубина заложения уточняется по изысканиям).
+        let footBottom = ground - 1500
+        var merged: [(Double, Double)] = []
+        for f in footings.sorted(by: { $0.0 < $1.0 }) {
+            if let last = merged.last, f.0 <= last.1 + 0.05 { merged[merged.count - 1].1 = max(last.1, f.1) } else { merged.append(f) }
+        }
+        for (h0, h1) in merged {
+            let x0 = h0 * 1000, x1 = h1 * 1000
+            let mid = (x0 + x1) / 2
+            let pad = max(1000, x1 - x0 + 400)
+            let stem = DRect(minX: x0, minY: footBottom + 300, maxX: x1, maxY: ground)
+            let foot = DRect(minX: mid - pad / 2, minY: footBottom, maxX: mid + pad / 2, maxY: footBottom + 300)
+            let sand = DRect(minX: foot.minX - 100, minY: footBottom - 100, maxX: foot.maxX + 100, maxY: footBottom)
+            for r in [stem, foot] {
+                it.append(DItem(.hatch(DHatch(loops: [r.corners], pattern: .reinforced, spacing: 1.6)), .wallHatch))
+                it.rect(r, .sectionCut, pen: .thick)
+            }
+            it.append(DItem(.hatch(DHatch(loops: [sand.corners], pattern: .dots, spacing: 1.6)), .groundHatch))
+            it.rect(sand, .sectionCut, pen: .thin)
+        }
+        var bottom = footBottom - 100
+        var top = -Double.infinity
+        guard std.kind == .spds else { return (it, bottom, top) }
+        let h = std.hSmall
+        let step = h * 1.8
+        func block(_ lines: [String], target: DPoint, at corner: DPoint, up: Bool = false) {
+            var width = 0.0
+            for line in lines { width = max(width, DrawingText.width(line, height: h)) }
+            width += 2
+            let rows = Double(lines.count)
+            let topY = up ? corner.y + rows * step * k : corner.y
+            // Полки не заходят за стены здания (там цепочки и отметки): не помещается справа — влево от выноски.
+            var corner = corner
+            if corner.x + width * k > limits.1 - 2 * k { corner.x = max(limits.0 + 2 * k, target.x - 4 * k - width * k) }
+            it.line(target, DPoint(corner.x, topY - step * k), .symbolText, pen: .hair)
+            it.circle(target, 0.5 * k, .symbolText, pen: .thin)
+            it.line(DPoint(corner.x, topY), DPoint(corner.x + width * k, topY), .symbolText, pen: .thin)
+            for (i, line) in lines.enumerated() {
+                let y = topY - Double(i + 1) * step * k
+                it.text(line, DPoint(corner.x + 0.8 * k, y + 0.9 * k), h, .symbolText)
+                it.line(DPoint(corner.x, y), DPoint(corner.x + width * k, y), .symbolText, pen: .thin)
+            }
+            it.line(DPoint(corner.x, topY), DPoint(corner.x, topY - rows * step * k), .symbolText, pen: .thin)
+            it.line(DPoint(corner.x + width * k, topY), DPoint(corner.x + width * k, topY - rows * step * k), .symbolText, pen: .thin)
+            bottom = min(bottom, topY - rows * step * k)
+            top = max(top, topY)
+        }
+        let slabMM = std.length(slab * 1000)
+        // Пол по грунту — под полом первого этажа, в зоне грунта.
+        if let spans = roomSpans[0], let span = spans.max(by: { ($0.1 - $0.0) < ($1.1 - $1.0) }) {
+            let x = (span.0 + (span.1 - span.0) * 0.25) * 1000
+            block(["Покрытие пола — 15", "Стяжка ц.‑п. армированная — 60", "Плёнка полиэтиленовая 200 мкм",
+                   "Пенополистирол экструзионный (XPS) — 100", "Гидроизоляция рулонная наплавляемая — 2 слоя",
+                   "Подготовка бетонная B7,5 — 100", "Песок уплотнённый — 300", "Грунт основания уплотнённый"],
+                  target: DPoint(x, -slab * 500), at: DPoint(x + 4 * k, ground - 4 * k))
+        }
+        // Междуэтажные перекрытия — под плитой, в помещении нижнего этажа.
+        for (li, level) in project.levels.enumerated() where li > 0 {
+            guard let spans = roomSpans[li - 1], let span = spans.max(by: { ($0.1 - $0.0) < ($1.1 - $1.0) }) else { continue }
+            let x = (span.0 + (span.1 - span.0) * 0.1) * 1000
+            let z = level.elevation * 1000
+            block(["Покрытие пола — 15", "Стяжка ц.‑п. армированная — 55", "Звукоизоляция (мин. вата) — 30", "Плита монолитная ж/б — " + slabMM],
+                  target: DPoint(x, z - slab * 500), at: DPoint(x + 4 * k, z - slab * 1000 - 3 * k))
+        }
+        // Чердачное перекрытие и кровля — над верхним этажом.
+        if let last = project.levels.last, let spans = roomSpans[project.levels.count - 1],
+           let span = spans.max(by: { ($0.1 - $0.0) < ($1.1 - $1.0) }) {
+            let z = (last.elevation + last.height) * 1000
+            let x = (span.0 + (span.1 - span.0) * 0.3) * 1000
+            block(["Утеплитель минераловатный — 200", "Пароизоляция", "Плита монолитная ж/б — " + slabMM],
+                  target: DPoint(x, z + slab * 500), at: DPoint(x + 4 * k, z + slab * 1000 + 3 * k), up: true)
+        }
+        // Кровля — выноска от середины правого ската (сечение ската известно после построения кровли).
+        if let band = roofBand, let house = project.house {
+            let target = (band.0 + band.1) * 0.5
+            let corner = DPoint(target.x + 8 * k, max(band.0.y, band.1.y) + 8 * k)
+            block([std.name(house.covering), "Обрешётка — доска 32×100", "Контробрешётка 50×50 (вентзазор)",
+                   "Мембрана гидроветрозащитная", "Стропила 50×200, шаг 600"], target: target, at: corner, up: true)
+        }
+        return (it, bottom, top)
     }
 
     /// Уклон кровли подписью по стандарту: «i=58%» (РФ, КНР), «30°» (ISO), «7:12» (США).
