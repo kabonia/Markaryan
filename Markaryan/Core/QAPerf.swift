@@ -8,7 +8,8 @@ import QuartzCore
 ///   mark <этап> <секунды от старта процесса> — этапы запуска (init приложения, AppDelegate, AppStore);
 ///   step <имя> <секунды> — работа главного потока на переход (смена вкладки, открытие Ники): от изменения до
 ///                          следующего витка главного цикла, когда SwiftUI уже пересчитал экран;
-///   hang <секунды> — главный поток не отвечал дольше 100 мс (сторож из фонового потока).
+///   hang <секунды> — главный поток не отвечал дольше 100 мс (сторож из фонового потока);
+///   hang-start 2.0 — главный поток не отвечает уже 2 с (пишется сразу, пока зависание идёт).
 enum QAPerf {
     private static let enabled = UserDefaults.standard.bool(forKey: "qaPerf")
     private static let lock = NSLock()
@@ -53,7 +54,15 @@ enum QAPerf {
                 let ping = Ping()
                 let sent = CACurrentMediaTime()
                 DispatchQueue.main.async { ping.answer() }
-                while !ping.answered { usleep(5_000) }
+                var reported = false
+                while !ping.answered {
+                    usleep(5_000)
+                    // Зависание ещё идёт — сказать сразу (workflow снимет стек главного потока, пока он висит).
+                    if !reported, CACurrentMediaTime() - sent > 2 {
+                        reported = true
+                        write("hang-start 2.0")
+                    }
+                }
                 let stall = CACurrentMediaTime() - sent
                 if stall > 0.1 { write(String(format: "hang %.3f", stall)) }
                 usleep(40_000)

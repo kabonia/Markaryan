@@ -113,15 +113,22 @@ jobs:
           xcrun simctl spawn "$UDID" log stream --style compact --level error \
             --predicate "process == \"$EXE\"" > "$OUT/log-errors.txt" 2>&1 &
           LOGPID=$!
+          # Журнал замеров приложения (QAPerf): по «hang-start» — стек, пока главный поток висит (до 4 раз).
+          PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-perf.log"
           # Загрузка CPU раз в секунду; >85 % шесть секунд подряд — стек главного потока (до 4 раз).
           (
-            hot=0; samples=0; seen=""; starts=0
+            hot=0; samples=0; seen=""; starts=0; hangs=0; hangsamples=0
             while true; do
               PID=$(pgrep -f "$EXE.app/$EXE" | head -1)
               # Новый процесс — стек главного потока за первые 6 с запуска (до трёх запусков): заставка и сборка главной.
               if [ -n "$PID" ] && [ "$PID" != "$seen" ] && [ $starts -lt 3 ]; then
                 seen="$PID"; starts=$((starts+1))
                 sample "$PID" 6 -file "$OUT/launch-sample-$starts.txt" >/dev/null 2>&1 &
+              fi
+              n=$(grep -c "hang-start" "$PERF" 2>/dev/null); n=${n:-0}
+              if [ -n "$PID" ] && [ "${n:-0}" -gt "$hangs" ] && [ $hangsamples -lt 4 ]; then
+                hangs=$n; hangsamples=$((hangsamples+1))
+                sample "$PID" 4 -file "$OUT/hang-sample-$hangsamples.txt" >/dev/null 2>&1 &
               fi
               # Тест просит стек (файл sample-request-<имя>): sample на 5 с, например в простое на главной.
               for req in "$OUT"/sample-request-*; do
@@ -155,6 +162,8 @@ jobs:
           kill $CPUPID $LOGPID 2>/dev/null || true
           grep -E "QA-STEP|error:|failed|Failed|passed|XCTAssert|Test Case" qa-test.log | cut -c1-300 | head -200 > "$OUT/test-log.txt" || true
           tail -40 qa-test.log >> "$OUT/test-log.txt"
+          # Действия XCUITest с отметками времени: ожидания «idle», анимации, касания — видно, где ждал сам тест.
+          grep -E "^ *t = |animations|Animation|QA-STEP|Timed out|error" qa-test.log | cut -c1-200 | head -6000 > "$OUT/xcuitest-log.txt" || true
           # Рывки прокрутки главной (XCTOSSignpostMetric): строки «measured [...]».
           grep -E "measured \[|Scroll|Hitch" qa-test.log | cut -c1-300 > "$OUT/scroll.txt" || echo "нет данных" > "$OUT/scroll.txt"
           # Замеры изнутри приложения (QAPerf, Debug + -qaPerf): первый кадр, переходы, зависания главного потока.
@@ -243,6 +252,11 @@ jobs:
           open(os.path.join(out, 'speed.txt'), 'w').write(s)
           print(s)
           PY
+          for f in "$OUT"/hang-sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "===== ЗАВИСАНИЕ: главный поток ($f)"
+            awk '/Call graph:/{p=1} p' "$f" | awk '/Thread_.*(main-thread|com.apple.main-thread)/{m=1} m{print; n++} n>160{exit}' | cut -c1-220 || true
+          done
           for f in "$OUT"/idle-sample-*.txt; do
             [ -f "$f" ] || continue
             echo "===== ПРОСТОЙ: самое частое на вершине стека ($f)"
