@@ -582,6 +582,8 @@ struct DrawingSheetPreview: View {
             let result = try? await Task.detached(priority: .userInitiated) { () throws -> (URL, CGRect?) in
                 // Стандарт — как у просмотрщика по умолчанию (страна и язык устройства): ru — СПДС, en — США.
                 let std = DrawingExportSettings().resolvedStandard()
+                // Переводы названий (приборы, мебель, отделка) — из каталога приложения, как при выгрузке.
+                DrawingExport.useAppCatalog()
                 var info = DTitleInfo()
                 info.object = DemoVilla.name
                 if std.kind == .spds { info.stage = "Р" }
