@@ -244,7 +244,7 @@ struct EngineeringScreen: View {
             let sheetHeight: CGFloat = wide ? 0 : (expanded ? geo.size.height * 0.6 : 176)
             ZStack(alignment: .top) {
                 MeshBackground(intensity: 0.55, drifting: false)
-                canvas(insets: EdgeInsets(top: 150, leading: 12, bottom: sheetHeight + 12, trailing: sideWidth + (wide ? 24 : 84)))
+                canvas(insets: EdgeInsets(top: 150, leading: 12, bottom: sheetHeight + 12, trailing: sideWidth + (wide ? 24 : 12)))
                 VStack(spacing: 10) {
                     topBar
                     controls
@@ -808,7 +808,9 @@ struct EngProjection {
         }
         let minX = raws.map(\.x).min() ?? 0, maxX = raws.map(\.x).max() ?? 1
         let minY = raws.map(\.y).min() ?? 0, maxY = raws.map(\.y).max() ?? 1
-        let fit = min(frame.width / max(maxX - minX, 0.5), frame.height / max(maxY - minY, 0.5)) * 0.92
+        // План — по ширине экрана (кнопки справа лежат поверх); 3D — с запасом на поворот.
+        let margin: CGFloat = threeD ? 0.92 : 0.98
+        let fit = min(frame.width / max(maxX - minX, 0.5), frame.height / max(maxY - minY, 0.5)) * margin
         scale = max(4, fit * zoom)
         origin = CGPoint(x: frame.midX - (minX + maxX) / 2 * scale + pan.width, y: frame.midY - (minY + maxY) / 2 * scale + pan.height)
     }

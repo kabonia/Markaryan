@@ -52,7 +52,11 @@ enum Engineering {
         if let spacing = rules.wallSpacing {
             for room in rooms where room.living {
                 let existing = built.devices.filter { $0.roomID == room.id && EngElectric.isReceptacle($0.kind) }.map(\.position)
+                let openings = room.plan.doors + room.plan.windows
                 for (index, point) in EngElectric.receptacleGaps(room: room, receptacles: existing, spacing: spacing).enumerated() {
+                    // Стена из окон в пол или проём: розетку на стене не поставить (спуск прошёл бы через проём) — участок
+                    // остаётся в проверке «розеток мало» (там нужна напольная розетка, NEC 210.52(A)(3)).
+                    if openings.contains(where: { MEPGeometry.distance(point, toSegment: $0.start, $0.end) < EngChecks.cornerGap + 0.02 }) { continue }
                     let id = "nec-\(room.id.uuidString)-\(index)"
                     built.devices.append(EngDevice(id: id, kind: .socket, roomID: room.id, level: room.level, position: point,
                                                    height: ElectricPlanner.socketHeight, facing: EngWalls.side(at: point, in: room)?.inward,
@@ -105,7 +109,8 @@ enum Engineering {
         for circuit in panel.circuits {
             guard let router = routers[circuit.level] else { continue }
             plan.runs += EngElectric.routes(for: circuit, devices: electric, panel: panel, router: router, rooms: rooms,
-                                            riser: risers[circuit.level], panelCeiling: panelCeiling, assumptions: &assumptions)
+                                            riser: risers[circuit.level], panelCeiling: panelCeiling, assumptions: &assumptions, gas: gas.runs,
+                                            pipes: plan.runs.filter { $0.layer.isPipe && $0.layer != .gas })
         }
         plan.assumptions = assumptions
         plan.devices += electric
