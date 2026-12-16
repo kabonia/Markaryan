@@ -136,6 +136,18 @@ check(usSheets.contains { $0.code.hasPrefix("A-3") }, "US sections A-3xx")
 check(usSheets.contains { $0.code.hasPrefix("E-1") }, "US E-1xx")
 check(Set(usSheets.map(\.code)).count == usSheets.count, "US sheet numbers unique: \(usSheets.map(\.code))")
 check(usSheets.contains { $0.code == "A-001" } && usSheets.contains { $0.code == "E-001" } && usSheets.contains { $0.code.hasPrefix("E-6") }, "US series 0xx and 6xx")
+// На листах США нет ссылок на ГОСТ (ведомость проёмов и др.).
+var usTexts: [String] = []
+for sheet in usSheets {
+    for item in sheet.items + sheet.views.flatMap(\.items) {
+        if case .text(let t) = item.element { usTexts.append(t.string) }
+    }
+}
+check(!usTexts.contains { $0.contains("ГОСТ ") }, "no GOST references on US sheets: \(usTexts.filter { $0.contains("ГОСТ ") })")
+// Квартира в один уровень (США): «FLOOR PLAN», «POWER PLAN» — без «of the apartment».
+let flatUS = DrawingSet(std: us, project: DrawingProject(apartment: DemoVilla.apartment().onLevel(0), house: false, info: info)).sheets()
+check(flatUS.contains { $0.kind == "plan" && $0.title == "FLOOR PLAN" }, "US single-level plan title: \(flatUS.filter { $0.kind == "plan" }.map(\.title))")
+check(!flatUS.contains { $0.title.contains("of the") }, "US titles without genitive: \(flatUS.map(\.title).filter { $0.contains("of the") })")
 
 // MARK: PDF: размер страниц в пунктах, листов столько же
 let pdf = String(decoding: set.pdf(), as: UTF8.self)
@@ -308,14 +320,19 @@ if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.
     let catalog = DrawingCatalog.table(xcstrings: data)
     DrawingCatalog.shared.use { key, language in catalog[key]?[language] }
     check(us.t("Свет — комнаты") != "Свет — комнаты" && gb.t("Кабель") != "Кабель", "model labels translated from the catalog")
-    let usScheme = DrawingSet(std: us, project: house, audience: .electrician).sheets().filter { $0.kind == "eom-scheme" || $0.kind == "eom-spec" }
+    // Схемы, спецификации и планы сетей (подписи кабелей: «КСПВ», «Ом» — тоже по‑английски).
+    let usScheme = DrawingSet(std: us, project: house).sheets().filter { $0.kind.hasPrefix("eom") || $0.kind.hasPrefix("vk") || $0.kind.hasPrefix("ov") }
+    check(usScheme.contains { $0.kind == "eom-low" }, "US set has the low-voltage plan")
     for s in usScheme {
-        // Штамп — данные человека (объект, стадия, организация); проверяем поле листа.
-        for item in s.items where item.layer != .titleBlock {
+        // Штамп — данные человека (объект, стадия, организация); проверяем поле листа и виды.
+        let fieldItems = s.items.filter { $0.layer != .titleBlock }
+        for item in fieldItems + s.views.flatMap(\.items) {
             if case .text(let t) = item.element, t.string.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }) {
                 // Названия объекта и помещений — данные человека (их не переводим); остальное — по‑английски.
-                check(t.string.contains(house.info.object) || t.string.contains(house.name) || house.allRooms.contains { t.string.contains($0.name) },
-                      "US \(s.kind) text in English: '\(t.string)'")
+                let text = t.string.lowercased()
+                let userData = text.contains(house.info.object.lowercased()) || text.contains(house.name.lowercased())
+                    || house.allRooms.contains { text.contains($0.name.lowercased()) }
+                check(userData, "US \(s.kind) text in English: '\(t.string)'")
             }
         }
     }

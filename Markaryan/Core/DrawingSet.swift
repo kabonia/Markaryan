@@ -288,12 +288,19 @@ extension DrawingComposer {
                        "План расстановки мебели": "家具布置图", "План монтажа перегородок": "新建隔墙平面图"]
             return levelName(level) + (map[base] ?? std.t(base))
         case .us:
-            let us = ["План": "PLAN", "Обмерный план": "SURVEY PLAN", "План полов": "FLOOR FINISH PLAN", "План потолков": "REFLECTED CEILING PLAN",
-                      "План расстановки мебели": "FURNITURE PLAN", "План монтажа перегородок": "NEW PARTITIONS PLAN", "План розеточной сети": "POWER PLAN",
-                      "План сети освещения": "LIGHTING PLAN", "План сетей водопровода и канализации": "PLUMBING PLAN", "План отопления и вентиляции": "HVAC PLAN"]
-            return levelName(level) + " " + (us[base] ?? std.t(base).uppercased())
+            let us: [String: String] = ["План": "PLAN", "Обмерный план": "SURVEY PLAN", "План полов": "FLOOR FINISH PLAN",
+                                        "План потолков": "REFLECTED CEILING PLAN", "План расстановки мебели": "FURNITURE PLAN",
+                                        "План монтажа перегородок": "NEW WORK PLAN", "План розеточной сети": "POWER PLAN",
+                                        "План сети освещения": "LIGHTING PLAN", "План сетей водопровода и канализации": "PLUMBING PLAN",
+                                        "План отопления и вентиляции": "HVAC PLAN"]
+            let name = us[base] ?? std.t(base).uppercased()
+            // Квартира или комната в один уровень: «FLOOR PLAN», «POWER PLAN» — без «of the apartment».
+            if project.levels.count <= 1 && project.kind != .house { return name == "PLAN" ? "FLOOR PLAN" : name }
+            return levelName(level) + " " + name
         case .iso:
-            return std.t(base) + (project.levels.count > 1 || project.kind == .house ? " — " + levelName(level) : "")
+            let title = std.t(base)
+            if project.levels.count <= 1 && project.kind != .house { return title }
+            return title + " — " + levelName(level)
         default:
             return std.t(base) + " " + levelName(level)
         }
@@ -340,7 +347,9 @@ extension DrawingComposer {
         }
         // Разрезы.
         for cut in sectionCuts() {
-            let title = std.kind == .gb ? cut.name + "剖面图" : std.kind == .us ? "SECTION " + cut.name : std.t("Разрез") + " " + cut.name
+            var title = std.t("Разрез") + " " + cut.name
+            if std.kind == .gb { title = cut.name + "剖面图" }
+            if std.kind == .us { title = "SECTION " + cut.name }
             if let s = fittedSheet(title: title, kind: "section", viewTitle: title, scales: planScales().filter { $0 >= (project.kind == .room ? 25 : 50) },
                                    build: { scale, _ in let r = sectionItems(cut, scale: scale); return r.items.isEmpty ? nil : r }) { sheets.append(s) }
         }
@@ -480,7 +489,8 @@ extension DrawingComposer {
                     Column(title: std.t("Размер, мм"), width: 30, align: .center), Column(title: std.t("Пом."), width: 18, align: .center)]
         var rows: [[String]] = []
         for (i, entry) in furnitureList(level).enumerated() {
-            rows.append(["\(i + 1)", entry.item.name, std.length(entry.item.width * 1000) + "×" + std.length(entry.item.depth * 1000), entry.room.number])
+            let size = std.length(entry.item.width * 1000) + "×" + std.length(entry.item.depth * 1000)
+            rows.append(["\(i + 1)", std.name(entry.item.name), size, entry.room.number])
         }
         return table(std.t("Спецификация мебели и оборудования"), columns: cols, rows: rows, at: at, maxHeight: height).items
     }
@@ -643,8 +653,9 @@ extension DrawingComposer {
         let cols = [Column(title: std.t("Элемент фасада"), width: 40), Column(title: std.t("Материал отделки"), width: 60), Column(title: std.t("Площадь, м²"), width: 24, align: .center)]
         let wallArea = house.outer.indices.reduce(0.0) { $0 + house.outer[$1].distance(to: house.outer[($1 + 1) % house.outer.count]) } * house.eave
         let openings = house.openings.reduce(0.0) { $0 + $1.width * $1.height }
-        let rows = [[std.t("Стены наружные"), house.facade, std.area(max(0, wallArea + house.roof.gables - openings))],
-                    [std.t("Кровля"), house.covering, std.area(house.roof.area)]]
+        let wallNet = max(0, wallArea + house.roof.gables - openings)
+        let rows = [[std.t("Стены наружные"), std.name(house.facade), std.area(wallNet)],
+                    [std.t("Кровля"), std.name(house.covering), std.area(house.roof.area)]]
         return table(std.t("Ведомость отделки фасадов"), columns: cols, rows: rows, at: at).items
     }
 
@@ -689,7 +700,10 @@ extension DrawingComposer {
                       Column(title: std.t("Наименование"), width: w - 18 - 38 - 30 - 16 - 30), Column(title: std.t("Размер проёма, мм"), width: 30, align: .center),
                       Column(title: std.t("Кол."), width: 16, align: .center), Column(title: std.t("Примечание"), width: 30)]
             let rows = types.map { t -> [String] in
-                let doc = t.isWindow ? "ГОСТ 30674, ГОСТ 23166" : t.isDoor ? "ГОСТ 475" : ""
+                // Документ на изделие — ГОСТ только на листах СПДС; для других стран ссылку не придумываем.
+                var doc = ""
+                if std.kind == .spds && t.isWindow { doc = "ГОСТ 30674, ГОСТ 23166" }
+                if std.kind == .spds && t.isDoor { doc = "ГОСТ 475" }
                 let size = std.length(t.width * 1000) + "×" + std.length(t.height * 1000)
                 let note = t.sill.map { std.t("низ") + " " + std.level($0) } ?? ""
                 return [t.mark, doc, t.title, size, "\(t.count)", note]

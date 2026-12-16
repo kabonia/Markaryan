@@ -442,17 +442,24 @@ extension DrawingComposer {
         for (circuit, size) in bundle.circuits { bySize[size, default: []].append(circuit) }
         let sizes = bySize.keys.sorted()
         let h = std.hSmall
-        var above: [String] = []
-        var below: [String] = []
-        if sizes.count == 1, let size = sizes.first {
-            above = groupLines(bySize[size] ?? [], height: h, maxWidth: 30)
-            below = [std.cable(size)]
-        } else {
-            for size in sizes {
-                let numbers = (bySize[size] ?? []).sorted().map { "\($0)" }.joined(separator: ", ")
-                above.append(std.t("гр.") + numbers + " — " + std.cable(size))
+        // Основная марка — у большинства групп: номера над полкой (в несколько строк), марка под полкой;
+        // остальные марки — отдельными строками «гр.27 — ВВГнг(А)‑LS 5×6» над ними.
+        var main = sizes.first ?? ""
+        var mainCount = 0
+        for size in sizes {
+            let count = bySize[size]?.count ?? 0
+            if count > mainCount {
+                main = size
+                mainCount = count
             }
         }
+        var above: [String] = []
+        for size in sizes where size != main {
+            let numbers = (bySize[size] ?? []).sorted().map { "\($0)" }.joined(separator: ", ")
+            above.append(std.t("гр.") + numbers + " — " + std.cable(size))
+        }
+        above += groupLines(bySize[main] ?? [], height: h, maxWidth: 30)
+        let below = [std.cable(main)]
         let step = h * 1.7
         var widest = 0.0
         for line in above + below { widest = max(widest, DrawingText.width(line, height: h)) }
@@ -815,7 +822,8 @@ extension DrawingComposer {
                     labelled.insert(key)
                     let a = pts[best.0], b = pts[best.0 + 1]
                     let ang = normalAngle((b - a).angle)
-                    var label = run.system.code + " " + run.size
+                    // Обозначение по стандарту листа: В1 (РФ), CW (США, ISO), J (КНР).
+                    var label = std.pipeCode(run.system) + " " + std.cable(run.size)
                     if let sl = run.slope { label += " i=" + std.decimal(sl, 3) }
                     // В1 — над линией, Т3 — под своей (они идут парой).
                     let below = run.system == .hotWater
@@ -843,7 +851,8 @@ extension DrawingComposer {
         // Приборы: одна подпись на прибор (у В1 и Т3 концы рядом), отметка вывода от ±0,000.
         var done: [DPoint] = []
         var tags: [DRect] = []
-        for (p, name, z) in ends {
+        for (p, fixture, z) in ends {
+            let name = std.name(fixture)
             it.circle(p, 0.7 * k, .plumbingFixture, pen: .thin)
             if done.contains(where: { $0.distance(p) < 6 * k }) { continue }
             done.append(p)
@@ -870,7 +879,7 @@ extension DrawingComposer {
         for (p, sys) in starts where !startDone.contains(where: { $0.distance(p) < 6 * k }) {
             startDone.append(p)
             it.circle(p, 1.2 * k, .riser, pen: .medium)
-            it.text(std.t("Ст") + " " + sys.code, p + DPoint(-2 * k, -5 * k), std.hSmall, .symbolText, h: .right)
+            it.text(std.t("Ст") + " " + std.pipeCode(sys), p + DPoint(-2 * k, -5 * k), std.hSmall, .symbolText, h: .right)
             box = box.union(p + DPoint(-14 * k, -7 * k))
         }
         return (it, DRect(minX: box.minX - 6 * k, minY: box.minY - 6 * k, maxX: box.maxX + 6 * k, maxY: box.maxY + 6 * k))

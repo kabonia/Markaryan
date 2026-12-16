@@ -54,6 +54,13 @@ extension DrawingStandard {
         }
     }
 
+    /// Названия из проекта (мебель, приборы, материалы): перевод из каталога строк приложения, если он есть;
+    /// иначе — как записано в проекте (свои названия человека не переводим и не придумываем).
+    func name(_ text: String) -> String {
+        guard language != .ru else { return text }
+        return DrawingCatalog.shared.translate(text, language) ?? text
+    }
+
     /// Данные инженерии (названия групп, ввод) — пословно на язык листа: «Розетки санузлов 1 эт.» → «Receptacles bathrooms fl. 1».
     func data(_ text: String) -> String {
         guard language != .ru else { return text }
@@ -127,6 +134,9 @@ extension DrawingStandard {
         guard language != .ru else { return size }
         var r = size.replacingOccurrences(of: "мм²", with: "mm²")
         for word in ["Воздуховод", "Труба стальная"] where r.hasPrefix(word) { r = t(word) + r.dropFirst(word.count) }
+        // Марки и единицы из модели («КСПВ 4×0,5», «RG‑6 (75 Ом)») — тем же переводом, что данные в таблицах.
+        let cyrillic = r.unicodeScalars.contains { (0x400...0x4FF).contains($0.value) }
+        if cyrillic { r = data(r) }
         return language == .es ? r : DrawingStandard.decimalPoint(r)
     }
 
@@ -251,7 +261,7 @@ enum DrawingWords {
         "План полов": ("Floor finish plan", "Planta de pavimentos", "地面铺装图"),
         "План потолков": ("Reflected ceiling plan", "Planta de techos", "天花平面图"),
         "План расстановки мебели": ("Furniture plan", "Planta de mobiliario", "家具布置图"),
-        "План монтажа перегородок": ("New partitions plan", "Planta de tabiques nuevos", "新建隔墙平面图"),
+        "План монтажа перегородок": ("New work plan", "Planta de obra nueva", "新建隔墙平面图"),
         "Разрез": ("Section", "Sección", "剖面"),
         "План кровли": ("Roof plan", "Planta de cubierta", "屋顶平面图"),
         "Раскладка плитки на полу": ("Floor tile layout", "Despiece de baldosas", "地砖排版图"),
