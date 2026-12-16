@@ -351,7 +351,7 @@ struct LiveHomeView: View {
                     .frame(width: 48, height: 48)
                     .background(Theme.Glass.sandGlow.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(next.item.alert ? Theme.danger : Theme.warning).lineLimit(1)
+                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(next.item.alert ? Theme.danger : Theme.warning).lineLimit(1).minimumScaleFactor(0.75)
                     Text(next.item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
