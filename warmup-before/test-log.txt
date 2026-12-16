@@ -1,0 +1,59 @@
+2026-12-16 14:47:42.785273+0000 QAUITests-Runner[74352:638762] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-16 14:47:42.828305+0000 QAUITests-Runner[74352:638762] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' started.
+2026-12-16 14:47:49.445913+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432469.444282	00-launch-start	1	
+2026-12-16 14:47:59.822606+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432479.8221312	01-cold-launch-first-screen	4	10.36 s 
+2026-12-16 14:48:00.136323+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432480.136276	01-launch	4	ok
+2026-12-16 14:48:23.451929+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432503.450614	02-onboarding-last	4	ok
+2026-12-16 14:48:35.358962+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432515.35843	03-onboarding-to-demo-object	4	8.94 s 
+2026-12-16 14:48:37.512931+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432517.512856	03-demo-object	4	ok
+2026-12-16 14:48:40.441434+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432520.441376	04-nika-object-open	4	1.80 s 
+2026-12-16 14:48:40.711636+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432520.7115889	04-nika-object	4	ok
+2026-12-16 14:48:45.351713+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432525.350945	04-nika-object-3s	4	ok
+2026-12-16 14:48:49.403379+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432529.4030972	04-nika-object-closed	4	ok
+2026-12-16 14:48:54.535693+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432534.5349941	05-demo-exit	4	4.70 s 
+2026-12-16 14:49:02.691377+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432542.690675	05-demo-exit	4	ok
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (79.384 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 14:49:08.081.
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 14:49:08.082.
+Test Suite 'Selected tests' passed at 2026-12-16 14:49:08.083.
+    t =    67.22s     Find the "Понятно, начнём" Button
+    t =    67.31s     Check for interrupting elements affecting "Понятно, начнём" Button
+    t =    67.71s     Synthesize event
+    t =    68.20s     Wait for com.sochiart.markaryan to idle
+    t =    69.55s Waiting 3.0s for "Показать, что где?" StaticText to exist
+    t =    70.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    70.60s         Checking existence of `"Показать, что где?" StaticText`
+    t =    71.11s         Capturing element debug description
+    t =    71.62s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    71.62s         Checking existence of `"Показать, что где?" StaticText`
+    t =    72.06s         Capturing element debug description
+    t =    72.56s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    72.56s         Checking existence of `"Показать, что где?" StaticText`
+    t =    72.87s         Capturing element debug description
+    t =    72.87s     Checking existence of `"Показать, что где?" StaticText`
+    t =    73.47s Collecting debug information to assist test failure triage
+    t =    73.47s     Requesting snapshot of accessibility hierarchy for app with pid 74712
+    t =    73.84s Checking existence of `Alert (First Match)`
+2026-12-16 14:49:02.691377+0000 QAUITests-Runner[74352:638255] QA-STEP 1797432542.690675	05-demo-exit	4	ok
+
+    t =    74.94s Requesting snapshot of accessibility hierarchy for app with pid 74712
+    t =    76.94s Requesting snapshot of accessibility hierarchy for app with pid 74712
+    t =    77.38s Tear Down
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (79.384 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 14:49:08.081.
+	 Executed 1 test, with 0 failures (0 unexpected) in 79.384 (79.385) seconds
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 14:49:08.082.
+	 Executed 1 test, with 0 failures (0 unexpected) in 79.384 (79.387) seconds
+Test Suite 'Selected tests' passed at 2026-12-16 14:49:08.083.
+	 Executed 1 test, with 0 failures (0 unexpected) in 79.384 (79.388) seconds
+2026-12-16 14:49:09.206 xcodebuild[73249:635579] [MT] IDETestOperationsObserverDebug: 92.003 elapsed -- Testing started completed.
+2026-12-16 14:49:09.206 xcodebuild[73249:635579] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-16 14:49:09.208 xcodebuild[73249:635579] [MT] IDETestOperationsObserverDebug: 92.003 sec, +92.003 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Markaryan/Markaryan/shots/warmup-before.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

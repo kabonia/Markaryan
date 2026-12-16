@@ -1,0 +1,3 @@
+стало: ref=claude/qa-speed-280 sha=5c262378
+было: ref=claude/qa-search-base sha=24b9075b
+config=Release event=push tools=5c262378 Wed Dec 16 12:43:18 UTC 2026

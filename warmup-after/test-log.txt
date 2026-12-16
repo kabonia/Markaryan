@@ -1,0 +1,57 @@
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' started.
+2026-12-16 13:58:20.543549+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429500.5414429	00-launch-start	1	
+2026-12-16 13:58:35.178990+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429515.176647	01-cold-launch-first-screen	4	14.54 s 
+2026-12-16 13:58:35.886355+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429515.8862262	01-launch	4	ok
+2026-12-16 13:58:59.544691+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429539.544128	02-onboarding-last	4	ok
+2026-12-16 13:59:11.646480+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429551.646062	03-onboarding-to-demo-object	4	9.16 s 
+2026-12-16 13:59:14.290661+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429554.290574	03-demo-object	4	ok
+2026-12-16 13:59:17.583021+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429557.582195	04-nika-object-open	4	1.98 s 
+2026-12-16 13:59:17.903322+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429557.903273	04-nika-object	4	ok
+2026-12-16 13:59:22.901443+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429562.9007301	04-nika-object-3s	4	ok
+2026-12-16 13:59:26.669514+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429566.668686	04-nika-object-closed	4	ok
+2026-12-16 13:59:33.382647+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429573.38194	05-demo-exit	4	6.23 s 
+2026-12-16 13:59:43.022680+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429583.022242	05-demo-exit	4	ok
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (88.194 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 13:59:47.529.
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 13:59:47.532.
+Test Suite 'Selected tests' passed at 2026-12-16 13:59:47.533.
+    t =    76.16s     Find the "Понятно, начнём" Button
+    t =    76.45s     Check for interrupting elements affecting "Понятно, начнём" Button
+    t =    76.95s     Synthesize event
+    t =    77.60s     Wait for com.sochiart.markaryan to idle
+    t =    78.97s Waiting 3.0s for "Показать, что где?" StaticText to exist
+    t =    80.00s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    80.01s         Checking existence of `"Показать, что где?" StaticText`
+    t =    80.59s         Capturing element debug description
+    t =    80.97s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    80.97s         Checking existence of `"Показать, что где?" StaticText`
+    t =    81.52s         Capturing element debug description
+    t =    81.97s     Checking `Expect predicate `existsNoRetry == 1` for object "Показать, что где?" StaticText`
+    t =    81.97s         Checking existence of `"Показать, что где?" StaticText`
+    t =    82.26s         Capturing element debug description
+    t =    82.27s     Checking existence of `"Показать, что где?" StaticText`
+    t =    83.04s Collecting debug information to assist test failure triage
+    t =    83.04s     Requesting snapshot of accessibility hierarchy for app with pid 98432
+    t =    83.55s Checking existence of `Alert (First Match)`
+2026-12-16 13:59:43.022680+0000 QAUITests-Runner[97767:456750] QA-STEP 1797429583.022242	05-demo-exit	4	ok
+
+    t =    84.28s Requesting snapshot of accessibility hierarchy for app with pid 98432
+    t =    85.66s Requesting snapshot of accessibility hierarchy for app with pid 98432
+    t =    86.03s Tear Down
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (88.194 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-16 13:59:47.529.
+	 Executed 1 test, with 0 failures (0 unexpected) in 88.194 (88.197) seconds
+Test Suite 'QAUITests.xctest' passed at 2026-12-16 13:59:47.532.
+	 Executed 1 test, with 0 failures (0 unexpected) in 88.194 (88.200) seconds
+Test Suite 'Selected tests' passed at 2026-12-16 13:59:47.533.
+	 Executed 1 test, with 0 failures (0 unexpected) in 88.194 (88.203) seconds
+2026-12-16 13:59:48.588 xcodebuild[97180:455204] [MT] IDETestOperationsObserverDebug: 102.931 elapsed -- Testing started completed.
+2026-12-16 13:59:48.588 xcodebuild[97180:455204] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-16 13:59:48.588 xcodebuild[97180:455204] [MT] IDETestOperationsObserverDebug: 102.932 sec, +102.931 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Markaryan/Markaryan/shots/warmup-after.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
