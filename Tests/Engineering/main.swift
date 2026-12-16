@@ -416,6 +416,10 @@ for (name, plans) in [("ground floor", villa.onLevel(0).rooms), ("whole house", 
     check(general.allSatisfy { (1...6).contains($0) }, "Demo house, \(name): one to six ceiling lights per room \(general)")
 }
 check(flat.issues.allSatisfy { $0.severity != .error }, "Apartment: no check errors \(flat.issues.filter { $0.severity == .error }.map(\.code))")
+// Нагреватели — cos φ = 1: духовой шкаф 3,5 кВт на C16 не «перегружает» группу; слаботочка у входа — не у силового.
+let villaGround = Engineering.plan(EngineeringInput(plans: villa.onLevel(0).rooms, kind: .house))
+check(!villaGround.issues.contains { $0.code == "groupOverload" }, "Demo house: heaters at cos φ 1 — no overloaded groups")
+check(!villaGround.issues.contains { $0.code == "lowNearPower" }, "Demo house: low-voltage cables at least 50 mm from power")
 for standard in EngStandard.allCases {
     let made = Engineering.plan(EngineeringInput(plans: villa.onLevel(0).rooms, kind: .house, standard: standard))
     let errors = made.issues.filter { $0.severity == .error }.map(\.code)

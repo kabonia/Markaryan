@@ -103,7 +103,7 @@ struct EngCardModel {
 
     private mutating func issue(_ issue: EngIssue, plan: EngineeringPlan) {
         title = issue.message.tr
-        subtitle = [plan.room(issue.roomID)?.name.tr, issue.detail.isEmpty ? nil : issue.detail].compactMap { $0 }.joined(separator: " · ")
+        subtitle = EngText.place(issue, plan: plan)
         color = issue.severity == .error ? Theme.danger : (issue.severity == .warning ? Theme.warning : Theme.muted)
         rows.append(("Важность", (issue.severity == .error ? "ошибка" : (issue.severity == .warning ? "предупреждение" : "подсказка")).tr))
         if let value = issue.value {
@@ -181,6 +181,16 @@ enum EngText {
 
     /// «1,5 кВт».
     static func power(_ kilowatts: Double) -> String { StudioNumber.decimal(kilowatts, digits: 1) + " " + "кВт".tr }
+
+    /// «Гостиная · Кухня — розетки»: комната замечания (переведена) и подробность; подробность, равная имени комнаты,
+    /// не повторяется.
+    static func place(_ issue: EngIssue, plan: EngineeringPlan) -> String {
+        let room = plan.room(issue.roomID)
+        var parts: [String] = []
+        if let room { parts.append(room.name.tr) }
+        if !issue.detail.isEmpty && issue.detail != room?.name { parts.append(issue.detail) }
+        return parts.joined(separator: " · ")
+    }
 
     /// « · УЗО 1 · 30 мА», « · дифавтомат 30 мА», « · GFCI», « · AFCI» — переведено.
     static func protection(_ circuit: EngCircuit) -> String {
@@ -597,7 +607,7 @@ struct EngineeringLintPane: View {
                 .font(.subheadline).foregroundStyle(color(issue.severity)).frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(issue.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                let place = [plan.room(issue.roomID)?.name.tr, issue.detail.isEmpty ? nil : issue.detail].compactMap { $0 }.joined(separator: " · ")
+                let place = EngText.place(issue, plan: plan)
                 if !place.isEmpty { Text(verbatim: place).font(.caption).foregroundStyle(Theme.muted) }
                 if let norm = issue.norm {
                     Text(verbatim: (norm.status == .norm ? "норма".tr : "рекомендация".tr) + " · " + EngText.source(norm))
@@ -859,7 +869,7 @@ enum EngineeringShare {
         lines.append("")
         lines.append(String(format: "Ошибок: %lld · предупреждений: %lld".tr, errors.count, warnings.count))
         for issue in (errors + warnings).prefix(12) {
-            let place = [plan.room(issue.roomID)?.name.tr, issue.detail.isEmpty ? nil : issue.detail].compactMap { $0 }.joined(separator: " · ")
+            let place = EngText.place(issue, plan: plan)
             lines.append("— " + issue.message.tr + (place.isEmpty ? "" : " (" + place + ")"))
         }
         let assumed = Array(Set(plan.assumptions.map(\.message))).sorted()

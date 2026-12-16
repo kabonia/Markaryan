@@ -489,8 +489,16 @@ struct EngCircuit: Identifiable, Hashable {
     var layer: EngLayer { duty == .lighting ? .lighting : .power }
     /// «C16»; без характеристики (США) — «20 A».
     var breakerTitle: String { curve.isEmpty ? "\(breaker) A" : "\(curve)\(breaker)" }
-    /// Расчётный ток, А (cos φ 0,95).
-    var current: Double { power * 1000 / (voltage * 0.95) }
+    /// Коэффициент мощности: нагревательные приёмники (духовой шкаф, варочная панель, водонагреватель, тёплый пол) —
+    /// активная нагрузка, cos φ = 1; остальные группы — 0,95.
+    var powerFactor: Double {
+        switch duty {
+        case .oven, .hob, .boiler, .floorHeating: return 1
+        default: return 0.95
+        }
+    }
+    /// Расчётный ток, А.
+    var current: Double { power * 1000 / (voltage * powerFactor) }
     /// США: автомат GFCI (дифференциальная защита 4–6 мА).
     var gfci: Bool {
         if case .differential(let mA) = protection { return mA <= 6 }
