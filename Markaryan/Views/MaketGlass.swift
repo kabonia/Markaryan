@@ -11,22 +11,22 @@ extension Theme {
     /// светлый край, блик и тона пяти полок функций. День и Вечер.
     enum Glass {
         static let blobMint = Theme.adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),    // #A8E6CC
-                                       UIColor(red: 0.059, green: 0.361, blue: 0.278, alpha: 0.70))    // #0F5C47
+                                       UIColor(red: 0.059, green: 0.290, blue: 0.227, alpha: 0.50))    // #0F4A3A
         static let blobSky = Theme.adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),     // #CFE0FA
-                                      UIColor(red: 0.133, green: 0.220, blue: 0.420, alpha: 0.65))     // #22386B
+                                      UIColor(red: 0.431, green: 0.180, blue: 0.110, alpha: 0.55))     // #6E2E1C — терракота
         static let blobPeach = Theme.adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),   // #F9D9C2
-                                        UIColor(red: 0.369, green: 0.227, blue: 0.118, alpha: 0.50))   // #5E3A1E
+                                        UIColor(red: 0.541, green: 0.290, blue: 0.133, alpha: 0.45))   // #8A4A22 — янтарь
         static let blobLilac = Theme.adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),   // #DCD3FF
-                                        UIColor(red: 0.227, green: 0.173, blue: 0.431, alpha: 0.55))   // #3A2C6E
-        /// Вуаль фона под заголовком («Утренняя комната»): сливочная днём, тёмная вечером.
+                                        UIColor(red: 0.627, green: 0.275, blue: 0.157, alpha: 0.50))   // #A04628 — свечение
+        /// Вуаль фона под заголовком: сливочная днём, кофейная вечером («Эспрессо»).
         static let veil = Theme.adaptive(UIColor(red: 0.953, green: 0.929, blue: 0.894, alpha: 0.88),   // #F3EDE4
-                                   UIColor(red: 0.070, green: 0.070, blue: 0.078, alpha: 0.60))
-        /// Заливка стекла сверху вниз (поверх размытия).
-        static let fillTop = Theme.adaptive(UIColor(white: 1, alpha: 0.74), UIColor(red: 0.173, green: 0.188, blue: 0.212, alpha: 0.62))
-        static let fillBottom = Theme.adaptive(UIColor(white: 1, alpha: 0.50), UIColor(red: 0.110, green: 0.122, blue: 0.137, alpha: 0.50))
-        /// Светлый край стекла и блик, бегущий при прокрутке.
-        static let edge = Theme.adaptive(UIColor(white: 1, alpha: 0.85), UIColor(white: 1, alpha: 0.12))
-        static let sheen = Theme.adaptive(UIColor(white: 1, alpha: 0.65), UIColor(white: 1, alpha: 0.16))
+                                   UIColor(red: 0.102, green: 0.063, blue: 0.051, alpha: 0.45))   // #1A100D
+        /// Заливка стекла сверху вниз (поверх размытия): днём белая, вечером — сливки 10 → 5 % (дымчатое стекло).
+        static let fillTop = Theme.adaptive(UIColor(white: 1, alpha: 0.74), UIColor(red: 1, green: 0.925, blue: 0.878, alpha: 0.10))
+        static let fillBottom = Theme.adaptive(UIColor(white: 1, alpha: 0.50), UIColor(red: 1, green: 0.925, blue: 0.878, alpha: 0.05))
+        /// Светлый край стекла и блик, бегущий при прокрутке (вечером — сливочные).
+        static let edge = Theme.adaptive(UIColor(white: 1, alpha: 0.85), UIColor(red: 1, green: 0.871, blue: 0.800, alpha: 0.16))
+        static let sheen = Theme.adaptive(UIColor(white: 1, alpha: 0.65), UIColor(red: 1, green: 0.902, blue: 0.851, alpha: 0.14))
         static let shadow = Theme.adaptive(UIColor(red: 0.133, green: 0.235, blue: 0.196, alpha: 0.10), UIColor(white: 0, alpha: 0.45))
         /// Тень стеклянного значка.
         static let iconShadow = Theme.adaptive(UIColor(red: 0.055, green: 0.431, blue: 0.314, alpha: 0.20), UIColor(white: 0, alpha: 0.45))
@@ -47,10 +47,12 @@ extension Theme {
     }
 }
 
-/// Фон под стеклом — «Утренняя комната»: светлая комната, солнце из окна (картинка `MorningRoomBackdrop`).
+/// Фон под стеклом. «День» — «Утренняя комната»: светлая комната, солнце из окна (картинка `MorningRoomBackdrop`).
+/// «Вечер» — «Эспрессо» (`EspressoBackdrop`): кофейная темнота с терракотовым свечением слева вверху и справа,
+/// в цвет значка «Комната‑студия».
 /// Фон «дышит»: медленно растёт (×1,06) и чуть сдвигается за 26 с туда и обратно. Движение ведёт Core Animation
 /// (`MorningRoomDrift` на `GlassDriftView`), главный поток в покое не работает. «Уменьшение движения» — фон стоит.
-/// Сверху — светлая вуаль под заголовком, чтобы текст читался; в «Вечере» комната приглушена.
+/// Сверху — вуаль под заголовком, чтобы текст читался.
 struct MaketGlassBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -58,10 +60,7 @@ struct MaketGlassBackground: View {
     var body: some View {
         ZStack {
             Theme.background
-            MorningRoomDrift(animated: !reduceMotion)
-            if scheme == .dark {
-                Color.black.opacity(0.55)
-            }
+            MorningRoomDrift(image: scheme == .dark ? "EspressoBackdrop" : "MorningRoomBackdrop", animated: !reduceMotion)
             LinearGradient(stops: [
                 .init(color: Theme.Glass.veil, location: 0),
                 .init(color: Theme.Glass.veil, location: 0.16),
@@ -76,14 +75,16 @@ struct MaketGlassBackground: View {
 
 /// Картинка фона на слое Core Animation: на 12 % больше экрана (поле на рост и сдвиг), заполняет его с обрезкой.
 struct MorningRoomDrift: UIViewRepresentable {
+    var image = "MorningRoomBackdrop"
     let animated: Bool
 
     func makeUIView(context: Context) -> GlassDriftView { GlassDriftView() }
 
     func updateUIView(_ view: GlassDriftView, context: Context) {
-        view.configure(key: AnyHashable(animated)) { size in
+        // Ключ — картинка и движение: сменили тему — слой собирается заново с другой картинкой.
+        view.configure(key: AnyHashable("\(image)|\(animated)")) { size in
             let layer = CALayer()
-            layer.contents = UIImage(named: "MorningRoomBackdrop")?.cgImage
+            layer.contents = UIImage(named: image)?.cgImage
             layer.contentsGravity = .resizeAspectFill
             layer.masksToBounds = true
             layer.bounds = CGRect(x: 0, y: 0, width: size.width * 1.12, height: size.height * 1.12)

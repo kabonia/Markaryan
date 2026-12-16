@@ -34,7 +34,8 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Авто»),
+/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Вечер» —
+/// «Эспрессо» в цвет значка; «День» и «Авто» — в Профиле),
 /// точка для «Авто» — там же (последняя известная, чтобы при запуске тема была верной сразу).
 @MainActor final class AppearanceCenter: ObservableObject {
     static let shared = AppearanceCenter()
@@ -65,7 +66,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     private init() {
         let defaults = UserDefaults.standard
-        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .auto
+        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .evening
         if let latitude = defaults.object(forKey: Self.latitudeKey) as? Double,
            let longitude = defaults.object(forKey: Self.longitudeKey) as? Double {
             place = (latitude, longitude)
