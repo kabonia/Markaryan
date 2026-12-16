@@ -1,0 +1,142 @@
+{
+  "dxf": {
+    "apartment-gb.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 35,
+      "layers": 68,
+      "dimensions": 165,
+      "hatches": 827,
+      "inserts": 315,
+      "blocks": 32
+    },
+    "apartment-iso.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 34,
+      "layers": 68,
+      "dimensions": 165,
+      "hatches": 835,
+      "inserts": 315,
+      "blocks": 32
+    },
+    "apartment-spds.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 35,
+      "layers": 68,
+      "dimensions": 165,
+      "hatches": 827,
+      "inserts": 315,
+      "blocks": 32
+    },
+    "apartment-us.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 35,
+      "layers": 68,
+      "dimensions": 165,
+      "hatches": 843,
+      "inserts": 319,
+      "blocks": 32
+    },
+    "house-gb.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 57,
+      "layers": 68,
+      "dimensions": 468,
+      "hatches": 2249,
+      "inserts": 737,
+      "blocks": 37
+    },
+    "house-iso.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 56,
+      "layers": 68,
+      "dimensions": 468,
+      "hatches": 2327,
+      "inserts": 737,
+      "blocks": 37
+    },
+    "house-spds.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 58,
+      "layers": 68,
+      "dimensions": 468,
+      "hatches": 2249,
+      "inserts": 737,
+      "blocks": 37
+    },
+    "house-us.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 55,
+      "layers": 68,
+      "dimensions": 468,
+      "hatches": 2405,
+      "inserts": 752,
+      "blocks": 37
+    },
+    "room-gb.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 29,
+      "layers": 68,
+      "dimensions": 57,
+      "hatches": 79,
+      "inserts": 75,
+      "blocks": 20
+    },
+    "room-iso.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 28,
+      "layers": 68,
+      "dimensions": 57,
+      "hatches": 87,
+      "inserts": 75,
+      "blocks": 20
+    },
+    "room-spds.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 29,
+      "layers": 68,
+      "dimensions": 57,
+      "hatches": 79,
+      "inserts": 75,
+      "blocks": 20
+    },
+    "room-us.dxf": {
+      "errors": [],
+      "fixes": [],
+      "layouts": 28,
+      "layers": 68,
+      "dimensions": 57,
+      "hatches": 95,
+      "inserts": 75,
+      "blocks": 20
+    }
+  },
+  "ifc": {
+    "apartment.ifc": {
+      "issues": 0,
+      "walls": 96,
+      "doors": 8,
+      "windows": 11,
+      "spaces": 8,
+      "geometry_failed": 0
+    },
+    "house.ifc": {
+      "issues": 0,
+      "walls": 220,
+      "doors": 18,
+      "windows": 25,
+      "spaces": 19,
+      "geometry_failed": 0
+    }
+  }
+}
