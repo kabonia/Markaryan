@@ -146,7 +146,7 @@ struct PlanSketchView: View {
             .padding(.bottom, 8)
             if !coachSeen { SketchCoach { withAnimation(.snappy) { coachSeen = true } }.transition(.opacity) }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .navigationTitle("План пальцем")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)

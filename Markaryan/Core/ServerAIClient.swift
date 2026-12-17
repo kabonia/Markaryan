@@ -310,18 +310,24 @@ struct ServerAIClient: AIEngine {
     }
 
     /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
-    @MainActor private static func beginBackground() -> UIBackgroundTaskIdentifier {
+    /// Номер фоновой задачи общий для обработчика истечения и `endBackground`: задача завершается ровно один раз.
+    @MainActor private final class BackgroundTicket {
         var id = UIBackgroundTaskIdentifier.invalid
-        id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") {
+        func end() {
+            guard id != .invalid else { return }
             UIApplication.shared.endBackgroundTask(id)
             id = .invalid
         }
-        return id
     }
 
-    private static func endBackground(_ id: UIBackgroundTaskIdentifier) {
-        guard id != .invalid else { return }
-        Task { @MainActor in UIApplication.shared.endBackgroundTask(id) }
+    @MainActor private static func beginBackground() -> BackgroundTicket {
+        let ticket = BackgroundTicket()
+        ticket.id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") { ticket.end() }
+        return ticket
+    }
+
+    private static func endBackground(_ ticket: BackgroundTicket) {
+        Task { @MainActor in ticket.end() }
     }
 
     private static func failure(_ data: Data, status: Int) -> Error {
@@ -662,6 +668,13 @@ extension ServerAIClient {
         return URLSession(configuration: configuration)
     }()
 
+    /// Голосовой режим начинается: открыть соединение с сервером заранее (TLS, HTTP/2), чтобы первая фраза не ждала
+    /// рукопожатия. Лёгкий GET «что умеет сервер» (его же приложение спрашивает при запуске) — без данных разговора.
+    static func warmUp(_ base: URL) async {
+        let request = AIServerConfig.request(base, "v1/ai/capabilities", timeout: 10, contentType: nil)
+        _ = try? await quickSession.data(for: request)
+    }
+
     /// POST к серверу приложения с общими заголовками (`AIServerConfig.request`); 401 с `attest: true` — продлить
     /// подлинность приложения и повторить один раз. Статус ответа проверяет вызывающий (AssistantClient).
     static func send(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,
@@ -765,6 +778,11 @@ enum RenderRetry {
         let watch = RenderWatch(limit: limit)
         var failed = 0
         while true {
+            // Экран закрыли или задачу отменили во время паузы перед повтором — новый запрос не начинаем.
+            if Task.isCancelled {
+                if track { RenderJobs.report(context, nil) }
+                throw CancellationError()
+            }
             if RenderJobs.isStopped(context.job) {
                 if track { RenderJobs.report(context, nil) }
                 throw RenderStop.cancelled

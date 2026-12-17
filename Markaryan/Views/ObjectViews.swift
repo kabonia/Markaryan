@@ -61,7 +61,7 @@ struct ObjectPickerSheet: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }

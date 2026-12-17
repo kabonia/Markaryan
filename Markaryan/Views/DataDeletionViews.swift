@@ -24,7 +24,7 @@ struct DeleteProjectSheet: View {
             .readableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(Theme.Radius.sheet)

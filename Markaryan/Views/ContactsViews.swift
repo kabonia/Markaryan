@@ -525,7 +525,7 @@ struct CallRecapSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Итог разговора")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1336,7 +1336,7 @@ struct ContactEditorView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

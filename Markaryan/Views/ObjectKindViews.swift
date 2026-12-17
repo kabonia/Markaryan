@@ -381,7 +381,7 @@ struct ProjectKindDemoRoute: View {
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .navigationTitle("Добавить объект")
         .navigationBarTitleDisplayMode(.inline)
     }

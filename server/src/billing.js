@@ -1318,6 +1318,8 @@ export function me(installId, { ip = '', attested = false, devProof = null } = {
     packs: Object.fromEntries(Object.entries(acc.packs || {}).filter(([, n]) => n > 0)),
     prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
     welcomePending: Boolean(acc.welcomePending),
+    // Сколько бесплатных уже ушло сегодня (лист Ники: «Бесплатно сегодня: 14 из 20»).
+    freeUsed: acc.freeDay === new Date().toISOString().slice(0, 10) ? { ...(acc.freeUsed || {}) } : {},
     trial: TRIAL_CREDITS > 0 ? { days: TRIAL_DAYS, credits: TRIAL_CREDITS } : null,
     products: PRODUCTS.filter((p) => !HIDDEN_PRODUCTS.has(p.id)).map(({ id, title, titleEn, plan, credits, rub, usd, apple, days, grants, includes }) => ({ id, title, titleEn, plan: plan || null, credits, rub, usd, apple, days: days || null, grants: grants || null, includes: includes || null })),
     payUrl: process.env.PAY_PAGE_URL || null,
