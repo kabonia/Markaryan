@@ -963,7 +963,7 @@ struct Live360Cube {
             for try await (k, result) in group { out[k] = result }
             return out
         }
-        guard results.count == 6 else { throw ClaudeError.api("Не удалось нарисовать грани 360°.".tr) }
+        guard results.count == 6 else { throw ClaudeError.api("Не удалось нарисовать фото 360°.".tr) }
         // Ни одна грань не нарисована ИИ (сервер не отвечает, кредиты кончились): точку не сохраняем как готовую —
         // ошибка с причиной, «Фото 360°» ещё раз попробует её снова.
         if results.values.allSatisfy({ $0.fallback && $0.attempts == 0 }) {
@@ -1045,7 +1045,7 @@ struct Live360Cube {
             guard images.count == 6, let pano = Self.image(CubeStitch.equirect(cube, width: width)) else { return nil }
             return (images, pano)
         }.value
-        guard let made else { throw ClaudeError.api("Не удалось склеить грани 360°.".tr) }
+        guard let made else { throw ClaudeError.api("Не удалось собрать фото 360°.".tr) }
         return Live360Cube(id: point.id, eye: point.eye, faces: made.faces, pano: made.pano, depth: depth, verified: verified)
     }
 
@@ -1274,7 +1274,7 @@ struct Live360Unanswered: LocalizedError {
     let underlying: Error?
     var errorDescription: String? {
         if let underlying, !(underlying is RenderStop) { return underlying.localizedDescription }
-        return "Сервер ИИ не ответил вовремя ни по одной грани. Нажмите «Фото 360°» ещё раз — дорисуем недостающие точки.".tr
+        return "Сервер ИИ не ответил вовремя. Нажмите «Фото 360°» ещё раз — дорисуем недостающее.".tr
     }
     /// Кончились кредиты — показать «Пополнить».
     var needsTopUp: Bool { (underlying as? ClaudeError)?.needsTopUp ?? false }

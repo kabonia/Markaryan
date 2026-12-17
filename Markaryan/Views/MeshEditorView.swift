@@ -150,7 +150,7 @@ import simd
         guard let mesh else { return }
         let removed = mesh.removeDebris()
         if removed > 0 { changed = true; Haptics.success() }
-        notice = removed > 0 ? "Мелкий мусор убран.".tr : "Мелких отдельных кусков не нашлось.".tr
+        notice = removed > 0 ? "Мелкие обрывки убраны.".tr : "Мелких отдельных кусков не нашлось.".tr
         refresh(force: true)
     }
 
@@ -296,6 +296,7 @@ struct MeshEditorView: View {
         .statusBarHidden()
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
+            Button("Остаться", role: .cancel) {}
         }
         .onChange(of: cut) { _, value in model.previewCut(value) }
         .onChange(of: tool) { _, value in if value != .cut { cut = 0; model.previewCut(0) } }
@@ -341,6 +342,8 @@ struct MeshEditorView: View {
             .transition(.opacity)
             switch tool {
             case .erase, .patch:
+                Text("Размер кисти").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .accessibilityHidden(true)
                 HStack(spacing: 10) {
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.muted)
                     Slider(value: $brush, in: 0...1).tint(Theme.accent)
@@ -375,7 +378,7 @@ struct MeshEditorView: View {
                 }
             }
             HStack(spacing: 8) {
-                Button { model.removeDebris() } label: { chip("Убрать мусор", icon: "sparkles") }
+                Button { model.removeDebris() } label: { chip("Убрать мелкие обрывки", icon: "sparkles") }
                     .buttonStyle(.pressScale)
                 Button { model.undo() } label: { chip("Отменить", icon: "arrow.uturn.backward") }
                     .buttonStyle(.pressScale)

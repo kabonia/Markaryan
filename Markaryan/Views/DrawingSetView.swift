@@ -2,8 +2,8 @@ import SwiftUI
 import PDFKit
 import UIKit
 
-// MARK: - Просмотр чертежей: листы миниатюрами, набор «кому что надо», стандарт страны, разделы и слои,
-// «Поделиться» PDF / DXF / IFC, «Печать» в масштабе 1:1 (AirPrint), «Отправить электрику» и др.
+// MARK: - Просмотр чертежей: листы миниатюрами, набор «кому что надо», стандарт страны, разделы и слои;
+// внизу — «Выгрузить PDF», «Печать» в масштабе 1:1 (AirPrint) и «Другие форматы» (DXF, IFC, листы одному мастеру).
 // Комплект собирается в фоне (`Task.detached`) и только при смене набора, стандарта, разделов или слоёв
 // (`.task(id:)` с равным ключом не перезапускается) — без перерисовок по кругу.
 
@@ -64,6 +64,22 @@ struct DrawingSetView: View {
     @State private var error: String?
     @State private var shareFile: SharedFile?
     @State private var showSettings = false
+    /// Что сейчас собирается для выгрузки (DXF, IFC, листы мастеру); уже переведено. nil — ничего.
+    @State private var preparing: String? = nil
+    /// Короткое предупреждение под чипами (например, «Нужен хотя бы один раздел»); уже переведено.
+    @State private var hint: String? = nil
+    /// Почему не сработала выгрузка или печать — строка над кнопками внизу; уже переведено.
+    @State private var exportNote: String? = nil
+
+    /// `audience` — с какого набора открыть (из «Инженерных сетей» — «Прорабу и бригаде»).
+    init(source: DrawingSource, objectName: String, address: String = "", engineering: DrawingEngineeringInput? = nil,
+         audience: DrawingAudience = .full) {
+        self.source = source
+        self.objectName = objectName
+        self.address = address
+        self.engineering = engineering
+        _audience = State(initialValue: audience)
+    }
 
     /// Ключ сборки: меняется только по выбору человека — `.task(id:)` пересобирает комплект один раз.
     private struct BuildKey: Equatable {
@@ -85,8 +101,8 @@ struct DrawingSetView: View {
                 controls
                 ZStack {
                     if let shown = progress.shown {
+                        // Не под нижнюю панель: миниатюры листов остаются видны над кнопками выгрузки.
                         DrawingPDFView(url: shown, generation: progress.generation)
-                            .ignoresSafeArea(edges: .bottom)
                     }
                     if progress.waiting {
                         VStack(spacing: 10) {
@@ -101,6 +117,7 @@ struct DrawingSetView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { exportPanel }
             .background(MeshBackground(intensity: 0.6, drifting: false).ignoresSafeArea())
             .navigationTitle(Text("Чертежи"))
             .navigationBarTitleDisplayMode(.inline)
@@ -120,66 +137,174 @@ struct DrawingSetView: View {
     // MARK: Выбор набора, стандарта, разделов и слоёв
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(DrawingAudience.allCases) { item in
-                        chip(item.title.tr, selected: audience == item) { audience = item }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            groupTitle("Для кого комплект")
+            audienceRow
+            Text(Self.audienceDetail(audience).tr)
+                .font(.caption).foregroundStyle(Theme.muted)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button { showSettings = true } label: {
-                        Label(settings.resolvedStandard().kind.title.tr, systemImage: "globe")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 12).frame(minHeight: 34)
-                            .glassPanel(in: Capsule(), chip: true)
-                    }
-                    // Коды разделов — по стандарту листов (РФ АР/ЭОМ/ВК/ОВ, США и ISO A/E/P/M, КНР 建施/电施/水施/暖施),
-                    // название — на языке интерфейса.
-                    let standard = settings.resolvedStandard()
-                    ForEach(["AR", "EOM", "VK", "OV"], id: \.self) { code in
-                        chip(standard.sectionCode(code) + " · " + Self.sectionName(code).tr, selected: sections.contains(code)) {
-                            if sections.contains(code) { if sections.count > 1 { sections.remove(code) } } else { sections.insert(code) }
-                        }
-                    }
-                    Menu {
-                        ForEach(DrawingLayerGroup.allCases) { group in
-                            Button {
-                                if hiddenGroups.contains(group) { hiddenGroups.remove(group) } else { hiddenGroups.insert(group) }
-                            } label: {
-                                Label(group.title.tr, systemImage: hiddenGroups.contains(group) ? "eye.slash" : "eye")
-                            }
-                        }
-                    } label: {
-                        Label("Слои", systemImage: "square.3.layers.3d")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 12).frame(minHeight: 34)
-                            .glassPanel(in: Capsule(), chip: true)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            if progress.remaining {
-                Label("Досчитываем остальные листы…", systemImage: "hourglass")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
-            } else if let files {
-                Text(String(format: "Листов: %lld · масштаб при печати 1:1".tr, files.sheets))
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
-            }
+            groupTitle("Что показать на листах")
+                .padding(.top, 4)
+            contentRow
+            statusLine
         }
         .padding(.vertical, 10)
+    }
+
+    /// Заголовок ряда чипов: что выбирает этот ряд.
+    private func groupTitle(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 16)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Наборы листов: кому отдаём комплект.
+    private var audienceRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DrawingAudience.allCases) { item in
+                    chip(Self.audienceName(item).tr, selected: audience == item) { audience = item }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    /// Оформление листов, разделы (вкл./выкл.) и «Скрыть лишнее».
+    private var contentRow: some View {
+        // Коды разделов — по стандарту листов (РФ АР/ЭОМ/ВК/ОВ, США и ISO A/E/P/M, КНР 建施/电施/水施/暖施),
+        // название — на языке интерфейса и первым, код — после.
+        let standard = settings.resolvedStandard()
+        let standardTitle: String = "Оформление:".tr + " " + Self.standardName(standard.kind).tr
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button { Haptics.tap(); showSettings = true } label: {
+                    Label(standardTitle, systemImage: "globe")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .glassPanel(in: Capsule(), chip: true)
+                }
+                .accessibilityHint(Text("Рамка и подписи листа, стадия и шифр"))
+                ForEach(["AR", "EOM", "VK", "OV"], id: \.self) { code in
+                    chip(Self.sectionName(code).tr + " · " + standard.sectionCode(code), selected: sections.contains(code)) {
+                        toggleSection(code)
+                    }
+                }
+                layersMenu
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    /// Слои: что скрыть на всех листах; у каждого пункта — показан он сейчас или скрыт.
+    private var layersMenu: some View {
+        let title: String = hiddenGroups.isEmpty ? "Скрыть лишнее".tr : String(format: "Скрыто: %lld".tr, hiddenGroups.count)
+        return Menu {
+            Section("Скрыть или показать на всех листах") {
+                ForEach(DrawingLayerGroup.allCases) { group in
+                    let off = hiddenGroups.contains(group)
+                    Button {
+                        if off { hiddenGroups.remove(group) } else { hiddenGroups.insert(group) }
+                    } label: {
+                        Label(group.title.tr + " — " + (off ? "скрыто" : "показано").tr, systemImage: off ? "eye.slash" : "eye")
+                    }
+                }
+            }
+        } label: {
+            Label(title, systemImage: "eye.slash")
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).frame(minHeight: 34)
+                .glassPanel(in: Capsule(), chip: true)
+        }
+    }
+
+    /// Строка под чипами: предупреждение, ход сборки или сколько листов.
+    @ViewBuilder private var statusLine: some View {
+        if let hint {
+            Label(hint, systemImage: "exclamationmark.circle")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
+        } else if progress.remaining {
+            Label("Досчитываем остальные листы…", systemImage: "hourglass")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
+        } else if let files {
+            Text(String(format: "Листов: %lld · листайте вбок или по миниатюрам снизу".tr, files.sheets))
+                .font(.caption).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
+        }
+    }
+
+    /// Раздел вкл./выкл.; последний оставшийся не выключается — говорим почему.
+    private func toggleSection(_ code: String) {
+        if sections.contains(code) {
+            guard sections.count > 1 else {
+                flashHint("Нужен хотя бы один раздел".tr)
+                return
+            }
+            sections.remove(code)
+        } else {
+            sections.insert(code)
+        }
+    }
+
+    private func flashHint(_ text: String) {
+        Haptics.warning()
+        hint = text
+        Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if hint == text { hint = nil }
+        }
     }
 
     /// Название раздела (ключ каталога строк).
     static func sectionName(_ code: String) -> String {
         switch code {
         case "EOM": return "Электрика"
-        case "VK": return "Водопровод и канализация"
+        case "VK": return "Вода и канализация"
         case "OV": return "Отопление и вентиляция"
-        default: return "Архитектура"
+        default: return "Планы и отделка"
+        }
+    }
+
+    /// Короткое имя набора для чипа: кому комплект (ключ каталога строк). Полное имя набора остаётся в имени файла.
+    static func audienceName(_ audience: DrawingAudience) -> String {
+        switch audience {
+        case .full: return "Полный комплект"
+        case .client: return "Заказчику"
+        case .foreman: return "Прорабу и бригаде"
+        case .electrician: return "Электрику"
+        case .plumber: return "Сантехнику"
+        case .hvac: return "Отопление и вентиляция"
+        case .tiler: return "Плиточнику"
+        case .furniture: return "Мебельщику"
+        case .permit: return "Для согласования"
+        case .cad: return "Архитектору"
+        }
+    }
+
+    /// Что внутри набора — строка под чипами (ключ каталога строк).
+    static func audienceDetail(_ audience: DrawingAudience) -> String {
+        switch audience {
+        case .full: return "Все листы: планы, разрезы, отделка, электрика, вода и отопление"
+        case .client: return "Дизайн‑проект: планы, мебель, полы, потолки, отделка и фасады"
+        case .foreman: return "Для стройки: обмер, монтаж, плитка, отделка, электрика, вода и отопление"
+        case .electrician: return "Только электрика: розетки, свет и щиток"
+        case .plumber: return "Только вода и канализация"
+        case .hvac: return "Только отопление и вентиляция"
+        case .tiler: return "Раскладка плитки, полы, развёртки стен и отделка"
+        case .furniture: return "Кухня и ниши: мебель с развёртками стен"
+        case .permit: return "Перепланировка: обмер, что сносим и строим, план и разрез"
+        case .cad: return "Все листы; файлы DXF и IFC — внизу, в «Других форматах»"
+        }
+    }
+
+    /// Оформление листов коротко — для чипа (ключ каталога строк).
+    static func standardName(_ kind: DrawingStandardKind) -> String {
+        switch kind {
+        case .spds: return "ГОСТ (Россия)"
+        case .iso: return "ISO (Европа)"
+        case .us: return "США (NCS)"
+        case .gb: return "Китай (GB)"
         }
     }
 
@@ -198,22 +323,98 @@ struct DrawingSetView: View {
 
     // MARK: Выгрузка
 
+    /// Шапка: то же, что на нижней панели, одним меню с подписью.
     private var exportMenu: some View {
         Menu {
-            Button { share(.pdf) } label: { Label("Поделиться PDF", systemImage: "doc.richtext") }
-            Button { share(.dxf) } label: { Label("DXF для AutoCAD", systemImage: "square.and.arrow.up") }
-            Button { share(.ifc) } label: { Label("IFC для ArchiCAD и Revit", systemImage: "building.2") }
-            Button { printSheets() } label: { Label("Печать в масштабе", systemImage: "printer") }
-            Menu {
-                ForEach([DrawingAudience.electrician, .plumber, .hvac, .tiler, .furniture, .foreman, .client, .permit]) { item in
-                    Button { send(item) } label: { Text(item.title.tr) }
-                }
-            } label: { Label("Отправить…", systemImage: "paperplane") }
+            Button { share(.pdf) } label: { Label("Выгрузить PDF", systemImage: "arrow.down.doc") }
+            Button { printSheets() } label: { Label("Печать", systemImage: "printer") }
+            formatItems
         } label: {
-            Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold))
+            Text("Выгрузить").font(.body.weight(.semibold))
         }
-        .disabled(files == nil)
-        .accessibilityLabel(Text("Выгрузка"))
+        .disabled(files == nil || preparing != nil)
+        .accessibilityLabel(Text("Выгрузить"))
+    }
+
+    /// DXF, IFC и листы одному мастеру — у каждого пункта строка «что это».
+    @ViewBuilder private var formatItems: some View {
+        Button { share(.dxf) } label: {
+            Label("Чертёж для AutoCAD (DXF)", systemImage: "pencil.and.ruler")
+            Text("файл для проектировщика; не просили — берите PDF")
+        }
+        Button { share(.ifc) } label: {
+            Label("Модель для архитектора (IFC)", systemImage: "building.2")
+            Text("бесплатно · стены, окна, двери, помещения")
+        }
+        Menu {
+            ForEach([DrawingAudience.electrician, .plumber, .hvac, .tiler, .furniture, .foreman, .client, .permit]) { item in
+                Button { send(item) } label: { Text(Self.audienceName(item).tr) }
+            }
+        } label: {
+            Label("Отправить мастеру только его листы", systemImage: "paperplane")
+        }
+    }
+
+    /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки приглушены, и сказано почему.
+    private var exportPanel: some View {
+        let ready = files != nil && preparing == nil
+        return VStack(alignment: .leading, spacing: 8) {
+            panelStatus
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    MaketButton(title: "Выгрузить PDF", icon: "arrow.down.doc", fill: true) { share(.pdf) }
+                    MaketButton(title: "Печать", icon: "printer", primary: false) { printSheets() }
+                }
+                moreFormats
+            }
+            .disabled(!ready)
+            .opacity(ready ? 1 : 0.5)
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(alignment: .top) {
+            Theme.background.opacity(0.96)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.75) }
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    /// Строка над кнопками: что собирается или почему не вышло.
+    @ViewBuilder private var panelStatus: some View {
+        if let preparing {
+            Label(preparing, systemImage: "hourglass")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+        } else if let exportNote {
+            Label(exportNote, systemImage: "exclamationmark.circle")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if files == nil && (progress.waiting || progress.remaining) {
+            Label("Собираем листы…", systemImage: "hourglass")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+        }
+    }
+
+    /// «Другие форматы»: капсула‑меню с подписью, что внутри.
+    private var moreFormats: some View {
+        Menu {
+            formatItems
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "ellipsis.circle").font(.subheadline.weight(.bold)).accessibilityHidden(true)
+                Text("Другие форматы").font(.subheadline.weight(.bold)).lineLimit(1)
+                Text("DXF, IFC, листы мастеру").font(.footnote).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Theme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .contentShape(Capsule())
+        }
     }
 
     private enum Format { case pdf, dxf, ifc }
@@ -272,33 +473,53 @@ struct DrawingSetView: View {
     }
 
     private func share(_ format: Format) {
-        guard let files else { return }
+        guard let files, preparing == nil else { return }
+        exportNote = nil
         if format == .pdf { shareFile = SharedFile(url: files.pdf); return }
+        // Пока файл собирается — строка «Готовим файл…» над кнопками, повторные нажатия не запускают сборку заново.
+        preparing = (format == .dxf ? "Готовим файл DXF…" : "Готовим файл IFC…").tr
         let recipe = makeRecipe(), std = settings.resolvedStandard(), audience = audience, sections = sections, hidden = hiddenLayers()
         Task {
             do {
                 let out = try await Task.detached(priority: .userInitiated) {
                     try DrawingExport.write(project: recipe.make(), std: std, audience: audience, sections: sections, hidden: hidden, dxf: format == .dxf, ifc: format == .ifc)
                 }.value
+                preparing = nil
                 if let url = format == .dxf ? out.dxf : out.ifc { shareFile = SharedFile(url: url) }
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                preparing = nil
+                self.error = error.localizedDescription
+            }
         }
     }
 
     /// «Отправить электрику» и др.: свой набор листов в PDF — в «Поделиться».
     private func send(_ target: DrawingAudience) {
+        guard preparing == nil else { return }
+        exportNote = nil
+        preparing = "Готовим листы для мастера…".tr
         let recipe = makeRecipe(), std = settings.resolvedStandard()
         Task {
             do {
                 let out = try await Task.detached(priority: .userInitiated) { try DrawingExport.write(project: recipe.make(), std: std, audience: target) }.value
+                preparing = nil
                 shareFile = SharedFile(url: out.pdf)
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                preparing = nil
+                self.error = error.localizedDescription
+            }
         }
     }
 
     /// AirPrint без подгонки: лист А3 печатается 1:1, и масштаб 1:100 остаётся точным.
     private func printSheets() {
-        guard let url = files?.pdf, UIPrintInteractionController.canPrint(url) else { return }
+        guard let url = files?.pdf else { return }
+        guard UIPrintInteractionController.canPrint(url) else {
+            Haptics.warning()
+            exportNote = "Печать недоступна: сохраните PDF и распечатайте с компьютера".tr
+            return
+        }
+        exportNote = nil
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.outputType = .general
@@ -533,7 +754,10 @@ struct DrawingSettingsSheet: View {
                         ForEach(DrawingStandardKind.allCases) { kind in Text(kind.title.tr).tag(Optional(kind)) }
                     }
                 } footer: {
-                    Text("РФ и СНГ — ГОСТ Р 21.101 и СПДС; ЕС — ISO 128, 129, 7200; США — NCS и AIA; Китай — GB/T 50001.")
+                    // Сначала — что делать обычному человеку, потом — какие стандарты стоят за вариантами.
+                    Text("Если не уверены — оставьте «Авто»: рамка и подписи будут как принято в вашей стране.")
+                        + Text(verbatim: "\n")
+                        + Text("РФ и СНГ — ГОСТ Р 21.101 и СПДС; ЕС — ISO 128, 129, 7200; США — NCS и AIA; Китай — GB/T 50001.")
                 }
                 Section {
                     Picker("Стадия", selection: $settings.stage) {
@@ -543,7 +767,9 @@ struct DrawingSettingsSheet: View {
                     }
                     TextField("Шифр объекта (необязательно)", text: $settings.code)
                 } footer: {
-                    Text("Организация и исполнитель в штампе — из профиля коммерческого предложения. Пустые графы остаются пустыми.")
+                    Text("Стадия и шифр нужны только для официального проекта — можно не заполнять.")
+                        + Text(verbatim: "\n")
+                        + Text("Организация и исполнитель в штампе — из профиля коммерческого предложения. Пустые графы остаются пустыми.")
                 }
             }
             .navigationTitle(Text("Оформление листов"))
@@ -562,6 +788,24 @@ struct DrawingRequest: Identifiable {
     var address = ""
     /// Инженерные сети объекта — как на экране «Инженерные сети».
     var engineering: DrawingEngineeringInput? = nil
+}
+
+extension DrawingRequest {
+    /// Чертежи открытого объекта: квартира из нескольких комнат — одним комплектом (как «План PDF» квартиры), иначе —
+    /// последняя правленая комната (как «Открыть чертежи» на странице комнаты). nil — в объекте ещё нет комнат.
+    @MainActor static func forObject(_ store: AppStore) -> DrawingRequest? {
+        let plans = store.floorPlans
+        guard let first = plans.first else { return nil }
+        let address = store.passport.address
+        let engineering = DrawingExport.engineering(store)
+        if let apartment = Apartment.group(plans).max(by: { $0.rooms.count < $1.rooms.count }), apartment.rooms.count > 1 {
+            let name = apartment.name.tr
+            return DrawingRequest(source: .layout(ApartmentLayout(apartment), name), name: name, address: address, engineering: engineering)
+        }
+        let recent = plans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) } ?? first
+        let name = [store.projectDisplayName, recent.name].filter { !$0.isEmpty }.joined(separator: ". ")
+        return DrawingRequest(source: .room(recent, recent.proposals.last), name: name, address: address, engineering: engineering)
+    }
 }
 
 #if DEBUG

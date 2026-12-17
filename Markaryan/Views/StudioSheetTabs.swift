@@ -40,9 +40,9 @@ struct StudioSheetTabContent: View {
     @ObservedObject var studio: ProStudioController
     let tab: StudioSheetTab
     var collapse: () -> Void
-    /// «Мои 3D» → «По фото»: выбор фото мебели (оболочка сама сворачивает лист); nil — плитки нет.
+    /// «Свои предметы» → «По фото»: выбор фото мебели (оболочка сама сворачивает лист); nil — плитки нет.
     var fromPhoto: (() -> Void)? = nil
-    /// «Мои 3D» → «Из файла»: выбор 3D‑модели в «Файлах»; nil — плитки нет.
+    /// «Свои предметы» → «Из файла»: выбор 3D‑модели в «Файлах»; nil — плитки нет.
     var fromFile: (() -> Void)? = nil
     /// Плитку каталога начали тянуть: оболочка опускает лист до строки вкладок, не убирая вкладку
     /// (`StudioCatalogDrag.shared.key` — что тянут). nil — лист просто сворачивается.
@@ -77,7 +77,8 @@ struct StudioSheetTabContent: View {
 
 // MARK: - Категории каталога
 
-/// Категория каталога (по виду предмета `DesignFurniture.kind`); «Двери, окна» — шаблоны проёмов, «Мои 3D» — свои модели.
+/// Категория каталога (по виду предмета `DesignFurniture.kind`); «Двери, окна» — шаблоны проёмов, «Свои предметы» —
+/// мебель по фото и свои 3D‑модели.
 /// Порядок — как на макете: сначала мебель, свет, сантехника, двери и окна.
 enum StudioCatalogCategory: String, CaseIterable, Identifiable {
     case furniture, light, plumbing, openings, kitchen, decor, stairs, mine
@@ -92,7 +93,7 @@ enum StudioCatalogCategory: String, CaseIterable, Identifiable {
         case .decor: return "Декор"
         case .openings: return "Двери, окна"
         case .stairs: return "Лестницы"
-        case .mine: return "Мои 3D"
+        case .mine: return "Свои предметы"
         }
     }
 
@@ -108,7 +109,7 @@ enum StudioCatalogCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Записи каталога категории (у «Двери, окна» и «Мои 3D» — свои плитки).
+    /// Записи каталога категории (у «Двери, окна» и «Свои предметы» — свои плитки).
     var entries: [FurnitureCatalog.Entry] {
         switch self {
         case .openings, .mine:
@@ -210,30 +211,35 @@ struct StudioCatalogCommand: Identifiable {
                              words: ["смета", "цена", "стоимость", "сколько", "бюджет", "estimate", "cost", "price", "budget"]),
         StudioCatalogCommand(id: "render", title: "Рендер", icon: "camera.aperture",
                              words: ["рендер", "снимок", "фото", "картинка", "render", "photo", "picture"]),
-        StudioCatalogCommand(id: "ai-design", title: "ИИ‑дизайн", icon: "sparkles",
-                             words: ["дизайн", "ии", "идеи", "оформить", "design", "ai", "ideas"]),
+        StudioCatalogCommand(id: "ai-design", title: "Сделать дизайн", icon: "wand.and.stars",
+                             words: ["дизайн", "ии", "идеи", "оформить", "стиль", "design", "ai", "ideas", "style"]),
         StudioCatalogCommand(id: "settings", title: "Вид и привязки", icon: "slider.horizontal.3",
                              words: ["привязк", "сетка", "единиц", "сантиметр", "замок", "закреп", "snap", "grid", "units", "lock"]),
-        StudioCatalogCommand(id: "share", title: "Поделиться", icon: "square.and.arrow.up",
-                             words: ["поделиться", "отправить", "ссылка", "share", "send", "link"]),
+        StudioCatalogCommand(id: "share", title: "Выгрузка: чертежи, 3D, смета", icon: "arrow.down.doc",
+                             words: ["выгрузить", "выгрузка", "файл", "файлы", "поделиться", "отправить", "3d", "модель", "экспорт", "dxf", "usdz", "glb",
+                                     "share", "send", "export", "file", "model"]),
+        StudioCatalogCommand(id: "walk", title: "Прогулка в 3D", icon: "figure.walk",
+                             words: ["прогулка", "прогулку", "пройтись", "гулять", "внутри", "walk"]),
         StudioCatalogCommand(id: "cine", title: "Видеоролик прогулки", icon: "film",
-                             words: ["видео", "прогулка", "ролик", "кино", "video", "walk", "movie", "cine"]),
+                             words: ["видео", "прогулка", "ролик", "кино", "video", "movie", "cine"]),
         StudioCatalogCommand(id: "360", title: "Фото 360°", icon: "rotate.3d",
                              words: ["360", "панорама", "обзор", "живой", "panorama"]),
-        StudioCatalogCommand(id: "share-plan", title: "Поделиться планом", icon: "doc.richtext",
-                             words: ["pdf", "чертеж", "чертёж", "план", "plan", "drawing"]),
+        StudioCatalogCommand(id: "drawings", title: "Чертежи PDF", icon: "doc.text",
+                             words: ["чертеж", "чертежи", "pdf", "печать", "распечатать", "мастеру", "drawing", "print"]),
+        StudioCatalogCommand(id: "share-plan", title: "Картинка плана", icon: "photo",
+                             words: ["картинка", "изображение", "план", "plan", "image", "picture"]),
         StudioCatalogCommand(id: "camera-top", title: "Вид сверху", icon: "square.dashed",
                              words: ["сверху", "top"]),
-        StudioCatalogCommand(id: "fit", title: "Вписать план", icon: "arrow.up.left.and.arrow.down.right",
-                             words: ["вписать", "весь план", "по размеру", "fit"]),
+        StudioCatalogCommand(id: "fit", title: "Показать целиком", icon: "arrow.up.left.and.arrow.down.right",
+                             words: ["целиком", "вписать", "весь план", "по размеру", "fit"]),
         StudioCatalogCommand(id: "mode-outside", title: "Дом снаружи", icon: "house",
                              words: ["снаружи", "фасад", "дом", "крыша", "outside", "facade", "house", "roof"]),
         StudioCatalogCommand(id: "undo", title: "Отменить", icon: "arrow.uturn.backward",
                              words: ["отменить", "назад", "undo"]),
     ]
 
-    /// Что показать, пока поле пустое.
-    static let featured = ["estimate", "render", "ai-design", "settings", "share", "cine"]
+    /// Что показать в «Командах», пока поле пустое (дизайн, рендер, прогулка и выгрузка — выше, своими строками).
+    static let featured = ["estimate", "settings", "camera-top", "fit"]
 }
 
 // MARK: - Поиск по каталогу, отделке, инструментам, комнатам и командам
@@ -644,11 +650,12 @@ struct StudioCatalogCommand: Identifiable {
         return value > 0 ? "≈ " + StudioMoney.full(value) : nil
     }
 
-    /// Подпись под плиткой сетки: «≈ 54 900 ₽» (размер — на картинке); у проёма — «210 × 150 см · ≈ 38 900 ₽».
+    /// Подпись под плиткой сетки: «≈ 54 900 ₽» (размер — на картинке); у проёма — «210 × 150 см · ≈ 38 900 ₽»,
+    /// у простого проёма без типа — «120 × 150 см · без цены» (в смету он попадёт после «Тип и цена…»).
     static func gridLine(_ pick: StudioCatalogPick) -> String {
         switch pick {
         case .entry, .model: return priceText(pick) ?? size(pick)
-        case .opening: return [size(pick), priceText(pick)].compactMap { $0 }.joined(separator: " · ")
+        case .opening: return [size(pick), priceText(pick) ?? "без цены".tr].joined(separator: " · ")
         }
     }
 
@@ -823,7 +830,8 @@ private struct StudioCatalogTile: View {
                 .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let subtitle {
-                Text(subtitle.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1039,11 +1047,13 @@ private struct StudioActionTile: View {
     /// Русский ключ.
     let title: String
     let icon: String
+    /// Строка под названием: что даёт и сколько стоит. Русский ключ или уже переведённая строка.
+    var subtitle: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            StudioCatalogTile(title: title, symbol: icon, tint: Theme.accentTint, symbolColor: Theme.accent)
+            StudioCatalogTile(title: title, symbol: icon, subtitle: subtitle, tint: Theme.accentTint, symbolColor: Theme.accent)
                 .contentShape(Rectangle())
         }
         .buttonStyle(StudioTileButtonStyle())
@@ -1257,18 +1267,40 @@ private struct StudioRoomsTab: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(on ? .isSelected : [])
             Menu { menu(index, room: room, kind: kind) } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                HStack(spacing: 4) {
+                    Text("Изменить").font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(Theme.accentDeep)
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Theme.accentTint, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.accent.opacity(on ? 0.45 : 0), lineWidth: 1))
+                .contentShape(Capsule())
+                .tapArea(6)
             }
-            .accessibilityLabel(Text("Ещё"))
-            .padding(.trailing, 4)
+            .accessibilityLabel(Text("Изменить комнату"))
+            .accessibilityHint(Text("Название, тип, потолок, отделка, размеры, удаление"))
+            .padding(.leading, 6)
+            .padding(.trailing, 10)
         }
         .background(on ? Theme.accentTint : Theme.panelRaised, in: shape)
         .overlay(shape.strokeBorder(on ? Theme.accent.opacity(0.5) : Color.clear, lineWidth: 1.5))
     }
 
+    /// Меню «Изменить» у комнаты: сама комната, куда перейти, удалить.
     @ViewBuilder private func menu(_ index: Int, room: StudioRoom, kind: RoomKind) -> some View {
+        Section("Комната") { roomEdits(index, room: room, kind: kind) }
+        Section("Перейти") { roomGoTo(index) }
+        // Последнюю комнату этажа студия не убирает — и кнопки для неё нет.
+        if studio.rooms.count > 1 {
+            Section {
+                Button(role: .destructive) { deleting = index } label: { Label("Удалить комнату", systemImage: "trash") }
+            }
+        }
+    }
+
+    @ViewBuilder private func roomEdits(_ index: Int, room: StudioRoom, kind: RoomKind) -> some View {
         Button {
             nameText = room.plan.name.tr
             renaming = index
@@ -1287,6 +1319,9 @@ private struct StudioRoomsTab: View {
             Label(String(format: "Потолок %@…".tr, StudioPrefs.shared.units.length(room.plan.ceilingHeight > 1.5 ? room.plan.ceilingHeight : 2.7)),
                   systemImage: "arrow.up.to.line")
         }
+    }
+
+    @ViewBuilder private func roomGoTo(_ index: Int) -> some View {
         Button {
             StudioCatalogActions.focusRoom(index, studio: studio, toPlan: false)
             studio.openRequest = "sheet-finish"
@@ -1305,11 +1340,6 @@ private struct StudioRoomsTab: View {
             studio.frameRoom(index)
             collapse()
         } label: { Label("Показать в 3D", systemImage: "cube") }
-        // Последнюю комнату этажа студия не убирает — и кнопки для неё нет.
-        if studio.rooms.count > 1 {
-            Divider()
-            Button(role: .destructive) { deleting = index } label: { Label("Удалить комнату", systemImage: "trash") }
-        }
     }
 
     /// «+ Комната»: маленькая форма прямо в листе.
@@ -1439,11 +1469,13 @@ private struct StudioNewRoomCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Закрыть"))
             }
+            fieldCaption("Что за комната")
             chipRow {
                 ForEach(StudioRoomsTab.kinds, id: \.self) { option in
                     StudioCatalogChip(title: option.purposeTitle, selected: kind == option) { kind = option }
                 }
             }
+            fieldCaption("Размер: готовый или свой")
             chipRow {
                 ForEach(Self.presets.indices, id: \.self) { index in
                     let size = Self.presets[index]
@@ -1470,6 +1502,13 @@ private struct StudioNewRoomCard: View {
             if widthText.isEmpty { setPreset((3, 4)) }
             kind = Self.firstMissing(studio)
         }
+    }
+
+    /// Подпись над рядом выбора, как подписи полей в листе предмета.
+    private func fieldCaption(_ title: String) -> some View {
+        Text(LocalizedStringKey(title)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+            .padding(.bottom, -6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func chipRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -1549,7 +1588,7 @@ private struct StudioWallsTab: View {
                     ForEach(StudioCatalogSearch.availableTools) { tool in toolTile(tool) }
                 }
                 StudioTabSection(title: "Окна и двери".tr)
-                StudioTabNote(text: "Выберите — и коснитесь стены на плане".tr)
+                StudioTabNote(text: "Выберите шаблон и коснитесь стены на плане. С ценой — сразу в смете; «без цены» — после «Тип и цена…» у проёма".tr)
                 LazyVGrid(columns: StudioTileGrid.columns(wide: sizeClass == .regular), alignment: .leading, spacing: 14) {
                     ForEach(StudioCatalogPanel.openings) { tile in
                         let pick = StudioCatalogPick.opening(tile)
@@ -1593,7 +1632,7 @@ private struct StudioWallsTab: View {
                         ceilingRoom = room
                     }
                     if let openList {
-                        StudioCatalogChip(title: "Списком", icon: "list.bullet") {
+                        StudioCatalogChip(title: "Все размеры списком", icon: "list.bullet") {
                             collapse()
                             openList(room)
                         }
@@ -1873,7 +1912,7 @@ private struct StudioFurnitureTab: View {
         switch category {
         case .openings:
             StudioTabSection(title: category.title.tr)
-            StudioTabNote(text: "Выберите — и коснитесь стены на плане".tr)
+            StudioTabNote(text: "Выберите шаблон и коснитесь стены на плане. С ценой — сразу в смете; «без цены» — после «Тип и цена…» у проёма".tr)
             grid(StudioCatalogPanel.openings.map { StudioCatalogPick.opening($0) })
         case .mine:
             StudioTabSection(title: category.title.tr)
@@ -1910,17 +1949,19 @@ private struct StudioFurnitureTab: View {
         }
     }
 
+    /// «Свои предметы»: «По фото» (ИИ узнаёт предмет, платно — цена под плиткой) и «Из файла» (готовая 3D‑модель,
+    /// бесплатно), ниже — уже добавленные модели и пояснение, чем способы отличаются.
     @ViewBuilder private var mine: some View {
         if fromPhoto != nil || fromFile != nil || !memory.library.isEmpty {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                 if let fromPhoto {
-                    StudioActionTile(title: "По фото", icon: "camera.viewfinder") {
+                    StudioActionTile(title: "По фото", icon: "camera.viewfinder", subtitle: photoSubtitle) {
                         fromPhoto()
                         collapse()
                     }
                 }
                 if let fromFile {
-                    StudioActionTile(title: "Из файла", icon: "doc.badge.plus") {
+                    StudioActionTile(title: "Из файла", icon: "doc.badge.plus", subtitle: "3D‑модель · бесплатно") {
                         fromFile()
                         collapse()
                     }
@@ -1928,9 +1969,17 @@ private struct StudioFurnitureTab: View {
                 ForEach(memory.library) { meta in pickView(StudioCatalogPick.model(meta), style: .grid) }
             }
         }
-        if memory.library.isEmpty {
+        if fromPhoto != nil || fromFile != nil {
+            StudioTabNote(text: "«По фото» — ИИ узнает предмет на снимке и поставит похожий. «Из файла» — готовая 3D‑модель от магазина или производителя: USDZ, GLB, OBJ, STL и другие, до 300 МБ".tr)
+        } else if memory.library.isEmpty {
             StudioTabNote(text: "Своих 3D‑моделей пока нет".tr)
         }
+    }
+
+    /// «ИИ · 1 кредит» — цена распознавания до нажатия; оплата выключена — «ИИ узнает предмет».
+    private var photoSubtitle: String {
+        guard let credits = MaketPrice.credits(.ownMaterial) else { return "ИИ узнает предмет".tr }
+        return "ИИ".tr + " · " + CreditsText.count(credits)
     }
 
     // MARK: Поиск
@@ -2030,7 +2079,7 @@ private struct StudioSearchTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StudioSearchField(text: $query, prompt: "Предметы, отделка, инструменты…", focused: $searchFocused) {
+            StudioSearchField(text: $query, prompt: "Найти предмет, отделку или действие…", focused: $searchFocused) {
                 memory.noteQuery(query)
             }
             .padding(.horizontal, 16)
@@ -2053,7 +2102,7 @@ private struct StudioSearchTab: View {
     @ViewBuilder private var results: some View {
         let q = StudioCatalogSearch.normalized(query)
         if q.isEmpty {
-            StudioTabNote(text: "Ищите мебель, отделку, окна и двери, инструменты плана".tr)
+            actionGroups
             StudioSearchSuggestions(queries: memory.queries, popular: Self.popular, clear: { memory.clearQueries() }) { word in
                 query = word
             }
@@ -2108,6 +2157,67 @@ private struct StudioSearchTab: View {
 
     private func noteQuery() {
         if !StudioCatalogSearch.normalized(query).isEmpty { memory.noteQuery(query) }
+    }
+
+    // MARK: Пока поле пустое: дизайн и рендер, прогулка, выгрузка — словами
+
+    /// Причина, по которой строки ниже не работают: без комнат нечего рисовать, гулять и выгружать.
+    private var noRoomsReason: String? {
+        studio.rooms.isEmpty ? "Сначала добавьте комнату на вкладке «Комнаты»" : nil
+    }
+
+    @ViewBuilder private var actionGroups: some View {
+        StudioTabSection(title: "Дизайн и рендер".tr)
+        designGroup
+        StudioTabSection(title: "Прогулка".tr)
+        walkGroup
+        StudioTabSection(title: "Выгрузка".tr)
+        exportGroup
+    }
+
+    private var designGroup: some View {
+        let reason = noRoomsReason
+        return MaketActionGroup {
+            MaketActionRow(symbol: "wand.and.stars", title: "Сделать дизайн",
+                           detail: "ИИ предложит стиль, мебель и отделку · цена — до запуска",
+                           disabledReason: reason, palette: .violet, separator: true) { send("ai-design") }
+            MaketActionRow(symbol: "camera", title: "Рендер",
+                           detail: "ИИ рисует этот вид как фото · черновик бесплатно",
+                           disabledReason: reason, palette: .violet) { send("render") }
+        }
+    }
+
+    private var walkGroup: some View {
+        let reason = noRoomsReason
+        return MaketActionGroup {
+            MaketActionRow(symbol: "figure.walk", title: "Прогулка в 3D", detail: "Идёте по комнатам сами, как в игре",
+                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .blue, separator: true) { send("walk") }
+            MaketActionRow(symbol: "film", title: "Видеоролик прогулки",
+                           detail: "Готовое видео по комнатам · 2–5 мин · цена — до запуска",
+                           disabledReason: reason, palette: .blue, separator: true) { send("cine") }
+            MaketActionRow(symbol: "rotate.3d", title: "Фото 360°", detail: "Оглядеться вокруг в точке · цена — в прогулке",
+                           disabledReason: reason, palette: .blue) { send("360") }
+        }
+    }
+
+    private var exportGroup: some View {
+        let reason = noRoomsReason
+        return MaketActionGroup {
+            MaketActionRow(symbol: "doc.text", title: "Чертежи PDF", detail: "Листы с размерами — распечатать или отдать мастеру",
+                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .teal, separator: true) { send("drawings") }
+            MaketActionRow(symbol: "photo", title: "Картинка плана", detail: "План сверху с размерами",
+                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .teal, separator: true) { send("share-plan") }
+            // Без комнат в «Выгрузке» остаются картинка 3D и 3D‑модели — строка не гаснет.
+            MaketActionRow(symbol: "arrow.down.doc", title: "Все файлы",
+                           detail: "DXF, 3D‑модель, смета PDF и другое — откроется «Выгрузка»",
+                           palette: .teal) { send("share") }
+        }
+    }
+
+    /// Строка действия: лист уходит, оболочка открывает нужное (как команда из «Поиска»).
+    private func send(_ request: String) {
+        collapse()
+        studio.openRequest = request
     }
 
     @ViewBuilder private func commandsSection(_ commands: [StudioCatalogCommand]) -> some View {

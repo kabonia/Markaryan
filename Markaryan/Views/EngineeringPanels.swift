@@ -297,9 +297,19 @@ struct EngineeringLayersPane: View {
     let plan: EngineeringPlan
     let level: Int
     @Binding var visible: Set<EngLayer>
+    /// «Что учесть в схеме» — лист настроек схемы; nil — строки нет.
+    var onSettings: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Text("Нажмите розетку, трубу или щиток на плане — покажем, что это и почему здесь.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if let onSettings {
+                MaketActionGroup {
+                    MaketActionRow(symbol: "slider.horizontal.3", title: "Что учесть в схеме",
+                                   detail: "тёплый пол, кондиционеры, сигнализация, мощность", palette: .slate, action: onSettings)
+                }
+            }
             ForEach(EngSection.allCases, id: \.self) { section in
                 let layers = section.layers.filter { plan.layers.contains($0) }
                 if !layers.isEmpty {
@@ -354,10 +364,13 @@ struct EngineeringLayersPane: View {
 
 struct EngineeringPanelPane: View {
     let plan: EngineeringPlan
+    /// «Отправить электрику»: схема текстом и таблицы; nil — кнопки нет.
+    var onShare: (() -> Void)? = nil
 
     var body: some View {
         if let panel = plan.panel {
             VStack(alignment: .leading, spacing: 14) {
+                intro
                 header(panel)
                 diagram(panel)
                 groups(panel)
@@ -371,6 +384,16 @@ struct EngineeringPanelPane: View {
             }
         } else {
             Text("Щит появится, когда в объекте будут комнаты с дверями.").font(.subheadline).foregroundStyle(Theme.muted)
+        }
+    }
+
+    /// Что это за схема и что с ней делать — до автоматов и сечений.
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            MWNote(text: "Схема щитка для электрика: какие автоматы поставить и каким кабелем вести линии. Вам достаточно отправить её мастеру.".tr)
+            if let onShare {
+                MaketButton(title: "Отправить электрику", icon: "paperplane", primary: false, fill: true, action: onShare)
+            }
         }
     }
 
@@ -615,7 +638,15 @@ struct EngineeringLintPane: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "scope").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+            // Нажатие показывает место на плане — говорим это словами, не только значком.
+            HStack(spacing: 3) {
+                Image(systemName: "scope").accessibilityHidden(true)
+                Text("на плане").lineLimit(1)
+            }
+            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Theme.accentTint, in: Capsule())
+            .fixedSize()
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
@@ -631,28 +662,17 @@ struct EngineeringSpecPane: View {
     let demo: Bool
     let onShopping: () -> Void
     let onEstimate: () -> Void
-    /// «Поделиться с электриком»: текст схемы и таблицы щита и материалов.
+    /// «Отправить электрику»: текст схемы и таблицы щита и материалов.
     let onShare: () -> Void
-    /// «Экспорт и отправка» — общий лист выгрузки объекта (чертежи, смета, модель).
+    /// «Выгрузка» — общий лист выгрузки объекта (чертежи, смета, модель).
     let onExport: () -> Void
+    /// Листы с трассами сетей — просмотр чертежей объекта.
+    @State private var drawings: DrawingRequest? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             money
-            VStack(spacing: 10) {
-                MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true, action: onShopping)
-                    .disabled(demo).opacity(demo ? 0.5 : 1)
-                HStack(spacing: 10) {
-                    MaketButton(title: "В смету", icon: "doc.text", primary: false, fill: true, action: onEstimate)
-                        .disabled(demo).opacity(demo ? 0.5 : 1)
-                    MaketButton(title: "Экспорт и отправка", icon: "square.and.arrow.up.on.square", primary: false, fill: true, action: onExport)
-                        .disabled(demo).opacity(demo ? 0.5 : 1)
-                }
-                MaketButton(title: "Поделиться с электриком", icon: "square.and.arrow.up", primary: false, fill: true, action: onShare)
-                if demo {
-                    Text("Это пример. Закупка и смета — для вашего объекта.").font(.caption).foregroundStyle(Theme.muted)
-                }
-            }
+            actions
             ForEach(EngSection.allCases, id: \.self) { section in
                 let lines = plan.spec.filter { $0.section == section }
                 if !lines.isEmpty {
@@ -681,6 +701,46 @@ struct EngineeringSpecPane: View {
             Text("Количество — по трассам схемы с запасом (кабель 15 %, трубы 10 %). Точные марки и цены — в закупке и у мастера.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
+        .fullScreenCover(item: $drawings) { request in
+            DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering,
+                           audience: .foreman)
+        }
+    }
+
+    /// Что сделать с расчётом: у каждого действия — строка, что будет после нажатия.
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                MaketButton(title: "В список покупок", icon: "cart.badge.plus", fill: true, action: onShopping)
+                    .disabled(demo).opacity(demo ? 0.5 : 1)
+                Text("материалы схемы с запасом добавятся в список покупок")
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+            MaketActionGroup {
+                MaketActionRow(symbol: "doc.text", title: "В смету", detail: "работы по электрике и сантехнике войдут в смету",
+                               enabled: !demo, palette: .amber, separator: true, action: onEstimate)
+                MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Чертежи сетей",
+                               detail: "листы с трассами — посмотреть, распечатать, отправить",
+                               enabled: !demo, disabledReason: drawingsReason, palette: .teal, separator: true) {
+                    drawings = DrawingRequest.forObject(store)
+                }
+                MaketActionRow(symbol: "arrow.down.doc", title: "Выгрузка", detail: "чертежи, смета, 3D‑модель, акт — себе или мастеру",
+                               enabled: !demo, palette: .blue, separator: true, action: onExport)
+                MaketActionRow(symbol: "paperplane", title: "Отправить электрику", detail: "схема текстом и таблицы щита и материалов",
+                               palette: .green, action: onShare)
+            }
+            if demo {
+                Text("Это пример. Список покупок, смета и чертежи — для вашего объекта.").font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Почему чертежи сетей не открыть (русский ключ); nil — можно.
+    private var drawingsReason: String? {
+        guard !demo, store.floorPlans.isEmpty else { return nil }
+        return "Чертежи появятся, когда в объекте будет хотя бы одна комната"
     }
 
     /// Ориентир по ценам сметы: работы по точкам и материалы из прайса работ (коэффициент региона объекта).
@@ -773,7 +833,7 @@ struct EngineeringSettingsSheet: View {
                         }
                     }
                 } footer: {
-                    Text("Из договора с сетевой компанией или ТУ: от неё — вводной автомат.")
+                    Text("Указана в договоре на электричество, в кВт. Не знаете — оставьте «Типовая». От неё зависит главный автомат в щитке.")
                 }
                 if edited {
                     Section {
@@ -839,10 +899,10 @@ struct EngineeringNormsSheet: View {
     }
 }
 
-// MARK: - «Поделиться с электриком»
+// MARK: - «Отправить электрику»
 
 /// Схема текстом и таблицы CSV (через общую выгрузку `CSVTable`): щит с группами и материалы. Листы чертежей — в
-/// «Экспорт и отправка».
+/// «Чертежах сетей» и «Выгрузке».
 enum EngineeringShare {
     /// «Инженерные сети — Квартира на Лесной. Нормы: … Щит: … Группы: … Замечания: …» — на языке приложения.
     static func text(_ plan: EngineeringPlan, title: String) -> String {

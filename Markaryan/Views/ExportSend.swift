@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 import SceneKit
 
-// MARK: - «Экспорт и отправка» — один лист вместо экспорта по разделам
-// Комната или вся квартира; бесплатные форматы готовы сразу (смета PDF, таблица CSV, чертежи PDF, план DXF,
-// 3D‑модель USDZ и GLB, акт скрытых работ PDF); IFC (BIM) и STEP — за кредиты, собирает сервер (цена до начала).
-// Кому: команда объекта, ссылка на 3D, другое.
+// MARK: - «Выгрузка» — один лист вместо экспорта по разделам
+// Комната или весь объект; бесплатные файлы готовы сразу (смета PDF, таблица для Excel, чертежи PDF, чертёж DXF,
+// 3D‑модель USDZ и GLB, акт скрытых работ PDF); полная модель IFC и STEP — платно, собирает сервер (цена до оплаты).
+// Кому: участник команды, ссылка на 3D, «Себе и другим».
 
 struct ExportSendSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -20,24 +20,24 @@ struct ExportSendSheet: View {
         case smeta, csv, drawings, dxf, model, act
         var id: String { rawValue }
 
-        /// Русские ключи.
+        /// Русские ключи: название по смыслу, формат — в конце.
         var title: String {
             switch self {
-            case .smeta: return "Смета · PDF"
-            case .csv: return "Таблица · CSV"
-            case .drawings: return "Чертежи · PDF"
-            case .dxf: return "План · DXF"
+            case .smeta: return "Смета PDF"
+            case .csv: return "Таблица для Excel"
+            case .drawings: return "Чертежи PDF"
+            case .dxf: return "Чертёж для AutoCAD (DXF)"
             case .model: return "3D‑модель"
-            case .act: return "Акт · PDF"
+            case .act: return "Акт скрытых работ PDF"
             }
         }
 
         var symbol: String {
             switch self {
-            case .smeta: return "doc.text"
+            case .smeta: return "rublesign.circle"
             case .csv: return "tablecells"
-            case .drawings: return "square.split.2x2"
-            case .dxf: return "square.split.2x2"
+            case .drawings: return "doc.text"
+            case .dxf: return "pencil.and.ruler"
             case .model: return "cube"
             case .act: return "checkmark.seal"
             }
@@ -60,6 +60,8 @@ struct ExportSendSheet: View {
     @State private var recipient: Recipient = .other
     @State private var busy = false
     @State private var error: String?
+    /// Просмотр листов перед выгрузкой («Открыть чертежи»).
+    @State private var drawings: DrawingRequest? = nil
 
     private var plan: FloorPlan? { planID.flatMap { id in store.floorPlans.first { $0.id == id } } }
     private var roomScope: Bool { plan != nil && scope == .room }
@@ -79,30 +81,13 @@ struct ExportSendSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    if let plan {
-                        MaketSegments(selection: $scope, items: [(.room, plan.name.tr, nil), (.all, "Вся квартира", nil)])
-                            .frame(maxWidth: .infinity)
+                    scopeSection
+                    freeSection
+                    paidSection
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionTitle("Кому")
+                        recipients
                     }
-                    Text("Бесплатно · готово сразу").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(Format.allCases) { format in tile(format) }
-                    }
-                    if picked.contains(.smeta) && docEstimate != nil {
-                        Toggle("Смета без цен — для мастера", isOn: $withoutPrices).tint(Theme.accent)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    }
-                    HStack {
-                        Text("За кредиты · соберём на сервере").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                        Spacer()
-                        Text("цена до начала").font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    VStack(spacing: 0) {
-                        server(.ifc, subtitle: "модель для проектировщика", symbol: "cube.transparent")
-                        Divider().padding(.leading, 64)
-                        server(.step, subtitle: "для инженера и станков ЧПУ", symbol: "hexagon")
-                    }
-                    Text("Кому").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                    recipients
                     if let error { Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .padding(20)
@@ -112,6 +97,9 @@ struct ExportSendSheet: View {
                 CADExportSheet(format: format, plans: scopePlans,
                                title: roomScope ? (plan?.name.tr ?? store.projectDisplayName) : store.projectDisplayName)
                     .presentationDetents([.medium, .large])
+            }
+            .fullScreenCover(item: $drawings) { request in
+                DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
             }
             .onAppear {
                 // Как в макете: по умолчанию — первый из команды объекта (прораб).
@@ -128,7 +116,10 @@ struct ExportSendSheet: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Экспорт и отправка").font(.title.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Выгрузка").font(.title.weight(.heavy)).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Сохранить себе или отправить мастеру").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(([plan?.name.tr, store.projectDisplayName].compactMap { $0 }).joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             }
@@ -141,40 +132,131 @@ struct ExportSendSheet: View {
         }
     }
 
-    private func subtitle(_ format: Format) -> String {
-        switch format {
-        case .smeta: return docEstimate == nil ? "комплект объекта".tr : "можно без цен".tr
-        case .csv: return "для Excel".tr
-        case .drawings: return "с размерами".tr
-        case .dxf: return "для AutoCAD".tr
-        case .model: return "USDZ, GLB"
-        case .act: return "скрытые работы".tr
+    // MARK: Разделы листа
+
+    private func sectionTitle(_ text: LocalizedStringKey) -> some View {
+        Text(text).font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Комната или весь объект — только когда лист открыли из комнаты.
+    @ViewBuilder private var scopeSection: some View {
+        if let plan {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Что выгрузить")
+                MaketSegments(selection: $scope, items: [(.room, plan.name.tr, nil), (.all, "Весь объект", nil)])
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 
+    /// Бесплатные файлы: плитки‑галочки, причина серых плиток, «смета без цен» и просмотр листов.
+    private var freeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Отметьте, что нужно · бесплатно")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(Format.allCases) { format in tile(format) }
+            }
+            if scopePlans.isEmpty {
+                MaketDisabledReason("Чертежи, план, 3D‑модель и файлы для специалистов появятся, когда в объекте будет хотя бы одна комната.")
+            }
+            if picked.contains(.smeta) && docEstimate != nil {
+                Toggle("Смета без цен — для мастера", isOn: $withoutPrices).tint(Theme.accent)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+            MaketActionGroup {
+                MaketActionRow(symbol: "doc.on.doc", title: "Открыть чертежи",
+                               detail: "посмотреть листы перед выгрузкой, распечатать",
+                               disabledReason: scopePlans.isEmpty ? "Нужна хотя бы одна комната" : nil,
+                               palette: .teal) { openDrawings() }
+            }
+        }
+    }
+
+    /// Файлы для специалистов: собирает сервер, цена — на следующем листе до оплаты.
+    private var paidSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                sectionTitle("Для специалистов · платно")
+                Spacer(minLength: 6)
+                Text("цену покажем до оплаты").font(.footnote).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            VStack(spacing: 0) {
+                server(.ifc, title: "Полная модель (IFC)", subtitle: "для ArchiCAD и Revit: ещё мебель и сантехника", symbol: "building.2")
+                Divider().padding(.leading, 64)
+                server(.step, title: "Для цеха и станков (STEP)", subtitle: "точная 3D‑форма помещения, например для заказа мебели",
+                       symbol: "gearshape")
+            }
+            MWNote(text: paidNote)
+        }
+    }
+
+    /// Кому это нужно и где взять бесплатную модель IFC. Уже переведено.
+    private var paidNote: String {
+        "Обычно это просит проектировщик или производство. Если не просили — вам хватит бесплатных файлов выше.".tr + " "
+            + "Модель для архитектора (IFC) без мебели — бесплатно: «Открыть чертежи» → «Другие форматы».".tr
+    }
+
+    /// Просмотр листов: комната, из которой открыли, или весь объект.
+    private func openDrawings() {
+        if roomScope, let plan {
+            let name = [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". ")
+            drawings = DrawingRequest(source: .room(plan, plan.proposals.last), name: name, address: store.passport.address,
+                                      engineering: DrawingExport.engineering(store))
+        } else {
+            drawings = DrawingRequest.forObject(store)
+        }
+    }
+
+    // MARK: Плитки и получатели
+
+    /// Что внутри файла — строка под названием плитки. Уже переведено.
+    private func subtitle(_ format: Format) -> String {
+        switch format {
+        case .smeta: return docEstimate == nil ? "работы и материалы по комнатам".tr : "по документам; можно без цен".tr
+        case .csv: return "для Excel и Numbers".tr
+        case .drawings: return "листы с размерами — распечатать или отдать мастеру".tr
+        case .dxf: return "файл для проектировщика; не просили — берите PDF".tr
+        case .model: return "для iPhone (USDZ) и 3D‑программ (GLB)".tr
+        case .act: return "фото труб и проводов до закрытия стен".tr
+        }
+    }
+
+    /// Плитка‑галочка: значок формата слева, кружок выбора справа — видно, что плитку можно отметить.
     private func tile(_ format: Format) -> some View {
         let on = picked.contains(format)
         let disabled = format != .smeta && format != .csv && format != .act && scopePlans.isEmpty
         return Button {
             Haptics.selection()
             if on { picked.remove(format) } else { picked.insert(format) }
+            // Без «3D‑модели» ссылку не собрать — получатель возвращается на «Себе и другим».
+            if on && format == .model && recipient == .link { recipient = .other }
         } label: {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Theme.accent : Theme.panelRaised)
-                    Image(systemName: on ? "checkmark" : format.symbol).font(.subheadline.weight(.bold))
-                        .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top) {
+                    Image(systemName: format.symbol).font(.subheadline.weight(.bold))
+                        .foregroundStyle(on ? Theme.accentDeep : Theme.ink)
+                        .frame(width: 36, height: 36)
+                        .background(on ? Theme.panel : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    Spacer(minLength: 4)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(on ? Theme.accent : Theme.faint)
+                        .accessibilityHidden(true)
                 }
-                .frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(format.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(subtitle(format)).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(format.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle(format)).font(.caption).foregroundStyle(Theme.muted)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(on ? Theme.accentTint : Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75))
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
         .disabled(disabled)
@@ -183,18 +265,20 @@ struct ExportSendSheet: View {
     }
 
     /// IFC и STEP: собирает сервер за кредиты; цена и остаток — на следующем листе, до запуска.
-    private func server(_ format: CADExport.Format, subtitle: String, symbol: String) -> some View {
+    /// `title`, `subtitle` — русские ключи.
+    private func server(_ format: CADExport.Format, title: String, subtitle: String, symbol: String) -> some View {
         let disabled = scopePlans.isEmpty
         return Button { Haptics.tap(); cad = format } label: {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.title3).foregroundStyle(Theme.ink)
                     .frame(width: 48, height: 48).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(format.title).font(.headline).foregroundStyle(Theme.ink)
+                    Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.85)
                     Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                Text("кредиты").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
+                Text("платно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Theme.assistantTint, in: Capsule())
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
@@ -208,15 +292,18 @@ struct ExportSendSheet: View {
     }
 
     private var recipients: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let hasModel = picked.contains(.model)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(store.projectTeam) { member in
                     person(member)
                 }
-                circle(.link, symbol: "link", title: "Ссылка", subtitle: "на 3D, 30 дней")
-                    .disabled(!picked.contains(.model))
-                    .opacity(picked.contains(.model) ? 1 : 0.4)
-                circle(.other, symbol: "square.and.arrow.up", title: "Другое", subtitle: "почта, мессенджер")
+                // Ссылка отдаёт только 3D‑модель: без отмеченной «3D‑модели» под кружком — что сделать.
+                circle(.link, symbol: "link", title: "Ссылка на 3D",
+                       subtitle: hasModel ? "откроется в браузере, 30 дней" : "сначала отметьте «3D‑модель»")
+                    .disabled(!hasModel)
+                    .opacity(hasModel ? 1 : 0.6)
+                circle(.other, symbol: "square.and.arrow.up", title: "Себе и другим", subtitle: "в Файлы, почту, на печать")
             }
             .padding(.vertical, 4)
         }
@@ -244,6 +331,7 @@ struct ExportSendSheet: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .padding(.top, 5)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func circle(_ value: Recipient, symbol: String, title: String, subtitle: String) -> some View {
@@ -254,46 +342,78 @@ struct ExportSendSheet: View {
                     .frame(width: 60, height: 60)
                     .background(Theme.panelRaised, in: Circle())
                     .overlay(Circle().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
-                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+                    .lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 96)
+            .frame(width: 104)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .padding(.top, 5)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// Низ листа: что уйдёт, кнопка с действием по получателю и строка «что дальше».
     private var bottomBar: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(format: "Файлов: %lld".tr, picked.count)).font(.headline).foregroundStyle(Theme.ink)
-                Text("бесплатно").font(.subheadline).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 6)
-            Button { Task { await send() } } label: {
-                HStack(spacing: 8) {
-                    if busy { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "paperplane") }
-                    Text(sendTitle).lineLimit(1).minimumScaleFactor(0.8)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(countTitle).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("бесплатно").font(.subheadline).foregroundStyle(Theme.muted)
                 }
-                .font(.headline).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 22).frame(minHeight: 54)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.3), radius: 10, x: 0, y: 6)
+                Spacer(minLength: 6)
+                Button { Haptics.tap(); Task { await send() } } label: {
+                    HStack(spacing: 8) {
+                        if busy { ProgressView().tint(Theme.onAccent) } else { Image(systemName: sendSymbol) }
+                        Text(sendTitle).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .font(.headline).foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 22).frame(minHeight: 54)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .shadow(color: Theme.accent.opacity(0.3), radius: 10, x: 0, y: 6)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .disabled(busy || picked.isEmpty)
             }
-            .buttonStyle(PressScaleStyle(scale: 0.96))
-            .disabled(busy || picked.isEmpty)
+            Text(nextLine).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
         .background(Theme.background.opacity(0.96))
     }
 
+    private var memberName: String {
+        guard case .member(let id) = recipient else { return "" }
+        return store.projectTeam.first { $0.id == id }?.name ?? ""
+    }
+
+    /// Уже переведено.
+    private var countTitle: String {
+        recipient == .link ? "Ссылка на 3D · 30 дней".tr : String(format: "Файлов: %lld".tr, picked.count)
+    }
+
+    private var sendSymbol: String {
+        switch recipient {
+        case .member: return "paperplane"
+        case .link: return "link"
+        case .other: return "arrow.down.doc"
+        }
+    }
+
+    /// Уже переведено.
     private var sendTitle: String {
         switch recipient {
-        case .member(let id):
-            let name = store.projectTeam.first { $0.id == id }?.name ?? ""
-            return String(format: "Отправить: %@".tr, name)
-        case .link: return "Ссылка на 3D".tr
-        case .other: return "Отправить".tr
+        case .member: return String(format: "Отправить: %@…".tr, memberName)
+        case .link: return "Получить ссылку".tr
+        case .other: return "Выгрузить".tr
+        }
+    }
+
+    /// Что откроется после нажатия. Уже переведено.
+    private var nextLine: String {
+        switch recipient {
+        case .member: return String(format: "Дальше выберите мессенджер — текст для %@ уже добавлен".tr, memberName)
+        case .link: return "По ссылке откроется только 3D‑модель. Остальные файлы — через «Себе и другим»".tr
+        case .other: return "Дальше выберите: сохранить в «Файлы», распечатать или отправить".tr
         }
     }
 

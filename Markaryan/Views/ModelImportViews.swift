@@ -66,6 +66,16 @@ struct ModelImportSheet: View {
 
     static let units: [(Double, String)] = [(1, "м"), (0.01, "см"), (0.001, "мм"), (0.0254, "дюймы")]
 
+    /// Где стоит модель — одной строкой (русский ключ).
+    static func mountNote(_ mount: ImportedModels.Mount) -> String {
+        switch mount {
+        case .floor: return "Стоит на полу, как мебель"
+        case .wall: return "Висит на стене: бра, полка, картина"
+        case .ceiling: return "Висит под потолком, как люстра"
+        case .flat: return "Лежит плоско на полу, мебель встаёт сверху"
+        }
+    }
+
     init(url: URL, onPlace: @escaping (ImportedModels.Meta) -> Void) {
         self.url = url
         self.onPlace = onPlace
@@ -102,25 +112,33 @@ struct ModelImportSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
                 .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 if source != nil {
-                    Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте единицы файла; лежит на боку — «Поставить ровно».")
+                    Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте «В чём размеры в файле»; лежит на боку — «Поставить ровно».")
                         .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Название").font(.captionMedium).foregroundStyle(Theme.muted)
                         TextField("Название", text: $name).font(.body).foregroundStyle(Theme.ink).padding(14).fieldSurface(14)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Единицы файла").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                        Text("В чём размеры в файле").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         PillSegmented(selection: $unit, segments: Self.units.map { PillSegment($0.1, value: $0.0) }, style: .neutral)
                     }
-                    HStack(spacing: 8) {
-                        Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
-                            .buttonStyle(PremiumPressStyle())
-                        Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
-                            .buttonStyle(PremiumPressStyle())
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
+                                .buttonStyle(PremiumPressStyle())
+                            Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
+                                .buttonStyle(PremiumPressStyle())
+                        }
+                        Text("Каждое нажатие поворачивает на четверть оборота").font(.caption).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Где стоит").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         PillSegmented(selection: $mount, segments: ImportedModels.Mount.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
+                        // Чем места отличаются — меняется вместе с выбором.
+                        Text(Self.mountNote(mount).tr).font(.caption).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .animation(nil, value: mount)
                     }
                     PrimaryButton(title: "Поставить в комнату", icon: "plus.circle") { save() }
                         .disabled(saving)

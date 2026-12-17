@@ -6,20 +6,24 @@ import SwiftUI
 
 /// Размеры хрома студии.
 enum StudioChromeMetrics {
-    /// Кнопка рельса и верхних кнопок.
+    /// Верхние кнопки и «Отменить / Вернуть».
     static let button: CGFloat = 44
-    /// Ширина рельса справа.
-    static let railWidth: CGFloat = 52
+    /// Ячейка рельса: значок и подпись под ним (ширина — как у `MaketToolLabel`, высота ниже: рельс из семи ячеек
+    /// помещается на iPhone SE вместе с ползунком высоты камеры).
+    static let railCellWidth: CGFloat = 58
+    static let railCell: CGFloat = 48
+    /// Ширина рельса справа: ячейка и поля по 4 pt.
+    static let railWidth: CGFloat = railCellWidth + 8
     /// Полоса справа под рельс (рельс и отступы): меню предмета и подсказки туда не заходят.
-    static let railReserve: CGFloat = 72
+    static let railReserve: CGFloat = railWidth + 20
     /// Верхние кнопки (× и «Скажите, что сделать») с отступом под ними.
     static let topReserve: CGFloat = 56
     /// Скругление нижней карточки и листа.
     static let cardRadius: CGFloat = 26
 
-    /// Высота рельса из `count` кнопок.
+    /// Высота рельса из `count` ячеек.
     static func railHeight(_ count: Int) -> CGFloat {
-        CGFloat(count) * button + CGFloat(max(0, count - 1)) * 2 + 8
+        CGFloat(count) * railCell + CGFloat(max(0, count - 1)) * 2 + 8
     }
 
     /// Свёрнутая карточка вкладок — от нижнего края экрана: над полоской «домой», без неё — 8 pt.
@@ -30,114 +34,161 @@ enum StudioChromeMetrics {
 
 // MARK: - Рельс справа
 
-/// Вертикальная стеклянная капсула 52 pt с кнопками 44 pt.
+/// Вертикальная стеклянная плашка 66 pt с ячейками «значок + подпись». `scrollHeight` — весь рельс не помещается
+/// над листом: он такой высоты и прокручивается, а не прячется (nil — рельс целиком).
 struct StudioRail<Content: View>: View {
+    let scrollHeight: CGFloat?
     let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(scrollHeight: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.scrollHeight = scrollHeight
         self.content = content()
     }
 
     var body: some View {
+        Group {
+            if let scrollHeight {
+                ScrollView(.vertical, showsIndicators: false) { column }
+                    .frame(height: scrollHeight)
+            } else {
+                column
+            }
+        }
+        .frame(width: StudioChromeMetrics.railWidth)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var column: some View {
         VStack(spacing: 2) { content }
             .padding(4)
-            .frame(width: StudioChromeMetrics.railWidth)
-            .glassSurface(in: Capsule())
     }
 }
 
-/// Значок кнопки рельса: 44 × 44, нажимается вся площадь (для кнопок и меню).
+/// Ячейка рельса: значок сверху, подпись под ним (до 9 знаков, не влезает — мельчает), нажимается вся площадь
+/// (для кнопок и меню). `busy` — вместо значка крутилка.
 struct StudioRailIcon: View {
     let symbol: String
-    var tint: Color = Theme.ink
+    /// Русский ключ (или уже готовая строка: «Этаж 2»).
+    let caption: String
+    let tint: Color
+    let enabled: Bool
+    let busy: Bool
+    /// Подпись 10 pt; с крупным шрифтом системы растёт до 12 pt — ячейка остаётся того же размера.
+    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10
+
+    init(symbol: String, caption: String, tint: Color = Theme.ink, enabled: Bool = true, busy: Bool = false) {
+        self.symbol = symbol
+        self.caption = caption
+        self.tint = tint
+        self.enabled = enabled
+        self.busy = busy
+    }
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: StudioChromeMetrics.button, height: StudioChromeMetrics.button)
-            .contentShape(Rectangle())
+        VStack(spacing: 2) {
+            Group {
+                if busy {
+                    ProgressView().controlSize(.small).tint(Theme.accent)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(enabled ? tint : Theme.faint)
+                }
+            }
+            .frame(height: 22)
+            .accessibilityHidden(true)
+            Text(caption.tr)
+                .font(.system(size: min(captionSize, 12), weight: .semibold))
+                .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 2)
+        .frame(width: StudioChromeMetrics.railCellWidth, height: StudioChromeMetrics.railCell)
+        .contentShape(Rectangle())
     }
 }
 
-/// Кнопка рельса со значком. `label` — русский ключ для VoiceOver.
+/// Кнопка рельса: значок и подпись. `label` — русский ключ для VoiceOver, если он длиннее подписи
+/// («ИИ‑дизайн комнаты» у «Дизайна»); nil — читается подпись.
 struct StudioRailButton: View {
     let symbol: String
-    let label: String
-    var enabled = true
+    let caption: String
+    let label: String?
+    let tint: Color
+    let enabled: Bool
+    let busy: Bool
     let action: () -> Void
+
+    init(symbol: String, caption: String, label: String? = nil, tint: Color = Theme.ink, enabled: Bool = true,
+         busy: Bool = false, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.caption = caption
+        self.label = label
+        self.tint = tint
+        self.enabled = enabled
+        self.busy = busy
+        self.action = action
+    }
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            StudioRailIcon(symbol: symbol, tint: enabled ? Theme.ink : Theme.faint)
+            StudioRailIcon(symbol: symbol, caption: caption, tint: tint, enabled: enabled, busy: busy)
         }
         .buttonStyle(PressScaleStyle(scale: 0.88))
         .disabled(!enabled)
-        .accessibilityLabel(Text(label.tr))
+        .accessibilityLabel(Text((label ?? caption).tr))
     }
 }
 
-/// 2D/3D: залитый акцентом круг. Подпись — куда переключит: в 2D «3D», в 3D и снаружи — «2D».
-struct StudioModeToggle: View {
-    /// «3D» или «2D».
-    let target: String
-    var enabled = true
-    let action: () -> Void
-
-    var body: some View {
-        Button { Haptics.selection(); action() } label: {
-            Text(verbatim: target)
-                .font(.system(size: 14.5, weight: .heavy))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 42, height: 42)
-                .background(Theme.accentGradient, in: Circle())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 6, x: 0, y: 3)
-                .frame(width: StudioChromeMetrics.button, height: StudioChromeMetrics.button)
-                .contentShape(Circle())
-                .opacity(enabled ? 1 : 0.45)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.9))
-        .disabled(!enabled)
-        .accessibilityLabel(Text(LocalizedStringKey(target == "3D" ? "Показать в 3D" : "2D‑план")))
-    }
-}
-
-/// Итог сметы под «₽» на рельсе: «940», «184 т», «1,2 млн» (в английском — «1.2M»: разделитель — как у чисел приложения).
+/// Итог сметы на рельсе: «940», «184 тыс», «1,2 млн» (в английском — «1.2M»: разделитель — как у чисел приложения).
 enum StudioRailMoney {
     static func compact(_ value: Double) -> String {
         guard value.isFinite, value >= 1 else { return "" }
         if value >= 1_000_000 { return String(format: "%@ млн".tr, StudioNumber.decimal(value / 1_000_000, digits: 1)) }
-        if value >= 1000 { return String(format: "%lld т".tr, Int((value / 1000).rounded())) }
+        if value >= 1000 { return String(format: "%lld тыс".tr, Int((value / 1000).rounded())) }
         return String(Int(value.rounded()))
     }
 }
 
-/// «Смета» на рельсе: знак валюты сметы и короткий итог под ним (зелёным).
+/// «Смета» на рельсе: сверху итог («184 тыс», зелёным), пока смета пустая — знак валюты; снизу подпись «Смета».
 struct StudioRailEstimate: View {
     let total: Double
     var enabled = true
     let action: () -> Void
+    /// Подпись — как у остальных ячеек рельса.
+    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10
 
     private var short: String { StudioRailMoney.compact(total) }
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 0) {
-                // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
-                Text(verbatim: CalculationEngine.currencySymbol).font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                if !short.isEmpty {
-                    Text(short).font(.system(size: 9.5, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(enabled ? Theme.accent : Theme.faint)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+            VStack(spacing: 2) {
+                Group {
+                    if short.isEmpty {
+                        // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
+                        Text(verbatim: CalculationEngine.currencySymbol).font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(enabled ? Theme.ink : Theme.faint)
+                    } else {
+                        Text(short).font(.system(size: 12, weight: .heavy)).monospacedDigit()
+                            .foregroundStyle(enabled ? Theme.accent : Theme.faint)
+                    }
                 }
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(height: 22)
+                Text("Смета")
+                    .font(.system(size: min(captionSize, 12), weight: .semibold))
+                    .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: StudioChromeMetrics.button, height: StudioChromeMetrics.button)
+            .padding(.horizontal, 2)
+            .frame(width: StudioChromeMetrics.railCellWidth, height: StudioChromeMetrics.railCell)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.88))
         .disabled(!enabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(Text("Смета"))
         .accessibilityValue(Text(total >= 1 ? StudioMoney.full(total) : ""))
     }
@@ -201,15 +252,17 @@ struct StudioVoiceCapsule: View {
     }
 }
 
-// MARK: - «2D | 3D | Снаружи» над рендером
+// MARK: - «2D | 3D | Снаружи» в верхней строке
 
-/// Белая капсула режимов в строке «Снимок этого вида»: сегменты 36 pt (касание — во всю высоту 44 pt), выбранный —
-/// зелёный. Ширина — сколько осталось в строке.
+/// Белая капсула режимов в верхней строке студии (всегда на виду, и над рендером): сегменты 36 pt (касание — во всю
+/// высоту 44 pt), выбранный — зелёный, видно, где вы сейчас. Ширина — сколько осталось в строке.
 struct StudioModeSegment: View {
     struct Item: Identifiable, Equatable {
         let id: String
         /// Русский ключ («2D», «3D», «Снаружи»).
         let title: String
+        /// Русский ключ для VoiceOver («2D‑план»); nil — читается `title`.
+        var label: String? = nil
     }
 
     let items: [Item]
@@ -260,6 +313,7 @@ struct StudioModeSegment: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text((item.label ?? item.title).tr))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -582,19 +636,24 @@ struct StudioBottomSheet<Content: View>: View {
 // MARK: - Строка состояния слева сверху: «Стены закреплены», «Мебель скрыта · Показать», пример
 
 /// Стеклянная капсула состояния под верхними кнопками: значок, текст и (необязательно) действие акцентом.
-/// Касание всей капсулы — действие.
+/// Касание всей капсулы — действие. `busy` — идёт работа («Готовим чертежи…»): вместо значка крутилка.
 struct StudioStatusChip: View {
     let icon: String
     let text: String
     /// Русский ключ действия справа («Показать»); nil — только текст.
     var action: String? = nil
     var hint: String? = nil
+    var busy = false
     let run: () -> Void
 
     var body: some View {
         Button { Haptics.tap(); run() } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+                if busy {
+                    ProgressView().controlSize(.mini).tint(Theme.accent)
+                } else {
+                    Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+                }
                 Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 if let action {
                     Text(verbatim: "·").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
@@ -658,8 +717,8 @@ struct StudioObjectMenuLayer: View {
     var more: () -> Void
     @ObservedObject private var anchor = StudioAnchor.shared
 
-    /// Размер тёмного меню (3 кнопки, черта, «ещё»).
-    static let size = CGSize(width: 228, height: 44)
+    /// Размер тёмного меню: пять кнопок «значок + подпись» (по 54 pt) с полями.
+    static let size = CGSize(width: 290, height: 58)
 
     var body: some View {
         GeometryReader { geo in

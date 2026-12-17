@@ -60,6 +60,8 @@ struct RoomScanLiveSnapshot: @unchecked Sendable {
 struct RoomScanView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// Скан открыт окном поверх другого экрана (не с «Дома») — тогда другие способы оттуда не открыть.
+    @Environment(\.isPresented) private var isPresented
     @State private var phase: Phase = .intro
     @State private var showHelp = false
     @State private var command = ScanCommand(action: .run, token: 0)
@@ -89,10 +91,10 @@ struct RoomScanView: View {
     #endif
     /// Детали, найденные прямо во время скана (лидар каждые ~2,5 с, ИИ в паре с ним), вопросы о них и отметки человека.
     @StateObject private var live = RoomScanLive()
-    /// «Отметить»: крестик в центре и выбор вида (или колонна); 8 с без выбора — закрывается.
+    /// «Отметить деталь»: крестик в центре и выбор вида (или колонна); 8 с без выбора — закрывается.
     @State private var aiming = false
     @State private var aimToken = 0
-    /// Подпись на камере, которой коснулись: «Верно / Убрать / Это другое»; `repicking` — выбор другого вида.
+    /// Подпись на камере, которой коснулись: «Верно / Убрать / Выбрать другое»; `repicking` — выбор другого вида.
     @State private var picked: UUID?
     @State private var repicking = false
     /// «Отмечено: арка» с «Отменить» — 4 с.
@@ -115,6 +117,15 @@ struct RoomScanView: View {
     @State private var confirmColorEarly = false
     /// Скан закрыт: опоздавший результат RoomPlan уже не нужен.
     @State private var closed = false
+    /// «Без скана»: лист с другими способами получить комнату.
+    @State private var showOtherWays = false
+    /// Вопрос с камеры скана: включить или выключить ИИ‑помощника прямо во время скана.
+    @State private var showAIChoice = false
+    /// «Переснять комнату N» между комнатами: сохранённая комната удаляется — сначала спросить.
+    @State private var confirmRescanLast = false
+    /// Подсказка «подписи на камере нажимаются» — один раз, при первой находке, не дольше 6 с.
+    @AppStorage("scanLabelHintSeen") private var labelHintSeen = false
+    @State private var labelHint = false
 
     /// `color` — досъёмка для 3D‑модели после скана RoomPlan (в той же AR‑сессии).
     enum Phase { case intro, scanning, color, processing, review, between }
@@ -152,6 +163,25 @@ struct RoomScanView: View {
             .confirmationDialog("Закрыть скан? Текущая комната не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
                 Button("Закрыть", role: .destructive) { closeNow() }
                 Button("Продолжить", role: .cancel) {}
+            } message: {
+                // Комнаты квартиры, сохранённые раньше, остаются: после закрытия откроется их план.
+                if !saved.isEmpty {
+                    Text(String(format: "Уже сохранённые комнаты (%lld) останутся — после закрытия откроется их план.".tr, saved.count))
+                }
+            }
+            // ИИ‑помощник с камеры: движок читает переключатель на каждом такте — включается и выключается сразу.
+            .confirmationDialog("ИИ‑помощник", isPresented: $showAIChoice, titleVisibility: .visible) {
+                if aiOn {
+                    Button("Выключить ИИ") { aiDetails = false }
+                    Button("Отмена", role: .cancel) {}
+                } else if AIConsent.shared.isGranted {
+                    Button("Включить ИИ (платно)") { aiDetails = true }
+                    Button("Отмена", role: .cancel) {}
+                } else {
+                    Button("Понятно", role: .cancel) {}
+                }
+            } message: {
+                Text(aiChoiceMessage)
             }
             // «Готово» на досъёмке ждало плана и подсчёта снятого — они готовы.
             .onChange(of: capture3D.measured) { _, ready in if ready, colorDone { finishColor() } }
@@ -208,7 +238,8 @@ struct RoomScanView: View {
             case .processing: processing.hidesAssistantOrb().transition(.opacity)
             case .review:
                 if let review {
-                    ScanReviewView(model: review, onSave: { commit($0) }, onRescan: { rescanCurrent() })
+                    ScanReviewView(model: review, onSave: { commit($0) }, onRescan: { rescanCurrent() }, onClose: { close() },
+                                   rescanNote: aiOn ? "ИИ‑разбор этой комнаты оплачивается заново.".tr : nil, footnote: reviewFootnote)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             case .between: between.transition(.opacity)
@@ -221,41 +252,31 @@ struct RoomScanView: View {
 
     private var intro: some View {
         ScanGuideView(kind: .room, compact: guideSeen, hasLiDAR: isSupported,
-                      startTitle: isSupported ? "Начать скан" : "Открыть контур в AR",
+                      startTitle: isSupported ? "Начать скан" : "Обвести пол камерой",
                       onClose: { close() },
                       onStart: { isSupported ? start() : openARContour() },
-                      onManual: isSupported ? { openARContour() } : nil) {
+                      onManual: isSupported ? { showOtherWays = true } : nil,
+                      title: introTitle,
+                      showsGuide: isSupported, extrasFirst: true, startNote: startNote,
+                      manualTitle: "Без скана", manualIcon: "square.grid.2x2") {
             introExtras
         }
+        .sheet(isPresented: $showOtherWays) { otherWaysSheet }
     }
 
     private var introExtras: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("iPhone Pro сканирует комнату: стены, окна, двери и мебель. Получите точный план сверху с размерами, 3D‑модель и дизайн‑проект от ИИ прямо по этой планировке.")
-                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if modelAvailable { variantPicker }
-            if isSupported, BillingCenter.shared.credits(for: "vision") != nil {
-                // ИИ в паре с лидаром — платный: цена до начала скана, а не после списания.
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(isOn: $aiDetails) {
-                        Text("ИИ в паре с лидаром").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                    }
-                    .tint(Theme.accent)
-                    // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
-                    // И при открытии экрана, если переключатель включён с прошлого раза (до согласия или после его отзыва).
-                    // Включили сами — спросить и сразу после «Не сейчас» (иначе переключатель 10 с молча выключался).
-                    .onChange(of: aiDetails, initial: true) { _, on in
-                        guard on, !AIConsent.shared.isGranted else { return }
-                        Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
-                    }
-                    Text("Прямо во время скана ИИ смотрит на находки лидара: говорит, что это (арка, короб, балка, стояк), и находит то, чего лидар не видит. Платно: до 2 разборов на комнату — во время скана и после, «Переснять» — заново. Выключено — только лидар, кредиты не тратятся.")
-                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
-                        PaidNote(kind: "vision")
-                    }
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+            if isSupported {
+                Text(LocalizedStringKey(modelAvailable ? "Выберите, что снять, — и начинайте. Скан бесплатный."
+                                                       : "iPhone Pro снимает комнату: стены, окна, двери и мебель. Скан бесплатный."))
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                if modelAvailable { variantPicker }
+                if showsAICard { aiCard }
+            } else {
+                // Без датчика глубины инструкция скана не подходит — сразу способы, которые работают на этом iPhone.
+                Text("Точный скан делает iPhone Pro (12 Pro и новее) — у него есть датчик глубины (LiDAR). На этом iPhone комнату можно получить так:")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                otherWaysList(inSheet: false)
             }
             // Скан комнаты (модель USDZ, кадры для деталей) — несколько сотен МБ, не 1,5 ГБ как у обхода дома.
             ForEach(HouseScanPrecheck.issues(need: 500_000_000, purpose: "для скана комнаты"), id: \.self) { issue in
@@ -263,12 +284,166 @@ struct RoomScanView: View {
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            if !isSupported {
-                InfoNote(text: "Для скана нужен iPhone Pro (начиная с iPhone 12 Pro). На этом iPhone постройте план по углам пола: AR‑студия → «Площадь» → обойдите углы → «Сохранить как план».")
-            }
             if let error { errorLabel(error) }
         }
     }
+
+    /// Без датчика глубины экран не про скан, а про другие способы.
+    private var introTitle: String? { isSupported ? nil : "Комната без iPhone Pro" }
+
+    /// Карточка ИИ‑помощника есть, только если сервер прислал цену разбора.
+    private var showsAICard: Bool { isSupported && BillingCenter.shared.credits(for: "vision") != nil }
+
+    /// ИИ‑помощник работает: переключатель включён и согласие на ИИ дано.
+    private var aiOn: Bool { aiDetails && AIConsent.shared.isGranted }
+
+    /// Номера у карточек выбора — только когда на экране обе.
+    private var numberedIntro: Bool { modelAvailable && showsAICard }
+
+    /// Заголовок карточки выбора перед сканом: номер (если карточек две) и вопрос.
+    private func introHeader(_ title: String, number: Int?) -> some View {
+        HStack(spacing: 8) {
+            if let number {
+                Text(verbatim: String(number)).font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+            }
+            Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Что выбрано перед стартом — строкой над «Начать скан» (только из того, что на экране есть).
+    private var startNote: String? {
+        guard isSupported, modelAvailable || showsAICard else { return nil }
+        var parts: [String] = [modelAvailable && variant == RoomScanVariant.model.rawValue ? "план + 3D".tr : "план".tr]
+        if showsAICard { parts.append(aiDetails ? "ИИ включён · платно".tr : "ИИ выключен".tr) }
+        return String(format: "Снимаем: %@".tr, parts.joined(separator: " · "))
+    }
+
+    /// ИИ‑помощник — платный: цена и что он даёт — до начала скана, а не после списания.
+    private var aiCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            introHeader("ИИ — по желанию", number: numberedIntro ? 2 : nil)
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $aiDetails) {
+                    Label {
+                        Text("ИИ‑помощник").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    } icon: {
+                        Image(systemName: "sparkles").foregroundStyle(Theme.assistant)
+                    }
+                }
+                .tint(Theme.accent)
+                // Согласие на ИИ — сейчас, до скана: иначе окно откроет первая пачка кадров посреди скана, поверх камеры.
+                // И при открытии экрана, если переключатель включён с прошлого раза (до согласия или после его отзыва).
+                // Включили сами — спросить и сразу после «Не сейчас» (иначе переключатель 10 с молча выключался).
+                .onChange(of: aiDetails, initial: true) { _, on in
+                    guard on, !AIConsent.shared.isGranted else { return }
+                    Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
+                }
+                HStack(spacing: 6) {
+                    StatusTag("Платно", kind: .assistant, icon: "sparkles")
+                    Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
+                    PaidNote(kind: "vision")
+                }
+                aiLine("Что даёт: подписывает находки (арка, короб, балка, стояк) и находит то, что датчик iPhone пропустил.", icon: "text.viewfinder")
+                aiLine("До 2 разборов на комнату: во время скана и после него. «Переснять» — разборы заново.", icon: "number.circle")
+                aiLine(aiDetails ? "Включено: ИИ смотрит кадры во время скана и после него."
+                                 : "Выключено — скан бесплатный, план и размеры получатся и без ИИ.",
+                       icon: aiDetails ? "sparkles" : "checkmark.seal")
+                Text("Работает вместе с датчиком глубины iPhone (раньше — «ИИ в паре с лидаром»).")
+                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+        }
+    }
+
+    private func aiLine(_ text: String, icon: String) -> some View {
+        Label {
+            Text(text.tr).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
+        }
+    }
+
+    // MARK: Другие способы получить комнату
+
+    /// Способы без скана: на iPhone без датчика глубины — вместо инструкции, на iPhone Pro — листом «Без скана».
+    /// Скан открыт не с «Дома» — способы с «Дома» видны, но с причиной (открыть их отсюда нельзя).
+    private func otherWaysList(inSheet: Bool) -> some View {
+        let away: String? = canLeave ? nil : "Этот способ — на «Доме»: закройте скан и выберите его там."
+        return VStack(spacing: 10) {
+            MaketChoiceCard(symbol: "dot.circle.viewfinder", title: "Обвести пол камерой",
+                            detail: "Пройдите по углам пола и поставьте точку в каждом — получится план. Окна и двери добавите потом.",
+                            badge: "бесплатно", badgeKind: .success, palette: .teal) {
+                otherWay(inSheet) { openARContour() }
+            }
+            MaketChoiceCard(symbol: "ruler", title: "Ввести размеры",
+                            detail: "Форма комнаты, длины стен, окна и двери — без камеры.",
+                            badge: "бесплатно", badgeKind: .success, disabledReason: away, palette: .amber) {
+                otherWay(inSheet) { leave(to: "maket.manual") }
+            }
+            MaketChoiceCard(symbol: "doc.viewfinder", title: "План по фото",
+                            detail: "Есть план от застройщика, БТИ или от руки — ИИ найдёт на нём комнаты, стены, окна и двери.",
+                            badge: "ИИ", badgeKind: .assistant, disabledReason: away, priceKind: planPhotoPrice, palette: .blue) {
+                otherWay(inSheet) { leave(to: "maket.planPhoto") }
+            }
+            MaketChoiceCard(symbol: "camera.aperture", title: "Размеры по фото",
+                            detail: "1–3 фото комнаты из угла — ИИ оценит длину, ширину и высоту. Получится прямоугольная комната, точность ±5–10 %.",
+                            badge: "ИИ", badgeKind: .assistant, disabledReason: away, priceKind: "vision", palette: .violet) {
+                otherWay(inSheet) { leave(to: "photoRoom") }
+            }
+        }
+    }
+
+    /// Лист «Без скана» на iPhone Pro: те же способы, что на iPhone без датчика.
+    private var otherWaysSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Если сканировать неудобно — четыре других способа получить комнату:")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    otherWaysList(inSheet: true)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+            }
+            .screenBackground()
+            .navigationTitle("Комната без скана")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { showOtherWays = false } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(Theme.Radius.sheet)
+        .helperScreen("Комната без скана")
+    }
+
+    /// Из листа — сначала закрыть его, потом идти дальше (иначе окно скана закрывается под открытым листом).
+    private func otherWay(_ inSheet: Bool, _ action: @escaping () -> Void) {
+        guard inSheet else { action(); return }
+        showOtherWays = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            action()
+        }
+    }
+
+    /// Способ открывает «Дом»: скан закрывается, функция открывается, когда окно уже закрыто.
+    private func leave(to feature: String) {
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            HelperCenter.shared.pendingFeature = feature
+        }
+    }
+
+    /// Скан открыт с «Дома» (или показан сам по себе): способы «Дома» открываются отсюда.
+    private var canLeave: Bool { store.showRoomScan || !isPresented }
+
+    /// «План по фото» списывает цену `planPhoto`, а если её нет на сервере — `json`.
+    private var planPhotoPrice: String { BillingCenter.shared.credits(for: "planPhoto") != nil ? "planPhoto" : "json" }
 
     private func errorLabel(_ text: String) -> some View {
         Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger)
@@ -312,46 +487,33 @@ struct RoomScanView: View {
         if modelScan { capture3D.beginRoom() }
     }
 
-    /// Что снять: «План и размеры» или «План + 3D как есть» — что получится и зачем.
+    /// Что снять: «План и размеры» или «План + 3D как есть» — что получится, сколько стоит и сколько времени.
     private var variantPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Что снять").font(.captionMedium).foregroundStyle(Theme.muted)
-            variantRow(.plan, icon: "square.dashed", palette: .slate, title: "План и размеры",
-                       detail: "Точный план сверху: стены, окна, двери, мебель. Для сметы, отделки и дизайна.")
-            variantRow(.model, icon: "cube.transparent", palette: .teal, title: "План + 3D как есть",
-                       detail: "Как обход дома: на камере растёт сетка лидара, рядом — сколько снято. Получится точный план и цветная 3D‑модель комнаты как есть: мебель и техника — отдельными слоями, их можно скрыть. Людей и лишнее движение в модель не берём.")
-            if variant == RoomScanVariant.model.rawValue {
-                Text("Для чего: показать комнату «до», сверить ремонт с тем, что было, отдать точный макет дизайнеру или в 3D‑студию. Что не снято — покажу оранжевым прямо на стенах. Всё считается на iPhone — кадры никуда не уходят.")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
+            introHeader("Что снять", number: numberedIntro ? 1 : nil)
+            MaketChoiceList(variantChoices, selection: $variant)
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
     }
 
-    private func variantRow(_ value: RoomScanVariant, icon: String, palette: IconPalette, title: String, detail: String) -> some View {
-        let selected = variant == value.rawValue
-        return Button {
-            Haptics.selection()
-            variant = value.rawValue
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(icon, palette: palette, size: 42, selected: selected)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                    Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(selected ? Theme.accent : Theme.muted.opacity(0.5))
-            }
-        }
-        .buttonStyle(PremiumPressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    private var variantChoices: [MaketChoice<String>] {
+        [
+            MaketChoice(id: RoomScanVariant.plan.rawValue, symbol: "square.dashed", title: "План и размеры",
+                        detail: "Точный план сверху: стены, окна, двери, мебель. Хватит для сметы, отделки и дизайна. Около 2 минут на комнату.",
+                        badge: "бесплатно", badgeKind: .success, palette: .slate),
+            MaketChoice(id: RoomScanVariant.model.rawValue, symbol: "cube.transparent", title: "План + 3D как есть",
+                        detail: "Тот же план и цветная 3D‑копия комнаты с мебелью — показать «до» или отдать дизайнеру. Дольше: нужно обвести камерой все стены, пол и потолок.",
+                        badge: "бесплатно", badgeKind: .success, palette: .teal)
+        ]
     }
 
+    /// «Обвести пол камерой»: AR‑рулетка открывается сразу на замере площади — точки по углам пола дают план.
     private func openARContour() {
         dismiss()
-        Task { try? await Task.sleep(for: .milliseconds(500)); store.showAR = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            store.arStartsWithArea = true
+            store.showAR = true
+        }
     }
 
     /// Closing after some rooms keeps them and opens what was scanned.
@@ -378,6 +540,7 @@ struct RoomScanView: View {
         picked = nil
         repicking = false
         marked = nil
+        labelHint = false
         live.reset()
     }
 
@@ -400,8 +563,10 @@ struct RoomScanView: View {
                           progress: modelScan && capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
                 CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
             }
-            HStack {
-                Spacer()
+            // Что снимаем и включён ли ИИ — видно всё время; ИИ переключается прямо здесь.
+            HStack(spacing: 8) {
+                scanStatus
+                Spacer(minLength: 0)
                 TorchButton()
             }
             TimelineView(.periodic(from: scanStarted, by: 1)) { context in
@@ -413,6 +578,10 @@ struct RoomScanView: View {
             if !live.features.isEmpty {
                 RoomScanLiveStrip(features: live.features, fresh: live.fresh)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if labelHint, live.question == nil, picked == nil, !aiming {
+                ScanCoachPill(text: "Подписи на камере нажимаются: коснитесь, чтобы подтвердить, убрать или исправить.", icon: "hand.tap")
+                    .padding(.horizontal, 6).transition(.opacity)
             }
             Spacer()
             if let marked {
@@ -439,21 +608,21 @@ struct RoomScanView: View {
                         Spacer()
                     }
                 }
-                // Панель как в макете: что снято → «Деталь · Готово · Назад» → цена и точность.
+                // Панель как в макете: что снято → «Отметить деталь · Готово · Убрать последнюю» → «Следующая комната»
+                // и чем она отличается от «Готово».
                 VStack(spacing: 14) {
                     ScanProgressChips(walls: counts.walls, windows: counts.windows, doors: counts.doors)
                     HStack {
-                        ScanSmallControl(title: "Деталь", icon: "plus") { startAim() }
+                        ScanSmallControl(title: "Отметить деталь", icon: "plus") { startAim() }
                         Spacer()
                         ScanShutterButton(title: "Готово", size: 60) { finishRoom(next: false) }
                         Spacer()
-                        ScanSmallControl(title: "Назад", icon: "arrow.uturn.backward", disabled: live.features.isEmpty) {
-                            if let last = live.features.last { live.remove(last.id) }
-                        }
+                        ScanSmallControl(title: "Убрать последнюю", icon: "delete.left", disabled: live.features.isEmpty) { removeLast() }
                     }
                     ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
-                    Text("Скан бесплатный · точность около 1 см").font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.65)).frame(maxWidth: .infinity)
+                    Text("Одна комната — «Готово». Квартира — «Следующая комната»: скан не закроется, комнаты сами встанут на общий план.")
+                        .font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.65))
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
                 .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
@@ -463,6 +632,19 @@ struct RoomScanView: View {
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         // Пока открыт крестик, меню подписи или «Отмечено» — новых вопросов нет.
         .onChange(of: aiming || picked != nil || marked != nil, initial: true) { _, busy in live.questionsPaused = busy }
+        // Первая находка — один раз подсказать, что её подпись на камере можно нажать.
+        .onChange(of: live.features.isEmpty) { _, empty in
+            if !empty, !labelHintSeen { labelHint = true }
+        }
+        .task(id: labelHint) {
+            guard labelHint else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled {
+                labelHint = false
+                labelHintSeen = true
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: labelHint)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: aiming)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: picked)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: marked)
@@ -471,24 +653,100 @@ struct RoomScanView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: capture3D.measured)
     }
 
+    // MARK: Режим и ИИ над камерой
+
+    /// «Снимаем: план» и «ИИ включён · платно» / «ИИ выключен · бесплатно»; на узком экране — короче.
+    private var scanStatus: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                modeCapsule(short: false)
+                aiCapsule(short: false)
+            }
+            HStack(spacing: 6) {
+                modeCapsule(short: true)
+                aiCapsule(short: true)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                modeCapsule(short: true)
+                aiCapsule(short: true)
+            }
+        }
+    }
+
+    /// Что снимает этот скан — выбрано на первом экране, на ходу не меняется.
+    private func modeCapsule(short: Bool) -> some View {
+        let full = modelScan ? "Снимаем: план + 3D" : "Снимаем: план"
+        let title = short ? (modelScan ? "План + 3D" : "План") : full
+        return Label(title.tr, systemImage: modelScan ? "cube.transparent" : "square.dashed")
+            .font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+            .padding(.horizontal, 10).frame(minHeight: 32)
+            .glassSurface(in: Capsule(), tone: .dark)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(full.tr))
+    }
+
+    /// ИИ‑помощник: включён ли сейчас и сколько стоит; касание — включить или выключить. Нет цены разбора — нет и капсулы.
+    @ViewBuilder private func aiCapsule(short: Bool) -> some View {
+        if BillingCenter.shared.credits(for: "vision") != nil {
+            let on = aiOn
+            let full = on ? "ИИ включён · платно" : "ИИ выключен · бесплатно"
+            let title = short ? (on ? "ИИ · платно" : "Без ИИ") : full
+            Button { Haptics.tap(); showAIChoice = true } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").font(.caption.weight(.bold))
+                    Text(title.tr).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 10).frame(minHeight: 32)
+                .background(on ? Theme.assistant.opacity(0.55) : Color.clear, in: Capsule())
+                .glassSurface(in: Capsule(), tone: .dark)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+            .tapArea(6)
+            .accessibilityLabel(Text(full.tr))
+            .accessibilityHint(Text("Включить или выключить ИИ‑помощника"))
+        }
+    }
+
+    /// Пояснение в вопросе про ИИ: цена и что без ИИ; без согласия на ИИ — где его включить.
+    private var aiChoiceMessage: String {
+        let price = "Платно: до 2 разборов на комнату. Без ИИ скан бесплатный — план и размеры получатся.".tr
+        guard !aiOn, !AIConsent.shared.isGranted else { return price }
+        return price + "\n" + "ИИ включается на первом экране скана — до «Начать скан».".tr
+    }
+
+    /// «Убрать последнюю»: последняя находка убирается, на камере видно, что именно.
+    private func removeLast() {
+        guard let last = live.features.last else { return }
+        let name = last.displayTitle.lowercased()
+        live.remove(last.id)
+        marked = RoomScanMarkToast(id: last.id, text: String(format: "Убрано: %@".tr, name), removal: true)
+    }
+
     // MARK: Вопрос о находке
 
     /// Лидар не уверен или ИИ с ним не согласен — вопрос о находке на камере (её подпись подсвечена). Скан не ждёт ответа:
     /// без ответа карточка закрывается сама, находка остаётся «проверить» на проверке скана.
     private func questionCard(_ q: ScanQuestion) -> some View {
-        let lidarName = q.kind.title.tr.lowercased()
+        let sensorName = q.kind.title.tr.lowercased()
         let header: String
         var detail: String?
         switch q.reason {
         case .unsure:
-            header = String(format: "Лидар: %@ — верно?".tr, lidarName)
+            header = String(format: "Это %@ — верно?".tr, sensorName)
         case .furniture:
-            header = String(format: "Лидар: %@ — верно?".tr, lidarName)
-            detail = "ИИ: похоже на мебель".tr
+            header = String(format: "Это %@ — верно?".tr, sensorName)
+            detail = "ИИ считает, что это мебель".tr
         case .disagree:
             header = "Что это?".tr
-            let ai = q.alternative.map { $0.title.tr.lowercased() } ?? q.aiTitle ?? "Другое".tr.lowercased()
-            detail = String(format: "Лидар: %@ · ИИ: %@".tr, lidarName, ai)
+            // ИИ назвал не вид из списка («Встроенный шкаф») — кнопки для него нет, его версия — в пояснении.
+            if q.alternative == nil, let aiName = q.aiTitle, !aiName.isEmpty {
+                detail = String(format: "Датчик: %@, ИИ: «%@». Если прав ИИ — «Выбрать другое»".tr, sensorName, aiName)
+            } else {
+                detail = "Датчик и ИИ назвали по‑разному — выберите, что там на самом деле".tr
+            }
         }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -497,7 +755,8 @@ struct RoomScanView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(header).font(.subheadline.weight(.semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     if let detail {
-                        Text(detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                        Text(detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
@@ -505,22 +764,27 @@ struct RoomScanView: View {
             }
             HStack(spacing: 8) {
                 if q.reason == .disagree {
-                    // Вид лидара или вид ИИ — одним касанием.
-                    answerButton(q.kind.title.tr, icon: q.kind.symbol, primary: true) { answer { live.confirm(q.feature) } }
+                    // Вид датчика или вид ИИ — одним касанием; на каждой кнопке — чья это версия, ни одна не выделена.
+                    answerButton(q.kind.title.tr, icon: q.kind.symbol, caption: "так считает датчик") { answer { live.confirm(q.feature) } }
                     if let alternative = q.alternative {
-                        answerButton(alternative.title.tr, icon: alternative.symbol) { answer { live.change(q.feature, to: alternative) } }
+                        answerButton(alternative.title.tr, icon: alternative.symbol, caption: "так считает ИИ") {
+                            answer { live.change(q.feature, to: alternative) }
+                        }
                     }
                 } else {
                     answerButton("Да", icon: "checkmark", primary: true) { answer { live.confirm(q.feature) } }
                 }
                 answerButton("Убрать", icon: "trash") { answer { live.remove(q.feature) } }
-                answerButton("Другое", icon: "arrow.triangle.2.circlepath") {
+                answerButton("Выбрать другое", icon: "arrow.triangle.2.circlepath") {
                     answer {
                         picked = q.feature
                         repicking = true
                     }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            Text("Не ответите — пометим «проверить», решите после скана")
+                .font(.caption2).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
@@ -536,16 +800,22 @@ struct RoomScanView: View {
         live.closeQuestion()
     }
 
-    /// Кнопка ответа: значок над подписью — четыре в ряд помещаются и на узком экране.
-    private func answerButton(_ title: String, icon: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
+    /// Кнопка ответа: значок над подписью — четыре в ряд помещаются и на узком экране. `caption` — чья это версия
+    /// (русский ключ); кнопки ряда одной высоты.
+    private func answerButton(_ title: String, icon: String, caption: String? = nil, primary: Bool = false,
+                              action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Image(systemName: icon).font(.body.weight(.semibold))
                 Text(title.tr).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
                     .lineLimit(2).minimumScaleFactor(0.75)
+                if let caption {
+                    Text(caption.tr).font(.caption2).foregroundStyle(Color.white.opacity(0.7)).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.75)
+                }
             }
             .foregroundStyle(primary ? Theme.accent : .white)
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
             .padding(.horizontal, 4)
             .background {
                 if primary {
@@ -560,13 +830,14 @@ struct RoomScanView: View {
 
     // MARK: Отметка детали во время скана
 
-    /// Виды для отметки одним касанием (крупные кнопки под крестиком и в «Это другое»).
+    /// Виды для отметки одним касанием (крупные кнопки под крестиком и в «Выбрать другое»). Последний — «Прочее»,
+    /// чтобы не совпадать с кнопкой «Выбрать другое».
     static let markKinds: [(title: String, kind: PlanFeature.Kind)] = [
         ("Арка", .arch), ("Ниша", .niche), ("Короб/выступ", .box), ("Балка", .beam), ("Ступень/подиум", .step),
-        ("Карниз/молдинг", .cornice), ("Труба/стояк", .riser), ("Радиатор", .radiator), ("Другое", .other)
+        ("Карниз/молдинг", .cornice), ("Труба/стояк", .riser), ("Радиатор", .radiator), ("Прочее", .other)
     ]
 
-    /// «Отметить»: скан идёт дальше, в центре — крестик; отметка появится, только когда выбран вид (или «Колонна»).
+    /// «Отметить деталь»: скан идёт дальше, в центре — крестик; отметка появится, только когда выбран вид (или «Колонна»).
     private func startAim() {
         picked = nil
         repicking = false
@@ -591,6 +862,9 @@ struct RoomScanView: View {
     private func openLabel(_ id: UUID) {
         guard !aiming else { return }
         Haptics.selection()
+        // Подпись нажали — подсказка про подписи больше не нужна.
+        labelHint = false
+        labelHintSeen = true
         repicking = false
         picked = picked == id ? nil : id
     }
@@ -609,10 +883,12 @@ struct RoomScanView: View {
                 ScanHUDButton(title: "Колонна", icon: "rectangle.portrait") { markColumn() }
                 ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
             }
+            Text("Без выбора панель закроется сама через 8 секунд")
+                .font(.caption2).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
-        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить» начинает отсчёт заново).
+        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить деталь» начинает отсчёт заново).
         .task(id: aimToken) {
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { aiming = false }
@@ -670,7 +946,7 @@ struct RoomScanView: View {
                         live.remove(feature.id)
                         closeLabel()
                     }
-                    ScanHUDButton(title: "Это другое", icon: "arrow.triangle.2.circlepath") { repicking = true }
+                    ScanHUDButton(title: "Выбрать другое", icon: "arrow.triangle.2.circlepath") { repicking = true }
                 }
             }
             ScanHUDButton(title: "Отмена", icon: "xmark") { closeLabel() }
@@ -681,30 +957,39 @@ struct RoomScanView: View {
 
     private func markToast(_ toast: RoomScanMarkToast) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent)
+            Image(systemName: toast.removal ? "trash.circle.fill" : "checkmark.circle.fill").font(.title3)
+                .foregroundStyle(toast.removal ? Color.white.opacity(0.85) : Theme.accent)
             Text(toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 6)
-            Button {
-                Haptics.tap()
-                if toast.column {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { _ = columnMarks.popLast() }
-                } else {
-                    live.undo(toast.id)
-                }
-                marked = nil
-            } label: {
-                Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).frame(minHeight: 38)
-                    .background(Color.white, in: Capsule())
+            // Убранное отменить нельзя — только отметку.
+            if !toast.removal {
+                undoButton(toast)
             }
-            .buttonStyle(.pressScale)
         }
-        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
+        .padding(.leading, 14).padding(.trailing, toast.removal ? 14 : 6).padding(.vertical, toast.removal ? 12 : 6)
         .glassSurface(in: Capsule(), tone: .dark)
         .task(id: toast.id) {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled, marked?.id == toast.id { marked = nil }
         }
+    }
+
+    /// «Отменить» у отметки: своя отметка или колонна убирается.
+    private func undoButton(_ toast: RoomScanMarkToast) -> some View {
+        Button {
+            Haptics.tap()
+            if toast.column {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { _ = columnMarks.popLast() }
+            } else {
+                live.undo(toast.id)
+            }
+            marked = nil
+        } label: {
+            Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).frame(minHeight: 38)
+                .background(Color.white, in: Capsule())
+        }
+        .buttonStyle(.pressScale)
     }
 
     /// Подсказка под шапкой: предупреждение RoomPlan; иначе через 8 с, пока не сняты потолок и пол, — провести
@@ -715,7 +1000,7 @@ struct RoomScanView: View {
         let looks = mesh.keyframes.looks
         // Потолок выше дальности лидара: снять его с нескольких мест — детали выше найдутся по кадрам камеры.
         if live.highCeiling, looks.ceilings < 4 {
-            return ("Потолок высокий: лидар достаёт до ~5 м. Снимите потолок с 2–3 мест — детали выше найду по камере", "arrow.up", false)
+            return ("Потолок высокий: датчик iPhone достаёт до ~5 м. Снимите потолок с 2–3 мест — детали выше найду по камере", "arrow.up", false)
         }
         if elapsed > 8, !(looks.ceiling && looks.floor) {
             return ("Проведите камерой вдоль потолка и пола — найду балки, короба, ступени и мелкие детали", "arrow.up.and.down", false)
@@ -731,17 +1016,17 @@ struct RoomScanView: View {
         if capture3D.meshOn, let problem = capture3D.problem { return (colorProblem(problem), "exclamationmark", true) }
         #if canImport(RoomPlan)
         if live.highCeiling, mesh.keyframes.looks.ceilings < 4 {
-            return ("Потолок высокий: лидар достаёт до ~5 м. Снимите потолок с 2–3 мест — детали выше найду по камере", "arrow.up", false)
+            return ("Потолок высокий: датчик iPhone достаёт до ~5 м. Снимите потолок с 2–3 мест — детали выше найду по камере", "arrow.up", false)
         }
         #endif
         // Белые линии — что нашёл RoomPlan (стены, двери, окна, предметы); сетка лидара включается, как только он нашёл
         // первую стену. Не включилась — честно: сетка и цвет будут сразу после плана.
         guard capture3D.meshOn else {
             return elapsed < 6 ? ("Наведите камеру на стену: найденные стены, двери и окна появятся белыми линиями.", "arrow.right", false)
-                               : ("Сначала снимаю план — белые линии. Сетку и цвет доснимем сразу после — подскажу, куда навести камеру.", "info.circle", false)
+                               : ("Сначала снимаю план — белые линии. Цвет доснимем сразу после — подскажу, куда навести камеру.", "info.circle", false)
         }
         guard capture3D.measured, elapsed > 6 else {
-            return ("Медленно обходите комнату: сетка ложится на снятое, белые линии — найденные стены, двери и окна.", "arrow.right", false)
+            return ("Медленно обходите комнату: цветная сетка на стенах — уже снято, белые линии — найденные стены, двери и окна.", "arrow.right", false)
         }
         let guide = coverageGuide(marks: false)
         return (guide.text, guide.icon, false)
@@ -839,11 +1124,11 @@ struct RoomScanView: View {
                 Text("Комната \(saved.count) сохранена. Перейдите в следующую комнату, не закрывая скан, — комнаты встанут на свои места на общем плане.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: "Сканировать комнату \(saved.count + 1)", icon: "viewfinder") { nextRoom() }
-                HStack(spacing: 10) {
-                    Button { rescanLast() } label: { SecondaryActionLabel(title: "Переснять", icon: "arrow.counterclockwise") }
-                    Button { finish() } label: { SecondaryActionLabel(title: "Закончить", icon: "checkmark") }
+                // Длинные подписи не влезают в ряд — кнопки встают столбиком.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { rescanLastButton; finishButton }
+                    VStack(spacing: 10) { rescanLastButton; finishButton }
                 }
-                .buttonStyle(PremiumPressStyle())
                 if let error { errorLabel(error) }
             }
             .padding(18)
@@ -851,6 +1136,43 @@ struct RoomScanView: View {
             .readableWidth(560)
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
+        .confirmationDialog(String(format: "Удалить комнату %lld и снять её заново?".tr, saved.count),
+                            isPresented: $confirmRescanLast, titleVisibility: .visible) {
+            Button("Удалить и переснять", role: .destructive) { rescanLast() }
+            Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    /// «Переснять комнату N»: какую комнату — по номеру; сохранённая удаляется только после вопроса.
+    private var rescanLastButton: some View {
+        Button { Haptics.tap(); confirmRescanLast = true } label: {
+            SecondaryActionLabel(title: String(format: "Переснять комнату %lld".tr, saved.count), icon: "arrow.counterclockwise")
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    /// «Закончить»: скан закрывается и открывается снятое — квартира или единственная комната.
+    private var finishButton: some View {
+        Button { finish() } label: {
+            SecondaryActionLabel(title: saved.count >= 2 ? "Закончить и открыть квартиру" : "Закончить и открыть комнату", icon: "checkmark")
+        }
+        .buttonStyle(PremiumPressStyle())
+    }
+
+    /// Что будет после сохранения на проверке скана: следующая комната, комната или квартира; 3D‑модель — в фоне.
+    private var reviewFootnote: String {
+        var text: String
+        if continuing {
+            text = "После сохранения — следующая комната.".tr
+        } else if saved.isEmpty {
+            text = "После сохранения откроется комната: план, дизайн, смета.".tr
+        } else {
+            text = "После сохранения откроется квартира со всеми комнатами.".tr
+        }
+        if modelData != nil {
+            text += " " + "3D‑модель соберётся в фоне и появится на странице комнаты — не закрывайте приложение совсем, пока она не готова.".tr
+        }
+        return text
     }
 
     /// Снятые в этом скане комнаты — контуры в общих координатах скана и номер.
@@ -1022,7 +1344,9 @@ struct RoomScanView: View {
     /// Куда смотреть дальше: по самому большому неснятому месту. `marks` — на камере видны отметки «доснять».
     private func coverageGuide(marks: Bool) -> (text: String, icon: String) {
         guard capture3D.measured else {
-            return ("Медленно обведите камерой всю комнату: стены, пол, потолок и мебель со всех сторон.", "arrow.triangle.2.circlepath")
+            // Сразу после «Готово»: объяснить, почему скан ещё не закончился.
+            return ("Скан почти готов — для 3D‑модели доснимем цвет: медленно обведите камерой стены, пол, потолок и мебель.",
+                    "arrow.triangle.2.circlepath")
         }
         if marks, capture3D.coverage.blockedByPerson > 0, capture3D.coverage.blockedByPerson * 2 >= capture3D.coverage.missing.count {
             return ("Красные места закрывал человек — снимите их ещё раз, когда он отойдёт.", "person.fill.xmark")
@@ -1047,15 +1371,16 @@ struct RoomScanView: View {
     /// на неснятом, проценты, кольцо по сторонам, мини‑карта и подсказки помощника.
     private var colorPhase: some View {
         VStack(spacing: 12) {
-            ScanHUDTopBar(title: "Цвет и форма · досъёмка".tr,
+            ScanHUDTopBar(title: "3D‑модель: доснимаем цвет".tr,
                           subtitle: capture3D.measured
                             ? String(format: "В цвете снято %lld %% · кадров %lld".tr, Int((Double(capture3D.coverage.fraction) * 100).rounded()), capture3D.frameCount)
                             : "План комнаты собирается…".tr,
                           progress: capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
                 CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
             }
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                modeCapsule(short: false)
+                Spacer(minLength: 0)
                 TorchButton()
             }
             if let problem = capture3D.problem {
@@ -1224,6 +1549,8 @@ struct RoomScanMarkToast: Equatable {
     let id: UUID
     let text: String
     var column = false
+    /// «Убрано: …» после «Убрать последнюю» — без «Отменить».
+    var removal = false
 }
 
 /// Что видно прямо во время скана: лидар (поиск по живой сетке раз в ~2,5 с), ИИ в паре с ним (что это за находки
@@ -1506,7 +1833,7 @@ struct RoomScanMarkToast: Equatable {
 }
 
 /// Полоса «Вижу: арка · 2 короба · балка 20 см · ступень 12 см…» во время скана; находки ИИ по кадрам — отдельно,
-/// «по фото: …». Новый вид подсвечен.
+/// «нашёл ИИ: …». Новый вид подсвечен.
 struct RoomScanLiveStrip: View {
     let features: [PlanFeature]
     let fresh: Set<PlanFeature.Kind>
@@ -1549,7 +1876,7 @@ struct RoomScanLiveStrip: View {
                     .scaleEffect(new ? 1.06 : 1)
                 }
                 if !photo.isEmpty {
-                    Label(String(format: "по фото: %@".tr, photo), systemImage: "camera.fill")
+                    Label(String(format: "нашёл ИИ: %@".tr, photo), systemImage: "sparkles")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
@@ -1561,11 +1888,11 @@ struct RoomScanLiveStrip: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: features)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: fresh)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(String(format: "Вижу: %@".tr, (found.map(\.text) + (photo.isEmpty ? [] : [String(format: "по фото: %@".tr, photo)])).joined(separator: ", "))))
+        .accessibilityLabel(Text(String(format: "Вижу: %@".tr, (found.map(\.text) + (photo.isEmpty ? [] : [String(format: "нашёл ИИ: %@".tr, photo)])).joined(separator: ", "))))
     }
 }
 
-/// Подписи найденного на картинке камеры (касание — меню «Верно / Убрать / Это другое») и крестик отметки в центре.
+/// Подписи найденного на картинке камеры (касание — меню «Верно / Убрать / Выбрать другое») и крестик отметки в центре.
 /// Слой на весь экран, как камера; пустые места касаний не ловят.
 struct RoomScanLabelsLayer: View {
     @ObservedObject var labels: RoomScanLabels
@@ -1608,7 +1935,7 @@ struct RoomScanLabelsLayer: View {
         return HStack(spacing: 4) {
             switch item.source {
             case .manual: Image(systemName: "hand.point.up.left.fill").font(.caption2)
-            case .photo: Image(systemName: "camera.fill").font(.caption2)
+            case .photo: Image(systemName: "sparkles").font(.caption2)
             case .lidar: EmptyView()
             }
             Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
@@ -2600,7 +2927,7 @@ enum RoomPlanLines {
 /// План между главным потоком и фоном (FloorPlan не помечен Sendable).
 private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
 
-/// Проверка комнаты после скана. Всё необязательно: «Сохранить как есть» сохраняет план без чистки.
+/// Проверка комнаты после скана. Всё необязательно: «Сохранить без правок» сохраняет план без чистки.
 @MainActor final class ScanReviewModel: ObservableObject {
     /// Чистка контура → колонны → детали (сетка лидара и кадры камеры одновременно) → готово.
     enum Stage: Equatable { case cleaning, columns, details, ready }
@@ -2627,7 +2954,7 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     @Published var detailsNote: String?
     /// План уже сохранён, пока искались детали: найденное и геометрия помещения уходят сюда (в сохранённый план).
     private var late: ((FloorPlan.ID, [PlanFeature], RoomSurvey?) -> Void)?
-    /// «Сохранить как есть»: детали этого скана не нужны.
+    /// «Сохранить без правок»: детали этого скана не нужны.
     private var detailsCancelled = false
     /// Сверка с рулеткой: во сколько раз план растянут по горизонтали и вокруг какой точки — 3D‑модель комнаты
     /// (сетка лидара в масштабе скана) растягивается так же.
@@ -2798,7 +3125,7 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
         return ra.grown(by: 0.05).overlaps(rb.grown(by: 0.05))
     }
 
-    /// «Сохранить как есть»: план без чистки, колонн и найденного, но с отметками человека со скана.
+    /// «Сохранить без правок»: план без чистки, колонн и найденного, но с отметками человека со скана.
     var asIs: FloorPlan {
         var saved = raw
         let mine = personal(in: raw).keep
@@ -2815,7 +3142,7 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
         late = deliver
     }
 
-    /// «Сохранить как есть» — без чистки, колонн и деталей (и без сверки с рулеткой: план — как снят).
+    /// «Сохранить без правок» — без чистки, колонн и деталей (и без сверки с рулеткой: план — как снят).
     func cancelDetails() {
         detailsCancelled = true
         late = nil
@@ -2949,14 +3276,22 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
 }
 
 /// Экран «Проверка скана» (макет out-v2-review): контур скана пунктиром и выровненный план, колонны с «?», инструменты
-/// «+ Колонна / + Пилон», «Сверить с рулеткой». «Всё верно — сохранить план» или «Сохранить как есть».
+/// «+ Колонна / + Пилон (у стены)», «Сверить с рулеткой». «Сохранить план» или «Сохранить без правок» (с вопросом).
 struct ScanReviewView: View {
     @ObservedObject var model: ScanReviewModel
     let onSave: (FloorPlan) -> Void
     var onRescan: (() -> Void)? = nil
+    /// Крестик справа в шапке: закрыть скан (вопрос задаёт хозяин экрана).
+    var onClose: (() -> Void)? = nil
+    /// Что ещё сказать в вопросе «Переснять комнату?» (например, что ИИ‑разбор оплачивается заново). Уже переведено.
+    var rescanNote: String? = nil
+    /// Что будет после сохранения — строка над кнопками. Уже переведено.
+    var footnote: String? = nil
     @State private var showTape = false
     @State private var tapeWall = 1
     @State private var tapeText = ""
+    @State private var confirmRescan = false
+    @State private var confirmAsIs = false
 
     var body: some View {
         ScrollView {
@@ -2982,21 +3317,41 @@ struct ScanReviewView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .screenBackground()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.message)
+        // «Переснять» выбрасывает этот скан — сначала спросить.
+        .confirmationDialog("Переснять комнату? Этот скан не сохранится.", isPresented: $confirmRescan, titleVisibility: .visible) {
+            Button("Переснять", role: .destructive) { onRescan?() }
+            Button("Остаться", role: .cancel) {}
+        } message: {
+            if let rescanNote { Text(rescanNote) }
+        }
+        .confirmationDialog("Сохранить без правок? Выравнивание, колонны и найденные детали пропадут.",
+                            isPresented: $confirmAsIs, titleVisibility: .visible) {
+            Button("Сохранить без правок") {
+                model.cancelDetails()
+                onSave(model.asIs)
+            }
+            Button("Отмена", role: .cancel) {}
+        }
     }
 
     // MARK: Шапка
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if let onRescan {
-                    Button { Haptics.tap(); onRescan() } label: {
-                        Label("Переснять", systemImage: "chevron.left").font(.headline).foregroundStyle(Theme.accent)
+            HStack(spacing: 10) {
+                // «Переснять» — не «назад»: круговая стрелка и вопрос перед тем, как выбросить скан.
+                if onRescan != nil {
+                    Button { Haptics.tap(); confirmRescan = true } label: {
+                        Label("Переснять", systemImage: "arrow.counterclockwise").font(.headline).foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.pressScale)
                 }
                 Spacer()
                 KickerLabel(model.title, icon: "viewfinder")
+                if let onClose {
+                    CircleGlassButton("xmark", label: "Закрыть") { onClose() }
+                }
             }
             Text("Проверка скана").screenTitleStyle()
             Text(summary).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -3006,11 +3361,11 @@ struct ScanReviewView: View {
 
     private var summary: String {
         switch model.stage {
-        case .cleaning: return "Выпрямляем углы и сшиваем стены…".tr
-        case .columns: return "Углы выровнены. Ищем колонны и пилоны по сетке лидара…".tr
+        case .cleaning: return "Выпрямляем углы и стыкуем стены…".tr
+        case .columns: return "Углы выровнены. Ищем колонны и выступы у стен…".tr
         case .details, .ready:
             let openings = model.openings
-            let base = !model.report.isEmpty ? "Выпрямили углы и сшили стены.".tr : openings.isEmpty ? "Скан ровный — править нечего.".tr : ""
+            let base = !model.report.isEmpty ? "Выпрямили углы и состыковали стены.".tr : openings.isEmpty ? "Скан ровный — править нечего.".tr : ""
             var parts = base.isEmpty ? [] : [base]
             // Окна и проходы по откосам, зеркала — не проёмы (сетка лидара).
             if openings.resized > 0 {
@@ -3021,7 +3376,7 @@ struct ScanReviewView: View {
             if openings.swings > 0 {
                 parts.append(String(format: "Двери по открытому полотну — петли и сторона открывания: %lld.".tr, openings.swings))
             }
-            if let height = model.measuredCeiling { parts.append(String(format: "Высота потолка по сетке лидара: %@.".tr, Units.length(height))) }
+            if let height = model.measuredCeiling { parts.append(String(format: "Высота потолка по скану: %@.".tr, Units.length(height))) }
             let count = model.columnsInPlan.count
             parts.append(count == 0 ? "Колонн не нашли — добавьте их, если они есть.".tr
                                     : String(format: "Колонн и пилонов: %lld — проверьте, всё ли верно.".tr, count))
@@ -3081,9 +3436,9 @@ struct ScanReviewView: View {
     private var fixesRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                fix(String(format: "Углы 90°: %lld".tr, model.report.squaredCorners))
-                fix(String(format: "Стыки сшиты: %lld".tr, model.report.joinedCorners))
-                fix(String(format: "Изломы убраны: %lld".tr, model.report.removedJitter))
+                fix(String(format: "Углы выпрямлены: %lld".tr, model.report.squaredCorners))
+                fix(String(format: "Стены состыкованы: %lld".tr, model.report.joinedCorners))
+                fix(String(format: "Мелкие неровности убраны: %lld".tr, model.report.removedJitter))
                 if model.report.columnsFromWalls > 0 { fix(String(format: "Колонны из стен: %lld".tr, model.report.columnsFromWalls)) }
             }
             .padding(.vertical, 4)
@@ -3105,8 +3460,12 @@ struct ScanReviewView: View {
 
     private var columnsCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Колонны и пилоны").font(.cardTitle).foregroundStyle(Theme.ink)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Колонны и пилоны").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text("Колонна стоит отдельно, пилон — выступ у стены.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
                 if model.needsCheckCount > 0 {
                     StatusTag(String(format: "Сверить: %lld".tr, model.needsCheckCount), kind: .warning, icon: "questionmark")
@@ -3128,7 +3487,7 @@ struct ScanReviewView: View {
             Divider().overlay(Theme.hairline)
             HStack(spacing: 10) {
                 GlassChip("Колонна", icon: "plus") { model.add(pilaster: false) }
-                GlassChip("Пилон", icon: "plus") { model.add(pilaster: true) }
+                GlassChip("Пилон (у стены)", icon: "plus") { model.add(pilaster: true) }
                 Spacer(minLength: 0)
             }
             .padding(14)
@@ -3173,12 +3532,22 @@ struct ScanReviewView: View {
                             Text(ScanReviewModel.columnName(column)).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                                 .contentTransition(.numericText())
                             Text(columnSubtitle(column)).font(.caption).foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            // Строка раскрывается: без подсказки правку размера и удаление не найти.
+                            if !isSelected {
+                                Text("Коснитесь, чтобы поправить размер или удалить").font(.caption2).foregroundStyle(Theme.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                            .rotationEffect(.degrees(isSelected ? 180 : 0))
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(Text("Поправить размер или удалить"))
                 if column.needsCheck {
                     Button { model.confirm(column.id) } label: {
                         Text("Верно").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
@@ -3304,6 +3673,12 @@ struct ScanReviewView: View {
             // Пока ищутся детали, масштаб не трогаем: их места считаются по нынешнему плану.
             .disabled(measured == nil || side == nil || model.stage != .ready)
             .opacity(measured == nil || side == nil || model.stage != .ready ? 0.5 : 1)
+            // Почему «Подогнать план» не нажимается.
+            if model.stage != .ready {
+                MaketDisabledReason("Ищем детали — подгонка включится через несколько секунд.")
+            } else if measured == nil || side == nil {
+                MaketDisabledReason("Введите длину этой стены по рулетке, в метрах.")
+            }
         }
     }
 
@@ -3311,12 +3686,27 @@ struct ScanReviewView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 6) {
-            PrimaryButton(title: "Всё верно — сохранить план", icon: "checkmark") { onSave(model.plan) }
+            // Что будет после сохранения — до нажатия.
+            if let footnote {
+                Text(footnote).font(.caption).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+            }
+            if model.findingDetails {
+                Text("Детали ещё ищутся — можно сохранять, они допишутся в план сами.").font(.caption).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+            }
+            PrimaryButton(title: "Сохранить план", icon: "checkmark.circle") { onSave(model.plan) }
                 .disabled(model.stage == .cleaning)
-            Button { Haptics.tap(); model.cancelDetails(); onSave(model.asIs) } label: {
-                Text("Сохранить как есть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .tapArea(4, .vertical)
+            // Второй способ — сырой скан: что пропадёт, написано под названием, и ещё раз — в вопросе.
+            Button { Haptics.tap(); confirmAsIs = true } label: {
+                VStack(spacing: 2) {
+                    Text("Сохранить без правок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Как снял iPhone: углы не выровнены, колонны и найденные детали не сохранятся.")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.pressScale)
         }
@@ -3511,10 +3901,11 @@ extension ScanReviewModel {
     }
 }
 
-/// Проверка скана на примере — для снимков экрана и показа без лидара.
+/// Проверка скана на примере — для снимков экрана и показа без лидара: шапка и низ — как в настоящем скане одной комнаты.
 struct ScanReviewDemoView: View {
     @StateObject private var model = ScanReviewModel.sample()
     var body: some View {
-        ScanReviewView(model: model, onSave: { _ in }, onRescan: {})
+        ScanReviewView(model: model, onSave: { _ in }, onRescan: {}, onClose: {},
+                       footnote: "После сохранения откроется комната: план, дизайн, смета.".tr)
     }
 }

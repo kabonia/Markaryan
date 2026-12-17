@@ -48,7 +48,7 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     /// Что делать сейчас — одной фразой.
     var instruction: String {
         if phase == .paused { return "Пауза. Нажмите «Продолжить», когда будете готовы." }
-        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на золотую точку и замрите — кадр снимется сам. Стрелка покажет, куда дальше." }
+        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на золотую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров)." }
         if rings[1] < Self.ringSizes[1] || rings[2] < Self.ringSizes[2] { return "Горизонт готов! Снимите точки выше и ниже — или нажмите «Готово»." }
         return "Всё снято — нажмите «Готово»."
     }
@@ -506,8 +506,13 @@ struct PanoramaScreen: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 Spacer()
-                Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(Theme.inkSecondary)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule())
+                VStack(spacing: 2) {
+                    Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(Theme.inkSecondary)
+                    Text("Сохранено: «Скан предметов и участка» → «Мои панорамы».").font(.caption2).foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, 7).glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16)
                 HStack(spacing: 10) {
                     Button { share = SharedFile(url: named()) } label: {
                         Label("Поделиться 360°", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
@@ -547,11 +552,7 @@ struct PanoramaSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { capturing = true } label: {
-                SecondaryActionLabel(title: "Панорама 360°: комната или двор из одной точки", icon: "pano")
-            }
-            .buttonStyle(PremiumPressStyle())
-            .disabled(!ARWorldTrackingConfiguration.isSupported)
+            entry
             if !items.isEmpty {
                 Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -599,5 +600,35 @@ struct PanoramaSection: View {
         .fullScreenCover(item: $opened) { item in
             PanoramaScreen(item: item) { items = PanoramaStore.list() }
         }
+    }
+
+    /// Вход в съёмку — такой же строкой, как остальные способы «Что снимаем»: что это, зачем и что нужно.
+    private var entry: some View {
+        let supported = ARWorldTrackingConfiguration.isSupported
+        return Button { Haptics.tap(); capturing = true } label: {
+            HStack(alignment: .top, spacing: 14) {
+                GradientIconTile("pano", palette: .teal, size: 50).opacity(supported ? 1 : 0.45)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Панорама 360°").font(.cardTitle).foregroundStyle(supported ? Theme.ink : Theme.muted)
+                    Text("Комната или двор из одной точки: крутитесь на месте, кадры снимаются сами.").font(.footnote)
+                        .foregroundStyle(supported ? Theme.ink : Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text("Зачем: показать помещение или участок целиком — мастеру, покупателю, семье.").font(.caption).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    if supported {
+                        Text("Любой iPhone · бесплатно · 12–30 кадров").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                    } else {
+                        Label("Этот iPhone не поддерживает съёмку панорам.", systemImage: "lock.fill").font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: supported ? "chevron.right" : "lock.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 4)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .disabled(!supported)
+        .accessibilityElement(children: .combine)
     }
 }

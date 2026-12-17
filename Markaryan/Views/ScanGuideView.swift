@@ -22,13 +22,26 @@ struct ScanGuideView<Extras: View>: View {
     var onClose: () -> Void
     var onStart: (() -> Void)?
     var onManual: (() -> Void)?
+    /// Свой заголовок вместо «Как снять комнату». Русский ключ.
+    var title: String? = nil
+    /// Картинка и шаги съёмки; `false` — когда эта инструкция к iPhone не подходит (нет датчика глубины).
+    var showsGuide = true
+    /// Выбор перед сканом (`extras`) — сразу под заголовком, до картинки и шагов.
+    var extrasFirst = false
+    /// Строка над кнопками: что выбрано перед стартом. Уже переведено.
+    var startNote: String? = nil
+    /// Подпись и значок кнопки рядом со стартом. Русский ключ.
+    var manualTitle = "Вручную"
+    var manualIcon = "pencil"
     let extras: Extras
 
     @State private var showVideo = false
     @State private var showSteps = false
 
     init(kind: Kind = .room, compact: Bool = false, hasLiDAR: Bool = true, backTitle: String? = nil, startTitle: String = "Начать скан",
-         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil, @ViewBuilder extras: () -> Extras) {
+         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil,
+         title: String? = nil, showsGuide: Bool = true, extrasFirst: Bool = false, startNote: String? = nil,
+         manualTitle: String = "Вручную", manualIcon: String = "pencil", @ViewBuilder extras: () -> Extras) {
         self.kind = kind
         self.compact = compact
         self.hasLiDAR = hasLiDAR
@@ -37,6 +50,12 @@ struct ScanGuideView<Extras: View>: View {
         self.onClose = onClose
         self.onStart = onStart
         self.onManual = onManual
+        self.title = title
+        self.showsGuide = showsGuide
+        self.extrasFirst = extrasFirst
+        self.startNote = startNote
+        self.manualTitle = manualTitle
+        self.manualIcon = manualIcon
         self.extras = extras()
     }
 
@@ -74,13 +93,17 @@ struct ScanGuideView<Extras: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 topBar
-                Text(kind == .room ? "Как снять комнату" : "Как снять 3D‑модель")
+                Text(screenTitle)
                     .screenTitleStyle()
                     .fixedSize(horizontal: false, vertical: true)
                     .appearStagger(index: 0)
-                illustration.appearStagger(index: 1)
-                stepsCard.appearStagger(index: 2)
-                extras
+                // Выбор перед сканом виден сразу, без прокрутки; картинка и шаги — ниже.
+                if extrasFirst { extras }
+                if showsGuide {
+                    illustration.appearStagger(index: 1)
+                    stepsCard.appearStagger(index: 2)
+                }
+                if !extrasFirst { extras }
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             .readableWidth(620)
@@ -90,6 +113,10 @@ struct ScanGuideView<Extras: View>: View {
         .screenBackground()
         .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: .roomScan) }
         .onAppear { showSteps = !compact }
+    }
+
+    private var screenTitle: String {
+        (title ?? (kind == .room ? "Как снять комнату" : "Как снять 3D‑модель")).tr
     }
 
     private var topBar: some View {
@@ -153,7 +180,7 @@ struct ScanGuideView<Extras: View>: View {
                 HStack(spacing: 6) {
                     Text(step.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if step.isNew {
-                        Text("NEW").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                        Text("Новое").font(.caption2.weight(.heavy)).foregroundStyle(Theme.background)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.ink, in: Capsule())
                     }
                 }
@@ -168,20 +195,29 @@ struct ScanGuideView<Extras: View>: View {
     // MARK: Низ
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
-            if let onManual {
-                Button { Haptics.tap(); onManual() } label: {
-                    Label("Вручную", systemImage: "pencil").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(minHeight: 54).padding(.horizontal, 18)
-                        .softCard(radius: 18)
-                }
-                .buttonStyle(PremiumPressStyle())
-                .fixedSize(horizontal: true, vertical: false)
+        VStack(spacing: 8) {
+            // Что выбрано выше — видно и тогда, когда карточки выбора ушли за край экрана.
+            if let startNote, onStart != nil {
+                Text(startNote).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
             }
-            if let onStart {
-                PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }
-            } else {
-                PrimaryButton(title: "Понятно", icon: "checkmark") { onClose() }
+            HStack(spacing: 12) {
+                if let onManual {
+                    Button { Haptics.tap(); onManual() } label: {
+                        Label(manualTitle.tr, systemImage: manualIcon).font(.headline).foregroundStyle(Theme.ink)
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                            .frame(minHeight: 54).padding(.horizontal, 18)
+                            .softCard(radius: 18)
+                    }
+                    .buttonStyle(PremiumPressStyle())
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+                if let onStart {
+                    PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }
+                } else {
+                    PrimaryButton(title: "Понятно", icon: "checkmark") { onClose() }
+                }
             }
         }
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
@@ -195,9 +231,12 @@ struct ScanGuideView<Extras: View>: View {
 
 extension ScanGuideView where Extras == EmptyView {
     init(kind: Kind = .room, compact: Bool = false, hasLiDAR: Bool = true, backTitle: String? = nil, startTitle: String = "Начать скан",
-         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil) {
+         onClose: @escaping () -> Void, onStart: (() -> Void)? = nil, onManual: (() -> Void)? = nil,
+         title: String? = nil, showsGuide: Bool = true, extrasFirst: Bool = false, startNote: String? = nil,
+         manualTitle: String = "Вручную", manualIcon: String = "pencil") {
         self.init(kind: kind, compact: compact, hasLiDAR: hasLiDAR, backTitle: backTitle, startTitle: startTitle,
-                  onClose: onClose, onStart: onStart, onManual: onManual) { EmptyView() }
+                  onClose: onClose, onStart: onStart, onManual: onManual, title: title, showsGuide: showsGuide,
+                  extrasFirst: extrasFirst, startNote: startNote, manualTitle: manualTitle, manualIcon: manualIcon) { EmptyView() }
     }
 }
 
@@ -230,10 +269,13 @@ struct RoomScanHelpExtras: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            tip("slider.horizontal.3", palette: .green,
+                "Что снимать — план или план + 3D — выбирается на первом экране, до старта. ИИ‑помощника можно включить и выключить кнопкой вверху прямо во время скана.")
             tip("square.split.2x2", palette: .teal, "Квартира целиком: после комнаты нажмите «Следующая комната» и идите дальше")
-            tip("scope", palette: .blue, "«Отметить» — наведите крестик на деталь и выберите, что это. Колонна — там же.")
+            tip("scope", palette: .blue, "«Отметить деталь» — наведите крестик на арку, короб или колонну и выберите, что это.")
+            tip("hand.tap", palette: .amber, "Подпись на камере можно нажать: «Верно», «Убрать» или «Выбрать другое».")
             tip("questionmark.bubble", palette: .violet,
-                "Лидар не уверен или ИИ видит другое — на камере появится вопрос. Ответьте одним касанием или пропустите: находка останется «проверить».")
+                "Датчик не уверен или ИИ видит другое — на камере появится вопрос. Ответьте одним касанием или пропустите: находка останется «проверить».")
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("questionmark", palette: .slate, size: 36)
@@ -445,6 +487,13 @@ struct ScanGuideIllustration: View {
         .allowsHitTesting(false)
     }
 
+    /// Подходит ли это устройство: на iPad — про iPad, на iPhone — про iPhone.
+    private var deviceBadge: String {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        if hasLiDAR { return pad ? "Этот iPad подходит" : "Этот iPhone подходит" }
+        return pad ? "Нужен iPad Pro" : "Нужен iPhone Pro"
+    }
+
     private var badges: some View {
         VStack {
             HStack {
@@ -452,7 +501,8 @@ struct ScanGuideIllustration: View {
                 HStack(spacing: 7) {
                     Image(systemName: hasLiDAR ? "checkmark.circle.fill" : "info.circle.fill")
                         .font(.body.weight(.bold)).foregroundStyle(hasLiDAR ? Theme.success : Theme.muted)
-                    Text(hasLiDAR ? "LiDAR есть" : "Без LiDAR").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(deviceBadge.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .glassSurface(in: Capsule())
@@ -642,7 +692,8 @@ struct ScanProgressChips: View {
     }
 }
 
-/// Малая круглая кнопка у затвора («Деталь», «Назад»): стеклянный круг и подпись под ним.
+/// Малая круглая кнопка у затвора («Отметить деталь», «Убрать последнюю»): стеклянный круг и подпись под ним
+/// (длинная — в две строки).
 struct ScanSmallControl: View {
     let title: String
     let icon: String
@@ -655,7 +706,9 @@ struct ScanSmallControl: View {
                 Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .background(Color.white.opacity(0.12), in: Circle())
-                Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 96)
             .opacity(disabled ? 0.45 : 1)

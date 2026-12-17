@@ -427,7 +427,8 @@ struct LidarScanView: View {
     @State private var confirmClose = false
 
     private var title: String {
-        String(format: "LiDAR‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
+        // Имя новой модели; уже сохранённые («LiDAR‑скан …») не переименовываем.
+        String(format: "Быстрый 3D‑скан %@".tr, Date().formatted(date: .abbreviated, time: .shortened))
     }
 
     var body: some View {
@@ -482,9 +483,17 @@ struct LidarScanView: View {
             Button("Собрать модель сейчас") { model.finish(title: title) }
             Button("Продолжить съёмку", role: .cancel) {}
         } message: {
-            Text(String(format: "Стены сняты на %lld %%%@%@. Модель будет с дырами в этих местах.".tr, Int((model.walls * 100).rounded()),
-                        model.floorDone ? "" : ", пол — нет".tr, model.ceilingDone ? "" : ", потолок — нет".tr))
+            Text(earlyMessage)
         }
+    }
+
+    /// Текст вопроса «Снято не всё»: что не снято и подсказка для предмета или фасада.
+    private var earlyMessage: String {
+        let walls: Int = Int((model.walls * 100).rounded())
+        let floor: String = model.floorDone ? "" : ", пол — нет".tr
+        let ceiling: String = model.ceilingDone ? "" : ", потолок — нет".tr
+        let missing: String = String(format: "Стены сняты на %lld %%%@%@. Модель будет с дырами в этих местах.".tr, walls, floor, ceiling)
+        return missing + "\n\n" + "Снимаете не комнату, а предмет или фасад? Тогда пол и потолок не нужны — собирайте модель.".tr
     }
 
     // MARK: Инструкция перед съёмкой
@@ -494,7 +503,7 @@ struct LidarScanView: View {
                       onStart: { model.begin() }, onManual: nil) {
             HStack(alignment: .top, spacing: 14) {
                 GradientIconTile("square.dashed", palette: .slate, size: 42)
-                Text("Нужен чистый план с размерами стен, окон и дверей — используйте «Скан комнаты»; этот скан делает 3D‑модель с цветом как есть.")
+                Text("Нужен план с размерами стен, окон и дверей — это «Скан комнаты». Здесь получится только 3D‑модель как есть.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
@@ -510,7 +519,7 @@ struct LidarScanView: View {
 
     private var scanning: some View {
         VStack(spacing: 12) {
-            ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "LiDAR‑скан",
+            ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "Быстрый 3D‑скан",
                           subtitle: String(format: "%lld:%02lld · снято %lld%%".tr, model.seconds / 60, model.seconds % 60, Int((progress * 100).rounded())),
                           recording: model.phase == .scanning, progress: progress, onClose: { closeScan() }) {
                 CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showGuide = true }
@@ -518,8 +527,7 @@ struct LidarScanView: View {
             if let hint = model.hint, model.phase == .scanning {
                 ScanCoachPill(text: hint, icon: "exclamationmark", warning: true).transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                ScanCoachPill(text: model.phase == .paused ? "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." : model.nextStep,
-                              icon: model.complete ? "checkmark" : "arrow.right")
+                ScanCoachPill(text: coachText, icon: model.complete ? "checkmark" : "arrow.right")
                     .transition(.opacity)
             }
             Spacer()
@@ -557,6 +565,14 @@ struct LidarScanView: View {
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .readableWidth(620)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.hint)
+    }
+
+    /// Что делать сейчас. Пока снято мало, «Готово» серая — говорим почему.
+    private var coachText: String {
+        if model.phase == .paused { return "Пауза. Продолжите с того же места — наведите камеру туда, где снимали." }
+        // Первые секунды — сама инструкция, потом, если «Готово» всё ещё серая, — причина.
+        if !model.canFinish && !model.building && model.seconds >= 6 { return "Снято пока мало — поводите камерой ещё немного, и «Готово» включится." }
+        return model.nextStep
     }
 
     private func closeScan() {

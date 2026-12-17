@@ -262,12 +262,12 @@ struct StudioPlanCanvas: View {
         }
     }
 
-    /// Низ колонки справа: передан студией или по метрикам хрома — с запасом, как у самого длинного рельса (семь кнопок,
-    /// с «Дом снаружи»), под ним «ИИ‑дизайн»: широкий план не встанет под кнопку, даже если студия низ не передала.
+    /// Низ колонки справа: передан студией или по метрикам хрома — под рельсом из семи подписанных ячеек
+    /// («Дизайн» — в самом рельсе): широкий план не встанет под рельс, даже если студия низ не передала.
     var effectiveRailBottom: CGFloat {
         if let railBottom { return railBottom }
         let safeTop = max(0, insets.top - StudioChromeMetrics.topReserve - 4)
-        return safeTop + 4 + StudioChromeMetrics.railHeight(7) + 16 + StudioChromeMetrics.button
+        return safeTop + 4 + StudioChromeMetrics.railHeight(7) + 8
     }
 
     // MARK: Ключи обновления
@@ -630,7 +630,7 @@ struct StudioPlanAnchorKey: Equatable {
 
 // MARK: - Карточки инструментов
 
-/// «×» карточки инструмента: назад к выбору предметов (действие кладёт холст).
+/// «Готово» карточки инструмента: назад к выбору предметов (действие кладёт холст).
 private struct StudioToolCloseKey: EnvironmentKey {
     static var defaultValue: (@MainActor () -> Void)? { nil }
 }
@@ -642,7 +642,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Общая рамка карточки поверх плана: стекло, скругление 24; справа сверху «×» — выйти из инструмента.
+/// Общая рамка карточки поверх плана: стекло, скругление 24; справа сверху «Готово» — выйти из инструмента
+/// к обычному выбору мебели (пока инструмент включён, касания плана работают на него).
 private struct StudioToolCard<Content: View>: View {
     let content: Content
     @Environment(\.studioToolClose) private var close
@@ -653,13 +654,14 @@ private struct StudioToolCard<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let close {
                 Button { Haptics.tap(); close() } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.panel.opacity(0.7), in: Circle())
+                    Text("Готово").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onAccent)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .background(Theme.accentGradient, in: Capsule())
+                        .contentShape(Capsule())
                         .tapArea(6)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Готово"))
+                .buttonStyle(.pressScale)
                 .accessibilityHint(Text("Назад к выбору предметов"))
             }
         }
@@ -882,9 +884,9 @@ private struct StudioOpeningsCard: View {
                     }
                 }
                 if spec.kind == .door {
-                    GlassChip("Створка ⇄", icon: "arrow.left.arrow.right", selected: spec.hingeAtEnd) { change(pick, spec) { $0.hingeAtEnd.toggle() } }
+                    GlassChip("Открывать в другую сторону", icon: "arrow.left.arrow.right", selected: spec.hingeAtEnd) { change(pick, spec) { $0.hingeAtEnd.toggle() } }
                 }
-                GlassChip("Точно…", icon: "slider.horizontal.3") { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) }
+                GlassChip("Все размеры…", icon: "slider.horizontal.3") { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) }
                 GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
                 GlassChip("Удалить", icon: "trash") {
                     model.pickedOpening = nil
@@ -973,7 +975,7 @@ private struct StudioColumnsCard: View {
     var body: some View {
         StudioToolCard {
             if let pick = model.pickedColumn, let column = model.column(pick) {
-                studioCardTitle(String(format: (column.attached ? "Пилон %@" : "Колонна %@").tr,
+                studioCardTitle(String(format: (column.attached ? "Колонна у стены %@" : "Колонна %@").tr,
                                        canvas.planPrefs.pair(column.width, column.depth)))
                 PillSegmented(selection: Binding(get: { column.shape }, set: { shape in change(pick, column) { $0.shape = shape; if shape == .round { $0.depth = $0.width } } }),
                               segments: [PillSegment("Квадратная", value: PlanColumn.Shape.box, icon: "square"),
@@ -1156,6 +1158,9 @@ struct StudioPlanScene {
 
 @MainActor
 final class StudioPlanModel: ObservableObject {
+    /// UserDefaults: подсказка «коснитесь названия ещё раз — меню комнаты» уже показана.
+    static let roomMenuHintKey = "studio.hint.roomMenu"
+
     // Кэш по ревизии
     @Published private(set) var placed: [StudioPlanRoom] = []
     private(set) var source: [StudioRoom] = []
@@ -2105,6 +2110,11 @@ final class StudioPlanModel: ObservableObject {
         }
         if let room = roomLabel(at: screen) ?? room(at: transform.plan(screen)) {
             host.actions.select(room, nil)
+            // Меню комнаты открывается повторным касанием названия — один раз подсказать, что оно есть.
+            if host.actions.roomMenu != nil, !UserDefaults.standard.bool(forKey: Self.roomMenuHintKey) {
+                UserDefaults.standard.set(true, forKey: Self.roomMenuHintKey)
+                host.actions.notify("Коснитесь названия комнаты ещё раз — переименовать, отделка, размеры".tr)
+            }
         } else {
             host.actions.select(nil, nil)
         }

@@ -11,8 +11,11 @@ struct WindowStopsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Text("Окна:").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                // На подложке, как «Перейти:» у дома: белый текст с тенью терялся на светлом полу.
+                Text("Окна:").font(.caption.weight(.semibold)).foregroundStyle(model.hudInkSecondary)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .glassSurface(in: Capsule(), tone: model.hudTone)
                 if let first = model.windowSpots.first {
                     chip(first.balcony ? "На балкон".tr : "Вид из окна".tr, icon: first.balcony ? "sun.horizon.fill" : "window.casement", primary: true) {
                         model.goToWindow(first)

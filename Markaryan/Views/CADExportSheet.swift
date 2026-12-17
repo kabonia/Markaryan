@@ -14,11 +14,14 @@ struct CADExportSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                CADSheetHeader(title: format.title)
+                CADSheetHeader(title: format == .ifc ? "Полная модель (IFC)" : "Для цеха и станков (STEP)")
                 Text(format == .ifc
-                     ? "BIM‑модель для архитекторов и инженеров: стены, окна и двери, перекрытия, помещения с площадями, мебель и сантехника."
-                     : "Точная 3D‑геометрия для производства и CAD‑программ.")
+                     ? "Файл для проектировщика в ArchiCAD или Revit: стены, окна и двери, перекрытия, помещения с площадями, а ещё мебель и сантехника."
+                     : "Точная 3D‑форма помещения для цеха и станков — например, чтобы заказать мебель по размеру.")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label("Делаете ремонт сами — этот файл не нужен: хватит бесплатных «Чертежей PDF».", systemImage: "info.circle")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let quote = runner.quote {
                     VStack(alignment: .leading, spacing: 12) {
@@ -85,18 +88,41 @@ struct CADIconTile: View {
     }
 }
 
-/// «Цена · 15 кредитов · ≈ 180 ₽».
+/// «Цена · 15 кредитов · ≈ 180 ₽» и ниже «На счёте · 40 кредитов» (меньше цены — красным, со словом «не хватает»).
 struct CADPriceRow: View {
     let credits: Int
     @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
-        HStack {
-            Text("Цена").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
-            Spacer(minLength: 8)
-            Text(credits > 0 ? CreditsText.count(credits) + " · " + billing.money(credits) : "бесплатно".tr)
-                .font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Цена").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text(credits > 0 ? CreditsText.count(credits) + " · " + billing.money(credits) : "бесплатно".tr)
+                    .font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            }
+            if credits > 0, let me = billing.me, me.enabled {
+                balanceRow(me.credits)
+            }
         }
+    }
+
+    /// Остаток на счёте до оплаты: о нехватке видно сразу, а не после «Оплатить и собрать».
+    private func balanceRow(_ balance: Int) -> some View {
+        let short = balance < credits
+        return HStack {
+            Text("На счёте").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+            Spacer(minLength: 8)
+            if short {
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.danger)
+                    .accessibilityHidden(true)
+            }
+            Text(short ? CreditsText.count(balance) + " · " + "не хватает".tr : CreditsText.count(balance))
+                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                .foregroundStyle(short ? Theme.danger : Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

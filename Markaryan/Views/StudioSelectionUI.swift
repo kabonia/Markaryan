@@ -17,7 +17,7 @@ final class StudioObjectBus: ObservableObject {
     static let shared = StudioObjectBus()
     @Published var tab: Tab = .size
     /// Лист предмета на экране. Выбор предмета показывает только меню над ним; лист открывают по просьбе —
-    /// «Размер» и «Вид и материал» в «›», касание подписи «220 × 95 см», голос. «×» и жест вниз закрывают лист,
+    /// кнопка «Изменить» в меню, касание подписи «220 × 95 см», голос. «×» и жест вниз закрывают лист,
     /// выбор и меню остаются. Новый выбор (или снятый) сбрасывает его хозяин экрана.
     @Published var sheetOpen = false
     /// Прежнее «лист стянут до названия»: лист теперь просто закрывается (`sheetOpen`). Оставлено для старых вызовов.
@@ -72,39 +72,37 @@ enum StudioSizeText {
 
 // MARK: - Тёмное меню над предметом
 
-/// Тёмная капсула над выбранным предметом: повернуть на 90°, копия, отразить, удалить и «›» — реже нужное:
-/// размер, вид и материал, замена (с ценой и размером), высота над полом, к стене, избранное, товар, вид.
-/// Место (над рамкой `StudioAnchor`, внутри экрана) выбирает хозяин экрана.
+/// Тёмная капсула над выбранным предметом: «Повернуть» (на 90°), «Копия», «Зеркально», «Удалить» и «Изменить» —
+/// у каждой кнопки значок и слово под ним. «Изменить» открывает лист предмета: размер, цвет и материал, замена,
+/// «К стене», избранное, товар, вид. Место (над рамкой `StudioAnchor`, внутри экрана) выбирает хозяин экрана.
 struct StudioObjectMenu: View {
     @ObservedObject var studio: ProStudioController
-    /// Вызывается после «Размер» и «Вид и материал» из «›» (лист уже открыт через `StudioObjectBus`).
+    /// Вызывается после «Изменить» (лист уже открыт через `StudioObjectBus`).
     var more: () -> Void
     @ObservedObject private var bus = StudioObjectBus.shared
-    @ObservedObject private var memory = StudioCatalogMemory.shared
-    @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Подложка меню: #0F172A.
     static let fill = Color(red: 0.059, green: 0.090, blue: 0.165)
-    /// Кнопка «›» чуть светлее подложки: белая дымка 8 % поверх неё.
+    /// Кнопка «Изменить» чуть светлее подложки: белая дымка 8 % поверх неё.
     static let moreFill = Theme.onAccent.opacity(0.08)
     /// «Удалить» на тёмном: красный темы.
     static let dangerOnDark = Theme.danger
 
     var body: some View {
-        if let item = studio.selectedItem {
+        if studio.selectedItem != nil {
             HStack(spacing: 2) {
-                action("rotate.right", "Повернуть на 90°") { studio.rotateSelection(degrees: 90) }
+                action("rotate.right", "Повернуть", voice: "Повернуть на 90°") { studio.rotateSelection(degrees: 90) }
                 action("plus.square.on.square", "Копия") { studio.duplicateSelection() }
-                action("arrow.left.and.right.righttriangle.left.righttriangle.right", "Отразить") { flip() }
+                action("arrow.left.and.right.righttriangle.left.righttriangle.right", "Зеркально") { flip() }
                 action("trash", "Удалить", tint: Self.dangerOnDark) { studio.deleteSelection() }
-                moreMenu(item)
+                editButton
             }
             .padding(4)
             .background(Self.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 8)
             .fixedSize()
-            // Товар без открытого листа предмета — лист товара прямо из меню (с открытым листом его показывает лист).
+            // Товар без открытого листа предмета (например, по голосу) — лист товара прямо из меню.
             .sheet(isPresented: menuShop) { StudioObjectShopSheet(studio: studio) }
         }
     }
@@ -114,216 +112,51 @@ struct StudioObjectMenu: View {
         return Binding(get: { bus.shopOpen && !bus.sheetOpen }, set: { if !$0 { bus.shopOpen = false } })
     }
 
-    private func action(_ icon: String, _ title: String, tint: Color = .white, _ run: @escaping () -> Void) -> some View {
+    /// Значок и короткое слово под ним, как в меню комнаты; `voice` — подробнее для VoiceOver.
+    private func action(_ icon: String, _ title: String, voice: String? = nil, tint: Color = .white, _ run: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap()
             withAnimation(reduceMotion ? nil : .snappy) { run() }
         } label: {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+            Self.label(icon, title, tint: tint)
         }
-        .buttonStyle(PressScaleStyle(scale: 0.88))
-        .accessibilityLabel(Text(LocalizedStringKey(title)))
+        .buttonStyle(PressScaleStyle(scale: 0.9))
+        .accessibilityLabel(Text(LocalizedStringKey(voice ?? title)))
     }
 
-    /// «Отразить» на плане почти не видно — короткий тост говорит, что вышло.
+    /// Вид кнопки капсулы: значок 16 pt и подпись 10,5 pt, не меньше 54 × 50 pt.
+    private static func label(_ icon: String, _ title: String, tint: Color) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+            Text(LocalizedStringKey(title)).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(tint)
+        .frame(minWidth: 54, minHeight: 50)
+        .padding(.horizontal, 1)
+        .contentShape(Rectangle())
+    }
+
+    /// «Изменить»: лист предмета на вкладке «Размер» (там же «Вид и материал» и остальные действия).
+    private var editButton: some View {
+        Button { open(.size) } label: {
+            Self.label("slider.horizontal.3", "Изменить", tint: .white)
+                .background(Self.moreFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.9))
+        .accessibilityLabel(Text("Изменить"))
+        .accessibilityHint(Text("Размер, цвет и материал, замена на похожий"))
+    }
+
+    /// «Зеркально» на плане почти не видно — короткий тост говорит, что вышло.
     private func flip() {
         studio.flipSelection()
         studio.toast = (studio.selectedItem?.mirrored == true ? "Отражено" : "Как было").tr
-    }
-
-    // MARK: «›»: реже нужное
-
-    private func moreMenu(_ item: DesignFurniture) -> some View {
-        Menu {
-            Section {
-                Button { open(.size) } label: { Label("Размер", systemImage: "ruler") }
-                Button { open(.look) } label: { Label("Вид и материал", systemImage: "paintpalette") }
-            }
-            Section {
-                replaceMenu(item)
-                elevationMenu(item)
-                if wallAligned() != nil {
-                    Button { alignToWall() } label: { Label("Выровнять по стене", systemImage: "arrow.up.to.line") }
-                }
-            }
-            Section {
-                if StudioCatalogMemory.entry(item.name) != nil {
-                    let starred = memory.isFavourite(item.name)
-                    Button { toggleFavourite(item) } label: {
-                        Label((starred ? "Убрать из избранного" : "В избранное").tr, systemImage: starred ? "star.slash" : "star")
-                    }
-                }
-                Button { openShop() } label: {
-                    Label((item.product == nil ? "Подобрать товар" : "Товар выбран").tr,
-                          systemImage: item.product == nil ? "cart.badge.plus" : "checkmark.seal.fill")
-                }
-            }
-            Section {
-                Button { switchView() } label: {
-                    Label((studio.mode == .plan ? "Показать в 3D" : "На плане").tr, systemImage: studio.mode == .plan ? "cube" : "square.grid.2x2")
-                }
-                // «Приблизить» — в 3D (камера к предмету); на плане предмет и так виден целиком.
-                if studio.mode != .plan {
-                    Button { zoom() } label: { Label("Приблизить", systemImage: "plus.magnifyingglass") }
-                }
-            }
-        } label: {
-            Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Self.moreFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text("Ещё"))
-    }
-
-    /// «Заменить ▸»: того же вида, похожие по размеру — первыми; под названием — ориентир цены и размер.
-    @ViewBuilder private func replaceMenu(_ item: DesignFurniture) -> some View {
-        let options = Self.replacements(for: item)
-        if !options.isEmpty {
-            Menu {
-                ForEach(options) { entry in
-                    Button { replace(with: entry) } label: {
-                        Text(entry.name.tr)
-                        Text(Self.detail(entry, units: prefs.units))
-                    }
-                }
-            } label: { Label("Заменить", systemImage: "arrow.triangle.2.circlepath") }
-        }
-    }
-
-    /// «Над полом ▸»: выше и ниже на 10 см, на пол и частые высоты (полка, зеркало, подвесная тумба) — не выше потолка.
-    @ViewBuilder private func elevationMenu(_ item: DesignFurniture) -> some View {
-        if !item.isCeiling, !item.isFlat {
-            let now = item.elevation ?? 0
-            let units = prefs.units
-            let step = 0.1
-            let ceiling = selectedCeiling
-            let room = max(0, ceiling - item.estimatedHeight)
-            Menu {
-                if now + step <= room + 0.001 {
-                    Button { setElevation(now + step) } label: {
-                        Label(String(format: "Выше на %@".tr, StudioNumber.length(step, units: units)), systemImage: "arrow.up")
-                    }
-                }
-                if now > 0.001 {
-                    Button { setElevation(max(0, now - step)) } label: {
-                        Label(String(format: "Ниже на %@".tr, StudioNumber.length(step, units: units)), systemImage: "arrow.down")
-                    }
-                    Button { setElevation(0) } label: { Label("Опустить на пол", systemImage: "arrow.down.to.line") }
-                }
-                Section {
-                    ForEach(Self.elevations.filter { $0 <= room + 0.001 }, id: \.self) { height in
-                        Button { setElevation(height) } label: {
-                            if abs(height - now) < 0.005 {
-                                Label(StudioNumber.length(height, units: units), systemImage: "checkmark")
-                            } else {
-                                Text(StudioNumber.length(height, units: units))
-                            }
-                        }
-                    }
-                }
-            } label: {
-                Label(String(format: "Над полом: %@".tr, StudioNumber.length(now, units: units)), systemImage: "arrow.up.and.down")
-            }
-        }
-    }
-
-    /// Частые высоты низа предмета над полом, м: подвесная тумба, столешница, полка, зеркало.
-    private static let elevations: [Double] = [0.4, 0.9, 1.2, 1.5]
-
-    /// Потолок комнаты выбранного предмета (как его считает студия), м.
-    private var selectedCeiling: Double {
-        guard let s = studio.selection, studio.rooms.indices.contains(s.room) else { return 3 }
-        let height = studio.rooms[s.room].plan.ceilingHeight
-        return height > 0.5 ? height : 3
     }
 
     private func open(_ tab: StudioObjectBus.Tab) {
         Haptics.tap()
         withAnimation(reduceMotion ? nil : .snappy) { bus.open(tab) }
         more()
-    }
-
-    private func replace(with entry: FurnitureCatalog.Entry) {
-        Haptics.tap()
-        withAnimation(reduceMotion ? nil : .snappy) { studio.replaceSelection(with: entry) }
-        // Поставленное заменой — тоже «Недавние».
-        StudioCatalogMemory.shared.noteUsed(entry.name)
-    }
-
-    private func setElevation(_ meters: Double) {
-        Haptics.selection()
-        studio.setSelectionElevation(meters)
-        let now = studio.selectedItem?.elevation ?? 0
-        studio.toast = String(format: "Над полом: %@".tr, StudioNumber.length(now, units: prefs.units))
-    }
-
-    private func toggleFavourite(_ item: DesignFurniture) {
-        let on = memory.toggleFavourite(item.name)
-        Haptics.success()
-        studio.toast = String(format: on ? "«%@» — в избранном".tr : "«%@» — убрано из избранного".tr, item.name.tr)
-    }
-
-    /// «Подобрать товар»: с открытым листом его показывает лист, без него — само меню.
-    private func openShop() {
-        Haptics.tap()
-        bus.shopOpen = true
-    }
-
-    /// «Показать в 3D» — камера к предмету; «На плане» — 2D, предмет вписан в экран.
-    private func switchView() {
-        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
-        if studio.mode == .plan {
-            withAnimation(animation) { studio.mode = .inside }
-            studio.lookAtSelection()
-        } else {
-            withAnimation(animation) { studio.mode = .plan }
-            bus.frameRequest += 1
-        }
-    }
-
-    /// «Приблизить»: камера 3D подлетает к предмету.
-    private func zoom() {
-        Haptics.tap()
-        studio.lookAtSelection()
-    }
-
-    // MARK: «Выровнять по стене»
-
-    /// Предмет спиной к ближайшей стене, вплотную к ней (как при перетаскивании к стене); nil — стены рядом нет
-    /// или предмет не ставится к стене (ковёр, потолочный свет).
-    private func wallAligned() -> DesignFurniture? {
-        guard let s = studio.selection, studio.rooms.indices.contains(s.room),
-              studio.rooms[s.room].furniture.indices.contains(s.item) else { return nil }
-        let item = studio.rooms[s.room].furniture[s.item]
-        guard !item.isCeiling, !item.isFlat else { return nil }
-        let walls = PlanWalls.numbered(studio.rooms[s.room].plan)
-        let centre = PlanPoint(x: item.x, y: item.y)
-        var best: (side: WallSide, along: Double, offset: Double)?
-        for side in walls where side.length >= PlanWalls.minimumLength {
-            let projected = side.project(centre)
-            guard projected.along > -0.05, projected.along < side.length + 0.05, projected.offset > -0.05 else { continue }
-            if best == nil || projected.offset < best!.offset { best = (side, projected.along, projected.offset) }
-        }
-        guard let best else { return nil }
-        var turned = item
-        turned.rotation = best.side.itemRotation
-        let along = min(max(best.along, 0), best.side.length)
-        let target = best.side.point(along, offset: turned.depth / 2 + LayoutRules.wallGap)
-        return FurnitureEditor.move(turned, to: target, walls: walls, snap: true)
-    }
-
-    private func alignToWall() {
-        guard let s = studio.selection, let aligned = wallAligned(), let item = studio.selectedItem else { return }
-        // Уже стоит так же (с точностью до миллиметра и десятой градуса) — лишний шаг «Отменить» не нужен.
-        let turn = abs(FurnitureEditor.normalized(aligned.rotation - item.rotation + 180) - 180)
-        guard abs(aligned.x - item.x) > 0.001 || abs(aligned.y - item.y) > 0.001 || turn > 0.1 else {
-            studio.toast = "Уже у стены".tr
-            return
-        }
-        Haptics.success()
-        withAnimation(reduceMotion ? nil : .snappy) { studio.replaceFurniture(room: s.room, item: s.item, with: aligned) }
     }
 
     // MARK: Замена
@@ -344,6 +177,79 @@ struct StudioObjectMenu: View {
     }
 }
 
+// MARK: - Действия с выбранным предметом
+
+/// Замена, «К стене», избранное, «Показать в 3D / На плане», «Приблизить» — кнопки листа предмета.
+@MainActor
+enum StudioObjectActions {
+    /// Заменить на похожий из каталога; поставленное заменой — тоже «Недавние».
+    static func replace(_ studio: ProStudioController, with entry: FurnitureCatalog.Entry, animation: Animation?) {
+        Haptics.tap()
+        withAnimation(animation) { studio.replaceSelection(with: entry) }
+        StudioCatalogMemory.shared.noteUsed(entry.name)
+    }
+
+    static func toggleFavourite(_ studio: ProStudioController, _ item: DesignFurniture) {
+        let on = StudioCatalogMemory.shared.toggleFavourite(item.name)
+        Haptics.success()
+        studio.toast = String(format: on ? "«%@» — в избранном".tr : "«%@» — убрано из избранного".tr, item.name.tr)
+    }
+
+    /// «Показать в 3D» — камера к предмету; «На плане» — 2D, предмет вписан в экран.
+    static func switchView(_ studio: ProStudioController, reduceMotion: Bool) {
+        Haptics.tap()
+        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
+        if studio.mode == .plan {
+            withAnimation(animation) { studio.mode = .inside }
+            studio.lookAtSelection()
+        } else {
+            withAnimation(animation) { studio.mode = .plan }
+            StudioObjectBus.shared.frameRequest += 1
+        }
+    }
+
+    /// «Приблизить»: камера 3D подлетает к предмету.
+    static func zoom(_ studio: ProStudioController) {
+        Haptics.tap()
+        studio.lookAtSelection()
+    }
+
+    /// Предмет спиной к ближайшей стене, вплотную к ней (как при перетаскивании к стене); nil — стены рядом нет
+    /// или предмет не ставится к стене (ковёр, потолочный свет).
+    static func wallAligned(_ studio: ProStudioController) -> DesignFurniture? {
+        guard let s = studio.selection, studio.rooms.indices.contains(s.room),
+              studio.rooms[s.room].furniture.indices.contains(s.item) else { return nil }
+        let item = studio.rooms[s.room].furniture[s.item]
+        guard !item.isCeiling, !item.isFlat else { return nil }
+        let walls = PlanWalls.numbered(studio.rooms[s.room].plan)
+        let centre = PlanPoint(x: item.x, y: item.y)
+        var best: (side: WallSide, along: Double, offset: Double)?
+        for side in walls where side.length >= PlanWalls.minimumLength {
+            let projected = side.project(centre)
+            guard projected.along > -0.05, projected.along < side.length + 0.05, projected.offset > -0.05 else { continue }
+            if best == nil || projected.offset < best!.offset { best = (side, projected.along, projected.offset) }
+        }
+        guard let best else { return nil }
+        var turned = item
+        turned.rotation = best.side.itemRotation
+        let along = min(max(best.along, 0), best.side.length)
+        let target = best.side.point(along, offset: turned.depth / 2 + LayoutRules.wallGap)
+        return FurnitureEditor.move(turned, to: target, walls: walls, snap: true)
+    }
+
+    /// «К стене»: уже стоит так же (с точностью до миллиметра и десятой градуса) — лишний шаг «Отменить» не нужен.
+    static func alignToWall(_ studio: ProStudioController, animation: Animation?) {
+        guard let s = studio.selection, let aligned = wallAligned(studio), let item = studio.selectedItem else { return }
+        let turn = abs(FurnitureEditor.normalized(aligned.rotation - item.rotation + 180) - 180)
+        guard abs(aligned.x - item.x) > 0.001 || abs(aligned.y - item.y) > 0.001 || turn > 0.1 else {
+            studio.toast = "Уже у стены".tr
+            return
+        }
+        Haptics.success()
+        withAnimation(animation) { studio.replaceFurniture(room: s.room, item: s.item, with: aligned) }
+    }
+}
+
 // MARK: - Лист предмета
 
 /// Лист выбранного предмета вместо нижней карточки — только когда открыт (`StudioObjectBus.sheetOpen`):
@@ -358,6 +264,7 @@ struct StudioObjectSheet: View {
     var close: (() -> Void)? = nil
     @ObservedObject private var bus = StudioObjectBus.shared
     @ObservedObject private var prefs = StudioPrefs.shared
+    @ObservedObject private var memory = StudioCatalogMemory.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Высота шапки с вкладками и содержимого вкладки — для прокрутки, когда лист упирается в `maxHeight`.
@@ -377,6 +284,7 @@ struct StudioObjectSheet: View {
                     PillSegmented(selection: $bus.tab,
                                   segments: [PillSegment("Размер", value: StudioObjectBus.Tab.size), PillSegment("Вид и материал", value: StudioObjectBus.Tab.look)],
                                   style: .neutral)
+                    actionChips(item)
                 }
                 .background { Self.heightReader { headHeight = $0 } }
                 if tabHeight > tabRoom + 0.5 {
@@ -487,6 +395,78 @@ struct StudioObjectSheet: View {
         .minimumScaleFactor(0.8)
     }
 
+    // MARK: Действия с предметом: подписанные кнопки под вкладками
+
+    /// «Заменить», «К стене», «Подобрать товар», «На пол», «В избранное», «Показать в 3D» / «На плане», «Приблизить» —
+    /// видны сразу, с переносом на вторую строку.
+    private func actionChips(_ item: DesignFurniture) -> some View {
+        let studio = studio
+        let animation: Animation? = reduceMotion ? nil : .snappy
+        let options = StudioObjectMenu.replacements(for: item)
+        let canAlign = StudioObjectActions.wallAligned(studio) != nil
+        let inPlan = studio.mode == .plan
+        return ChipFlow(spacing: 8) {
+            if !options.isEmpty {
+                Menu {
+                    ForEach(options) { entry in
+                        Button { StudioObjectActions.replace(studio, with: entry, animation: animation) } label: {
+                            Text(entry.name.tr)
+                            Text(StudioObjectMenu.detail(entry, units: prefs.units))
+                        }
+                    }
+                } label: {
+                    StudioObjectChipLabel(icon: "arrow.triangle.2.circlepath", title: "Заменить", menu: true)
+                }
+                .accessibilityLabel(Text("Заменить на похожий"))
+            }
+            if canAlign {
+                chip("arrow.up.to.line", "К стене", voice: "Поставить вплотную к стене") {
+                    StudioObjectActions.alignToWall(studio, animation: animation)
+                }
+            }
+            chip(item.product == nil ? "cart.badge.plus" : "checkmark.seal.fill",
+                 item.product == nil ? "Подобрать товар" : "Товар выбран", on: item.product != nil) {
+                Haptics.tap()
+                bus.shopOpen = true
+            }
+            // Поднятый предмет (полка, зеркало) — одним касанием обратно на пол; точная высота — поле «Над полом».
+            if (item.elevation ?? 0) > 0.001, !item.isCeiling, !item.isFlat {
+                chip("arrow.down.to.line", "На пол", voice: "Опустить на пол") {
+                    Haptics.selection()
+                    studio.setSelectionElevation(0)
+                }
+            }
+            favouriteChip(item)
+            chip(inPlan ? "cube" : "square.grid.2x2", inPlan ? "Показать в 3D" : "На плане") {
+                StudioObjectActions.switchView(studio, reduceMotion: reduceMotion)
+            }
+            if !inPlan {
+                chip("plus.magnifyingglass", "Приблизить") { StudioObjectActions.zoom(studio) }
+            }
+        }
+    }
+
+    /// «В избранное» — только у предметов каталога; в избранном — подсвечено, касание убирает.
+    @ViewBuilder private func favouriteChip(_ item: DesignFurniture) -> some View {
+        if StudioCatalogMemory.entry(item.name) != nil {
+            let starred = memory.isFavourite(item.name)
+            chip(starred ? "star.fill" : "star", starred ? "В избранном" : "В избранное", on: starred,
+                 voice: starred ? "Убрать из избранного" : "В избранное") {
+                StudioObjectActions.toggleFavourite(studio, item)
+            }
+        }
+    }
+
+    /// Кнопка ряда действий. `title` и `voice` — русские ключи.
+    private func chip(_ icon: String, _ title: String, on: Bool = false, voice: String? = nil, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            StudioObjectChipLabel(icon: icon, title: title, on: on)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(Text(LocalizedStringKey(voice ?? title)))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     /// «×», ручка, жест вниз: сначала поле отпускает фокус (набранное уходит в модель, пока выбор тот же), потом лист закрывается.
     private func closeSheet() {
         Haptics.tap()
@@ -574,10 +554,10 @@ struct StudioObjectSheet: View {
         studio.selection = current
     }
 
-    /// «Пропорции: Держать / Свободно» — ширина, глубина и высота меняются вместе или по отдельности.
+    /// «Пропорции: Вместе / По отдельности» — ширина, глубина и высота меняются вместе или по отдельности.
     private var keepCell: some View {
         let keep = prefs.keepProportions
-        let word = keep ? "Держать" : "Свободно"
+        let word = keep ? "Вместе" : "По отдельности"
         return VStack(alignment: .leading, spacing: 4) {
             Text("Пропорции").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
             Button { Haptics.selection(); prefs.keepProportions.toggle() } label: {
@@ -595,7 +575,34 @@ struct StudioObjectSheet: View {
             .accessibilityLabel(Text("Пропорции"))
             .accessibilityValue(Text(LocalizedStringKey(word)))
             .accessibilityAddTraits(keep ? .isSelected : [])
+            .accessibilityHint(Text("Ширина, глубина и высота меняются вместе или каждая отдельно"))
         }
+    }
+}
+
+/// Вид кнопки ряда действий листа предмета: значок и слово в капсуле 34 pt (касание — 44 pt);
+/// включённое (товар выбран, в избранном) — на мятной подложке, у меню — стрелка вниз.
+private struct StudioObjectChipLabel: View {
+    let icon: String
+    /// Русский ключ.
+    let title: String
+    var on = false
+    var menu = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 12, weight: .bold))
+            Text(title.tr).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            if menu {
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
+            }
+        }
+        .foregroundStyle(on ? Theme.accentDeep : Theme.ink)
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(on ? Theme.accentTint : Theme.panelRaised, in: Capsule())
+        .contentShape(Capsule())
+        .tapArea(5, .vertical)
     }
 }
 
@@ -783,7 +790,7 @@ private struct StudioObjectLook: View {
                             studio.materialSelected(nil)
                         }
                     } label: {
-                        Label("Как в концепции", systemImage: "arrow.uturn.backward")
+                        Label("Вернуть исходный вид", systemImage: "arrow.uturn.backward")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 12).frame(height: 34)
                             .background(Theme.accentTint, in: Capsule())

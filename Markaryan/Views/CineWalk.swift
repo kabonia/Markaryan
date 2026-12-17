@@ -158,6 +158,8 @@ struct CineWalkScreen: View {
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
+    /// «Видео сохранено в „Фото“» после кнопки «В „Фото“».
+    @State private var saved: SavedNotice?
     /// Видео и кадры после перерисовки (nil — как пришли).
     @State private var current: Shown?
     /// Сколько опорных кадров нарисует перерисовка (0 — нечего или нет открытой прогулки этого проекта).
@@ -215,7 +217,7 @@ struct CineWalkScreen: View {
             ActivityShareSheet(items: shareImages ?? [])
         }
         .confirmationDialog(redrawQuestion, isPresented: $confirmRedraw, titleVisibility: .visible) {
-            Button(legacy ? "Снять по 3D‑модели".tr : "Перерисовать".tr) { startRedraw() }
+            Button(legacy ? "Переснять ролик".tr : "Дорисовать".tr) { startRedraw() }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text(legacy ? "ИИ нарисует опорные кадры на пути камеры строго по 3D‑модели, с проверкой геометрии, и видео снимется заново — без растяжек и «плывущих» стен.".tr
@@ -245,15 +247,144 @@ struct CineWalkScreen: View {
         return String(format: "Нарисовать %lld кадров".tr, redraw)
     }
 
+    /// Подпись кнопки перерисовки: сколько кадров ИИ не нарисовал и цена до нажатия (без оплаты — без цены).
+    private var redrawTitle: String {
+        let head: String = legacy ? "Переснять ролик точнее".tr
+            : String(format: "%@ ИИ не нарисовал — дорисовать".tr, WalkthroughView.framesText(redraw))
+        guard let redrawPrice else { return head }
+        return head + " · " + CreditsText.count(redrawPrice)
+    }
+
     private var redrawButton: some View {
-        Button { Haptics.tap(); confirmRedraw = true } label: {
-            Label(legacy ? "Снять точнее по 3D‑модели".tr : String(format: "Перерисовать кадры точного 3D: %lld".tr, redraw), systemImage: "wand.and.stars")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .glassSurface(in: Capsule())
+        VStack(spacing: 6) {
+            if !legacy {
+                Text("В этих местах сейчас показана 3D‑модель вместо фото.")
+                    .font(.caption).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .glassSurface(in: Capsule())
+            }
+            Button { Haptics.tap(); confirmRedraw = true } label: {
+                Label(redrawTitle, systemImage: "wand.and.stars")
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .glassSurface(in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
         .padding(.bottom, 10)
+    }
+
+    /// Пример «Дом в соснах»: метка «Пример» и путь к своему ролику — через скан своей комнаты.
+    private var demoBlock: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                DemoBadge()
+                Text("Это пример — «Дом в соснах». Свой ролик снимается в прогулке по вашим комнатам.")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Button {
+                Haptics.tap()
+                dismiss()
+                // Скан открывается, когда окно ролика уже закрылось, — иначе он не покажется.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { store.showRoomScan = true }
+            } label: {
+                Label("Снять свою комнату", systemImage: "camera.viewfinder")
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .glassSurface(in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    /// 4K можно отправить, если оно уже собрано или открыта прогулка этого объекта (есть из чего собрать).
+    private var can4K: Bool {
+        guard let key else { return false }
+        return CineWalkStore.video4K(key) != nil || liveStage != nil
+    }
+
+    /// Строка «где лежит ролик» — когда внизу нет заметки и кнопки перерисовки.
+    private var showsStorageLine: Bool {
+        key != nil && note == nil && saved == nil && !(redraw > 0 && busy == nil && liveStage != nil)
+    }
+
+    /// Готовый ролик: в «Фото» и меню «Отправить» с подписанными вариантами.
+    private var actionRow: some View {
+        HStack(spacing: 10) {
+            Button { Haptics.tap(); Task { await saveVideo() } } label: {
+                Label("В «Фото»", systemImage: "square.and.arrow.down")
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+            .disabled(busy != nil)
+            Menu { sendItems } label: {
+                Label("Отправить", systemImage: "paperplane")
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .glassSurface(in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .disabled(busy != nil)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, (onNext == nil && !showsStorageLine) ? 24 : 10)
+    }
+
+    @ViewBuilder private var sendItems: some View {
+        if key != nil {
+            if can4K {
+                Button { if redrawTask == nil { redrawTask = Task { await share4K(); redrawTask = nil } } } label: {
+                    Label("Лучшее качество, 4K — ТВ, YouTube, объявление", systemImage: "4k.tv")
+                }
+            } else {
+                Button {} label: { Label("Лучшее качество, 4K — откройте прогулку этого объекта", systemImage: "4k.tv") }
+                    .disabled(true)
+            }
+        }
+        Button { share = SharedFile(url: named(shownVideo, "1080p")) } label: {
+            Label("Обычное видео — для мессенджеров", systemImage: "paperplane")
+        }
+        Button { shareFrames() } label: { Label("Кадры — картинками", systemImage: "photo.on.rectangle") }
+    }
+
+    private var storageLine: some View {
+        Text("Ролик хранится в приложении: «Профиль → Мои файлы».")
+            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .glassSurface(in: Capsule())
+            .padding(.horizontal, 16)
+            .padding(.bottom, onNext == nil ? 24 : 10)
+    }
+
+    /// Видео — в «Фото»: 4K, если оно уже собрано, иначе снятое.
+    private func saveVideo() async {
+        let file: URL = key.flatMap { CineWalkStore.video4K($0) } ?? shownVideo
+        if await MediaSaver.save(videos: [file]) {
+            Haptics.success()
+            note = nil
+            withAnimation { saved = SavedNotice(text: "Видео сохранено в «Фото».".tr) }
+        } else {
+            Haptics.warning()
+            note = "Нет доступа к «Фото» — разрешите в Настройках или отправьте видео себе.".tr
+        }
     }
 
     /// Кадры дорисовывает тот же конвейер, что снимал прогулку (свежий ключ запуска — сервер не вернёт прежнюю попытку),
@@ -346,27 +477,19 @@ struct CineWalkScreen: View {
             .padding(.horizontal, 16).padding(.top, 8)
             .padding(.leading, map == nil ? 0 : 120)
             Spacer()
+            if let saved {
+                SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } })
+            }
             if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
             if redraw > 0, busy == nil, liveStage != nil { redrawButton }
-            HStack(spacing: 10) {
-                Menu {
-                    if key != nil { Button { if redrawTask == nil { redrawTask = Task { await share4K(); redrawTask = nil } } } label: { Label("Видео 4K — для ТВ, YouTube, объявления", systemImage: "4k.tv") } }
-                    Button { share = SharedFile(url: named(shownVideo, "1080p")) } label: { Label("Видео 1080p — для мессенджеров", systemImage: "paperplane") }
-                } label: {
-                    Label("Поделиться видео", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
-                }
-                Button { shareFrames() } label: {
-                    Label("Кадры", systemImage: "photo.on.rectangle").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
-                }
-            }
-            .padding(.bottom, onNext == nil ? 24 : 10)
+            if key == nil { demoBlock }
+            actionRow
+            if showsStorageLine { storageLine }
             if let onNext { nextButton(onNext) }
         }
     }
 
-    /// Что дальше: одна понятная кнопка под «Поделиться».
+    /// Что дальше: одна понятная кнопка под «В „Фото“» и «Отправить».
     private func nextButton(_ action: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap()
@@ -402,13 +525,13 @@ struct CineWalkScreen: View {
         // Перерисовка удаляет прежнее 4K до съёмки нового видео, так что готовое 4K всегда по текущим кадрам.
         if let ready = CineWalkStore.video4K(key) { share = SharedFile(url: named(ready, "4K")); return }
         guard let live = CineWalkPipeline.liveStage, PhotoTourStore.key(live.map) == key else {
-            note = "Видео 4K снимается, пока открыта прогулка по этому проекту. Отправляем видео 1080p.".tr
+            note = "Отправляем обычное видео: 4K собирается из открытой прогулки этого объекта.".tr
             share = SharedFile(url: named(shownVideo, "1080p"))
             return
         }
         // 4K снимается только проекцией кадров, сверенных с 3D; старые кадры на геометрию не ложатся.
         guard CineWalkPipeline.canProject(key: key, map: live.map) else {
-            note = "Видео 4K снимается по кадрам, сверенным с 3D‑моделью, — у этой прогулки их ещё нет. Отправляем видео 1080p.".tr
+            note = "У этой прогулки старые кадры — 4K из них не собрать. Отправляем обычное видео.".tr
             share = SharedFile(url: named(shownVideo, "1080p"))
             return
         }

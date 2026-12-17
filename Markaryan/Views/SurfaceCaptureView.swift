@@ -141,7 +141,7 @@ enum SurfaceCaptureOutcome: Equatable {
             let outline = marks[.corner] ?? []
             let area = SurfaceMeshAdapter.area(chunks: SurfaceMeshAdapter.chunks(arView?.session.currentFrame), outline: outline)
             if area > 0.05 {
-                outcome = .success(.meshArea(area)); status = "Готово: площадь по сетке лидара"
+                outcome = .success(.meshArea(area)); status = "Готово: площадь по 3D‑скану"
             } else {
                 outcome = .failure(SurfaceCaptureError(message: "Сетки внутри контура почти нет. Обведите поверхность камерой со всех сторон и отметьте контур снова."))
                 status = "Сетка не найдена — обведите поверхность камерой"
@@ -225,11 +225,9 @@ struct SurfaceCaptureView: View {
                 topBar
                 if cameraOn {
                     if model.lidar {
-                        PillSegmented(selection: $model.mode, segments: SurfaceCaptureModel.Mode.allCases.map {
-                            PillSegment($0.rawValue, value: $0, icon: $0 == .points ? "smallcircle.filled.circle" : "cube.transparent")
-                        })
-                        .padding(.horizontal, 16)
-                        .onChange(of: model.mode) { _, _ in model.reset() }
+                        MaketModeSwitch(modeChoices, selection: $model.mode, tone: .overlay)
+                            .padding(.horizontal, 16)
+                            .onChange(of: model.mode) { _, _ in model.reset() }
                     }
                     ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
                         .padding(.horizontal, 20)
@@ -245,6 +243,20 @@ struct SurfaceCaptureView: View {
         }
         .onAppear { model.checkExistingAccess() }
         .onDisappear { model.stop() }
+    }
+
+    /// Два режима обмера с пояснением выбранного; когда точки уже отмечены — предупреждаем, что смена начнёт заново.
+    private var modeChoices: [MaketChoice<SurfaceCaptureModel.Mode>] {
+        let started = !model.allPoints.isEmpty
+        let points = MaketChoice(id: SurfaceCaptureModel.Mode.points, symbol: "scope", title: "По точкам",
+                                 detail: started
+                                    ? "Отметьте края и точки по дуге — подберём форму и размеры. Смена режима начнёт обмер заново."
+                                    : "Отметьте края и точки по дуге — подберём форму и размеры. Для арки, купола, навеса.")
+        let mesh = MaketChoice(id: SurfaceCaptureModel.Mode.mesh, symbol: "cube", title: "По 3D‑скану",
+                               detail: started
+                                  ? "Обойдите поверхность и обведите её точками — посчитаем настоящую площадь. Смена режима начнёт обмер заново."
+                                  : "Обойдите поверхность и обведите её точками — посчитаем настоящую площадь, даже неровной.")
+        return [points, mesh]
     }
 
     /// Прицел как в AR‑рулетке: светлый (Theme.onAccent), мятный — когда поверхность найдена.
@@ -307,6 +319,11 @@ struct SurfaceCaptureView: View {
 
     var controls: some View {
         VStack(spacing: 14) {
+            if model.steps.count > 1 {
+                Text(String(format: "Шаг %d из %d".tr, min(model.stepIndex + 1, model.steps.count), model.steps.count))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, -8)
+            }
             stepsProgress
             switch model.outcome {
             case .success(let outcome):
@@ -321,6 +338,10 @@ struct SurfaceCaptureView: View {
                     if let step = model.step, model.count >= step.minPoints, step.maxPoints > step.minPoints {
                         GlassChip("Дальше", icon: "arrow.right") { model.next() }
                     }
+                }
+                if !model.ready && !model.finished {
+                    Text("Ведите телефон медленно — кнопка включится, когда камера найдёт поверхность.")
+                        .font(.caption2).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 8) {
@@ -342,7 +363,7 @@ struct SurfaceCaptureView: View {
         switch outcome {
         case .meshArea(let area):
             Text("≈ " + Units.area(area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-            Text("Площадь реальной поверхности по 3D‑сетке внутри контура.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Площадь настоящей поверхности внутри обведённого контура.").font(.caption).foregroundStyle(Theme.muted)
         case .shape(let result):
             if let measure = try? SurfaceGeometry.measure(result.kind, result.values, points: result.points.map { ($0.x, $0.y) }) {
                 Text("≈ " + Units.area(measure.area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
@@ -352,7 +373,13 @@ struct SurfaceCaptureView: View {
                 Label(warning.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
             }
         }
-        PrimaryButton(title: "Подставить размеры", icon: "checkmark") { onDone(outcome); dismiss() }
+        PrimaryButton(title: useTitle(outcome), icon: "checkmark") { onDone(outcome); dismiss() }
+    }
+
+    /// Подпись итоговой кнопки: по 3D‑скану подставляется площадь, по точкам — размеры формы. Русский ключ.
+    private func useTitle(_ outcome: SurfaceCaptureOutcome) -> String {
+        if case .meshArea = outcome { return "Подставить площадь" }
+        return "Подставить размеры"
     }
 
     /// «Пролёт 4,00 м · подъём 1,00 м · длина 6,00 м».

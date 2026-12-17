@@ -144,6 +144,13 @@ struct SurfaceShapeSheet: View {
                         if kind == .polygon {
                             Text(imperial ? "Точки контура по порядку обхода, футы: «x y; x y; …»" : "Точки контура по порядку обхода, метры: «x y; x y; …»")
                                 .font(.caption).foregroundStyle(Theme.muted)
+                            Text(LocalizedStringKey(imperial
+                                 ? "x — сколько футов вправо от первого угла, y — сколько вверх. Пример прямоугольника 6 × 4: «0 0; 6 0; 6 4; 0 4»."
+                                 : "x — сколько метров вправо от первого угла, y — сколько вверх. Пример прямоугольника 6 × 4: «0 0; 6 0; 6 4; 0 4»."))
+                                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            if SurfaceCapture.steps(for: kind) != nil && ARWorldTrackingConfiguration.isSupported {
+                                Text("Проще — «Измерить камерой» выше.").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            }
                             TextField("0 0; 6 0; 6 4", text: $pointsText, axis: .vertical).lineLimit(2...6)
                                 .font(.body.monospacedDigit()).padding(12).fieldSurface(14).focused($focused, equals: "points")
                         } else {
@@ -190,9 +197,9 @@ struct SurfaceShapeSheet: View {
 
     @ViewBuilder private var resultCard: some View {
         if let meshArea {
-            ParamCard("По 3D‑сетке лидара", icon: "cube.transparent", palette: .green) {
-                row("Площадь поверхности", Units.area(meshArea, digits: 2))
-                Text("Реальная поверхность внутри отмеченного контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
+            ParamCard("По 3D‑скану", icon: "cube.transparent", palette: .green) {
+                row("Площадь самой поверхности", Units.area(meshArea, digits: 2))
+                Text("Настоящая поверхность внутри обведённого контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
                     onUse(CalculationEngine.format((meshArea * 100).rounded() / 100))
                 }
@@ -208,19 +215,19 @@ struct SurfaceShapeSheet: View {
             Label(error.localizedDescription.tr, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.danger)
         case .success(let m):
             ParamCard("Результат", icon: "equal", palette: .green) {
-                row("Площадь поверхности (развёртка)", Units.area(m.area, digits: 2))
+                row("Площадь самой поверхности", Units.area(m.area, digits: 2))
                 if kind.isCurved {
-                    Text(SurfaceGuide.areaHint.tr).font(.caption).foregroundStyle(Theme.muted)
-                    row("Площадь в плане", Units.area(m.projection, digits: 2))
-                    Text(SurfaceGuide.projectionHint.tr).font(.caption).foregroundStyle(Theme.muted)
+                    row("Площадь её тени на земле", Units.area(m.projection, digits: 2))
+                    Text("Поверхность — для материала (плитка, краска, кровля). Тень на земле — для фундамента и участка.")
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Образующая" : "Длина дуги"), Units.length(arc)) }
+                if let arc = m.arcLength { row(kind == .hipRoof ? "Длина ребра" : (kind == .cone ? "Длина ската" : "Длина дуги"), Units.length(arc)) }
                 if let ends = m.endsArea { row(sags ? "Два торца над прогибом" : "Два торца под дугой", Units.area(ends, digits: 2)) }
                 row("Периметр по краю", Units.length(m.perimeter))
                 if let volume = m.volume { row(sags ? "Объём прогиба" : "Объём под поверхностью", Units.volume(volume)) }
                 if let r = m.radius { row("Радиус", Units.length(r)) }
                 if kind.isCurved {
-                    Toggle("Подставить площадь в плане, а не развёртку", isOn: $useProjection).font(.caption)
+                    Toggle("Подставить площадь тени, а не самой поверхности", isOn: $useProjection).font(.caption)
                 }
                 if imperial {
                     Text("Калькулятор считает в м²: площадь подставится в квадратных метрах.").font(.caption).foregroundStyle(Theme.muted)

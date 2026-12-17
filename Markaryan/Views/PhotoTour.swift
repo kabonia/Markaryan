@@ -64,6 +64,8 @@ struct PhotoTourPlayer: View {
     var captions = true
     var duration = 4.6
     var paused = false
+    /// Насколько поднять подпись комнаты над низом: под ней кнопки экрана.
+    var captionLift: CGFloat = 0
     @State private var start = Date()
 
     var body: some View {
@@ -125,6 +127,7 @@ struct PhotoTourPlayer: View {
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: Capsule())
                 .padding(12)
+                .padding(.bottom, captionLift)
                 .opacity(min(1, u * 5) * (1 - mix))
         }
     }
@@ -220,7 +223,7 @@ struct RenderWalkView: View {
         .task(id: autoplay) { await walkOn() }
         .onAppear {
             if justSaved {
-                saved = SavedNotice(text: "Прогулка сохранена: гулять по ней снова — бесплатно, она в «Профиль → Мои файлы». В меню «•••» — видео 4K, кадры и ссылка для клиента.".tr)
+                saved = SavedNotice(text: "Прогулка сохранена: гулять по ней снова — бесплатно, она в «Профиль → Мои файлы». Видео, ссылка для клиента и кадры — кнопка «Видео и ссылка» вверху.".tr)
             }
         }
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
@@ -323,18 +326,23 @@ struct RenderWalkView: View {
                 Spacer()
                 Menu {
                     Section("Прогулка сохранена — откроется снова бесплатно") {
-                        if let onCine { Button { dismiss(); onCine() } label: { Label("Кино‑видео с движением камеры", systemImage: "film") } }
-                        Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                        Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
                         Button { Task { await shareLink() } } label: { Label("Ссылка для клиента — смотреть в браузере", systemImage: "link") }
+                        Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео горизонтальное, 4K — YouTube, объявление", systemImage: "4k.tv") }
+                        Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео вертикальное, 4K — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        if let onCine { Button { dismiss(); onCine() } label: { Label("Видеоролик прогулки — рисует ИИ, платно", systemImage: "film") } }
                         Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
-                        Button { shareFrames() } label: { Label("Отправить кадры", systemImage: "square.and.arrow.up") }
+                        Button { shareFrames() } label: { Label("Отправить кадры", systemImage: "paperplane") }
                         if let onModel { Button { dismiss(); onModel() } label: { Label("3D‑модель (без рендера)", systemImage: "cube") } }
                     }
                 } label: {
-                    Image(systemName: "ellipsis").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                    // Кнопка с подписью: видео, ссылка и кадры на виду.
+                    Label("Видео и ссылка", systemImage: "film.stack")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .glassSurface(in: Capsule())
+                        .contentShape(Capsule())
                 }
-                .accessibilityLabel("Видео и кадры")
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
                 }
@@ -469,7 +477,7 @@ struct PhotoTourScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            PhotoTourPlayer(frames: frames, map: map, paused: exporting != nil).ignoresSafeArea()
+            PhotoTourPlayer(frames: frames, map: map, paused: exporting != nil, captionLift: 170).ignoresSafeArea()
             VStack {
                 HStack {
                     Label(headingText, systemImage: "sparkles").font(.headline).foregroundStyle(Theme.ink)
@@ -487,20 +495,26 @@ struct PhotoTourScreen: View {
                 if let saved {
                     SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                 }
-                HStack(spacing: 10) {
+                // Видео — на всю ширину; ниже две видимые кнопки для кадров: в «Фото» и отправить.
+                VStack(spacing: 10) {
                     Menu {
-                        Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео 4K 16:9 — YouTube, объявление", systemImage: "4k.tv") }
-                        Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео 4K 9:16 — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
-                        Button { Task { await saveFrames() } } label: { Label("Сохранить кадры в «Фото»", systemImage: "square.and.arrow.down") }
+                        Section("Бесплатно · снимает iPhone, экран не закрывайте") {
+                            Button { exportTask = Task { await export(vertical: false) } } label: { Label("Видео горизонтальное, 4K — YouTube, объявление", systemImage: "4k.tv") }
+                            Button { exportTask = Task { await export(vertical: true) } } label: { Label("Видео вертикальное, 4K — Reels, Stories, TikTok", systemImage: "rectangle.portrait") }
+                        }
                     } label: {
-                        Label("Видео из кадров", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
+                        Label("Сделать видео из кадров", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Theme.accentGradient, in: Capsule())
+                            .contentShape(Capsule())
                     }
-                    Button { shareFrames() } label: {
-                        Label("Кадры", systemImage: "photo.on.rectangle").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
+                    HStack(spacing: 10) {
+                        frameAction("В «Фото»", icon: "square.and.arrow.down") { Task { await saveFrames() } }
+                        frameAction("Отправить кадры", icon: "paperplane") { shareFrames() }
                     }
                 }
+                .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
             if let exporting {
@@ -525,6 +539,18 @@ struct PhotoTourScreen: View {
         .sheet(isPresented: Binding(get: { shareImages != nil }, set: { if !$0 { shareImages = nil } })) {
             ActivityShareSheet(items: shareImages ?? [])
         }
+    }
+
+    /// Стеклянная кнопка с подписью для кадров (как в просмотре файла).
+    private func frameAction(_ title: String, icon: String, _ run: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); run() } label: {
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .glassSurface(in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PremiumPressStyle())
     }
 
     /// Шапка: что на экране — кадры прогулки по комнатам или фото дома.
@@ -871,7 +897,7 @@ enum MyFiles {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .renders: return "Визуализации".tr
+            case .renders: return "Рендеры".tr
             case .walks: return "Кадры прогулок".tr
             case .videos: return "Видео".tr
             case .photos: return "Фото 4K".tr
@@ -1000,6 +1026,8 @@ struct MyFilesView: View {
                             ForEach(visibleWalks) { walk in
                                 Button { openSaved(walk) } label: { SavedWalkCard(walk: walk) }
                                     .buttonStyle(PremiumCardPressStyle())
+                                    // Видимое «Ещё» поверх обложки (не внутри кнопки «Смотреть»): переименовать и удалить.
+                                    .overlay(alignment: .topTrailing) { walkMenu(walk) }
                                     .contextMenu {
                                         Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
                                         Button(role: .destructive) {
@@ -1016,9 +1044,9 @@ struct MyFilesView: View {
                     ContentUnavailableView {
                         Label("Пока пусто", systemImage: "folder")
                     } description: {
-                        Text("Сделайте рендер, видеоролик прогулки или видео — файлы появятся здесь.")
+                        Text("Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.")
                     } actions: {
-                        Button("Открыть «Дизайн»") {
+                        Button("Открыть Студию") {
                             Haptics.tap()
                             store.tab = 2
                             dismiss()
@@ -1066,6 +1094,28 @@ struct MyFilesView: View {
         }
     }
 
+    /// Меню сохранённой прогулки: значок с подписью «Ещё» в углу обложки.
+    private func walkMenu(_ walk: PhotoTourStore.SavedWalk) -> some View {
+        Menu {
+            Button { newTitle = walk.title; renaming = walk } label: { Label("Переименовать", systemImage: "pencil") }
+            Button(role: .destructive) {
+                undo.delete(id: walk.key, title: walk.title) { PhotoTourStore.delete(walk) }
+            } label: { Label("Удалить", systemImage: "trash") }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "ellipsis").font(.caption.weight(.bold))
+                Text("Ещё").font(.caption.weight(.bold)).lineLimit(1)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 10).frame(minHeight: 32)
+            .glassSurface(in: Capsule())
+            .contentShape(Capsule())
+            .tapArea(6)
+        }
+        .padding(8)
+        .accessibilityLabel("Переименовать или удалить прогулку")
+    }
+
     private func reload() {
         items = MyFiles.items()
         walks = PhotoTourStore.saved()
@@ -1104,6 +1154,17 @@ struct MyFileThumb: View {
             }
             .overlay {
                 if item.isVideo { Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(.white).shadow(radius: 4) }
+            }
+            .overlay(alignment: .bottomLeading) {
+                // Дата файла — чтобы отличать похожие миниатюры (неизвестную дату не показываем).
+                if item.date != .distantPast {
+                    Text(item.date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, y: 5)
@@ -1214,19 +1275,27 @@ struct SavedWalkCard: View {
     let walk: PhotoTourStore.SavedWalk
     @State private var cover: UIImage?
 
+    /// Снят видеоролик — откроется он, иначе — слайд‑шоу кадров.
+    private var hasVideo: Bool { CineWalkStore.ready(walk.key) }
+
+    private var detailLine: String {
+        let kind: String = hasVideo ? "Видеоролик".tr : String(format: "Кадры: %lld".tr, walk.frames)
+        return kind + " · " + walk.date.formatted(date: .abbreviated, time: .omitted)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(width: 230, height: 150)
                 .overlay { if let cover { Image(uiImage: cover).resizable().scaledToFill() } else { Theme.panelRaised } }
                 .overlay(alignment: .bottomLeading) {
-                    Label("Смотреть", systemImage: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Label(LocalizedStringKey(hasVideo ? "Смотреть ролик" : "Смотреть кадры"), systemImage: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule()).padding(10)
                 }
                 .clipped()
             VStack(alignment: .leading, spacing: 3) {
                 Text(walk.title).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(walk.date.formatted(date: .abbreviated, time: .omitted) + " · " + String(format: "кадров: %lld".tr, walk.frames))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                Text(detailLine)
+                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .padding(12)
         }

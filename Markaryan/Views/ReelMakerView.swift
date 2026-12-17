@@ -359,6 +359,8 @@ struct ReelMakerView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var model = ReelMakerModel()
     @State private var loaded = false
+    /// Пример включился сам (своих кадров меньше двух): при возврате на экран кадры перечитываются.
+    @State private var autoDemo = false
     @State private var player: AVPlayer?
     private let preferDemo: Bool
     private let startFormat: ReelFormat
@@ -388,10 +390,11 @@ struct ReelMakerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { bottomBar }
         .onAppear {
-            guard !loaded else { return }
+            guard !loaded else { refreshOnReturn(); return }
             loaded = true
             model.format = startFormat
             model.load(store: store, preferDemo: preferDemo)
+            autoDemo = !preferDemo && model.source == .demo
         }
         .onDisappear {
             if model.isRendering { model.cancel() }
@@ -409,12 +412,23 @@ struct ReelMakerView: View {
         }
     }
 
+    /// Возврат с экрана фото объекта или реквизитов: подхватить новые кадры и контакты.
+    private func refreshOnReturn() {
+        // Переключатель «Контакты» читает реквизиты при перерисовке.
+        model.objectWillChange.send()
+        guard autoDemo, model.source == .demo else { return }
+        if case .idle = model.phase {
+            model.load(store: store, preferDemo: false)
+            autoDemo = model.source == .demo
+        }
+    }
+
     // MARK: Шапка
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            KickerLabel("Reels · Shorts · YouTube", icon: "play.rectangle.fill")
-            Text("Ролик о проекте — в один тап").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+            KickerLabel("Видео для клиента и соцсетей", icon: "play.rectangle.fill")
+            Text("Ролик о вашем объекте — одной кнопкой").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
             Text("Рендеры и прогулка, голос за кадром, субтитры и смета — готово к отправке клиенту").captionStyle()
         }
     }
@@ -439,10 +453,14 @@ struct ReelMakerView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Формат", inCard: true)
             PillSegmented(selection: $model.format, segments: [
-                PillSegment("Reels 9:16", value: ReelFormat.vertical, icon: "rectangle.portrait"),
-                PillSegment("YouTube 16:9", value: ReelFormat.horizontal, icon: "rectangle")
+                PillSegment("Вертикальное", value: ReelFormat.vertical, icon: "rectangle.portrait"),
+                PillSegment("Горизонтальное", value: ReelFormat.horizontal, icon: "rectangle")
             ], style: .neutral)
             .onChange(of: model.format) { _, _ in model.refreshStoryboard() }
+            // Когда какой формат брать — простыми словами вместо соотношения сторон.
+            Text(LocalizedStringKey(model.format == .vertical ? "Для телефона: Reels, Stories, TikTok, мессенджеры"
+                                    : "Для телевизора и компьютера: YouTube, показ на экране"))
+                .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Image(systemName: "clock").font(.caption)
                 Text(verbatim: durationLine).font(.captionMedium).monospacedDigit()
@@ -454,15 +472,45 @@ struct ReelMakerView: View {
 
     private var durationLine: String {
         let script = model.script
-        let size = "\(script.format.width) × \(script.format.height)"
-        return String(format: "≈ %lld с · %@ · %lld сцен".tr, Int(script.duration.rounded()), size, script.scenes.count)
+        let seconds = Int(script.duration.rounded())
+        let scenes = script.scenes.count
+        if AppLanguage.isRussian {
+            return "Около \(seconds) " + ShoppingText.plural(seconds, "секунды", "секунд", "секунд")
+                + " · \(scenes) " + ShoppingText.plural(scenes, "сцена", "сцены", "сцен")
+        }
+        return String(format: "Около %lld секунд · %lld сцен".tr, seconds, scenes)
     }
 
     private var sourcePicker: some View {
-        PillSegmented(selection: Binding(get: { model.source }, set: { model.switchSource($0, store: store) }), segments: [
-            PillSegment("Мой проект", value: ReelSourceKind.project, icon: "house"),
-            PillSegment("Пример", value: ReelSourceKind.demo, icon: "sparkles")
-        ])
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Откуда кадры").font(.captionMedium).foregroundStyle(Theme.muted)
+            PillSegmented(selection: Binding(get: { model.source }, set: { model.switchSource($0, store: store) }), segments: [
+                PillSegment("Мой проект", value: ReelSourceKind.project, icon: "house"),
+                PillSegment("Пример", value: ReelSourceKind.demo, icon: "sparkles")
+            ])
+        }
+    }
+
+    /// Пример «Дом в соснах» вместо своего: метка, откуда возьмутся свои кадры и переход к фото объекта.
+    private var demoNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                DemoBadge()
+                Text(LocalizedStringKey(model.hasOwnStills ? "Это пример — «Дом в соснах»."
+                                        : "Это пример — «Дом в соснах». Своих кадров пока нет."))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Свои кадры появятся здесь после рендера комнаты, видеоролика прогулки или фото объекта.").captionStyle()
+                .fixedSize(horizontal: false, vertical: true)
+            NavigationLink { ObjectMediaView() } label: {
+                Label("Добавить фото объекта", systemImage: "photo.badge.plus")
+                    .font(.captionMedium).foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var stillsCard: some View {
@@ -470,12 +518,12 @@ struct ReelMakerView: View {
             HStack {
                 SectionHeader("Кадры", inCard: true)
                 Spacer()
-                Text(verbatim: "\(model.selected.count)/\(ReelMakerModel.maxStills)")
+                Text(String(format: "Выбрано %lld из %lld".tr, model.selected.count, ReelMakerModel.maxStills))
                     .font(.captionMedium).monospacedDigit().foregroundStyle(Theme.muted)
             }
-            if model.source == .demo {
-                Text("Пример: «Дом в соснах». Свои рендеры, прогулки и фото объекта появятся здесь сами").captionStyle()
-            }
+            Text("Нажмите на кадр, чтобы добавить или убрать. Цифра — порядок в ролике. Можно до 8 кадров.").captionStyle()
+                .fixedSize(horizontal: false, vertical: true)
+            if model.source == .demo { demoNote }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
                 ForEach(model.candidates.filter { !$0.failed }) { item in
                     thumbButton(item)
@@ -530,7 +578,7 @@ struct ReelMakerView: View {
     /// Порядок показа: стрелки «раньше / позже».
     private var orderStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Порядок в ролике").font(.captionMedium).foregroundStyle(Theme.muted)
+            Text("Порядок в ролике — двигайте стрелками").font(.captionMedium).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(model.chosen.enumerated()), id: \.element.id) { index, item in
@@ -567,7 +615,7 @@ struct ReelMakerView: View {
 
     private var storyboardCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Раскадровка", inCard: true)
+            SectionHeader("Так будет выглядеть ролик", inCard: true)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     let scenes = model.script.scenes
@@ -598,7 +646,7 @@ struct ReelMakerView: View {
             toggleRow("Смета в ролике", icon: "rublesign.circle", isOn: $model.showEstimate, enabled: model.canMakeEstimate,
                       hint: model.canMakeEstimate ? nil : "Заполните бюджет проекта — сумма появится в ролике")
             toggleRow("Контакты", icon: "person.crop.rectangle", isOn: $model.showContacts, enabled: model.canShowContacts,
-                      hint: model.canShowContacts ? nil : "Реквизиты компании — в профиле, раздел «Коммерческое предложение»")
+                      hint: model.canShowContacts ? nil : "Нужны реквизиты компании", fillsProfile: !model.canShowContacts)
             Divider().padding(.vertical, 6)
             HStack {
                 Label("Язык ролика", systemImage: "globe").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
@@ -617,13 +665,26 @@ struct ReelMakerView: View {
         .onChange(of: model.captions) { _, _ in model.refreshStoryboard() }
     }
 
-    private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>, enabled: Bool = true, hint: String? = nil) -> some View {
+    /// `fillsProfile` — рядом с подсказкой ссылка «Заполнить» на реквизиты компании.
+    private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>, enabled: Bool = true, hint: String? = nil,
+                           fillsProfile: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle(isOn: Binding(get: { isOn.wrappedValue && enabled }, set: { isOn.wrappedValue = $0 })) {
                 Label(title.tr, systemImage: icon).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
             }
             .tint(Theme.accent).disabled(!enabled)
-            if let hint { Text(hint.tr).font(.captionSmall).foregroundStyle(Theme.muted) }
+            if let hint {
+                HStack(spacing: 8) {
+                    Text(hint.tr).font(.captionSmall).foregroundStyle(Theme.muted)
+                    if fillsProfile {
+                        NavigationLink { ProposalProfileView() } label: {
+                            Text("Заполнить").font(.captionMedium).foregroundStyle(Theme.accent)
+                                .frame(minHeight: 32).tapArea(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         }
         .padding(.vertical, 4)
     }
@@ -693,15 +754,17 @@ struct ReelMakerView: View {
             }
 
             ShareLink(item: url) {
-                Label("Отправить клиенту", systemImage: "square.and.arrow.up")
-                    .font(.buttonLabel).foregroundStyle(.white)
+                Label(LocalizedStringKey(model.source == .demo ? "Отправить пример" : "Отправить клиенту"), systemImage: "square.and.arrow.up")
+                    .font(.buttonLabel).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity).frame(minHeight: 54)
                     .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.pressScale)
 
-            Button { model.saveToPhotos(url) } label: { SecondaryActionLabel(title: "Сохранить в Фото", icon: "photo.on.rectangle") }
+            Button { model.saveToPhotos(url) } label: { SecondaryActionLabel(title: "Сохранить в «Фото»", icon: "square.and.arrow.down") }
                 .buttonStyle(.pressScale).disabled(model.isSaving)
+            Text("Ролик не хранится в приложении — сохраните его в «Фото» или отправьте.").captionStyle()
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if let state = model.saveState {
                 Text(verbatim: state).font(.captionMedium).foregroundStyle(Theme.muted)
             }
@@ -715,7 +778,7 @@ struct ReelMakerView: View {
     private func fileInfo(_ url: URL) -> String {
         let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        return "\(model.format.width) × \(model.format.height) · 30 fps · \(size)"
+        return String(format: (model.format == .vertical ? "Вертикальное видео · %@" : "Горизонтальное видео · %@").tr, size)
     }
 
     // MARK: Низ
@@ -728,12 +791,21 @@ struct ReelMakerView: View {
         }
     }
 
+    /// Подпись главной кнопки: без кадров — что сделать сначала, на примере — что соберётся пример.
+    private var createTitle: String {
+        if model.chosen.isEmpty { return "Сначала выберите кадры" }
+        return model.source == .demo ? "Собрать пример видео" : "Сделать видео"
+    }
+
     private var createButton: some View {
-        PrimaryButton(title: "Создать видео", icon: "film.stack") { model.start() }
-            .disabled(model.chosen.isEmpty)
-            .frame(maxWidth: 720)
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial)
+        VStack(spacing: 6) {
+            PrimaryButton(title: createTitle, icon: "film.stack") { model.start() }
+                .disabled(model.chosen.isEmpty)
+            Text("Бесплатно · на iPhone, без интернета").font(.captionSmall).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: 720)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
     }
 }
