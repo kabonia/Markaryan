@@ -691,7 +691,7 @@ struct FurnitureShoppingListView: View {
             if let url = item.product?.url.flatMap({ URL(string: $0) }) {
                 Button { openURL(url) } label: {
                     Image(systemName: "arrow.up.right.square").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Открыть товар"))

@@ -367,8 +367,10 @@ enum RoomMaterials {
                             wallsNet: plan.netWallArea, doorsWidth: plan.skirtingBreaks, doors: plan.doorLeaves.count, windows: plan.windows.count)
     }
 
-    /// Стороны колонн и пилонов, видные из комнаты, м: у пилона нет стороны у стены, круглая — одна сторона по окружности.
-    /// В сумме — `plan.columnsPerimeter`.
+    /// Стороны колонн и пилонов под отделку сверх стен, м: сторона у стены не отделывается, а та, что напротив неё,
+    /// встаёт вместо полосы стены за колонной (`FloorPlan.columnWall`), — у пилона остаются две боковины, у пилона
+    /// в углу — ничего; круглая — одна сторона по окружности. В сумме — `plan.columnsPerimeter`, если колонна
+    /// не зажата между двух стен.
     static func columnSides(_ plan: FloorPlan) -> [Double] {
         var sides: [Double] = []
         for column in plan.columns {
@@ -376,8 +378,12 @@ enum RoomMaterials {
                 sides.append(.pi * column.width)
                 continue
             }
-            sides += [column.width, column.depth, column.depth]
-            if !column.attached { sides.append(column.width) }
+            let wall = plan.columnWall(column)
+            let lengths = [column.width, column.depth, column.width, column.depth]
+            for i in 0..<4 {
+                let open = lengths[i] - wall[i] - wall[(i + 2) % 4]
+                if open > 0.005 { sides.append(open) }
+            }
         }
         return sides
     }
@@ -398,11 +404,17 @@ enum RoomMaterials {
         }
     }
 
-    /// Наружные углы колонн и пилонов (под уголки штукатурки): у отдельной колонны 4, у пилона 2, у круглой нет.
+    /// Наружные углы колонн и пилонов (под уголки штукатурки): угол, у которого обе стороны открыты (к стене прижато
+    /// меньше половины стороны, `FloorPlan.columnWall`), — у отдельной колонны 4, у пилона 2, у пилона в углу 1,
+    /// у круглой нет.
     static func columnOuterCorners(_ plan: FloorPlan) -> Int {
         plan.columns.reduce(0) { (total: Int, column: PlanColumn) -> Int in
             if column.shape == .round { return total }
-            return total + (column.attached ? 2 : 4)
+            let wall = plan.columnWall(column)
+            let lengths = [column.width, column.depth, column.width, column.depth]
+            let open = (0..<4).map { wall[$0] < lengths[$0] / 2 }
+            // Угол k — между сторонами k − 1 и k (`rect.edges`).
+            return total + (0..<4).filter { open[($0 + 3) % 4] && open[$0] }.count
         }
     }
 

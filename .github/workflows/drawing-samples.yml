@@ -1,0 +1,68 @@
+name: Образцы чертежей
+
+# Комплект чертежей демо‑объектов («Дом в соснах» и квартира) по стандартам РФ (СПДС), ISO, США и КНР:
+# PDF, DXF, IFC и PNG каждого листа — в ветку drawing-samples, чтобы посмотреть глазами до выкладки.
+# Листы ЭОМ, ВК, ОВ — из модели «Инженерных сетей» (Engineering*.swift), поэтому её правки тоже пересобирают образцы.
+# Работает на Ubuntu в контейнере Swift (Mac‑раннеры не нужны): движок чертежей — только Foundation.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/drawings-pro]
+    paths:
+      - Markaryan/Core/Drawing*.swift
+      - Markaryan/Core/Engineering*.swift
+      - Tests/Drawings/**
+      - Tests/DrawingSamples/**
+      - tools/drawings/**
+      - .github/workflows/drawing-samples.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: drawing-samples
+  cancel-in-progress: true
+
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    container: swift:6.0-noble
+    timeout-minutes: 30
+    steps:
+      - name: Инструменты
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq git poppler-utils poppler-data python3-venv imagemagick >/dev/null
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install -q ezdxf ifcopenshell
+      - uses: actions/checkout@v4
+      - name: Тесты чертежей
+        run: |
+          . Tests/DrawingSamples/files.sh
+          swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift -o /tmp/drawings-tests
+          /tmp/drawings-tests
+      - name: Образцы PDF, DXF, IFC
+        run: sh Tests/DrawingSamples/run.sh out
+      - name: Проверка DXF (ezdxf audit) и IFC (ifcopenshell)
+        run: /opt/venv/bin/python tools/drawings/audit.py out
+      - name: Листы в PNG
+        run: |
+          for pdf in out/*.pdf; do
+            name=$(basename "$pdf" .pdf)
+            mkdir -p "out/png/$name"
+            pdftoppm -r 110 -png "$pdf" "out/png/$name/sheet"
+            montage "out/png/$name"/sheet-*.png -tile 4x -geometry 520x368+6+6 "out/png/$name-contact.png"
+          done
+          ls -R out | head -200
+      - name: В ветку drawing-samples
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cd out
+          git init -q -b drawing-samples
+          git config user.name "drawing-samples bot"
+          git config user.email "actions@users.noreply.github.com"
+          printf '# Образцы чертежей\n\nСобрано из %s (%s).\n\n- house-*.pdf / apartment-*.pdf — комплект листов (spds — РФ, iso, us, gb)\n- *.dxf — DXF R2013 с листами, слоями, блоками и размерами; *.ifc — IFC4\n- png/<файл>/sheet-NN.png — каждый лист, *-contact.png — все листы на одной картинке\n- audit.json — ezdxf audit и проверка IFC\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
+          git add -A
+          git commit -q -m "Образцы чертежей для ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" drawing-samples

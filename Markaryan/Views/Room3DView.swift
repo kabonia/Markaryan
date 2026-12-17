@@ -1175,6 +1175,7 @@ enum Room3DBuilder {
         /// на 90° или насколько пускает мебель. Петля — с той стороны, где полотно не упирается ни в угол комнаты,
         /// ни в мебель (тумба с раковиной, шкаф), ни в соседний проём; полотно поворачивается, не проходя сквозь
         /// предметы. Двустворчатая — каждая створка у своей петли. Наружу (`opensOut`) — на 90° в соседнюю комнату.
+        /// Лидар видел открытое полотно (`scanOpensOut`) — петли у начала двери и открывание, как на скане.
         func openLeaf(_ gap: WallBody.Gap, top: CGFloat, spec: DoorSpec?) {
             let width = gap.innerStart.distance(to: gap.innerEnd)
             guard width > 0.3 else { return }
@@ -1185,7 +1186,7 @@ enum Room3DBuilder {
             let pair = (spec?.leaves ?? 1) >= 2
             let leaf = pair ? (width - 0.03) / 2 - 0.0015 : width - 0.03
             // Наружу: от дальней грани перегородки (половина соседа — такая же) или наружной стены.
-            let outward = spec?.opensOut == true
+            let outward = spec?.opensOut ?? (gap.opening.scanOpensOut == true)
             let into = outward ? gap.outward : gap.outward * -1
             let face = outward ? gap.outward * (exterior(gap) ? gap.thickness : gap.thickness * 2) : PlanPoint(x: 0, y: 0)
             /// Полотно с петлёй у `jamb`, закрытое — вдоль `closed`; открыто на `angle` градусов.
@@ -1220,13 +1221,20 @@ enum Room3DBuilder {
                 leafPanel(p.a, p.a + p.d * leaf, thickness: p.t * 0.04, from: 0.01, to: top - 0.01, spec: spec)
             }
             let start = (jamb: gap.innerStart, closed: u), end = (jamb: gap.innerEnd, closed: u * -1)
+            // Петли со скана — у начала двери (`PlanSegment.start`): у того края проёма, что ближе к нему.
+            let seen = gap.opening.scanOpensOut != nil
+            let hinge = gap.innerStart.distance(to: gap.opening.start) <= gap.innerEnd.distance(to: gap.opening.start) ? start : end
             if outward {
                 // Соседняя комната не видна этой сцене: створки — на 90°.
-                for side in pair ? [start, end] : [start] { draw(side.jamb, side.closed, 90) }
+                for side in pair ? [start, end] : [seen ? hinge : start] { draw(side.jamb, side.closed, 90) }
                 return
             }
             if pair {
                 for side in [start, end] { draw(side.jamb, side.closed, swing(side.jamb, side.closed) ?? 90) }
+                return
+            }
+            if seen {
+                draw(hinge.jamb, hinge.closed, swing(hinge.jamb, hinge.closed) ?? 90)
                 return
             }
             /// Просторно ли у полотна: в 25–30 см вокруг него нет мебели (при равном угле — петля подальше от мебели).
@@ -2465,6 +2473,8 @@ struct RenderResultView: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     let title: String
+    /// «Готово за 42 с» под заголовком; nil — строки нет.
+    var done: String? = nil
     @State private var shareFile: SharedFile?
     @State private var saved = false
 
@@ -2482,6 +2492,7 @@ struct RenderResultView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
                     Text("Фото создано ИИ по 3D‑макету").captionStyle()
+                    if let done { PerfDoneLabel(text: done) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appearStagger(index: 1)

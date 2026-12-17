@@ -533,5 +533,86 @@ for changed in ["В списке: клей", "Оплачено: Аванс", "П
 check(AssistantJournal.isUnchanged("“Deposit” is not paid anyway", tr: { $0 == "«%@» и так не оплачен" ? "“%@” is not paid anyway" : $0 }),
       "journal: nothing changed, translated")
 
+// План просьбы: шаги по порядку, цена у рендера, карточка — когда шагов больше одного или есть работа ИИ.
+let planTools = [AssistantTool("shop.add", "Добавить в список покупок")]
+let plan = AssistantStepPlan.steps([action("global.budget", ["value": .number(2_000_000)]), action("studio.render"), action("shop.add", ["name": .string("клей")]), action("x.unknown")],
+                               context: context, tools: planTools, renderCredits: 4, phrase: { r in r == .render ? "рендер HD" : "поставить бюджет" })
+check(plan.count == 4, "plan: one step per action")
+check(plan[0].title == "Поставить бюджет" && plan[0].credits == nil && !plan[0].byAI, "plan: risky step in question words, free")
+check(plan[1].title == "Рендер HD" && plan[1].credits == 4 && plan[1].byAI, "plan: render priced and done by AI")
+check(plan[2].title == "Добавить в список покупок" && plan[2].credits == nil, "plan: screen tool by its description")
+check(plan[3].title == "x.unknown", "plan: unknown action by name")
+check(AssistantStepPlan.total(plan) == 4 && AssistantStepPlan.left(balance: 38, steps: plan) == 34 && AssistantStepPlan.left(balance: nil, steps: plan) == nil, "plan: total and balance left")
+check(AssistantStepPlan.showsCard(plan), "plan: card for several steps")
+let singleStep = AssistantStepPlan.steps([action("global.budget", ["value": .number(1)])], context: context, tools: [], renderCredits: nil, phrase: { _ in "поставить бюджет" })
+check(!AssistantStepPlan.showsCard(singleStep), "plan: one plain step — just the question")
+let packRender = AssistantStepPlan.steps([action("studio.render")], context: context, tools: [], renderCredits: 0, phrase: { _ in "рендер" })
+check(AssistantStepPlan.showsCard(packRender) && AssistantStepPlan.total(packRender) == 0, "plan: AI step shows the card, from the pack costs 0")
+
+// Что видит Ника: выключенные деньги не уходят ни с экраном, ни в сводке; скрытое помощник называет.
+var access = AssistantAccess()
+check(access.hiddenNote == nil, "access: everything on — nothing hidden")
+check(access.screenDetails(id: "shopping", details: "Плитка 3 шт") == "Плитка 3 шт", "access: money on — shopping details go")
+access.money = false
+check(access.screenDetails(id: "shopping", details: "Плитка 3 шт") == "", "access: money off — shopping details hidden")
+check(access.screenDetails(id: "estimate", details: "Итого 100 000 ₽") == "", "access: money off — estimate details hidden")
+check(access.screenDetails(id: "object", details: "Бюджет 500 000 ₽") == "", "access: money off — object money hidden")
+check(access.screenDetails(id: "planEditor", details: "Кухня 12 м²") == "Кухня 12 м²", "access: money off — plan details still go")
+check(access.hiddenNote?.contains("закупка") == true && access.hiddenNote?.contains("фото") == false, "access: note names only what is hidden")
+access.photos = false
+access.team = false
+check(access.hiddenNote?.contains("фото и акты") == true && access.hiddenNote?.contains("команда и дневник") == true, "access: note names photos and team")
+
+// «Запомнить это?»: просили «запомни» — сразу; иначе — предложить, без повторов и уже известного, не больше трёх.
+check(AssistantMemoryOffer.asked("Запомни, что я люблю светлый дуб"), "memory offer: «запомни» — no question")
+check(AssistantMemoryOffer.asked("please remember I work from home"), "memory offer: English «remember»")
+check(!AssistantMemoryOffer.asked("Фартук на кухне посветлее и подешевле"), "memory offer: plain request — ask first")
+let offered = AssistantMemoryOffer.offer(["Кухня — светлое и подешевле", "Зовут Анна", "кухня — светлое и подешевле"],
+                                         pending: [], known: ["Зовут Анна"])
+check(offered == ["Кухня — светлое и подешевле"], "memory offer: known and repeated facts are not offered")
+let kept = AssistantMemoryOffer.offer(["Без глянца на полу", "Детская — спокойные цвета", "Любит дуб"],
+                                      pending: ["Кухня — светлое и подешевле"], known: [])
+check(kept.count == AssistantMemoryOffer.limit && kept.first == "Кухня — светлое и подешевле", "memory offer: pending first, at most three")
+check(AssistantMemoryOffer.offer(["  "], pending: [], known: []).isEmpty, "memory offer: empty facts dropped")
+
+// Конец фразы: обычный разговор — как раньше (1,7–2,9 с), звонок — 0,7 с, на «и», «в» — 1,3 с; шумно — без тишины чуть дольше.
+check(AssistantPhraseEnd.pause(for: "Поставь диван у окна", call: true) == 0.7, "phrase end: call waits 0.7 s")
+check(AssistantPhraseEnd.pause(for: "Поставь диван и", call: true) == 1.3, "phrase end: call, hanging word — 1.3 s")
+check(AssistantPhraseEnd.pause(for: "Поставь диван у окна", call: true, onDevice: false) == 1.0, "phrase end: server recognition lags — 1.0 s")
+check(AssistantPhraseEnd.pause(for: "", call: true) == 0.7, "phrase end: call, nothing said yet")
+check(AssistantPhraseEnd.pause(for: "Сколько осталось заплатить?", call: false) == 1.7, "phrase end: chat, question — unchanged 1.7 s")
+check(AssistantPhraseEnd.pause(for: "покажи кухню и", call: false) == 2.9, "phrase end: chat, hanging word — unchanged 2.9 s")
+check(AssistantPhraseEnd.pause(for: "привет", call: false) == 2.2, "phrase end: chat, short phrase — unchanged 2.2 s")
+check(AssistantPhraseEnd.pause(for: "открой смету кухни", call: false) == 2.0, "phrase end: chat, plain phrase — unchanged 2.0 s")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.75, quiet: 0.75), "phrase end: call ends 0.7 s after the last word")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.5, quiet: 0.5), "phrase end: call, 0.5 s is mid-phrase")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 0.8, quiet: 0.1), "phrase end: call, still loud — wait")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: true, sinceChange: 1.35, quiet: 0), "phrase end: call, noisy room — 1.3 s without new words")
+check(!AssistantPhraseEnd.isEnd("Поставь диван и", call: true, sinceChange: 0.8, quiet: 0.8), "phrase end: call, hanging word — keep listening")
+check(AssistantPhraseEnd.isEnd("Поставь диван и", call: true, sinceChange: 1.35, quiet: 1.35), "phrase end: call, hanging word — 1.3 s")
+check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 0.8, quiet: 0.8), "phrase end: chat, 0.8 s is not the end")
+check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 2.0, quiet: 0.5), "phrase end: chat ends after 2 s")
+check(AssistantSpeech.known == AssistantSpeech.capabilities + ["brief"], "capabilities: brief is known, but not sent by default")
+check(!AssistantSpeech.capabilities.contains("brief"), "capabilities: chat requests stay without brief")
+
+// На какой экран смотрит помощник: закрыли лист — снова экран под ним («Смотрю на: Профиль» после закрытия профиля).
+var screensShown = AssistantScreenStack()
+let homeScreen = AssistantScreenStack.Entry(id: UUID(), title: "Главная", details: "")
+let profileScreen = AssistantScreenStack.Entry(id: UUID(), title: "Профиль", details: "")
+screensShown.show(homeScreen)
+screensShown.show(profileScreen)
+check(screensShown.current?.title == "Профиль", "screen stack: the sheet on top is current")
+check(screensShown.hide(profileScreen.id) && screensShown.current?.title == "Главная", "screen stack: sheet closed — back to the screen below")
+screensShown.show(profileScreen)
+check(!screensShown.hide(homeScreen.id) && screensShown.current?.title == "Профиль", "screen stack: the screen below goes — current stays")
+check(screensShown.hide(profileScreen.id) && screensShown.current == nil, "screen stack: nothing left — no stale screen")
+check(!screensShown.hide(UUID()), "screen stack: unknown screen — nothing changes")
+screensShown.show(homeScreen)
+screensShown.show(profileScreen)
+screensShown.show(homeScreen)
+check(screensShown.entries.count == 2 && screensShown.current?.title == "Главная", "screen stack: the same screen again — to the top, no repeat")
+for _ in 0..<60 { screensShown.show(.init(id: UUID(), title: "Экран", details: "")) }
+check(screensShown.entries.count == AssistantScreenStack.limit, "screen stack: bounded")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
