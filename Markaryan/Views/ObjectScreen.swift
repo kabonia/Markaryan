@@ -8,7 +8,7 @@ import UIKit
 
 /// Куда ведут экраны «Макет» (объект, этапы, комната).
 enum MaketRoute: Hashable, Identifiable {
-    case tasks, shopping, team, project, media, export, manualRoom, planFromImage, camera, measure
+    case tasks, shopping, team, project, media, export, manualRoom, planFromImage, camera, measure, plans
     case stage(MaketStage)
     case room(UUID)
     case roomDetail(UUID)
@@ -26,6 +26,7 @@ enum MaketRoute: Hashable, Identifiable {
 /// Экран по маршруту «Макет».
 struct MaketRouteScreen: View {
     let route: MaketRoute
+    @EnvironmentObject private var store: AppStore
 
     var body: some View {
         switch route {
@@ -39,6 +40,7 @@ struct MaketRouteScreen: View {
         case .planFromImage: PlanFromImageView()
         case .measure: MeasureHubView()
         case .camera: MaketCameraScreen()
+        case .plans: MaketPlanLibraryView(workspaceID: store.activeProjectID ?? AppStore.looseWorkID)
         case .stage(let stage): StageScreenView(stage: stage)
         case .room(let id): RoomScreenView(planID: id)
         case .roomDetail(let id): FloorPlanDetailView(planID: id)
@@ -447,6 +449,21 @@ struct ObjectScreenView: View {
                 Spacer()
                 Text(String(format: "готово: %lld · в работе: %lld".tr, done, working)).font(.subheadline).foregroundStyle(Theme.muted)
             }
+            // Все сканы и планы объекта списком: объединить, перенести, разделить, удалить.
+            Button { route = .plans } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.stack.3d.up").font(.subheadline.weight(.bold))
+                    Text("Сканы и планы").font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Text("объединить, перенести, удалить").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14).frame(minHeight: 46)
+                .glassPanel(in: Capsule(), chip: true)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(rooms) { room in
                     Button { route = .room(room.id) } label: { MaketRoomCard(room: room) }
