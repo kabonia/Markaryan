@@ -111,7 +111,14 @@ final class LaunchTourTests: XCTestCase {
         check("09-search", tree: true)
         if app.keyboards.count == 0, let field = searchField() { _ = tapAny(field, timeout: 2) }
         if app.keyboards.count > 0 {
-            app.typeText("смет")
+            // Стеки поиска (в круге со стеками; в чистом круге запросы пропускаются — паузы те же): первое нажатие —
+            // выдача рисуется впервые (1,3–1,4 с главного потока на медленном раннере), и обычное нажатие («а»).
+            requestSample("search-first"); sleep(2)
+            app.typeText("с")
+            sleep(4)
+            app.typeText("мет")
+            sleep(2)
+            requestSample("search-key"); sleep(2)
             timed("09-search-results", until: { self.text(beginsWith: "Смета") }) { self.app.typeText("а") }
             check("09-search-typed", tree: true)
         } else {
