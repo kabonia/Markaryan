@@ -1,0 +1,74 @@
+шаг	состояние	примечание	CPU ср/макс %	память МБ	вылеты
+00-launch-start	1		19/123	424	
+01-cold-launch-first-screen	4	46.97 s 	0/0	0	
+01-launch	4	ok	26/68	363	
+02-onboarding-last	4	ok	38/38	359	
+03-demo	4	MISS Дом в соснах	8/8	359	
+03-onboarding-to-demo-object	4	20.27 s TIMEOUT	0/0	0	
+03-demo-object	4	ok	0/0	0	
+04-nika-object-open	4	1.99 s 	0/0	0	
+04-nika-object	4	ok	11/22	325	
+04-nika-object-3s	4	ok	5/10	323	
+04-nika-object-closed	4	ok	2/2	322	
+05-demo-exit	4	MISS Выйти	0/0	0	
+05-demo-exit	4	7.28 s 	47/47	322	
+05-welcome	4	MISS Понятно, начнём	10/16	307	
+05-demo-exit	4	ok	1/1	293	
+start-tabs	4		60/130	438	
+start-tabs	4	ok	28/28	449	
+00-baseline-tap	4	1.60 s 	64/64	449	
+sample-tab-Работы	4		58/114	468	
+06-tab-Работы	4	4.17 s 	0/0	0	
+06-tab-Работы	4	ok	28/50	469	
+06-tab-Работы-scrolled	4	ok	38/40	469	
+sample-tab-Деньги	4		3/8	469	
+06-tab-Деньги	4	4.36 s 	0/0	0	
+06-tab-Деньги	4	ok	21/36	494	
+06-tab-Деньги-scrolled	4	ok	31/35	494	
+06-tab-Объекты	4	3.01 s 	0/0	0	
+06-tab-Объекты	4	ok	29/29	506	
+06-tab-Объекты-scrolled	4	ok	0/0	0	
+06-tab-Дом	4	2.98 s 	0/0	0	
+06-tab-Дом	4	ok	62/68	506	
+06-tab-Дом-scrolled	4	ok	46/80	509	
+07-objects-open-object	4	3.45 s 	0/0	0	
+07-objects-open-object	4	ok	2/2	509	
+start-profile	4		106/164	434	
+start-profile	4	ok	0/0	0	
+08-profile	4	5.08 s 	0/0	0	
+08-profile	4	ok	42/61	464	
+08-profile-scrolled	4	ok	97/97	457	
+08-profile-closed	4	ok	0/0	0	
+09-search-open	4	2.76 s 	0/0	0	
+09-search	4	ok	55/143	479	
+sample-search-first	4		27/70	546	
+sample-search-key	4		16/62	517	
+09-search-results	4	1.93 s 	0/0	0	
+09-search-typed	4	ok	48/108	512	
+09-search-closed	4	ok	2/2	500	
+start-example	4		108/158	436	
+start-example	4	ok	67/116	434	
+10-object-open	4	3.27 s 	0/0	0	
+10-tour-offer	4	MISS Не сейчас	0/0	0	
+10-object	4	ok	0/0	0	
+10-object-estimate	4	2.51 s 	0/0	0	
+10-object-estimate	4	ok	64/64	451	
+10-welcome	4	MISS Понятно, начнём	50/67	459	
+11-nika-home-open	4	1.89 s 	0/0	0	
+11-nika-home	4	ok	34/52	459	
+11-nika-home-3s	4	ok	23/87	459	
+11-nika-home-closed	4	ok	0/0	0	
+12-relaunch-start	4		152/173	425	
+12-relaunch-to-home	4	7.01 s 	73/73	429	
+12-relaunch-2s	4	ok	36/42	429	
+12-relaunch-5s	4	ok	25/68	430	
+12-relaunch-10s	4	ok	4/43	428	
+13-idle-start	4		0/0	428	
+sample-home-idle	4		0/0	428	
+13-idle-20s	4	ok	31/61	430	
+END	4		83/125	432	
+20-scroll-start	4		69/92	433	
+20-scroll-end	4		1/2	433	
+
+отчётов о вылетах: 0
+стеки при загрузке >85%: sample-1797514549.txt

@@ -1,0 +1,126 @@
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' started.
+2026-12-17 13:29:18.281337+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514158.280911	00-launch-start	1	
+2026-12-17 13:30:05.281308+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514205.279712	01-cold-launch-first-screen	4	46.97 s 
+2026-12-17 13:30:05.850778+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514205.850683	01-launch	4	ok
+2026-12-17 13:30:36.500933+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514236.5001888	02-onboarding-last	4	ok
+2026-12-17 13:30:44.364629+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514244.364557	03-demo	4	MISS Дом в соснах
+2026-12-17 13:30:59.339436+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514259.338476	03-onboarding-to-demo-object	4	20.27 s TIMEOUT
+2026-12-17 13:31:01.965224+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514261.96516	03-demo-object	4	ok
+2026-12-17 13:31:06.394654+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514266.394611	04-nika-object-open	4	1.99 s 
+2026-12-17 13:31:06.705737+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514266.705369	04-nika-object	4	ok
+2026-12-17 13:31:12.243263+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514272.243209	04-nika-object-3s	4	ok
+2026-12-17 13:31:16.055668+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514276.055286	04-nika-object-closed	4	ok
+2026-12-17 13:31:21.086828+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514281.086707	05-demo-exit	4	MISS Выйти
+2026-12-17 13:31:23.891938+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514283.891365	05-demo-exit	4	7.28 s 
+2026-12-17 13:31:26.974736+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514286.974432	05-welcome	4	MISS Понятно, начнём
+2026-12-17 13:31:35.002081+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514295.00146	05-demo-exit	4	ok
+Test Case '-[QAUITests.LaunchTourTests test1FirstLaunch]' passed (149.299 seconds).
+Test Case '-[QAUITests.LaunchTourTests test2Tabs]' started.
+2026-12-17 13:31:46.884095+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514306.882637	start-tabs	4	
+2026-12-17 13:32:27.904904+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514347.902364	start-tabs	4	ok
+2026-12-17 13:32:31.185709+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514351.185478	00-baseline-tap	4	1.60 s 
+2026-12-17 13:32:32.224085+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514352.223897	sample-tab-Работы	4	
+2026-12-17 13:32:42.054186+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514362.053739	06-tab-Работы	4	4.17 s 
+2026-12-17 13:32:42.227508+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514362.227463	06-tab-Работы	4	ok
+2026-12-17 13:32:48.160463+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514368.160219	06-tab-Работы-scrolled	4	ok
+2026-12-17 13:32:52.160490+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514372.160394	sample-tab-Деньги	4	
+2026-12-17 13:33:01.371878+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514381.3710542	06-tab-Деньги	4	4.36 s 
+2026-12-17 13:33:01.548762+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514381.548651	06-tab-Деньги	4	ok
+2026-12-17 13:33:08.600633+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514388.60039	06-tab-Деньги-scrolled	4	ok
+2026-12-17 13:33:16.933071+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514396.932373	06-tab-Объекты	4	3.01 s 
+2026-12-17 13:33:17.071404+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514397.071342	06-tab-Объекты	4	ok
+2026-12-17 13:33:22.049649+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514402.0491529	06-tab-Объекты-scrolled	4	ok
+2026-12-17 13:33:28.613022+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514408.6123052	06-tab-Дом	4	2.98 s 
+2026-12-17 13:33:28.782604+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514408.7822971	06-tab-Дом	4	ok
+2026-12-17 13:33:38.234747+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514418.2314591	06-tab-Дом-scrolled	4	ok
+2026-12-17 13:33:53.387910+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514433.38712	07-objects-open-object	4	3.45 s 
+2026-12-17 13:33:53.510836+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514433.510798	07-objects-open-object	4	ok
+Test Case '-[QAUITests.LaunchTourTests test2Tabs]' passed (131.813 seconds).
+Test Case '-[QAUITests.LaunchTourTests test3ProfileSearch]' started.
+2026-12-17 13:33:58.588632+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514438.5881271	start-profile	4	
+2026-12-17 13:34:15.995066+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514455.99371	start-profile	4	ok
+2026-12-17 13:34:22.568007+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514462.567966	08-profile	4	5.08 s 
+2026-12-17 13:34:22.726756+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514462.726639	08-profile	4	ok
+2026-12-17 13:34:31.688373+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514471.6883368	08-profile-scrolled	4	ok
+2026-12-17 13:34:35.903021+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514475.902766	08-profile-closed	4	ok
+2026-12-17 13:34:40.095215+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514480.0951838	09-search-open	4	2.76 s 
+2026-12-17 13:34:40.238546+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514480.2384992	09-search	4	ok
+2026-12-17 13:34:59.436566+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514499.435563	sample-search-first	4	
+2026-12-17 13:35:18.471968+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514518.471098	sample-search-key	4	
+2026-12-17 13:35:25.046808+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514525.046184	09-search-results	4	1.93 s 
+2026-12-17 13:35:25.285180+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514525.285136	09-search-typed	4	ok
+2026-12-17 13:35:34.334209+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514534.332553	09-search-closed	4	ok
+Test Case '-[QAUITests.LaunchTourTests test3ProfileSearch]' passed (97.460 seconds).
+Test Case '-[QAUITests.LaunchTourTests test4ExampleNika]' started.
+2026-12-17 13:35:36.067395+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514536.067277	start-example	4	
+2026-12-17 13:35:55.855460+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514555.854378	start-example	4	ok
+2026-12-17 13:36:20.932647+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514580.9319801	10-object-open	4	3.27 s 
+2026-12-17 13:36:23.279183+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514583.279117	10-tour-offer	4	MISS Не сейчас
+2026-12-17 13:36:24.526440+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514584.5263371	10-object	4	ok
+2026-12-17 13:36:28.282450+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514588.281938	10-object-estimate	4	2.51 s 
+2026-12-17 13:36:28.458833+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514588.4586291	10-object-estimate	4	ok
+2026-12-17 13:36:36.738509+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514596.7375832	10-welcome	4	MISS Понятно, начнём
+2026-12-17 13:36:52.068313+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514612.067596	11-nika-home-open	4	1.89 s 
+2026-12-17 13:36:52.370594+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514612.370548	11-nika-home	4	ok
+2026-12-17 13:36:58.851557+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514618.851067	11-nika-home-3s	4	ok
+2026-12-17 13:37:03.031006+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514623.0301728	11-nika-home-closed	4	ok
+Test Case '-[QAUITests.LaunchTourTests test4ExampleNika]' passed (88.303 seconds).
+Test Case '-[QAUITests.LaunchTourTests test5RelaunchIdle]' started.
+2026-12-17 13:37:04.440602+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514624.440479	12-relaunch-start	4	
+2026-12-17 13:37:14.505644+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514634.50526	12-relaunch-to-home	4	7.01 s 
+2026-12-17 13:37:16.713189+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514636.71272	12-relaunch-2s	4	ok
+2026-12-17 13:37:20.419980+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514640.417315	12-relaunch-5s	4	ok
+2026-12-17 13:37:26.618673+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514646.618081	12-relaunch-10s	4	ok
+2026-12-17 13:37:57.237438+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514677.2362719	13-idle-start	4	
+2026-12-17 13:38:02.254603+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514682.254493	sample-home-idle	4	
+2026-12-17 13:38:20.479046+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514700.476234	13-idle-20s	4	ok
+2026-12-17 13:38:23.400586+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514703.400467	END	4	
+Test Case '-[QAUITests.LaunchTourTests test5RelaunchIdle]' passed (79.581 seconds).
+Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' started.
+2026-12-17 13:38:36.195467+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514716.194896	20-scroll-start	4	
+<unknown>:0: Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' measured [Duration (Scroll_DraggingAndDeceleration), s] average: 2.555, relative standard deviation: 0.319%, values: [2.548671, 2.566056, 2.548836], performanceMetricID:com.apple.dt.XCTMetric_OSSignpost-Scroll_DraggingAndDecelerat
+2026-12-17 13:39:05.765471+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514745.765311	20-scroll-end	4	
+Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' passed (42.472 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-17 13:39:06.339.
+Test Suite 'QAUITests.xctest' passed at 2026-12-17 13:39:06.342.
+Test Suite 'All tests' passed at 2026-12-17 13:39:06.343.
+    t =    28.28s     Wait for com.sochiart.markaryan to idle
+    t =    30.50s Swipe down Application 'com.sochiart.markaryan'
+    t =    30.51s     Wait for com.sochiart.markaryan to idle
+    t =    30.72s     Find the Application 'com.sochiart.markaryan'
+    t =    30.91s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    31.10s     Synthesize event
+    t =    31.51s     Wait for com.sochiart.markaryan to idle
+    t =    34.57s Swipe up Application 'com.sochiart.markaryan'
+    t =    34.57s     Wait for com.sochiart.markaryan to idle
+    t =    34.58s     Find the Application 'com.sochiart.markaryan'
+    t =    34.82s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    35.04s     Synthesize event
+    t =    35.46s     Wait for com.sochiart.markaryan to idle
+    t =    37.69s Swipe down Application 'com.sochiart.markaryan'
+    t =    37.69s     Wait for com.sochiart.markaryan to idle
+    t =    38.22s     Find the Application 'com.sochiart.markaryan'
+    t =    38.42s     Check for interrupting elements affecting "СтройПлан 3D" Application
+    t =    38.63s     Synthesize event
+    t =    39.05s     Wait for com.sochiart.markaryan to idle
+<unknown>:0: Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' measured [Duration (Scroll_DraggingAndDeceleration), s] average: 2.555, relative standard deviation: 0.319%, values: [2.548671, 2.566056, 2.548836], performanceMetricID:com.apple.dt.XCTMetric_OSSignpost-Scroll_DraggingAndDeceleration.duration, baselineName: "", baselineAverage: , polarity: prefers smaller, maxPercentRegression: 10.000%, maxPercentRelativeStandardDeviation: 10.000%, maxRegression: 0.000, maxStandardDeviation: 0.000
+2026-12-17 13:39:05.765471+0000 QAUITests-Runner[28620:522072] QA-STEP 1797514745.765311	20-scroll-end	4	
+
+    t =    41.94s Tear Down
+Test Case '-[QAUITests.LaunchTourTests test6HomeScroll]' passed (42.472 seconds).
+Test Suite 'LaunchTourTests' passed at 2026-12-17 13:39:06.339.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 588.928 (588.940) seconds
+Test Suite 'QAUITests.xctest' passed at 2026-12-17 13:39:06.342.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 588.928 (588.943) seconds
+Test Suite 'All tests' passed at 2026-12-17 13:39:06.343.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 588.928 (588.945) seconds
+2026-12-17 13:39:07.645 xcodebuild[27547:519402] [MT] IDETestOperationsObserverDebug: 603.706 elapsed -- Testing started completed.
+2026-12-17 13:39:07.646 xcodebuild[27547:519402] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-17 13:39:07.646 xcodebuild[27547:519402] [MT] IDETestOperationsObserverDebug: 603.706 sec, +603.706 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Markaryan/Markaryan/shots.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
