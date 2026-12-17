@@ -48,7 +48,7 @@ struct ProcessDetailView: View {
                     }
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background { MeshBackground() }
             .navigationTitle("Что сейчас происходит")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }

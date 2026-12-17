@@ -533,5 +533,47 @@ for changed in ["В списке: клей", "Оплачено: Аванс", "П
 check(AssistantJournal.isUnchanged("“Deposit” is not paid anyway", tr: { $0 == "«%@» и так не оплачен" ? "“%@” is not paid anyway" : $0 }),
       "journal: nothing changed, translated")
 
+// План просьбы: шаги по порядку, цена у рендера, карточка — когда шагов больше одного или есть работа ИИ.
+let planTools = [AssistantTool("shop.add", "Добавить в список покупок")]
+let plan = AssistantStepPlan.steps([action("global.budget", ["value": .number(2_000_000)]), action("studio.render"), action("shop.add", ["name": .string("клей")]), action("x.unknown")],
+                               context: context, tools: planTools, renderCredits: 4, phrase: { r in r == .render ? "рендер HD" : "поставить бюджет" })
+check(plan.count == 4, "plan: one step per action")
+check(plan[0].title == "Поставить бюджет" && plan[0].credits == nil && !plan[0].byAI, "plan: risky step in question words, free")
+check(plan[1].title == "Рендер HD" && plan[1].credits == 4 && plan[1].byAI, "plan: render priced and done by AI")
+check(plan[2].title == "Добавить в список покупок" && plan[2].credits == nil, "plan: screen tool by its description")
+check(plan[3].title == "x.unknown", "plan: unknown action by name")
+check(AssistantStepPlan.total(plan) == 4 && AssistantStepPlan.left(balance: 38, steps: plan) == 34 && AssistantStepPlan.left(balance: nil, steps: plan) == nil, "plan: total and balance left")
+check(AssistantStepPlan.showsCard(plan), "plan: card for several steps")
+let singleStep = AssistantStepPlan.steps([action("global.budget", ["value": .number(1)])], context: context, tools: [], renderCredits: nil, phrase: { _ in "поставить бюджет" })
+check(!AssistantStepPlan.showsCard(singleStep), "plan: one plain step — just the question")
+let packRender = AssistantStepPlan.steps([action("studio.render")], context: context, tools: [], renderCredits: 0, phrase: { _ in "рендер" })
+check(AssistantStepPlan.showsCard(packRender) && AssistantStepPlan.total(packRender) == 0, "plan: AI step shows the card, from the pack costs 0")
+
+// Что видит Ника: выключенные деньги не уходят ни с экраном, ни в сводке; скрытое помощник называет.
+var access = AssistantAccess()
+check(access.hiddenNote == nil, "access: everything on — nothing hidden")
+check(access.screenDetails(id: "shopping", details: "Плитка 3 шт") == "Плитка 3 шт", "access: money on — shopping details go")
+access.money = false
+check(access.screenDetails(id: "shopping", details: "Плитка 3 шт") == "", "access: money off — shopping details hidden")
+check(access.screenDetails(id: "estimate", details: "Итого 100 000 ₽") == "", "access: money off — estimate details hidden")
+check(access.screenDetails(id: "object", details: "Бюджет 500 000 ₽") == "", "access: money off — object money hidden")
+check(access.screenDetails(id: "planEditor", details: "Кухня 12 м²") == "Кухня 12 м²", "access: money off — plan details still go")
+check(access.hiddenNote?.contains("закупка") == true && access.hiddenNote?.contains("фото") == false, "access: note names only what is hidden")
+access.photos = false
+access.team = false
+check(access.hiddenNote?.contains("фото и акты") == true && access.hiddenNote?.contains("команда и дневник") == true, "access: note names photos and team")
+
+// «Запомнить это?»: просили «запомни» — сразу; иначе — предложить, без повторов и уже известного, не больше трёх.
+check(AssistantMemoryOffer.asked("Запомни, что я люблю светлый дуб"), "memory offer: «запомни» — no question")
+check(AssistantMemoryOffer.asked("please remember I work from home"), "memory offer: English «remember»")
+check(!AssistantMemoryOffer.asked("Фартук на кухне посветлее и подешевле"), "memory offer: plain request — ask first")
+let offered = AssistantMemoryOffer.offer(["Кухня — светлое и подешевле", "Зовут Анна", "кухня — светлое и подешевле"],
+                                         pending: [], known: ["Зовут Анна"])
+check(offered == ["Кухня — светлое и подешевле"], "memory offer: known and repeated facts are not offered")
+let kept = AssistantMemoryOffer.offer(["Без глянца на полу", "Детская — спокойные цвета", "Любит дуб"],
+                                      pending: ["Кухня — светлое и подешевле"], known: [])
+check(kept.count == AssistantMemoryOffer.limit && kept.first == "Кухня — светлое и подешевле", "memory offer: pending first, at most three")
+check(AssistantMemoryOffer.offer(["  "], pending: [], known: []).isEmpty, "memory offer: empty facts dropped")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

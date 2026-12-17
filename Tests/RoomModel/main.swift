@@ -434,5 +434,58 @@ do {
     check(RoomModelBuilder.bounds(of: far, through: near).map { $0.min.x < 4 + 1 } ?? false, "кусок у стены")
 }
 
+// Зеркало на стене x = 4 (z 0,8…2,0, высота 0,9…2,0): сетки на нём нет, за стеной — отражение комнаты (левая стена
+// на x = 8, фасад шкафа на x = 7,4, пол) и отражение человека со сканом в 35 см за стеной. Без проверки зеркала
+// на месте отражения человека была бы дыра в стене. Зеркало остаётся стеной, отражённое в модель не идёт.
+do {
+    func plate(_ origin: V3, _ eu: V3, _ ev: V3, step: Float = 0.1, skip: ((V3) -> Bool)? = nil) -> LidarChunk {
+        let nu = max(1, Int(((eu * eu).sum().squareRoot() / step).rounded())), nv = max(1, Int(((ev * ev).sum().squareRoot() / step).rounded()))
+        var vertices: [V3] = [], faces: [UInt32] = []
+        for j in 0...nv { for i in 0...nu { vertices.append(origin + eu * (Float(i) / Float(nu)) + ev * (Float(j) / Float(nv))) } }
+        for j in 0..<nv { for i in 0..<nu {
+            let centre = origin + eu * ((Float(i) + 0.5) / Float(nu)) + ev * ((Float(j) + 0.5) / Float(nv))
+            if let skip, skip(centre) { continue }
+            let a = UInt32(j * (nu + 1) + i), b = a + 1, c = a + UInt32(nu + 1), d = c + 1
+            faces += [a, b, c, b, d, c]
+        } }
+        return LidarChunk(vertices: vertices, faces: faces, transform: LidarMesher.identity)
+    }
+    // Поверхности смотрят в комнату (нормаль — eu × ev), как сетка ARKit.
+    let inMirror = { (p: V3) -> Bool in p.z > 0.8 && p.z < 2.0 && p.y > 0.9 && p.y < 2.0 }
+    let real = [
+        plate(V3(0, 0, 0), V3(0, 0, 3), V3(4, 0, 0)),                                       // пол
+        plate(V3(0, 2.6, 0), V3(4, 0, 0), V3(0, 0, 3)),                                     // потолок
+        plate(V3(0, 0, 0), V3(4, 0, 0), V3(0, 2.6, 0)),                                     // z = 0
+        plate(V3(0, 0, 3), V3(0, 2.6, 0), V3(4, 0, 0)),                                     // z = 3
+        plate(V3(0, 0, 0), V3(0, 2.6, 0), V3(0, 0, 3)),                                     // x = 0
+        plate(V3(4, 0, 0), V3(0, 0, 3), V3(0, 2.6, 0), skip: inMirror),                     // x = 4, без зеркала
+        plate(V3(0.6, 0, 1.0), V3(0, 2.0, 0), V3(0, 0, 1.0))                                // фасад шкафа у левой стены
+    ]
+    func reflection(at x: Float) -> [LidarChunk] {
+        [plate(V3(x, 0.2, 0.2), V3(0, 0, 2.6), V3(0, 2.3, 0)) { $0.z > 1.0 && $0.z < 2.0 && $0.y < 2.0 },   // левая стена
+         plate(V3(x - 0.6, 0, 1.0), V3(0, 0, 1.0), V3(0, 2.0, 0)),                                          // шкаф
+         plate(V3(4, 0, 0.5), V3(0, 0, 2.0), V3(3.4, 0, 0)),                                                // пол
+         plate(V3(4.35, 1.0, 1.1), V3(0, 0, 0.5), V3(0, 0.8, 0), step: 0.05)]                               // человек
+    }
+    let corners: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(4, 0), SIMD2(4, 3), SIMD2(0, 3)]
+    let plain = RoomModelRoom(polygon: corners, height: 2.6, walls: (0..<4).map { RoomModelWall(a: corners[$0], b: corners[($0 + 1) % 4], height: 2.6) },
+                              worldToRoom: LidarMesher.identity)
+    func solid(_ model: RoomModel) -> Float {
+        guard model.surfaces.count == 6 else { return 0 }
+        return model.surfaces[3].quads.reduce(0) { $0 + ($1.z - $1.x) * ($1.w - $1.y) }
+    }
+    let mirrored = RoomModelBuilder.build(chunks: real + reflection(at: 8), room: plain, views: [], image: { _ in nil })
+    check(abs(solid(mirrored) - 3 * 2.6) < 0.01, "зеркало осталось стеной: сплошной площади \(solid(mirrored)) из \(3 * 2.6)")
+    check(!mirrored.items.contains { $0.max.x > 4.05 }, "отражение за зеркалом попало в модель: \(mirrored.items.filter { $0.max.x > 4.05 }.map { "\($0.min)–\($0.max)" })")
+    // То же за стеной, но отражение не совпадает с комнатой (сдвинуто на метр) — это не зеркало: там отверстие, как раньше.
+    let notMirror = RoomModelBuilder.build(chunks: real + reflection(at: 9), room: plain, views: [], image: { _ in nil })
+    check(solid(notMirror) < 3 * 2.6 - 0.2, "без отражения — отверстие: сплошной площади \(solid(notMirror))")
+    // Проход плана (RoomPlan принял зеркало за проём) — тоже стена, а не дыра.
+    var labelled = plain
+    labelled.openings = [RoomModelOpening(kind: .opening, a: SIMD2(4, 0.8), b: SIMD2(4, 2.0), bottom: 0.9, top: 2.0)]
+    let opened = RoomModelBuilder.build(chunks: real + reflection(at: 8), room: labelled, views: [], image: { _ in nil })
+    check(abs(solid(opened) - 3 * 2.6) < 0.01, "проём‑зеркало осталось стеной: сплошной площади \(solid(opened))")
+}
+
 print(failures == 0 ? "Room model tests passed" : "Room model: \(failures) problems")
 if failures > 0 { exit(1) }

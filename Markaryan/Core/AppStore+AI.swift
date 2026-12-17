@@ -85,6 +85,23 @@ extension AppStore {
         return engines + aiCapabilities.renderModels.filter { choice in !engines.contains { $0.id == choice.id } }
     }
 
+    /// Движки рендера, которые предлагает сервер (его порядок и выбор на шаге «Дизайн»), — ids «провайдер:модель».
+    var offeredRenderEngines: [String] { (aiCapabilities.imageEngines + aiCapabilities.renderModels).map(\.id) }
+
+    /// Движок, который сервер поставит первым для кадра по рецепту: быстрый (Nano Banana 3), с «Максимумом качества» —
+    /// Nano Banana Pro; nil — сервер не предлагает ни того ни другого (тогда его порядок).
+    var renderPrefer: String? { RenderSpeed.preferred(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
+    /// Кадры нарисует быстрый движок (он есть на сервере, «Максимум качества» выключен) — для оценок времени на экране.
+    var renderFast: Bool { RenderSpeed.fast(maxQuality: RenderSpeed.maxQuality, offered: offeredRenderEngines) }
+
+    /// Кадров рендера в минуту (`RenderSpeed.pace`) — по пределу сервера для этой установки (с оплатой предел выше).
+    var renderPace: Int {
+        let billed = BillingCenter.shared.me?.enabled == true
+        let reported = billed ? aiCapabilities.rate.perMinutePaid : aiCapabilities.rate.perMinute
+        return RenderSpeed.pace(serverPerMinute: RenderSpeed.serverPerMinute(billed: billed, reported: reported))
+    }
+
     /// Something can turn the exact 3D render into a photo: the server, or a key in the owner's debug build.
     var photorealAvailable: Bool {
         !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured || OpenAIImageClient.isConfigured
@@ -94,8 +111,39 @@ extension AppStore {
     func englishPrompt(_ text: String) async -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
-        let translated = try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
-        return translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? clean
+        // Перевод — подготовка к рендеру, а не рендер: медленный сервер не держит человека минутами до начала кадра.
+        // Не успел за 30 секунд — идёт русский текст (модели картинок его понимают, хоть и хуже).
+        let translated = await withTaskGroup(of: String?.self) { group -> String? in
+            group.addTask {
+                try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: Self.translateLimit)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        let english = translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return english.isEmpty ? clean : english
+    }
+
+    /// Срок перевода пожеланий перед рендером (наносекунды).
+    nonisolated static let translateLimit: UInt64 = 30_000_000_000
+
+    /// Сервер приложения рисует картинки — его адрес. Возможности сервера ещё не пришли (запуск без сети, рендер
+    /// в первые секунды после запуска) — спросить сейчас; сервер не ответил — ошибка связи (её повторит `RenderRetry`),
+    /// а не «впишите ключ в AIServer.plist». nil — сервера в сборке нет: свои ключи на iPhone.
+    private func imageServer() async throws -> URL? {
+        guard let base = AIServerConfig.baseURL else { return nil }
+        func ready() -> Bool { !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty }
+        if ready() { return base }
+        await refreshAICapabilities(force: true)
+        if ready() { return base }
+        // Сервер ответил, но картинок не рисует — тогда свои ключи (если есть); иначе — нет связи с сервером.
+        if OpenRouterImageClient.configuredKey != nil || FluxClient.configuredKey != nil || OpenAIImageClient.configuredKey != nil { return nil }
+        throw URLError(.cannotConnectToHost)
     }
 
     /// Photoreal version of an image (the exact 3D render or a photo of the site).
@@ -105,7 +153,7 @@ extension AppStore {
     func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
                          library: MyFiles.Section = .renders, requestKey: String? = nil) async throws -> RenderedImage {
         try Self.beginKeyedRender(requestKey)
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
             let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references, requestKey: requestKey)
@@ -153,9 +201,13 @@ extension AppStore {
         var plain = recipe
         plain.roles = []
         let result: RenderedImage
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
+            // Не чаще предела сервера в минуту: грани точек 360° и кадры прогулки идут параллельно (`RenderPacer`).
+            try await RenderPacer.shared.acquire(limit: renderPace)
+            // Без закреплённого движка — первым быстрый движок сервера (медленный — по «Максимуму качества»).
             result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
-                                                                     engine: engine ?? "auto", seed: seed, requestKey: requestKey)
+                                                                     engine: engine ?? "auto", prefer: engine == nil ? renderPrefer : nil,
+                                                                     seed: seed, requestKey: requestKey)
             track("recipe_server")
         } else if let key = OpenRouterImageClient.configuredKey {
             let order = engine.map { [$0.hasPrefix("openrouter:") ? String($0.dropFirst("openrouter:".count)) : $0] } ?? renderModel.order

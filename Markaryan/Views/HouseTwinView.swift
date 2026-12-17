@@ -498,7 +498,8 @@ struct HouseTwinView: View {
                           text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(houseProgress != nil)
+            // Фото дома и 360° снимают одну сцену и ставят ей солнце: одновременно — свет одного съехал бы в другом.
+            .disabled(houseProgress != nil || live360Progress != nil)
         }
         if live360Progress == nil, taskRunning(house360TaskID) {
             TaskProgressBar(id: house360TaskID)
@@ -507,7 +508,7 @@ struct HouseTwinView: View {
                 promoCard(icon: "cube.transparent", title: "Фото 360° дома", text: live360Text, price: livePrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(live360Progress != nil)
+            .disabled(live360Progress != nil || houseProgress != nil)
         }
         if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
     }
@@ -1021,30 +1022,74 @@ struct HouseTwinView: View {
             // Ход — на плашке задач и в Dynamic Island: экран можно свернуть, «Открыть» вернёт к дому.
             LiveProgress.shared.start(liveID, kind: "walk", title: "Дом в 360°".tr, symbol: "house.fill",
                                       stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
-                                      steps: points.map(\.title), expected: Double(90 * missing.count), open: reopen)
+                                      steps: points.map(\.title), expected: RenderSpeed.seconds360(points: missing.count, fast: store.renderFast,
+                                          lanes: RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory()), pace: store.renderPace),
+                                      open: reopen)
             let started = Date()
             var finished = 0
-            for point in missing {
-                do {
-                    let cube = try await Live360V2.make(point, scene: scene.scene, rig: rig, key: key, job: job, app: store, recipe: recipe,
-                                                        hidden: [compass], run: run, nonce: nonce, report: { _ in })
-                    // Куб уже сохранён (очередь хранилища последовательная): в памяти — копия с диска, а не полные грани склейки.
-                    // Чтение ждёт записи на очереди хранилища, но не на главном потоке.
-                    let stored = await Live360V2.loadAsync(point.id, key: key) ?? cube
-                    cubes[point.id] = stored
-                    scene.addLive360(stored)
-                    if !(Live360Store.metaV2(point.id, key: key)?.fallback.contains(true) ?? false) { done += 1 }
-                } catch {
-                    if failure == nil { failure = error.localizedDescription }
-                    // «Остановить» на плашке или уход с экрана — остальные точки не начинаем.
-                    if error is CancellationError || (error as? RenderStop) == .cancelled { break }
+            // Ракурсы — по `RenderSpeed.pointsInFlight` одновременно (сейчас по одному; свободная память меряется перед каждым
+            // ракурсом): снимок граней — по одному на главном потоке, ИИ следующего ракурса рисует, пока снимается
+            // и рисуется предыдущий. Пока у дома нет «образца манеры», первый ракурс идёт один (`RenderSpeed.lanes`).
+            let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())
+            let anchored = job.anchor(.exterior) != nil
+            var completed = 0
+            let ready = Live360CubeBox()
+            var queue = missing.indices[...]
+            var halted = false
+            await withTaskGroup(of: (Int, Error?).self) { group in
+                var running = 0
+                while true {
+                    while !halted, let index = queue.first,
+                          RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                               availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.pointMemory) {
+                        queue.removeFirst()
+                        let point = missing[index]
+                        if RenderJobs.isStopped(key) { halted = true; break }
+                        guard let sketches = await Live360V2.captureSketches(point, scene: scene.scene, rig: rig, hidden: [compass],
+                                                                             size: Live360V2.captureSize) else {
+                            if failure == nil { failure = "Не удалось снять 3D для рендера.".tr }
+                            finished += 1
+                            continue
+                        }
+                        group.addTask { @MainActor in
+                            do {
+                                ready.items[index] = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: recipe,
+                                                                                composeOutside: false, run: run, nonce: nonce, report: { _ in })
+                                return (index, nil)
+                            } catch {
+                                return (index, error)
+                            }
+                        }
+                        running += 1
+                    }
+                    guard let next = await group.next() else { break }
+                    running -= 1
+                    completed += 1
+                    let (index, error) = next
+                    let point = missing[index]
+                    if error == nil, let cube = ready.items.removeValue(forKey: index) {
+                        // Куб уже сохранён (очередь хранилища последовательная): в памяти — копия с диска, а не полные грани склейки.
+                        // Чтение ждёт записи на очереди хранилища, но не на главном потоке.
+                        let stored = await Live360V2.loadAsync(point.id, key: key) ?? cube
+                        cubes[point.id] = stored
+                        scene.addLive360(stored)
+                        if !(Live360Store.metaV2(point.id, key: key)?.fallback.contains(true) ?? false) { done += 1 }
+                    } else if let error {
+                        if failure == nil { failure = error.localizedDescription }
+                        // «Остановить» на плашке или уход с экрана — остальные точки не начинаем.
+                        if error is CancellationError || (error as? RenderStop) == .cancelled { halted = true }
+                        // Ни одной грани не нарисовано (сервер не отвечает, кредиты кончились): остальные точки ждали бы впустую.
+                        if error is Live360Unanswered { halted = true }
+                    }
+                    finished += 1
+                    live360Progress = (done, points.count)
+                    let fresh = Double(finished) / Double(max(1, missing.count))
+                    LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
+                                               progress: Double(done) / Double(max(1, points.count)), step: done,
+                                               remaining: LiveProgress.remaining(startedAt: started, progress: fresh,
+                                                   fallback: RenderSpeed.seconds360(points: missing.count - finished, fast: store.renderFast,
+                                                                                    lanes: lanes, pace: store.renderPace)))
                 }
-                finished += 1
-                live360Progress = (done, points.count)
-                let fresh = Double(finished) / Double(max(1, missing.count))
-                LiveProgress.shared.update(liveID, stage: String(format: "Готово ракурсов: %lld из %lld".tr, done, points.count),
-                                           progress: Double(done) / Double(max(1, points.count)), step: done,
-                                           remaining: LiveProgress.remaining(startedAt: started, progress: fresh, fallback: 90))
             }
             refreshLive360Todo()
             let left = live360TodoCount
@@ -1143,7 +1188,8 @@ struct HouseTwinView: View {
         recipe.outside = .sketch
         // Метка запуска: «Перерисовать» — новые кадры, а не прошлые (искажённые) из трёхчасового кэша сервера.
         let run = String(UUID().uuidString.prefix(6))
-        var failure: String?
+        // Часть ракурсов не снялась в 3D — итог не «Кадры дома готовы»: человек видит, почему кадров меньше.
+        var failure: String? = sketches.count < todo.count ? "Не удалось снять 3D для части кадров — нажмите ещё раз.".tr : nil
         LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, sketches.count), expected: 60, open: reopen)
         let started = Date()
@@ -1156,7 +1202,10 @@ struct HouseTwinView: View {
                         let result = try await LockedShots.render(sketch, recipe: asked, facts: facts, requestKey: "house:\(key):\(index)-\(run)",
                                                                   library: .walks, useAnchor: true, job: job, store: store, run: photosRun)
                         return (index, result.image, result.fallback, nil)
-                    } catch { return (index, nil, false, error.localizedDescription) }
+                    } catch {
+                        HelperCenter.shared.offerTopUp(error)
+                        return (index, nil, false, error.localizedDescription)
+                    }
                 }
             }
             for await (index, image, fallback, error) in group {

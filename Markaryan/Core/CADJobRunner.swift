@@ -20,6 +20,8 @@ final class CADJobRunner: ObservableObject {
     private var task: Task<Void, Never>?
     /// Номер текущего описания: ответы, пришедшие для прежнего описания (человек успел поменять размеры), отбрасываются.
     private var generation = 0
+    /// Лист закрыт: ответ, пришедший после закрытия, слежение не запускает (иначе оно шло бы 15 минут без экрана).
+    private var closed = false
 
     /// Уже оплачено и не провалилось: дальше только следим, нового списания нет.
     var hasPaidJob: Bool { job.map { !$0.failed } ?? false }
@@ -27,6 +29,7 @@ final class CADJobRunner: ObservableObject {
     /// Новое описание (план или навес): показать уже оплаченную задачу, если она есть, и свежую цену.
     func prepare(payload: [String: Any], formats: [String], title: String) async {
         cancel()
+        closed = false
         generation += 1
         let current = generation
         self.payload = payload
@@ -42,7 +45,7 @@ final class CADJobRunner: ObservableObject {
         if let id = CADExport.rememberedJob(key) {
             do {
                 let saved = try await CADExport.status(id)
-                guard current == generation else { return }
+                guard current == generation, !closed else { return }
                 if saved.failed {
                     CADExport.remember(nil, for: key)
                     CADExport.forgetRequestKey(for: key)
@@ -56,7 +59,8 @@ final class CADJobRunner: ObservableObject {
                 CADExport.remember(nil, for: key)
             } catch {
                 // Временный сбой: задача, скорее всего, есть — показываем её и следим, а не предлагаем платить снова.
-                guard current == generation else { return }
+                // Лист закрыли, пока ждали ответа (запрос отменён) — ничего не запускаем.
+                guard current == generation, !closed, !Task.isCancelled else { return }
                 job = CADExport.Job(id: id, status: "queued", progress: nil, message: nil, queuePosition: nil, files: [], cutting: nil)
                 follow()
             }
@@ -78,22 +82,27 @@ final class CADJobRunner: ObservableObject {
 
     /// «Оплатить и собрать»: списание не выше показанной цены.
     func start() {
-        guard let quote, !working, !hasPaidJob else { return }
+        guard let quote, !working, !hasPaidJob, !closed else { return }
         cancel()
         task = Task { [weak self] in await self?.run(quote) }
     }
 
     /// «Проверить снова»: следим за уже оплаченной задачей.
     func follow() {
-        guard let job else { return }
+        guard let job, !closed else { return }
         cancel()
         task = Task { [weak self] in await self?.watch(job) }
     }
 
-    /// Лист закрыли: слежение останавливается, задача на сервере идёт дальше.
     func cancel() {
         task?.cancel()
         task = nil
+    }
+
+    /// Лист закрыли: слежение останавливается и не начнётся от запоздалого ответа; задача на сервере идёт дальше.
+    func close() {
+        closed = true
+        cancel()
     }
 
     private func run(_ quote: CADExport.Quote) async {
@@ -133,24 +142,38 @@ final class CADJobRunner: ObservableObject {
         var state = start
         let deadline = Date().addingTimeInterval(15 * 60)
         var pause = 1.5
+        // Подряд неудачных опросов и последняя ошибка: долгий сбой (нет сети, сервер упал) виден, а не прячется
+        // за «Собираем модель» до конца срока.
+        var failures = 0
+        var lastFailure: String?
         do {
             while !state.ready && !state.failed {
                 guard Date() < deadline else {
-                    error = "Файл ещё собирается — загляните чуть позже.".tr
+                    error = lastFailure.map { String(format: "Не удаётся узнать, готов ли файл: %@ Задача на сервере сохранена — загляните чуть позже.".tr, $0) }
+                        ?? "Файл ещё собирается — загляните чуть позже.".tr
                     return
                 }
                 try await Task.sleep(for: .seconds(pause))
                 do {
                     state = try await CADExport.status(state.id)
                     pause = 1.5
+                    failures = 0
+                    lastFailure = nil
                     guard current == generation else { return }
+                    if self.error != nil { self.error = nil }
                     job = state
                 } catch CADExport.Failure.notFound {
                     throw CADExport.Failure.notFound("Задача не найдена — соберите файл заново.".tr)
                 } catch is CancellationError {
                     return
                 } catch {
+                    if Task.isCancelled { return }
                     pause = min(pause * 2, 20)   // временный сбой — подождём и спросим снова
+                    failures += 1
+                    lastFailure = error.localizedDescription
+                    if failures >= 3, current == generation {
+                        self.error = String(format: "Нет ответа сервера: %@ Продолжаем спрашивать.".tr, error.localizedDescription)
+                    }
                 }
             }
             guard current == generation else { return }
