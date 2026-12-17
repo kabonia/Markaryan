@@ -1032,7 +1032,7 @@ struct HouseTwinView: View {
                                       open: reopen)
             let started = Date()
             var finished = 0
-            // Ракурсы — по 2–3 одновременно (по свободной памяти, `RenderSpeed.pointsInFlight`, она же меряется перед каждым
+            // Ракурсы — по `RenderSpeed.pointsInFlight` одновременно (сейчас по одному; свободная память меряется перед каждым
             // ракурсом): снимок граней — по одному на главном потоке, ИИ следующего ракурса рисует, пока снимается
             // и рисуется предыдущий. Пока у дома нет «образца манеры», первый ракурс идёт один (`RenderSpeed.lanes`).
             let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())

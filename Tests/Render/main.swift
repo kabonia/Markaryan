@@ -63,13 +63,9 @@ check(RenderSpeed.fastEngines.allSatisfy { !RenderSpeed.isSlow($0) } && RenderSp
 let speedMB: UInt64 = 1 << 20
 check(RenderSpeed.pointsInFlight(availableMemory: 0) == 1, "память неизвестна — точки по одной")
 check(RenderSpeed.pointsInFlight(availableMemory: 700 * speedMB) == 1, "мало памяти — по одной")
-check(RenderSpeed.pointsInFlight(availableMemory: 1600 * speedMB) == 2, "1,6 ГБ — две точки")
-check(RenderSpeed.pointsInFlight(availableMemory: 3000 * speedMB) == 3, "3 ГБ — три точки")
-check(RenderSpeed.pointsInFlight(availableMemory: 20_000 * speedMB) == 3, "больше трёх — никогда")
-check(RenderSpeed.walkInFlight(availableMemory: 0) == 4, "память неизвестна — 4 кадра, как раньше")
-check(RenderSpeed.walkInFlight(availableMemory: 900 * speedMB) == 4, "мало памяти — 4 кадра")
-check(RenderSpeed.walkInFlight(availableMemory: 1200 * speedMB) == 6, "1,2 ГБ — 6 кадров")
-check(RenderSpeed.walkInFlight(availableMemory: 4000 * speedMB) == 8, "много памяти — 8, не больше")
+check(RenderSpeed.pointsInFlight(availableMemory: 20_000 * speedMB) == 1, "стабильность: точки 360° — всегда по одной")
+check(RenderSpeed.walkInFlight(availableMemory: 0) == 4 && RenderSpeed.walkInFlight(availableMemory: 20_000 * speedMB) == 4,
+      "стабильность: кадры прогулки — по 4, как до ускорения")
 check(RenderSpeed.canStart(running: 0, lanes: 3, availableMemory: 0, perItem: RenderSpeed.pointMemory), "первая точка — всегда")
 check(RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 1200 * speedMB, perItem: RenderSpeed.pointMemory),
       "вторая — если хватает памяти")
@@ -115,25 +111,6 @@ near(RenderSpeed.walkSeconds(frames: 24, fast: true, lanes: 8, pace: 51), 180, "
 near(RenderSpeed.walkSeconds(frames: 24, fast: false, lanes: 4, pace: 51), 75 + 6 * 75 + 60, "медленный движок по 4 — около прежней оценки")
 near(RenderSpeed.walkSeconds(frames: 1, fast: true, lanes: 8, pace: 51), 90, "один кадр — кадр и сборка")
 check(RenderSpeed.minutes(165) == 3 && RenderSpeed.minutes(10) == 2 && RenderSpeed.minutes(0) == 2, "минуты — вверх, не меньше двух")
-
-// Перерисовка только при мелком отличии: на месте 75 % рёбер вместо 78 % или сдвиг 5 вместо 4 — без повтора;
-// блики, выдуманное и вид за окном — как в строгой.
-let speedStrictScore = RenderScore(recall: 0.85, invented: 0.01, glare: 0.001, outsideMatch: nil, dx: 1, dy: 1, scale: 1, density: 0.1)
-check(!RenderSpeed.needsRedraw(speedStrictScore), "строгий кадр не перерисовываем")
-var speedNearScore = speedStrictScore; speedNearScore.recall = 0.76; speedNearScore.dx = 5
-check(!RenderVerifier.passes(speedNearScore, .strict) && !RenderSpeed.needsRedraw(speedNearScore), "мелкое отличие — без полной перерисовки")
-var speedFarScore = speedStrictScore; speedFarScore.recall = 0.70
-check(RenderVerifier.passes(speedFarScore, .soft) && RenderSpeed.needsRedraw(speedFarScore), "заметное отличие — перерисовываем")
-var speedGlareScore = speedStrictScore; speedGlareScore.glare = 0.006
-check(RenderSpeed.needsRedraw(speedGlareScore), "блики сверх строгой — перерисовываем")
-var speedInventedScore = speedStrictScore; speedInventedScore.invented = 0.025
-check(RenderSpeed.needsRedraw(speedInventedScore), "выдуманное сверх строгой — перерисовываем")
-var speedOutsideScore = speedStrictScore; speedOutsideScore.outsideMatch = 0.4
-check(RenderSpeed.needsRedraw(speedOutsideScore), "вид за окном сверх строгой — перерисовываем")
-check(RenderSpeed.near.recall < RenderVerifier.Limits.strict.recall && RenderSpeed.near.recall > RenderVerifier.Limits.soft.recall,
-      "почти строгая — между строгой и мягкой")
-check(RenderSpeed.near.glare == RenderVerifier.Limits.strict.glare && RenderSpeed.near.invented == RenderVerifier.Limits.strict.invented
-      && RenderSpeed.near.outside == RenderVerifier.Limits.strict.outside, "блики, выдуманное, окно — строго")
 
 // 3. Повторы: обрыв — пауза и повтор, не больше попыток и не дольше срока; сервер, отмена, срок — без повтора.
 check(RenderPolicy.decide(.transport, attempt: 0, active: 10) == .retry(after: 1.5), "первый обрыв — 1,5 с")
