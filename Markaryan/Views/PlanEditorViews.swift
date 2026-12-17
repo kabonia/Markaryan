@@ -895,6 +895,7 @@ struct FurnitureEditorView: View {
                 LiveProgress.shared.finish(liveID, stage: result.doneMessage(), action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
+                HelperCenter.shared.offerTopUp(error)
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
         }
@@ -1062,6 +1063,7 @@ struct FurnitureEditorView: View {
                 LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
             } catch {
                 notice = error.localizedDescription
+                HelperCenter.shared.offerTopUp(error)
                 LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
         }

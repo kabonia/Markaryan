@@ -3001,7 +3001,7 @@ enum AssistantVocabulary {
 
 // MARK: - Подписи шагов
 
-private enum AssistantTitles {
+enum AssistantTitles {
     static let featureNames: [String: (String, String)] = [
         "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("Макет дома снаружи", "House exterior model"),
         "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Скан предметов и участка", "Object and yard scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),

@@ -3,39 +3,42 @@ import SwiftUI
 // MARK: - «Макет · Ника и поиск»: «Что умеет приложение» по задачам и инструменты (калькулятор плитки по обмеру).
 // Логика Ники и поиск — в своём модуле; здесь только экран возможностей и инструменты.
 
-/// Задача человека и функции витрины, которые её решают.
+/// Задача человека («Что хотите сделать?»): касание строки сразу открывает свой раздел.
 struct MaketCapabilityGroup: Identifiable, Hashable {
+    /// Куда ведёт строка.
+    enum Target: Hashable { case measure, design, calculators, works, money, export }
+
     let id: String
-    /// Русские ключи.
+    /// Русские ключи; `detail` у калькуляторов — формат с числом «ещё N».
     let title: String
     let detail: String
     let symbol: String
-    let items: [String]
+    let target: Target
 
     static let all: [MaketCapabilityGroup] = [
-        MaketCapabilityGroup(id: "measure", title: "Измерить квартиру", detail: "скан, рулетка, план по фото", symbol: "viewfinder",
-                             items: ["scan", "ar", "photoRoom", "apartment", "photoScan", "house", "houseRooms", "parcel"]),
-        MaketCapabilityGroup(id: "design", title: "Придумать дизайн", detail: "по фото, стили, «как станет»", symbol: "sparkles",
-                             items: ["design", "roomDesign", "studio", "finish", "live360", "materials", "facade"]),
-        MaketCapabilityGroup(id: "count", title: "Посчитать материалы", detail: "плитка, обои, стяжка и ещё 19", symbol: "function",
-                             items: ["calculators", "roomMaterials", "count", "docs", "houseEstimate", "fullEstimate", "metal", "market"]),
-        MaketCapabilityGroup(id: "repair", title: "Вести ремонт", detail: "график, задачи, приёмка, акты", symbol: "hammer",
-                             items: ["project", "acceptance", "lidarAcceptance", "quoteCheck"]),
-        MaketCapabilityGroup(id: "pay", title: "Платить и покупать", detail: "платежи, чеки, закупка", symbol: "creditcard",
-                             items: ["purchase", "receipt"]),
-        MaketCapabilityGroup(id: "show", title: "Показать и отправить", detail: "PDF, ссылка мастеру, прогулка", symbol: "square.and.arrow.up",
-                             items: ["walk", "reel", "siri"]),
+        MaketCapabilityGroup(id: "measure", title: "Измерить квартиру", detail: "скан, рулетка, план по фото", symbol: "viewfinder", target: .measure),
+        MaketCapabilityGroup(id: "design", title: "Придумать дизайн", detail: "по фото, стили, «как станет»", symbol: "sparkles", target: .design),
+        MaketCapabilityGroup(id: "count", title: "Посчитать материалы", detail: "плитка, обои, стяжка и ещё %lld", symbol: "plusminus", target: .calculators),
+        MaketCapabilityGroup(id: "repair", title: "Вести ремонт", detail: "график, задачи, приёмка, акты", symbol: "pencil", target: .works),
+        MaketCapabilityGroup(id: "pay", title: "Платить и покупать", detail: "платежи, чеки, закупка", symbol: "banknote", target: .money),
+        MaketCapabilityGroup(id: "show", title: "Показать и отправить", detail: "PDF, ссылка мастеру, прогулка", symbol: "square.and.arrow.up", target: .export),
     ]
-
-    var showcase: [ShowcaseItem] { items.compactMap { id in ShowcaseItem.all.first { $0.id == id } } }
 }
 
+/// «Что умеет приложение» по макету: «Новое» (две карточки), «Что хотите сделать?» (шесть строк — касание сразу
+/// открывает раздел), «Спросить Нику» и «Поддержка». Справа в шапке — поиск по приложению. «Все функции» (список
+/// с «Посмотреть вживую») и калькулятор плитки по обмеру — в «Ещё» внизу. Плавающего шара Ники здесь нет.
 struct MaketCapabilitiesView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// Своё имя помощника и голос — для «Спросить Нику» / «Спросить Макса».
+    @ObservedObject private var memory = AssistantMemory.shared
+    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
     @State private var open: ShowcaseItem?
     @State private var watch: ShowcaseStart?
-    @State private var group: MaketCapabilityGroup?
+    @State private var search = false
+    @State private var measure = false
+    @State private var export = false
     @State private var catalog = false
     @State private var support = false
     @State private var tiles = false
@@ -43,173 +46,339 @@ struct MaketCapabilitiesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                MaketTopBar(title: "Что умеет приложение".tr, subtitle: Brand.name, trailingSymbol: "magnifyingglass", back: { dismiss() }) {
-                    Button { catalog = true } label: { Label("Все функции", systemImage: "square.grid.2x2") }
-                    Button { support = true } label: { Label("Поддержка", systemImage: "headphones") }
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Новое").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Text(Date().formatted(.dateTime.month(.wide))).font(.subheadline).foregroundStyle(Theme.muted)
-                }
-                HStack(spacing: 12) {
-                    MaketNewCard(image: "texture-tile-white", title: "Примерка на стене", detail: "материал → упаковки → закупка") { material = true }
-                    MaketNewCard(image: "texture-microcement", title: "Калькулятор плитки", detail: "по обмеру · бесплатно") { tiles = true }
-                }
-                Text("Что хотите сделать?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                VStack(spacing: 0) {
-                    ForEach(MaketCapabilityGroup.all) { item in
-                        Button { Haptics.tap(); group = item } label: { row(item) }
-                            .buttonStyle(PremiumPressStyle())
-                        if item.id != MaketCapabilityGroup.all.last?.id { Divider().overlay(Theme.hairline).padding(.leading, 66) }
-                    }
-                }
-                .padding(.vertical, 4)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-                HStack(spacing: 12) {
-                    bottomCard(title: "Спросить Нику", detail: "покажет, где это", orb: true) { VoiceOrbButton.openVoice() }
-                    bottomCard(title: "Поддержка", detail: "отвечает человек", orb: false) { support = true }
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            content
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
         }
         .scrollIndicators(.hidden)
         .background { Theme.background.ignoresSafeArea() }
+        // Плавающего шара Ники здесь нет, как в макете: свой шар — в «Спросить Нику». Метка встроенного шара прячет
+        // плавающий, но не лист Ники; `.hidesAssistantOrb()` спрятал бы и лист — «Спросить Нику» ничего бы не открыл.
+        .background { AssistantOrbProbe().accessibilityHidden(true) }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
-        .navigationDestination(item: $group) { item in MaketCapabilityGroupView(group: item) }
+        .navigationDestination(isPresented: $search) { AppSearchView() }
+        .navigationDestination(isPresented: $measure) { MeasureHubView() }
         .navigationDestination(isPresented: $catalog) { AllFeaturesView() }
         .navigationDestination(isPresented: $support) { SupportView() }
         .navigationDestination(isPresented: $tiles) { MaketTileCalcView() }
         .navigationDestination(isPresented: $material) { MaketMaterialEntry() }
+        .sheet(isPresented: $export) { ExportSendSheet(planID: nil) }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
     }
 
-    private func row(_ item: MaketCapabilityGroup) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: item.symbol).font(.headline).foregroundStyle(Theme.accent)
-                .frame(width: 40, height: 40)
-                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(item.detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            Text("\(item.showcase.count)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            sectionTitle("Новое", trailing: Date().formatted(.dateTime.month(.wide)))
+                .padding(.top, 12)
+            newCards
+            sectionTitle("Что хотите сделать?")
+                .padding(.top, 16)
+            tasksCard
+            helpCards
+                .padding(.top, 12)
+            sectionTitle("Ещё")
+                .padding(.top, 16)
+            moreCard
         }
-        .padding(.horizontal, 12).padding(.vertical, 11)
-        .contentShape(Rectangle())
     }
 
-    private func bottomCard(title: String, detail: String, orb: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 10) {
-                if orb {
-                    VoiceOrb(size: 30, listening: false, level: 0)
-                } else {
-                    Image(systemName: "headphones").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(width: 32, height: 32).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    // MARK: Шапка
+
+    private var header: some View {
+        MaketTopBar(title: "Что умеет приложение".tr, subtitle: Brand.name, trailingSymbol: "magnifyingglass", back: { dismiss() }) {
+            Button { search = true } label: { Label("Поиск", systemImage: "magnifyingglass") }
+        }
+        // Круг справа сразу открывает поиск по приложению, без меню: касание ловит прозрачная кнопка поверх круга.
+        .overlay(alignment: .trailing) {
+            Button { Haptics.tap(); search = true } label: {
+                Color.clear.frame(width: 48, height: 48).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Поиск"))
+        }
+    }
+
+    /// Заголовок раздела: 16.5/700, справа 12.5/600 `--text-2`.
+    private func sectionTitle(_ title: LocalizedStringKey, trailing: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 16.5, weight: .bold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 2).padding(.bottom, 8)
+    }
+
+    // MARK: Новое
+
+    private var newCards: some View {
+        HStack(alignment: .top, spacing: 8) {
+            MaketNewCard(title: "Примерка на стене", detail: "материал → упаковки → закупка", action: { material = true }) {
+                MaketNewCardPhoto(file: "demo-apt-2.jpg")
+            }
+            // Сравнения цен со сроком доставки в приложении нет: ближе всего «Закупка» — у каждой позиции «Где купить»
+            // (поиск на сайтах сетей и маркетплейсов) и «Магазины рядом». Подпись поэтому честная: «где купить».
+            MaketNewCard(title: "Сравнить магазины", detail: "где купить · бесплатно", action: { openFeature("purchase") }) {
+                MaketNewCardObject(asset: "i3d_cart", symbol: "cart")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Что хотите сделать?
+
+    private var tasksCard: some View {
+        VStack(spacing: 0) {
+            ForEach(MaketCapabilityGroup.all) { item in
+                if item.id != MaketCapabilityGroup.all.first?.id {
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                 }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(detail.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Button { Haptics.tap(); go(item.target) } label: {
+                    MaketCapabilityRow(symbol: item.symbol, title: item.title.tr, subtitle: subtitle(item), count: count(item.target))
                 }
+                .buttonStyle(PremiumPressStyle())
+            }
+        }
+        .padding(.horizontal, 14)
+        .modifier(MaketHelpSurface(radius: 22))
+    }
+
+    /// Подпись строки (уже переведена): у калькуляторов «и ещё N» — по настоящему числу калькуляторов.
+    private func subtitle(_ item: MaketCapabilityGroup) -> String {
+        guard item.target == .calculators else { return item.detail.tr }
+        return String(format: item.detail.tr, max(count(.calculators) - 3, 0))
+    }
+
+    /// Сколько всего в разделе — по настоящим спискам приложения (в макете 4 · 5 · 22 · 6 · 5 · 4).
+    private func count(_ target: MaketCapabilityGroup.Target) -> Int {
+        switch target {
+        // способы обмера: скан, по размерам (рулетка), план по фото, по эскизу
+        case .measure: return [MaketMeasureMethod.scan, .manual, .photo, .sketch].count
+        // по фото, по скану, 3D‑студия, примерка отделки («как станет»), фасад
+        case .design: return ShowcaseItem.all.filter { Self.designTools.contains($0.id) }.count
+        // все калькуляторы «Сметы»
+        case .calculators: return CalculationKind.allCases.count
+        // «Работы → Все разделы»: график, отчёты мастера, замечания, приёмка и акты, задачи, команда
+        case .works: return [WorksRoute.schedule, .reports, .remarks, .acceptance, .tasks, .team].count
+        // «Деньги»: смета, траты, закупка, платежи — и чеки
+        case .money: return MoneyHubSection.allCases.count + 1
+        // «Экспорт и отправка»: смета, таблица, чертежи, DXF, 3D‑модель, акт
+        case .export: return ExportSendSheet.Format.allCases.count
+        }
+    }
+
+    private static let designTools: Set<String> = ["design", "roomDesign", "studio", "finish", "facade"]
+
+    /// Касание строки — сразу в раздел.
+    private func go(_ target: MaketCapabilityGroup.Target) {
+        switch target {
+        case .measure: measure = true
+        case .design: openFeature("design")
+        case .calculators: openFeature("calculators")
+        case .works: store.tab = 3
+        case .money: store.tab = 1
+        case .export: export = true
+        }
+    }
+
+    /// Функция витрины — тем же пультом, что на главной и в «Все функции» (FeatureLauncher).
+    private func openFeature(_ id: String) {
+        open = ShowcaseItem.all.first { $0.id == id }
+    }
+
+    // MARK: Помощь
+
+    private var helpCards: some View {
+        HStack(spacing: 8) {
+            MaketHelpCard(title: askTitle, detail: "покажет, где это".tr, action: { VoiceAssistantModel.shared.openSheet() }) {
+                VoiceOrb(size: 28)
+            }
+            MaketHelpCard(title: "Поддержка".tr, detail: "отвечает человек".tr, action: { Haptics.tap(); support = true }) {
+                Image(systemName: "headphones").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.ink)
+                    .frame(width: 30, height: 30)
+                    .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// «Спросить Нику» / «Спросить Макса»; своё имя помощника не склоняем — «Спросить помощника».
+    private var askTitle: String {
+        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
+        case .nika: return "Спросить Нику".tr
+        case .max: return "Спросить Макса".tr
+        case .custom: return "Спросить помощника".tr
+        }
+    }
+
+    // MARK: Ещё — чтобы ничего не пропало
+
+    private var moreCard: some View {
+        VStack(spacing: 0) {
+            Button { Haptics.tap(); catalog = true } label: {
+                MaketCapabilityRow(symbol: "square.grid.2x2", title: "Все функции".tr, subtitle: "по шагам · смотреть вживую".tr,
+                                   count: ShowcaseItem.all.count)
+            }
+            .buttonStyle(PremiumPressStyle())
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            Button { Haptics.tap(); tiles = true } label: {
+                MaketCapabilityRow(symbol: "square.grid.3x3", title: "Калькулятор плитки".tr, subtitle: "по обмеру · бесплатно".tr, count: nil)
+            }
+            .buttonStyle(PremiumPressStyle())
+        }
+        .padding(.horizontal, 14)
+        .modifier(MaketHelpSurface(radius: 22))
+    }
+}
+
+/// Карточка макета: панель, линия `--line` и тень `--sh-1` (0 1 2 и 0 6 16); содержимое обрезано по скруглению.
+private struct MaketHelpSurface: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content
+            .background(Theme.panel)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
+            .background {
+                shape.fill(Theme.panel)
+                    .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
+                    .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 6)
+            }
+    }
+}
+
+/// Карточка помощи внизу: значок, название 14/650 и подпись 11.5/500.
+private struct MaketHelpCard<Icon: View>: View {
+    /// Уже переведены.
+    let title: String
+    let detail: String
+    let action: () -> Void
+    @ViewBuilder var icon: () -> Icon
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                icon()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(NikaInk.font(14, NikaInk.w650)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(detail).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+            .padding(.vertical, 11).padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .modifier(MaketHelpSurface(radius: 18))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }
 
-struct MaketNewCard: View {
-    let image: String
+/// Строка «Что хотите сделать?»: плитка 42 со значком, название 15.5/650 и подпись 12.5/500, справа число и шеврон.
+private struct MaketCapabilityRow: View {
+    let symbol: String
+    /// Уже переведены.
+    let title: String
+    let subtitle: String
+    let count: Int?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(NikaInk.accentInk)
+                .frame(width: 42, height: 42)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(NikaInk.font(15.5, NikaInk.w650)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(subtitle).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            HStack(spacing: 2) {
+                if let count {
+                    Text(verbatim: String(count)).font(NikaInk.font(13, NikaInk.w650)).monospacedDigit()
+                }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).frame(width: 16, height: 16)
+            }
+            .foregroundStyle(Theme.muted)
+        }
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Карточка «Новое»: картинка 84 с зелёной меткой «Новое», под ней название 14/650 и подпись 12/500.
+private struct MaketNewCard<Picture: View>: View {
     /// Русские ключи.
     let title: String
     let detail: String
     let action: () -> Void
+    @ViewBuilder var picture: () -> Picture
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    if let url = Bundle.main.url(forResource: image, withExtension: "jpg"), let picture = UIImage(contentsOfFile: url.path) {
-                        Image(uiImage: picture).resizable().scaledToFill()
-                    } else {
-                        Theme.panelRaised
-                    }
+                Color.clear.frame(maxWidth: .infinity).frame(height: 84)
+                    .overlay { picture() }
+                    .clipped()
+                    .overlay(alignment: .topLeading) { badge }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.tr).font(NikaInk.font(14, NikaInk.w650)).foregroundStyle(Theme.ink)
+                    Text(detail.tr).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
                 }
-                .frame(height: 84).frame(maxWidth: .infinity).clipped()
-                .overlay(alignment: .topLeading) {
-                    Text("Новое").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent, in: Capsule()).padding(8)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(detail.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
-                }
-                .padding(10)
+                .lineSpacing(1.5)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .modifier(MaketHelpSurface(radius: 20))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
+
+    private var badge: some View {
+        Text("Новое").font(NikaInk.font(10.5, NikaInk.w750)).foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 7).frame(height: 20)
+            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(8)
+    }
 }
 
-/// Функции одной задачи: название, зачем, цена — нажатие открывает функцию, ▶ — посмотреть вживую.
-struct MaketCapabilityGroupView: View {
-    @Environment(\.dismiss) private var dismiss
-    let group: MaketCapabilityGroup
-    @State private var open: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
+/// Картинка карточки из самого приложения (рендер кухни «Дома в соснах»), уменьшенная и закэшированная.
+private struct MaketNewCardPhoto: View {
+    let file: String
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: group.title.tr, subtitle: group.detail.tr, back: { dismiss() }) {
-                    Button { VoiceOrbButton.openVoice() } label: { Label("Спросить Нику", systemImage: "sparkles") }
-                }
-                VStack(spacing: 10) {
-                    ForEach(group.showcase) { item in
-                        HStack(spacing: 12) {
-                            Button { Haptics.tap(); open = item } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                                    Text(item.why.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(3).multilineTextAlignment(.leading)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            Button { Haptics.tap(); watch = ShowcaseStart(item: item.id, step: item.step) } label: {
-                                Image(systemName: "play.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                                    .frame(width: 36, height: 36).background(Theme.accent.opacity(0.12), in: Circle())
-                            }
-                            .buttonStyle(PressScaleStyle(scale: 0.94))
-                            .accessibilityLabel(Text("Посмотреть вживую"))
-                        }
-                        .padding(14)
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-                    }
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+        if let image = ShowcaseMedia.cachedImage(file, maxPixel: 700) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else {
+            Theme.panelRaised
         }
-        .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesFloatingTabBar()
-        .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+}
+
+/// Объёмная картинка набора Icon3D на светлом гипсе — как 3D‑тележка «Закупки» в макете.
+private struct MaketNewCardObject: View {
+    let asset: String
+    let symbol: String
+
+    var body: some View {
+        ZStack {
+            Theme.gypsum
+            if UIImage(named: asset) != nil {
+                Image(asset).resizable().interpolation(.high).scaledToFit()
+                    .padding(.vertical, 6)
+                    .shadow(color: Theme.Model.shadow, radius: 3, x: 0, y: 3)
+            } else {
+                Image(systemName: symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.Day.ink)
+            }
+        }
     }
 }
 
