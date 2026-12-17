@@ -1600,4 +1600,16 @@ check(ptSofa.productTitle == "Диван «Норд», 3 места", "Product t
 ptSofa.product = FurnitureProduct(title: " ")
 check(ptSofa.productTitle == nil, "Product title: blank — the item name")
 
+// Файлы выгрузки: две комнаты с одним названием не перезаписывают друг друга; время сборки DXF — в журнал CI.
+let dxfStart = Date()
+let firstDXF = try! PlanDXF.file(plan: designed, proposal: pair, room: .bedroom)
+let dxfSeconds = Date().timeIntervalSince(dxfStart)
+let secondDXF = try! PlanDXF.file(plan: designed, proposal: pair, room: .bedroom)
+check(firstDXF != secondDXF, "Same-named rooms get separate export files")
+check(firstDXF.lastPathComponent == secondDXF.lastPathComponent, "…with the same readable file name")
+check(FileManager.default.fileExists(atPath: firstDXF.path) && FileManager.default.fileExists(atPath: secondDXF.path), "Both DXF files stay on disk")
+ExportFiles.cleanup(olderThan: -1)
+check(!FileManager.default.fileExists(atPath: firstDXF.path), "Old export folders are cleaned up")
+print(String(format: "TIMING: DXF of one room %.1f ms", dxfSeconds * 1000))
+
 print("PASS: \(passed) plan and design checks")

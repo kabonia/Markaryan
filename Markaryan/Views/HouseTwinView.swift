@@ -287,6 +287,7 @@ struct HouseTwinView: View {
         }
         .onAppear {
             loadLive360()
+            restoreHouseDraft()
             energy.city = store.projectCity
             energy.latitude = latitude
             systemPricePerKW = russia ? 75_000 : 2_800
@@ -296,6 +297,10 @@ struct HouseTwinView: View {
             updateSun()
         }
         // Рендер 360° этого дома, запущенный с прошлого открытия экрана, закончился — готовые точки сразу у модели.
+        // Кадры дома, начатые с прошлого открытия экрана, дорисовались — черновик с диска, «Перерисовать» только неточные.
+        .onChange(of: taskRunning(housePhotosTaskID)) { _, running in
+            if !running { restoreHouseDraft(force: true) }
+        }
         .onChange(of: live360RunningElsewhere) { _, running in
             if !running { Task { await reloadLive360() } }
         }
@@ -498,7 +503,8 @@ struct HouseTwinView: View {
                           text: "Ваш дом с этой отделкой — как рендер архитектора, на закате. Кадры и видео 4K.", price: photosPrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(houseProgress != nil)
+            // Фото дома и 360° снимают одну сцену и ставят ей солнце: одновременно — свет одного съехал бы в другом.
+            .disabled(houseProgress != nil || live360Progress != nil)
         }
         if live360Progress == nil, taskRunning(house360TaskID) {
             TaskProgressBar(id: house360TaskID)
@@ -507,7 +513,7 @@ struct HouseTwinView: View {
                 promoCard(icon: "cube.transparent", title: "Фото 360° дома", text: live360Text, price: livePrice)
             }
             .buttonStyle(PremiumCardPressStyle())
-            .disabled(live360Progress != nil)
+            .disabled(live360Progress != nil || houseProgress != nil)
         }
         if let houseNote { Text(houseNote.tr).font(.caption).foregroundStyle(Theme.danger) }
     }
@@ -1038,6 +1044,8 @@ struct HouseTwinView: View {
                     if failure == nil { failure = error.localizedDescription }
                     // «Остановить» на плашке или уход с экрана — остальные точки не начинаем.
                     if error is CancellationError || (error as? RenderStop) == .cancelled { break }
+                    // Ни одной грани не нарисовано (сервер не отвечает, кредиты кончились): остальные точки ждали бы впустую.
+                    if error is Live360Unanswered { finished += 1; break }
                 }
                 finished += 1
                 live360Progress = (done, points.count)
@@ -1077,6 +1085,18 @@ struct HouseTwinView: View {
         if live360TodoCount == 0 {
             store.registerMeaningfulAction()
             Haptics.success()
+        }
+    }
+
+    /// Черновик кадров дома с диска (`HouseDraftStore`): экран закрыли во время рендера или приложение перезапустили —
+    /// готовые оплаченные кадры не теряются, «Фотореалистичный дом» дорисует только недостающие.
+    private func restoreHouseDraft(force: Bool = false) {
+        let key = houseKey
+        guard force || houseDraft?.key != key else { return }
+        Task {
+            let saved = await Task.detached(priority: .userInitiated) { HouseDraftStore.load(key) }.value
+            guard key == houseKey else { return }
+            if let saved { houseDraft = HouseDraft(key: key, images: saved.images, exact: saved.exact) } else if force { houseDraft = nil }
         }
     }
 
@@ -1143,7 +1163,8 @@ struct HouseTwinView: View {
         recipe.outside = .sketch
         // Метка запуска: «Перерисовать» — новые кадры, а не прошлые (искажённые) из трёхчасового кэша сервера.
         let run = String(UUID().uuidString.prefix(6))
-        var failure: String?
+        // Часть ракурсов не снялась в 3D — итог не «Кадры дома готовы»: человек видит, почему кадров меньше.
+        var failure: String? = sketches.count < todo.count ? "Не удалось снять 3D для части кадров — нажмите ещё раз.".tr : nil
         LiveProgress.shared.start(liveID, kind: "walk", title: "Фотореализм дома".tr, symbol: "photo.fill",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, sketches.count), expected: 60, open: reopen)
         let started = Date()
@@ -1156,13 +1177,19 @@ struct HouseTwinView: View {
                         let result = try await LockedShots.render(sketch, recipe: asked, facts: facts, requestKey: "house:\(key):\(index)-\(run)",
                                                                   library: .walks, useAnchor: true, job: job, store: store, run: photosRun)
                         return (index, result.image, result.fallback, nil)
-                    } catch { return (index, nil, false, error.localizedDescription) }
+                    } catch {
+                        HelperCenter.shared.offerTopUp(error)
+                        return (index, nil, false, error.localizedDescription)
+                    }
                 }
             }
             for await (index, image, fallback, error) in group {
                 if let image {
                     images[index] = image
                     exactFrames[index] = fallback
+                    // Каждый готовый кадр — сразу на диск: закрыли экран или приложение — оплаченное не пропадёт.
+                    let flags = exactFrames, has = images.map { $0 != nil }
+                    Task.detached(priority: .utility) { HouseDraftStore.save(key, frame: index, image: image, has: has, exact: flags) }
                 } else if failure == nil {
                     failure = error
                 }
@@ -1181,6 +1208,7 @@ struct HouseTwinView: View {
             // Все кадры — фото с проверенной геометрией: готовый результат, повторный просмотр бесплатный.
             PhotoTourStore.save(frames, key: key)
             houseDraft = nil
+            Task.detached(priority: .utility) { HouseDraftStore.remove(key) }
         } else {
             houseDraft = frames.isEmpty ? nil : HouseDraft(key: key, images: images, exact: exactFrames)
         }
@@ -1540,5 +1568,52 @@ struct HouseTwinCard: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
         .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
         .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
+    }
+}
+
+/// Черновик кадров «Фотореалистичного дома» на диске (Application Support/HouseDrafts/<ключ дома>): кадры JPEG
+/// и пометки «точный 3D». Пишется после каждого готового кадра, удаляется, когда набор готов целиком.
+/// Без него кадры жили только в @State экрана и пропадали при его закрытии или перезапуске приложения.
+enum HouseDraftStore {
+    private struct Meta: Codable { var count: Int; var has: [Bool]; var exact: [Bool] }
+    private static let lock = NSLock()
+
+    private static func folder(_ key: String) -> URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let safe = key.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
+        return support.appendingPathComponent("HouseDrafts", isDirectory: true).appendingPathComponent(String(safe), isDirectory: true)
+    }
+
+    /// Готовый кадр `frame` (новый или перерисованный — файл заменяется) и пометки всего набора.
+    static func save(_ key: String, frame: Int, image: UIImage, has: [Bool], exact: [Bool]) {
+        guard let dir = folder(key) else { return }
+        let jpeg = image.jpegData(compressionQuality: 0.92)
+        lock.lock(); defer { lock.unlock() }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? jpeg?.write(to: dir.appendingPathComponent("\(frame).jpg"), options: .atomic)
+        // Кадры, которых ещё нет на диске (черновик прошлого запуска был только в памяти), в пометки не попадают.
+        let onDisk = has.indices.map { has[$0] && FileManager.default.fileExists(atPath: dir.appendingPathComponent("\($0).jpg").path) }
+        let meta = Meta(count: has.count, has: onDisk, exact: exact)
+        try? JSONEncoder().encode(meta).write(to: dir.appendingPathComponent("meta.json"), options: .atomic)
+    }
+
+    static func load(_ key: String) -> (images: [UIImage?], exact: [Bool])? {
+        guard let dir = folder(key) else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("meta.json")),
+              let meta = try? JSONDecoder().decode(Meta.self, from: data), meta.count > 0 else { return nil }
+        let images: [UIImage?] = (0..<meta.count).map { index in
+            guard meta.has.indices.contains(index), meta.has[index] else { return nil }
+            return UIImage(contentsOfFile: dir.appendingPathComponent("\(index).jpg").path)
+        }
+        guard images.contains(where: { $0 != nil }) else { return nil }
+        let exact = meta.exact.count == meta.count ? meta.exact : Array(repeating: false, count: meta.count)
+        return (images, exact)
+    }
+
+    static func remove(_ key: String) {
+        guard let dir = folder(key) else { return }
+        lock.lock(); defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: dir)
     }
 }

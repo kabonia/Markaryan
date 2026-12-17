@@ -117,7 +117,8 @@ struct ShoppingListView: View {
         .navigationTitle("Список покупок")
         .navigationBarTitleDisplayMode(.inline)
         .assistantScreen("shopping", title: "Список покупок".tr, tools: Self.assistantTools,
-                         details: { assistantDetails }, handle: { action in voiceHandle(action) })
+                         details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
+                         handle: { action in voiceHandle(action) })
         .featureIntro(.purchase)
         .toolbar { toolbar }
         .safeAreaInset(edge: .bottom) { cartBar }
@@ -409,7 +410,7 @@ struct ShoppingListView: View {
                                 .accessibilityLabel("Скрыть подсказку")
                             }
                             .padding(.horizontal, 12).frame(height: 38)
-                            .background(Theme.panel, in: Capsule())
+                            .glassPanel(in: Capsule(), chip: true)
                             .overlay(Capsule().strokeBorder(Theme.hairline))
                         }
                     }
@@ -549,7 +550,7 @@ struct ShoppingListView: View {
                 Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Комнаты", icon: "square.split.bottomrightquarter") }
                 Button {
                     // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
-                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: "moneyHub.section")
+                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: MoneyHubView.pendingKey)
                     if store.tab == 1 { dismiss() } else { store.tab = 1 }
                 } label: { SecondaryActionLabel(title: "Смета", icon: "function") }
             }
@@ -816,6 +817,22 @@ extension ShoppingListView {
         return index.flatMap { ordered.indices.contains($0) ? ordered[$0] : nil }
     }
 
+    /// Снимок списка для «Вернуть» после действия Ники: список живёт в этом экране, а не в AppStore.
+    @MainActor func voiceSnapshot() -> Data? {
+        guard demo == nil, loaded else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(list)
+    }
+
+    /// Вернуть список как был — только тот же (другой объект — не трогаем).
+    @MainActor func voiceRestore(_ data: Data) -> Bool {
+        guard demo == nil, loaded, let value = try? JSONDecoder().decode(ShoppingList.self, from: data),
+              value.projectKey == list.projectKey else { return false }
+        list = value
+        return true
+    }
+
     @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
         switch action.name {
         case "shop.add":
@@ -1056,7 +1073,7 @@ private struct ShoppingItemEditor: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1151,7 +1168,7 @@ private struct ShoppingItemEditor: View {
         item.storeName = item.storeName.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
         item.article = item.article.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
         item.productURL = item.productURL.flatMap { Self.clean($0)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        item.manualCount = CalculationEngine.parse(count).flatMap { $0 >= 0 ? $0 : nil }
+        item.manualCount = CalculationEngine.parse(count).flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil }
         item.plannedPrice = CalculationEngine.parse(planned).flatMap { $0 > 0 ? $0 : nil }
         item.actualPrice = CalculationEngine.parse(actual).flatMap { $0 > 0 ? $0 : nil }
         if item.isBought { item.boughtCount = manualOrAuto }
@@ -1211,7 +1228,7 @@ private struct ShoppingAddSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Новая позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1672,7 +1689,7 @@ private struct StoreRequestSheet: View {
                 sendSection
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .navigationTitle("Заявка в магазин")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

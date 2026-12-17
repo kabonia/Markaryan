@@ -1015,5 +1015,40 @@ check(plan("подними полку на 1,2 м", open).steps.first?.title == 
       || plan("подними полку на 1,2 м", open).steps.first?.title == "Поднимаю полку на 1,2 м от пола", "elevate title: \(plan("подними полку на 1,2 м", open).steps.first?.title ?? "")")
 check(plan("share", englishOpen).steps.first?.title == "Opening Share", "share title en")
 
+// MARK: Инженерные сети: «покажи проводку на кухне» — экран со слоем и комнатой (функция каталога "engineering")
+func engineering(_ s: String, layer: String?, room: String?, noDrill: Bool = false, _ ctx: AssistantContext = closed) {
+    AssistantEngineering.pending = nil
+    let got = cmds(s, ctx)
+    let request = AssistantEngineering.take()
+    check(got == [.openFeature("engineering")] && request?.layer == layer && request?.room == room && request?.noDrill == noDrill,
+          "«\(s)» → engineering \(layer ?? "все") \(room ?? "-"), got \(got) \(String(describing: request))")
+}
+engineering("покажи проводку на кухне", layer: "power", room: "кухн")
+engineering("где трубы в ванной", layer: "coldWater", room: "ванн")
+engineering("покажи канализацию", layer: "sewer", room: nil)
+engineering("схема щитка", layer: "power", room: nil)
+engineering("где нельзя сверлить в спальне", layer: nil, room: "спальн", noDrill: true)
+engineering("инженерные сети", layer: nil, room: nil)
+engineering("проводка на кухне", layer: "power", room: "кухн")
+engineering("покажи отопление", layer: "heating", room: nil)
+engineering("покажи розетки в гостиной", layer: "power", room: "гостин")
+engineering("проводка в спальне", layer: "power", room: "Спальня", rooms)
+func notEngineering(_ s: String, _ ctx: AssistantContext = closed) {
+    check(!cmds(s, ctx).contains(.openFeature("engineering")), "«\(s)» — не схема сетей: \(cmds(s, ctx))")
+}
+notEngineering("купи кабель 3 на 2,5")
+notEngineering("позвони электрику")
+notEngineering("добавь задачу проложить кабель")
+notEngineering("купили газобетон на 80 тысяч")
+notEngineering("кладка газобетона стена 12 метров высота 2,8")
+notEngineering("оплатил электрику 15 тысяч")
+notEngineering("поставь светильник над столом", open)
+notEngineering("покажи светильник", open)
+notEngineering("сколько розеток нужно на кухне")
+check(AssistantEngineering.take() == nil, "engineering request is taken once")
+check(plan("покажи проводку на кухне").steps.first?.title == "Открываю «Инженерные сети»", "engineering title")
+AssistantEngineering.pending = AssistantEngineering.Request(layer: "power", room: nil, at: Date(timeIntervalSinceNow: -120))
+check(AssistantEngineering.take() == nil, "stale engineering request is dropped")
+
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

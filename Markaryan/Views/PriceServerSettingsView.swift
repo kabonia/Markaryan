@@ -62,7 +62,7 @@ struct PriceServerSettingsView: View {
             Section { Button("Сохранить") { save() }.fontWeight(.semibold).disabled(!isValid) }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Цены и сервер").helperScreen("Цены и сервер")
         .navigationBarTitleDisplayMode(.inline)

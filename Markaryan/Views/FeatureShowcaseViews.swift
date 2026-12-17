@@ -82,7 +82,7 @@ enum FeatureCatalog {
         switch id {
         case "scan", "ar", "photoScan", "parcel", "apartment", "houseRooms", "studio", "reel", "finish",
              "houseEstimate", "fullEstimate", "metal", "calculators", "roomMaterials", "purchase",
-             "project", "lidarAcceptance", "siri":
+             "project", "lidarAcceptance", "siri", "engineering":
             return .free
         case "photoRoom", "materials", "count", "receipt", "acceptance": return .kinds(["vision"])
         case "house": return .kinds(["houseScan"])
