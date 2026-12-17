@@ -292,8 +292,6 @@ private struct LockedVerifyPrep: Sendable {
         let score: RenderScore
         let strict: Bool
         let soft: Bool
-        /// Почти строгая (`RenderSpeed.near`): отличие мелкое — кадр принимается без полной перерисовки.
-        var near: Bool = false
         let quality: Double
         /// Что исправить в следующей попытке.
         let fix: String?
@@ -415,12 +413,6 @@ private struct LockedVerifyPrep: Sendable {
                     accepted = current
                     break attempts
                 }
-                // Отличие от строгой проверки мелкое — полная перерисовка (ещё 15–30 с и кредиты из запаса) не нужна:
-                // кадр принят как «мягкий» (без пометки «проверен», движок не закрепляется, якорем манеры не становится).
-                if verdict.near {
-                    accepted = current
-                    break attempts
-                }
                 // Закреплённый движок дважды не удержал геометрию этого кадра — последняя попытка идёт движками по порядку.
                 if engine != nil {
                     pinnedMisses += 1
@@ -506,7 +498,6 @@ private struct LockedVerifyPrep: Sendable {
         }
         if rawClasses != nil {
             return Verdict(score: score, strict: RenderVerifier.passes(score, .strict), soft: RenderVerifier.passes(score, .soft),
-                           near: !RenderSpeed.needsRedraw(score),
                            quality: RenderVerifier.quality(score), fix: RenderVerifier.fixText(score))
         }
         // Эскиз из одной картинки (фото, скан): геометрию сверяет `GeometryCheck` по картам рёбер,
@@ -522,7 +513,6 @@ private struct LockedVerifyPrep: Sendable {
         forFix.invented = 0
         forFix.outsideMatch = nil
         return Verdict(score: score, strict: within(.strict, GeometryCheck.threshold), soft: within(.soft, GeometryCheck.softThreshold),
-                       near: within(RenderSpeed.near, GeometryCheck.threshold * RenderSpeed.nearGeometryShare),
                        quality: geometry - 20 * score.glare, fix: RenderVerifier.fixText(forFix))
     }
 

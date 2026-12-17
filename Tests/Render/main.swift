@@ -116,25 +116,6 @@ near(RenderSpeed.walkSeconds(frames: 24, fast: false, lanes: 4, pace: 51), 75 + 
 near(RenderSpeed.walkSeconds(frames: 1, fast: true, lanes: 8, pace: 51), 90, "один кадр — кадр и сборка")
 check(RenderSpeed.minutes(165) == 3 && RenderSpeed.minutes(10) == 2 && RenderSpeed.minutes(0) == 2, "минуты — вверх, не меньше двух")
 
-// Перерисовка только при мелком отличии: на месте 75 % рёбер вместо 78 % или сдвиг 5 вместо 4 — без повтора;
-// блики, выдуманное и вид за окном — как в строгой.
-let speedStrictScore = RenderScore(recall: 0.85, invented: 0.01, glare: 0.001, outsideMatch: nil, dx: 1, dy: 1, scale: 1, density: 0.1)
-check(!RenderSpeed.needsRedraw(speedStrictScore), "строгий кадр не перерисовываем")
-var speedNearScore = speedStrictScore; speedNearScore.recall = 0.76; speedNearScore.dx = 5
-check(!RenderVerifier.passes(speedNearScore, .strict) && !RenderSpeed.needsRedraw(speedNearScore), "мелкое отличие — без полной перерисовки")
-var speedFarScore = speedStrictScore; speedFarScore.recall = 0.70
-check(RenderVerifier.passes(speedFarScore, .soft) && RenderSpeed.needsRedraw(speedFarScore), "заметное отличие — перерисовываем")
-var speedGlareScore = speedStrictScore; speedGlareScore.glare = 0.006
-check(RenderSpeed.needsRedraw(speedGlareScore), "блики сверх строгой — перерисовываем")
-var speedInventedScore = speedStrictScore; speedInventedScore.invented = 0.025
-check(RenderSpeed.needsRedraw(speedInventedScore), "выдуманное сверх строгой — перерисовываем")
-var speedOutsideScore = speedStrictScore; speedOutsideScore.outsideMatch = 0.4
-check(RenderSpeed.needsRedraw(speedOutsideScore), "вид за окном сверх строгой — перерисовываем")
-check(RenderSpeed.near.recall < RenderVerifier.Limits.strict.recall && RenderSpeed.near.recall > RenderVerifier.Limits.soft.recall,
-      "почти строгая — между строгой и мягкой")
-check(RenderSpeed.near.glare == RenderVerifier.Limits.strict.glare && RenderSpeed.near.invented == RenderVerifier.Limits.strict.invented
-      && RenderSpeed.near.outside == RenderVerifier.Limits.strict.outside, "блики, выдуманное, окно — строго")
-
 // 3. Повторы: обрыв — пауза и повтор, не больше попыток и не дольше срока; сервер, отмена, срок — без повтора.
 check(RenderPolicy.decide(.transport, attempt: 0, active: 10) == .retry(after: 1.5), "первый обрыв — 1,5 с")
 check(RenderPolicy.decide(.transport, attempt: 1, active: 10) == .retry(after: 3.75), "второй — 3,75 с")

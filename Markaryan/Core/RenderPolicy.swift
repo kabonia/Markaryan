@@ -407,19 +407,4 @@ enum RenderSpeed {
 
     /// Минуты для текста «займёт около N мин»: вверх, не меньше двух.
     static func minutes(_ seconds: TimeInterval) -> Int { max(2, Int((seconds / 60).rounded(.up))) }
-
-    // MARK: Меньше перерисовок
-
-    /// Почти строгая проверка: отличие от строгой мелкое — на месте чуть меньше рёбер (75 % вместо 78 %) или кадр
-    /// сдвинут на 5 точек проверки вместо 4 (сдвиг и так снимает совмещение `RenderSketch.register`). Блики,
-    /// выдуманные предметы и вид за окном — как в строгой: это видно на кадре. Такой кадр принимается без полной
-    /// перерисовки (она стоила бы ещё 15–30 с и кредиты из запаса запуска).
-    static let near = RenderVerifier.Limits(recall: 0.75, invented: 0.02, glare: 0.004, shift: 5, scale: 0.03, outside: 0.45)
-    /// То же для эскиза из одной картинки (фото, скан): доля от строгого порога `GeometryCheck`.
-    static let nearGeometryShare = 0.95
-
-    /// Перерисовывать ли кадр после проверки: нет, если он прошёл строгую или почти строгую проверку.
-    static func needsRedraw(_ score: RenderScore) -> Bool {
-        !RenderVerifier.passes(score, .strict) && !RenderVerifier.passes(score, near)
-    }
 }
