@@ -6,7 +6,8 @@ import Combine
 // (Core/AssistantBrain.swift): сервер в ответе говорит, что запомнить и что забыть. Хранится только на телефоне —
 // Application Support/assistant-memory.json (UserDataPaths.assistantMemory), вне резервных копий; «Забыть всё» и удаление
 // всех данных стирают файл.
-// Здесь же — образ помощника: имя (по умолчанию «Ника» у женского голоса, «Макс» у мужского) и обращение «ты» / «вы».
+// Здесь же — образ помощника: имя (по умолчанию «Ника» у женского голоса, «Макс» у мужского) и обращение «ты» / «вы»;
+// «Запоминать, что вам нравится» (новое — через «Запомнить это?» в панели) и что из объекта помощник видит (`AssistantAccess`).
 
 @MainActor final class AssistantMemory: ObservableObject {
     static let shared = AssistantMemory()
@@ -42,13 +43,36 @@ import Combine
         didSet { UserDefaults.standard.set(address.rawValue, forKey: Self.addressKey) }
     }
 
+    /// «Запоминать, что вам нравится»: выключено — новое не предлагается и не запоминается (то, что уже помнит, остаётся).
+    @Published var learns: Bool {
+        didSet { UserDefaults.standard.set(learns, forKey: Self.learnsKey) }
+    }
+
+    /// Что из открытого объекта помощник получает в запросе.
+    @Published var access: AssistantAccess {
+        didSet {
+            let defaults = UserDefaults.standard
+            defaults.set(access.money, forKey: Self.seesMoneyKey)
+            defaults.set(access.photos, forKey: Self.seesPhotosKey)
+            defaults.set(access.team, forKey: Self.seesTeamKey)
+        }
+    }
+
     nonisolated static let nameKey = "assistant.name"
     nonisolated static let addressKey = "assistant.address"
+    nonisolated static let learnsKey = "assistant.learns"
+    nonisolated static let seesMoneyKey = "assistant.sees.money"
+    nonisolated static let seesPhotosKey = "assistant.sees.photos"
+    nonisolated static let seesTeamKey = "assistant.sees.team"
 
     private init() {
         let defaults = UserDefaults.standard
         customName = defaults.string(forKey: Self.nameKey) ?? ""
         address = Address(rawValue: defaults.string(forKey: Self.addressKey) ?? "") ?? .auto
+        learns = defaults.object(forKey: Self.learnsKey) as? Bool ?? true
+        access = AssistantAccess(money: defaults.object(forKey: Self.seesMoneyKey) as? Bool ?? true,
+                                 photos: defaults.object(forKey: Self.seesPhotosKey) as? Bool ?? true,
+                                 team: defaults.object(forKey: Self.seesTeamKey) as? Bool ?? true)
         memory = Self.load()
     }
 
@@ -61,6 +85,13 @@ import Combine
     var name: String {
         let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
         return own.isEmpty ? Self.defaultName(voice: HumanVoice.voiceSetting) : String(own.prefix(24))
+    }
+
+    /// Имя для «Спросить Нику»: своё имя не склоняем.
+    var askName: String {
+        let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard own.isEmpty else { return String(own.prefix(24)) }
+        return (HumanVoice.voiceSetting == "male" ? "Макса" : "Нику").tr
     }
 
     /// Обращение для сервера: "ty", "vy" или nil (решает помощник по разговору).
@@ -99,6 +130,19 @@ import Combine
         guard !add.isEmpty || !drop.isEmpty else { return }
         memory.merge(remember: add, forget: drop)
         save()
+    }
+
+    /// Ответ помощника: забыть — сразу; запомнить — сразу, только если человек сам попросил («запомни…»). Иначе
+    /// возвращает, что предложить карточкой «Запомнить это?» (выключено «Запоминать» — ничего).
+    @discardableResult
+    func learn(remember: [String], forget: [String], said: String) -> [String] {
+        apply(remember: [], forget: forget)
+        guard learns, !remember.isEmpty else { return [] }
+        if AssistantMemoryOffer.asked(said) {
+            apply(remember: remember, forget: [])
+            return []
+        }
+        return remember
     }
 
     /// Забыть один факт (смахивание в списке).

@@ -7,6 +7,8 @@ import Combine
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
+        QAPerf.start()  // замеры UI‑прогона: только с -qaPerf YES
+        QAPerf.mark("app_init")
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
         AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
@@ -19,6 +21,7 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         Self.applyAppearance()
+        QAPerf.mark("app_init_done")
     }
     /// Системные части в тон светлой теме: крупные заголовки навигации — 34 heavy с плотным трекингом, точки страниц —
     /// изумрудные. Цвет текста не задаём: его берёт система (на тёмных экранах камеры заголовки остаются светлыми).
@@ -126,6 +129,7 @@ struct SplashView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear {
+            QAPerf.firstFrame("splash")
             if reduceMotion { built = true } else { withAnimation(.easeOut(duration: 1.0)) { built = true } }
             withAnimation(.easeInOut(duration: 1.2).delay(0.15)) { measured = true }
         }
@@ -314,6 +318,8 @@ struct PrimaryButton: View {
                 .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
         .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
+        // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
+        .nikaOrbAvoids()
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
@@ -369,7 +375,7 @@ struct InfoNote: View {
     }
 }
 
-/// Корень приложения: вкладки, плавающая панель со строкой помощника, листы и полноэкранные окна поверх всего.
+/// Корень приложения: вкладки, плавающая панель вкладок, листы и полноэкранные окна поверх всего (шар Ники — в окне помощника).
 ///
 /// Почему одна TabView и на iPhone: стеки NavigationStack всех вкладок живут всё время (TabView хранит их стек экранов,
 /// прокрутку и состояние, как раньше), работают onAppear/onDisappear вкладок (помощник знает экран,
@@ -379,10 +385,9 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var support = SupportCenter.shared
-    @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Последняя основная вкладка (0…3): сюда возвращаемся, когда закрыли профиль на iPhone.
+    /// Последняя основная вкладка (не профиль): сюда возвращаемся, когда закрыли профиль на iPhone.
     @State private var lastMainTab = 0
     /// Экскурсия показала профиль страницей вкладки — лист профиля не открываем, пока не уйдём с неё.
     @State private var profileSheetSuppressed = false
@@ -397,23 +402,21 @@ struct RootView: View {
         Binding(get: { profileAsSheet ? lastMainTab : store.tab }, set: { store.tab = $0 })
     }
 
-    private var detailShown: Binding<Bool> {
-        Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })
-    }
-
     private var profileSheetShown: Binding<Bool> {
         Binding(get: { profileAsSheet && !profileSheetSuppressed },
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
     }
 
-    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 2 «Студия», 4 «Профиль». На iPhone — без системной
-    /// полосы: её заменяет FloatingTabBar (Дом, Студия, Работы, Деньги и строка помощника; Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми пятью.
+    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 5 «Объекты», 2 «Студия», 4 «Профиль». На iPhone —
+    /// без системной полосы: её заменяет FloatingTabBar (Дом, Работы, Деньги, Объекты и поиск; Студия — кнопкой «3D» на
+    /// главной, Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми.
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
                 Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
+                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack(chrome: false) { MaketObjectsView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
@@ -430,6 +433,9 @@ struct RootView: View {
                 tabStack { MoneyHubView() }
                     .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
                     .tag(1)
+                tabStack(chrome: false) { MaketObjectsView() }
+                    .tabItem { Label("Объекты", systemImage: "square.grid.2x2.fill") }
+                    .tag(5)
                 tabStack(chrome: false) { FloorPlansView() }
                     .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
@@ -462,7 +468,6 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .overlay { floatingBar }
-        .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
         .onChange(of: helper.tourStep) { _, step in tourChanged(step) }
@@ -501,25 +506,16 @@ struct RootView: View {
         .sheet(isPresented: profileSheetShown) { profileSheet }
         // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над панелью и шаром.
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
-        // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
-        .sheet(isPresented: detailShown) { ProcessDetailView(startID: tasks.detailID) }
-        .fullScreenCover(item: $tasks.presented) { screen in
-            switch screen {
-            case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
-            case .house(let twin, let look):
-                NavigationStack {
-                    HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
-                }
-            }
-        }
+        // «Что сейчас происходит» и экраны задач — в своём модификаторе: тики прогресса не перерисовывают RootView.
+        .modifier(TaskPresentations())
         // «Авто» в оформлении: восход и закат — в точке объекта или в городе проекта.
         .modifier(AppearancePlaceSync())
         .onAppear {
+            QAPerf.firstFrame("main")
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
-            if store.tab < 4 { lastMainTab = store.tab }
-            tasks.openKind = { kind in
+            if store.tab != 4 { lastMainTab = store.tab }
+            TaskCenter.shared.openKind = { kind in
                 switch kind {
                 case "smeta": MoneyHubSection.estimate.open(in: store)
                 case "walk", "render": store.tab = 2
@@ -546,24 +542,19 @@ struct RootView: View {
         }
     }
 
-    /// Плавающая панель вкладок со строкой помощника — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
+    /// Плавающая панель вкладок — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
             // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
             // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
-                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+                FloatingTabBar(selection: tabSelection)
                     // Настоящий верх панели (без сдвига при скрытии) — по нему вкладки оставляют место внизу прокрутки.
                     .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
-    }
-
-    /// Шар помощника на широком экране: плавает внизу справа (над системной полосой вкладок iOS 17).
-    @ViewBuilder private var regularOrb: some View {
-        if !compact { RegularOrb() }
     }
 
     /// Профиль на iPhone — лист с кнопкой «Готово».
@@ -578,38 +569,17 @@ struct RootView: View {
     }
 }
 
-/// Шар помощника на широком экране (iPad): внизу справа. Экраны со своим нижним доком (`.hidesFloatingTabBar()`)
-/// и клавиатура прячут его так же, как панель на iPhone, — чтобы шар не закрывал инструменты.
-private struct RegularOrb: View {
-    @ObservedObject private var bar = FloatingTabBarState.shared
-
-    var body: some View {
-        let visible = bar.isVisible
-        VoiceOrbButton(size: 60, tracksVisibility: false)
-            .padding(.trailing, 28)
-            .padding(.bottom, bottom)
-            .opacity(visible ? 1 : 0)
-            .scaleEffect(visible ? 1 : 0.6)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: visible)
-    }
-
-    private var bottom: CGFloat {
-        if #available(iOS 18.0, *) { return 24 }
-        return 64
-    }
-}
-
-/// TaskPill над плавающей панелью (выше строки помощника); когда панель спрятана — у нижнего края.
+/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
+/// ему место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
         TaskPill()
-            .padding(.leading, 12)
-            .padding(.trailing, compact ? 12 : 100)
+            .padding(.leading, orbOnLeft ? 84 : 12)
+            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
             .padding(.bottom, bottom)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
     }
@@ -644,6 +614,30 @@ private struct RootHosts: ViewModifier {
 /// Студия поверх приложения — по AssistantBus (помощник открывает её сам, когда просьба про мебель, стены, отделку).
 /// Держит свою копию запроса, а не наблюдает за шиной целиком: громкость микрофона меняется 15–20 раз в секунду
 /// и не должна перерисовывать всё приложение. Панель разговора живёт в своём окне и студии не мешает.
+/// Листы задач (TaskCenter): «Что сейчас происходит» и прогулка / дом на весь экран. Своя подписка на TaskCenter —
+/// прогресс задач (360°, рендеры, прогулка) меняет `items` много раз в секунду и раньше перерисовывал весь RootView.
+private struct TaskPresentations: ViewModifier {
+    @ObservedObject private var tasks = TaskCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
+            .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
+                ProcessDetailView(startID: tasks.detailID)
+            }
+            .fullScreenCover(item: $tasks.presented) { screen in
+                switch screen {
+                case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
+                case .house(let twin, let look):
+                    NavigationStack {
+                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                    }
+                }
+            }
+    }
+}
+
 private struct AssistantPresentations: ViewModifier {
     @State private var studio: StudioRequest?
 

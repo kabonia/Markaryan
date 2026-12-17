@@ -358,8 +358,9 @@ struct HouseVisualCard: View {
                 let result = try await LockedShots.render(sketch, recipe: recipe, facts: look.facts(params), requestKey: requestKey, library: .renders,
                                                           useAnchor: false, job: job, store: store)
                 picture = result.image
-                before = sketch.beauty
-                if result.fallback { pictureError = GeometryLockedRender.fallbackNote }
+                // Точный 3D‑кадр вместо искажённого: шторка «до/после» сравнивала бы один и тот же кадр.
+                before = result.fallback ? nil : sketch.beauty
+                if result.fallback { pictureError = result.fallbackMessage(" ") }
             } else {
                 let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
                 picture = try await store.pictureByDescription(size + look.prompt(params))

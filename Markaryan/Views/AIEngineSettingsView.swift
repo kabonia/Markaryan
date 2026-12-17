@@ -73,7 +73,7 @@ struct AIEngineSettingsView: View {
             .foregroundStyle(Theme.ink)
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("ИИ‑движок").helperScreen("ИИ‑движок")
         .navigationBarTitleDisplayMode(.inline)

@@ -438,7 +438,7 @@ struct ReceiptScanView: View {
         guard let qr = await FiscalQRReader.read(image), photo === image else { return }
         fiscal = qr
         reading = ReceiptReading(store: nil, date: qr.date?.formatted(date: .numeric, time: .omitted), total: qr.sum, items: nil, category: nil)
-        totalText = qr.sum.rounded() == qr.sum ? String(Int(qr.sum)) : String(format: "%.2f", qr.sum)
+        totalText = Int(exactly: qr.sum).map(String.init) ?? String(format: "%.2f", qr.sum)
         if category.isEmpty { category = store.budgetItems.first?.title ?? "Отделка" }
         Haptics.success()
     }
@@ -458,9 +458,9 @@ struct ReceiptScanView: View {
         do {
             let data = try await ServerAIClient(base: base).structured(system: system, turns: [ClaudeTurn(role: .user, text: "Прочитай чек.", image: photo)], toolName: "receipt", toolDescription: "Данные чека", schema: schema, maxTokens: 3000)
             let r = try JSONDecoder().decode(ReceiptReading.self, from: data)
-            guard r.total > 0 else { error = "Не нашли итог на чеке — снимите ровнее, чтобы была видна сумма."; return }
+            guard r.total > 0, r.total.isFinite, r.total < 1e12 else { error = "Не нашли итог на чеке — снимите ровнее, чтобы была видна сумма."; return }
             reading = r
-            totalText = r.total.rounded() == r.total ? String(Int(r.total)) : String(format: "%.2f", r.total)
+            totalText = Int(exactly: r.total).map(String.init) ?? String(format: "%.2f", r.total)
             category = store.budgetItems.first { $0.title == r.category }?.title ?? store.budgetItems.first?.title ?? "Отделка"
             Haptics.success()
         } catch {

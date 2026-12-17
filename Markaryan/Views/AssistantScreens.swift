@@ -19,6 +19,10 @@ import SwiftUI
         let tools: [AssistantTool]
         /// Выполнить действие; nil — экран не понял действие.
         let handle: @MainActor (AssistantAction) async -> AssistantOutcome?
+        /// Свой снимок данных экрана для «Вернуть» (данные не в AppStore — список покупок); nil — снимок объекта.
+        var snapshot: (@MainActor () -> Data?)?
+        /// Положить снимок обратно; false — не вышло.
+        var restore: (@MainActor (Data) -> Bool)?
         fileprivate let token: UUID
     }
 
@@ -47,6 +51,9 @@ import SwiftUI
 
     fileprivate func contains(_ token: UUID) -> Bool { stack.contains { $0.token == token } }
 
+    /// Экран ещё открыт (для «Вернуть» по его снимку).
+    func isShown(_ entry: Entry) -> Bool { contains(entry.token) }
+
     fileprivate func pop(_ token: UUID) {
         stack.removeAll { $0.token == token }
     }
@@ -58,6 +65,8 @@ private struct AssistantScreenModifier: ViewModifier {
     let tools: [AssistantTool]
     let details: @MainActor () -> String
     let handle: @MainActor (AssistantAction) async -> AssistantOutcome?
+    var snapshot: (@MainActor () -> Data?)?
+    var restore: (@MainActor (Data) -> Bool)?
     @State private var token = UUID()
 
     func body(content: Content) -> some View {
@@ -70,7 +79,8 @@ private struct AssistantScreenModifier: ViewModifier {
     }
 
     private func register() {
-        AssistantScreens.shared.push(.init(id: id, title: title, details: details, tools: tools, handle: handle, token: token))
+        AssistantScreens.shared.push(.init(id: id, title: title, details: details, tools: tools, handle: handle,
+                                           snapshot: snapshot, restore: restore, token: token))
     }
 }
 
@@ -80,6 +90,16 @@ extension View {
                          details: @escaping @MainActor () -> String = { "" },
                          handle: @escaping @MainActor (AssistantAction) async -> AssistantOutcome?) -> some View {
         modifier(AssistantScreenModifier(id: id, title: title, tools: tools, details: details, handle: handle))
+    }
+
+    /// То же, со своим снимком данных для «Вернуть» после действия помощника (данные экрана не в AppStore).
+    func assistantScreen(_ id: String, title: String, tools: [AssistantTool],
+                         details: @escaping @MainActor () -> String = { "" },
+                         snapshot: @escaping @MainActor () -> Data?,
+                         restore: @escaping @MainActor (Data) -> Bool,
+                         handle: @escaping @MainActor (AssistantAction) async -> AssistantOutcome?) -> some View {
+        modifier(AssistantScreenModifier(id: id, title: title, tools: tools, details: details, handle: handle,
+                                         snapshot: snapshot, restore: restore))
     }
 }
 

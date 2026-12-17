@@ -48,8 +48,9 @@ struct MaketOnboardingView: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.86), value: page)
             bottomBar
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .task { await animateBuild() }
+        .onAppear { QAPerf.firstFrame("onboarding") }
     }
 
     // MARK: Низ: точки, «Сначала», «Дальше»
@@ -109,7 +110,7 @@ struct MaketOnboardingView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(16)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
         }
     }
@@ -188,7 +189,7 @@ struct MaketOnboardingView: View {
                     .padding(.top, 4)
                 }
                 .padding(14)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
     }
@@ -231,7 +232,7 @@ struct MaketOnboardingView: View {
                     }
                 }
                 .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
         }
     }
@@ -300,7 +301,7 @@ struct MaketOnboardingView: View {
                     }
                 }
                 .padding(14)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Text("«Посчитай плитку на ванную» · «Сдвинь диван к окну»").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
@@ -362,7 +363,7 @@ struct MaketOnboardingView: View {
                 if notifications == true { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
             }
             .padding(12)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(notifications != nil)
@@ -386,7 +387,7 @@ struct MaketOnboardingView: View {
             Spacer()
         }
         .padding(10)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func option(_ asset: String, _ symbol: String, _ title: String, _ detail: String, recommended: Bool = false,
@@ -408,7 +409,7 @@ struct MaketOnboardingView: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(12)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(recommended ? Theme.accent : Theme.hairline, lineWidth: recommended ? 2 : 0.75)
             }
@@ -485,7 +486,7 @@ struct MaketPermissionsView: View {
             }
             .padding(16)
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Разрешения"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
@@ -520,7 +521,7 @@ struct MaketPermissionsView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 

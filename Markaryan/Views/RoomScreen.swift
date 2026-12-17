@@ -25,6 +25,7 @@ struct RoomScreenView: View {
     @State private var export = false
     @State private var switching = false
     @State private var shownPlanID: UUID?
+    @State private var photoDesign = false
 
     private var currentID: UUID { shownPlanID ?? planID }
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == currentID } }
@@ -35,7 +36,7 @@ struct RoomScreenView: View {
         } else {
             MaketStateView(kind: .empty) { dismiss() }
                 .padding(20)
-                .background { Theme.background.ignoresSafeArea() }
+                .background { MeshBackground() }
         }
     }
 
@@ -46,7 +47,7 @@ struct RoomScreenView: View {
         return GeometryReader { geo in
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.58 : 200
             ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
+                MeshBackground()
                 Group {
                     switch segment {
                     case .model:
@@ -58,7 +59,7 @@ struct RoomScreenView: View {
                         ScrollView { RoomPhotoGrid(planID: plan.id).padding(.horizontal, 16) }
                             .padding(.top, 140).padding(.bottom, sheetHeight)
                     case .after:
-                        MaketAfterInline(plan: plan) { route = .roomDetail(plan.id) }
+                        MaketAfterInline(plan: plan, openDesign: { route = .roomDetail(plan.id) }, tryStyle: { photoDesign = true })
                             .padding(.horizontal, 16).padding(.top, 140).padding(.bottom, sheetHeight + 20)
                     }
                 }
@@ -66,10 +67,11 @@ struct RoomScreenView: View {
                     MaketTopBar(title: plan.name.tr,
                                 subtitle: Units.area(plan.area, digits: 1) + " · " + store.projectDisplayName,
                                 back: { dismiss() }, titleAction: { switching = true }) {
-                        Button { route = .roomDetail(plan.id) } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
-                        Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
                         Button { export = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
                         Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+                        Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
+                        Button { openStudio(plan, mode: .plan) } label: { Label("План в 3D‑студии", systemImage: "square.on.square") }
+                        Button { route = .roomDetail(plan.id) } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
                     }
                     MaketSegments(selection: $segment, items: [(.model, "3D", "cube"), (.photos, "Фото", nil), (.after, "Как станет", nil)])
                 }
@@ -78,9 +80,9 @@ struct RoomScreenView: View {
             .overlay(alignment: .trailing) {
                 if !expanded && segment == .model {
                     MaketToolColumn(items: [
-                        MaketToolItem(id: "walls", title: "Стены", symbol: "square.split.bottomrightquarter") { wallsList = true },
-                        MaketToolItem(id: "layers", title: "Слои", symbol: "square.3.layers.3d") { openStudio(plan, mode: .plan) },
-                        MaketToolItem(id: "tape", title: "Рулетка", symbol: "ruler") { withAnimation { tab = .dims } },
+                        MaketToolItem(id: "walls", title: "Стены", symbol: "square.split.bottomrightquarter") { withAnimation { tab = .dims } },
+                        MaketToolItem(id: "layers", title: "Слои", symbol: "square.3.layers.3d") { wallsList = true },
+                        MaketToolItem(id: "tape", title: "Рулетка", symbol: "ruler") { store.showAR = true },
                         MaketToolItem(id: "photo", title: "Фото", symbol: "camera") { withAnimation { segment = .photos } }
                     ])
                     .padding(.trailing, 12).padding(.bottom, sheetHeight * 0.4)
@@ -109,6 +111,7 @@ struct RoomScreenView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $export) { ExportSendSheet(planID: plan.id) }
+        .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
         .confirmationDialog("Комнаты", isPresented: $switching) {
             ForEach(store.floorPlans) { other in
                 Button(other.name.tr) { shownPlanID = other.id }
@@ -141,7 +144,7 @@ struct RoomScreenView: View {
                 MaketIcon(asset: "i3d_acceptance", symbol: "checkmark.shield", size: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     if let due = remarks.compactMap(\.dueDate).min() {
-                        Label(String(format: "Срок: %@".tr, due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))), systemImage: "clock")
+                        Label(String(format: "Приёмка %@".tr, due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))), systemImage: "clock")
                             .font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
                     }
                     Text(remarks.isEmpty ? "Замечаний нет".tr : String(format: "Замечаний: %lld".tr, remarks.count))
@@ -196,37 +199,113 @@ struct RoomScreenView: View {
         let sides = MaketWalls.sides(plan)
         let perimeter = sides.reduce(0) { $0 + $1.length }
         let height = plan.ceilingHeight
-        return VStack(alignment: .leading, spacing: 6) {
-            row("Площадь пола".tr, Units.area(plan.area, digits: 1))
-            row("Периметр".tr, Units.length(perimeter))
-            row("Высота потолка".tr, Units.length(height))
-            row("Стены без проёмов".tr, Units.area(perimeter * height, digits: 1))
-            row("Окна и двери".tr, "\(plan.windows.count) · \(plan.doors.count)")
-            Divider().overlay(Theme.hairline).padding(.vertical, 6)
-            ForEach(Array(sides.enumerated()), id: \.offset) { index, side in
-                Button { wall = index } label: {
-                    HStack {
-                        Text(MaketWalls.title(index)).font(.body).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Text(Units.length(side.length)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+        let method = MaketMeasureLog.method(plan)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Размеры").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                Spacer()
+                Text(method.title.tr + " · " + plan.createdAt.formatted(.dateTime.day().month(.abbreviated)) + " · " + method.accuracy.tr)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            HStack(spacing: 8) {
+                MeasureTile(value: Units.area(plan.area, digits: 1), caption: "пол")
+                MeasureTile(value: Units.area(plan.netWallArea, digits: 1), caption: "стены")
+                MeasureTile(value: Units.length(height, digits: 2), caption: "высота")
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Стены").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                Spacer()
+                Text(String(format: "периметр %@".tr, Units.length(perimeter))).font(.footnote).foregroundStyle(Theme.muted)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(sides.enumerated()), id: \.offset) { index, side in
+                    Button { wall = index } label: {
+                        HStack(spacing: 12) {
+                            Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                                .frame(width: 34, height: 34)
+                                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(MaketWalls.title(index)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(openingsLine(plan, side: side)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Text(Units.length(side.length)).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    if index < sides.count - 1 { Divider().overlay(Theme.hairline).padding(.leading, 58) }
                 }
-                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 4)
+            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            HStack(spacing: 10) {
+                MaketButton(title: "Рулетка", icon: "ruler", fill: true) { store.showAR = true }
+                MaketButton(title: "Переснять", icon: "viewfinder", primary: false) { store.showRoomScan = true }
             }
         }
     }
 
+    /// «окно 1,45 × 1,50 м · дверь 0,80 м» или «окон и дверей нет» — проёмы на этой стене.
+    private func openingsLine(_ plan: FloorPlan, side: (a: PlanPoint, b: PlanPoint, length: Double)) -> String {
+        let found = plan.segments.filter { $0.kind != .wall }.filter { segment in
+            let mid = PlanPoint(x: (segment.start.x + segment.end.x) / 2, y: (segment.start.y + segment.end.y) / 2)
+            return PlanMath.distance(mid, toSegment: side.a, side.b) < 0.2
+        }
+        guard !found.isEmpty else { return "окон и дверей нет".tr }
+        return found.map { segment -> String in
+            let name: String
+            switch segment.kind {
+            case .window: name = "окно".tr
+            case .door: name = "дверь".tr
+            default: name = "проём".tr
+            }
+            return name + " " + Units.length(segment.length, digits: 2) + " × " + Units.length(segment.height, digits: 2)
+        }.joined(separator: " · ")
+    }
+
     private func finish(_ plan: FloorPlan) -> some View {
         let proposal = plan.proposals.last
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             if let proposal {
-                Text(proposal.style.isEmpty ? proposal.title : proposal.style).font(.headline).foregroundStyle(Theme.ink)
-                finishRow("Пол", proposal.floor)
-                finishRow("Стены", proposal.walls)
-                finishRow("Потолок", proposal.ceiling)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(String(format: "Отделка · %@".tr, proposal.style.isEmpty ? proposal.title : proposal.style))
+                        .font(.title3.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Spacer()
+                    Text(proposal.createdAt.formatted(.dateTime.day().month(.abbreviated))).font(.footnote).foregroundStyle(Theme.muted)
+                }
+                VStack(spacing: 0) {
+                    finishRow("square.grid.3x3", "Пол", proposal.floor)
+                    finishRow("rectangle.split.3x3", "Стены", proposal.walls)
+                    finishRow("light.panel", "Потолок", proposal.ceiling)
+                    ForEach(Array(proposal.materials.prefix(6).enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 12) {
+                            Image(systemName: "shippingbox").font(.body).foregroundStyle(Theme.ink)
+                                .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                if !item.`where`.isEmpty { Text(item.`where`).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                            }
+                            Spacer(minLength: 6)
+                            Text(item.amount).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                    }
+                }
+                .padding(.vertical, 4)
+                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                if proposal.budgetMax > 0 {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(String(format: "%@ целиком, с работами".tr, plan.name.tr)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                        Spacer()
+                        Text(LiveHomeMoney.short(proposal.budgetMin) + " – " + LiveHomeMoney.short(proposal.budgetMax))
+                            .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    }
+                    .padding(14)
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
             } else {
                 Text("Отделку ещё не выбрали — примерьте её в 3D‑студии или подберите стиль.").font(.subheadline).foregroundStyle(Theme.muted)
             }
@@ -237,12 +316,19 @@ struct RoomScreenView: View {
         }
     }
 
-    private func finishRow(_ title: String, _ finish: DesignFinish) -> some View {
-        HStack(alignment: .top) {
-            Text(title.tr).font(.body).foregroundStyle(Theme.muted).frame(width: 90, alignment: .leading)
-            Text(finish.isEmpty ? "—" : [finish.material, finish.details].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.body).foregroundStyle(Theme.ink)
+    private func finishRow(_ symbol: String, _ title: String, _ finish: DesignFinish) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.body).foregroundStyle(Theme.ink)
+                .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(finish.material.isEmpty ? title.tr : title.tr + " · " + finish.material)
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(finish.isEmpty ? "—" : [finish.color, finish.details].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
     private func works(_ tasks: [ProjectTask]) -> some View {
@@ -295,36 +381,71 @@ struct RoomScreenView: View {
 struct MaketAfterInline: View {
     let plan: FloorPlan
     var openDesign: () -> Void
+    /// «Примерить другой стиль» — дизайн по фото этой комнаты.
+    var tryStyle: () -> Void = {}
     @State private var image: UIImage?
     @State private var loaded = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .overlay(alignment: .bottomLeading) {
-                        Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.assistantTint, in: Capsule()).padding(12)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .overlay(alignment: .bottomLeading) {
+                            Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Theme.assistantTint, in: Capsule()).padding(12)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            Text("Как станет").font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Theme.heroShade, in: Capsule()).padding(12)
+                        }
+                        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
+                    if let proposal = plan.proposals.last {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(String(format: "Стиль %@".tr, proposal.style.isEmpty ? proposal.title : proposal.style))
+                                .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
+                            Spacer()
+                            Text(proposal.createdAt.formatted(.dateTime.day().month(.abbreviated))).font(.footnote).foregroundStyle(Theme.muted)
+                        }
                     }
-                    .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
-            } else if loaded {
-                VStack(spacing: 10) {
-                    MaketIcon(asset: "i3d_photo_design", symbol: "sparkles", size: 80)
-                    Text("Пока нет картинки «как станет»").font(.headline).foregroundStyle(Theme.ink)
-                    Text("Подберите стиль — ИИ нарисует комнату по вашему плану").font(.subheadline)
-                        .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                    MaketButton(title: "Подобрать стиль", icon: "sparkles", fill: true, action: openDesign)
+                } else if loaded {
+                    VStack(spacing: 10) {
+                        MaketIcon(asset: "i3d_photo_design", symbol: "sparkles", size: 80)
+                        Text("Пока нет картинки «как станет»").font(.headline).foregroundStyle(Theme.ink)
+                        Text("Подберите стиль — ИИ нарисует комнату по вашему плану").font(.subheadline)
+                            .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        MaketButton(title: "Подобрать стиль", icon: "sparkles", fill: true, action: openDesign)
+                    }
+                    .padding(22)
+                    .frame(maxWidth: .infinity)
+                    .softCard(radius: 28)
+                } else {
+                    MaketStateView(kind: .loading) {}
                 }
-                .padding(22)
-                .frame(maxWidth: .infinity)
-                .softCard(radius: 28)
-            } else {
-                MaketStateView(kind: .loading) {}
+                Button { Haptics.tap(); tryStyle() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles").font(.headline).foregroundStyle(Theme.assistant)
+                            .frame(width: 40, height: 40).background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Примерить другой стиль").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("по фото этой комнаты").font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 6)
+                        Text(String(format: "ИИ · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesignStyle))))
+                            .font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Theme.assistantTint, in: Capsule())
+                    }
+                    .padding(12)
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            Spacer(minLength: 0)
         }
+        .scrollIndicators(.hidden)
         .task(id: plan.id) {
             if let look = RoomLookStore.load(plan.id) { image = look }
             else { image = await ObjectVisuals.latestRender(object: nil, plans: [plan]) }
@@ -358,7 +479,7 @@ struct WallPickerSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text("Стена под плиткой"))
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -512,7 +633,7 @@ struct WallUnderTileView: View {
             .frame(height: 330)
             .maketSheet()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Стена под плиткой")

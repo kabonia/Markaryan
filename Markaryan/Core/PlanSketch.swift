@@ -737,7 +737,13 @@ enum Sketch {
 
     /// Длина, вписанная человеком: метры («3,42», «342 см», «3420 мм»), а в американских единицах — футы и дюймы
     /// («12'6"», «12 ft 6 in», «12,5»). nil — не число.
+    /// Длина стены, м. Больше 10 км — опечатка (20 цифр подряд): такие числа ломали подписи размеров.
     static func parseLength(_ text: String, imperial: Bool) -> Double? {
+        guard let meters = rawLength(text, imperial: imperial), meters.isFinite, abs(meters) < 10_000 else { return nil }
+        return meters
+    }
+
+    private static func rawLength(_ text: String, imperial: Bool) -> Double? {
         guard imperial else { return PlanEditor.parseMeters(text) }
         let lower = text.lowercased().replacingOccurrences(of: ",", with: ".")
         let parts = lower.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).filter { !$0.isEmpty }
