@@ -242549,6 +242549,29 @@
         }
       }
     },
+    "Шёлк": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seda"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "丝绸"
+          }
+        }
+      }
+    },
     "Щебень": {
       "extractionState": "manual",
       "localizations": {
@@ -244122,6 +244145,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "凸窗、半圆墙、弧形隔墙：地面上的弧线和高度"
+          }
+        }
+      }
+    },
+    "Эспрессо": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espresso"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espresso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浓缩咖啡"
           }
         }
       }

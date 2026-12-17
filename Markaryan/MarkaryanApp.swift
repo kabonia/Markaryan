@@ -106,12 +106,14 @@ import AVFoundation
     }
 }
 
-/// Экран запуска «СтройПлан 3D» под значок «Комната‑студия» (терракота). Системный экран — только тёмно‑терракотовый
-/// фон LaunchBackground (#421A15). Затем на нём за 1,6 с собирается комната со значка — ролик `DemoRenders/splash-room.mp4`
-/// (960×960, 30 к/с, без звука): скан — мятные точки и каркас, 3D — белые стены, студия — краска, мебель, свет. Ролик
-/// кончается ровно на картинке значка (`SplashRoom`). Под ним «СтройПлан 3D» («3D» мятным) и шаги «Скан», «3D»,
-/// «Студия»: загораются с галочкой в такт ролику, линейка заполняется. За роликом — мягкое свечение из его же цветов
+/// Экран запуска «СтройПлан 3D» под значок «Комната‑студия» в стиле «Шёлк». Системный экран — только жемчужный фон
+/// LaunchBackground (#E4E4E1, средний тон шёлка). Затем проявляется белый шёлк (`SilkBackdrop`, тот же фон, что
+/// у приложения) и за 1,6 с собирается комната со значка — ролик `DemoRenders/splash-room.mp4` (960×960, 30 к/с,
+/// без звука): скан — мятные точки и каркас на мраморной плите, 3D — белые стены, студия — дубовый пол, мебель, свет.
+/// Ролик кончается ровно на картинке значка (`SplashRoom`). Под ним «СтройПлан 3D» («3D» зелёным) и шаги «Скан», «3D»,
+/// «Студия»: загораются с галочкой в такт ролику, линейка заполняется. За роликом — мягкое белое свечение
 /// (`SplashGlow`), края ролика растушёваны, поэтому квадрата не видно. «Уменьшение движения» — сразу готовая комната.
+/// Экран запуска всегда шёлковый, как значок: тема «Эспрессо» включается уже в приложении.
 struct SplashView: View {
     let revealed: Bool
     /// Снимок экрана для проверки: сразу готовая комната, без ролика.
@@ -138,6 +140,9 @@ struct SplashView: View {
             let side = min(geo.size.width - 32, 380)
             ZStack {
                 Color("LaunchBackground")
+                Image("SilkBackdrop").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height).clipped()
+                    .opacity(shown ? 1 : 0)
                 VStack(spacing: 6) {
                     room(side: side)
                     VStack(spacing: 12) {
@@ -152,7 +157,7 @@ struct SplashView: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, .light)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear {
@@ -200,18 +205,19 @@ struct SplashView: View {
         .accessibilityHidden(true)
     }
 
-    /// «СтройПлан» — кремом, «3D» — мятным, как линии скана на значке.
+    /// «СтройПлан» — графитом, «3D» — зелёным, как линии скана на значке.
     private var title: Text {
         Text(Brand.wordmark).foregroundStyle(SplashPalette.ink) + Text(verbatim: " 3D").foregroundStyle(SplashPalette.green)
     }
 }
 
-/// Цвета экрана запуска под значок: светлый крем на тёмной терракоте, мятный — как линии скана на значке.
+/// Цвета экрана запуска под значок «Шёлк»: графит на белом шёлке, зелёный — как линии скана на значке
+/// (тёмнее мятного, чтобы читался на белом).
 enum SplashPalette {
-    static let ink = Color(red: 1.0, green: 0.949, blue: 0.906)                  // #FFF2E7 — крем
-    static let ink2 = Color(red: 1.0, green: 0.949, blue: 0.906).opacity(0.66)   // крем, приглушённый
-    static let green = Color(red: 0.494, green: 0.902, blue: 0.769)              // #7EE6C4 — мятный
-    static let line = Color.white.opacity(0.18)
+    static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)                // #17191C — графит
+    static let ink2 = Color(red: 0.090, green: 0.098, blue: 0.110).opacity(0.62) // графит, приглушённый
+    static let green = Color(red: 0.055, green: 0.561, blue: 0.431)              // #0E8F6E — зелёный «Макета»
+    static let line = Color.black.opacity(0.12)
 }
 
 /// Ролик экрана запуска: играет один раз, без звука, и стоит на последнем кадре (картинка значка). Свой плеер, не из
