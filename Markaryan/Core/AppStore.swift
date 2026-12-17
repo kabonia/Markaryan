@@ -201,6 +201,8 @@ extension SmetaProBackup {
     @Published var storageError: String?
     @Published var arTransfer: ARTransfer?
     @Published var showAR = false
+    /// Рулетка камерой открывается сразу на замере площади (вход «Обвести пол камерой»); рулетка сбрасывает флаг, когда прочитает его.
+    @Published var arStartsWithArea = false
     @Published var lastPriceSync: Date? { didSet { UserDefaults.standard.set(lastPriceSync, forKey: "lastPriceSync") } }
     /// City for market prices and partner contractors.
     @Published var userRegion: UserRegion? { didSet { scheduleSave(userRegion, key: "userRegion"); publishObjectSetting() } }

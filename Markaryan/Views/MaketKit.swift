@@ -206,6 +206,10 @@ struct MaketTopBar<Menu: View>: View {
     let title: String
     let subtitle: String
     var trailingSymbol = "ellipsis"
+    /// Подпись под правой круглой кнопкой (например, «Выгрузка»); без неё — только значок.
+    var trailingCaption: String? = nil
+    /// Прямое действие правой кнопки вместо меню — когда пункт один и прятать его незачем.
+    var trailingAction: (() -> Void)? = nil
     let back: () -> Void
     var titleAction: (() -> Void)? = nil
     @ViewBuilder var menu: () -> Menu
@@ -232,16 +236,41 @@ struct MaketTopBar<Menu: View>: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
             .disabled(titleAction == nil)
-            SwiftUI.Menu { menu() } label: {
-                Image(systemName: trailingSymbol)
-                    .font(.headline.weight(.bold))
+            trailingControl
+        }
+    }
+
+    /// Правая кнопка: меню «Ещё» или прямое действие; с подписью под кругом, если она задана.
+    @ViewBuilder private var trailingControl: some View {
+        let label: String = trailingCaption ?? "Ещё"
+        if let trailingAction {
+            Button { Haptics.tap(); trailingAction() } label: { trailingFace }
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .accessibilityLabel(Text(label.tr))
+        } else {
+            SwiftUI.Menu { menu() } label: { trailingFace }
+                .accessibilityLabel(Text(label.tr))
+        }
+    }
+
+    private var trailingFace: some View {
+        VStack(spacing: 2) {
+            Image(systemName: trailingSymbol)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 48, height: 48)
+                .glassPanel(in: Circle(), chip: true)
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+            if let trailingCaption {
+                Text(trailingCaption.tr)
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.ink)
-                    .frame(width: 48, height: 48)
-                    .glassPanel(in: Circle(), chip: true)
-                    .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: 64)
+                    .accessibilityHidden(true)
             }
-            .accessibilityLabel(Text("Ещё"))
         }
     }
 
@@ -1045,6 +1074,9 @@ enum MaketWalls {
 
     /// «Стена Б» (переведено).
     static func title(_ index: Int) -> String { String(format: "Стена %@".tr, letter(index)) }
+
+    /// «Стена Б · 3,20 м» — одно имя стены для мастера, примерки и правки плана.
+    static func title(_ index: Int, length: Double) -> String { title(index) + " · " + Units.length(length) }
 
     /// Стороны контура: начало, конец, длина.
     static func sides(_ plan: FloorPlan) -> [(a: PlanPoint, b: PlanPoint, length: Double)] {
