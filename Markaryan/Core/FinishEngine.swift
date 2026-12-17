@@ -23,12 +23,13 @@ struct FinishChoice: Sendable {
 
 enum FinishEngine {
     enum Failure: LocalizedError {
-        case photo, nothing
+        case photo, nothing, floorMaterial
 
         var errorDescription: String? {
             switch self {
             case .photo: return "Не удалось открыть фото.".tr
             case .nothing: return "На фото не нашлось стен, пола или потолка. Снимите комнату с порога, чтобы они были видны.".tr
+            case .floorMaterial: return "Материал пола не найден на iPhone — выберите другой или добавьте его фото заново.".tr
             }
         }
     }
@@ -62,6 +63,8 @@ enum FinishEngine {
         let texture = choice.floor.flatMap { id in
             UserMaterialFiles.image(id)?.cgImage ?? Bundle.main.url(forResource: "texture-\(id)", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
         }
+        // Свой материал пола удалён — понятная причина, а не «на фото нет пола» и не молча пропущенный пол.
+        if choice.floor != nil, texture == nil { throw Failure.floorMaterial }
         let result = try await Task.detached(priority: .userInitiated) {
             try FinishEngine.render(cg, segmentation: segmentation, depth: depth, choice: choice, floorTexture: texture)
         }.value

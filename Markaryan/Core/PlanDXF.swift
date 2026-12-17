@@ -334,7 +334,7 @@ enum PlanDXF {
 
     static func file(apartment: ApartmentLayout, name: String) throws -> URL {
         let safe = name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("АР-\(safe.isEmpty ? "квартира" : safe).dxf")
+        let url = ExportFiles.url("АР-\(safe.isEmpty ? "квартира" : safe).dxf")
         try writer(apartment: apartment, name: name).data.write(to: url, options: .atomic)
         return url
     }
@@ -342,8 +342,43 @@ enum PlanDXF {
     /// The DXF file for the room, in the temporary folder, named like the drawings.
     static func file(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) throws -> URL {
         let safe = plan.name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("АР-\(safe.isEmpty ? "помещение" : safe).dxf")
+        let url = ExportFiles.url("АР-\(safe.isEmpty ? "помещение" : safe).dxf")
         try writer(plan: plan, proposal: proposal, room: room).data.write(to: url, options: .atomic)
         return url
+    }
+
+    /// То же вне главного потока: квартира из многих комнат не подвешивает экран.
+    static func fileAsync(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try file(plan: plan, proposal: proposal, room: room) }.value
+    }
+
+    static func fileAsync(apartment: ApartmentLayout, name: String) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) { try file(apartment: apartment, name: name) }.value
+    }
+}
+
+/// Файлы выгрузки (чертежи PDF, DXF, презентация): каждый файл — в своей папке tmp/Exports/<номер>/ с понятным
+/// именем. Раньше все лежали прямо в tmp под именем комнаты: две «Спальни» перезаписывали друг друга, и в «Поделиться»
+/// уходили чертежи одной комнаты дважды; параллельная выгрузка подменяла файл, ещё открытый в листе «Поделиться».
+/// Папки старше суток убираются при следующей выгрузке.
+enum ExportFiles {
+    static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true) }
+
+    /// Путь для файла `name` в новой папке (папка создаётся).
+    static func url(_ name: String) -> URL {
+        cleanup()
+        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent(name)
+    }
+
+    /// Убрать папки выгрузок старше `age` секунд.
+    static func cleanup(olderThan age: TimeInterval = 86_400, now: Date = Date()) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        for item in items {
+            let created = (try? item.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? now
+            if now.timeIntervalSince(created) > age { try? fm.removeItem(at: item) }
+        }
     }
 }

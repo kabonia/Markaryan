@@ -67,12 +67,33 @@ enum GeometryCheck {
         return result
     }
 
+    /// Edge maps of the reference, made once per frame: every attempt is scored against the same reference.
+    struct Reference: Sendable {
+        fileprivate let edges: [Bool]
+        fileprivate let wide: [Bool]
+        fileprivate let count: Int
+    }
+
+    /// nil — the reference has no usable edges (then every candidate scores 0, as before).
+    static func reference(_ image: UIImage) -> Reference? {
+        guard let edges = edgeMap(image) else { return nil }
+        let count = edges.filter { $0 }.count
+        guard count > 0 else { return nil }
+        return Reference(edges: edges, wide: dilate(edges, radius: 2), count: count)
+    }
+
     /// 0…1: how well the candidate keeps the structure of the reference (the best over small reframings).
     static func score(reference: UIImage, candidate: UIImage) -> Double {
-        guard let ref = edgeMap(reference), let cand = edgeMap(candidate) else { return 0 }
-        let refCount = ref.filter { $0 }.count, candCount = cand.filter { $0 }.count
+        guard let prepared = Self.reference(reference) else { return 0 }
+        return score(prepared, candidate: candidate)
+    }
+
+    /// The same against a prepared reference.
+    static func score(_ reference: Reference, candidate: UIImage) -> Double {
+        guard let cand = edgeMap(candidate) else { return 0 }
+        let ref = reference.edges, refCount = reference.count, candCount = cand.filter { $0 }.count
         guard refCount > 0, candCount > 0 else { return 0 }
-        let refWide = dilate(ref, radius: 2)
+        let refWide = reference.wide
         let candWide = dilate(cand, radius: 2)
         var best = 0.0
         for dy in stride(from: -maxShift, through: maxShift, by: 2) {

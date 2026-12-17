@@ -32,7 +32,7 @@ enum AssistantValue: Codable, Hashable, Sendable {
     var string: String? {
         switch self {
         case .string(let s): return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
-        case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+        case .number(let n): return Int(exactly: n).map(String.init) ?? String(n)
         case .bool(let b): return b ? "true" : "false"
         }
     }
@@ -171,7 +171,7 @@ struct AssistantReply: Codable, Hashable, Sendable {
         emotion = Self.emotions.contains(mood) ? mood : "neutral"
         // Нет поля (старый сервер) — фраза к помощнику.
         addressed = (try? c.decode(AssistantValue.self, forKey: AssistantAnyKey("addressed")))?.bool ?? true
-        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.capabilities.contains($0) }
+        capabilities = AssistantAnyKey.strings(c, "capabilities").filter { AssistantSpeech.known.contains($0) }
     }
 }
 
@@ -194,6 +194,10 @@ struct AssistantResult: Codable, Hashable, Sendable {
 enum AssistantSpeech {
     /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов.
     static let capabilities = ["ignore", "results", "app"]
+    /// Голосовой режим (звонок): ответ — одно‑два коротких предложения. Шлётся только из звонка.
+    static let brief = "brief"
+    /// Всё, что приложение может прислать и понять в ответе.
+    static let known = capabilities + [brief]
 
     /// Междометия и «да/нет», когда помощник ничего не спрашивал, обрывок в одну букву — не к помощнику:
     /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше.
@@ -283,6 +287,74 @@ enum AssistantSpeech {
         "uh", "um", "uhm", "hmm", "mm", "oh", "ah", "yeah", "yes", "no", "ok", "okay", "eh", "mhm",
         "si", "sí", "pues", "bueno", "vale", "嗯", "啊", "哦", "呃", "对", "是",
     ]
+}
+
+// MARK: - Конец фразы: сколько ждать тишины
+
+/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова; голосовой режим (звонок) —
+/// 0,7 с, фраза оборвалась на «и», «в», «потом» — 1,3 с. Распознавание на сервере Apple присылает слова с запаздыванием —
+/// тогда звонок ждёт 1,0 / 1,5 с, иначе обрезал бы фразу посередине.
+enum AssistantPhraseEnd {
+    /// Сколько секунд ждать тишины после последнего слова.
+    static func pause(for text: String, call: Bool, onDevice: Bool = true) -> Double {
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+        let hanging = words.last.map { hangingWords.contains(String($0)) } ?? false
+        if call { return onDevice ? (hanging ? 1.3 : 0.7) : (hanging ? 1.5 : 1.0) }
+        guard !words.isEmpty else { return 2.0 }
+        if hanging { return 2.9 }
+        if words.count <= 2 { return 2.2 }
+        if let end = text.last, ".?!".contains(end) { return 1.7 }
+        return 2.0
+    }
+
+    /// Фраза кончилась: распознавание не меняло текст `pause` секунд и громкость ниже речи (звонок — 0,6 паузы, обычный
+    /// разговор — 0,45 с); или текст не меняется заметно дольше — шумно (телевизор, улица), тишины не дождаться.
+    /// `sinceChange` — секунд без новых слов, `quiet` — секунд без громкого звука.
+    static func isEnd(_ text: String, call: Bool, onDevice: Bool = true, sinceChange: Double, quiet: Double) -> Bool {
+        let wait = pause(for: text, call: call, onDevice: onDevice)
+        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + (onDevice ? 0.6 : 1.0) }
+        return (sinceChange >= wait && quiet >= 0.45) || sinceChange >= wait + 1.3
+    }
+
+    /// Фраза оборвалась на них — человек, скорее всего, ещё говорит.
+    static let hangingWords: Set<String> = [
+        "и", "в", "во", "на", "к", "ко", "с", "со", "у", "за", "по", "а", "но", "или", "потом", "затем", "ещё", "еще", "чтобы", "что",
+        "из", "от", "до", "для", "про", "над", "под", "это", "эту", "этот", "мне", "где", "как", "and", "to", "in", "on", "the", "a",
+        "of", "with", "or", "then", "y", "de", "en", "con", "para", "el", "la", "que",
+    ]
+}
+
+// MARK: - На какой экран смотрит помощник
+
+/// Экраны, которые сейчас открыты (`helperScreen`), по порядку появления. Ушёл верхний (закрыли лист, вернулись назад) —
+/// текущим снова становится экран под ним; ушёл экран под листом — текущий не меняется.
+struct AssistantScreenStack {
+    struct Entry: Equatable {
+        var id: UUID
+        var title: String
+        var details: String
+    }
+
+    /// Экран, ушедший без onDisappear, не копится бесконечно.
+    static let limit = 40
+    private(set) var entries: [Entry] = []
+
+    /// Текущий экран (nil — ни одного).
+    var current: Entry? { entries.last }
+
+    /// Экран появился — он текущий (тот же экран ещё раз — наверх, без повтора).
+    mutating func show(_ entry: Entry) {
+        entries.removeAll { $0.id == entry.id }
+        entries.append(entry)
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    }
+
+    /// Экран ушёл. true — ушёл текущий: теперь текущий — экран под ним (`current`, nil — экранов не осталось).
+    @discardableResult mutating func hide(_ id: UUID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        entries.remove(at: index)
+        return index == entries.count
+    }
 }
 
 // MARK: - «Да» или «нет» на вопрос «делаем?»
@@ -680,6 +752,114 @@ enum AssistantToolCatalog {
         AssistantTool("studio.searchCatalog", "Найти мебель в каталоге студии", args: ["query": "string — что искать: «диван», «торшер»"]),
         AssistantTool("studio.aspect", "Формат кадра для снимка", args: ["aspect": "string — 4:3, 16:9, 9:16"]),
     ]
+}
+
+// MARK: - План просьбы: шаги и цена до запуска
+
+/// Шаг плана в панели («Поняла так: 1… 2… 3…»): что будет сделано и сколько стоит.
+struct AssistantPlanStep: Equatable, Sendable {
+    var title: String
+    /// Цена шага в кредитах: nil — бесплатно, 0 — из пакета.
+    var credits: Int?
+    /// Шаг делает нейросеть (рендер, кино‑прогулка) — помечен «Сделает ИИ».
+    var byAI: Bool
+}
+
+enum AssistantStepPlan {
+    /// Шаги по действиям ответа: рискованное — словами вопроса (`phrase`), остальное — как в панели, иначе описание
+    /// инструмента. Цена — у рендера (`renderCredits`), остальное бесплатно.
+    static func steps(_ actions: [AssistantAction], context: AssistantContext, tools: [AssistantTool], renderCredits: Int?,
+                      phrase: (AssistantRisk) -> String) -> [AssistantPlanStep] {
+        actions.map { action in
+            let risk = AssistantRisk.of(action, context: context)
+            let title: String
+            if let risk {
+                title = upperFirst(phrase(risk))
+            } else if let command = AssistantActionMapper.command(action, context: context) {
+                title = AssistantTitles.title(command, en: context.english, imperial: context.imperial)
+            } else if let tool = tools.first(where: { $0.name == action.name }) {
+                title = tool.description
+            } else {
+                title = action.name
+            }
+            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true)
+        }
+    }
+
+    /// Сколько кредитов спишется за весь план.
+    static func total(_ steps: [AssistantPlanStep]) -> Int { steps.compactMap(\.credits).reduce(0, +) }
+
+    /// Карточка плана — когда шагов больше одного или есть работа нейросети; один простой шаг — обычный вопрос.
+    static func showsCard(_ steps: [AssistantPlanStep]) -> Bool { steps.count > 1 || steps.contains { $0.byAI } }
+
+    /// Сколько останется после плана; nil — баланс не знаем.
+    static func left(balance: Int?, steps: [AssistantPlanStep]) -> Int? { balance.map { $0 - total(steps) } }
+
+    private static func upperFirst(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+}
+
+// MARK: - Что видит Ника и что она запоминает (Профиль → Помощник)
+
+/// Какие разделы открытого объекта помощник получает в запросе. Выключенное не уходит ни в сводку, ни в описание экрана:
+/// помощник честно скажет, что не видит, и где это включить.
+struct AssistantAccess: Equatable, Sendable {
+    /// Смета, бюджет, траты, платежи по договору и закупка.
+    var money = true
+    /// Фото объекта (подписи) и акты.
+    var photos = true
+    /// Команда (только роли) и дневник объекта.
+    var team = true
+
+    /// Экраны, где на виду деньги: смета, закупка, сводка объекта (бюджет и платежи).
+    static let moneyScreens: Set<String> = ["shopping", "estimate", "object"]
+
+    /// Описание экрана для запроса: без доступа к деньгам у экранов денег — пусто (название экрана остаётся).
+    func screenDetails(id: String, details: String) -> String {
+        !money && Self.moneyScreens.contains(id) ? "" : details
+    }
+
+    /// Строка сводки о скрытом; nil — видно всё.
+    var hiddenNote: String? {
+        var parts: [String] = []
+        if !money { parts.append("смета, бюджет, траты, платежи и закупка") }
+        if !photos { parts.append("фото и акты") }
+        if !team { parts.append("команда и дневник") }
+        guard !parts.isEmpty else { return nil }
+        return "Человек скрыл от помощника: " + parts.joined(separator: "; ")
+            + ". Об этом не гадай: скажи, что не видишь, и что включить можно в Профиль → Помощник → «Что видит»."
+    }
+}
+
+/// «Запомнить это?»: факты, которые помощник хочет запомнить, сначала показываются человеку. Попросил сам («запомни…») —
+/// запоминаются сразу.
+enum AssistantMemoryOffer {
+    static let limit = 3
+
+    private static let askWords = ["запомни", "запиши себе", "не забудь", "remember", "keep in mind", "don't forget", "dont forget",
+                                   "recuerda", "no olvides", "记住", "别忘"]
+
+    /// Человек сам попросил запомнить.
+    static func asked(_ said: String) -> Bool {
+        let text = said.lowercased()
+        return askWords.contains { text.contains($0) }
+    }
+
+    /// Что предложить: уже предложенное — первым, без повторов и без того, что уже в памяти; не больше `limit`.
+    static func offer(_ facts: [String], pending: [String], known: [String]) -> [String] {
+        let knownKeys = Set(known.map(AssistantMemoryStore.normalized))
+        var out: [String] = []
+        var keys: [String] = []
+        for fact in pending + facts {
+            let text = fact.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = AssistantMemoryStore.normalized(text)
+            guard !key.isEmpty, text.count <= 300, !knownKeys.contains(key),
+                  !keys.contains(where: { $0 == key || AssistantMemoryStore.sameFact($0, key) }) else { continue }
+            out.append(text)
+            keys.append(key)
+            if out.count == limit { break }
+        }
+        return out
+    }
 }
 
 // MARK: - «Что делал ИИ»: какие действия помощника попадают в журнал

@@ -146,7 +146,7 @@ struct PlanSketchView: View {
             .padding(.bottom, 8)
             if !coachSeen { SketchCoach { withAnimation(.snappy) { coachSeen = true } }.transition(.opacity) }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .navigationTitle("План пальцем")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -778,6 +778,7 @@ struct PlanSketchView: View {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
                 .glassSurface(in: Circle())
+                .tapArea(3)
         }
         .buttonStyle(PremiumPressStyle())
         .accessibilityLabel(Text(label.tr))

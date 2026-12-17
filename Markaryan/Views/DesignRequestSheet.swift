@@ -20,6 +20,8 @@ struct DesignRequestSheet: View {
     @State private var exactStyles: Set<String> = []
     @State private var loadingStyle: String?
     @State private var previewError: String?
+    /// Превью в работе: закрыли лист — превью останавливается (кадр больше никто не увидит, кредиты не тратим).
+    @State private var previewTask: Task<Void, Never>?
     @State private var opened: FloorPlanDetailView.PhotoSheetItem?
 
     private let purposes = ["Санузел", "Кухня", "Кухня‑гостиная", "Гостиная", "Спальня", "Детская", "Кабинет", "Прихожая", "Студия", "Терраса"]
@@ -94,6 +96,9 @@ struct DesignRequestSheet: View {
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Превью · \(style?.title ?? "стиль")") } }
         .onAppear { if purpose.isEmpty, let suggested { purpose = suggested.purposeTitle } }
+        .onDisappear { previewTask?.cancel() }
+        // Ошибка превью относится к своему стилю: выбрали другой — прежняя ошибка не висит под ним.
+        .onChange(of: style?.id) { _, _ in if loadingStyle == nil { previewError = nil } }
     }
 
     private var canSubmit: Bool { !purpose.isEmpty && style != nil }
@@ -120,7 +125,7 @@ struct DesignRequestSheet: View {
     private func previewButton(_ style: DesignStyle, redraw: Bool = false) -> some View {
         let loading: Bool = loadingStyle == style.id
         return VStack(alignment: .leading, spacing: 8) {
-            Button { Task { await makePreview(style) } } label: {
+            Button { previewTask?.cancel(); previewTask = Task { await makePreview(style) } } label: {
                 if loading {
                     HStack(spacing: 8) {
                         ProgressView().tint(Theme.accent)
@@ -220,7 +225,12 @@ struct DesignRequestSheet: View {
                 exactStyles.remove(item.id)
                 Haptics.success()
             }
-        } catch { previewError = error.localizedDescription }
+        } catch {
+            // Закрыли лист — тихо, без ошибки.
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            previewError = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
     }
 
     /// The room dressed in the style for the preview sketch: the built-in designer's layout and finishes for this style,

@@ -258,7 +258,7 @@ struct MaketNumberSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .presentationDetents([.height(500)])
         .onAppear { text = MaketMeasureText.meters(initial) }
     }
@@ -281,6 +281,10 @@ struct MeasureHubView: View {
         let plans = self.plans
         let area = plans.reduce(0) { $0 + $1.area }
         let ceiling = plans.map(\.ceilingHeight).max() ?? 0
+        // Точно измерено (скан, рулетка) и комната, которую стоит перемерить (план по фото, эскиз) — как на макете.
+        let precise = plans.filter { MaketMeasureLog.method($0).precise }
+        let preciseArea = precise.reduce(0) { $0 + $1.area }
+        let next = plans.first { !MaketMeasureLog.method($0).precise }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MaketTopBar(title: "Обмер".tr, subtitle: String(format: "%@ · %@".tr, store.projectDisplayName, Units.area(area, digits: 0)),
@@ -290,13 +294,26 @@ struct MeasureHubView: View {
                     Button { photo = true } label: { Label("План по фото", systemImage: "doc.viewfinder") }
                 }
                 HStack(spacing: 10) {
-                    MeasureTile(value: Units.area(area, digits: 1), caption: "измерено")
+                    if next != nil {
+                        MeasureTile(value: Units.area(preciseArea, digits: 1),
+                                    caption: String(format: "из %@ измерено".tr, Units.area(area, digits: 0)),
+                                    number: preciseArea, format: { Units.area($0, digits: 1) })
+                    } else {
+                        MeasureTile(value: Units.area(area, digits: 1), caption: "измерено",
+                                    number: area, format: { Units.area($0, digits: 1) })
+                    }
                     MeasureTile(value: ceiling > 0 ? Units.length(ceiling, digits: 2) : "—", caption: "потолки")
-                    MeasureTile(value: "\(plans.count)", caption: "комнат")
+                    MeasureTile(value: next != nil ? String(format: "%lld из %lld".tr, precise.count, plans.count) : "\(plans.count)",
+                                caption: "комнат")
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Новая комната — как измерить?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(next.map { String(format: "%@ — как измерить?".tr, $0.name.tr) } ?? "Новая комната — как измерить?".tr)
+                        .font(.title3.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
+                    if let next {
+                        Text(String(format: "%@ по плану".tr, Units.area(next.area, digits: 1)))
+                            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
                 }
                 HStack(spacing: 10) {
                     MeasureMethodCard(asset: "i3d_scan", symbol: "viewfinder", title: "Скан · 2 мин", price: "бесплатно",
@@ -306,6 +323,7 @@ struct MeasureHubView: View {
                     MeasureMethodCard(asset: "i3d_plan_image", symbol: "doc.viewfinder", title: "План по фото",
                                       price: "ИИ · " + MaketPrice.label(MaketPrice.credits(.planPhoto)), recommended: false, paid: true) { photo = true }
                 }
+                .maketAppear(2)
                 if !plans.isEmpty {
                     Text(String(format: "Измерено · %lld".tr, plans.count)).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                     VStack(spacing: 0) {
@@ -316,17 +334,18 @@ struct MeasureHubView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
                 MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
+                    .maketShine()
                 MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
                     .disabled(plans.isEmpty)
                 NikaOrbButton()
@@ -352,16 +371,22 @@ struct MeasureTile: View {
     /// Русский ключ.
     let caption: String
     var action: (() -> Void)? = nil
+    /// Число набегает (площадь): значение и как его написать.
+    var number: Double? = nil
+    var format: ((Double) -> String)? = nil
 
     var body: some View {
         Button { action?() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                Group {
+                    if let number, let format { MaketCountUp(value: number, format: format) } else { Text(value) }
+                }
+                .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                 Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -391,7 +416,7 @@ struct MeasureMethodCard: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(recommended ? Theme.accent : Theme.hairline, lineWidth: recommended ? 2 : 0.75)
@@ -399,6 +424,7 @@ struct MeasureMethodCard: View {
             .overlay(alignment: .top) {
                 if recommended {
                     Text("Советуем").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Theme.accent, in: Capsule())
                         .offset(y: -9)
@@ -503,7 +529,7 @@ struct MaketManualRoomView: View {
             bottom
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $editing) { draft in
@@ -547,7 +573,7 @@ struct MaketManualRoomView: View {
             TextField("Название, например «Спальня»", text: $name)
                 .font(.body.weight(.semibold))
                 .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(MaketRoomShape.allCases) { item in
@@ -591,7 +617,7 @@ struct MaketManualRoomView: View {
             MaketKeypad(text: binding)
             HStack(spacing: 10) {
                 MaketButton(title: nextTitle, icon: "arrow.right", fill: true) { next() }
-                MaketButton(title: "Назад", primary: false) { back() }
+                MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
         }
     }
@@ -600,7 +626,13 @@ struct MaketManualRoomView: View {
         let next = current + 1
         if next >= parameterCount { return "Дальше: окна и двери".tr }
         if next >= shape.parameters.count { return "Дальше: потолок".tr }
-        return String(format: "Дальше: %@".tr, shape.parameters[next].title.tr)
+        return String(format: "Дальше: %@".tr, Self.lowerFirst(shape.parameters[next].title.tr))
+    }
+
+    /// «Стена В» → «стена В» (как на макете: «Дальше: стена В»); буква стены остаётся заглавной.
+    private static func lowerFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.lowercased() + text.dropFirst()
     }
 
     private var openingsStep: some View {
@@ -641,7 +673,7 @@ struct MaketManualRoomView: View {
         Button { Haptics.tap(); action() } label: {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -718,7 +750,7 @@ struct MaketOpeningRow: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
         .padding(10)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
     }
 }
@@ -806,6 +838,7 @@ struct MeasureResultView: View {
     let planID: UUID
     var fresh = false
 
+    @State private var celebrate = false
     @State private var wall: Int?
     @State private var ceilingSheet = false
     @State private var editing: MaketOpeningDraft?
@@ -818,9 +851,14 @@ struct MeasureResultView: View {
         Group {
             if let plan { content(plan) } else { MaketEmptyPlot(size: 150) }
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
+        .overlay { MaketSuccess(isPresented: $celebrate) }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
+        .onAppear {
+            // Комната только что снята или введена — галочка и конфетти один раз.
+            if let plan, fresh || plan.createdAt.timeIntervalSinceNow > -20 { celebrate = true }
+        }
     }
 
     private func content(_ plan: FloorPlan) -> some View {
@@ -837,7 +875,8 @@ struct MeasureResultView: View {
                     Button { remeasure = true } label: { Label("Переснять", systemImage: "arrow.counterclockwise") }
                 }
                 HStack(spacing: 10) {
-                    MeasureTile(value: Units.area(plan.area, digits: 1), caption: "пол")
+                    MeasureTile(value: Units.area(plan.area, digits: 1), caption: "пол",
+                                number: plan.area, format: { Units.area($0, digits: 1) })
                     MeasureTile(value: Units.length(plan.ceilingHeight, digits: 2), caption: "потолок") { ceilingSheet = true }
                     MeasureTile(value: method.tolerance.tr, caption: "точность")
                 }
@@ -845,7 +884,7 @@ struct MeasureResultView: View {
                                  title: Units.area(plan.area, digits: 1),
                                  subtitle: sizeLine(plan), onWall: { wall = $0 })
                     .frame(height: 300)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 if !sides.isEmpty {
                     HStack(spacing: 10) {
@@ -858,7 +897,7 @@ struct MeasureResultView: View {
                         Button { wall = check } label: {
                             Text("Сверить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Theme.panel, in: Capsule())
+                                .glassPanel(in: Capsule(), chip: true)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                     }
@@ -932,7 +971,7 @@ struct MeasureResultView: View {
         } label: {
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -1005,7 +1044,7 @@ struct MaketPlanPhotoSheet: View {
             }
         }
         .padding(20)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .presentationDetents([.height(470), .large])
         .fullScreenCover(isPresented: $reading, onDismiss: markNew) {
             NavigationStack {

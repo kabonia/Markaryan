@@ -236,6 +236,14 @@ check(!kinds([item("Комод под окном", "storage", 2.1, 0.305, 1.0, 0
 let wall = [item("Стеллаж через всю комнату", "storage", 2.0, 1.8, 3.84, 0.4), item("Кровать", "bed", 2.0, 0.6, 1.4, 1.0, 90)]
 check(LayoutCheck.issues(plan: bedroom, furniture: wall).contains { $0.kind == .passage && $0.message.contains("Кровать") }, "Item cut off from the entrance is found")
 check(kinds([item("Шкаф у двери", "storage", 1.4, 2.6, 1.6, 0.6, 180)]).contains(.passage), "Blocked entrance is found")
+// Дверь, которая на скане открывалась наружу, створкой в комнате не машет: у петли можно поставить пуф.
+var outwardBedroom = bedroom
+outwardBedroom.segments = outwardBedroom.segments.map { var s = $0; if s.kind == .door { s.scanOpensOut = true }; return s }
+let byHinge = [item("Пуф", "storage", 1.1, 2.27, 0.2, 0.1)]
+check(kinds(byHinge).contains(.door) && !kinds(byHinge, in: outwardBedroom).contains(.door), "A door seen opening outward has no leaf in the room")
+var typedInward = outwardBedroom
+typedInward.segments = typedInward.segments.map { var s = $0; if s.kind == .door { s.door = DoorSpec() }; return s }
+check(kinds(byHinge, in: typedInward).contains(.door), "The chosen door type outranks the scan")
 check(kinds([item("Кухня", "kitchen", 2.0, 0.38, 2.4, 0.6), item("Остров", "table", 2.0, 1.2, 1.6, 0.6)]).contains(.front), "Too little room in front of a kitchen is found")
 
 // MARK: Layout engine: built-in designer in typical rooms
@@ -450,6 +458,65 @@ check(lower.ceilingHeight == 2.2 && lower.walls.allSatisfy { $0.height == 2.2 },
 near(lower.windows[0].height, 1.3, "A window that would reach the ceiling gets lower")
 near(lower.doors[0].height, 2.05, "A door that fits keeps its height")
 do { _ = try PlanEditor.setCeilingHeight(bedroom, to: 1.5); check(false, "Too low ceiling") } catch { check(true, "A 1.5 m ceiling is refused") }
+
+// Высота потолка по стенам скана: низкие стенки и стены под скатом её не опускают.
+func ceiling(_ walls: [(Double, Double)]) -> Double? { FloorPlanBuilder.ceilingHeight(walls: walls.map { (length: $0.0, height: $0.1) }) }
+near(ceiling([(4, 2.68), (3, 2.72), (4, 2.7), (3, 2.7)]) ?? 0, 2.6986, "Ceiling: length-weighted height of the full walls", 0.001)
+near(ceiling([(4, 2.7), (3, 2.7), (4, 2.7), (3, 2.7), (2, 1.1)]) ?? 0, 2.7, "Ceiling: the back of a kitchen island does not lower it (a plain mean gave 2.38)")
+near(ceiling([(5, 1.2), (4, 2.7), (5, 1.2), (4, 2.7)]) ?? 0, 2.7, "Ceiling: attic knee walls under the slope do not lower it")
+near(ceiling([(4, 2.7), (3, 2.7), (4, 2.7), (3, 2.45)]) ?? 0, 2.7, "Ceiling: a wall cut by a beam is left out")
+near(ceiling([(3, 1.0), (2, 1.0)]) ?? 0, 1.0, "Ceiling: only low walls — their height")
+near(ceiling([(4, .nan), (3, 2.6), (0.01, 5)]) ?? 0, 2.6, "Ceiling: broken and tiny walls are skipped")
+check(ceiling([]) == nil && ceiling([(4, .infinity)]) == nil, "Ceiling: no walls — unknown")
+
+// Одно правило для стен, когда меняется потолок: и по сетке лидара, и вручную.
+var attic = bedroom
+let atticHeights = [2.7, 1.2, 2.7, 3.4]
+var atticWall = 0
+attic.segments = attic.segments.map { segment in
+    var s = segment
+    if s.kind == .wall { s.height = atticHeights[atticWall % 4]; atticWall += 1 }
+    return s
+}
+near(attic.fullWallHeight, 2.7, "Full wall height ignores the knee wall and the gable")
+let scanned = attic.withScannedCeiling(2.5)
+near(scanned.ceilingHeight, 2.5, "Mesh ceiling goes to the plan")
+check(scanned.walls.map(\.height) == [2.5, 1.2, 2.5, 3.4], "Mesh ceiling: full walls follow, the knee wall stays low, the gable stays tall: \(scanned.walls.map(\.height))")
+near(scanned.doors[0].height, 2.05, "Mesh ceiling: a door that fits keeps its height")
+near(bedroom.withScannedCeiling(2.3).windows[0].height, 1.4, "Mesh ceiling: a window that would reach it gets lower")
+near(bedroom.withScannedCeiling(2.3).walls[0].height, 2.3, "Mesh ceiling: walls of a plain room follow it")
+check(bedroom.withScannedCeiling(2.71).ceilingHeight == 2.7, "Mesh ceiling: under 2 cm of difference the plan stays")
+check(bedroom.withScannedCeiling(nil).ceilingHeight == 2.7 && bedroom.withScannedCeiling(9).ceilingHeight == 2.7 && bedroom.withScannedCeiling(1.5).ceilingHeight == 2.7, "Mesh ceiling: no height or one unlike a ceiling — plan stays")
+let atticLower = try PlanEditor.setCeilingHeight(attic, to: 2.4)
+check(atticLower.walls.map(\.height) == [2.4, 1.2, 2.4, 3.4], "Editor ceiling: the knee wall and the gable keep their heights: \(atticLower.walls.map(\.height))")
+let atticHigher = try PlanEditor.setCeilingHeight(attic, to: 3.6)
+check(atticHigher.walls.map(\.height) == [3.6, 1.2, 3.6, 3.6], "Editor ceiling: a gable lower than the new ceiling rises to it: \(atticHigher.walls.map(\.height))")
+var oldScan = attic
+oldScan.ceilingHeight = 2.32  // старый план: потолок — простое среднее стен (2,7; 1,2; 2,7; 2,7)
+oldScan.segments = oldScan.segments.map { var s = $0; if s.kind == .wall, s.height == 3.4 { s.height = 2.7 }; return s }
+let oldScanLower = try PlanEditor.setCeilingHeight(oldScan, to: 2.6)
+check(oldScanLower.walls.map(\.height) == [2.6, 1.2, 2.6, 2.6], "Editor ceiling: an old plan with a mean ceiling still moves its full walls: \(oldScanLower.walls.map(\.height))")
+
+// Куда открывалась дверь на скане — сохраняется, читается, переживает правку размеров и перенос петель.
+var scannedDoorPlan = bedroom
+if let index = scannedDoorPlan.segments.firstIndex(where: { $0.kind == .door }) { scannedDoorPlan.segments[index].scanOpensOut = true }
+let scannedDoorID = scannedDoorPlan.doors[0].id
+let scannedDoorJSON = try JSONEncoder().encode(scannedDoorPlan)
+let scannedDoorBack = try JSONDecoder().decode(FloorPlan.self, from: scannedDoorJSON)
+check(scannedDoorBack.doors[0].scanOpensOut == true && scannedDoorBack.doors[0].opensOutward, "Scanned door direction is saved")
+let unscannedBack = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(bedroom))
+check(unscannedBack.doors[0].scanOpensOut == nil && !unscannedBack.doors[0].opensOutward, "Plans without it read as unknown")
+if var spec = PlanEditor.spec(of: scannedDoorID, in: scannedDoorPlan) {
+    spec.width = 0.75
+    spec.hingeAtEnd.toggle()
+    let edited = try PlanEditor.updateOpening(scannedDoorPlan, id: scannedDoorID, to: spec)
+    check(edited.doors.first { $0.id == scannedDoorID }?.scanOpensOut == true, "Editing a scanned door keeps its direction")
+    spec.kind = .opening
+    let passage = try PlanEditor.updateOpening(scannedDoorPlan, id: scannedDoorID, to: spec)
+    check(passage.segments.first { $0.id == scannedDoorID }.map { $0.scanOpensOut == nil && !$0.opensOutward } == true, "A door turned into a passage has no direction")
+} else {
+    check(false, "Scanned door spec")
+}
 
 let windowSpec = PlanEditor.spec(of: bedroomWindow.id, in: bedroom)
 check(windowSpec == PlanEditor.OpeningSpec(kind: .window, wall: 3, from: 1.5, width: 1.2, height: 1.5, sill: 0.85), "Window as the editor shows it: \(String(describing: windowSpec))")
@@ -976,6 +1043,29 @@ near(colRoundSnap.center.y, 2.8, "A round pilaster touches the wall")
 let colPilaster = try PlanEditor.addColumn(bedroom, PlanColumn(center: PlanPoint(x: 2.5, y: 0.4), width: 0.5, depth: 0.25, attached: true))
 near(colPilaster.columns[0].center.y, 0.125, "A pilaster added by hand is pressed to its wall")
 near(colPilaster.columns[0].exposedPerimeter, 0.5 + 0.25 * 2, "The side at the wall is not finished")
+
+// Сколько колонны прибавляют к стенам и плинтусу: стена за колонной не отделывается. Пилон — две боковины (лицевая
+// сторона встаёт вместо полосы стены за ним), пилон в углу — ничего, колонна вплотную к стене — без стороны у стены.
+let colLeft = try PlanEditor.addColumn(bedroom, PlanColumn(center: PlanPoint(x: 0.3, y: 1.5), width: 0.5, depth: 0.25, attached: true))
+near(colLeft.columns[0].center.x, 0.125, "A pilaster at the left wall")
+near(colLeft.columnsPerimeter, 0.25 * 2, "A pilaster adds its two sides")
+near(colLeft.netWallArea, bedroom.netWallArea + 0.25 * 2 * 2.7, "The wall behind a pilaster is not counted on top of its face")
+let colLeftSides = RoomMaterials.columnSides(colLeft)
+check(colLeftSides.count == 2 && colLeftSides.allSatisfy { abs($0 - 0.25) < 1e-9 }, "Pilaster: only its two sides are tiled on top of the walls: \(colLeftSides)")
+check(RoomMaterials.columnOuterCorners(colLeft) == 2, "Pilaster: two outer corners")
+let colLeftRow = PlanMeasurements.list(colLeft).first { $0.title == "Колонны и пилоны прибавляют к стенам" }
+near(colLeftRow?.value ?? -1, 0.25 * 2 * 2.7, "Measurements: what the pilaster adds to the walls")
+var colInCorner = bedroom
+colInCorner.columns = [colSnapCorner]
+check(colInCorner.columnWall(colSnapCorner).enumerated().allSatisfy { abs($1 - [0.6, 0, 0, 0.3][$0]) < 1e-9 }, "Pilaster in the corner: its back and one side are at the walls")
+near(colInCorner.columnsPerimeter, 0, "A pilaster in the corner adds nothing: its faces replace the walls behind it", 1e-9)
+near(colInCorner.netWallArea, bedroom.netWallArea, "…the wall area stays", 1e-9)
+check(RoomMaterials.columnSides(colInCorner).isEmpty && RoomMaterials.columnOuterCorners(colInCorner) == 1, "Pilaster in the corner: nothing extra to tile, one outer corner")
+var colAgainst = bedroom
+colAgainst.columns = [PlanColumn(center: PlanPoint(x: 3, y: 2.8), width: 0.4, depth: 0.4)]
+near(colAgainst.columnsPerimeter, 0.4 * 2, "A free column against a wall: the side at the wall and the wall behind it are not finished")
+check(RoomMaterials.columnOuterCorners(colAgainst) == 2 && RoomMaterials.columnOuterCorners(colBase) == 4, "Outer corners: free column 4, against a wall 2")
+near(colBase.columnsPerimeter, 1.6, "A free column adds all its sides")
 
 // Пилон у косой стены (скошенный угол 45°): повёрнут вместе с ней, спиной на её линии, лицом в комнату.
 let colBevel = room("Скошенный угол", [(0, 0), (4, 0), (4, 3), (1, 3), (0, 2)])
@@ -1599,5 +1689,17 @@ ptSofa.product = FurnitureProduct(title: "  Диван «Норд», 3 мест�
 check(ptSofa.productTitle == "Диван «Норд», 3 места", "Product title: trimmed")
 ptSofa.product = FurnitureProduct(title: " ")
 check(ptSofa.productTitle == nil, "Product title: blank — the item name")
+
+// Файлы выгрузки: две комнаты с одним названием не перезаписывают друг друга; время сборки DXF — в журнал CI.
+let dxfStart = Date()
+let firstDXF = try! PlanDXF.file(plan: designed, proposal: pair, room: .bedroom)
+let dxfSeconds = Date().timeIntervalSince(dxfStart)
+let secondDXF = try! PlanDXF.file(plan: designed, proposal: pair, room: .bedroom)
+check(firstDXF != secondDXF, "Same-named rooms get separate export files")
+check(firstDXF.lastPathComponent == secondDXF.lastPathComponent, "…with the same readable file name")
+check(FileManager.default.fileExists(atPath: firstDXF.path) && FileManager.default.fileExists(atPath: secondDXF.path), "Both DXF files stay on disk")
+ExportFiles.cleanup(olderThan: -1)
+check(!FileManager.default.fileExists(atPath: firstDXF.path), "Old export folders are cleaned up")
+print(String(format: "TIMING: DXF of one room %.1f ms", dxfSeconds * 1000))
 
 print("PASS: \(passed) plan and design checks")
