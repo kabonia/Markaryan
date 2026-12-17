@@ -66,25 +66,25 @@ enum Theme {
     private enum DayUI {
         static let background = UIColor(red: 0.961, green: 0.949, blue: 0.929, alpha: 1)        // #F5F2ED — белый гипс
         static let panel = UIColor.white        // #FFFFFF
-        static let panelRaised = UIColor(red: 0.937, green: 0.922, blue: 0.898, alpha: 1)        // #EFEBE5 — подставка
+        static let panelRaised = UIColor(red: 0.957, green: 0.941, blue: 0.918, alpha: 1)        // #F4F0EA — панель‑2 «Макета»: чипы, мини‑карточки
         static let stroke = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.16)        // линия rgba(52,40,24,.16)
         static let hairline = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.09)
         static let ink = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 1)        // #17191C
         static let accent = UIColor(red: 0.055, green: 0.561, blue: 0.431, alpha: 1)         // #0E8F6E
         static let accentDeep = UIColor(red: 0.039, green: 0.420, blue: 0.325, alpha: 1)     // #0A6B53
         static let orangeSoft = UIColor(red: 0.098, green: 0.706, blue: 0.549, alpha: 1)     // #19B48C
-        static let accentTint = UIColor(red: 0.886, green: 0.957, blue: 0.925, alpha: 1)     // #E2F4EC
+        static let accentTint = UIColor(red: 0.886, green: 0.949, blue: 0.918, alpha: 1)        // #E2F2EA
         static let muted = UIColor(red: 0.345, green: 0.365, blue: 0.392, alpha: 1)        // #585D64 — текст 2, 6.3:1 на фоне
         static let success = UIColor(red: 0.071, green: 0.631, blue: 0.314, alpha: 1)        // #12A150
         static let danger = UIColor(red: 0.824, green: 0.247, blue: 0.247, alpha: 1)        // #D23F3F — проблема
-        static let warning = UIColor(red: 0.659, green: 0.384, blue: 0.000, alpha: 1)        // #A86200 — «в работе» в тексте (4.6:1 на белом); заливка — #D98200
+        static let warning = UIColor(red: 0.541, green: 0.325, blue: 0.000, alpha: 1)        // #8A5300 — amber‑ink «в работе» в тексте; заливка — #D98200
         static let sky = UIColor(red: 0.184, green: 0.420, blue: 1.000, alpha: 1)            // #2F6BFF
         static let sage = UIColor(red: 0.369, green: 0.620, blue: 0.227, alpha: 1)           // #5E9E3A
         static let assistant = UIColor(red: 0.357, green: 0.247, blue: 0.851, alpha: 1)      // #5B3FD9
         static let assistantTint = UIColor(red: 0.945, green: 0.937, blue: 1.000, alpha: 1)  // #F1EFFF
         static let inkSecondary = UIColor(red: 0.247, green: 0.263, blue: 0.290, alpha: 1)        // #3F434A
         static let tabInactive = UIColor(red: 0.431, green: 0.447, blue: 0.478, alpha: 1)        // #6E727A
-        static let faint = UIColor(red: 0.557, green: 0.569, blue: 0.596, alpha: 1)        // #8E9198
+        static let faint = UIColor(red: 0.400, green: 0.420, blue: 0.447, alpha: 1)        // #666B72 — текст 3
         static let segmentLabel = UIColor(red: 0.345, green: 0.365, blue: 0.392, alpha: 1)        // #585D64
         static let segmentTrack = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.08)
         static let segmentThumb = UIColor.white
@@ -108,14 +108,14 @@ enum Theme {
     private enum EveningUI {
         static let background = UIColor(red: 0.071, green: 0.075, blue: 0.082, alpha: 1)        // #121315
         static let panel = UIColor(red: 0.110, green: 0.118, blue: 0.129, alpha: 1)        // #1C1E21
-        static let panelRaised = UIColor(red: 0.149, green: 0.161, blue: 0.176, alpha: 1)        // #26292D
+        static let panelRaised = UIColor(red: 0.145, green: 0.157, blue: 0.173, alpha: 1)        // #25282C — панель‑2
         static let stroke = UIColor(white: 1, alpha: 0.13)        // линия rgba(255,255,255,.13)
         static let hairline = UIColor(white: 1, alpha: 0.08)
         static let ink = UIColor(red: 0.953, green: 0.945, blue: 0.929, alpha: 1)        // #F3F1ED
-        static let accent = UIColor(red: 0.122, green: 0.651, blue: 0.498, alpha: 1)         // #1FA67F — 5.5:1 на #161D26
-        static let accentDeep = UIColor(red: 0.075, green: 0.522, blue: 0.400, alpha: 1)     // #138566
+        static let accent = UIColor(red: 0.239, green: 0.863, blue: 0.592, alpha: 1)        // #3DDC97 — зелёный «Вечера» по макету
+        static let accentDeep = UIColor(red: 0.333, green: 0.886, blue: 0.651, alpha: 1)        // #55E2A6 — accent‑ink «Вечера»
         static let orangeSoft = UIColor(red: 0.239, green: 0.863, blue: 0.592, alpha: 1)        // #3DDC97 — светлый зелёный «Вечера»
-        static let accentTint = UIColor(red: 0.075, green: 0.165, blue: 0.141, alpha: 1)     // #132A24
+        static let accentTint = UIColor(red: 0.094, green: 0.184, blue: 0.153, alpha: 1)        // #182F27 — rgba(61,220,151,.14) на #121315
         static let muted = UIColor(red: 0.682, green: 0.694, blue: 0.714, alpha: 1)        // #AEB1B6 — текст 2
         static let success = UIColor(red: 0.122, green: 0.702, blue: 0.369, alpha: 1)        // #1FB35E
         static let danger = UIColor(red: 1.000, green: 0.420, blue: 0.420, alpha: 1)        // #FF6B6B
@@ -126,7 +126,7 @@ enum Theme {
         static let assistantTint = UIColor(red: 0.133, green: 0.114, blue: 0.231, alpha: 1)  // #221D3B
         static let inkSecondary = UIColor(red: 0.788, green: 0.796, blue: 0.812, alpha: 1)        // #C9CBCF
         static let tabInactive = UIColor(red: 0.545, green: 0.565, blue: 0.600, alpha: 1)    // #8B9099
-        static let faint = UIColor(red: 0.431, green: 0.451, blue: 0.490, alpha: 1)          // #6E737D
+        static let faint = UIColor(red: 0.573, green: 0.588, blue: 0.612, alpha: 1)        // #92969C — текст 3
         static let segmentLabel = UIColor(red: 0.663, green: 0.682, blue: 0.718, alpha: 1)   // #A9AEB7
         static let segmentTrack = UIColor(white: 1, alpha: 0.10)
         static let segmentThumb = UIColor(red: 0.227, green: 0.247, blue: 0.286, alpha: 1)   // #3A3F49
@@ -141,8 +141,8 @@ enum Theme {
         static let raisedShadow = UIColor(white: 0, alpha: 0.50)
         static let glassStroke = UIColor(white: 1, alpha: 0.12)
         static let glassShadow = UIColor(white: 0, alpha: 0.35)
-        static let buttonTop = UIColor(red: 0.059, green: 0.518, blue: 0.404, alpha: 1)      // #0F8467
-        static let buttonBottom = UIColor(red: 0.039, green: 0.420, blue: 0.325, alpha: 1)   // #0A6B53
+        static let buttonTop = UIColor(red: 0.310, green: 0.890, blue: 0.639, alpha: 1)        // #4FE3A3
+        static let buttonBottom = UIColor(red: 0.204, green: 0.812, blue: 0.541, alpha: 1)        // #34CF8A
     }
 
     /// Неизменные цвета «Дня» — для всего, что рисуется в файлы, картинки и 3D: PDF, КП, чертежи, подписи и материалы
@@ -184,8 +184,8 @@ enum Theme {
     /// Ещё тише — обводка карточек: днём чёрный 5 %, вечером белый 7 %.
     static let hairline = adaptive(DayUI.hairline, EveningUI.hairline)
     static let ink = adaptive(DayUI.ink, EveningUI.ink)                            // основной текст
-    /// Текст и значки на акценте и других насыщенных заливках — белый в обеих темах.
-    static let onAccent = Color.white
+    /// Текст и значки на зелёном акценте: белый днём, тёмный #05170E вечером (на светло‑зелёном #3DDC97, как на макете).
+    static let onAccent = adaptive(UIColor.white, UIColor(red: 0.020, green: 0.090, blue: 0.055, alpha: 1))
     /// Главный акцент (историческое имя): изумруд.
     static let orange = adaptive(DayUI.accent, EveningUI.accent)
     /// Синоним главного акцента — используйте в новом коде.
@@ -234,6 +234,33 @@ enum Theme {
     static let meshPeach = adaptive(DayUI.meshPeach, EveningUI.meshPeach)           // персиковое справа вверху
     static let meshMint = adaptive(DayUI.meshMint, EveningUI.meshMint)              // мятное внизу
     static let meshLilac = adaptive(DayUI.meshLilac, EveningUI.meshLilac)           // сиреневое справа
+
+    // Стиль «Стекло»: живой фон с пятнами, полупрозрачные карточки с белой кромкой, стеклянные плитки.
+    /// Пятна фона: мята слева вверху, небо справа, персик внизу, сирень в углу (днём светлые, вечером глубокие).
+    static let liquidMint = adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),     // #A8E6CC
+                                     UIColor(red: 0.059, green: 0.361, blue: 0.278, alpha: 0.70))     // #0F5C47
+    static let liquidSky = adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),      // #CFE0FA
+                                    UIColor(red: 0.133, green: 0.220, blue: 0.420, alpha: 0.65))      // #22386B
+    static let liquidPeach = adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),    // #F9D9C2
+                                      UIColor(red: 0.369, green: 0.227, blue: 0.118, alpha: 0.50))    // #5E3A1E
+    static let liquidLilac = adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),    // #DCD3FF
+                                      UIColor(red: 0.227, green: 0.173, blue: 0.431, alpha: 0.55))    // #3A2C6E
+    /// Стеклянная карточка: заливка 160° (днём белый 78 → 56 %, вечером графит 64 → 52 %) …
+    static let glassFillTop = adaptive(UIColor(white: 1, alpha: 0.78),
+                                       UIColor(red: 0.173, green: 0.188, blue: 0.212, alpha: 0.64))    // #2C3036
+    static let glassFillBottom = adaptive(UIColor(white: 1, alpha: 0.56),
+                                          UIColor(red: 0.110, green: 0.122, blue: 0.137, alpha: 0.52)) // #1C1F23
+    /// … кромка с бликом сверху …
+    static let glassRimTop = adaptive(UIColor(white: 1, alpha: 0.95), UIColor(white: 1, alpha: 0.16))
+    static let glassRimBottom = adaptive(UIColor(white: 1, alpha: 0.42), UIColor(white: 1, alpha: 0.05))
+    /// … и мягкая зеленовато‑серая тень (вечером — чёрная).
+    static let glassDrop = adaptive(UIColor(red: 0.133, green: 0.235, blue: 0.196, alpha: 0.11),      // #223C32
+                                    UIColor(white: 0, alpha: 0.45))
+    /// Стеклянная плитка без картинки: светлое матовое стекло (вечером — графитовое, как у шара Ники).
+    static let glassTileTop = adaptive(UIColor(white: 1, alpha: 0.94),
+                                       UIColor(red: 0.275, green: 0.298, blue: 0.376, alpha: 0.80))    // #464C60
+    static let glassTileBottom = adaptive(UIColor(red: 0.925, green: 0.965, blue: 0.949, alpha: 0.80), // #ECF6F2
+                                          UIColor(red: 0.157, green: 0.173, blue: 0.235, alpha: 0.70)) // #282C3C
 
     // Тени (значения для SwiftUI .shadow: радиус = размытие CSS / 2). Вечером — плотнее: на тёмном слабая тень не видна.
     /// Карточка: плотный слой (днём чёрный 5 %, r 1, y 1) …
@@ -347,7 +374,9 @@ struct PanelCardModifier: ViewModifier {
 
     @ViewBuilder private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if fill == Theme.panel {
+        if fill == Theme.panel && GlassStyle.on {
+            GlassPanelBackground(shape: shape)
+        } else if fill == Theme.panel {
             shape.fill(fill)
                 .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
                 .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
@@ -492,21 +521,26 @@ struct LocalThumbnail: View {
     let url: URL?
     var maxPixel: CGFloat = 900
     @State private var image: UIImage?
+    /// Файла нет или он не читается — значок вместо вечного спиннера.
+    @State private var failed = false
 
     var body: some View {
         ZStack {
             Theme.panelRaised
             if let image {
                 Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+            } else if failed {
+                Image(systemName: "photo").font(.title3).foregroundStyle(Theme.muted)
             } else {
                 ProgressView().tint(Theme.orange)
             }
         }
         .task(id: url) {
-            guard let url else { return }
+            guard let url else { failed = true; return }
+            failed = false
             let pixel = maxPixel
             let loaded = await Task.detached(priority: .userInitiated) { ThumbnailCache.shared.image(for: url, maxPixel: pixel) }.value
-            withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+            withAnimation(.easeOut(duration: 0.2)) { image = loaded; failed = loaded == nil }
         }
     }
 }

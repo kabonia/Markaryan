@@ -303,6 +303,9 @@ struct OpeningsListView: View {
                         door.threshold = false
                         if let twinID = twinOf[target.id], let twinDoor = before[twinID]?.door {
                             door.opensOut = (twinDoor.kind == .sliding || twinDoor.kind == .pocket) ? false : !twinDoor.opensOut
+                        } else if let out = target.scanOpensOut ?? twinOf[target.id].flatMap({ before[$0]?.scanOpensOut }).map({ !$0 }) {
+                            // Лидар видел открытое полотно (из этой комнаты или из соседней) — открывание как на скане.
+                            door.opensOut = out
                         } else {
                             // Обе стороны без типа: в первую комнату дверь открывается внутрь, значит из второй — наружу.
                             door.opensOut = twinOf[target.id] != nil && !firstSides.contains(target.id)

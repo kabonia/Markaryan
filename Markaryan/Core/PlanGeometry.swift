@@ -28,6 +28,9 @@ struct PlanSegment: Codable, Identifiable {
     var window: WindowSpec? = nil
     /// Тип двери (только у `.door`, проём без полотна типа не имеет). nil — тип не выбран: дверь не идёт в смету.
     var door: DoorSpec? = nil
+    /// Куда открывалась дверь на скане (лидар видел открытое полотно, `ScanDoors`): true — наружу, false — внутрь;
+    /// петли тогда — у `start`. nil — не видно. Выбранный тип двери (`door.opensOut`) важнее.
+    var scanOpensOut: Bool? = nil
     var length: Double { start.distance(to: end) }
 }
 
@@ -44,7 +47,11 @@ extension PlanSegment {
         elevation = try c.decodeIfPresent(Double.self, forKey: .elevation)
         window = (try? c.decodeIfPresent(WindowSpec.self, forKey: .window)) ?? nil
         door = (try? c.decodeIfPresent(DoorSpec.self, forKey: .door)) ?? nil
+        scanOpensOut = (try? c.decodeIfPresent(Bool.self, forKey: .scanOpensOut)) ?? nil
     }
+
+    /// Дверь открывается наружу (из комнаты): по выбранному типу, а без типа — как на скане.
+    var opensOutward: Bool { kind == .door && (door?.opensOut ?? scanOpensOut ?? false) }
 
     /// Окно в пол (французское, панорамное, балконный витраж): низ ниже 10 см. Подоконника у него нет, плинтус под ним не идёт.
     var isFloorWindow: Bool { kind == .window && (elevation ?? 0.85) < 0.1 }
@@ -520,7 +527,8 @@ struct PlanColumn: Codable, Identifiable, Hashable {
     /// Площадь, которую колонна занимает на полу, м².
     var area: Double { shape == .round ? .pi * width * width / 4 : width * depth }
 
-    /// Длина сторон, которые видно из комнаты (у пилона сторона у стены не считается) — для покраски и плинтуса, м.
+    /// Длина сторон самой колонны, которые видно из комнаты (у пилона сторона у стены не считается), м. Сколько колонны
+    /// прибавляют к стенам и плинтусу комнаты — `FloorPlan.columnsPerimeter`: полосы стен за ними не отделываются.
     var exposedPerimeter: Double {
         if shape == .round { return .pi * width }
         return attached ? width + depth * 2 : (width + depth) * 2

@@ -157,11 +157,12 @@ enum PlanMeasurements {
             PlanMeasurement(group: "Проёмы", title: "Откосы окон, площадь (25 см)", value: revealLength * revealDepth, unit: "м²"),
             PlanMeasurement(group: "Проёмы", title: "Подоконники, длина", value: sills, unit: "м"),
         ]
-        // Сколько колонн и пилонов и сколько у них сторон под отделку — только когда они есть, в конце «Стен».
+        // Сколько колонн и пилонов и сколько они прибавляют к стенам (их стороны минус полосы стен за ними) — только
+        // когда они есть, в конце «Стен».
         if !plan.columns.isEmpty {
             let columnRows = [
                 PlanMeasurement(group: "Стены", title: "Колонны и пилоны", value: Double(plan.columns.count), unit: "шт"),
-                PlanMeasurement(group: "Стены", title: "Стороны колонн и пилонов под отделку", value: around * height, unit: "м²"),
+                PlanMeasurement(group: "Стены", title: "Колонны и пилоны прибавляют к стенам", value: around * height, unit: "м²"),
             ]
             let index = rows.firstIndex { $0.group == "Проёмы" } ?? rows.count
             rows.insert(contentsOf: columnRows, at: index)

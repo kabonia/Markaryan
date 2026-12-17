@@ -66,12 +66,30 @@ struct HelperMessage: Identifiable {
     private var speech: Task<Void, Never>?
 
     func setScreen(_ title: String, details: String = "") {
-        screen = title
-        screenDetails = details
-        if recentScreens.last != title {
+        // Без лишних публикаций: экран вызывает это в каждом onAppear, а за HelperCenter следит RootView со всеми вкладками.
+        if screen != title { screen = title }
+        if screenDetails != details { screenDetails = details }
+        if !title.isEmpty, recentScreens.last != title {
             recentScreens.append(title)
             if recentScreens.count > 6 { recentScreens.removeFirst(recentScreens.count - 6) }
         }
+    }
+
+    /// Экраны, которые сейчас на экране (`helperScreen`), по порядку появления: закрыли лист или вернулись назад — помощник
+    /// снова смотрит на экран под ним, а не на ушедший («Смотрю на: Профиль» после закрытия профиля).
+    private var shownScreens = AssistantScreenStack()
+
+    /// Экран появился (`helperScreen`).
+    func showScreen(_ id: UUID, title: String, details: String) {
+        shownScreens.show(.init(id: id, title: title, details: details))
+        setScreen(title, details: details)
+    }
+
+    /// Экран ушёл: был верхним — помощник снова смотрит на тот, что под ним; под ним ничего — ни на какой (а не на ушедший).
+    func hideScreen(_ id: UUID) {
+        guard shownScreens.hide(id) else { return }
+        let below = shownScreens.current
+        setScreen(below?.title ?? "", details: below?.details ?? "")
     }
 
     /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
@@ -117,10 +135,10 @@ struct HelperMessage: Identifiable {
         Ты отвечаешь в разделе «Профиль → Поддержка». Твоя задача — чтобы у человека всё получилось в приложении:
         объяснить, как сделать нужное и где это находится; помочь, если что‑то не работает; объяснить баланс, кредиты, списания, пакеты и подписку.
         Отвечай на языке вопроса, коротко и по‑человечески: сначала прямой ответ, потом 2–5 шагов вида «Вкладка → кнопка → что нажать». Без воды, таблиц и сложной разметки.
-        ГДЕ ЧТО. Внизу — строка голосового помощника «Скажите Нике, что сделать» (с именем помощника) и четыре вкладки: «Дом» (мой проект и всё, чтобы начать новый, все функции, поиск), «Студия» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Работы» (объекты, этапы, задачи, фото, журнал, совместный доступ по коду),
+        ГДЕ ЧТО. Внизу — четыре вкладки: «Дом» (мой проект и всё, чтобы начать новый, все функции, поиск), «Студия» (скан помещения лидаром или по фото, планировки, стиль, визуализация, чертежи, 3D‑студия, прогулка), «Работы» (объекты, этапы, задачи, фото, журнал, совместный доступ по коду),
         «Деньги» (сметы: калькуляторы, смета по документам — АР, КР, ТЗ, Excel или список работ, смета по рыночным ценам; бюджет план/факт и траты).
         «Профиль» — не вкладка, а аватар слева вверху на «Доме», в «Работах» и «Деньгах»; красная цифра на нём — новые ответы поддержки (в профиле: тарифы и баланс, оформление «Авто», «День» или «Вечер», «Что делал ИИ», память помощника, единицы, «На что ушли кредиты», мои файлы — PDF и видео, мастера и магазины, регион и цены, язык, голосовой помощник, Siri, поддержка, помощь и видеоуроки, «Как пользоваться» — экскурсия, знакомство и «Показать подсказки заново»). Баланс кредитов — плашка справа вверху; на «Доме» там же чип «День / Вечер» со временем — переключает тёмную тему.
-        Строка «Скажите…» над вкладками — голосовой помощник: одно нажатие — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
+        Синий шар над вкладками справа (без подписи; его можно перетащить к любому краю, место запоминается) — голосовой помощник: одно нажатие открывает лист «Чем помочь?» с подсказками и полем; фиолетовый микрофон в нём — и можно просто сказать, что сделать («поставь диван у окна», «посчитай плитку на ванную», «потратил 20 тысяч на плитку»).
         Ты — текстовый помощник поддержки: записывать траты и менять проект сам не можешь — для этого подскажи голосового помощника или нужный экран.
         Все функции приложения (id — название: зачем):
         \(Self.catalog)
@@ -300,6 +318,12 @@ struct HelperMessage: Identifiable {
 
     // MARK: Errors: apology for the user, report for the developers
 
+    /// Экран показал ошибку рендера своим текстом: кончились кредиты — ещё и окно с кнопкой «Пополнить».
+    nonisolated func offerTopUp(_ error: Error) {
+        guard (error as? ClaudeError)?.needsTopUp == true else { return }
+        failed(error)
+    }
+
     /// Call from any `catch`: shows a short apology with what to do next and sends a report.
     nonisolated func failed(_ error: Error, action: String? = nil) {
         // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
@@ -390,7 +414,7 @@ struct HelperMessage: Identifiable {
         TourStep(tab: 3, icon: "hammer.fill", title: "Работы", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
         TourStep(tab: 1, icon: "rublesign.circle.fill", title: "Деньги", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
         TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар слева вверху: город для цен, баланс, оформление и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
-        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Строка «Скажите…» над вкладками — голосовой помощник. Нажмите и просто скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную»."),
+        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Синий шар над вкладками — голосовой помощник. Нажмите, затем напишите или скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю."),
     ]
 
     func offerTour() { tourStep = -1 }
@@ -417,9 +441,22 @@ struct HelperMessage: Identifiable {
 }
 
 extension View {
-    /// Tells the helper which screen is open (and its data), so answers are about it.
+    /// Tells the helper which screen is open (and its data), so answers are about it. Ушёл экран (закрыли лист, назад) —
+    /// помощник снова смотрит на экран под ним.
     func helperScreen(_ title: String, details: String = "") -> some View {
-        onAppear { HelperCenter.shared.setScreen(title, details: details) }
+        modifier(HelperScreenModifier(title: title, details: details))
+    }
+}
+
+private struct HelperScreenModifier: ViewModifier {
+    let title: String
+    let details: String
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { HelperCenter.shared.showScreen(id, title: title, details: details) }
+            .onDisappear { HelperCenter.shared.hideScreen(id) }
     }
 }
 
@@ -587,7 +624,7 @@ struct HelperChatContent: View {
             Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.panel, in: Capsule())
+                    .glassPanel(in: Capsule(), chip: true)
                     .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(.pressScale)
@@ -806,7 +843,7 @@ struct HelperTourOverlay: View {
                         .offset(x: arrowX, y: 9)
                 }
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
             .padding(.bottom, bottom)

@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import SceneKit
 import Metal
 import simd
@@ -771,6 +772,12 @@ struct Live360Point {
 
 /// Готовый куб точки: шесть граней 90° (1536 px, порядок `CubeStitch`), панорама 2048 × 1024 (для переходов)
 /// и точная глубина 1024 × 512 (метры, из 3D).
+/// Готовые кубы точек, которые рисуются параллельно (`renderPoints` прогулки): задача точки кладёт куб сюда,
+/// а не возвращает его из группы задач (результат группы должен быть Sendable).
+@MainActor final class Live360CubeBox {
+    var items: [Int: Live360Cube] = [:]
+}
+
 struct Live360Cube {
     let id: String
     let eye: SIMD3<Float>
@@ -789,6 +796,22 @@ struct Live360Cube {
     nonisolated static let depthWidth = 1024, depthHeight = 512
     /// Боковые грани (+X, −X, +Z, −Z): по ним — общая экспозиция точки.
     nonisolated static let sideFaces = [0, 1, 4, 5]
+    /// Срок одной грани со всеми попытками. Точка ждёт самую медленную из шести граней: раньше одна грань могла
+    /// занять до 3 попыток × 10 минут, и «Улица в 360°» (до 9 точек по очереди) шла больше часа. Теперь грань,
+    /// не успевшая за срок или упавшая с ошибкой сервера, — точный 3D: точка готова за 1–3 минуты и видна в прогулке,
+    /// а «Фото 360°» ещё раз дорисует только такие грани (готовые оплаченные сервер отдаст из кэша по ключу).
+    nonisolated static let faceBudget: TimeInterval = 180
+
+    /// Свободная память процесса (байт) — сколько точек 360° и кадров прогулки рисовать одновременно (`RenderSpeed`).
+    nonisolated static func availableMemory() -> UInt64 { UInt64(os_proc_available_memory()) }
+
+    /// Остановили вручную (плашка «Стоп», уход с экрана) — в отличие от срока грани и ошибки сервера.
+    static func isStop(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let stop = error as? RenderStop, stop == .cancelled { return true }
+        if let url = error as? URLError, url.code == .cancelled { return true }
+        return false
+    }
 
     /// Цена точек: шесть кадров 2K на точку (с запасом на проверочные повторы — его считает `credits`).
     static func price(points: Int) -> Int? {
@@ -906,6 +929,8 @@ struct Live360Cube {
         faceRecipe.resolution = "2K"
         // Ход точки — по самой медленной грани (этапы граней на плашке ведёт сам конвейер по ключу запроса).
         let progress = Live360FaceProgress(report: report)
+        // Первая ошибка граней — причина, если ни одна грань не нарисована.
+        let firstError = Live360FirstError()
         report(.drawing)
         let results: [Int: LockedRenderResult] = try await withThrowingTaskGroup(of: (Int, LockedRenderResult).self) { group in
             for k in 0..<6 {
@@ -918,10 +943,20 @@ struct Live360Cube {
                 request.requestKey = "\(kind):\(key):\(item)-f\(k)"
                 request.composeOutside = composeOutside
                 request.run = run
+                request.timeBudget = faceBudget
                 let sent = request
                 group.addTask { @MainActor in
-                    let result = try await GeometryLockedRender.render(sent, job: job, store: app) { step in progress.step(k, step) }
-                    return (k, result)
+                    do {
+                        let result = try await GeometryLockedRender.render(sent, job: job, store: app) { step in progress.step(k, step) }
+                        return (k, result)
+                    } catch {
+                        // «Стоп» останавливает всю точку; срок грани и ошибка сервера — только эту грань: точный 3D.
+                        if Self.isStop(error) { throw error }
+                        if firstError.error == nil { firstError.error = error }
+                        progress.step(k, .done)
+                        return (k, LockedRenderResult(image: sent.sketch.beauty, verified: false, fallback: true, score: nil,
+                                                      engine: nil, attempts: 0))
+                    }
                 }
             }
             var out: [Int: LockedRenderResult] = [:]
@@ -929,6 +964,11 @@ struct Live360Cube {
             return out
         }
         guard results.count == 6 else { throw ClaudeError.api("Не удалось нарисовать грани 360°.".tr) }
+        // Ни одна грань не нарисована ИИ (сервер не отвечает, кредиты кончились): точку не сохраняем как готовую —
+        // ошибка с причиной, «Фото 360°» ещё раз попробует её снова.
+        if results.values.allSatisfy({ $0.fallback && $0.attempts == 0 }) {
+            throw Live360Unanswered(underlying: firstError.error)
+        }
         report(.stitching)
         let ordered = (0..<6).compactMap { results[$0] }
         let cube = try await assemble(point, images: ordered.map(\.image), depth: sketches.depth, verified: ordered.allSatisfy { $0.verified && !$0.fallback })
@@ -939,7 +979,9 @@ struct Live360Cube {
         let meta = Live360Store.V2Meta(eye: [point.eye.x, point.eye.y, point.eye.z], verified: ordered.map(\.verified), fallback: ordered.map(\.fallback),
                                        scores: ordered.map(\.score), engine: job.engine, createdAt: Date())
         Live360Store.saveV2(cube, meta: meta, key: key)
-        Live360Pending.clear(pendingID)
+        // Грань, не дождавшаяся ответа (срок, ошибка сервера), могла дорисоваться на сервере и быть оплаченной:
+        // метка запуска остаётся — «Фото 360°» ещё раз заберёт её из кэша, а не нарисует и не спишет снова.
+        if !ordered.contains(where: { $0.fallback && $0.attempts == 0 }) { Live360Pending.clear(pendingID) }
         report(.done)
         return cube
     }
@@ -1223,4 +1265,22 @@ enum Live360Pending {
     }
 
     static func clear(_ id: String) { UserDefaults.standard.removeObject(forKey: slot(id)) }
+}
+
+/// Первая ошибка граней точки (грани рисуются параллельно на главном потоке).
+/// Ни одна из шести граней точки не нарисована ИИ (сервер не отвечает, кредиты кончились, нет сети): следующие точки
+/// не начинаем — каждая ждала бы тот же срок впустую. Текст — причина первой грани (кроме срока: он про 10 минут).
+struct Live360Unanswered: LocalizedError {
+    let underlying: Error?
+    var errorDescription: String? {
+        if let underlying, !(underlying is RenderStop) { return underlying.localizedDescription }
+        return "Сервер ИИ не ответил вовремя ни по одной грани. Нажмите «Фото 360°» ещё раз — дорисуем недостающие точки.".tr
+    }
+    /// Кончились кредиты — показать «Пополнить».
+    var needsTopUp: Bool { (underlying as? ClaudeError)?.needsTopUp ?? false }
+}
+
+@MainActor final class Live360FirstError {
+    /// Сама ошибка, а не текст: «не хватает кредитов» (`ClaudeError.credits`) несёт кнопку «Пополнить».
+    var error: Error?
 }
