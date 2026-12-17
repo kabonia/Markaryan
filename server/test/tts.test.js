@@ -335,3 +335,26 @@ test('кэш: старше срока и сверх размера — давн�
   fs.writeFileSync(path.join(dir, `${'0'.repeat(64)}.tts`), 'мусор без заголовка');
   assert.equal(tts.cached('0'.repeat(64)), null);
 });
+
+test('голос по умолчанию — как у первой Ники: ElevenLabs v3 Conversational, запасной — быстрый MAI-Voice 2.1 Flash', async () => {
+  const saved = process.env.OPENROUTER_TTS_MODELS;
+  delete process.env.OPENROUTER_TTS_MODELS;
+  try {
+    const { config: fresh } = await import('../src/config.js?tts-default');
+    assert.deepEqual(fresh.openrouter.ttsModels, ['elevenlabs/eleven-v3-conversational', 'microsoft/mai-voice-2.1-flash']);
+    assert.ok(!fresh.openrouter.ttsModels.includes('microsoft/mai-voice-2.1'), 'медленная полная MAI-Voice 2.1 (≈1 с на фразу) — не по умолчанию');
+  } finally {
+    if (saved !== undefined) process.env.OPENROUTER_TTS_MODELS = saved;
+  }
+});
+
+test('голос ElevenLabs сняли (403 модели или голоса) — сразу запасной MAI-Voice Flash, а не тишина', async () => {
+  calls.length = 0;
+  script = (call) => (call.body.model.startsWith('elevenlabs/') ? jsonError(403, 'voice jessica is no longer available') : audio(MP3(11)));
+  const result = await tts.speak(tts.normalize({ text: 'Открываю смету кухни.', voice: 'female' }));
+  assert.equal(result.provider, 'openrouter');
+  assert.equal(result.fallback, true);
+  assert.equal(result.voice, 'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash');
+  assert.ok(calls.some((c) => c.body?.model === 'microsoft/mai-voice-2.1-flash'), 'другая модель OpenRouter пробуется');
+  assert.ok(calls.every((c) => c.url.includes('openrouter.ai')), 'до SpeechKit дело не дошло');
+});

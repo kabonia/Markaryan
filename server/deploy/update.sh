@@ -56,12 +56,8 @@ setenv DEV_GIFT list
 setenv ATTEST_STRICT tts,helper,redraw,reject
 setenv SMS_PROVIDER none
 grep -q '^SUPPORT_ADMIN_KEY=.' "$ENVF" || printf 'SUPPORT_ADMIN_KEY=%s\n' "$(openssl rand -hex 24)" >> "$ENVF"
-# Озвучка: ElevenLabs первым и свои голоса («microsoft=…-Flash») ломают озвучку по умолчанию (MAI‑Voice 2.1).
-# Такие строки не удаляются, а выключаются пометкой — видно, что было.
-offenv() { if grep -qE "^$1=$2" "$ENVF"; then sed -i -E "s|^($1=$2.*)$|# выключено $TS: \1|" "$ENVF"; echo "Выключено в настройках: $1"; fi; }
-offenv OPENROUTER_TTS_MODELS '.*elevenlabs'
-offenv OPENROUTER_TTS_VOICE_FEMALE '.'
-offenv OPENROUTER_TTS_VOICE_MALE '.'
+# Озвучка: по умолчанию снова ElevenLabs v3 (голос «первой Ники»), запасная — MAI‑Voice 2.1 Flash (server/src/config.js).
+# Свои модели и голоса в настройках больше не выключаются: ElevenLabs первым — это и есть порядок по умолчанию.
 # Движки рендера: Nano Banana 3 первым (замер 14.12: 12,5 с за кадр 2K против 31 с у Nano Banana Pro, вдвое дешевле).
 # В коде он и так первый; здесь — только если порядок задан в настройках, а Nano Banana 3 там нет. Пустое значение
 # и порядок, где Nano Banana 3 уже есть, не трогаются; меняется последняя строка с ключом (она и действует).

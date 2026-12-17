@@ -259,8 +259,9 @@ export const supportsVision = () => true;
 
 /**
  * Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык.
- * ElevenLabs: стандартные голоса (jessica, eric и др.) ElevenLabs отключает 31.12.2026, замены (Infinity) в каталоге
- * OpenRouter пока нет — поэтому по умолчанию озвучка на MAI‑Voice 2.1 (config.js), ElevenLabs — только с голосом из .env.
+ * ElevenLabs: стандартные голоса (jessica, eric и др.) — голос «первой Ники», по умолчанию первый (config.js). ElevenLabs
+ * отключает их 31.12.2026: тогда отвечает запасная модель (отказ модели не останавливает другие модели OpenRouter), а для
+ * ElevenLabs задаётся голос из библиотеки в OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>).
  */
 const SPEECH_VOICES = {
   elevenlabs: { female: 'jessica', male: 'eric' },
@@ -306,8 +307,9 @@ const INSTRUCTIONS = {
 };
 
 /**
- * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ошибка доступа или денег помечена
- * `stopProvider` — другие модели OpenRouter пробовать бессмысленно.
+ * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ключ не подошёл — `stopProvider`, кончились
+ * деньги или лимит ключа — `outOfFunds`: другие модели OpenRouter пробовать бессмысленно. Прочий 403 — отказ этой модели
+ * или голоса (голос сняли, модель требует согласия) — следующая модель пробуется.
  */
 export async function speech({ model, text, voice = 'female', emotion = 'neutral', speed = 1, language = 'ru', timeoutMs = 9_000, signal } = {}) {
   const id = speechVoice(model, voice, language);
@@ -329,7 +331,7 @@ export async function speech({ model, text, voice = 'female', emotion = 'neutral
   const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (!response.ok || type.startsWith('application/json') || type.startsWith('text/')) {
     const error = failure(response.ok ? 502 : response.status, await readJSON(response));
-    if ([401, 402, 403].includes(response.status)) error.stopProvider = true;
+    if (response.status === 401) error.stopProvider = true;
     throw error;
   }
   const audio = Buffer.from(await response.arrayBuffer());
