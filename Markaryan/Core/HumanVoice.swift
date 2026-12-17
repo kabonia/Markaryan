@@ -382,7 +382,9 @@ import Combine
         let known = SpeechCache.voiceTag(voice: request.voice, language: request.language)
         let (key, wanted) = cacheKey(text, request)
         if let cached = SpeechCache.read(key) { return .audio(cached, voice: wanted == "-" ? nil : wanted, fresh: false) }
-        guard !request.cacheOnly else { return .failed }
+        // Реплику уже бросили (сервер отказал в первой фразе, перебили, новая реплика): запасённую заранее следующую фразу
+        // на сервер не шлём — лишний запрос озвучки и лишний расход дневного лимита.
+        guard !request.cacheOnly, !Task.isCancelled else { return .failed }
         do {
             let answer = try await AssistantClient.speech(text: text, voice: request.voice, emotion: request.emotion, speed: request.speed,
                                                           prefer: request.prefer)
