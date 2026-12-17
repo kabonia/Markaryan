@@ -1,9 +1,9 @@
-maket-home maket-objects maket-object maket-works maket-money maket-smeta maket-measure maket-profile maket-team maket-payments maket-onboarding:7 search calcs photodesign
-maket-a2-home maket-a2-objects maket-a2-3d maket-a2-docs maket-a2-renders maket-a2-variants maket-a2-search maket-a2-money
-maket-voice voice-latency billing
-perf-timings perf-timings-recent
-eng-plan eng-panel eng-lint eng-spec
-drw-viewer drw-plan drw-section drw-facade drw-roof drw-eom drw-vk
-frames:perf
-ipad: maket-home maket-a2-home maket-a2-objects billing drw-viewer
-duo: maket-home maket-a2-objects
+studio-2d studio-3d studio-apartment studio-house studio-2d-sheet studio-2d-sheet-full studio-2d-settings studio-3d-render studio-catalog studio-finish studio-estimate studio-inspector studio-outside studio-2d-roommenu studio-render-result studio-3d-eye
+room-scan scan-guide scan-guide-help scan-review lidar-intro lidar-scan photoscan photomodel housescan housescans pano-intro
+walk-apartment@10 walk-house@10 walk-cine@10 walkways cinewalk renderwalk walkhero phototour reel
+room-page room3d room-materials manualroom planimage floors templates finishpicker ar-measure maket-measure photocount
+photodesign photo-room design-request design-gallery ideas furniture
+maket-smeta maket-payments shopping estimate estimate-result apartment-estimate market-estimate quote-check receipt-scan calcs kp credits-history purchase
+acceptance tenders asbuilt asbuilt-start asbuilt-hub maket-team
+maket-object docs renders variants myfiles drw-viewer eng-plan eng-panel twin houseresult house-rooms-1
+maket-profile help helpguide support region maket-voice features
