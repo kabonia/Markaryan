@@ -243,10 +243,11 @@ extension UserDataPaths {
     /// Озвученные фразы помощника (кэш синтеза речи, до ~30 МБ): Caches/AssistantSpeech.
     static var assistantSpeechCache: URL { caches.appendingPathComponent("AssistantSpeech", isDirectory: true) }
 
-    /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
-    /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
     /// Сохранённые разговоры с помощником.
     static var assistantConversations: URL { base.appendingPathComponent("assistant-conversations.json") }
+
+    /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
+    /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
     static var personal: [URL] { [assistantMemory, assistantConversations, assistantSpeechCache] }
 }
 

@@ -310,18 +310,24 @@ struct ServerAIClient: AIEngine {
     }
 
     /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
-    @MainActor private static func beginBackground() -> UIBackgroundTaskIdentifier {
+    /// Номер фоновой задачи общий для обработчика истечения и `endBackground`: задача завершается ровно один раз.
+    @MainActor private final class BackgroundTicket {
         var id = UIBackgroundTaskIdentifier.invalid
-        id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") {
+        func end() {
+            guard id != .invalid else { return }
             UIApplication.shared.endBackgroundTask(id)
             id = .invalid
         }
-        return id
     }
 
-    private static func endBackground(_ id: UIBackgroundTaskIdentifier) {
-        guard id != .invalid else { return }
-        Task { @MainActor in UIApplication.shared.endBackgroundTask(id) }
+    @MainActor private static func beginBackground() -> BackgroundTicket {
+        let ticket = BackgroundTicket()
+        ticket.id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") { ticket.end() }
+        return ticket
+    }
+
+    private static func endBackground(_ ticket: BackgroundTicket) {
+        Task { @MainActor in ticket.end() }
     }
 
     private static func failure(_ data: Data, status: Int) -> Error {
@@ -765,6 +771,11 @@ enum RenderRetry {
         let watch = RenderWatch(limit: limit)
         var failed = 0
         while true {
+            // Экран закрыли или задачу отменили во время паузы перед повтором — новый запрос не начинаем.
+            if Task.isCancelled {
+                if track { RenderJobs.report(context, nil) }
+                throw CancellationError()
+            }
             if RenderJobs.isStopped(context.job) {
                 if track { RenderJobs.report(context, nil) }
                 throw RenderStop.cancelled

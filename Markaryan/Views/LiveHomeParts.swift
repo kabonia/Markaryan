@@ -264,7 +264,7 @@ struct LiveHomeHero: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .shadow(color: Theme.cardShadow, radius: 8, y: 4)
         }
         .padding(14)

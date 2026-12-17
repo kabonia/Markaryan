@@ -15,8 +15,17 @@ struct MaketIcon: View {
     var size: CGFloat = 56
 
     var body: some View {
+        if let glass = GlassIcon.name(forAsset: asset) {
+            // «Стекло»: стеклянная плитка набора вместо гипсовой подставки.
+            GlassIconImage(name: glass, size: size, radius: size * 0.28)
+        } else {
+            gypsumIcon
+        }
+    }
+
+    private var gypsumIcon: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-        ZStack {
+        return ZStack {
             shape.fill(Theme.gypsum)
             if UIImage(named: asset) != nil {
                 Image(asset).resizable().interpolation(.high).scaledToFit()
@@ -180,56 +189,10 @@ struct MaketButton: View {
 
 // MARK: Ника
 
-/// Капсула «Спросить Нику» внизу справа: шар и подпись. Касание — панель разговора, помощник слушает.
-/// Пока капсула видна, плавающий шар помощника прячется.
+/// Место шара Ники внизу справа (раньше — капсула «Спросить Нику»). Капсулы и подписи больше нет: шар Ники один
+/// на всех экранах (`NikaFloatingOrb` в окне помощника) и, пока его не двигали, встаёт сюда — над листом экрана.
 struct NikaCapsule: View {
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-    @ObservedObject private var memory = AssistantMemory.shared
-    @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
-    @ObservedObject private var consent = AIConsent.shared
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            VoiceOrbButton.openVoice()
-        } label: {
-            HStack(spacing: 10) {
-                VoiceOrb(size: 30, listening: bus.assistantListening || voice.isSpeaking,
-                         level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                    .frame(width: 34, height: 34)
-                    .saturation(consent.record?.granted == false ? 0 : 1)
-                Group {
-                    if bus.assistantListening { Text("Слушаю…") } else { title }
-                }
-                .font(.callout.weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .padding(.leading, 8).padding(.trailing, 18)
-            .frame(minHeight: 50)
-            .background(Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.95))
-        .background { AssistantOrbProbe() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(title)
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-    }
-
-    /// «Спросить Нику» / «Спросить Макса» / своё имя — «Спросить помощника»; ИИ выключен — «Ника недоступна».
-    private var title: Text {
-        if consent.record?.granted == false { return Text("Ника недоступна") }
-        switch AssistantNameForm.of(customName: memory.customName, voice: voiceGender) {
-        case .nika: return Text("Спросить Нику")
-        case .max: return Text("Спросить Макса")
-        case .custom: return Text("Спросить помощника")
-        }
-    }
+    var body: some View { NikaOrbSlot() }
 }
 
 // MARK: Шапка экранов объекта и комнаты
@@ -259,7 +222,7 @@ struct MaketTopBar<Menu: View>: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
@@ -270,7 +233,7 @@ struct MaketTopBar<Menu: View>: View {
                     .font(.headline.weight(.bold))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 48, height: 48)
-                    .background(Theme.panel, in: Circle())
+                    .glassPanel(in: Circle(), chip: true)
                     .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
@@ -284,7 +247,7 @@ struct MaketTopBar<Menu: View>: View {
                 .font(.headline.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 48)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         }
@@ -331,7 +294,7 @@ struct MaketSegments<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(Theme.panel, in: Capsule())
+        .glassPanel(in: Capsule(), chip: true)
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
@@ -684,6 +647,8 @@ struct MaketLayout {
                                 height: room.plan.ceilingHeight))
                 placed.insert(room.id)
             }
+            // Другие этажи этого дома в ряд не выкладываем: макет — план одного этажа (первого), как на доске.
+            for room in apartment.rooms { placed.insert(room.id) }
         }
         // Остальные комнаты — в ряд справа, с зазором.
         var cursor = out.flatMap(\.outline).map(\.x).max().map { $0 + 0.8 } ?? 0
@@ -701,6 +666,17 @@ struct MaketLayout {
     }
 
     var isEmpty: Bool { rooms.isEmpty }
+
+    /// Площадь контура, м².
+    static func area(_ outline: [PlanPoint]) -> Double {
+        guard outline.count >= 3 else { return 0 }
+        var total = 0.0
+        for i in outline.indices {
+            let a = outline[i], b = outline[(i + 1) % outline.count]
+            total += a.x * b.y - b.x * a.y
+        }
+        return abs(total) / 2
+    }
 }
 
 /// Гипсовый макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
@@ -737,7 +713,7 @@ struct MaketModelView: View {
             ZStack {
                 Canvas { context, _ in draw(context, projection) }
                 if showChips {
-                    ForEach(layout.rooms.filter { chipIDs?.contains($0.id) ?? true }) { room in
+                    ForEach(visibleChips(projection)) { room in
                         chip(room, at: projection.point(room.label, z: 0))
                     }
                 }
@@ -756,6 +732,31 @@ struct MaketModelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(threeD ? "Макет квартиры в 3D" : "План квартиры"))
+    }
+
+    /// Ярлыки без наложений: выбранная комната первой, затем крупные; ярлык, который налез бы на уже
+    /// поставленный, не показываем (а не сокращаем подпись).
+    private func visibleChips(_ projection: MaketProjection) -> [MaketLayout.Room] {
+        let candidates = layout.rooms.filter { (chipIDs?.contains($0.id) ?? true) || $0.id == selected }
+        let ordered = candidates.sorted { a, b in
+            if a.id == selected { return true }
+            if b.id == selected { return false }
+            return MaketLayout.area(a.outline) > MaketLayout.area(b.outline)
+        }
+        var taken: [CGRect] = []
+        var out: [MaketLayout.Room] = []
+        for room in ordered {
+            let name = captions[room.id] ?? rooms.first { $0.id == room.id }?.name ?? room.name.tr
+            let width = CGFloat(name.count) * (compactChips ? 7.2 : 8.6) + (compactChips ? 44 : 54)
+            let height: CGFloat = (compactChips ? 30 : 36) + (threeD ? 0 : 12)
+            let at = projection.point(room.label, z: 0)
+            let rect = CGRect(x: at.x - width / 2, y: at.y - (compactChips ? 22 : 30) - height, width: width, height: height + 14)
+                .insetBy(dx: -3, dy: -2)
+            if taken.contains(where: { $0.intersects(rect) }) { continue }
+            taken.append(rect)
+            out.append(room)
+        }
+        return out
     }
 
     private var rotate: some Gesture {
@@ -779,11 +780,14 @@ struct MaketModelView: View {
                 context.stroke(path, with: .color(Theme.Model.cable.opacity(0.85)), lineWidth: 3.2)
             }
         }
-        guard threeD else { return }
+        guard threeD else {
+            drawDimensions(context, p)
+            return
+        }
         // Стены: от дальних к ближним.
         var faces: [(depth: Double, path: Path, lit: Bool, top: Path)] = []
         for room in layout.rooms {
-            let h = min(room.height, 3) * 0.42
+            let h = min(room.height, 3) * 0.8
             let pts = room.outline
             for i in pts.indices {
                 let a = pts[i], b = pts[(i + 1) % pts.count]
@@ -805,6 +809,38 @@ struct MaketModelView: View {
         }
     }
 
+    /// Размеры плана (2D): общая ширина сверху и длина слева — тонкие линии с засечками и подписью в метрах.
+    private func drawDimensions(_ context: GraphicsContext, _ p: MaketProjection) {
+        let all = layout.rooms.flatMap(\.outline)
+        guard let minX = all.map(\.x).min(), let maxX = all.map(\.x).max(),
+              let minY = all.map(\.y).min(), let maxY = all.map(\.y).max(), maxX - minX > 0.5, maxY - minY > 0.5 else { return }
+        let a = p.point(PlanPoint(x: minX, y: minY), z: 0)
+        let b = p.point(PlanPoint(x: maxX, y: minY), z: 0)
+        let c = p.point(PlanPoint(x: minX, y: maxY), z: 0)
+        let color = Theme.Model.cable.opacity(0.7)
+        var top = Path()
+        top.move(to: CGPoint(x: a.x, y: a.y - 18)); top.addLine(to: CGPoint(x: b.x, y: b.y - 18))
+        top.move(to: CGPoint(x: a.x, y: a.y - 24)); top.addLine(to: CGPoint(x: a.x, y: a.y - 12))
+        top.move(to: CGPoint(x: b.x, y: b.y - 24)); top.addLine(to: CGPoint(x: b.x, y: b.y - 12))
+        context.stroke(top, with: .color(color), lineWidth: 1)
+        var left = Path()
+        left.move(to: CGPoint(x: a.x - 18, y: a.y)); left.addLine(to: CGPoint(x: c.x - 18, y: c.y))
+        left.move(to: CGPoint(x: a.x - 24, y: a.y)); left.addLine(to: CGPoint(x: a.x - 12, y: a.y))
+        left.move(to: CGPoint(x: c.x - 24, y: c.y)); left.addLine(to: CGPoint(x: c.x - 12, y: c.y))
+        context.stroke(left, with: .color(color), lineWidth: 1)
+        let width = Text(Units.length(maxX - minX, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
+        let depth = Text(Units.length(maxY - minY, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
+        let topMid = CGPoint(x: (a.x + b.x) / 2, y: a.y - 18)
+        context.fill(Path(roundedRect: CGRect(x: topMid.x - 26, y: topMid.y - 8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        context.draw(width, at: topMid)
+        var rotated = context
+        let leftMid = CGPoint(x: a.x - 18, y: (a.y + c.y) / 2)
+        rotated.translateBy(x: leftMid.x, y: leftMid.y)
+        rotated.rotate(by: .degrees(-90))
+        rotated.fill(Path(roundedRect: CGRect(x: -26, y: -8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        rotated.draw(depth, at: .zero)
+    }
+
     @ViewBuilder private func chip(_ room: MaketLayout.Room, at point: CGPoint) -> some View {
         let info = rooms.first { $0.id == room.id }
         let on = selected == room.id
@@ -813,10 +849,19 @@ struct MaketModelView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
-                Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                    .font((compactChips ? Font.caption : Font.subheadline).weight(.bold))
-                    .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(captions[room.id] ?? info?.name ?? room.name.tr)
+                        .font((compactChips ? Font.caption : Font.subheadline).weight(.bold))
+                        .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
+                        .lineLimit(1)
+                    // На плане (2D) — площадь под названием, как на макете.
+                    if !threeD && captions[room.id] == nil {
+                        Text(Units.area(MaketLayout.area(room.outline), digits: 1))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(on ? Theme.onSelectedChip.opacity(0.8) : Theme.Day.muted)
+                            .lineLimit(1)
+                    }
+                }
             }
             .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
@@ -857,7 +902,7 @@ struct MaketProjection {
         center = PlanPoint(x: ((xs.min() ?? 0) + (xs.max() ?? 1)) / 2, y: ((ys.min() ?? 0) + (ys.max() ?? 1)) / 2)
         var raw: [CGPoint] = []
         for room in layout.rooms {
-            let h = min(room.height, 3) * 0.42
+            let h = min(room.height, 3) * 0.8
             for point in room.outline {
                 raw.append(project(point, z: 0))
                 if threeD { raw.append(project(point, z: h)) }
@@ -887,7 +932,8 @@ struct MaketProjection {
         let r = rotated(p)
         if threeD {
             let u = (r.x - r.y) * 0.866
-            let v = (r.x + r.y) * 0.5 - z * 1.15
+            // Изометрия ~40° сверху: высота стен видна, пол не сплющен в полоску.
+            let v = (r.x + r.y) * 0.58 - z * 0.95
             return CGPoint(x: u, y: v)
         }
         return CGPoint(x: r.x, y: r.y)
@@ -1023,27 +1069,8 @@ extension MaketRoomInfo {
     }
 }
 
-/// Ника круглым шаром 52 pt — на экранах с плавающими кнопками действий (вместо капсулы).
+/// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не
+/// двигали, он встаёт сюда, рядом с кнопками, а не на них.
 struct NikaOrbButton: View {
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            VoiceOrbButton.openVoice()
-        } label: {
-            VoiceOrb(size: 40, listening: bus.assistantListening || voice.isSpeaking,
-                     level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                .frame(width: 52, height: 52)
-                .background(Theme.panel, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .background { AssistantOrbProbe() }
-        .accessibilityLabel(Text("Помощник"))
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-    }
+    var body: some View { NikaOrbSlot() }
 }

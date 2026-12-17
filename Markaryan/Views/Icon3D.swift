@@ -191,3 +191,104 @@ struct Icon3DImage: View {
         }
     }
 }
+
+// MARK: - Стеклянный набор «Стекло»
+
+/// Стеклянные значки (`Assets.xcassets/GlassIcons/glass-<имя>`, 400×400): матовая стеклянная пластина с предметом из
+/// белого и мятного стекла. На каждую картинку `i3d_…` — своя стеклянная, плюс частые SF Symbols без 3D‑картинки.
+/// Картинка — плитка целиком: подложка‑градиент под ней не нужна (`GlassIconImage`).
+enum GlassIcon {
+    /// `i3d_…` → `glass-…`.
+    static let byAsset: [String: String] = [
+        "i3d_scan": "glass-scan", "i3d_house_scan": "glass-housescan", "i3d_photo_measure": "glass-photomeasure",
+        "i3d_tape": "glass-ruler", "i3d_dims": "glass-ruler", "i3d_plan": "glass-draw", "i3d_trace": "glass-draw",
+        "i3d_plan_image": "glass-planfoto", "i3d_photo_design": "glass-dphoto", "i3d_template": "glass-template",
+        "i3d_docs": "glass-docs", "i3d_photo3d": "glass-photo3d", "i3d_acceptance": "glass-shield",
+        "i3d_quote_check": "glass-quotecheck", "i3d_receipt": "glass-receipt", "i3d_gallery": "glass-photo",
+        "i3d_walk": "glass-tour", "i3d_360": "glass-tour", "i3d_ai": "glass-ai", "i3d_finish": "glass-finish",
+        "i3d_estimate": "glass-smeta", "i3d_full_estimate": "glass-fullestimate", "i3d_house": "glass-house",
+        "i3d_studio": "glass-studio", "i3d_facade_site": "glass-facadesite", "i3d_facade": "glass-facade",
+        "i3d_magic": "glass-magic", "i3d_parcel": "glass-parcel", "i3d_apartment": "glass-apartment",
+        "i3d_reel": "glass-reel", "i3d_roller": "glass-roller", "i3d_materials": "glass-mats", "i3d_slab": "glass-slab",
+        "i3d_cart": "glass-cart", "i3d_calculator": "glass-calc", "i3d_box": "glass-box", "i3d_count": "glass-count",
+        "i3d_bag": "glass-bag", "i3d_folder": "glass-folder", "i3d_voice": "glass-voice", "i3d_hammer": "glass-hammer",
+        "i3d_passport": "glass-passport", "i3d_photo_diary": "glass-photo", "i3d_journal": "glass-journal",
+        "i3d_piles": "glass-piles", "i3d_masonry": "glass-masonry", "i3d_screed": "glass-screed",
+        "i3d_plaster": "glass-plaster", "i3d_tiles": "glass-tiles", "i3d_rebar": "glass-rebar",
+        "i3d_concrete": "glass-concrete", "i3d_drywall": "glass-drywall", "i3d_insulation": "glass-insulation",
+        "i3d_fence": "glass-fence", "i3d_metal": "glass-metal",
+    ]
+
+    /// Частые SF Symbols без 3D‑картинки, у которых есть понятная стеклянная.
+    static let bySymbol: [String: String] = [
+        "cart": "glass-cart", "doc.text": "glass-smeta", "doc.text.fill": "glass-smeta",
+        "calendar": "glass-cal", "calendar.badge.clock": "glass-cal",
+        "person.2": "glass-crew", "person.2.fill": "glass-crew", "person.3": "glass-team", "person.3.fill": "glass-team",
+        "creditcard": "glass-pay", "creditcard.fill": "glass-pay", "banknote": "glass-pay", "banknote.fill": "glass-pay",
+        "paperplane": "glass-send", "paperplane.fill": "glass-send", "square.and.arrow.up": "glass-send",
+        "camera": "glass-photo", "camera.fill": "glass-photo", "photo": "glass-photo", "photo.fill": "glass-photo",
+        "photo.on.rectangle": "glass-photo", "archivebox": "glass-archive", "archivebox.fill": "glass-archive",
+        "checkmark.shield": "glass-shield", "cube": "glass-studio", "sofa": "glass-finish", "sofa.fill": "glass-finish",
+        "mic": "glass-voice", "mic.fill": "glass-voice", "doc.on.doc": "glass-docs", "doc.on.doc.fill": "glass-docs",
+        "square.on.square": "glass-variants", "rectangle.on.rectangle": "glass-variants",
+        "camera.viewfinder": "glass-photo", "list.bullet.rectangle": "glass-passport",
+        "clock.arrow.circlepath": "glass-journal", "chart.line.uptrend.xyaxis": "glass-pay",
+    ]
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var present: [String: Bool] = [:]
+
+    /// Стеклянная картинка для `i3d_…` (или уже `glass-…`), если стиль включён и картинка есть в каталоге
+    /// (проверка кэшируется).
+    static func name(forAsset asset: String) -> String? {
+        guard GlassStyle.on else { return nil }
+        guard let name = byAsset[asset] ?? (asset.hasPrefix("glass-") ? asset : nil) else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = present[name] { return known ? name : nil }
+        let found = UIImage(named: name) != nil
+        present[name] = found
+        return found ? name : nil
+    }
+
+    /// Стеклянная картинка для плитки с SF Symbol размера `size`; мельче `Icon3D.minSize` — нет (там символ).
+    static func name(forSymbol symbol: String, size: CGFloat) -> String? {
+        guard GlassStyle.on, size >= Icon3D.minSize else { return nil }
+        if let direct = bySymbol[symbol] { return name(forAsset: direct) }
+        guard let asset = Icon3D.assets[symbol] else { return nil }
+        return name(forAsset: asset)
+    }
+}
+
+/// Стеклянная плитка набора: картинка целиком (пластина с предметом), углы срезаны скруглением плитки, белая кромка
+/// и мягкая тень. Чуть сочнее исходника (насыщенность 1,25, контраст 1,07), вечером приглушена (×0,78), чтобы не
+/// светилась на тёмном. Касания не ловит.
+struct GlassIconImage: View {
+    let name: String
+    var size: CGFloat = 52
+    /// Скругление; по умолчанию — как у плиток приложения (17 на 52 pt).
+    var radius: CGFloat? = nil
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius ?? size * 17 / 52, style: .continuous)
+        let dark = scheme == .dark
+        Image(name)
+            .resizable()
+            .interpolation(.high)
+            .antialiased(true)
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .scaleEffect(1.035)
+            .saturation(dark ? 1.15 : 1.25)
+            .contrast(dark ? 1.06 : 1.07)
+            .colorMultiply(dark ? Color(white: 0.78) : Color.white)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(dark ? 0.08 : 0.75), lineWidth: max(0.5, size / 64)))
+            .shadow(color: dark ? Color.black.opacity(0.45) : Color(red: 0.118, green: 0.275, blue: 0.216).opacity(0.16),
+                    radius: size * 0.14, x: 0, y: size * 0.1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
