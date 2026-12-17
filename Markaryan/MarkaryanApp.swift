@@ -382,6 +382,7 @@ struct LaunchGateView: View {
                 #if DEBUG
                 if let route = ScreenshotRoute.current, ScreenshotRoute.tab == nil {
                     NavigationStack { ScreenshotRoute.screen(route) }
+                        .onAppear { AppearanceCenter.shared.mode = ScreenshotRoute.evening ? .evening : .day }
                 } else {
                     mainApp.onAppear { if let tab = ScreenshotRoute.tab { store.tab = tab } }
                 }

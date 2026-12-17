@@ -4,7 +4,14 @@ import SwiftUI
 /// Debug-only: opens one screen straight away for automated screenshots in CI.
 /// Launch with `-screenshotRoute <route>` (and `-onboardingCompleted YES`).
 enum ScreenshotRoute {
-    static var current: String? { UserDefaults.standard.string(forKey: "screenshotRoute") }
+    /// Маршрут снимка. «evening:маршрут» — тот же экран в теме «Эспрессо» (файл снимка — «evening-маршрут»).
+    static var current: String? {
+        guard let raw = UserDefaults.standard.string(forKey: "screenshotRoute") else { return nil }
+        return raw.hasPrefix(eveningPrefix) ? String(raw.dropFirst(eveningPrefix.count)) : raw
+    }
+    private static let eveningPrefix = "evening:"
+    /// Снимок просили в «Эспрессо». Обычный маршрут снимается в «Шёлке» — тема не зависит от прошлого запуска.
+    static var evening: Bool { (UserDefaults.standard.string(forKey: "screenshotRoute") ?? "").hasPrefix(eveningPrefix) }
 
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
     /// Квартира для прогулки «в квартире» (12 этаж, Сочи, двор): первый этаж примера без лестницы на второй этаж —
