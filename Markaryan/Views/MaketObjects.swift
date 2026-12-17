@@ -51,6 +51,8 @@ struct MaketObjectsView: View {
     @State private var archiving: ProjectWorkspace?
     @State private var deleting: ProjectWorkspace?
     @State private var renaming: ProjectWorkspace?
+    /// «Сканы и планы» объекта (или «Без объекта»).
+    @State private var library: UUID?
 
     private var active: ProjectWorkspace? {
         guard store.inObject, let id = store.activeProjectID else { return nil }
@@ -70,9 +72,14 @@ struct MaketObjectsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header.id("objectsTop").maketAppear(0)
-                if active != nil {
+                if let active {
                     // Всё про открытый объект: макет и ход ремонта, действия, «Сейчас на объекте», «Дальше», «Всё для объекта».
-                    LiveHomeView(part: .object, belowHero: active.map { AnyView(actions($0)) })
+                    LiveHomeView(part: .object, belowHero: AnyView(actions(active)))
+                    plansRow(active)
+                }
+                // «Без объекта»: сканы и планы, сделанные без выбранного объекта, — видно, можно открыть и перенести.
+                if showsLoose {
+                    MaketLooseWorkCard { library = AppStore.looseWorkID }.maketAppear(2)
                 }
                 if !others.isEmpty {
                     sectionTitle("Другие объекты").padding(.top, 10)
@@ -103,6 +110,7 @@ struct MaketObjectsView: View {
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         .navigationDestination(isPresented: $showArchive) { MaketObjectArchiveView() }
         .navigationDestination(isPresented: $showObject) { ObjectScreenView() }
+        .navigationDestination(item: $library) { MaketPlanLibraryView(workspaceID: $0) }
         .sheet(isPresented: $sharing) { ExportSendSheet(planID: nil) }
         .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .deleteProjectSheet(item: $deleting)
@@ -225,6 +233,7 @@ struct MaketObjectsView: View {
         .onTapGesture { open(workspace) }
         .contextMenu {
             Button { open(workspace) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
+            Button { library = workspace.id } label: { Label("Сканы и планы", systemImage: "square.stack.3d.up") }
             Button { newName = workspace.displayName; renaming = workspace } label: { Label("Переименовать", systemImage: "pencil") }
             Button { archiving = workspace } label: { Label("В архив", systemImage: "archivebox") }
             Button(role: .destructive) { deleting = workspace } label: { Label("Удалить", systemImage: "trash") }
@@ -321,6 +330,19 @@ struct MaketObjectsView: View {
             }
         }
         withAnimation(MaketMotion.appear) { archive.archive(workspace.id) }
+    }
+
+    // MARK: Сканы и планы, «Без объекта»
+
+    /// «Без объекта» видно, когда там что‑то лежит или когда сейчас работаем без объекта.
+    private var showsLoose: Bool {
+        store.activeProjectID == AppStore.looseWorkID || !store.plans(in: AppStore.looseWorkID).isEmpty
+    }
+
+    private func plansRow(_ workspace: ProjectWorkspace) -> some View {
+        let plans = store.plans(in: workspace.id)
+        let detail = plans.isEmpty ? "сканов и планов пока нет" : PlanCounts.summary(plans) + " · " + "объединить, перенести, удалить".tr
+        return row(icon: "scan", title: "Сканы и планы", detail: detail) { library = workspace.id }
     }
 
     // MARK: По коду и архив

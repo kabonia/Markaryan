@@ -644,6 +644,8 @@ struct RootView: View {
         // «Отменить» после удаления и быстрых отметок; «Итог разговора» после звонка; итог восстановления копии.
         .modifier(RootHosts())
         .onChange(of: store.planToOpen) { _, id in if id != nil { store.tab = 2 } }
+        // Скан или план сделан без объекта — «Куда сохранить?» (объект, новый объект или оставить «Без объекта»).
+        .modifier(PlanSaveWhereHost())
         // Помощник открывает функцию с главной (там общий пульт функций).
         .onChange(of: helper.pendingFeature) { _, id in if id != nil { store.tab = 0 } }
         .onChange(of: store.apartmentToOpen) { _, id in if id != nil { store.tab = 2 } }
