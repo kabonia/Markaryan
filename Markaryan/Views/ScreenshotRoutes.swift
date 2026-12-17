@@ -467,6 +467,10 @@ enum ScreenshotRoute {
         } else if route == "tiles-wow" {
             let _ = (TileFX.debugGloss = 0.42)
             TilesWowShowcase()
+        } else if route.hasPrefix("clarity-kit") {
+            // Витрина «набора понятности» (MaketClarity.swift): «clarity-kit» — всё подряд; «clarity-kit-choice», «-switch»,
+            // «-tools», «-rows», «-hints», «-next», «-overlay», «-camera» — один раздел во весь экран.
+            MaketClarityGallery(section: route == "clarity-kit" ? nil : String(route.dropFirst("clarity-kit-".count)))
         } else if route == "house-rooms-1" {
             NavigationStack { HouseFromRoomsView(demo: true, startStep: 1) }
         } else if route == "house-rooms-2" {
