@@ -570,11 +570,46 @@ final class FeatureScan {
         guard coverage >= 0.4 else { return }
         let middle = (e.s0 + e.s1) / 2
         let rect = PlanRect(center: side.point(middle, offset: wall.d0 - depth / 2), width: e.width, depth: depth, rotation: wall.rotation)
+        // Зеркало: за стеной лидар видит отражение комнаты — плоская грань в нём (отражение человека со сканом) не ниша.
+        guard !mirrored(w, s0: e.s0, s1: e.s1, h0: e.h0, h1: e.h1) else { return }
         // Большая «ниша» на высоте подоконника может оказаться окном, которого не увидел скан.
         let feature = PlanFeature(kind: .niche, wall: side.number, center: rect.center, rotation: wall.rotation, width: e.width, depth: depth,
                                   height: e.tall, bottom: e.h0, source: .lidar, confidence: min(1, coverage) * min(1, e.area / 0.15),
                                   needsCheck: coverage < 0.6 || e.width * e.tall > 0.6)
         bodies.append(Body(feature: feature, rect: rect, support: e.area))
+    }
+
+    /// Поверхности комнаты (кроме пола и потолка) и всё, что за её стенами, — для проверки зеркал; собираются один раз,
+    /// когда понадобятся.
+    private lazy var mirrorData: (room: ScanMirrors.Room, outside: [SurfacePoint]) = {
+        var inRoom: [SurfacePoint] = [], outside: [SurfacePoint] = []
+        for p in points {
+            let point = SurfacePoint(p: SIMD3(p.x, p.y, p.h), n: SIMD3(p.nx, p.ny, p.nz), a: p.a)
+            if !p.inside { outside.append(point) } else if abs(p.nz) < 0.85 { inRoom.append(point) }
+        }
+        return (ScanMirrors.Room(inRoom), outside)
+    }()
+
+    /// За местом стены `s0…s1`, `h0…h1` — отражение комнаты (зеркало), а не углубление: боковых откосов нет, а то, что
+    /// видно за стеной, после отражения ложится на поверхности комнаты (`ScanMirrors.reflection`).
+    private func mirrored(_ w: Int, s0: Double, s1: Double, h0: Double, h1: Double) -> Bool {
+        let wall = walls[w], side = wall.side
+        guard !side.isPartition else { return false }
+        let o = side.start + side.normal * wall.d0
+        let plane = ScanMirrors.Plane(origin: SIMD3(o.x, o.y, 0), along: SIMD3(side.direction.x, side.direction.y, 0),
+                                      normal: SIMD3(side.normal.x, side.normal.y, 0))
+        var samples: [WallSample] = []
+        for p in points {
+            let sample = plane.sample(SurfacePoint(p: SIMD3(p.x, p.y, p.h), n: SIMD3(p.nx, p.ny, p.nz), a: p.a))
+            guard sample.s >= s0 - 0.5, sample.s <= s1 + 0.5, sample.h >= h0 - 0.5, sample.h <= h1 + 0.5,
+                  sample.r >= -0.7, sample.r <= 0.45 else { continue }
+            samples.append(sample)
+        }
+        let sides = ScanMirrors.reveals(samples, from: s0, to: s1, bottom: h0, top: h1, sill: false, reach: 0.15)
+        guard sides.left?.real != true, sides.right?.real != true else { return false }
+        let data = mirrorData
+        return ScanMirrors.reflection(data.outside, plane: plane, s0: s0, s1: s1, h0: h0, h1: h1, room: data.room)
+            .mirror(share: ScanMirrors.voidShare, matched: ScanMirrors.voidMatched)
     }
 
     /// Низ короба на потолке (или балки, перепада потолка) прямо над верхом детали у стены: горизонталь вниз в 20 см

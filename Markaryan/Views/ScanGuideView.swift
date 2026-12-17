@@ -616,6 +616,55 @@ struct ScanShutterButton: View {
     }
 }
 
+/// Чипы «что уже снято», как в макете скана: «Стены 3 из 4», «Окно», «Дверь» — зелёные с галочкой, когда есть.
+struct ScanProgressChips: View {
+    let walls: Int
+    let windows: Int
+    let doors: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            chip(String(format: "Стены %lld из %lld".tr, walls, max(4, walls)), done: walls >= 4)
+            chip("Окно".tr, done: windows > 0)
+            chip("Дверь".tr, done: doors > 0)
+        }
+    }
+
+    private func chip(_ text: String, done: Bool) -> some View {
+        HStack(spacing: 5) {
+            if done { Image(systemName: "checkmark").font(.caption2.weight(.heavy)) }
+            Text(text).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(done ? Color(red: 0.48, green: 0.94, blue: 0.74) : Color.white.opacity(0.75))
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .background(done ? Color(red: 0.24, green: 0.86, blue: 0.59).opacity(0.18) : Color.white.opacity(0.1), in: Capsule())
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: done)
+    }
+}
+
+/// Малая круглая кнопка у затвора («Деталь», «Назад»): стеклянный круг и подпись под ним.
+struct ScanSmallControl: View {
+    let title: String
+    let icon: String
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.12), in: Circle())
+                Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+            }
+            .frame(width: 96)
+            .opacity(disabled ? 0.45 : 1)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .disabled(disabled)
+    }
+}
+
 /// Широкая стеклянная кнопка HUD («Шаг назад», «Следующая комната»): тёмное стекло и белая подпись.
 struct ScanHUDButton: View {
     let title: String

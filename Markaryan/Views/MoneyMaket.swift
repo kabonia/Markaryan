@@ -87,157 +87,244 @@ extension CGImagePropertyOrientation {
 
 // MARK: Сводка «Деньги»
 
-/// Верх вкладки «Деньги»: потрачено из сметы и идём ли по плану, разбивка по крупным статьям, четыре плитки
-/// (смета, закупка, чеки, платежи) и «Ближайшее» — платежи по датам.
+/// Верх вкладки «Деньги» по макету: «Потрачено» из сметы с отметкой плана на сегодня и тремя крупными статьями,
+/// четыре плитки (смета, закупка, чеки, платежи) и «Ближайшее» — платежи по датам и что купить.
 struct MoneyMaketHeader: View {
     @EnvironmentObject private var store: AppStore
-    @State private var opened: PaymentStage?
+    @Binding var route: MoneyRoute?
+    @State private var list: ShoppingList?
+
+    /// Сколько по плану должно быть потрачено к сегодняшнему дню: этапы оплаты с датой до сегодня включительно.
+    private var planToDate: Double? {
+        let stages = store.paymentStages
+        guard stages.contains(where: { $0.due != nil }) else { return nil }
+        let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
+        let today = Calendar.current.startOfDay(for: Date())
+        let sum = stages.enumerated().reduce(0.0) { total, pair in
+            guard let due = pair.element.due, Calendar.current.startOfDay(for: due) <= today, pair.offset < amounts.count else { return total }
+            return total + amounts[pair.offset]
+        }
+        return sum > 0 ? sum : nil
+    }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            hero.maketAppear(1)
+            tiles.maketAppear(2)
+            nearest.maketAppear(3)
+        }
+        .task(id: store.activeProjectID) {
+            guard let id = store.activeProjectID else { list = nil; return }
+            list = ShoppingListStore().load(id.uuidString)
+        }
+    }
+
+    // MARK: Потрачено
+
+    private var hero: some View {
         let planned = store.budgetPlanned
         let spent = store.budgetActual
         let over = planned > 0 && spent > planned
-        VStack(alignment: .leading, spacing: 14) {
+        let plan = planToDate
+        let ahead = plan.map { spent > $0 * 1.05 } ?? false
+        return Button { route = .smeta(.positions) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Потрачено").font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
+                HStack(alignment: .center) {
+                    Text("Потрачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 6)
                     if planned > 0 {
-                        MaketStatusPill(title: over ? "перерасход" : "укладываемся", status: over ? .problem : .done)
+                        MaketStatusPill(title: over ? "перерасход" : (ahead ? "быстрее плана" : "укладываемся · запас цел"),
+                                        status: over ? .problem : (ahead ? .progress : .done))
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(spent > 0 ? LiveHomeMoney.short(spent) : "—").font(.largeTitle.weight(.heavy))
-                        .foregroundStyle(over ? Theme.danger : Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    MaketCountUp(value: spent, format: { $0 > 0 ? LiveHomeMoney.short($0) : "0 ₽" }).font(.system(size: 34, weight: .heavy)).tracking(-0.8)
+                        .foregroundStyle(over ? Theme.danger : Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                     if planned > 0 {
-                        Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3).foregroundStyle(Theme.muted)
+                        Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3.weight(.medium))
+                            .foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
                 if planned > 0 {
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.track)
-                            Capsule().fill(over ? Theme.danger : Theme.accent)
-                                .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                    HStack(spacing: 10) {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.track)
+                                Capsule().fill(over ? Theme.danger : Theme.accent)
+                                    .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                                    .maketFill(progress: 1)
+                                if let plan {
+                                    RoundedRectangle(cornerRadius: 1.5).fill(Theme.ink).frame(width: 3, height: 20)
+                                        .offset(x: max(0, proxy.size.width * CGFloat(min(plan / planned, 1)) - 1.5))
+                                }
+                            }
+                        }
+                        .frame(height: 10)
+                        if let plan {
+                            Text("| " + String(format: "план %@".tr, LiveHomeMoney.short(plan)))
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
                         }
                     }
-                    .frame(height: 10)
                     breakdown
+                } else {
+                    Text("Добавьте смету или статьи бюджета — здесь будет видно, идём ли по плану.")
+                        .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
             }
-            .padding(18).softCard(radius: 26)
-            tiles
-            nearest
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 26)
         }
-        .navigationDestination(item: $opened) { PaymentDetailView(stageID: $0.id) }
+        .buttonStyle(MaketPressStyle())
     }
 
     /// Три крупные статьи: потрачено из плана.
     private var breakdown: some View {
         let items = store.budgetItems.filter { $0.included && $0.planned > 0 }.sorted { $0.planned > $1.planned }.prefix(3)
-        return HStack(alignment: .top, spacing: 12) {
-            ForEach(Array(items)) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
-                    Text(LiveHomeMoney.short(item.actual)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.track)
-                            Capsule().fill(item.actual > item.planned ? Theme.danger : Theme.accent.opacity(0.7))
-                                .frame(width: proxy.size.width * CGFloat(min(item.actual / item.planned, 1)))
+        return VStack(spacing: 10) {
+            Divider().overlay(Theme.hairline)
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(items)) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            MaketCountUp(value: item.actual, format: { LiveHomeMoney.short($0) }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                            Text(String(format: "из %@".tr, LiveHomeMoney.short(item.planned))).font(.caption2).foregroundStyle(Theme.muted)
                         }
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.track)
+                                Capsule().fill(item.actual > item.planned ? Theme.danger : Theme.accent.opacity(0.7))
+                                    .frame(width: proxy.size.width * CGFloat(min(item.actual / item.planned, 1)))
+                                    .maketFill(progress: 1)
+                            }
+                        }
+                        .frame(height: 5)
                     }
-                    .frame(height: 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 4)
     }
+
+    // MARK: Четыре входа
 
     private var tiles: some View {
         let stages = store.paymentStages
         let paid = stages.filter { store.paymentPaid($0) != nil }.count
-        let list = store.activeProjectID.flatMap { ShoppingListStore().load($0.uuidString) }
-        let bought = list?.items.filter { $0.status == .bought }.count ?? 0
-        return HStack(spacing: 8) {
-            Button { MoneyHubSection.estimate.open(in: store) } label: {
-                tile("Смета", value: store.budgetPlanned > 0 ? LiveHomeMoney.short(store.budgetPlanned) : "—", symbol: "doc.text")
-            }
-            NavigationLink { PurchaseMaketView() } label: {
-                tile("Закупка", value: (list?.items.isEmpty ?? true) ? "—" : String(format: "%lld из %lld".tr, bought, list?.items.count ?? 0), symbol: "bag")
-            }
-            NavigationLink { ReceiptsMaketView() } label: {
-                tile("Чеки", value: "\(store.objectMoney.receipts.count)", symbol: "doc.plaintext")
-            }
-            Button { MoneyHubSection.payments.open(in: store) } label: {
-                tile("Платежи", value: stages.isEmpty ? "—" : String(format: "%lld из %lld".tr, paid, stages.count), symbol: "banknote")
-            }
+        let items = list?.items ?? []
+        let bought = items.filter { $0.status == .bought }.count
+        let positions = store.budgetItems.filter(\.included).count
+        return HStack(spacing: 7) {
+            tile("Смета", value: positions == 0 ? "—" : String(format: "статей: %lld".tr, positions), symbol: "doc.text") { route = .smeta(.positions) }
+            tile("Закупка", value: items.isEmpty ? "—" : String(format: "%lld из %lld".tr, bought, items.count), symbol: "bag") { route = .shopping }
+            tile("Чеки", value: "\(store.objectMoney.receipts.count)", symbol: "list.bullet.rectangle.portrait") { route = .receipts }
+            tile("Платежи", value: stages.isEmpty ? "—" : String(format: "%lld из %lld".tr, paid, stages.count), symbol: "banknote") { route = .payments }
         }
-        .buttonStyle(PremiumCardPressStyle())
     }
 
-    private func tile(_ title: String, value: String, symbol: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                .frame(width: 40, height: 40).background(Theme.accentTint, in: Circle())
-            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            Text(value).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+    private func tile(_ title: String, value: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
+                    .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
+                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                Text(value).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .padding(.vertical, 11).padding(.horizontal, 4).frame(maxWidth: .infinity).softCard(radius: 20)
         }
-        .padding(.vertical, 12).frame(maxWidth: .infinity).softCard(radius: 22)
+        .buttonStyle(MaketPressStyle())
     }
 
-    /// Ближайшие неоплаченные этапы: с датой — по дате, без даты — после.
-    @ViewBuilder private var nearest: some View {
+    // MARK: Ближайшее
+
+    private enum Next: Identifiable {
+        case payment(PaymentStage, Double)
+        case buy(String, Int, Double)
+
+        var id: String {
+            switch self {
+            case .payment(let stage, _): return stage.id.uuidString
+            case .buy: return "buy"
+            }
+        }
+    }
+
+    private var nextItems: [Next] {
         let stages = store.paymentStages
         let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
         let open = stages.enumerated().filter { store.paymentPaid($0.element) == nil }
-            .sorted { ($0.element.due ?? .distantFuture) < ($1.element.due ?? .distantFuture) }.prefix(3)
-        if !open.isEmpty {
+            .sorted { ($0.element.due ?? .distantFuture) < ($1.element.due ?? .distantFuture) }
+            .map { Next.payment($0.element, $0.offset < amounts.count ? amounts[$0.offset] : 0) }
+        var out = Array(open.prefix(3))
+        if let list {
+            let needed = list.items.filter { $0.status == .needed }
+            if let stage = needed.map(\.stage).first {
+                let now = needed.filter { $0.stage == stage }
+                let sum = now.reduce(0.0) { $0 + ($1.plannedPrice ?? 0) * $1.buyCount(reserve: list.reservePercent) }
+                out.insert(.buy(stage.title.tr, now.count, sum), at: min(1, out.count))
+            }
+        }
+        return Array(out.prefix(3))
+    }
+
+    @ViewBuilder private var nearest: some View {
+        let items = nextItems
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Ближайшее").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("Все платежи") { MoneyHubSection.payments.open(in: store) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                VStack(spacing: 0) {
-                    ForEach(Array(open), id: \.element.id) { index, stage in
-                        Button { opened = stage } label: {
-                            HStack(spacing: 12) {
-                                Text(String((stage.payee.isEmpty ? "₽" : stage.payee).prefix(2)).uppercased())
-                                    .font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
-                                    .frame(width: 48, height: 48).background(Theme.sky, in: Circle())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text((stage.payee.isEmpty ? "" : stage.payee + " · ") + stage.title.tr)
-                                        .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text(PaymentStagesCard.whenLine(stage)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                                }
-                                Spacer(minLength: 6)
-                                if index < amounts.count, amounts[index] > 0 {
-                                    Text(CalculationEngine.money(amounts[index])).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PremiumPressStyle())
+                MWGroupHeader(title: "Ближайшее".tr, trailing: "Все платежи".tr) { route = .payments }
+                MWListCard {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { MWDivider() }
+                        row(item)
                     }
                 }
-                .padding(.horizontal, 16).softCard(radius: 24)
             }
         }
     }
+
+    @ViewBuilder private func row(_ item: Next) -> some View {
+        switch item {
+        case .payment(let stage, let amount):
+            Button { route = .payment(stage.id) } label: {
+                MWRow(title: (stage.payee.isEmpty ? "" : stage.payee + " · ") + stage.title.tr, subtitle: paymentLine(stage)) {
+                    MWAvatar(name: stage.payee.isEmpty ? stage.title : stage.payee, size: 40)
+                } trailing: {
+                    MWAmount(value: amount > 0 ? CalculationEngine.money(amount) : "", muted: stage.due.map { $0 > Date().addingTimeInterval(7 * 86_400) } ?? true)
+                }
+            }
+            .buttonStyle(MaketPressStyle(scale: 0.98))
+        case .buy(let stage, let count, let sum):
+            Button { route = .shopping } label: {
+                MWRow(title: String(format: "Купить · %@".tr, stage), subtitle: String(format: "позиций: %lld".tr, count)) {
+                    MWCircleIcon(symbol: "bag", tint: Theme.warning, size: 40)
+                } trailing: {
+                    MWAmount(value: sum > 0 ? CalculationEngine.money(sum) : "")
+                }
+            }
+            .buttonStyle(MaketPressStyle(scale: 0.98))
+        }
+    }
+
+    private func paymentLine(_ stage: PaymentStage) -> String {
+        let signed = store.objectWorks.acts.contains { $0.signedByBoth }
+        let when = stage.due?.mwShort ?? PaymentStagesCard.conditionLine(stage)
+        return [when, signed && stage.due.map({ $0 <= Date().addingTimeInterval(7 * 86_400) }) == true ? "акт подписан".tr : nil]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
-/// Платёж по этапу: кому и сколько к переводу сейчас, акт приёмки, удержание до исправления, как перевести.
-/// Деньги переводит банк человека — приложение их не хранит.
+/// Платёж по этапу по макету: кому и сколько к переводу сейчас, акт приёмки, удержание до исправления, когда и кому,
+/// как перевести. Деньги переводит банк человека — приложение их не хранит.
 struct PaymentDetailView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let stageID: UUID
     @State private var when = false
     @State private var copied = false
+    @State private var openAct: UUID?
+    @State private var receipt = false
+    @State private var transferHint = false
+    @State private var success = false
 
     private var stage: PaymentStage? { store.paymentStages.first { $0.id == stageID } }
 
@@ -255,101 +342,149 @@ struct PaymentDetailView: View {
         let member = stage.payeeID.flatMap { id in store.projectTeam.first { $0.id == id } }
         let act = store.objectWorks.acts.first { $0.signedByBoth } ?? store.objectWorks.acts.first
         let paid = store.paymentPaid(stage)
+        let phone = member?.phone.flatMap { $0.isEmpty ? nil : $0 }
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 MaketTopBar(title: stage.payee.isEmpty ? stage.title.tr : String(format: "Платёж: %@".tr, stage.payee),
-                            subtitle: PaymentStagesCard.whenLine(stage), back: { dismiss() }) {
+                            subtitle: stage.title.tr + (stage.due.map { " · " + $0.mwShort } ?? ""), back: { dismiss() }) {
                     Button { when = true } label: { Label("Когда и кому", systemImage: "calendar") }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        Text(String((stage.payee.isEmpty ? "₽" : stage.payee).prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Color.white)
-                            .frame(width: 56, height: 56).background(Theme.sky, in: Circle())
+                        MWAvatar(name: stage.payee.isEmpty ? stage.title : stage.payee, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(stage.payee.isEmpty ? "Получатель не указан".tr : stage.payee).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text(String(format: "этап «%@» · по договору".tr, stage.title.tr)).font(.subheadline).foregroundStyle(Theme.muted)
+                            Text(stage.payee.isEmpty ? "Получатель не указан".tr
+                                 : stage.payee + (member.flatMap { ContactRole(rawValue: $0.role)?.title.tr.lowercased() }.map { " · " + $0 } ?? ""))
+                                .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(String(format: "этап «%@» · по договору".tr, stage.title.tr)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                     }
                     Divider().overlay(Theme.hairline)
-                    Text(paid == nil ? "К переводу сейчас" : "Оплачено").font(.subheadline).foregroundStyle(Theme.muted)
-                    Text(CalculationEngine.money(paid ?? now)).font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-                    if held > 0 && paid == nil {
-                        Text(String(format: "из %@ за этап".tr, CalculationEngine.money(full))).font(.subheadline).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let paid {
+                            Label("Оплачено", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                        } else {
+                            Text("К переводу сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        if held > 0 {
+                            Text(paid == nil ? String(format: "из %@ за этап".tr, CalculationEngine.money(full))
+                                 : String(format: "ещё %@ — после исправления".tr, CalculationEngine.money(held)))
+                                .font(.subheadline).foregroundStyle(Theme.muted)
+                        }
                     }
                 }
-                .padding(18).softCard(radius: 26)
+                .padding(16).softCard(radius: 26)
                 if let act {
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark.shield").font(.headline).foregroundStyle(Color.white)
-                            .frame(width: 44, height: 44).background(act.signedByBoth ? Theme.accent : Theme.progressFill, in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(act.signedByBoth ? "Акт подписан обоими" : "Акт ещё не подписан").font(.headline)
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.shield").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .frame(width: 34, height: 34).background(act.signedByBoth ? Theme.accent : Theme.progressFill, in: Circle())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(act.signedByBoth ? "Акт подписан обоими" : "Акт ещё не подписан").font(.subheadline.weight(.bold))
                                 .foregroundStyle(act.signedByBoth ? Theme.accent : Theme.warning)
-                            Text(act.room).font(.subheadline).foregroundStyle(Theme.muted)
+                            Text(act.room).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                         }
-                        Spacer()
+                        Spacer(minLength: 6)
+                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
-                    .padding(14)
-                    .background((act.signedByBoth ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(12)
+                    .background((act.signedByBoth ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 Toggle(isOn: Binding(get: { stage.hold > 0 }, set: { on in update { $0.hold = on ? 10 : 0 } })) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Оставить 10 % до исправления").font(.headline).foregroundStyle(Theme.ink)
-                        Text(held > 0 ? String(format: "%@ — когда исправят замечания".tr, CalculationEngine.money(held)) : "Если по акту остались замечания".tr)
+                        Text(held > 0 ? String(format: "%@ — когда исправят замечания. Напомним сами.".tr, CalculationEngine.money(held))
+                             : "Если по акту остались замечания".tr)
                             .font(.subheadline).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.accent)
                 .padding(16).softCard(radius: 24)
                 .disabled(paid != nil)
-                Text("Как перевести").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                VStack(spacing: 0) {
-                    Button {
-                        if let phone = member?.phone, !phone.isEmpty { ContactActions.copy(phone); copied = true; Haptics.success() }
-                    } label: {
-                        MaketRow(asset: "i3d_estimate", symbol: "building.columns", title: "Через ваш банк · СБП".tr,
-                                 subtitle: member?.phone.map { copied ? "Номер скопирован — вставьте его в приложении банка".tr : String(format: "по номеру %@ — скопировать".tr, $0) }
-                                    ?? "Добавьте телефон получателя в «Команду»".tr) {
+                MWGroupHeader(title: "Когда и кому".tr)
+                MWListCard {
+                    Button { when = true } label: {
+                        MWRow(title: stage.due.map { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) } ?? "Дата не указана".tr,
+                              subtitle: stage.remind && stage.due != nil ? "напомним накануне и в день оплаты".tr : "без напоминания — включите".tr) {
+                            MWCircleIcon(symbol: "calendar", size: 34)
+                        } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
+                    }
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
+                    MWDivider()
+                    Button { when = true } label: {
+                        MWRow(title: stage.payee.isEmpty ? "Кому — выберите из команды".tr : stage.payee,
+                              subtitle: PaymentStagesCard.conditionLine(stage)) {
+                            MWCircleIcon(symbol: "person", size: 34)
+                        } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
+                    }
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
+                }
+                MWGroupHeader(title: "Как перевести".tr)
+                MWListCard {
+                    Button { copyPhone(phone) } label: {
+                        MWRow(title: "Через ваш банк · СБП".tr,
+                              subtitle: phone.map { copied ? "Номер скопирован — вставьте его в приложении банка".tr : String(format: "по номеру %@ — скопировать".tr, $0) }
+                                ?? "Добавьте телефон получателя в «Команду»".tr) {
+                            MWCircleIcon(symbol: "building.columns", size: 34)
+                        } trailing: {
                             Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(Theme.accent)
                         }
                     }
-                    .buttonStyle(PremiumPressStyle())
-                    Divider().padding(.leading, 82)
-                    NavigationLink { ReceiptScanView() } label: {
-                        MaketRow(asset: "i3d_receipt", symbol: "doc.plaintext", title: "Квитанция".tr, subtitle: "приложите фото после перевода".tr) {
-                            Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                        }
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
+                    MWDivider()
+                    Button { receipt = true } label: {
+                        MWRow(title: "Квитанция".tr, subtitle: "приложите фото после перевода".tr) {
+                            MWCircleIcon(symbol: "list.bullet.rectangle.portrait", size: 34)
+                        } trailing: { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    .buttonStyle(MaketPressStyle(scale: 0.98))
                 }
-                .padding(.horizontal, 14).softCard(radius: 24)
-                Label("Деньги переводит ваш банк — приложение их не хранит", systemImage: "lock")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                MWNote(text: "Деньги переводит ваш банк — приложение их не хранит".tr, symbol: "lock")
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
         .background { Theme.background.ignoresSafeArea() }
         .overlay(alignment: .bottom) {
-            HStack(alignment: .bottom) {
-                Button {
-                    if paid == nil { store.markPaymentPaid(stage, amount: now) } else { store.unmarkPaymentPaid(stage) }
+            if paid == nil {
+                MWFooterBar(primary: "Перевести".tr, primaryIcon: "paperplane.fill", primaryAction: {
+                    copyPhone(phone)
+                    transferHint = true
+                }, secondary: "Уже оплачено".tr, secondaryAction: {
+                    store.markPaymentPaid(stage, amount: now)
+                    success = true
+                })
+            } else {
+                MWFooterBar(primary: "Квитанция".tr, primaryIcon: "list.bullet.rectangle.portrait", primaryAction: { receipt = true },
+                            secondary: "Снять отметку".tr, secondaryIcon: "arrow.uturn.backward", secondaryAction: {
+                    store.unmarkPaymentPaid(stage)
                     Haptics.success()
-                } label: {
-                    Label(paid == nil ? "Уже оплачено" : "Снять отметку оплаты", systemImage: paid == nil ? "checkmark" : "arrow.uturn.backward")
-                        .font(.headline).foregroundStyle(paid == nil ? Theme.onAccent : Theme.ink)
-                        .padding(.horizontal, 22).frame(minHeight: 52)
-                        .background { if paid == nil { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Theme.panel) } }
-                }
-                Spacer(minLength: 8)
-                NikaOrbButton()
+                })
             }
-            .padding(.horizontal, 16).padding(.bottom, 12)
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Платёж")
+        .overlay { MaketSuccess(isPresented: $success) }
         .sheet(isPresented: $when) { PaymentWhenSheet(stage: stage) }
+        .navigationDestination(item: $openAct) { AcceptanceActView(actID: $0) }
+        .navigationDestination(isPresented: $receipt) { ReceiptScanView() }
+        .alert("Перевод через банк", isPresented: $transferHint) {
+            Button("Уже оплачено") { store.markPaymentPaid(stage, amount: now); success = true }
+            Button("Позже", role: .cancel) {}
+        } message: {
+            Text(phone == nil ? String(format: "Переведите %@ в приложении банка и отметьте оплату.".tr, CalculationEngine.money(now))
+                 : String(format: "Номер скопирован. Переведите %@ по СБП в приложении банка и отметьте оплату.".tr, CalculationEngine.money(now)))
+        }
+    }
+
+    private func copyPhone(_ phone: String?) {
+        guard let phone else { return }
+        ContactActions.copy(phone)
+        copied = true
+        Haptics.success()
     }
 
     private func update(_ change: (inout PaymentStage) -> Void) {
@@ -432,14 +567,19 @@ struct ReceiptsMaketView: View {
                             trailingSymbol: "plus", back: { dismiss() }) {
                     NavigationLink { ReceiptScanView() } label: { Label("Добавить чек", systemImage: "qrcode.viewfinder") }
                 }
-                NavigationLink { ReceiptScanView() } label: {
-                    MaketRow(asset: "i3d_receipt", symbol: "qrcode", title: "Добавить чек".tr,
-                             subtitle: "QR чека — сумма, дата, ФН и ФД бесплатно; без QR — чтение ИИ".tr) {
-                        Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+                HStack(spacing: 10) {
+                    NavigationLink { ReceiptScanView() } label: {
+                        addTile(symbol: "qrcode.viewfinder", title: "Чек с QR", subtitle: "сумма, дата, ФН и ФД — бесплатно") {
+                            Text("бесплатно").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
+                        }
                     }
-                    .padding(.horizontal, 14).softCard(radius: 22)
+                    NavigationLink { ReceiptScanView() } label: {
+                        addTile(symbol: "doc.text.viewfinder", title: "Чек без QR", subtitle: "фото чека прочтёт ИИ") {
+                            ReceiptAIPriceNote()
+                        }
+                    }
                 }
-                .buttonStyle(PremiumCardPressStyle())
+                .buttonStyle(MaketPressStyle())
                 if receipts.isEmpty {
                     Text("Чеков пока нет. Фото чека и его данные хранятся в объекте — их видят участники объекта.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -477,137 +617,182 @@ struct ReceiptsMaketView: View {
         .hidesFloatingTabBar()
         .helperScreen("Чеки")
     }
+
+    private func addTile<Price: View>(symbol: String, title: String, subtitle: String, @ViewBuilder price: () -> Price) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MWCircleIcon(symbol: symbol, size: 40)
+            Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            price()
+        }
+        .padding(14).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading).softCard(radius: 22)
+    }
 }
 
 // MARK: - Закупка по макету
 
-/// Закупка по комнатам: на макете — сколько куплено в каждой комнате (по источникам списка покупок), ниже — список.
+/// Закупка по макету: что купить сейчас (к ближайшему этапу работ), что в корзине, что позже — по этапам, и что
+/// уже куплено; итоги плана и трат; «Купить» ведёт в список покупок, «Сравнить» — в магазины рядом.
 struct PurchaseMaketView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var list: ShoppingList?
-    @State private var selected: UUID?
-
-    private struct RoomBuy: Identifiable {
-        let id: UUID
-        let name: String
-        let total: Int
-        let bought: Int
-    }
-
-    private func rooms(_ list: ShoppingList?) -> [RoomBuy] {
-        guard let list else { return [] }
-        return store.floorPlans.map { plan in
-            let name = plan.name.lowercased()
-            let keys = Set(list.sources.filter { $0.title.lowercased().contains(name) }.map(\.key))
-            let items = list.items.filter { item in item.contributions.keys.contains { keys.contains($0) } }
-            return RoomBuy(id: plan.id, name: plan.name.tr, total: items.count, bought: items.filter { $0.status == .bought }.count)
-        }
-    }
-
-    private func count(_ value: String, _ caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-            Text(caption.tr).font(.caption).foregroundStyle(Theme.muted)
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
-    }
+    @State private var openList = false
+    @State private var stores = false
 
     var body: some View {
-        let rooms = rooms(list)
         let all = list?.items ?? []
-        let bought = all.filter { $0.status == .bought }.count
-        GeometryReader { geo in
-            ZStack(alignment: .top) {
-                Theme.background.ignoresSafeArea()
-                MaketModelView(layout: MaketLayout(plans: store.floorPlans), threeD: true, selected: $selected,
-                               captions: Dictionary(uniqueKeysWithValues: rooms.filter { $0.total > 0 }
-                                    .map { ($0.id, String(format: "%lld из %lld".tr, $0.bought, $0.total)) }),
-                               compactChips: true,
-                               insets: EdgeInsets(top: 90, leading: 12, bottom: geo.size.height * 0.5, trailing: 12))
-                    .ignoresSafeArea(edges: .bottom)
-                MaketTopBar(title: "Закупка".tr, subtitle: all.isEmpty ? store.projectDisplayName : String(format: "Куплено: %lld из %lld".tr, bought, all.count),
-                            back: { dismiss() }) {
-                    NavigationLink { ShoppingListView() } label: { Label("Список покупок", systemImage: "cart") }
+        let reserve = list?.reservePercent ?? 0
+        let needed = all.filter { $0.status == .needed }
+        let nowStage = needed.map(\.stage).first
+        let now = needed.filter { $0.stage == nowStage }
+        let later = needed.filter { $0.stage != nowStage }
+        let inCart = all.filter { $0.status == .inCart }
+        let bought = all.filter { $0.status == .bought }
+        let nowSum = now.reduce(0.0) { $0 + ($1.plannedPrice ?? 0) * $1.buyCount(reserve: reserve) }
+        let totals = list?.totals()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MaketTopBar(title: "Закупка".tr,
+                            subtitle: all.isEmpty ? store.projectDisplayName
+                                : String(format: "Куплено: %lld из %lld".tr, bought.count, all.count)
+                                    + (totals.map { $0.planned > 0 ? " · " + LiveHomeMoney.short($0.planned) : "" } ?? ""),
+                            trailingSymbol: "cart", back: { dismiss() }) {
+                    Button { openList = true } label: { Label("Список покупок", systemImage: "cart") }
                 }
-                .padding(.horizontal, 16).padding(.top, 4)
-            }
-            .overlay(alignment: .bottom) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if all.isEmpty {
-                            Text("Списка покупок пока нет — соберите его из сметы: материалы по мешкам и коробкам.")
-                                .font(.subheadline).foregroundStyle(Theme.muted)
-                        } else {
-                            let needed = all.filter { $0.status == .needed }
-                            let inCart = all.filter { $0.status == .inCart }
-                            HStack(spacing: 8) {
-                                count("\(needed.count)", "купить")
-                                count("\(inCart.count)", "в корзине")
-                                count("\(bought)", "куплено")
-                            }
-                            if let stage = needed.map(\.stage).first {
-                                let now = needed.filter { $0.stage == stage }
-                                let reserve = list?.reservePercent ?? 0
-                                let sum = now.reduce(0.0) { $0 + ($1.plannedPrice ?? 0) * $1.buyCount(reserve: reserve) }
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Label(String(format: "Купить сейчас · %@".tr, stage.title.tr), systemImage: "clock")
-                                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning)
-                                    ForEach(now.prefix(6)) { item in
-                                        HStack {
-                                            Circle().strokeBorder(Theme.track, lineWidth: 2).frame(width: 24, height: 24)
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(item.name).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                                                Text(item.buyText(reserve: reserve)).font(.caption).foregroundStyle(Theme.muted)
-                                            }
-                                            Spacer()
-                                            if let price = item.plannedPrice, price > 0 {
-                                                Text(CalculationEngine.money(price * item.buyCount(reserve: reserve))).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.ink)
-                                            }
-                                        }
-                                    }
-                                    if sum > 0 {
-                                        HStack { Text("Итого").foregroundStyle(Theme.muted); Spacer(); Text(CalculationEngine.money(sum)).font(.headline) }
-                                    }
-                                }
-                                .padding(14).softCard(radius: 22)
-                            }
-                            ForEach(rooms.filter { selected == nil || $0.id == selected }) { room in
-                                HStack {
-                                    MaketStatusDot(status: room.total > 0 && room.bought == room.total ? .done : (room.bought > 0 ? .progress : .idle), size: 22)
-                                    Text(room.name).font(.headline).foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    Text(room.total > 0 ? String(format: "%lld из %lld".tr, room.bought, room.total) : "—")
-                                        .font(.subheadline).foregroundStyle(Theme.muted)
-                                }
-                            }
-                        }
-                        HStack(spacing: 10) {
-                            NavigationLink { ShoppingListView() } label: {
-                                Label("Список покупок", systemImage: "cart").font(.headline).foregroundStyle(Theme.onAccent)
-                                    .frame(maxWidth: .infinity, minHeight: 52).background(Theme.accentGradient, in: Capsule())
-                            }
-                            VStack(spacing: 1) {
-                                Text("Сравнить цены").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                                Text("бесплатно · скоро").font(.caption).foregroundStyle(Theme.muted)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 52).background(Theme.panelRaised, in: Capsule())
-                        }
-                        Label("Список — на этом iPhone. Синхронизация списка между телефонами — скоро.", systemImage: "info.circle")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                if all.isEmpty {
+                    VStack(spacing: 12) {
+                        MaketIcon(asset: "i3d_cart", symbol: "cart", size: 84)
+                        Text("Списка покупок пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Text("Соберите его из сметы: материалы по мешкам и коробкам — или добавьте вручную.")
+                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                     }
-                    .padding(16)
+                    .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
+                } else {
+                    MWKpiRow(items: [("\(now.count)", nowStage.map { String(format: "сейчас · %@".tr, $0.shortTitle.tr) } ?? "сейчас"),
+                                     ("\(inCart.count)", "в корзине"), ("\(later.count)", "позже")],
+                             numbers: [Double(now.count), Double(inCart.count), Double(later.count)], format: { "\(Int($0.rounded()))" })
+                    if let nowStage, !now.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Label(String(format: "Купить сейчас · %@".tr, nowStage.title.tr), systemImage: "clock")
+                                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.warning).padding(.top, 12)
+                            ForEach(now.prefix(8)) { item in
+                                Button { openList = true } label: { itemRow(item, reserve: reserve, done: false) }
+                                    .buttonStyle(MaketPressStyle(scale: 0.98))
+                                MWDivider()
+                            }
+                            if now.count > 8 {
+                                Text(String(format: "и ещё %lld".tr, now.count - 8)).font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 8)
+                                MWDivider()
+                            }
+                            HStack {
+                                Text("по плановым ценам").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                                Spacer()
+                                Text(nowSum > 0 ? CalculationEngine.money(nowSum) : "—").font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
+                            }
+                            .padding(.vertical, 10)
+                        }
+                        .padding(.horizontal, 14).softCard(radius: 24)
+                    }
+                    if !inCart.isEmpty {
+                        MWGroupHeader(title: String(format: "В корзине · %lld".tr, inCart.count))
+                        MWListCard {
+                            ForEach(Array(inCart.prefix(6).enumerated()), id: \.element.id) { index, item in
+                                if index > 0 { MWDivider() }
+                                Button { openList = true } label: {
+                                    MWRow(title: item.name, subtitle: item.buyText(reserve: reserve)) {
+                                        MWCircleIcon(symbol: "cart", tint: Theme.warning, size: 34)
+                                    } trailing: { MWWhen(title: "в корзине".tr) }
+                                }
+                                .buttonStyle(MaketPressStyle(scale: 0.98))
+                            }
+                        }
+                    }
+                    if !later.isEmpty {
+                        MWGroupHeader(title: String(format: "Позже · %lld".tr, later.count), trailing: "по этапам работ".tr)
+                        MWListCard {
+                            let stages = ShoppingStage.allCases.filter { stage in later.contains { $0.stage == stage } }
+                            ForEach(Array(stages.enumerated()), id: \.element) { index, stage in
+                                let items = later.filter { $0.stage == stage }
+                                let sum = items.reduce(0.0) { $0 + ($1.plannedPrice ?? 0) * $1.buyCount(reserve: reserve) }
+                                if index > 0 { MWDivider() }
+                                Button { openList = true } label: {
+                                    MWRow(title: stage.title.tr, subtitle: String(format: "позиций: %lld".tr, items.count)) {
+                                        MWCircleIcon(symbol: "calendar", size: 34)
+                                    } trailing: { MWAmount(value: sum > 0 ? CalculationEngine.money(sum) : "") }
+                                }
+                                .buttonStyle(MaketPressStyle(scale: 0.98))
+                            }
+                        }
+                    }
+                    if !bought.isEmpty {
+                        MWGroupHeader(title: String(format: "Куплено · %lld".tr, bought.count), trailing: "Все".tr) { openList = true }
+                        MWListCard {
+                            ForEach(Array(bought.prefix(3).enumerated()), id: \.element.id) { index, item in
+                                if index > 0 { MWDivider() }
+                                itemRow(item, reserve: reserve, done: true)
+                            }
+                        }
+                    }
+                    if let totals, totals.planned > 0 {
+                        VStack(spacing: 8) {
+                            amountRow("План", totals.planned)
+                            amountRow("Потрачено", totals.spent)
+                            amountRow("Остаток", totals.remaining)
+                        }
+                        .padding(16).softCard(radius: 22)
+                    }
                 }
-                .frame(height: geo.size.height * 0.46)
-                .maketSheet()
+                NearbyStoresButton()
+                MWNote(text: "Список — на этом iPhone. Синхронизация списка между телефонами — скоро.".tr)
             }
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .readableWidth()
+        }
+        .background { Theme.background.ignoresSafeArea() }
+        .overlay(alignment: .bottom) {
+            MWFooterBar(primary: nowSum > 0 ? String(format: "Купить · %@".tr, CalculationEngine.money(nowSum)) : "Список покупок".tr,
+                        primaryIcon: nowSum > 0 ? nil : "cart", primaryAction: { openList = true },
+                        secondary: "Сравнить".tr, secondaryIcon: "mappin.and.ellipse", secondaryAction: { stores = true })
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Закупка")
-        .task(id: store.activeProjectID) {
-            guard let id = store.activeProjectID else { return }
-            list = ShoppingListStore().load(id.uuidString)
+        .navigationDestination(isPresented: $openList) { ShoppingListView() }
+        .sheet(isPresented: $stores) {
+            NearbyStoresSheet(query: "строительный магазин",
+                              shareText: needed.isEmpty ? nil : needed.map { "• " + $0.name + " — " + $0.buyText(reserve: reserve) }.joined(separator: "\n"))
+        }
+        .onAppear(perform: load)
+        .onChange(of: openList) { if !openList { load() } }
+        .onChange(of: store.activeProjectID) { load() }
+    }
+
+    private func load() {
+        guard let id = store.activeProjectID else { list = nil; return }
+        list = ShoppingListStore().load(id.uuidString)
+    }
+
+    private func itemRow(_ item: ShoppingItem, reserve: Double, done: Bool) -> some View {
+        let price = (done ? item.actualPrice ?? item.plannedPrice : item.plannedPrice).map { $0 * item.buyCount(reserve: reserve) }
+        return MWRow(title: item.name, subtitle: item.buyText(reserve: reserve)) {
+            if done {
+                MaketStatusDot(status: .done, size: 26)
+            } else {
+                Circle().strokeBorder(Theme.track, lineWidth: 2).frame(width: 26, height: 26)
+            }
+        } trailing: {
+            MWAmount(value: price.map { $0 > 0 ? CalculationEngine.money($0) : "" } ?? "")
+        }
+    }
+
+    private func amountRow(_ title: String, _ value: Double) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Spacer(minLength: 8)
+            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 }
