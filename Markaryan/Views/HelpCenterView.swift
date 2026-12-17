@@ -39,6 +39,7 @@ struct HelpCenterView: View {
                     ContentUnavailableView.search(text: query)
                 }
                 supportCard.appearStagger(index: 5)
+                if needle.isEmpty { perfCard.appearStagger(index: 6) }
             }
             .padding(20)
             .readableWidth()
@@ -238,6 +239,27 @@ struct HelpCenterView: View {
                 }
             }
         }
+    }
+
+    // MARK: Скорость рендеров
+
+    /// Сколько идут рендеры, чертежи и ответ голоса на этом iPhone (журнал `PerfLog`).
+    private var perfCard: some View {
+        NavigationLink { PerfTimingsView() } label: {
+            HStack(spacing: 14) {
+                GradientIconTile("stopwatch.fill", palette: .blue, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Скорость рендеров").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text("Сколько шёл каждый рендер, чертёж и ответ голоса").font(.footnote).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
+            }
+            .padding(16)
+            .softCard()
+        }
+        .buttonStyle(PremiumCardPressStyle())
     }
 
     // MARK: Поддержка

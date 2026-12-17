@@ -34,6 +34,10 @@ struct LockedRenderRequest {
     var useAnchor = true
     /// Попыток на кадр (1…3).
     var maxAttempts = 3
+    /// Общий срок кадра со всеми попытками, секунды (nil — срок каждой попытки `RenderPolicy.jobLimit`, как раньше).
+    /// Вышел — новая попытка не начинается, идущая обрывается: берётся лучшая готовая, а без неё — ошибка
+    /// `RenderStop.timedOut` (грань 360° тогда показывает точный 3D, и точка не ждёт одну грань десятки минут).
+    var timeBudget: TimeInterval? = nil
     /// Запуск функции, к которому относится кадр (`RenderJobState.begin`): его запас перерисовок. nil — последний
     /// начатый запуск этого дома.
     var run: RenderRun? = nil
@@ -66,6 +70,8 @@ struct LockedRenderResult {
     /// Списано за кадр по ответам сервера — сумма всех попыток (перерисовки после проверки сервер не берёт, если
     /// `redrawsFree`). nil — хоть по одной попытке сервер суммы не сообщил, оплата выключена или кадр не рисовали.
     var chargedCredits: Int? = nil
+    /// Сколько шёл кадр со всеми попытками, секунд («Готово за 42 с» под результатом).
+    var seconds: Double? = nil
 }
 
 extension LockedRenderResult {
@@ -242,6 +248,8 @@ enum RenderRefund {
 @MainActor enum GeometryLockedRender {
     /// Запас на перерисовки — четверть кадров задачи: цена на экране подтверждения включает его.
     nonisolated static let retryShare = 0.25
+    /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
+    nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
     static let fallbackNote: String = "ИИ исказил геометрию — показан точный 3D‑кадр"
 
@@ -324,11 +332,33 @@ enum RenderRefund {
         var useAuto = false
         var pinnedMisses = 0
         var attempt = 1
+        // Общий срок кадра на все попытки (`RenderPolicy.frameLimit`): перерисовки не растягивают кадр на полчаса.
+        let started = Date()
+        // Журнал скорости: когда пришёл первый ответ ИИ.
+        var firstAnswer: Date?
+        func perf(_ outcome: PerfOutcome, engine: String?) {
+            // Движок — названием («Seedream 4»), как в списке моделей, а не номером сервера.
+            let title = engine.map { id in store.imageEngines.first { $0.id == id }?.title ?? id }
+            PerfTrack.frameFinished(job: jobID, feature: request.recipe.feature, started: started, firstAnswer: firstAnswer, attempts: made,
+                                    engine: title, credits: chargeUnknown ? nil : charged, outcome: outcome)
+        }
         step(.drawing)
         do {
             attempts: while attempt <= maxAttempts {
                 if RenderJobs.isStopped(jobID) { throw RenderStop.cancelled }
+                // Срок кадра: на новую попытку нужно хоть полминуты; не хватает — лучшая готовая или ошибка срока.
+                var attemptLimit = RenderPolicy.jobLimit
+                if let budget = request.timeBudget {
+                    let remaining = budget - Date().timeIntervalSince(started)
+                    if remaining < Self.minAttemptTime {
+                        if best != nil { break attempts }
+                        if attempt > 1 || remaining <= 0 { throw RenderStop.timedOut }
+                    }
+                    attemptLimit = min(attemptLimit, max(Self.minAttemptTime, remaining))
+                }
                 try Task.checkCancellation()
+                guard let limit = RenderPolicy.attemptLimit(spent: Date().timeIntervalSince(started), hasResult: best != nil) else { break attempts }
+                attemptLimit = min(attemptLimit, limit)
                 var recipe = request.recipe
                 recipe.attempt = attempt
                 recipe.fix = fix
@@ -344,7 +374,7 @@ enum RenderRefund {
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
-                    rendered = try await RenderRetry.run(job: jobID, item: item, title: context.title, track: false) {
+                    rendered = try await RenderRetry.run(limit: attemptLimit, job: jobID, item: item, title: context.title, track: false) {
                         try await store.recipeRender(beauty, recipe: sent, facts: facts, references: roles, products: products,
                                                      engine: engine, seed: seed, library: nil, requestKey: key)
                     }
@@ -363,6 +393,7 @@ enum RenderRefund {
                     throw error
                 }
                 made += 1
+                if firstAnswer == nil { firstAnswer = Date() }
                 if billed {
                     if let cost = rendered.chargedCredits { charged = (charged ?? 0) + max(0, cost) } else { chargeUnknown = true }
                 }
@@ -389,6 +420,7 @@ enum RenderRefund {
             }
         } catch {
             step(nil)
+            perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
             throw error
         }
 
@@ -405,8 +437,10 @@ enum RenderRefund {
                 else if refunded > 0 { Task { await BillingCenter.shared.refresh() } }
             }
             step(.done)
+            perf(.best, engine: best?.engine)
             return LockedRenderResult(image: sketch.beauty, verified: false, fallback: true, score: best?.verdict.score,
-                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged)
+                                      engine: nil, attempts: made, refundedCredits: refunded, chargedCredits: chargeUnknown ? nil : charged,
+                                      seconds: Date().timeIntervalSince(started))
         }
         // Якорь манеры — только у кадров, что его посылают (`useAnchor`), и только дневной/закатный: вечерний кадр
         // передал бы сумерки дневным кадрам дома. Хранится сжатым (JPEG до 1536 px — столько и уходит образцом),
@@ -421,8 +455,10 @@ enum RenderRefund {
             Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
         }
         step(.done)
+        perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
-                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged)
+                                  engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
+                                  seconds: Date().timeIntervalSince(started))
     }
 
     private static func isStop(_ error: Error) -> Bool {

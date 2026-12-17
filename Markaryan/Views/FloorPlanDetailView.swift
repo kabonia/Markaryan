@@ -904,7 +904,8 @@ struct FloorPlanDetailView: View {
         let room = RoomKind.detect(plan: plan, proposal: proposal)
 
         progressText = "Готовим сцену по скану…"
-        await store.refreshAICapabilities()
+        // Возможности сервера ещё не пришли (запуск без сети, первые секунды) — спросить сейчас, а не собрать PDF без фото.
+        await store.refreshAICapabilities(force: !store.photorealAvailable)
         // The exact model is the ground truth for the AI: four views, as a design studio delivers — from the entrance and
         // from the other corners. Each is an exact sketch (picture, lines, depth, surface classes) of the scene with the
         // lived-in decor built in 3D, so the AI only adds materials and light; the iPhone checks the lines of every answer.
@@ -939,7 +940,8 @@ struct FloorPlanDetailView: View {
 
         progressText = exact.isEmpty ? "Собираем PDF‑презентацию…" : "ИИ делает фотореализм по точной модели… 1–2 мин"
         let samples = await materials.preparedForRender(store)
-        let liveID = "design-\(original.id.uuidString)"
+        // Своя задача презентации («pres-»): «Остановить» на плашке рендера комнаты той же концепции её не останавливает.
+        let liveID = "design-pres-\(original.id.uuidString)"
         livePhotos = []
         if !exact.isEmpty {
             LiveProgress.shared.start(liveID, kind: "render", title: "Дизайн‑презентация".tr, symbol: "wand.and.stars",
@@ -985,6 +987,14 @@ struct FloorPlanDetailView: View {
                                        failed: livePhotos.isEmpty, action: "Смотреть".tr)
         }
 
+        // Ни одного фото (нет сети, нет кредитов, остановили) — прошлую презентацию не стираем: она остаётся как была.
+        if !exact.isEmpty, photos.allSatisfy({ $0.image == nil }) {
+            let failure = photos.compactMap(\.failure).first ?? "ИИ не ответил.".tr
+            error = String(format: "Фото презентации не получились: %@ Прежняя презентация сохранена — нажмите «Обновить», чтобы попробовать ещё раз.".tr, failure)
+            if let failed = photos.lazy.compactMap({ $0.error }).first, (failed as? ClaudeError)?.needsTopUp == true { HelperCenter.shared.failed(failed) }
+            return
+        }
+
         var interiors: [(title: String, image: UIImage)] = []
         for (index, item) in exact.enumerated() {
             guard let image = photos[index].image else { continue }
@@ -1005,7 +1015,8 @@ struct FloorPlanDetailView: View {
         let engineering = DrawingsPDF.engineeringPicture(plan: plan, proposal: proposal)
         let content = DesignPresentationContent(projectName: store.projectDisplayName, plan: plan, proposal: proposal, roomKind: room, measuredPlan: measured, planImage: layout, engineering: engineering, topRender: nil, isoRender: nil, interiorPhotos: interiors)
         do {
-            let url = try DesignPresentationPDF.render(content)
+            // PDF презентации (фото 2K, планы) — вне главного потока: в конце сборки экран больше не замирает.
+            let url = try await Task.detached(priority: .userInitiated) { try DesignPresentationPDF.render(content) }.value
             let gallery = interiors
             // Kept with the concept: next time the plan opens with this presentation, without new renders.
             var pdf = url
@@ -1040,16 +1051,18 @@ struct FloorPlanDetailView: View {
         var rejected = false
         /// `image` is the exact 3D frame (the pipeline's fallback), not a photo.
         var exact = false
+        /// The error itself: «Пополнить» when the credits ran out.
+        var error: Error? = nil
     }
 
     /// One presentation photo through the shared geometry-locked pipeline: recipe on the server, the engine, seed and
     /// anchor shared by the four shots, the lines checked on the iPhone, fix retries; the exact 3D frame if the AI distorts.
     private func lockedPhoto(_ sketch: SketchPasses, index: Int, recipe: RenderRecipe, facts: String, samples: [MaterialReference],
                              id: UUID, run: String, job: RenderJobState) async -> PhotoOutcome {
-        guard store.photorealAvailable else { return PhotoOutcome() }
+        guard store.photorealAvailable else { return PhotoOutcome(failure: "Сервер ИИ недоступен — проверьте интернет.".tr) }
         do {
             // parts[1] — задача (плашка и «Остановить»), кадр — номер с меткой сборки («2-a1b2c3»).
-            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: samples, requestKey: "design:\(id.uuidString):\(index)-\(run)",
+            let result = try await LockedShots.render(sketch, recipe: recipe, facts: facts, products: samples, requestKey: "design:pres-\(id.uuidString):\(index)-\(run)",
                                                       library: .renders, useAnchor: true, job: job, store: store)
             if result.fallback {
                 store.track("geometry_rejected")
@@ -1058,7 +1071,7 @@ struct FloorPlanDetailView: View {
             store.track(result.verified ? "photo_accepted" : "photo_accepted_soft")
             return PhotoOutcome(image: result.image, title: engineTitle(result.engine), approximate: !result.verified)
         } catch {
-            return PhotoOutcome(failure: error.localizedDescription)
+            return PhotoOutcome(failure: error.localizedDescription, error: error)
         }
     }
 
@@ -1144,28 +1157,36 @@ struct FloorPlanDetailView: View {
         }
     }
 
-    private func drawingsURL(_ plan: FloorPlan) -> URL? {
-        do { return try DrawingsPDF.render(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
+    /// Чертежи собираются вне главного потока (8–10 листов A3): экран не замирает.
+    private func drawingsURL(_ plan: FloorPlan) async -> URL? {
+        do { return try await DrawingsPDF.renderAsync(plan: plan, proposal: proposal, projectName: store.projectDisplayName) }
         catch { self.error = "Не удалось сделать чертежи: \(error.localizedDescription)"; return nil }
     }
     private func openDrawings(_ plan: FloorPlan) {
-        guard let url = drawingsURL(plan) else { return }
-        store.track("drawings_open")
-        modelURL = url
+        Task {
+            guard let url = await drawingsURL(plan) else { return }
+            store.track("drawings_open")
+            modelURL = url
+        }
     }
     private func shareDrawings(_ plan: FloorPlan) {
-        guard let url = drawingsURL(plan) else { return }
-        store.track("drawings_share")
-        shareFile = SharedFile(url: url)
+        Task {
+            guard let url = await drawingsURL(plan) else { return }
+            store.track("drawings_share")
+            shareFile = SharedFile(url: url)
+        }
     }
 
     /// The plan for CAD: walls, openings, furniture, electrics and tiles on separate layers, in millimetres.
     private func shareDXF(_ plan: FloorPlan) {
-        do {
-            let url = try PlanDXF.file(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
-            store.track("drawings_dxf")
-            shareFile = SharedFile(url: url)
-        } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        let proposal = proposal
+        Task {
+            do {
+                let url = try await PlanDXF.fileAsync(plan: plan, proposal: proposal, room: RoomKind.detect(plan: plan, proposal: proposal))
+                store.track("drawings_dxf")
+                shareFile = SharedFile(url: url)
+            } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+        }
     }
 
     private func sharePlan(_ plan: FloorPlan) {

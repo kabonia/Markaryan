@@ -367,4 +367,55 @@ check(!winterPrompt.contains("no haze"), "скан в образе: дымка �
 let plainScan = RenderRecipe(feature: .scan, view: .interior).fallbackPrompt(facts: "")
 check(plainScan.contains("architectural photographer"), "скан без образа — прежняя просьба")
 
+// Общий срок кадра на все попытки проверки геометрии: не 3 × 10 минут.
+check(RenderPolicy.attemptLimit(spent: 0, hasResult: false) == RenderPolicy.jobLimit, "первая попытка — полный срок")
+check(RenderPolicy.attemptLimit(spent: 500, hasResult: true) == 400, "перерисовка — остаток срока кадра")
+check(RenderPolicy.attemptLimit(spent: 800, hasResult: true) == nil, "мало времени и кадр есть — отдаём лучший")
+check(RenderPolicy.attemptLimit(spent: 2000, hasResult: false) == RenderPolicy.minFixWindow, "кадра нет — короткая последняя попытка")
+check(RenderPolicy.frameLimit < 3 * RenderPolicy.jobLimit, "кадр короче трёх полных попыток")
+
+// Журнал скорости: последние 200 записей, итоги по виду, виды задач по номеру плашки, накопление кадров задачи, файл.
+let perfFile = FileManager.default.temporaryDirectory.appendingPathComponent("perf-\(UUID().uuidString).json")
+PerfLog.file = perfFile
+PerfLog.clear()
+for i in 0..<205 { PerfLog.record(kind: .room, seconds: Double(i % 10 + 1)) }
+check(PerfLog.entries().count == PerfLog.limit, "журнал — последние 200")
+PerfLog.clear()
+PerfLog.record(kind: .room, seconds: 40)
+PerfLog.record(kind: .room, seconds: 80, outcome: .best)
+PerfLog.record(kind: .room, seconds: 500, outcome: .failed)
+PerfLog.record(kind: .voice, seconds: 0.8, firstFrame: 0.8)
+let roomStats = PerfLog.stats(PerfLog.entries()).first { $0.kind == .room }
+check(roomStats?.count == 3 && roomStats?.timed == 2 && roomStats?.failed == 1 && roomStats?.stopped == 0, "ошибка — в счётчике")
+check(roomStats?.last == 80 && roomStats?.average == 60 && roomStats?.worst == 80, "последний, средний, худший — без ошибок")
+check(PerfLog.stats(PerfLog.entries()).first { $0.kind == .voice }?.firstFrame == 0.8, "голос в итогах, задержка до звука")
+check(roomStats?.firstFrame == nil, "первый кадр не мерили — его нет в итогах")
+// Журнал переживает перезапуск: файл записан и читается заново.
+PerfLog.flush()
+PerfLog.file = perfFile
+check(PerfLog.entries().count == 4 && PerfLog.entries().last?.kind == .voice, "журнал читается из файла")
+check(PerfLog.parts(680).minutes == 11 && PerfLog.parts(680).seconds == 20, "11 мин 20 с")
+check(PerfLog.parts(42).minutes == 0 && PerfLog.parts(42).seconds == 42, "42 с")
+check(PerfKind.task("render-materials-1") == .materials && PerfKind.task("render-studio-x") == .studio, "вид задачи: отделка, студия")
+check(PerfKind.task("render-abc") == .room && PerfKind.task("render-abc", edit: true) == .roomEdit, "вид задачи: комната и правка")
+check(PerfKind.task("street360-k") == .street360 && PerfKind.task("smeta-1") == nil, "улица 360; смета — не рендер")
+check(PerfKind.task("design-pres-1") == .design && PerfKind.task("housephotos-h") == .housePhotos, "презентация, фото дома")
+check(PerfKind(feature: .windowPlate) == .window && PerfKind(feature: .housePhotos) == .houseShot, "вид из окна, кадр дома")
+check(PerfKind.housePhotos.countsFrames && PerfKind.walk.countsFrames && !PerfKind.street360.countsFrames && PerfKind.street360.countsPoints,
+      "фото дома и прогулка — кадры, улица 360 — точки")
+let t0 = Date()
+PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(30), attempts: 2, engine: "a", credits: 4)
+PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(20), attempts: 1, engine: "b", credits: 2, outcome: .best)
+PerfLog.accumulate(job: "j", firstAnswer: nil, attempts: 0, engine: nil, credits: nil)
+let acc = PerfLog.take(job: "j")
+check(acc?.attempts == 3 && acc?.credits == 6 && acc?.engine == "b", "кадры задачи складываются")
+check(acc?.firstAnswer == t0.addingTimeInterval(20), "первый ответ — самый ранний")
+check(acc?.outcome == .best, "итог кадров — худший (лучший вариант, а не «готово»)")
+check(PerfLog.take(job: "j") == nil, "накопленное забирается один раз")
+PerfLog.accumulate(job: "k", firstAnswer: nil, attempts: 1, engine: nil, credits: nil, outcome: .stopped)
+PerfLog.accumulate(job: "k", firstAnswer: nil, attempts: 1, engine: nil, credits: nil, outcome: .best)
+check(PerfLog.take(job: "k")?.outcome == .stopped, "остановка важнее лучшего варианта")
+PerfLog.clear()
+try? FileManager.default.removeItem(at: perfFile)
+
 print("Render tests passed: \(passed)")

@@ -94,8 +94,39 @@ extension AppStore {
     func englishPrompt(_ text: String) async -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
-        let translated = try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
-        return translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? clean
+        // Перевод — подготовка к рендеру, а не рендер: медленный сервер не держит человека минутами до начала кадра.
+        // Не успел за 30 секунд — идёт русский текст (модели картинок его понимают, хоть и хуже).
+        let translated = await withTaskGroup(of: String?.self) { group -> String? in
+            group.addTask {
+                try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: Self.translateLimit)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        let english = translated?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return english.isEmpty ? clean : english
+    }
+
+    /// Срок перевода пожеланий перед рендером (наносекунды).
+    nonisolated static let translateLimit: UInt64 = 30_000_000_000
+
+    /// Сервер приложения рисует картинки — его адрес. Возможности сервера ещё не пришли (запуск без сети, рендер
+    /// в первые секунды после запуска) — спросить сейчас; сервер не ответил — ошибка связи (её повторит `RenderRetry`),
+    /// а не «впишите ключ в AIServer.plist». nil — сервера в сборке нет: свои ключи на iPhone.
+    private func imageServer() async throws -> URL? {
+        guard let base = AIServerConfig.baseURL else { return nil }
+        func ready() -> Bool { !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty }
+        if ready() { return base }
+        await refreshAICapabilities(force: true)
+        if ready() { return base }
+        // Сервер ответил, но картинок не рисует — тогда свои ключи (если есть); иначе — нет связи с сервером.
+        if OpenRouterImageClient.configuredKey != nil || FluxClient.configuredKey != nil || OpenAIImageClient.configuredKey != nil { return nil }
+        throw URLError(.cannotConnectToHost)
     }
 
     /// Photoreal version of an image (the exact 3D render or a photo of the site).
@@ -105,7 +136,7 @@ extension AppStore {
     func photorealRender(_ image: UIImage, prompt: String, engine: String? = nil, references: [MaterialReference] = [],
                          library: MyFiles.Section = .renders, requestKey: String? = nil) async throws -> RenderedImage {
         try Self.beginKeyedRender(requestKey)
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
             // A server before 1.3 knows only "flux" and "gpt".
             let chosen = engine ?? (aiCapabilities.imageEngines.isEmpty && aiCapabilities.renderModels.isEmpty ? aiCapabilities.imageEdit.first ?? "auto" : "auto")
             let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references, requestKey: requestKey)
@@ -153,7 +184,7 @@ extension AppStore {
         var plain = recipe
         plain.roles = []
         let result: RenderedImage
-        if let base = AIServerConfig.baseURL, !aiCapabilities.imageEngines.isEmpty || !aiCapabilities.imageEdit.isEmpty || !aiCapabilities.renderModels.isEmpty {
+        if let base = try await imageServer() {
             result = try await ServerAIClient(base: base).editRecipe(image, recipe: recipe, facts: facts, references: references, products: products,
                                                                      engine: engine ?? "auto", seed: seed, requestKey: requestKey)
             track("recipe_server")
@@ -195,6 +226,7 @@ extension AppStore {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Рендер 360° делает сервер приложения — проверьте интернет и попробуйте ещё раз.") }
         try Self.beginKeyedRender(requestKey)
         let result = try await ServerAIClient(base: base).editPanorama(guide, prompt: prompt, references: references, requestKey: requestKey)
+        PerfTrack.answer(requestKey: requestKey, engine: result.title, credits: result.chargedCredits)
         track("live360_pano")
         registerMeaningfulAction()
         let raw = result.image, title = "Рендер 360°".tr

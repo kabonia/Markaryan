@@ -284,6 +284,8 @@ struct HouseVisualCard: View {
     @State private var picture: UIImage?
     @State private var drawing = false
     @State private var pictureError: String?
+    /// «Готово за 52 с» под домом (только что нарисованным).
+    @State private var pictureTime: String?
     @State private var openedPicture = false
     @State private var before: UIImage?
 
@@ -322,6 +324,7 @@ struct HouseVisualCard: View {
                     SecondaryActionLabel(title: "Отправить картинку", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())
+                if let pictureTime { PerfDoneLabel(text: pictureTime) }
                 SavePictureToObjectButton(image: picture, title: "Дом с отделкой")
             }
             if drawing {
@@ -340,7 +343,7 @@ struct HouseVisualCard: View {
     }
 
     private func draw() async {
-        drawing = true; pictureError = nil
+        drawing = true; pictureError = nil; pictureTime = nil
         defer { drawing = false }
         do {
             if let sketch = snapshotter?.sketch() {
@@ -358,8 +361,10 @@ struct HouseVisualCard: View {
                 let result = try await LockedShots.render(sketch, recipe: recipe, facts: look.facts(params), requestKey: requestKey, library: .renders,
                                                           useAnchor: false, job: job, store: store)
                 picture = result.image
-                before = sketch.beauty
-                if result.fallback { pictureError = GeometryLockedRender.fallbackNote }
+                pictureTime = result.seconds.map { PerfText.done($0) }
+                // Точный 3D‑кадр вместо искажённого: шторка «до/после» сравнивала бы один и тот же кадр.
+                before = result.fallback ? nil : sketch.beauty
+                if result.fallback { pictureError = result.fallbackMessage(" ") }
             } else {
                 let size = "A \(params.floors)-storey house \(CalculationEngine.format(params.length)) by \(CalculationEngine.format(params.width)) m. "
                 picture = try await store.pictureByDescription(size + look.prompt(params))

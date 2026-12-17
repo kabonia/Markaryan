@@ -34,25 +34,50 @@ extension View {
     func captionStyle() -> some View { font(.captionMedium).foregroundStyle(Theme.muted) }
 }
 
+// MARK: - Стиль «Стекло»
+
+/// Стиль «Стекло» (дизайн, декабрь 2026): живой фон с цветными пятнами, полупрозрачные карточки с белой кромкой
+/// и стеклянные значки‑плитки (`GlassIcon`). Выключатель — для снимков «до/после» и A/B; по умолчанию включён.
+enum GlassStyle {
+    nonisolated(unsafe) static var on = true
+}
+
 // MARK: - Фон
 
-/// Фон‑«меш» светлой темы: мягкие цветные пятна поверх #F5F6FA — голубое слева вверху, персиковое справа вверху,
-/// мятное внизу, сиреневое справа. Ставьте на корни вкладок и онбординг: `.screenBackground()` или
+/// Фон экрана. «Стекло»: на гипсе (#F5F2ED, вечером #121315) четыре размытых пятна — мята слева вверху, небо
+/// справа, персик внизу, сирень в углу; пятна медленно плывут туда и обратно (18–26 с), при «Уменьшить движение»
+/// стоят. Без стиля — прежний тихий меш. Ставьте на корни экранов: `.screenBackground()` или
 /// `.background { MeshBackground() }`. Сам заходит под безопасные зоны и не ловит касания.
 struct MeshBackground: View {
-    /// Сила пятен: 1 — как на макетах, 0.5 — спокойнее.
+    /// Сила пятен: 1 — как на макетах, 0.6 — спокойнее (плотные экраны).
     var intensity: Double = 1
+    /// Пятна плывут (только в стиле «Стекло»).
+    var drifting = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
             let scale = min(max(size.width / 390, 1), 2.2)
             ZStack {
-                Theme.meshBase
-                spot(Theme.meshBlue, 0.30, radii: CGSize(width: 420, height: 320), at: CGPoint(x: -0.10, y: -0.05), size: size, scale: scale)
-                spot(Theme.meshPeach, 0.28, radii: CGSize(width: 380, height: 300), at: CGPoint(x: 1.10, y: 0.08), size: size, scale: scale)
-                spot(Theme.meshMint, 0.28, radii: CGSize(width: 520, height: 420), at: CGPoint(x: 0.40, y: 1.05), size: size, scale: scale)
-                spot(Theme.meshLilac, 0.22, radii: CGSize(width: 300, height: 260), at: CGPoint(x: 1.00, y: 0.70), size: size, scale: scale)
+                if GlassStyle.on {
+                    Theme.background
+                    blob(Theme.liquidLilac, center: CGPoint(x: 330, y: 70), radii: CGSize(width: 140, height: 130),
+                         period: 20, reverse: false, size: size, scale: scale)
+                    blob(Theme.liquidMint, center: CGPoint(x: 80, y: 190), radii: CGSize(width: 170, height: 150),
+                         period: 18, reverse: false, size: size, scale: scale)
+                    blob(Theme.liquidSky, center: CGPoint(x: 350, y: 400), radii: CGSize(width: 150, height: 140),
+                         period: 22, reverse: true, size: size, scale: scale)
+                    blob(Theme.liquidPeach, center: CGPoint(x: 100, y: 710), radii: CGSize(width: 160, height: 150),
+                         period: 26, reverse: false, size: size, scale: scale)
+                } else {
+                    Theme.meshBase
+                    spot(Theme.meshBlue, 0.30, radii: CGSize(width: 420, height: 320), at: CGPoint(x: -0.10, y: -0.05), size: size, scale: scale)
+                    spot(Theme.meshPeach, 0.28, radii: CGSize(width: 380, height: 300), at: CGPoint(x: 1.10, y: 0.08), size: size, scale: scale)
+                    spot(Theme.meshMint, 0.28, radii: CGSize(width: 520, height: 420), at: CGPoint(x: 0.40, y: 1.05), size: size, scale: scale)
+                    spot(Theme.meshLilac, 0.22, radii: CGSize(width: 300, height: 260), at: CGPoint(x: 1.00, y: 0.70), size: size, scale: scale)
+                }
             }
             .frame(width: size.width, height: size.height)
             .clipped()
@@ -60,6 +85,39 @@ struct MeshBackground: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Пятно «Стекла» (координаты макета 390×844): размытый круг — плотный в середине и мягко тающий к краю, как
+    /// blur 60 px на макете. Плывёт: сдвиг (40; 22) и увеличение ×1,12 за `period` секунд туда и обратно.
+    @ViewBuilder
+    private func blob(_ color: Color, center: CGPoint, radii: CGSize, period: Double, reverse: Bool,
+                      size: CGSize, scale: CGFloat) -> some View {
+        let spot = EllipticalGradient(
+            stops: [
+                Gradient.Stop(color: color.opacity(intensity), location: 0),
+                Gradient.Stop(color: color.opacity(0.84 * intensity), location: 0.35),
+                Gradient.Stop(color: color.opacity(0.5 * intensity), location: 0.56),
+                Gradient.Stop(color: color.opacity(0.16 * intensity), location: 0.78),
+                Gradient.Stop(color: color.opacity(0), location: 1)
+            ],
+            center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
+        )
+        .frame(width: (radii.width + 120) * 2 * scale, height: (radii.height + 120) * 2 * scale)
+        let point = CGPoint(x: center.x / 390 * size.width, y: center.y / 844 * size.height)
+        if drifting && !reduceMotion {
+            let shift = CGSize(width: (reverse ? -40 : 40) * scale, height: (reverse ? -22 : 22) * scale)
+            spot
+                .phaseAnimator([false, true]) { view, moved in
+                    view
+                        .scaleEffect(moved ? 1.12 : 1)
+                        .offset(moved ? shift : .zero)
+                } animation: { _ in
+                    .easeInOut(duration: period)
+                }
+                .position(point)
+        } else {
+            spot.position(point)
+        }
     }
 
     /// Одно пятно: эллипс с радиусами `radii`, к 62 % радиуса цвет растворяется (как radial-gradient на макете).
@@ -77,10 +135,17 @@ struct MeshBackground: View {
 }
 
 extension View {
-    /// Фон экрана: `MeshBackground` (корни вкладок, онбординг) или ровный `Theme.background` (плотные экраны).
+    /// Фон экрана: `MeshBackground` (корни вкладок, онбординг) или спокойный (плотные экраны): в «Стекле» —
+    /// те же пятна слабее и без движения, без стиля — ровный `Theme.background`.
     func screenBackground(mesh: Bool = true) -> some View {
         background {
-            if mesh { MeshBackground() } else { Theme.background.ignoresSafeArea() }
+            if mesh {
+                MeshBackground()
+            } else if GlassStyle.on {
+                MeshBackground(intensity: 0.6, drifting: false)
+            } else {
+                Theme.background.ignoresSafeArea()
+            }
         }
     }
 }
@@ -170,6 +235,40 @@ extension View {
     }
 }
 
+// MARK: - Стеклянная панель
+
+/// Подложка «Стекло»: полупрозрачная белая заливка 160° (вечером — графитовая), белая кромка с бликом сверху и мягкая
+/// тень. Без размытия: под карточками ровный фон с пятнами — размытие там ничего не меняет, а в длинных списках
+/// стоит дорого. Стиль выключен — прежняя заливка `fill`.
+struct GlassPanelBackground<S: Shape>: View {
+    let shape: S
+    var raised = false
+    /// Мелкая плашка (капсула, круглая кнопка): тень короче.
+    var chip = false
+    var fill: Color = Theme.panel
+
+    var body: some View {
+        if GlassStyle.on {
+            shape
+                .fill(LinearGradient(colors: [Theme.glassFillTop, Theme.glassFillBottom],
+                                     startPoint: UnitPoint(x: 0.32, y: 0), endPoint: UnitPoint(x: 0.68, y: 1)))
+                .shadow(color: Theme.glassDrop, radius: chip ? 5 : (raised ? 22 : 15), x: 0, y: chip ? 3 : (raised ? 16 : 10))
+                .overlay(shape.stroke(LinearGradient(colors: [Theme.glassRimTop, Theme.glassRimBottom],
+                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        } else {
+            shape.fill(fill)
+        }
+    }
+}
+
+extension View {
+    /// Стеклянная подложка в форме `shape` — вместо белой `.background(Theme.panel, in: shape)`.
+    /// `chip: true` — для капсул и круглых кнопок (тень короче).
+    func glassPanel<S: Shape>(in shape: S, chip: Bool = false, raised: Bool = false) -> some View {
+        background { GlassPanelBackground(shape: shape, raised: raised, chip: chip) }
+    }
+}
+
 // MARK: - Карточки
 
 /// Белая карточка с мягкой двухслойной тенью и волосяной линией — без «прокруточной» анимации `panelCard`.
@@ -182,10 +281,15 @@ struct SoftCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            shape.fill(fill)
-                .shadow(color: raised ? Theme.raisedShadowTight : Theme.cardShadowTight, radius: raised ? 4 : 1, x: 0, y: raised ? 2 : 1)
-                .shadow(color: raised ? Theme.raisedShadow : Theme.cardShadow, radius: raised ? 20 : 12, x: 0, y: raised ? 18 : 8)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
+            if GlassStyle.on && fill == Theme.panel {
+                // «Стекло»: белая карточка становится стеклянной; карточки с особой заливкой — как были.
+                GlassPanelBackground(shape: shape, raised: raised)
+            } else {
+                shape.fill(fill)
+                    .shadow(color: raised ? Theme.raisedShadowTight : Theme.cardShadowTight, radius: raised ? 4 : 1, x: 0, y: raised ? 2 : 1)
+                    .shadow(color: raised ? Theme.raisedShadow : Theme.cardShadow, radius: raised ? 20 : 12, x: 0, y: raised ? 18 : 8)
+                    .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
+            }
         }
     }
 }
@@ -261,6 +365,7 @@ struct GradientIconTile: View {
 
     @Environment(\.tilePressed) private var pressed
     @Environment(\.tileFeatured) private var featured
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.tileScope) private var scope
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Появление пружинкой уже было (или не нужно).
@@ -278,8 +383,16 @@ struct GradientIconTile: View {
         // Появление — только в сетках функций с `.tileScope(…)`; остальные ~200 плиток приложения сразу на месте.
         let hidden = !popDone && !reduceMotion && !scope.isEmpty && TilePopRegistry.wouldPop(popKey)
         ZStack {
-            base(shape)
-            glyph
+            if let glass = GlassIcon.name(forSymbol: symbol, size: size) {
+                // «Стекло»: плитка — картинка набора целиком (пластина с предметом).
+                GlassIconImage(name: glass, size: size, radius: radius)
+            } else if GlassStyle.on {
+                glassBase(shape)
+                glyph
+            } else {
+                base(shape)
+                glyph
+            }
         }
         .frame(width: size, height: size)
         .modifier(TileGlossSweep(shape: shape, trigger: gloss))
@@ -327,16 +440,30 @@ struct GradientIconTile: View {
         }
     }
 
+    /// «Стекло» без своей картинки (мелкие плитки, редкие символы): матовое стеклянное основание, снизу лёгкий
+    /// оттенок палитры, белая кромка и мягкая цветная тень; символ — цветом палитры (`glyph`).
+    private func glassBase(_ shape: RoundedRectangle) -> some View {
+        ZStack {
+            shape.fill(LinearGradient(colors: [Theme.glassTileTop, Theme.glassTileBottom], startPoint: .top, endPoint: .bottom))
+                .shadow(color: palette.deep.opacity(0.16), radius: size * 0.1, x: 0, y: size * 0.07)
+            shape.fill(LinearGradient(colors: [palette.light.opacity(0), palette.light.opacity(0.28)], startPoint: .top, endPoint: .bottom))
+            shape.strokeBorder(LinearGradient(colors: [Theme.glassRimTop, Theme.glassRimBottom], startPoint: .top, endPoint: .bottom),
+                               lineWidth: max(0.5, size / 52))
+        }
+    }
+
     /// 3D‑объект набора `Icon3D`, если картинка есть и плитка ≥ 34 pt; иначе белый SF Symbol с цветной тенью.
     /// «Вздох»: у 3D — покачивание с подскоком (`Icon3DGlyph`), у символа — эффект символа (iOS 18 — покачивание, iOS 17 — подскок).
     @ViewBuilder private var glyph: some View {
-        if let asset = Icon3D.asset(for: symbol, size: size) {
+        if !GlassStyle.on, let asset = Icon3D.asset(for: symbol, size: size) {
             Icon3DGlyph(asset: asset, palette: palette, size: size, breath: breath)
         } else {
+            // На стекле символ цветной (палитра: днём насыщенная, вечером светлая), на градиенте — белый.
+            let ink = GlassStyle.on ? (scheme == .dark ? palette.light : palette.deep) : Color.white
             let image = Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .shadow(color: palette.deep.opacity(0.45), radius: 1, x: 0, y: 1)
+                .foregroundStyle(ink)
+                .shadow(color: palette.deep.opacity(GlassStyle.on ? 0.18 : 0.45), radius: 1, x: 0, y: 1)
             if #available(iOS 18.0, *) {
                 image.symbolEffect(.wiggle, value: breath)
             } else {
