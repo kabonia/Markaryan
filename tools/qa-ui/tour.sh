@@ -39,11 +39,13 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
       hangs=$n; hangsamples=$((hangsamples+1))
       sample "$PID" 4 -file "$OUT/hang-sample-$hangsamples.txt" >/dev/null 2>&1 &
     fi
-    # Тест просит стек (файл sample-request-<имя>): sample на 5 с, например в простое на главной.
+    # Тест просит стек (файл sample-request-<имя>): sample на 8 с, например в простое на главной.
     for req in "$OUT"/sample-request-*; do
       [ -f "$req" ] || continue
       name="${req##*/sample-request-}"; rm -f "$req"
-      [ "$DIAG" = 1 ] && [ -n "$PID" ] && sample "$PID" 5 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+      [ "$DIAG" = 1 ] && [ -n "$PID" ] && sample "$PID" 8 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+      # Тест ждёт этот файл и только потом действует: стек не опаздывает к началу шага.
+      touch "$OUT/sample-ack-$name"
     done
     if [ -n "$PID" ]; then
       CPU=$(ps -o %cpu= -p "$PID" | tr -d ' '); RSS=$(ps -o rss= -p "$PID" | tr -d ' ')
@@ -53,7 +55,8 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
       if [ "${CPU%.*}" -gt 85 ] 2>/dev/null; then hot=$((hot+1)); else hot=0; fi
       if [ "$DIAG" = 1 ] && [ $hot -ge 6 ] && [ $samples -lt 4 ]; then
         samples=$((samples+1)); hot=0
-        sample "$PID" 3 -file "$OUT/sample-$(date +%s).txt" >/dev/null 2>&1 || true
+        # В фоне: sample с разбором символов длится 5–10 с, петля не должна стоять.
+        sample "$PID" 3 -file "$OUT/sample-$(date +%s).txt" >/dev/null 2>&1 &
       fi
     else
       echo "$(date +%s) - - -" >> "$OUT/cpu.tsv"

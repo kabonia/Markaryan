@@ -284,9 +284,15 @@ final class LaunchTourTests: XCTestCase {
     }
 
     /// Попросить workflow снять стек приложения (sample, 5 с): файл-запрос в папке итогов, его подбирает цикл замера CPU.
+    /// Просит стек у tour.sh и ждёт, пока профилировщик запущен (до 20 с), плюс 2 с на подключение.
     private func requestSample(_ name: String) {
         mark("sample-" + name)
+        let ack = out + "/sample-ack-\(name)"
         FileManager.default.createFile(atPath: out + "/sample-request-\(name)", contents: Data())
+        let deadline = Date().addingTimeInterval(20)
+        while !FileManager.default.fileExists(atPath: ack) && Date() < deadline { usleep(200_000) }
+        try? FileManager.default.removeItem(atPath: ack)
+        sleep(2)
     }
 
     private func shot(_ name: String) {

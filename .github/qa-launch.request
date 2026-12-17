@@ -1,3 +1,3 @@
-target=launch-search-stack
+target=launch-search-stack2
 config=Release
-# Стеки на первом и обычном нажатии в поиске (эта ветка, без сравнения): Thu Dec 17 10:19:08 UTC 2026
+# Повтор стеков поиска: тест ждёт запуска профилировщика: Thu Dec 17 11:55:12 UTC 2026
