@@ -1,0 +1,2 @@
+стало: ref=claude/qa-speed-280 sha=674b2bdf
+config=Release event=push tools=674b2bdf Thu Dec 17 10:20:12 UTC 2026

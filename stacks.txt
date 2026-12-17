@@ -1,0 +1,166 @@
+== hang-sample-1.txt
+   главный поток: 188 отсчётов, свободен (ждёт событий) 138, занят 50
+   листья на главном (собственное время, без ожидания событий):
+         29  objc_release [libobjc.A.dylib]
+         19  specialized find1<A>(_:key:filter:) [SwiftUICore]
+   соответствия протоколам: com.apple.root.utility-qos 154
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== hang-sample-10.txt
+   главный поток: 131 отсчётов, свободен (ждёт событий) 127, занят 4
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 131
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 127
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== hang-sample-2.txt
+   главный поток: 8 отсчётов, свободен (ждёт событий) 0, занят 8
+   листья на главном (собственное время, без ожидания событий):
+          6  +[UIKeyboardCameraViewController isSupportedByDevice] [UIKitCore]
+== hang-sample-3.txt
+   главный поток: 2219 отсчётов, свободен (ждёт событий) 17, занят 2202
+   листья на главном (собственное время, без ожидания событий):
+       2046  CGRectIsNull [CoreGraphics]
+         37  +[NSBundle bundleForClass:] [Foundation]
+         22  DYLD-STUB$$_Block_object_dispose [AXCoreUtilities]
+         18  specialized LazyMapSequence.Iterator.next() [SwiftUICore]
+         13  objc_msgSend [libobjc.A.dylib]
+          8  ??? [libicucore.A.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 2219
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== hang-sample-4.txt
+   главный поток: 2 отсчётов, свободен (ждёт событий) 1, занят 1
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+== hang-sample-5.txt
+   главный поток: 1757 отсчётов, свободен (ждёт событий) 1696, занят 61
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+          8  objc_msgSend [libobjc.A.dylib]
+== hang-sample-6.txt
+   главный поток: 912 отсчётов, свободен (ждёт событий) 0, занят 912
+   приложение на главном (включительно):
+         44  RootView.body.getter MarkaryanApp.swift:508
+         44  RootView.shell.getter MarkaryanApp.swift:472
+         44  RootView.tabs.getter MarkaryanApp.swift:421
+         44  closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+         44  closure #1 in closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+         44  LiveHomeView.init() LiveHomeView.swift:43
+         44  one-time initialization function for shared StageScreens.swift:420
+         44  MaketNetwork.().init() StageScreens.swift:429
+   листья на главном (собственное время, без ожидания событий):
+        815  __ulock_wait2 [libsystem_kernel.dylib]
+         43  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         20  -[CUIStructuredThemeStore lookupAssetForKey:] [CoreUI]
+          8  madvise [libsystem_kernel.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 889, главный 47
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+     главный: closure #1 in static DynamicPropertyCache.fields(of:) [SwiftUICore] ← AGTypeApplyFields2::Visitor::visit_field(AG::swift::metadata const*, AG::swift::field_reco [AttributeGraph] ← AG::swift::metadata::visit(AG::swift::metadata_visitor&) const [AttributeGraph]
+   ожидание блокировки: главный 815, Thread_512267 70
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_header_containing_address(void const*) [dyld_sim]
+     Thread_512267: specialized static QAPerf.write(_:) QAPerf.swift:31 [приложение] ← closure #1 in static QAPerf.start() QAPerf.swift:63 [приложение] ← thunk for @escaping @callee_guaranteed @Sendable () -> () [приложение]
+   загрузка библиотек: AXBundleLoadQueue 906
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+== hang-sample-7.txt
+   главный поток: 1761 отсчётов, свободен (ждёт событий) 0, занят 1761
+   приложение на главном (включительно):
+        182  closure #5 in RootView.body.getter MarkaryanApp.swift:522
+        182  AssistantOverlay.install() AssistantOverlay.swift:115
+   листья на главном (собственное время, без ожидания событий):
+       1729  __ulock_wait2 [libsystem_kernel.dylib]
+         16  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 289
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+   ожидание блокировки: главный 1729
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_header_containing_address(void const*) [dyld_sim]
+   загрузка библиотек: AXBundleLoadQueue 1757
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+== hang-sample-8.txt
+   главный поток: 1360 отсчётов, свободен (ждёт событий) 1238, занят 122
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+          6  objc_msgSend [libobjc.A.dylib]
+          5  swift_release [libswiftCore.dylib]
+          5  <deduplicated_symbol> [SwiftUICore]
+   поиск строк: AXBinaryMonitorQueue 1360
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 1338
+     com.apple.root.utility-qos: AG::swift::metadata::equatable() const [AttributeGraph] ← AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph]
+== hang-sample-9.txt
+   главный поток: 746 отсчётов, свободен (ждёт событий) 746, занят 0
+   соответствия протоколам: com.apple.root.utility-qos 731
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== idle-sample-home-idle.txt
+   главный поток: 2321 отсчётов, свободен (ждёт событий) 2313, занят 8
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+== idle-sample-search-first.txt
+   главный поток: 996 отсчётов, свободен (ждёт событий) 957, занят 39
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+   поиск строк: AXBinaryMonitorQueue 966
+     AXBinaryMonitorQueue: -[NSString rangeOfString:options:range:locale:] [Foundation] ← __46-[AXBinaryMonitor _addHandler:withName:toMap:]_block_invoke_2 [AXCoreUtilities]
+   соответствия протоколам: com.apple.root.utility-qos 34
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== idle-sample-search-key.txt
+   главный поток: 256 отсчётов, свободен (ждёт событий) 218, занят 38
+   листья на главном (собственное время, без ожидания событий):
+          6  objc_msgSend [libobjc.A.dylib]
+== idle-sample-tab-Деньги.txt
+   главный поток: 275 отсчётов, свободен (ждёт событий) 162, занят 113
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+          8  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+          6  objc_msgSend [libobjc.A.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 65
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== idle-sample-tab-Работы.txt
+   главный поток: 352 отсчётов, свободен (ждёт событий) 20, занят 332
+   приложение на главном (включительно):
+   листья на главном (собственное время, без ожидания событий):
+        305  CGRectIsNull [CoreGraphics]
+   соответствия протоколам: com.apple.root.utility-qos 352
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+== launch-sample-1.txt
+   главный поток: 221 отсчётов, свободен (ждёт событий) 205, занят 16
+   листья на главном (собственное время, без ожидания событий):
+         10  <deduplicated_symbol> [SwiftUI]
+   соответствия протоколам: com.apple.root.utility-qos 217
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+== launch-sample-2.txt
+   главный поток: 514 отсчётов, свободен (ждёт событий) 0, занят 514
+   листья на главном (собственное время, без ожидания событий):
+        511  __ulock_wait2 [libsystem_kernel.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 513
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::drain_queue(void*) [AttributeGraph]
+   ожидание блокировки: главный 511, Thread_506149 54
+     главный: dyld4::RuntimeLocks::withLoadersReadLock(void () block_pointer) [dyld_sim] ← dyld4::APIs::findImageMappedAt(void const*, dyld3::MachOLoaded const**, bool*, char const* [dyld_sim] ← dyld4::APIs::dyld_image_path_containing_address(void const*) [dyld_sim]
+     Thread_506149: specialized static QAPerf.write(_:) QAPerf.swift:31 [приложение] ← closure #1 in static QAPerf.start() QAPerf.swift:67 [приложение] ← thunk for @escaping @callee_guaranteed @Sendable () -> () [приложение]
+   загрузка библиотек: AXBundleLoadQueue 511
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+== launch-sample-3.txt
+   главный поток: 1508 отсчётов, свободен (ждёт событий) 32, занят 1476
+   приложение на главном (включительно):
+         39  RootView.body.getter MarkaryanApp.swift:508
+         39  RootView.shell.getter MarkaryanApp.swift:472
+         39  RootView.tabs.getter MarkaryanApp.swift:421
+         39  closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+         39  closure #1 in closure #1 in RootView.tabs.getter MarkaryanApp.swift:422
+         39  LiveHomeView.init() LiveHomeView.swift:43
+         39  one-time initialization function for shared StageScreens.swift:420
+         39  MaketNetwork.().init() StageScreens.swift:429
+   листья на главном (собственное время, без ожидания событий):
+       1327  __ulock_wait2 [libsystem_kernel.dylib]
+         55  swift_conformsToProtocolMaybeInstantiateSuperclasses(swift::TargetMetadata<swift::InProces [libswiftCore.dylib]
+         25  -[CUIStructuredThemeStore lookupAssetForKey:] [CoreUI]
+         10  type metadata accessor for ListLabelStyle [SwiftUI]
+          9  _decodeScalar(_:startingAt:) [libswiftCore.dylib]
+          7  madvise [libsystem_kernel.dylib]
+   соответствия протоколам: com.apple.root.utility-qos 1063, главный 60
+     com.apple.root.utility-qos: AG::LayoutDescriptor::Builder::should_visit_fields(AG::swift::metadata const*, bool) [AttributeGraph] ← AG::LayoutDescriptor::make_layout(AG::swift::metadata const*, AGComparisonMode, AG::Layout [AttributeGraph] ← AG::(anonymous namespace)::TypeDescriptorCache::fetch(AG::swift::metadata const*, unsigned [AttributeGraph]
+     главный: ??? [приложение]
+   ожидание блокировки: главный 1327, Thread_512267 65
+     главный: dyld4::APIs::dlopen_from(char const*, int, void*) [dyld_sim] ← _sl_dlopen [SoftLinking] ← SpringBoardServicesLibrary [UIKitCore]
+     Thread_512267: specialized static QAPerf.write(_:) QAPerf.swift:31 [приложение] ← closure #1 in static QAPerf.start() QAPerf.swift:63 [приложение] ← thunk for @escaping @callee_guaranteed @Sendable () -> () [приложение]
+   загрузка библиотек: AXBundleLoadQueue 1496, главный 130
+     AXBundleLoadQueue: _CFBundleDlfcnLoadFramework [CoreFoundation] ← _CFBundleLoadExecutableAndReturnError [CoreFoundation] ← -[NSBundle loadAndReturnError:] [Foundation]
+     главный: _sl_dlopen [SoftLinking] ← SpringBoardServicesLibrary [UIKitCore] ← -[UIApplication _deactivateReachability] [UIKitCore]
