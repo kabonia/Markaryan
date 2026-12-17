@@ -63,13 +63,9 @@ check(RenderSpeed.fastEngines.allSatisfy { !RenderSpeed.isSlow($0) } && RenderSp
 let speedMB: UInt64 = 1 << 20
 check(RenderSpeed.pointsInFlight(availableMemory: 0) == 1, "память неизвестна — точки по одной")
 check(RenderSpeed.pointsInFlight(availableMemory: 700 * speedMB) == 1, "мало памяти — по одной")
-check(RenderSpeed.pointsInFlight(availableMemory: 1600 * speedMB) == 2, "1,6 ГБ — две точки")
-check(RenderSpeed.pointsInFlight(availableMemory: 3000 * speedMB) == 3, "3 ГБ — три точки")
-check(RenderSpeed.pointsInFlight(availableMemory: 20_000 * speedMB) == 3, "больше трёх — никогда")
-check(RenderSpeed.walkInFlight(availableMemory: 0) == 4, "память неизвестна — 4 кадра, как раньше")
-check(RenderSpeed.walkInFlight(availableMemory: 900 * speedMB) == 4, "мало памяти — 4 кадра")
-check(RenderSpeed.walkInFlight(availableMemory: 1200 * speedMB) == 6, "1,2 ГБ — 6 кадров")
-check(RenderSpeed.walkInFlight(availableMemory: 4000 * speedMB) == 8, "много памяти — 8, не больше")
+check(RenderSpeed.pointsInFlight(availableMemory: 20_000 * speedMB) == 1, "стабильность: точки 360° — всегда по одной")
+check(RenderSpeed.walkInFlight(availableMemory: 0) == 4 && RenderSpeed.walkInFlight(availableMemory: 20_000 * speedMB) == 4,
+      "стабильность: кадры прогулки — по 4, как до ускорения")
 check(RenderSpeed.canStart(running: 0, lanes: 3, availableMemory: 0, perItem: RenderSpeed.pointMemory), "первая точка — всегда")
 check(RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 1200 * speedMB, perItem: RenderSpeed.pointMemory),
       "вторая — если хватает памяти")

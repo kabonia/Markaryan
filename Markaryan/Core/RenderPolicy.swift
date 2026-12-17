@@ -317,22 +317,21 @@ enum RenderSpeed {
     static let walkFrameMemory: UInt64 = 90 << 20
     /// Запас памяти, который рендер не трогает (SceneKit, интерфейс).
     static let memoryReserve: UInt64 = 600 << 20
-    static let maxPoints = 3
-    static let maxWalkFrames = 8
+    /// Стабильность важнее скорости (владелец, 17.12): 2–3 точки 360° и 6–8 кадров прогулки сразу умножали запросы к движку,
+    /// движок отвечал «занят» (429), грани уходили в точный 3D, а «Фото 360°» сборки 279 висело. Вернулись к тому, что
+    /// работало: точки — по одной (шесть граней точки и так идут параллельно), кадры прогулки — по 4.
+    static let maxPoints = 1
+    static let maxWalkFrames = 4
 
-    /// Сколько точек 360° (комнаты, улица, дом) рисовать одновременно: 2–3 по свободной памяти, не меньше одной.
-    /// `availableMemory` — `os_proc_available_memory()`; 0 — неизвестно (тогда по одной).
+    /// Сколько точек 360° (комнаты, улица, дом) рисовать одновременно — по одной (`maxPoints`); по свободной памяти
+    /// (`os_proc_available_memory()`, 0 — неизвестно) не больше, чем помещается, но не меньше одной.
     static func pointsInFlight(availableMemory: UInt64) -> Int {
         guard availableMemory > memoryReserve else { return 1 }
         return max(1, min(maxPoints, Int((availableMemory - memoryReserve) / pointMemory)))
     }
 
-    /// Сколько кадров кино‑прогулки рисовать одновременно: 6–8 по свободной памяти; мало памяти — 4, как раньше.
-    static func walkInFlight(availableMemory: UInt64) -> Int {
-        guard availableMemory > memoryReserve else { return 4 }
-        let fit = Int((availableMemory - memoryReserve) / walkFrameMemory)
-        return fit < 6 ? 4 : min(maxWalkFrames, fit)
-    }
+    /// Сколько кадров кино‑прогулки рисовать одновременно: 4, как до ускорения (`maxWalkFrames`).
+    static func walkInFlight(availableMemory: UInt64) -> Int { maxWalkFrames }
 
     /// Начинать ли ещё одну точку или кадр сейчас: первый — всегда; дальше — пока не больше `lanes` в работе и свободной
     /// памяти хватает ещё на один (`perItem`) сверх запаса. Память меряется перед каждым запуском: другие задачи
