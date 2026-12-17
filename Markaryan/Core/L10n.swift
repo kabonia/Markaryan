@@ -46,7 +46,8 @@ enum Units {
 
     /// Длина: «8,00 м» или «26′ 3″» (до дюйма; меньше фута — «5 ½″»).
     static func length(_ meters: Double, digits: Int = 2) -> String {
-        guard imperial else { return "\(number(meters, digits: digits)) " + "м".tr }
+        // NaN, бесконечность и огромные длины (ввод «99999999999999999999′») — метрами: Int() на них падает.
+        guard imperial, meters.isFinite, abs(meters) < 1e6 else { return "\(number(meters, digits: digits)) " + "м".tr }
         let totalInches = (meters / 0.0254 * 2).rounded() / 2   // до ½ дюйма
         let feet = Int(totalInches / 12)
         let inches = totalInches - Double(feet) * 12
