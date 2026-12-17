@@ -445,14 +445,13 @@ struct MaketSettingsView: View {
                 }
                 header("Вид")
                 card {
-                    HStack(spacing: 14) {
-                        icon("sun.max")
-                        Text("Тема").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Picker("Тема", selection: $appearance.mode) {
-                            ForEach(AppearanceMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 14) {
+                            icon(appearance.mode.icon)
+                            Text("Тема").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Spacer()
                         }
-                        .pickerStyle(.segmented).frame(width: 190)
+                        MaketThemeChooser(mode: $appearance.mode)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     Button { openSettings() } label: {
@@ -801,4 +800,105 @@ struct MaketDataAccountView: View {
             self.error = "Не удалось собрать архив: ".tr + error.localizedDescription
         }
     }
+}
+
+// MARK: Выбор темы
+
+/// Выбор темы — три карточки с живым видом темы: «Шёлк» (основная, белая), «Эспрессо» (кофейная) и «Авто»
+/// (по солнцу: днём шёлк, вечером эспрессо). Цвета карточек постоянные — каждая показывает свою тему, какая бы
+/// ни стояла сейчас.
+struct MaketThemeChooser: View {
+    @Binding var mode: AppearanceMode
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(AppearanceMode.allCases) { item in
+                swatch(item)
+            }
+        }
+    }
+
+    private func swatch(_ item: AppearanceMode) -> some View {
+        let selected = item == mode
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Button {
+            guard item != mode else { return }
+            Haptics.selection()
+            mode = item
+        } label: {
+            VStack(spacing: 7) {
+                preview(item)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2.5 : 1))
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.body.weight(.bold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Theme.accent)
+                                .padding(6)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                Text(item.title.tr)
+                    .font(.footnote.weight(selected ? .bold : .semibold))
+                    .foregroundStyle(selected ? Theme.ink : Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .contentShape(Rectangle())
+            .animation(.snappy(duration: 0.25), value: selected)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityLabel(Text(item.title.tr))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func preview(_ item: AppearanceMode) -> some View {
+        switch item {
+        case .day: ThemeSwatchFace(silk: true)
+        case .evening: ThemeSwatchFace(silk: false)
+        case .auto:
+            HStack(spacing: 0) {
+                ThemeSwatchFace(silk: true, showsPlate: false).frame(maxWidth: .infinity).clipped()
+                ThemeSwatchFace(silk: false, showsPlate: false).frame(maxWidth: .infinity).clipped()
+            }
+            .overlay {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color(red: 0.090, green: 0.098, blue: 0.110))
+                    .padding(7)
+                    .background(.white.opacity(0.85), in: Circle())
+            }
+        }
+    }
+}
+
+/// Лицо карточки темы: фон темы, маленькая стеклянная плашка с «Аа» и точкой акцента.
+private struct ThemeSwatchFace: View {
+    let silk: Bool
+    var showsPlate = true
+
+    var body: some View {
+        ZStack {
+            Image(silk ? "SilkBackdrop" : "EspressoBackdrop").resizable().scaledToFill()
+            if showsPlate {
+                HStack(spacing: 6) {
+                    Text(verbatim: "Аа").font(.system(size: 17, weight: .heavy)).foregroundStyle(ink)
+                    Circle().fill(accent).frame(width: 9, height: 9)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(plate, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(edge, lineWidth: 0.75))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var ink: Color { silk ? Color(red: 0.090, green: 0.098, blue: 0.110) : Color(red: 1, green: 0.949, blue: 0.906) }
+    private var accent: Color { silk ? Color(red: 0.055, green: 0.561, blue: 0.431) : Color(red: 0.494, green: 0.902, blue: 0.769) }
+    private var plate: Color { silk ? .white.opacity(0.72) : Color(red: 1, green: 0.925, blue: 0.878).opacity(0.12) }
+    private var edge: Color { silk ? .white.opacity(0.9) : Color(red: 1, green: 0.871, blue: 0.8).opacity(0.2) }
 }

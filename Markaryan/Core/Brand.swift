@@ -43,10 +43,10 @@ enum Brand {
 
 // MARK: - Theme
 
-/// Стиль «Макет»: белый гипс, одна зелёная деталь, мягкие тени. Две темы. «День»: страница #F5F2ED, белые карточки,
-/// подставка #EFEBE5, текст #17191C / #585D64, зелёный #0E8F6E. «Вечер» — «Эспрессо» (тема по умолчанию): страница
-/// #1A100D с тёплыми свечениями, дымчатое сливочное стекло, текст #FFF2E7 / #B4A59B, мята #7EE6C4 с тёмной подписью
-/// кнопок. Статусы: «в работе» янтарь,
+/// Стиль «Макет»: одна зелёная деталь, мягкие тени. Две темы. «День» — «Шёлк» (тема по умолчанию, в цвет значка):
+/// белый шёлк с жемчужным отливом, страница #F4F4F2, белые карточки и светлое стекло, текст #17191C / #585D64,
+/// зелёный #0E8F6E. «Вечер» — «Эспрессо»: страница #1A100D с тёплыми свечениями, дымчатое сливочное стекло,
+/// текст #FFF2E7 / #B4A59B, мята #7EE6C4 с тёмной подписью кнопок. Статусы: «в работе» янтарь,
 /// «проблема» красный, ИИ фиолетовый — всегда цвет вместе со значком и словом.
 /// Токены — динамические цвета UIKit: каждый экран на `Theme` переключается сам по `colorScheme` окружения. Тему выбирает
 /// `AppearanceCenter` (Views/AppChrome.swift). Всё, что уходит в файлы, картинки и 3D (PDF, КП, чертежи, подписи и
@@ -65,11 +65,11 @@ enum Theme {
 
     /// «День» в UIKit — ровно прежние значения светлой темы.
     private enum DayUI {
-        static let background = UIColor(red: 0.961, green: 0.949, blue: 0.929, alpha: 1)        // #F5F2ED — белый гипс
+        static let background = UIColor(red: 0.957, green: 0.957, blue: 0.949, alpha: 1)        // #F4F4F2 — белый шёлк
         static let panel = UIColor.white        // #FFFFFF
-        static let panelRaised = UIColor(red: 0.957, green: 0.941, blue: 0.918, alpha: 1)        // #F4F0EA — панель‑2 «Макета»: чипы, мини‑карточки
-        static let stroke = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.16)        // линия rgba(52,40,24,.16)
-        static let hairline = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.09)
+        static let panelRaised = UIColor(red: 0.945, green: 0.945, blue: 0.933, alpha: 1)        // #F1F1EE — панель‑2 «Макета»: чипы, мини‑карточки
+        static let stroke = UIColor(red: 0.110, green: 0.110, blue: 0.125, alpha: 0.13)        // графитовая линия rgba(28,28,32,.13)
+        static let hairline = UIColor(red: 0.110, green: 0.110, blue: 0.125, alpha: 0.08)
         static let ink = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 1)        // #17191C
         static let accent = UIColor(red: 0.055, green: 0.561, blue: 0.431, alpha: 1)         // #0E8F6E
         static let accentDeep = UIColor(red: 0.039, green: 0.420, blue: 0.325, alpha: 1)     // #0A6B53
@@ -87,13 +87,13 @@ enum Theme {
         static let tabInactive = UIColor(red: 0.431, green: 0.447, blue: 0.478, alpha: 1)        // #6E727A
         static let faint = UIColor(red: 0.400, green: 0.420, blue: 0.447, alpha: 1)        // #666B72 — текст 3
         static let segmentLabel = UIColor(red: 0.345, green: 0.365, blue: 0.392, alpha: 1)        // #585D64
-        static let segmentTrack = UIColor(red: 0.204, green: 0.157, blue: 0.094, alpha: 0.08)
+        static let segmentTrack = UIColor(red: 0.110, green: 0.110, blue: 0.125, alpha: 0.07)
         static let segmentThumb = UIColor.white
-        static let meshBase = UIColor(red: 0.961, green: 0.949, blue: 0.929, alpha: 1)        // #F5F2ED — гипс
-        static let meshBlue = UIColor(red: 0.902, green: 0.882, blue: 0.851, alpha: 1)        // тёплая тень гипса
-        static let meshPeach = UIColor(red: 0.953, green: 0.894, blue: 0.824, alpha: 1)        // тёплый свет
-        static let meshMint = UIColor(red: 0.863, green: 0.922, blue: 0.890, alpha: 1)        // зелёная деталь
-        static let meshLilac = UIColor(red: 0.914, green: 0.898, blue: 0.933, alpha: 1)
+        static let meshBase = UIColor(red: 0.957, green: 0.957, blue: 0.949, alpha: 1)        // #F4F4F2 — шёлк
+        static let meshBlue = UIColor(red: 0.906, green: 0.906, blue: 0.898, alpha: 1)        // #E7E7E5 — тень складки
+        static let meshPeach = UIColor(red: 0.953, green: 0.922, blue: 0.875, alpha: 1)        // #F3EBDF — шампань
+        static let meshMint = UIColor(red: 0.878, green: 0.937, blue: 0.914, alpha: 1)        // #E0EFE9 — мятный отлив
+        static let meshLilac = UIColor(red: 0.925, green: 0.918, blue: 0.953, alpha: 1)       // #ECEAF3 — жемчуг
         static let cardShadowTight = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.06)
         static let cardShadow = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.09)
         static let raisedShadowTight = UIColor(red: 0.090, green: 0.098, blue: 0.110, alpha: 0.10)
@@ -238,15 +238,16 @@ enum Theme {
     static let meshLilac = adaptive(DayUI.meshLilac, EveningUI.meshLilac)           // сиреневое справа
 
     // Стиль «Стекло»: живой фон с пятнами, полупрозрачные карточки с белой кромкой, стеклянные плитки.
-    /// Пятна фона: мята слева вверху, небо справа, персик внизу, сирень в углу (днём светлые). Вечером («Эспрессо») —
+    /// Пятна фона: мята слева вверху, небо справа, шампань внизу, жемчуг в углу (днём — «Шёлк»: едва заметный
+    /// жемчужный отлив). Вечером («Эспрессо») —
     /// тёплые свечения: терракота в углу и справа, тёмная мята слева, янтарь внизу.
-    static let liquidMint = adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),     // #A8E6CC
+    static let liquidMint = adaptive(UIColor(red: 0.804, green: 0.933, blue: 0.886, alpha: 0.60),     // #CDEEE2
                                      UIColor(red: 0.059, green: 0.290, blue: 0.227, alpha: 0.45))     // #0F4A3A
-    static let liquidSky = adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),      // #CFE0FA
+    static let liquidSky = adaptive(UIColor(red: 0.890, green: 0.914, blue: 0.961, alpha: 0.60),      // #E3E9F5
                                     UIColor(red: 0.431, green: 0.180, blue: 0.110, alpha: 0.50))      // #6E2E1C
-    static let liquidPeach = adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),    // #F9D9C2
+    static let liquidPeach = adaptive(UIColor(red: 0.957, green: 0.902, blue: 0.827, alpha: 0.60),    // #F4E6D3
                                       UIColor(red: 0.541, green: 0.290, blue: 0.133, alpha: 0.40))    // #8A4A22
-    static let liquidLilac = adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),    // #DCD3FF
+    static let liquidLilac = adaptive(UIColor(red: 0.906, green: 0.882, blue: 0.969, alpha: 0.50),    // #E7E1F7
                                       UIColor(red: 0.627, green: 0.275, blue: 0.157, alpha: 0.50))    // #A04628
     /// Стеклянная карточка: заливка 160° (днём белый 78 → 56 %; вечером — дымчатое стекло «Эспрессо»: сливки 10 → 5 %,
     /// сквозь него видны тёплые свечения фона) …
@@ -420,7 +421,7 @@ extension View {
     }
 }
 
-/// Логотип приложения — плитка значка (BrandMark): терракотовая «комната‑студия», как значок на экране «Домой».
+/// Логотип приложения — плитка значка (BrandMark): белая «комната‑студия» на шёлке, как значок на экране «Домой».
 struct AppMark: View {
     var size: CGFloat = 40
     var body: some View {

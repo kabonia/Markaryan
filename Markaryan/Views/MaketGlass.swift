@@ -10,16 +10,16 @@ extension Theme {
     /// «Стекло» (главная и «Объекты»): мягкие цветные пятна фона, которые видно сквозь панели, стеклянная заливка,
     /// светлый край, блик и тона пяти полок функций. День и Вечер.
     enum Glass {
-        static let blobMint = Theme.adaptive(UIColor(red: 0.659, green: 0.902, blue: 0.800, alpha: 0.75),    // #A8E6CC
+        static let blobMint = Theme.adaptive(UIColor(red: 0.804, green: 0.933, blue: 0.886, alpha: 0.60),    // #CDEEE2
                                        UIColor(red: 0.059, green: 0.290, blue: 0.227, alpha: 0.50))    // #0F4A3A
-        static let blobSky = Theme.adaptive(UIColor(red: 0.812, green: 0.878, blue: 0.980, alpha: 0.75),     // #CFE0FA
+        static let blobSky = Theme.adaptive(UIColor(red: 0.890, green: 0.914, blue: 0.961, alpha: 0.60),     // #E3E9F5
                                       UIColor(red: 0.431, green: 0.180, blue: 0.110, alpha: 0.55))     // #6E2E1C — терракота
-        static let blobPeach = Theme.adaptive(UIColor(red: 0.976, green: 0.851, blue: 0.761, alpha: 0.75),   // #F9D9C2
+        static let blobPeach = Theme.adaptive(UIColor(red: 0.957, green: 0.902, blue: 0.827, alpha: 0.60),   // #F4E6D3 — шампань
                                         UIColor(red: 0.541, green: 0.290, blue: 0.133, alpha: 0.45))   // #8A4A22 — янтарь
-        static let blobLilac = Theme.adaptive(UIColor(red: 0.863, green: 0.827, blue: 1.000, alpha: 0.55),   // #DCD3FF
+        static let blobLilac = Theme.adaptive(UIColor(red: 0.906, green: 0.882, blue: 0.969, alpha: 0.50),   // #E7E1F7 — жемчуг
                                         UIColor(red: 0.627, green: 0.275, blue: 0.157, alpha: 0.50))   // #A04628 — свечение
-        /// Вуаль фона под заголовком: сливочная днём, кофейная вечером («Эспрессо»).
-        static let veil = Theme.adaptive(UIColor(red: 0.953, green: 0.929, blue: 0.894, alpha: 0.88),   // #F3EDE4
+        /// Вуаль фона под заголовком: жемчужно‑белая днём («Шёлк»), кофейная вечером («Эспрессо»).
+        static let veil = Theme.adaptive(UIColor(red: 0.961, green: 0.961, blue: 0.953, alpha: 0.80),   // #F5F5F3
                                    UIColor(red: 0.102, green: 0.063, blue: 0.051, alpha: 0.45))   // #1A100D
         /// Заливка стекла сверху вниз (поверх размытия): днём белая, вечером — сливки 10 → 5 % (дымчатое стекло).
         static let fillTop = Theme.adaptive(UIColor(white: 1, alpha: 0.74), UIColor(red: 1, green: 0.925, blue: 0.878, alpha: 0.10))
@@ -47,7 +47,8 @@ extension Theme {
     }
 }
 
-/// Фон под стеклом. «День» — «Утренняя комната»: светлая комната, солнце из окна (картинка `MorningRoomBackdrop`).
+/// Фон под стеклом. «День» — «Шёлк» (`SilkBackdrop`): белый атлас с мягкими складками и жемчужным отливом, в цвет
+/// значка.
 /// «Вечер» — «Эспрессо» (`EspressoBackdrop`): кофейная темнота с терракотовым свечением слева вверху и справа,
 /// в цвет значка «Комната‑студия».
 /// Фон «дышит»: медленно растёт (×1,06) и чуть сдвигается за 26 с туда и обратно. Движение ведёт Core Animation
@@ -60,7 +61,7 @@ struct MaketGlassBackground: View {
     var body: some View {
         ZStack {
             Theme.background
-            MorningRoomDrift(image: scheme == .dark ? "EspressoBackdrop" : "MorningRoomBackdrop", animated: !reduceMotion)
+            MorningRoomDrift(image: scheme == .dark ? "EspressoBackdrop" : "SilkBackdrop", animated: !reduceMotion)
             LinearGradient(stops: [
                 .init(color: Theme.Glass.veil, location: 0),
                 .init(color: Theme.Glass.veil, location: 0.16),
