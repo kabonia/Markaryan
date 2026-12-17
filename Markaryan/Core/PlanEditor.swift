@@ -100,16 +100,19 @@ enum PlanEditor {
 
     // MARK: Ceiling
 
-    /// New ceiling height for the room and its walls; doors and windows that would reach it are made lower.
+    /// New ceiling height for the room and its full-height walls (a knee wall under an attic slope or a half wall stays
+    /// lower, a gable stays taller: `FloorPlan.wallHeight`); doors and windows that would reach it are made lower.
     static func setCeilingHeight(_ plan: FloorPlan, to height: Double) throws -> FloorPlan {
         guard height.isFinite, height >= 1.8, height <= 8 else { throw EditError.value("Высота потолка — от 1,8 до 8 м.") }
         var edited = plan
+        let full = plan.fullWallHeight
         edited.ceilingHeight = height
         edited.segments = plan.segments.map { segment in
             var s = segment
             switch s.kind {
             case .wall:
-                s.height = height
+                // Стены во всю высоту — до потолка; полустенка и стена под скатом мансарды остаются низкими, фронтон — высоким.
+                s.height = FloorPlan.wallHeight(s.height, full: full, ceiling: height)
             case .door, .opening:
                 s.height = min(s.height, height - 0.05)
             case .window:
@@ -158,6 +161,8 @@ enum PlanEditor {
         // Правка размеров или места не стирает тип: форма без типа оставляет тип прежнего окна или двери того же вида.
         if segment.kind == .window, segment.window == nil, old.kind == .window { segment.window = old.window }
         if segment.kind == .door, segment.door == nil, old.kind == .door { segment.door = old.door }
+        // Куда открывалась дверь на скане — тоже её свойство (петли «Створка ⇄» переносит, сторону — нет).
+        if segment.kind == .door, old.kind == .door { segment.scanOpensOut = old.scanOpensOut }
         var edited = plan
         edited.segments[index] = segment
         edited = renumbered(edited, from: plan)

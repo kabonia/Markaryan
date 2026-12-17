@@ -179,9 +179,10 @@ enum MEPPlumbing {
     }
 
     /// Вода и канализация комнаты. `riser` — свой стояк (перетащили в слое), `inlet` — измеренная высота врезки в стояк;
-    /// `kind` — тип объекта: в квартире и помещении стояк не переносят, nil — спросить (пока как квартира).
+    /// `kind` — тип объекта: в квартире и помещении стояк не переносят, nil — спросить (пока как квартира);
+    /// `water` — куда приходит вода, если не от своего стояка (подводка от коллектора другой комнаты).
     static func routes(plan: FloorPlan, furniture: [DesignFurniture], room: RoomKind? = nil, kind: ProjectKind? = nil,
-                       riser custom: PlanPoint? = nil, inlet customInlet: Double? = nil) -> MEPPlan {
+                       riser custom: PlanPoint? = nil, inlet customInlet: Double? = nil, water customWater: PlanPoint? = nil) -> MEPPlan {
         let outline = plan.outline
         let roomKind = room ?? RoomKind.fromScan(plan)
         let first = fixtures(furniture, room: roomKind)
@@ -202,8 +203,8 @@ enum MEPPlumbing {
         })
         let inlet = customInlet ?? MEPNorms.riserInlet
         let strict = kind != .house
-        let coldStart = MEPGeometry.project(waterRiser(plan, near: riserPoint) ?? riserPoint, on: outline).point
-        let hotStart = MEPGeometry.project(waterRiser(plan, near: riserPoint, hot: true) ?? riserPoint, on: outline).point
+        let coldStart = MEPGeometry.project(customWater ?? waterRiser(plan, near: riserPoint) ?? riserPoint, on: outline).point
+        let hotStart = MEPGeometry.project(customWater ?? waterRiser(plan, near: riserPoint, hot: true) ?? riserPoint, on: outline).point
         var result = MEPPlan()
 
         if custom == nil && found.assumed {

@@ -356,7 +356,10 @@ final class FeatureScan {
             }
         }
 
-        let low = 1.6, high = max(plan.ceilingHeight + 0.8, 2.6)
+        // Ищем до высоты стен во всю высоту + 0,8 м: у старого плана высота потолка — среднее всех стен, низкая стенка
+        // (полустенка, стена под скатом) могла её опустить так, что настоящий потолок выше окна поиска.
+        let reach = max(plan.ceilingHeight, plan.fullWallHeight)
+        let low = 1.6, high = max(reach + 0.8, 2.6)
         let count = Int(((high - low) / 0.02).rounded(.up)) + 1
         var bins = [Double](repeating: 0, count: count)
         for point in points where point.nz < -0.85 && point.inside && !point.blockedHigh && point.h >= low && point.h <= high {
@@ -506,7 +509,9 @@ final class FeatureScan {
     }
 
     /// Грань перед стеной: от пола до потолка — короб или выступ; от пола с горизонтальным верхом — уступ
-    /// (под окном — короб радиатора); невысокая без верха, приподнятая над полом — радиатор; у потолка — карниз.
+    /// (под окном — короб радиатора); невысокая, неглубокая, висит над полом — радиатор; у потолка — карниз.
+    /// Радиатор висит на 6–40 см над полом: у самого пола (до 12 см) его отличает пол, видный под ним, или нет верха;
+    /// выше — открытый пол перед ним (низ грани не спрятан за мебелью) или пол под ним.
     private func frontBody(_ group: [Sample], wall w: Int) {
         let wall = walls[w], side = wall.side
         let e = extent(group, length: side.length)
@@ -520,7 +525,9 @@ final class FeatureScan {
             markCornice(w, from: e.s0, to: e.s1, height: e.tall, depth: depth)
             return
         }
-        guard e.width >= 0.2, e.tall >= 0.2, coverage >= 0.4, fromFloor else { return }
+        let lowest = group.map(\.h).min() ?? 0
+        let raised = !toCeiling && lowest >= 0.04 && e.h0 <= 0.4
+        guard e.width >= 0.2, e.tall >= 0.2, coverage >= 0.4, fromFloor || raised else { return }
         let middle = (e.s0 + e.s1) / 2
         let rect = PlanRect(center: side.point(middle, offset: wall.d0 + depth / 2), width: e.width, depth: depth, rotation: wall.rotation)
         // Грань кончается у низа короба на потолке или балки над ней (кухонный угол: стояк в коробе под коробом вдоль
@@ -533,14 +540,24 @@ final class FeatureScan {
                                   needsCheck: coverage < 0.6)
         if toCeiling || under != nil {
             // Штора у окна (от пола до потолка, неглубоко) — не короб; весь отрезок стены — не выступ, а стена.
-            guard windowShare < 0.5 * e.width || depth > 0.25, e.width <= 0.9 * side.length else { return }
+            guard fromFloor, windowShare < 0.5 * e.width || depth > 0.25, e.width <= 0.9 * side.length else { return }
             guard solid(rect) else { return }
             feature.kind = depth < 0.1 || e.width > 1.5 ? .protrusion : .box
             feature.height = under ?? ceiling
             if under == nil && e.h1 < ceiling - 0.12 { feature.needsCheck = true }
         } else {
             guard e.h1 <= ceiling - 0.15 else { return }
-            if hasTop(rect, at: e.h1) {
+            let top = hasTop(rect, at: e.h1)
+            let radiatorSized = lowest >= 0.04 && depth <= 0.16 && e.h1 <= 1.2
+            let front = PlanRect(center: side.point(middle, offset: wall.d0 + depth + 0.2), width: max(0.1, e.width - 0.06),
+                                 depth: 0.3, rotation: wall.rotation)
+            let hanging = radiatorSized && (e.h0 > 0.12 ? floorSeen(front) || !solid(rect) : !top || !solid(rect))
+            if hanging {
+                feature.kind = .radiator
+                feature.bottom = max(0, e.h0)
+                feature.height = e.tall
+                feature.needsCheck = true
+            } else if fromFloor && top {
                 guard solid(rect) else { return }
                 feature.height = e.h1
                 if let window = underWindow, (window.segment.elevation ?? 0.85) >= e.h1 - 0.15 {
@@ -548,11 +565,6 @@ final class FeatureScan {
                 } else {
                     feature.kind = .ledge
                 }
-            } else if depth <= 0.16 && e.h1 <= 1.2 && group.map(\.h).min().map({ $0 >= 0.04 }) == true {
-                feature.kind = .radiator
-                feature.bottom = max(0, e.h0)
-                feature.height = e.tall
-                feature.needsCheck = true
             } else {
                 return
             }
@@ -570,11 +582,46 @@ final class FeatureScan {
         guard coverage >= 0.4 else { return }
         let middle = (e.s0 + e.s1) / 2
         let rect = PlanRect(center: side.point(middle, offset: wall.d0 - depth / 2), width: e.width, depth: depth, rotation: wall.rotation)
+        // Зеркало: за стеной лидар видит отражение комнаты — плоская грань в нём (отражение человека со сканом) не ниша.
+        guard !mirrored(w, s0: e.s0, s1: e.s1, h0: e.h0, h1: e.h1) else { return }
         // Большая «ниша» на высоте подоконника может оказаться окном, которого не увидел скан.
         let feature = PlanFeature(kind: .niche, wall: side.number, center: rect.center, rotation: wall.rotation, width: e.width, depth: depth,
                                   height: e.tall, bottom: e.h0, source: .lidar, confidence: min(1, coverage) * min(1, e.area / 0.15),
                                   needsCheck: coverage < 0.6 || e.width * e.tall > 0.6)
         bodies.append(Body(feature: feature, rect: rect, support: e.area))
+    }
+
+    /// Поверхности комнаты (кроме пола и потолка) и всё, что за её стенами, — для проверки зеркал; собираются один раз,
+    /// когда понадобятся.
+    private lazy var mirrorData: (room: ScanMirrors.Room, outside: [SurfacePoint]) = {
+        var inRoom: [SurfacePoint] = [], outside: [SurfacePoint] = []
+        for p in points {
+            let point = SurfacePoint(p: SIMD3(p.x, p.y, p.h), n: SIMD3(p.nx, p.ny, p.nz), a: p.a)
+            if !p.inside { outside.append(point) } else if abs(p.nz) < 0.85 { inRoom.append(point) }
+        }
+        return (ScanMirrors.Room(inRoom), outside)
+    }()
+
+    /// За местом стены `s0…s1`, `h0…h1` — отражение комнаты (зеркало), а не углубление: боковых откосов нет, а то, что
+    /// видно за стеной, после отражения ложится на поверхности комнаты (`ScanMirrors.reflection`).
+    private func mirrored(_ w: Int, s0: Double, s1: Double, h0: Double, h1: Double) -> Bool {
+        let wall = walls[w], side = wall.side
+        guard !side.isPartition else { return false }
+        let o = side.start + side.normal * wall.d0
+        let plane = ScanMirrors.Plane(origin: SIMD3(o.x, o.y, 0), along: SIMD3(side.direction.x, side.direction.y, 0),
+                                      normal: SIMD3(side.normal.x, side.normal.y, 0))
+        var samples: [WallSample] = []
+        for p in points {
+            let sample = plane.sample(SurfacePoint(p: SIMD3(p.x, p.y, p.h), n: SIMD3(p.nx, p.ny, p.nz), a: p.a))
+            guard sample.s >= s0 - 0.5, sample.s <= s1 + 0.5, sample.h >= h0 - 0.5, sample.h <= h1 + 0.5,
+                  sample.r >= -0.7, sample.r <= 0.45 else { continue }
+            samples.append(sample)
+        }
+        let sides = ScanMirrors.reveals(samples, from: s0, to: s1, bottom: h0, top: h1, sill: false, reach: 0.15)
+        guard sides.left?.real != true, sides.right?.real != true else { return false }
+        let data = mirrorData
+        return ScanMirrors.reflection(data.outside, plane: plane, s0: s0, s1: s1, h0: h0, h1: h1, room: data.room)
+            .mirror(share: ScanMirrors.voidShare, matched: ScanMirrors.voidMatched)
     }
 
     /// Низ короба на потолке (или балки, перепада потолка) прямо над верхом детали у стены: горизонталь вниз в 20 см
@@ -607,6 +654,11 @@ final class FeatureScan {
         guard inner.width > 0.02, inner.depth > 0.02, inner.width * inner.depth >= 0.004 else { return true }
         let seen = area(up, in: inner) { abs($0.h) <= 0.04 }
         return seen < 0.3 * inner.width * inner.depth
+    }
+
+    /// Пол в прямоугольнике виден (≥ 30 % площади): там ничего не стоит.
+    private func floorSeen(_ rect: PlanRect) -> Bool {
+        area(up, in: rect) { abs($0.h) <= 0.04 } >= 0.3 * rect.width * rect.depth
     }
 
     /// Сверху тела — горизонталь на высоте его верха (≥ 30 % площади).

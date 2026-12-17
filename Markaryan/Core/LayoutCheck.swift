@@ -94,9 +94,9 @@ struct LayoutSpace {
                     return hinge + PlanPoint(x: cos(angle), y: sin(angle)) * radius
                 }
             }
-            // Выбранный тип: раздвижная, пенал или дверь наружу не машут створкой в комнате — мебель может стоять рядом.
+            // Раздвижная, пенал или дверь наружу (по типу или по скану) не машут створкой в комнате — мебель может стоять рядом.
             let spec = door.door
-            let noSwing = spec.map { $0.kind == .sliding || $0.kind == .pocket || $0.opensOut } ?? false
+            let noSwing = spec?.kind == .sliding || spec?.kind == .pocket || door.opensOutward
             let swings = door.kind == .door && !noSwing && door.length <= 1.9
             let leaves = spec.map { $0.leaves >= 2 ? 2 : 1 } ?? (door.length <= 1.3 ? 1 : 2)
             if swings && leaves == 1 {

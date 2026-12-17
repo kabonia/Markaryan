@@ -147,6 +147,9 @@ if let column = pilastered.columns.first {
 }
 check(same(pilastered.floorPolygon, [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]), "notch: straight outline \(pilastered.floorPolygon)")
 near(pilastered.netFloorArea, notchPlan.netFloorArea, 0.001, "notch: net floor area unchanged")
+// Лицевая сторона пилона встаёт вместо полосы стены за ним: стены под отделку и плинтус — как у контура с уступом.
+near(pilastered.netWallArea, notchPlan.netWallArea, 1e-9, "notch: net wall area unchanged")
+near(pilastered.perimeter + pilastered.columnsPerimeter, notchPlan.perimeter, 1e-9, "notch: skirting run unchanged")
 check(pilasterReport.columnsFromWalls == 1 && pilasterReport.squaredCorners == 0, "notch: report")
 let topWalls = pilastered.walls.filter { abs($0.start.y) < 1e-9 && abs($0.end.y) < 1e-9 }
 check(pilastered.walls.count == 4 && topWalls.count == 1, "notch: notch walls removed, wall joined behind the pilaster (\(pilastered.walls.count) walls)")
@@ -719,11 +722,12 @@ do {
     let chunk = mesh.chunk(placement: PlanPlacement(x: 1.5, y: -2, rotation: 0.4), floorY: -1.2)
     var placed = plan
     placed.placement = PlanPlacement(x: 1.5, y: -2, rotation: 0.4)
-    // Верх колонны выше дальности лидара: верхний пояс — под верхом видимых стен (короб в углу и стояк — тоже
-    // сплошные тела от пола, их ColumnFinder может принять за пилоны; здесь проверяем их как детали).
+    // Верх колонны выше дальности лидара: верхний пояс — под верхом видимых стен. Короб в углу и стояк — тоже сплошные
+    // тела от пола, но не колонны: их меряет ScanFeatureFinder.
     let columns = ColumnFinder.find(in: ColumnFinder.surfacePoints([chunk]), plan: placed, floorY: -1.2)
     let column = columns.first { $0.center.distance(to: pt(3, 1.2)) < 0.05 }
     check(column != nil, "tall room: the column seen up to 5 m is found, got \(columns.map(\.center))")
+    check(columns.count == 1, "tall room: the corner box and the riser are not columns, got \(columns.map(\.center))")
     placed.columns = column.map { [$0] } ?? []
     let found = ScanFeatureFinder.find(chunks: [chunk], plan: placed, floorY: -1.2)
     check(found.count == 4, "tall room: box, ledge, beam, riser — no guesses, got [\(kinds(found))]")
@@ -1878,6 +1882,442 @@ do {
           "questions next: not asked twice")
     check(ScanQuestions.next(lidarNow, verdicts: verdicts, decided: [], visible: [], asked: [], since: since, now: 60) == nil,
           "questions next: only about what is on the camera")
+}
+
+// MARK: - Проёмы по откосам и зеркала (ScanOpenings, ScanMirrors)
+
+/// Отрезок проёма на плане по id: начало и конец вдоль оси x (для проёмов на стенах y = const) или y.
+func openingSpan(_ plan: FloorPlan, _ id: UUID, alongX: Bool) -> (from: Double, to: Double)? {
+    guard let segment = plan.segments.first(where: { $0.id == id }) else { return nil }
+    let a = alongX ? segment.start.x : segment.start.y, b = alongX ? segment.end.x : segment.end.y
+    return (min(a, b), max(a, b))
+}
+
+// 1. Окно 1,2 × 1,4 м (x 1,5…2,7, низ 0,9) с откосами 20 см: RoomPlan поставил его на 12 см уже слева, на 8 см шире
+// справа, низ на 10 см ниже, верх на 20 см ниже. По откосам — точный размер; дверь не трогается.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    entry.elevation = 0
+    var window = PlanSegment(kind: .window, start: pt(2.78, 0), end: pt(1.62, 0), height: 1.3)
+    window.elevation = 0.8
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "top": return within(p.x, 1.5, 2.7) && within(p.z, 0.9, 2.3)
+        default: return false
+        }
+    }
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0, 1.4), normal: v3(0, 1, 0))     // стекло
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0.45, 0), normal: v3(0, 0, 1))    // подоконник и доска в комнату
+    mesh.quad(v3(1.5, -0.2, 2.3), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, -1))    // верхний откос
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(1, 0, 0))     // левый откос
+    mesh.quad(v3(2.7, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(-1, 0, 0))    // правый откос
+    mesh.block(1.3, 0.05, 2.9, 0.15, 0.15, 0.65, ["+y", "+h"])                           // батарея под окном
+    let plan = room(outline, walls(outline) + [entry, window])
+    let refined = ScanOpenings.refine(plan, mesh: ScanFeatureFinder.meshPoints([mesh.chunk()]), floorY: 0)
+    check(refined.report.resized == 1 && refined.report.mirrors == 0, "window: one resized, no mirrors \(refined.report)")
+    if let span = openingSpan(refined.plan, window.id, alongX: true), let fixed = refined.plan.segments.first(where: { $0.id == window.id }) {
+        near(span.from, 1.5, 0.015, "window: left edge by the reveal")
+        near(span.to, 2.7, 0.015, "window: right edge by the reveal")
+        near(fixed.elevation ?? 0, 0.9, 0.015, "window: sill by the sill board")
+        near((fixed.elevation ?? 0) + fixed.height, 2.3, 0.015, "window: top by the head")
+        check(fixed.start.x > fixed.end.x, "window: direction kept")
+        near(refined.report.largest, 0.2, 0.02, "window: largest change")
+    } else {
+        check(false, "window: lost")
+    }
+    check(refined.plan.segments.first { $0.id == entry.id }.map { $0.start == entry.start && $0.end == entry.end } == true, "door: not touched")
+    check(refined.updated.map(\.id) == [window.id] && refined.removed.isEmpty, "window: one update")
+    // Поправка переносится на план, который успели поменять: проёмы — по id.
+    var later = plan
+    later.name = "Кухня"
+    let carried = refined.applied(to: later)
+    check(carried.name == "Кухня" && openingSpan(carried, window.id, alongX: true).map { abs($0.from - 1.5) < 0.015 } == true, "window: carried to a later plan")
+    // Без сетки и без проёмов — ничего.
+    check(ScanOpenings.refine(plan, mesh: [], floorY: 0).report.isEmpty, "no mesh: nothing")
+    // Сетка в координатах скана (комната повёрнута и сдвинута, пол на −1,2 м) — то же самое.
+    var placed = plan
+    placed.placement = PlanPlacement(x: 2.5, y: -1.0, rotation: 0.6)
+    let moved = ScanOpenings.refine(placed, mesh: ScanFeatureFinder.meshPoints([mesh.chunk(placement: placed.placement, floorY: -1.2)]), floorY: -1.2)
+    check(openingSpan(moved.plan, window.id, alongX: true).map { abs($0.from - 1.5) < 0.015 && abs($0.to - 2.7) < 0.015 } == true,
+          "window: placement and floor level \(String(describing: openingSpan(moved.plan, window.id, alongX: true)))")
+
+    // Окно уже точно по откосам — поправлять нечего.
+    var wide = PlanSegment(kind: .window, start: pt(1.5, 0), end: pt(2.7, 0), height: 1.4)
+    wide.elevation = 0.9
+    let exact = ScanOpenings.refine(room(outline, walls(outline) + [entry, wide]), mesh: ScanFeatureFinder.meshPoints([mesh.chunk()]), floorY: 0)
+    check(exact.report.isEmpty, "exact window: nothing to change \(exact.report)")
+}
+
+// 2. Зеркало на правой стене (x = 4; y 0,8…2,0, высота 0,9…2,0): RoomPlan принял его за окно. Сетка на месте зеркала
+// пуста, за стеной — отражение комнаты: левая стена (x = 8), фасад шкафа (x = 7,4), пол; и отражение человека
+// со сканом в руках (x 4,3…4,7) — его самого в сетке нет. Зеркало уходит из плана, в нём нет ниши.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    entry.elevation = 0
+    var mirror = PlanSegment(kind: .window, start: pt(4, 0.8), end: pt(4, 2.0), height: 1.1)
+    mirror.elevation = 0.9
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "right": return within(p.y, 0.8, 2.0) && within(p.z, 0.9, 2.0)
+        default: return false
+        }
+    }
+    mesh.block(0, 1.0, 0.6, 2.0, 0, 2.0, ["+x", "-y", "+y", "+h"])                                        // шкаф у левой стены
+    mesh.quad(v3(8, 0.2, 0.2), v3(0, 2.6, 0), v3(0, 0, 2.3), normal: v3(-1, 0, 0)) { within($0.y, 1.0, 2.0) && $0.z < 2.0 }  // отражение левой стены
+    mesh.quad(v3(7.4, 1.0, 0), v3(0, 1.0, 0), v3(0, 0, 2.0), normal: v3(-1, 0, 0))                    // отражение шкафа
+    mesh.quad(v3(4, 0.5, 0), v3(3.4, 0, 0), v3(0, 2.0, 0), normal: v3(0, 0, 1))                       // отражение пола
+    mesh.quad(v3(4.3, 1.1, 1.0), v3(0, 0.6, 0), v3(0, 0, 0.8), normal: v3(-1, 0, 0))                  // отражение человека: плоское
+    mesh.block(4.3, 1.1, 4.7, 1.7, 0, 1.0, ["-y", "+y"])
+    let points = ScanFeatureFinder.meshPoints([mesh.chunk()])
+    let plan = room(outline, walls(outline) + [entry, mirror])
+    let refined = ScanOpenings.refine(plan, mesh: points, floorY: 0)
+    check(refined.report.mirrors == 1 && refined.removed == [mirror.id], "mirror: removed from the plan \(refined.report)")
+    check(!refined.plan.segments.contains { $0.id == mirror.id } && refined.plan.segments.contains { $0.id == entry.id }, "mirror: door stays")
+    // Без проёма на плане отражение человека за стеной — плоская грань на глубине 30 см, «ниша»; в зеркале ниши нет.
+    let found = ScanFeatureFinder.find(in: points, plan: refined.plan, floorY: 0)
+    check(!found.contains { $0.kind == .niche }, "mirror: no niche in the reflection, got [\(kinds(found))]")
+    // Прямая проверка: за зеркалом — отражение комнаты.
+    let side = PlanWalls.numbered(refined.plan).first { abs($0.start.x - 4) < 0.01 && abs($0.end.x - 4) < 0.01 }
+    if let side {
+        let plane = ScanMirrors.Plane(origin: SIMD3(side.start.x, side.start.y, 0), along: SIMD3(side.direction.x, side.direction.y, 0),
+                                      normal: SIMD3(side.normal.x, side.normal.y, 0))
+        let all = points.map { SurfacePoint(p: SIMD3(Double($0.x), Double($0.z), Double($0.y)), n: SIMD3(Double($0.nx), Double($0.nz), Double($0.ny)), a: Double($0.area)) }
+        let inRoom = all.filter { $0.p.x > 0 && $0.p.x < 4 && $0.p.y > 0 && $0.p.y < 3 && abs($0.n.z) < 0.85 }
+        let outside = all.filter { $0.p.x > 4.01 }
+        let s0 = side.project(pt(4, 0.8)).along, s1 = side.project(pt(4, 2.0)).along
+        let verdict = ScanMirrors.reflection(outside, plane: plane, s0: min(s0, s1), s1: max(s0, s1), h0: 0.9, h1: 2.0, room: ScanMirrors.Room(inRoom))
+        check(verdict.mirror(share: ScanMirrors.windowShare, matched: ScanMirrors.windowMatched), "mirror verdict: \(verdict) share \(verdict.share)")
+        near(verdict.offset, 0, 0.021, "mirror: on the wall")
+        // Зеркало на раме в 10 см от стены: отражение сдвинуто — плоскость зеркала находится.
+        let framed = outside.map { SurfacePoint(p: $0.p + SIMD3(-0.2, 0, 0), n: $0.n, a: $0.a) }
+        let hanging = ScanMirrors.reflection(framed, plane: plane, s0: min(s0, s1), s1: max(s0, s1), h0: 0.9, h1: 2.0, room: ScanMirrors.Room(inRoom))
+        check(hanging.mirror(share: ScanMirrors.windowShare, matched: ScanMirrors.windowMatched), "framed mirror: \(hanging)")
+        near(hanging.offset, 0.1, 0.021, "framed mirror: 10 cm from the wall")
+    } else {
+        check(false, "mirror: wall x = 4 not found")
+    }
+}
+
+// 2б. Зеркало от угла (y 0…1,2) до шкафа (y 1,2…1,7): отражение соседней стены уходит за зеркало вглубь, а боковина
+// шкафа отражается как «откос» 35 см — но она же есть и перед стеной. Откосов у зеркала нет — оно уходит из плана.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var mirror = PlanSegment(kind: .window, start: pt(4, 0), end: pt(4, 1.2), height: 1.1)
+    mirror.elevation = 0.9
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in surface == "right" && p.y < 1.2 && within(p.z, 0.9, 2.0) }
+    mesh.block(3.65, 1.2, 4.0, 1.7, 0, 2.2, ["-x", "-y", "+y", "+h"])                                 // шкаф
+    mesh.quad(v3(8, 0, 0.2), v3(0, 3, 0), v3(0, 0, 2.3), normal: v3(-1, 0, 0))                      // отражение левой стены
+    mesh.quad(v3(4, 0, 0), v3(4, 0, 0), v3(0, 0, 2.7), normal: v3(0, 1, 0))                         // отражение верхней стены
+    mesh.quad(v3(4, 1.2, 0), v3(0.35, 0, 0), v3(0, 0, 2.2), normal: v3(0, -1, 0))                   // отражение боковины шкафа
+    let refined = ScanOpenings.refine(room(outline, walls(outline) + [mirror]), mesh: ScanFeatureFinder.meshPoints([mesh.chunk()]), floorY: 0)
+    check(refined.report.mirrors == 1, "mirror from the corner to a cabinet: removed \(refined.report)")
+}
+
+// 3. Проход без двери в такую же комнату (стена 15 см): её дальняя стена отражается точно на нашу — но у прохода
+// есть откосы, это не зеркало. RoomPlan сдвинул проход на 6 см — края по откосам.
+do {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var passage = PlanSegment(kind: .opening, start: pt(1.06, 3), end: pt(1.96, 3), height: 2.1)
+    passage.elevation = 0
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in surface == "bottom" && within(p.x, 1.0, 1.9) && p.z < 2.1 }
+    mesh.quad(v3(1.0, 3, 0), v3(0, 0.15, 0), v3(0, 0, 2.1), normal: v3(1, 0, 0))       // откосы прохода
+    mesh.quad(v3(1.9, 3, 0), v3(0, 0.15, 0), v3(0, 0, 2.1), normal: v3(-1, 0, 0))
+    mesh.quad(v3(1.0, 3, 2.1), v3(0.9, 0, 0), v3(0, 0.15, 0), normal: v3(0, 0, -1))
+    mesh.quad(v3(0, 6, 0), v3(4, 0, 0), v3(0, 0, 2.7), normal: v3(0, -1, 0))            // дальняя стена соседней комнаты
+    let plan = room(outline, walls(outline) + [passage])
+    let refined = ScanOpenings.refine(plan, mesh: ScanFeatureFinder.meshPoints([mesh.chunk()]), floorY: 0)
+    check(refined.report.mirrors == 0 && refined.plan.segments.contains { $0.id == passage.id }, "passage: not a mirror \(refined.report)")
+    if let span = openingSpan(refined.plan, passage.id, alongX: true), let fixed = refined.plan.segments.first(where: { $0.id == passage.id }) {
+        near(span.from, 1.0, 0.015, "passage: left edge")
+        near(span.to, 1.9, 0.015, "passage: right edge")
+        near(fixed.height, 2.1, 0.015, "passage: height kept")
+        check(fixed.elevation == 0, "passage: on the floor")
+    }
+    // Тот же проход без откосов (проём во всю толщину не виден) — проверка отражением его бы убрала: откосы спасают.
+    var bare = TestMesh()
+    bare.shell(4, 3, 2.7) { surface, p in surface == "bottom" && within(p.x, 1.0, 1.9) && p.z < 2.1 }
+    bare.quad(v3(0, 6, 0), v3(4, 0, 0), v3(0, 0, 2.7), normal: v3(0, -1, 0))
+    let guess = ScanOpenings.refine(plan, mesh: ScanFeatureFinder.meshPoints([bare.chunk()]), floorY: 0)
+    check(guess.report.mirrors == 1, "passage without reveals and a matching room behind: taken for a mirror \(guess.report)")
+}
+
+// MARK: - Радиаторы: висят над полом (ScanFeatureFinder)
+
+/// Комната 4 × 3 с окном 1,2 × 1,4 (x 1,5…2,7, подоконник 0,9) в стене y = 0; `extra` — что стоит у этой стены,
+/// `floorHole` — где пола не видно.
+func radiatorRoom(objects: [PlanObject] = [], floorHole: @escaping (SIMD3<Double>) -> Bool = { _ in false },
+                  _ extra: (inout TestMesh) -> Void) -> (found: [PlanFeature], plan: FloorPlan) {
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(1.9, 3), end: pt(1.0, 3), height: 2.05)
+    entry.elevation = 0
+    var window = PlanSegment(kind: .window, start: pt(1.5, 0), end: pt(2.7, 0), height: 1.4)
+    window.elevation = 0.9
+    var mesh = TestMesh()
+    mesh.shell(4, 3, 2.7) { surface, p in
+        switch surface {
+        case "bottom": return within(p.x, 1.0, 1.9) && p.z < 2.05
+        case "top": return within(p.x, 1.5, 2.7) && within(p.z, 0.9, 2.3)
+        case "floor": return floorHole(p)
+        default: return false
+        }
+    }
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0, 1.4), normal: v3(0, 1, 0))     // стекло
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, 1))     // подоконник
+    mesh.quad(v3(1.5, -0.2, 2.3), v3(1.2, 0, 0), v3(0, 0.2, 0), normal: v3(0, 0, -1))    // верхний откос
+    mesh.quad(v3(1.5, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(1, 0, 0))
+    mesh.quad(v3(2.7, -0.2, 0.9), v3(0, 0.2, 0), v3(0, 0, 1.4), normal: v3(-1, 0, 0))
+    extra(&mesh)
+    let plan = room(outline, walls(outline) + [entry, window], objects: objects)
+    return (ScanFeatureFinder.find(chunks: [mesh.chunk()], plan: plan, floorY: 0), plan)
+}
+
+do {
+    // 1. Радиатор 1,2 × 0,5 × 0,1 висит на 18 см под окном, верх виден, пол под ним и перед ним — тоже.
+    let high = radiatorRoom { $0.block(1.5, 0.02, 2.7, 0.12, 0.18, 0.68, ["+y", "+h", "-x", "+x"]) }.found
+    if let radiator = high.first(where: { $0.kind == .radiator }) {
+        near(radiator.bottom ?? 0, 0.18, 0.03, "radiator at 18 cm: bottom")
+        near(radiator.height ?? 0, 0.5, 0.04, "radiator at 18 cm: height")
+        near(radiator.width ?? 0, 1.2, 0.04, "radiator at 18 cm: width")
+        near(radiator.depth ?? 0, 0.12, 0.02, "radiator at 18 cm: depth")
+        check(radiator.needsCheck, "radiator at 18 cm: to check")
+    } else {
+        check(false, "radiator at 18 cm: found, got [\(kinds(high))]")
+    }
+    check(!high.contains { $0.kind == .ledge || $0.kind == .radiatorBox || $0.kind == .box }, "radiator at 18 cm: not a box or a ledge, got [\(kinds(high))]")
+
+    // 2. Тот же радиатор на 8 см с видимым верхом: пол под ним виден — радиатор, а не короб радиатора.
+    let low = radiatorRoom { $0.block(1.5, 0.02, 2.7, 0.14, 0.08, 0.68, ["+y", "+h", "-x", "+x"]) }.found
+    check(low.contains { $0.kind == .radiator && abs(($0.bottom ?? 0) - 0.08) <= 0.03 }, "radiator at 8 cm with its top seen: a radiator, got [\(kinds(low))]")
+
+    // 3. Короб радиатора от пола до подоконника (пола под ним не видно) — по-прежнему короб радиатора.
+    let boxed = radiatorRoom(floorHole: { within($0.x, 1.5, 2.7) && $0.y < 0.2 }) {
+        $0.block(1.5, 0, 2.7, 0.2, 0, 0.8, ["+y", "+h", "-x", "+x"])
+    }.found
+    check(boxed.contains { $0.kind == .radiatorBox && ($0.bottom ?? -1) == 0 }, "radiator box from the floor: kept, got [\(kinds(boxed))]")
+    check(!boxed.contains { $0.kind == .radiator }, "radiator box from the floor: not a radiator")
+
+    // 4. Низ короба у стены спрятан за диваном (пола перед ним и под ним не видно) — не радиатор.
+    let sofa = PlanObject(name: "Диван", center: pt(2.1, 0.6), width: 2.0, depth: 0.9, rotation: 0, height: 0.45)
+    let hidden = radiatorRoom(objects: [sofa], floorHole: { within($0.x, 1.0, 3.2) && $0.y < 1.1 }) {
+        $0.quad(v3(1.5, 0.1, 0.45), v3(1.2, 0, 0), v3(0, 0, 0.45), normal: v3(0, 1, 0))
+    }.found
+    check(!hidden.contains { $0.kind == .radiator }, "box hidden behind a sofa: not a radiator, got [\(kinds(hidden))]")
+}
+
+// MARK: - Петли и сторона открывания двери по открытому полотну (ScanDoors в ScanOpenings)
+
+/// Комната `width` × 3 с дверью 0,9 × 2,05 в стене y = 3 (x от `x0`), стена 15 см, за ней коридор (дальняя стена
+/// y = 4,6). `extra` дорисовывает то, что лидар видел у двери.
+func doorScene(width: Double = 4, x0: Double = 1.0, _ extra: (inout TestMesh) -> Void) -> TestMesh {
+    var mesh = TestMesh()
+    mesh.shell(width, 3, 2.7) { surface, p in surface == "bottom" && within(p.x, x0, x0 + 0.9) && p.z < 2.05 }
+    mesh.quad(v3(x0, 3, 0), v3(0, 0.15, 0), v3(0, 0, 2.05), normal: v3(1, 0, 0))            // коробка: левый откос
+    mesh.quad(v3(x0 + 0.9, 3, 0), v3(0, 0.15, 0), v3(0, 0, 2.05), normal: v3(-1, 0, 0))     // правый
+    mesh.quad(v3(x0, 3, 2.05), v3(0.9, 0, 0), v3(0, 0.15, 0), normal: v3(0, 0, -1))         // верх
+    mesh.quad(v3(-1, 4.6, 0), v3(width + 2, 0, 0), v3(0, 0, 2.7), normal: v3(0, -1, 0))      // дальняя стена коридора
+    extra(&mesh)
+    return mesh
+}
+
+/// Полотно 4 см толщиной от петли (x, y) под углом `degrees` к оси +x, длиной `length`, высотой `h0`…`h1`.
+func leafPanel(_ mesh: inout TestMesh, _ x: Double, _ y: Double, degrees: Double, length: Double = 0.86, h0: Double = 0.01, h1: Double = 2.03) {
+    let a = degrees * .pi / 180
+    let d = v3(cos(a), sin(a), 0), n = v3(-sin(a), cos(a), 0)
+    let base = v3(x, y, h0)
+    mesh.quad(base + n * 0.02, d * length, v3(0, 0, h1 - h0), normal: n)
+    mesh.quad(base - n * 0.02, d * length, v3(0, 0, h1 - h0), normal: n * -1)
+}
+
+/// Дверь плана, какой её дал RoomPlan (начало — у x0 + 0,9: петли RoomPlan не знает), и разбор по сетке.
+func doorRefined(_ mesh: TestMesh, width: Double = 4, x0: Double = 1.0, startAtRight: Bool = true,
+                 objects: [PlanObject] = []) -> (door: PlanSegment?, report: ScanOpenings.Report, id: UUID) {
+    let outline = [pt(0, 0), pt(width, 0), pt(width, 3), pt(0, 3)]
+    var entry = PlanSegment(kind: .door, start: pt(startAtRight ? x0 + 0.9 : x0, 3), end: pt(startAtRight ? x0 : x0 + 0.9, 3), height: 2.05)
+    entry.elevation = 0
+    let plan = room(outline, walls(outline) + [entry], objects: objects)
+    let refined = ScanOpenings.refine(plan, mesh: ScanFeatureFinder.meshPoints([mesh.chunk()]), floorY: 0)
+    let applied = refined.applied(to: plan)
+    return (applied.segments.first { $0.id == entry.id }, refined.report, entry.id)
+}
+
+do {
+    // 1. Открыта внутрь на 90°, петли у x = 1,0: полотно уходит в комнату (y < 3) вдоль левого откоса.
+    let inward = doorRefined(doorScene { leafPanel(&$0, 1.04, 3.0, degrees: -90) })
+    check(inward.report.swings == 1 && inward.report.outward == 0 && inward.report.mirrors == 0, "door inward: one swing \(inward.report)")
+    check(inward.door.map { abs($0.start.x - 1.0) < 1e-9 && abs($0.end.x - 1.9) < 1e-9 } == true, "door inward: hinge (start) at the left jamb")
+    check(inward.door?.scanOpensOut == false && inward.door?.opensOutward == false, "door inward: opens into the room")
+
+    // 2. Открыта наружу на 70°, петли у x = 1,9 на дальнем лице стены: полотно — в коридоре.
+    let outward = doorRefined(doorScene { leafPanel(&$0, 1.88, 3.17, degrees: 110) }, startAtRight: false)
+    check(outward.report.swings == 1 && outward.report.outward == 1, "door outward: one swing, outward \(outward.report)")
+    check(outward.door.map { abs($0.start.x - 1.9) < 1e-9 && abs($0.end.x - 1.0) < 1e-9 } == true, "door outward: hinge (start) at the right jamb")
+    check(outward.door?.scanOpensOut == true && outward.door?.opensOutward == true, "door outward: opens out of the room")
+
+    // 3. Петли уже в начале (RoomPlan угадал) — меняется только сторона.
+    let kept = doorRefined(doorScene { leafPanel(&$0, 1.86, 3.0, degrees: -120) })
+    check(kept.door.map { abs($0.start.x - 1.9) < 1e-9 } == true && kept.door?.scanOpensOut == false, "door at 60°: start kept, inward")
+
+    // 4. Дверь в середине стены 12 м — отступы прямой полотна от начала стены большие, находится так же.
+    let far = doorRefined(doorScene(width: 12, x0: 5.5) { leafPanel(&$0, 5.54, 3.0, degrees: -90) }, width: 12, x0: 5.5)
+    check(far.report.swings == 1 && far.door.map { abs($0.start.x - 5.5) < 1e-9 } == true && far.door?.scanOpensOut == false,
+          "door far along a long wall: found \(far.report)")
+
+    // 5. Закрытая дверь (полотно в плоскости стены) — петель не видно: дверь как была.
+    let closed = doorRefined(doorScene { mesh in
+        mesh.quad(v3(1.02, 3.04, 0.01), v3(0.86, 0, 0), v3(0, 0, 2.02), normal: v3(0, -1, 0))
+        mesh.quad(v3(1.02, 3.08, 0.01), v3(0.86, 0, 0), v3(0, 0, 2.02), normal: v3(0, 1, 0))
+    })
+    check(closed.report.swings == 0 && closed.door.map { abs($0.start.x - 1.9) < 1e-9 && $0.scanOpensOut == nil } == true,
+          "closed door: unchanged \(closed.report)")
+
+    // 6. Не полотно: стена коридора продолжает откос (до потолка и дальше 1 м за стену).
+    let corridor = doorRefined(doorScene { mesh in
+        mesh.quad(v3(1.0, 3.15, 0), v3(0, 1.45, 0), v3(0, 0, 2.7), normal: v3(1, 0, 0))
+    })
+    check(corridor.report.swings == 0 && corridor.door?.scanOpensOut == nil, "corridor wall at the jamb: not a leaf \(corridor.report)")
+
+    // 7. Не полотно: бок шкафа у двери — выше двери.
+    let wardrobe = doorRefined(doorScene { mesh in
+        mesh.quad(v3(0.98, 2.4, 0), v3(0, 0.6, 0), v3(0, 0, 2.4), normal: v3(1, 0, 0))
+    })
+    check(wardrobe.report.swings == 0, "wardrobe side by the door: not a leaf \(wardrobe.report)")
+
+    // 8. Бок холодильника (ниже двери) у двери: RoomPlan видел предмет — не полотно; без предмета был бы похож на полотно.
+    let fridgeMesh = doorScene { mesh in
+        mesh.quad(v3(0.98, 2.35, 0), v3(0, 0.65, 0), v3(0, 0, 1.85), normal: v3(1, 0, 0))
+        mesh.quad(v3(0.98, 2.35, 1.85), v3(-0.6, 0, 0), v3(0, 0.65, 0), normal: v3(0, 0, 1))
+    }
+    let fridge = PlanObject(name: "Холодильник", center: pt(0.68, 2.675), width: 0.6, depth: 0.65, rotation: 0, height: 1.85)
+    check(doorRefined(fridgeMesh, objects: [fridge]).report.swings == 0, "fridge side by the door: an object, not a leaf")
+    check(doorRefined(fridgeMesh).report.swings == 0, "fridge side by the door: lower than the door, not a leaf even unseen by RoomPlan")
+    let cabinet = doorRefined(doorScene { mesh in mesh.quad(v3(0.98, 2.4, 0), v3(0, 0.6, 0), v3(0, 0, 1.88), normal: v3(1, 0, 0)) })
+    check(cabinet.report.swings == 0, "cabinet side 1.88 m tall by the door: not a leaf \(cabinet.report)")
+
+    // 9. Двустворчатая 1,2 м, обе створки открыты — какая петля «та», не сказать: как была.
+    var doubleMesh = TestMesh()
+    doubleMesh.shell(4, 3, 2.7) { surface, p in surface == "bottom" && within(p.x, 1.0, 2.2) && p.z < 2.05 }
+    leafPanel(&doubleMesh, 1.04, 3.0, degrees: -90, length: 0.58)
+    leafPanel(&doubleMesh, 2.16, 3.0, degrees: -90, length: 0.58)
+    let outline = [pt(0, 0), pt(4, 0), pt(4, 3), pt(0, 3)]
+    var pair = PlanSegment(kind: .door, start: pt(2.2, 3), end: pt(1.0, 3), height: 2.05)
+    pair.elevation = 0
+    let pairRefined = ScanOpenings.refine(room(outline, walls(outline) + [pair]), mesh: ScanFeatureFinder.meshPoints([doubleMesh.chunk()]), floorY: 0)
+    check(pairRefined.report.swings == 0, "double door, both leaves open: unchanged \(pairRefined.report)")
+
+    // Сама находка: угол и длина полотна, петля у конца проёма (`to`).
+    var samples: [WallSample] = []
+    for (s0, r0, ds, dr) in [(1.9, 0.0, -cos(50 * Double.pi / 180), sin(50 * Double.pi / 180))] {
+        for i in 0..<18 {
+            for k in 0..<36 {
+                let t = (Double(i) + 0.5) * 0.05, h = 0.25 + Double(k) * 0.05
+                for side in [-1.0, 1.0] {
+                    samples.append(WallSample(s: s0 + ds * t + dr * 0.02 * side, r: r0 + dr * t - ds * 0.02 * side, h: h,
+                                              ns: dr * side, nr: -ds * side, nz: 0, a: 0.0025))
+                }
+            }
+        }
+    }
+    if let swing = ScanDoors.swing(samples, from: 1.0, to: 1.9, top: 2.05) {
+        check(!swing.hingeAtFrom && swing.inward, "leaf: hinge at the end of the opening, inward")
+        near(swing.angle, 50, 3, "leaf: opened 50°")
+        near(swing.length, 0.85, 0.05, "leaf: length")
+    } else {
+        check(false, "leaf at 50°: not found")
+    }
+    check(ScanDoors.swing(samples, from: 1.0, to: 1.9, top: 2.05, blocked: { s, r in s < 1.9 && r > 0.1 }) == nil, "leaf: blocked by an object")
+    check(ScanDoors.swing([], from: 1.0, to: 1.9, top: 2.05) == nil && ScanDoors.swing(samples, from: 1.0, to: 3.5, top: 2.05) == nil,
+          "leaf: no points or a too wide opening — nothing")
+}
+
+// MARK: - Колонны и пилоны: короб в углу и стояк — детали, а не колонны (ColumnFinder → ScanFeatureFinder)
+
+// Комната 5 × 4 × 2,7: короб 40 × 30 в верхнем правом углу и 30 × 30 в нижнем левом (видны две грани), стояк ⌀ 11 см
+// в 6,5 см от нижней стены, пилон 40 × 20 посреди левой стены (видны три грани). Как в приложении: сначала колонны,
+// потом детали по плану с ними — тело берёт тот, кто меряет его точно.
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    var plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(5, 4, 2.7) { surface, p in
+        switch surface {
+        case "top": return p.x > 4.6
+        case "right": return p.y < 0.3
+        case "left": return within(p.y, 1.8, 2.2) || p.y > 3.7
+        case "bottom": return p.x < 0.3
+        case "floor": return (p.x > 4.6 && p.y < 0.3) || (p.x < 0.2 && within(p.y, 1.8, 2.2)) || (p.x < 0.3 && p.y > 3.7)
+        default: return false
+        }
+    }
+    mesh.block(4.6, 0, 5, 0.3, 0, 2.7, ["-x", "+y"])
+    mesh.block(0, 1.8, 0.2, 2.2, 0, 2.7, ["+x", "-y", "+y"])
+    mesh.block(0, 3.7, 0.3, 4, 0, 2.7, ["+x", "-y"])
+    for k in 0..<24 {
+        let a0 = Double(k) * Double.pi / 12, a1 = Double(k + 1) * Double.pi / 12, am = (a0 + a1) / 2
+        mesh.quad(v3(2.5 + 0.055 * cos(a0), 3.88 + 0.055 * sin(a0), 0), v3(0.055 * (cos(a1) - cos(a0)), 0.055 * (sin(a1) - sin(a0)), 0),
+                  v3(0, 0, 2.7), normal: v3(cos(am), sin(am), 0))
+    }
+    let chunk = mesh.chunk()
+    let columns = ColumnFinder.find(in: ColumnFinder.surfacePoints([chunk]), plan: plan, floorY: 0)
+    check(columns.count == 1, "corners: only the pilaster is a column, got \(columns.map(\.center))")
+    if let pilaster = columns.first {
+        check(pilaster.attached && pilaster.shape == .box && !pilaster.needsCheck, "corners: the pilaster mid-wall")
+        near(pilaster.center.x, 0.1, 0.01, "corners: pilaster x")
+        near(pilaster.center.y, 2.0, 0.01, "corners: pilaster y")
+        near(pilaster.width, 0.4, 0.02, "corners: pilaster width")
+        near(pilaster.depth, 0.2, 0.01, "corners: pilaster depth")
+    }
+    plan.columns = columns
+    let found = ScanFeatureFinder.find(chunks: [chunk], plan: plan, floorY: 0)
+    check(found.count == 3, "corners: two corner boxes and the riser, got [\(kinds(found))]")
+    if let box = nearFeature(found, .box, 4.8, 0.15, 0.1) {
+        near(box.width ?? 0, 0.4, 0.03, "corners: right box along the wall")
+        near(box.depth ?? 0, 0.3, 0.03, "corners: right box from the wall")
+        near(box.height ?? 0, 2.7, 0.03, "corners: right box up to the ceiling")
+    } else { check(false, "corners: the box in the right corner is found, got [\(kinds(found))]") }
+    if let box = nearFeature(found, .box, 0.15, 3.85, 0.1) {
+        near(box.width ?? 0, 0.3, 0.03, "corners: left box along the wall")
+        near(box.depth ?? 0, 0.3, 0.03, "corners: left box from the wall")
+    } else { check(false, "corners: the box in the left corner is found, got [\(kinds(found))]") }
+    if let riser = nearFeature(found, .riser, 2.5, 3.88, 0.05) {
+        near(riser.width ?? 0, 0.11, 0.03, "corners: riser diameter")
+    } else { check(false, "corners: the riser is a riser, got [\(kinds(found))]") }
+    // Пилон прибавляет к стенам только боковины: лицевая сторона — вместо полосы стены за ним.
+    near(plan.columnsPerimeter, 0.4, 0.03, "corners: the pilaster adds its two sides")
+}
+
+// Посреди комнаты: тонкий столб ⌀ 10 см — круглая колонна, сверить; квадратная стойка 12 × 12 — квадратная.
+do {
+    let outline = [pt(0, 0), pt(5, 0), pt(5, 4), pt(0, 4)]
+    let plan = room(outline, walls(outline))
+    var mesh = TestMesh()
+    mesh.shell(5, 4, 2.7) { surface, p in
+        surface == "floor" && ((p.x - 2.5) * (p.x - 2.5) + (p.y - 2) * (p.y - 2) < 0.0025 || (within(p.x, 1.14, 1.26) && within(p.y, 0.94, 1.06)))
+    }
+    for k in 0..<24 {
+        let a0 = Double(k) * Double.pi / 12, a1 = Double(k + 1) * Double.pi / 12, am = (a0 + a1) / 2
+        mesh.quad(v3(2.5 + 0.05 * cos(a0), 2.0 + 0.05 * sin(a0), 0), v3(0.05 * (cos(a1) - cos(a0)), 0.05 * (sin(a1) - sin(a0)), 0),
+                  v3(0, 0, 2.7), normal: v3(cos(am), sin(am), 0))
+    }
+    mesh.block(1.14, 0.94, 1.26, 1.06, 0, 2.7, ["-x", "+x", "-y", "+y"], step: 0.03)
+    let columns = ColumnFinder.find(in: ColumnFinder.surfacePoints([mesh.chunk()]), plan: plan, floorY: 0)
+    check(columns.count == 2, "posts: both found, got \(columns.map(\.center))")
+    if let post = columns.first(where: { $0.center.distance(to: pt(2.5, 2)) < 0.02 }) {
+        check(post.shape == .round && !post.attached && post.needsCheck, "posts: the thin post is round, check")
+        near(post.width, 0.1, 0.01, "posts: diameter")
+    } else { check(false, "posts: the thin post is found") }
+    if let square = columns.first(where: { $0.center.distance(to: pt(1.2, 1)) < 0.02 }) {
+        check(square.shape == .box && !square.attached, "posts: the small square post stays square")
+        near(square.width, 0.12, 0.01, "posts: square width")
+        near(square.depth, 0.12, 0.01, "posts: square depth")
+    } else { check(false, "posts: the square post is found") }
 }
 
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")

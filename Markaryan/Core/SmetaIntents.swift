@@ -299,7 +299,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             }
             return .answer(Self.failure(error))
         }
-        AssistantMemory.shared.apply(remember: reply.remember, forget: reply.forget)
+        // У Siri спросить «Запомнить это?» негде: запоминается только то, что попросили запомнить.
+        AssistantMemory.shared.learn(remember: reply.remember, forget: reply.forget, said: said)
         let context = Self.context(store)
         let commands = reply.actions.map { (action: $0, command: AssistantActionMapper.command($0, context: context)) }
         // Что‑то нужно показать — всё делает приложение (и то, что можно было бы сделать здесь: порядок важен).
@@ -347,7 +348,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             next.parentKey = request.requestKey
             next.requestKey = UUID().uuidString
             if let final = try? await AssistantClient.ask(next), !final.say.isEmpty {
-                AssistantMemory.shared.apply(remember: final.remember, forget: final.forget)
+                AssistantMemory.shared.learn(remember: final.remember, forget: final.forget, said: said)
                 remember(said, final.say)
                 return final.expectReply && final.actions.isEmpty ? .question(final.say) : .answer(final.say)
             }
@@ -446,7 +447,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         var input: [String: String] = [:]
         for field in calc.fields {
             if let spoken = values[field.id] {
-                input[field.id] = spoken.rounded() == spoken ? String(Int(spoken)) : String(format: "%.2f", spoken)
+                input[field.id] = Int(exactly: spoken).map(String.init) ?? String(format: "%.2f", spoken)  // 20 цифр голосом — не Int()
             } else if let value = remembered[field.id], !value.trimmingCharacters(in: .whitespaces).isEmpty {
                 input[field.id] = value
             } else if field.id != "price" && field.id != "labor" {

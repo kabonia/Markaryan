@@ -320,6 +320,13 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом", visual: .photo("couple"), filter: .check,
                      tryTitle: "Поговорить с помощником", howto: "v-acceptance",
                      steps: ["Одно касание по шару", "Скажите, что сделать", "Готово — и ответ голосом"]),
+        // В конце списка: палитры плиток считаются по порядку — новые функции не перекрашивают прежние.
+        ShowcaseItem(id: "engineering", step: .design, name: "Инженерные сети", title: "Проводка, трубы и щиток — по нормам",
+                     why: "Электрика и проводка, розетки и щиток, трубы воды и канализации, отопление и вентиляция — по всему объекту и по нормам ПУЭ и СП; чертежи PDF и DXF",
+                     visual: .photo("apartment-plan"), filter: .repair,
+                     tryTitle: "Открыть схему", howto: "v-blueprints",
+                     steps: ["Комнаты, мебель и сантехника — из ваших сканов", "Трассы, группы щита и уклоны — по нормам",
+                             "Чертежи PDF и DXF — электрику и сантехнику"], tag: "новое"),
     ]
 }
 
@@ -1284,6 +1291,7 @@ extension ShowcaseItem {
         case "acceptance": return "checkmark.seal.fill"
         case "helper": return "waveform"
         case "siri": return "mic.badge.plus"
+        case "engineering": return "bolt.horizontal.fill"
         default: return step.icon
         }
     }

@@ -90,22 +90,32 @@ extension Remark.Status {
 }
 
 struct RemarksListView: View {
+    enum Filter: Hashable { case all, open, check, accepted }
+
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var creating = false
     @State private var opened: UUID?
-    @State private var showClosed = false
+    @State private var filter: Filter = .all
+    @State private var openActs = false
 
     var body: some View {
         let all = store.objectWorks.remarks.sorted { $0.number < $1.number }
-        let shown = all.filter { showClosed || !$0.isClosed }
+        let check = all.filter(\.awaitsCheck)
+        let open = all.filter { !$0.isClosed && !$0.awaitsCheck }
+        let accepted = all.filter(\.isClosed)
+        let assignee = open.first(where: { !$0.assignee.isEmpty })?.assignee
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 MaketTopBar(title: "Замечания".tr, subtitle: String(format: "Открыто: %lld из %lld".tr, all.filter { !$0.isClosed }.count, all.count),
-                            trailingSymbol: "line.3.horizontal.decrease", back: { dismiss() }) {
-                    Toggle("Показывать принятые", isOn: $showClosed)
+                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
+                    Button { ContactActions.share([shareText(open + check)]) } label: { Label("Поделиться списком", systemImage: "square.and.arrow.up") }
                 }
-                if shown.isEmpty {
+                MWChips(selection: $filter, items: [(.all, String(format: "Все · %lld".tr, all.count)),
+                                                    (.open, String(format: "Открыты · %lld".tr, open.count)),
+                                                    (.check, String(format: "Проверить · %lld".tr, check.count)),
+                                                    (.accepted, String(format: "Приняты · %lld".tr, accepted.count))])
+                if all.isEmpty {
                     VStack(spacing: 12) {
                         MaketIcon(asset: "i3d_quote_check", symbol: "exclamationmark.bubble", size: 84)
                         Text("Замечаний нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -114,28 +124,47 @@ struct RemarksListView: View {
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 }
-                ForEach(shown) { remark in
-                    Button { opened = remark.id } label: { row(remark) }
-                        .buttonStyle(PremiumCardPressStyle())
+                if (filter == .all || filter == .check) && !check.isEmpty {
+                    MWGroupHeader(title: String(format: "Проверьте · %lld".tr, check.count), trailing: "мастер исправил".tr, tint: Theme.warning)
+                    group(check)
+                }
+                if (filter == .all || filter == .open) && !open.isEmpty {
+                    MWGroupHeader(title: String(format: "Открыты · %lld".tr, open.count), trailing: assignee.map { String(format: "отправлены: %@".tr, $0) })
+                    group(open)
+                }
+                if (filter == .all || filter == .accepted) && !accepted.isEmpty {
+                    MWGroupHeader(title: String(format: "Приняты · %lld".tr, accepted.count))
+                    group(accepted)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
-            HStack(alignment: .bottom) {
-                MaketButton(title: "Новое замечание", icon: "plus") { creating = true }
-                Spacer()
-                NikaOrbButton()
-            }
-            .padding(.horizontal, 16).padding(.bottom, 12)
+            MWFooterBar(primary: "Новое замечание".tr, primaryIcon: "plus", primaryAction: { creating = true },
+                        secondary: "Акт".tr, secondaryIcon: "doc.text", secondaryAction: { openActs = true })
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечания")
         .sheet(isPresented: $creating) { RemarkEditor() }
         .navigationDestination(item: $opened) { RemarkDetailView(remarkID: $0) }
+        .navigationDestination(isPresented: $openActs) { AcceptanceHubView() }
+    }
+
+    private func group(_ remarks: [Remark]) -> some View {
+        VStack(spacing: 10) {
+            ForEach(remarks) { remark in
+                Button { opened = remark.id } label: { row(remark) }
+                    .buttonStyle(MaketPressStyle())
+            }
+        }
+    }
+
+    private func shareText(_ remarks: [Remark]) -> String {
+        ([String(format: "Замечания: %@".tr, store.projectDisplayName)] + remarks.map { "\($0.number). " + $0.title + " — " + line($0) })
+            .joined(separator: "\n")
     }
 
     private func row(_ remark: Remark) -> some View {
@@ -232,21 +261,10 @@ struct RemarkEditor: View {
                     if hasDue {
                         DatePicker("До", selection: $due, in: Date()..., displayedComponents: .date)
                     }
-                    HStack(spacing: 10) {
-                        Image(systemName: "sparkles").foregroundStyle(Theme.assistant)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Найти другие дефекты").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
-                            Text("ИИ отметит их на этом фото").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        Text("скоро").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(14)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
                 .padding(20)
             }
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .safeAreaInset(edge: .bottom) {
                 MaketButton(title: saveTitle, icon: "paperplane", fill: true) { save() }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -310,6 +328,7 @@ struct RemarkDetailView: View {
     let remarkID: UUID
     @State private var split: CGFloat = 0.5
     @State private var note = ""
+    @State private var success = false
 
     private var remark: Remark? { store.objectWorks.remarks.first { $0.id == remarkID } }
 
@@ -351,21 +370,23 @@ struct RemarkDetailView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             if !remark.isClosed {
                 HStack(alignment: .bottom) {
                     HStack(spacing: 6) {
-                        Button { update { $0.status = .accepted; $0.closedAt = Date() }; Haptics.success() } label: {
+                        Button { update { $0.status = .accepted; $0.closedAt = Date() }; success = true } label: {
                             Label("Принять", systemImage: "checkmark").font(.headline).foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                                .maketShine()
                         }
+                        .buttonStyle(MaketPressStyle())
                         Button { returnToMaster(remark) } label: {
                             Label("Не принято", systemImage: "arrow.clockwise").font(.headline).foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 16).frame(minHeight: 52)
                         }
                     }
-                    .padding(6).background(Theme.panel, in: Capsule())
+                    .padding(6).glassPanel(in: Capsule(), chip: true)
                     .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                     Spacer(minLength: 8)
                     NikaOrbButton()
@@ -376,6 +397,7 @@ struct RemarkDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечание")
+        .overlay { MaketSuccess(isPresented: $success) }
         .onAppear { note = remark.fixNote }
     }
 
@@ -492,14 +514,6 @@ struct DailyReportsView: View {
                 MaketTopBar(title: "Отчёты мастера".tr, subtitle: store.projectDisplayName, trailingSymbol: "plus", back: { dismiss() }) {
                     Button { creating = true } label: { Label("Отчёт за день", systemImage: "plus") }
                 }
-                HStack(spacing: 10) {
-                    Image(systemName: "link").foregroundStyle(Theme.muted)
-                    Text("Ссылка для мастера — отчёт без приложения").font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text("скоро").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
-                }
                 if reports.isEmpty {
                     VStack(spacing: 12) {
                         MaketIcon(asset: "i3d_photo_diary", symbol: "doc.text", size: 84)
@@ -525,13 +539,13 @@ struct DailyReportsView: View {
                         }
                         .padding(14).softCard(radius: 22)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(MaketPressStyle())
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Отчёты мастера")
@@ -544,6 +558,7 @@ struct DailyReportView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let reportID: UUID
+    @State private var success = false
 
     private var report: DailyReport? { store.objectWorks.reports.first { $0.id == reportID } }
 
@@ -621,7 +636,7 @@ struct DailyReportView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .bottom) {
                 HStack(spacing: 6) {
@@ -629,18 +644,20 @@ struct DailyReportView: View {
                         store.updateWorks { book in
                             if let index = book.reports.firstIndex(where: { $0.id == reportID }) { book.reports[index].accepted = true }
                         }
-                        Haptics.success()
+                        success = true
                     } label: {
                         Label(report.accepted ? "Принято" : "Принять", systemImage: "checkmark").font(.headline).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                            .maketShine()
                     }
+                    .buttonStyle(MaketPressStyle())
                     .disabled(report.accepted)
                     Button { reply(report) } label: {
                         Label("Ответить", systemImage: "bubble.left").font(.headline).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 16).frame(minHeight: 52)
                     }
                 }
-                .padding(6).background(Theme.panel, in: Capsule())
+                .padding(6).glassPanel(in: Capsule(), chip: true)
                 .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                 Spacer(minLength: 8)
                 NikaOrbButton()
@@ -650,6 +667,7 @@ struct DailyReportView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Отчёт за день")
+        .overlay { MaketSuccess(isPresented: $success) }
     }
 
     private func reply(_ report: DailyReport) {
@@ -690,7 +708,7 @@ struct DailyReportEditor: View {
                 Stepper(value: $report.people, in: 1...30) { Text(String(format: "Людей: %lld".tr, report.people)) }
             }
             Section {
-                ForEach($report.lines) { $line in
+                ForEach(rows: $report.lines) { $line in
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Что сделали", text: $line.title)
                         TextField("Подробно, например: осталось у ванны", text: $line.note).font(.subheadline)
@@ -708,6 +726,7 @@ struct DailyReportEditor: View {
                         report.lines.append(DailyReport.Line(title: title))
                         newLine = ""
                     } label: { Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent) }
+                    .accessibilityLabel("Добавить")
                 }
             } header: { Text("Сделано") }
             Section {
@@ -724,7 +743,7 @@ struct DailyReportEditor: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .navigationTitle(Text("Отчёт за день"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -789,15 +808,15 @@ struct AcceptanceHubView: View {
                         }
                         .padding(12).softCard(radius: 22)
                     }
-                    .buttonStyle(PremiumCardPressStyle())
+                    .buttonStyle(MaketPressStyle())
                 }
-                Label("Подписи — на этом iPhone. Синхронизация подписей между телефонами — скоро.", systemImage: "info.circle")
+                Label("Подписи хранятся на этом iPhone.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Приёмка")
@@ -814,7 +833,7 @@ struct AcceptanceHubView: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 
     /// Акт комнаты: есть — открыть; нет — собрать из замечаний и задач комнаты.
@@ -845,6 +864,7 @@ struct AcceptanceActView: View {
     @Environment(\.dismiss) private var dismiss
     let actID: UUID
     @State private var signing: Signer?
+    @State private var success = false
 
     enum Signer: String, Identifiable { case owner, executor; var id: String { rawValue } }
 
@@ -906,7 +926,7 @@ struct AcceptanceActView: View {
                             data: act.executorSignature, at: act.executorSignedAt, signer: .executor)
                 }
                 .padding(.horizontal, 16).softCard(radius: 24)
-                Label("Мастер подписывает на этом телефоне. Подпись по ссылке и синхронизация между телефонами — скоро.", systemImage: "info.circle")
+                Label("Мастер подписывает на этом телефоне.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if act.signedByBoth {
                     Label("Подписано обоими — не забудьте отметить оплату этапа в «Деньгах»", systemImage: "banknote")
@@ -916,7 +936,7 @@ struct AcceptanceActView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(alignment: .bottom) {
                 HStack(spacing: 6) {
@@ -929,7 +949,7 @@ struct AcceptanceActView: View {
                         Label("PDF", systemImage: "doc").font(.headline).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 52)
                     }
                 }
-                .padding(6).background(Theme.panel, in: Capsule())
+                .padding(6).glassPanel(in: Capsule(), chip: true)
                 .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                 Spacer(minLength: 8)
                 NikaOrbButton()
@@ -939,12 +959,14 @@ struct AcceptanceActView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Акт приёмки")
+        .overlay { MaketSuccess(isPresented: $success) }
         .sheet(item: $signing) { signer in
             SignatureSheet(title: signer == .owner ? "Ваша подпись".tr : String(format: "Подпись: %@".tr, act.executor)) { data in
                 update { act in
                     if signer == .owner { act.ownerSignature = data; act.ownerSignedAt = Date() }
                     else { act.executorSignature = data; act.executorSignedAt = Date() }
                 }
+                success = true
             }
             .presentationDetents([.medium])
         }
@@ -1032,7 +1054,7 @@ struct SignatureSheet: View {
                 Button("Стереть") { strokes = []; current = [] }.foregroundStyle(Theme.danger)
             }
             .padding(20)
-            .background { Theme.background.ignoresSafeArea() }
+            .background { MeshBackground() }
             .navigationTitle(Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

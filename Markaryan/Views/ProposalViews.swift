@@ -93,7 +93,7 @@ struct ProposalProfileView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Реквизиты для КП")
         .navigationBarTitleDisplayMode(.inline)
@@ -177,7 +177,7 @@ struct ProposalExportSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { MeshBackground() }
             .tint(Theme.accent)
             .navigationTitle("Коммерческое предложение")
             .navigationBarTitleDisplayMode(.inline)
@@ -426,7 +426,7 @@ struct ProposalItemsEditor: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Позиции и цены")
         .navigationBarTitleDisplayMode(.inline)
@@ -545,7 +545,7 @@ struct ProposalHistoryView: View {
             .onDelete { history.remove(atOffsets: $0) }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .navigationTitle("Выданные КП")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -616,7 +616,7 @@ struct PaymentStagesEditor: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Этапы оплаты")
         .navigationBarTitleDisplayMode(.inline)

@@ -97,6 +97,8 @@ final class LiveProgress {
     /// остров на миг раскрывается с кнопкой), — и только через несколько секунд карточка завершается: завершённая
     /// уходит из острова сразу и остаётся лишь на экране блокировки.
     func finish(_ id: String, stage: String, failed: Bool = false, action: String? = nil) {
+        // Замер задачи — в журнал скорости; к готовому этапу — «Готово за 42 с» / «точек 9 · 11 мин 20 с».
+        let stage = PerfTrack.taskFinished(id, stage: stage, failed: failed)
         TaskCenter.shared.finish(id, stage: stage, failed: failed, action: action)
         stagePushed[id] = nil
         guard let activity = activity(id) else { return }

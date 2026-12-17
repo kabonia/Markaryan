@@ -86,6 +86,7 @@ final class TaskCenter: ObservableObject {
                steps: [String] = [], place: String? = nil, startedAt: Date? = nil,
                open: (@MainActor () -> Void)?, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         if let open { openers[id] = open }
+        PerfTrack.taskStarted(id)
         stoppers[id] = stop
         retriers[id] = retry
         batches[id] = RenderBatch(total: total)
@@ -121,6 +122,7 @@ final class TaskCenter: ObservableObject {
 
     func update(_ id: String, stage: String, progress: Double, step: Int? = nil) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        PerfTrack.taskUpdated(id, progress: progress, step: step)
         var batch = batches[id] ?? RenderBatch(total: nil)
         batch.caller(progress: progress)
         batches[id] = batch
@@ -214,6 +216,7 @@ final class TaskCenter: ObservableObject {
 
     /// «Остановить»: запросы задачи в пути отменяются сразу, готовое остаётся (повтор продолжит с того же места).
     func cancel(_ id: String) {
+        PerfTrack.taskStopped(id)
         if let stop = stoppers[id] { stop() } else if RenderJobKey.stoppable(taskID: id), let job = RenderJobKey.job(taskID: id) { RenderJobs.stop(job) }
         dismiss(id)
     }
