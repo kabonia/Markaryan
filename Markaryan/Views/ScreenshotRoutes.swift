@@ -303,6 +303,12 @@ enum ScreenshotRoute {
             // Голосовой режим — звонок: шар, «Слушаю», «Чат» и «Завершить», без текста.
             let _ = VoiceAssistantModel.shared.showCallSample()
             VoiceAssistantSheet()
+        } else if route == "maket-voice-home" {
+            // Звонок поверх главной: панель Ники внизу без затемнения — экран над ней виден (что Ника открывает — видно).
+            RootView().onAppear {
+                VoiceAssistantModel.shared.showCallSample()
+                AssistantBus.shared.assistantOpen = true
+            }
         } else if route == "voice-latency" {
             // Раздел «Скорость ответа» из настроек помощника — с примером замеров.
             let _ = VoiceAssistantModel.shared.showLatencySample()

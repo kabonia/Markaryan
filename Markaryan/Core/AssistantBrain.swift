@@ -291,15 +291,23 @@ enum AssistantSpeech {
 
 // MARK: - Конец фразы: сколько ждать тишины
 
-/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова; голосовой режим (звонок) —
-/// 0,7 с, фраза оборвалась на «и», «в», «потом» — 1,3 с. Распознавание на сервере Apple присылает слова с запаздыванием —
-/// тогда звонок ждёт 1,0 / 1,5 с, иначе обрезал бы фразу посередине.
+/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова. Голосовой режим (звонок) —
+/// 1,2 с: короче — человек не успевает подумать посреди фразы («открой… смету кухни»), и Ника отвечает на обрывок.
+/// Дольше — на обрыве («и», «в», «потом») и на одном слове («открой»), короче — когда распознавание поставило точку или
+/// вопрос. Без интернета распознаёт телефон — слова приходят сразу, паузы на 0,2 с короче.
 enum AssistantPhraseEnd {
-    /// Сколько секунд ждать тишины после последнего слова.
-    static func pause(for text: String, call: Bool, onDevice: Bool = true) -> Double {
+    /// Сколько секунд ждать тишины после последнего слова. `expectingReply` — Ника задала вопрос: «да», «нет» —
+    /// законченный ответ, а не начало фразы.
+    static func pause(for text: String, call: Bool, onDevice: Bool = false, expectingReply: Bool = false) -> Double {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
         let hanging = words.last.map { hangingWords.contains(String($0)) } ?? false
-        if call { return onDevice ? (hanging ? 1.3 : 0.7) : (hanging ? 1.5 : 1.0) }
+        if call {
+            let quick = onDevice ? 0.2 : 0
+            if hanging { return 2.0 - quick }
+            if words.count == 1, !expectingReply { return 1.8 - quick }
+            if let end = text.last, ".?!".contains(end) { return 1.0 - quick }
+            return 1.2 - quick
+        }
         guard !words.isEmpty else { return 2.0 }
         if hanging { return 2.9 }
         if words.count <= 2 { return 2.2 }
@@ -310,9 +318,10 @@ enum AssistantPhraseEnd {
     /// Фраза кончилась: распознавание не меняло текст `pause` секунд и громкость ниже речи (звонок — 0,6 паузы, обычный
     /// разговор — 0,45 с); или текст не меняется заметно дольше — шумно (телевизор, улица), тишины не дождаться.
     /// `sinceChange` — секунд без новых слов, `quiet` — секунд без громкого звука.
-    static func isEnd(_ text: String, call: Bool, onDevice: Bool = true, sinceChange: Double, quiet: Double) -> Bool {
-        let wait = pause(for: text, call: call, onDevice: onDevice)
-        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + (onDevice ? 0.6 : 1.0) }
+    static func isEnd(_ text: String, call: Bool, onDevice: Bool = false, expectingReply: Bool = false,
+                      sinceChange: Double, quiet: Double) -> Bool {
+        let wait = pause(for: text, call: call, onDevice: onDevice, expectingReply: expectingReply)
+        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + 1.0 }
         return (sinceChange >= wait && quiet >= 0.45) || sinceChange >= wait + 1.3
     }
 

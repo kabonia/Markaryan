@@ -18,12 +18,13 @@ import os
 // Нет связи — разбирают правила на устройстве (AssistantParser); кончились кредиты — так и говорит.
 // Панель разговора и плавающий шар — Views/AssistantOverlay.swift (своё окно поверх всех экранов и листов).
 //
-// Голосовой режим (микрофон в листе Ники) — как звонок: слушает → конец фразы по паузе ~0,7 с → отвечает голосом →
+// Голосовой режим (микрофон в листе Ники) — как звонок: слушает → конец фразы по паузе ~1,2 с → отвечает голосом →
 // сразу снова слушает. Сам не выключается: ни тишина, ни «спасибо», ни ответ без вопроса его не закрывают — только кнопки
-// «Чат» (та же беседа текстом) и «Завершить». Текста на экране нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо
-// копятся в беседе. Распознавание — на устройстве с частичными результатами; в долгой тишине оно «дремлет» (микрофон
-// меряет только громкость), голос будит его с последними 0,8 с звука. Задержка «конец фразы → первый звук» — в журнале
-// и в настройках помощника (`VoiceLatency`).
+// «Чат» (та же беседа текстом) и «Завершить». Панель звонка — внизу, без затемнения, как у первой Ники: всё, что Ника
+// открывает, видно над ней. Текста в ней нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо копятся в беседе. Речь
+// распознаёт сервер Apple (русскую — гораздо лучше телефона), без интернета — телефон; в долгой тишине распознавание
+// «дремлет» (микрофон меряет только громкость), голос будит его с последними 0,8 с звука. Ответы — обычной длины.
+// Задержка «конец фразы → первый звук» — в журнале и в настройках помощника (`VoiceLatency`).
 
 @MainActor final class VoiceAssistantModel: ObservableObject {
     static let shared = VoiceAssistantModel()
@@ -86,8 +87,11 @@ import os
     @Published private(set) var focusCleared = false
     /// «Запомнить это?»: что помощник хочет запомнить — ждёт «Да» человека (не больше трёх фактов).
     @Published private(set) var memoryOffer: [String] = []
-    /// Голосовой режим — звонок (большой шар, без текста): с микрофона и до кнопок «Чат» или «Завершить». Сам не кончается.
-    @Published private(set) var voiceScreen = false
+    /// Голосовой режим — звонок (шар, без текста): с микрофона и до кнопок «Чат» или «Завершить». Сам не кончается.
+    @Published private(set) var voiceScreen = false {
+        // Окно помощника убирает затемнение в звонке, не создавая модель на первом кадре: следит за копией в шине.
+        didSet { if bus.assistantCall != voiceScreen { bus.assistantCall = voiceScreen } }
+    }
     /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
     @Published private(set) var callNote: String?
     /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
@@ -699,10 +703,10 @@ import os
         return recognizerCache
     }
 
-    /// Звонок — на устройстве (частичные результаты без сети, конец фразы виден сразу); обычный разговор — сервер Apple
-    /// (русскую речь он распознаёт лучше), на устройстве — только без интернета.
+    /// Сервер Apple распознаёт русскую речь гораздо лучше телефона (на телефоне Ника чаще слышала не то и не открывала
+    /// нужное) — на устройстве только без интернета. И в звонке тоже.
     private func recognizesOnDevice(_ recognizer: SFSpeechRecognizer) -> Bool {
-        recognizer.supportsOnDeviceRecognition && (voiceScreen || !online)
+        recognizer.supportsOnDeviceRecognition && !online
     }
 
     private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool, replay: Bool = false) {
@@ -740,7 +744,8 @@ import os
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         // Человек ещё говорит (распознавание оборвалось само, а пауза не кончилась) — слушаем дальше, сказанное копим.
         let stillTalking = !said.isEmpty
-            && Date().timeIntervalSince(lastChangeAt) < AssistantPhraseEnd.pause(for: said, call: voiceScreen, onDevice: recognizingOnDevice)
+            && Date().timeIntervalSince(lastChangeAt) < AssistantPhraseEnd.pause(for: said, call: voiceScreen, onDevice: recognizingOnDevice,
+                                                                                 expectingReply: awaitingReply)
         if !said.isEmpty && !stillTalking {
             finishUtterance()
             return
@@ -828,9 +833,9 @@ import os
             return
         }
         if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 && request != nil { carried = said; restartRecognition(); return }
-        // Звонок: ~0,7 с тишины после последнего слова — конец фразы (оборвалась на «и», «в» — 1,3 с); обычный разговор —
-        // 1,7–2,9 с. Правило и его проверки — `AssistantPhraseEnd` (Tests/AssistantBrain).
-        if AssistantPhraseEnd.isEnd(said, call: voiceScreen, onDevice: recognizingOnDevice,
+        // Звонок: ~1,2 с тишины после последнего слова — конец фразы (обрыв на «и», «в» — 2,0 с, одно слово — 1,8 с);
+        // обычный разговор — 1,7–2,9 с. Правило и его проверки — `AssistantPhraseEnd` (Tests/AssistantBrain).
+        if AssistantPhraseEnd.isEnd(said, call: voiceScreen, onDevice: recognizingOnDevice, expectingReply: awaitingReply,
                                     sinceChange: now.timeIntervalSince(lastChangeAt), quiet: quiet) {
             finishUtterance()
         }
@@ -1370,7 +1375,7 @@ import os
     /// Второй круг: что вышло с действиями — помощник докладывает итог по‑человечески. Новых кругов из него не бывает.
     private func report(_ results: [AssistantResult], spoken: String, said: String, request: AssistantRequest, turn myTurn: Int) async {
         var next = request
-        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" } + (voiceScreen && !typing ? [AssistantSpeech.brief] : [])
+        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
         next.results = AssistantLimits.results(results)
         next.spoken = spoken
         // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у самого второго круга свой ключ (для повтора).
@@ -1932,9 +1937,8 @@ import os
         let memory = AssistantMemory.shared
         let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
         // Написанное — всегда к помощнику: «посторонняя речь» только для голоса.
-        var capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
-        // Звонок: ответ — одно‑два коротких предложения (старый сервер «brief» не знает и отвечает как раньше).
-        if voiceScreen, !typing { capabilities.append(AssistantSpeech.brief) }
+        // Ответы в звонке — обычной длины, как у первой Ники: обрезанные до одной‑двух фраз звучали глупее и непонятнее.
+        let capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
         return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
                                 tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
                                 capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
