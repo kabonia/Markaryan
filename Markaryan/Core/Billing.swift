@@ -31,6 +31,8 @@ struct BillingMe: Decodable {
     var helperFreePerDay: Int?
     /// Бесплатно в день (помощник и другие недорогие функции).
     var freePerDay: [String: Int]?
+    /// Сколько бесплатных уже ушло сегодня, по видам (nil — сервер старше: не присылает).
+    var freeUsed: [String: Int]?
     var products: [Item]
     var payUrl: String?
     /// Остатки купленных пакетов: вид функции → единиц.
@@ -75,6 +77,14 @@ final class BillingCenter: ObservableObject {
     @Published var message: String?
     /// Пробный период ещё не брали (Apple даёт его один раз на Apple ID в группе подписок).
     @Published private(set) var trialEligible = false
+    /// Блок «Подписки и кредиты»: загрузка, загружено или «не удалось» (с кнопкой «Повторить»), а не вечный спиннер.
+    @Published private(set) var offersState: StoreOffersState = .loading
+    /// Сервер не ответил при последней загрузке (баланс и цены — из прошлого ответа или пока неизвестны).
+    @Published private(set) var serverFailed = false
+    /// По каким ID App Store вернул `storeProducts` (сервер прислал другой список — спрашиваем заново).
+    private var fetchedProductIDs: [String]?
+    private var offersFetchInFlight = false
+    private var offersAttempt = 0
     private var updates: Task<Void, Never>?
 
     /// Остаток из ответа платного запроса (рендер присылает balance): баланс на экране — без отдельного запроса.
@@ -108,19 +118,63 @@ final class BillingCenter: ObservableObject {
     }
 
     func refresh() async {
-        guard let base = AIServerConfig.marketURL else { return }
-        var meRequest = request(base, "v1/billing/me")
-        // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
-        if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
-        if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200 {
-            me = try? JSONDecoder().decode(BillingMe.self, from: answer.0)
+        // Предложения ещё не загружены — показываем загрузку, а через StoreOffers.timeout — «Не удалось» и «Повторить».
+        if storeProducts.isEmpty { startOffersWatchdog() }
+        if let base = AIServerConfig.marketURL {
+            var meRequest = AIServerConfig.request(base, "v1/billing/me", timeout: StoreOffers.serverTimeout)
+            // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
+            if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
+            if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200,
+               let decoded = try? JSONDecoder().decode(BillingMe.self, from: answer.0) {
+                me = decoded
+                serverFailed = false
+            } else {
+                serverFailed = true
+            }
+        } else {
+            serverFailed = true
         }
         // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.
-        if storeProducts.isEmpty, let ids = me?.products.compactMap(\.apple), !ids.isEmpty {
-            storeProducts = ((try? await Product.products(for: ids)) ?? []).sorted { $0.price < $1.price }
-        }
+        // Сервер не ответил или не прислал список — спрашиваем App Store по встроенному списку (StoreOffers.fallbackIDs).
+        await loadOffers(ids: StoreOffers.productIDs(fromServer: me?.products.compactMap(\.apple)))
         if let subscription = storeProducts.first(where: { BillingView.hasFreeTrial($0) })?.subscription {
             trialEligible = await subscription.isEligibleForIntroOffer
+        }
+    }
+
+    /// «Повторить» в блоке предложений: заново сервер и App Store.
+    func retryOffers() async {
+        offersState = .loading
+        await refresh()
+    }
+
+    /// Спросить App Store. Пустой ответ не запоминается: следующее открытие экрана спросит снова.
+    private func loadOffers(ids: [String]) async {
+        guard StoreOffers.needsFetch(wanted: ids, fetched: fetchedProductIDs, loadedCount: storeProducts.count) else {
+            offersState = .loaded
+            return
+        }
+        guard !offersFetchInFlight else { return } // второй вызов refresh() во время загрузки — не второй запрос
+        offersFetchInFlight = true
+        defer { offersFetchInFlight = false }
+        let products = try? await Product.products(for: ids)
+        if let products, !products.isEmpty {
+            storeProducts = products.sorted { $0.price < $1.price }
+            fetchedProductIDs = ids
+        }
+        // Уже есть предложения (например, по встроенному списку), а новый запрос не удался — оставляем их.
+        offersState = storeProducts.isEmpty ? StoreOffers.state(afterFetch: products?.count) : .loaded
+    }
+
+    /// Тайм-аут загрузки предложений: ответа нет дольше StoreOffers.timeout — «Не удалось загрузить» и «Повторить».
+    private func startOffersWatchdog() {
+        offersAttempt += 1
+        let attempt = offersAttempt
+        if offersState != .loading { offersState = .loading }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(StoreOffers.timeout * 1_000_000_000))
+            guard let self, self.offersAttempt == attempt, self.storeProducts.isEmpty else { return }
+            self.offersState = StoreOffers.state(afterTimeout: self.offersState)
         }
     }
 
@@ -149,7 +203,7 @@ final class BillingCenter: ObservableObject {
                 case .notDelivered:
                     message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
                 }
-            case .pending: message = "Покупка ждёт подтверждения."
+            case .pending: message = "Покупка ждёт подтверждения.".tr
             case .userCancelled: break
             @unknown default: break
             }
@@ -163,17 +217,31 @@ final class BillingCenter: ObservableObject {
         guard !busy else { return } // второе нажатие во время восстановления — не второе окно входа в Apple ID
         busy = true; defer { busy = false }
         message = nil
-        try? await StoreKit.AppStore.sync()
+        // Ошибку синхронизации не глотаем: «нечего восстанавливать» и «App Store не ответил» — разные итоги.
+        var sync = StoreSyncOutcome.ok
+        do { try await StoreKit.AppStore.sync() }
+        catch StoreKitError.userCancelled { sync = .cancelled }
+        catch { sync = .failed }
         var all: [String] = []
         for await result in StoreKit.Transaction.currentEntitlements { all.append(result.jwsRepresentation) }
+        var unfinished = 0, unfinishedFailed = false
         for await result in StoreKit.Transaction.unfinished {
-            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+            guard case .verified(let transaction) = result else { continue }
+            unfinished += 1
+            if await deliver(result) { await transaction.finish() } else { unfinishedFailed = true }
         }
         let outcomes = await sendAll(all)
-        if all.isEmpty { message = "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.".tr }
-        else if outcomes.contains(.notDelivered) { message = "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.".tr }
-        else if outcomes.contains(.otherAccount) { message = "Подписка оформлена на другой аккаунт СтройПлан 3D (например, на старом iPhone). Напишите в поддержку — перенесём.".tr }
-        else { message = "Покупки восстановлены.".tr }
+        let result = StoreOffers.restoreResult(sync: sync, found: all.count + unfinished,
+                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered),
+                                               otherAccount: outcomes.contains(.otherAccount))
+        switch result {
+        case .restored: message = "Покупки восстановлены.".tr; Haptics.success()
+        case .nothingToRestore: message = "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.".tr
+        case .cancelled: message = nil
+        case .appStoreFailed: message = "Не удалось связаться с App Store. Проверьте интернет и попробуйте ещё раз.".tr
+        case .serverUnavailable: message = "Сервер не ответил — попробуйте восстановить ещё раз, когда появится связь.".tr
+        case .otherAccount: message = "Подписка оформлена на другой аккаунт СтройПлан 3D (например, на старом iPhone). Напишите в поддержку — перенесём.".tr
+        }
     }
 
     func setAutopay(_ on: Bool) async {
@@ -328,15 +396,16 @@ struct BillingView: View {
                 if let me = billing.me, !me.enabled {
                     InfoNote(text: "Сейчас все функции бесплатны. Когда включится оплата, баланс и тарифы будут здесь.")
                 }
-                // Покупки — только когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего).
-                if billing.me?.enabled == true {
+                if billing.serverFailed { serverNote }
+                // Покупки — когда оплата включена на сервере (пока выключена, всё бесплатно и покупать нечего). Сервер не ответил —
+                // предложения App Store всё равно показываем (по встроенному списку): купленное засчитается, когда появится связь.
+                if billing.me?.enabled != false {
                     perksStrip
                     packsCard
                     // В приложении — только покупки через Apple (правило App Review 3.1.1): ЮKassa сюда не подключается и на оплату
                     // на сайте не ссылаемся. Кредиты, купленные на сайте, приходят на этот аккаунт сами — это разрешено.
                     storeCard
-                    if let message = billing.message { Text(message.tr).font(.footnote).foregroundStyle(Theme.muted) }
-                    pricesCard
+                    if billing.me != nil { pricesCard }
                 }
                 NavigationLink { CreditsHistoryView() } label: {
                     AppTabRow(icon: "clock.arrow.circlepath", title: "На что ушли кредиты",
@@ -363,7 +432,9 @@ struct BillingView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("БАЛАНС").font(.caption.weight(.heavy)).tracking(1.6).foregroundStyle(.white.opacity(0.78))
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(billing.me?.credits ?? 0)").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
+                // Сервер ещё не ответил — «—», а не «0»: ноль на балансе пугает, а он просто не загружен.
+                Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText(value: Double(billing.me?.credits ?? 0)))
                     .animation(.snappy, value: billing.me?.credits)
                 Text(CreditsText.word(billing.me?.credits ?? 0)).font(.headline).foregroundStyle(.white.opacity(0.85))
@@ -466,14 +537,48 @@ struct BillingView: View {
         return String(format: "Купить за %@".tr, priceText(product))
     }
 
+    /// Сервер не ответил: баланс и цены могут быть неточными; «Повторить» — заново сервер и App Store.
+    private var serverNote: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.", systemImage: "wifi.exclamationmark")
+                .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            retryButton
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var retryButton: some View {
+        Button { Task { await billing.retryOffers() } } label: {
+            Label("Повторить", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .foregroundStyle(Theme.accent)
+        .disabled(billing.offersState == .loading && billing.storeProducts.isEmpty) // уже грузится — не второй запрос
+    }
+
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
             if billing.storeProducts.isEmpty {
-                VStack(spacing: 10) {
-                    SkeletonBlock(height: 74, radius: 18)
-                    SkeletonBlock(height: 74, radius: 18)
-                    Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
+                if billing.offersState == .failed {
+                    // Тайм-аут, ошибка или App Store вернул пустой список — не вечная загрузка, а понятный итог и «Повторить».
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Не удалось загрузить предложения App Store", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Проверьте подключение к интернету и попробуйте ещё раз.")
+                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        retryButton
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(spacing: 10) {
+                        SkeletonBlock(height: 74, radius: 18)
+                        SkeletonBlock(height: 74, radius: 18)
+                        Text("Загружаем предложения App Store…").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             ForEach(billing.storeProducts, id: \.id) { product in
@@ -487,21 +592,35 @@ struct BillingView: View {
                 .overlay { if billing.busy { ProgressView().tint(.white) } }
                 .padding(.top, 4)
             }
-            Button("Восстановить покупки") { Task { await billing.restore() } }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity)
+            Button { Task { await billing.restore() } } label: {
+                Text("Восстановить покупки").font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .foregroundStyle(Theme.accent)
+            .disabled(billing.busy)
+            // Итог покупки или восстановления — сразу под кнопками, а не внизу длинного экрана.
+            if let message = billing.message {
+                Text(message.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             Text("Подписка продлевается автоматически, пока её не отменят в настройках Apple ID не позднее чем за 24 часа до конца периода.")
                 .font(.caption2).foregroundStyle(Theme.muted)
             if let note = trialNote {
                 Text(note).font(.caption2).foregroundStyle(Theme.muted)
             }
-            HStack(spacing: 16) {
-                Link("Условия использования (EULA)", destination: BillingView.termsURL)
-                if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
+            // На узком экране (iPhone SE, крупный шрифт) ссылки встают столбиком, а не обрезаются.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { legalLinks }
+                VStack(alignment: .leading, spacing: 8) { legalLinks }
             }
             .font(.caption2.weight(.semibold))
         }
         .padding(18).panelCard(Theme.Radius.card)
+    }
+
+    @ViewBuilder private var legalLinks: some View {
+        Link("Условия использования (EULA)", destination: BillingView.termsURL)
+        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
     }
 
     /// Карточка предложения: значок, название, состав, пробный период и цена; выбранная — изумрудная рамка.

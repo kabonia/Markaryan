@@ -116,7 +116,7 @@ struct AssistantRequest: Encodable, Sendable {
         if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
         if let parentKey, !parentKey.isEmpty { try c.encode(AssistantLimits.clip(parentKey, 80), forKey: .parentKey) }
         if units == "imperial" { try c.encode(units, forKey: .units) }
-        let known = capabilities.filter { AssistantSpeech.capabilities.contains($0) }
+        let known = capabilities.filter { AssistantSpeech.known.contains($0) }
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)
         if known.contains("app"), !app.isEmpty { try c.encode(AssistantLimits.clip(app, AssistantLimits.app), forKey: .app) }
@@ -155,6 +155,15 @@ enum AssistantClientError: LocalizedError, Equatable {
 enum AssistantClient {
     static let askTimeout: TimeInterval = 25
     static let speechTimeout: TimeInterval = 15
+
+    @MainActor private static var warmedAt = Date.distantPast
+
+    /// Голосовой режим начинается: соединение с сервером помощника и голоса — заранее, не чаще раза в 20 с.
+    @MainActor static func warmUp() {
+        guard let base = AIServerConfig.baseURL, Date().timeIntervalSince(warmedAt) > 20 else { return }
+        warmedAt = Date()
+        Task.detached(priority: .utility) { await ServerAIClient.warmUp(base) }
+    }
 
     /// Понять фразу и ответить. Действия — только из присланных инструментов (имена приводятся к именам каталога).
     /// Ошибка — приложение разбирает фразу своими правилами (AssistantParser).
@@ -198,6 +207,8 @@ enum AssistantClient {
         if let emotion, AssistantReply.emotions.contains(emotion) { payload["emotion"] = emotion }
         // Голос, которым идёт разговор (X-TTS-Voice прошлого ответа): сервер говорит им, пока может.
         if let prefer, !prefer.isEmpty, prefer.count <= 32 { payload["prefer"] = prefer }
+        // Только голос помощника: ни запасной модели, ни другого провайдера — голос не меняется никогда.
+        payload["lock"] = true
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, response) = try await ServerAIClient.send(base, "v1/ai/tts", body: body, timeout: speechTimeout,
                                                              accept: "audio/mpeg, audio/wav;q=0.9, audio/*;q=0.8")

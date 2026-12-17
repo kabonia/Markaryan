@@ -595,7 +595,7 @@ struct HouseScanView: View {
         VStack(spacing: 18) {
             Spacer()
             ProgressRing(progress: uploadShare, size: 132, lineWidth: 9, caption: "загрузка")
-            Text(uploadText).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            Text(uploadText.tr).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 .contentTransition(.numericText())
             Text("Не закрывайте приложение до конца загрузки. Если связь пропадёт — продолжим с того же места.")
                 .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 30)

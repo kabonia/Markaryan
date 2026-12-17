@@ -271,7 +271,8 @@ struct CineWalkScreen: View {
         let todo = max(1, redraw)
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
-                                  expected: Double((todo + 3) / 4) * 75 + 60, stop: { redrawTask?.cancel() })
+                                  expected: RenderSpeed.walkSeconds(frames: todo, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
+                                                                    pace: store.renderPace), stop: { redrawTask?.cancel() })
         redrawTask = Task {
             defer {
                 busy = nil
@@ -591,8 +592,13 @@ struct CineWalkProgressOverlay: View {
     /// Опорный кадр: 2K, 16:9 (как кадр видео, 90° по горизонтали).
     static let keySize = CGSize(width: 2048, height: 1152)
     static let videoSize = CGSize(width: 1920, height: 1080)
-    /// Сколько кадров ИИ рисуется одновременно.
-    static let inFlight = 4
+    /// Сколько кадров ИИ рисуется одновременно: 4 (`RenderSpeed.walkInFlight`).
+    static var inFlight: Int { RenderSpeed.walkInFlight(availableMemory: Live360V2.availableMemory()) }
+    /// Срок одного опорного кадра со всеми попытками. Без него кадр мог ждать до 3 попыток × 10 минут, и 24 кадра
+    /// по 4 одновременно шли часами; теперь кадр, не успевший за срок, — «не готов», остальные сохраняются,
+    /// а повторный запуск дорисует только недостающие (оплаченный ответ сервер отдаст из кэша по ключу запуска).
+    static let frameBudget: TimeInterval = 180
+    static func pendingID(_ key: String, _ index: Int) -> String { "walk:\(key):k\(index)" }
 
     static func keyframes(for map: WalkMap) -> [CineKeyframe] { CinePath.keyframes(shots: map.tour()) }
 
@@ -820,6 +826,8 @@ struct CineWalkProgressOverlay: View {
         let exposures = shotExposures(stage: stage, rig: rig, keys: keys, shots: shots, wanted: Set(missing.map(\.shot)), saved: records)
 
         let analysis = SketchGate()
+        // Кредиты кончились — новые кадры не начинаем (каждый получил бы тот же отказ).
+        let credits = CreditsFlag()
         let render: @MainActor (CineKeyframe) async -> Outcome = { k in
             // Разбор эскиза 2K — вне главного потока и по одному (четыре кадра в полёте не держат вчетверо больше буферов).
             let passes = await analysis.run { () async -> SketchPasses? in
@@ -842,28 +850,46 @@ struct CineWalkProgressOverlay: View {
             if !context.isEmpty { facts += (facts.isEmpty ? "" : " ") + context }
             var request = LockedRenderRequest(sketch: passes, recipe: recipe, facts: facts)
             request.products = FurniturePhotos.references(for: plan?.proposals.last?.furniture ?? [])
-            request.requestKey = "walk:\(key):k\(k.index)-\(nonce)"
+            // Кадр, оборванный на полпути (срок, сбой связи, «Стоп»), дорисовывается с прежней меткой: ответ, который сервер
+            // успел нарисовать и списать, придёт из его кэша, а не будет оплачен второй раз. Метка снимается, когда кадр сохранён.
+            let launch = Live360Pending.nonce(Self.pendingID(key, k.index), fresh: nonce)
+            request.requestKey = "walk:\(key):k\(k.index)-\(launch)"
             request.run = run
             request.library = nil
             request.composeOutside = stage.outsideReady
+            request.timeBudget = Self.frameBudget
             do {
                 let result = try await GeometryLockedRender.render(request, job: job, store: store)
                 return Outcome(index: k.index, image: result.image, exposure: passes.exposure, verified: result.verified,
                                fallback: result.fallback, score: result.score, engine: result.engine, error: nil)
             } catch {
+                if (error as? ClaudeError)?.needsTopUp == true { credits.out = true }
+                // Срок кадра — не «10 минут» общего сторожа, а свой.
+                let text = (error as? RenderStop) == .timedOut ? "ИИ не успел нарисовать кадр за 3 минуты.".tr : error.localizedDescription
                 return Outcome(index: k.index, image: nil, exposure: passes.exposure, verified: false, fallback: false, score: nil,
-                               engine: nil, error: error is CancellationError ? nil : error.localizedDescription)
+                               engine: nil, error: error is CancellationError ? nil : text)
             }
         }
 
         var failure: String?
+        var failedInRow = 0
         var pending = missing[...]
+        let lanes = Self.inFlight
+        // Пока у дома нет «образца манеры», первый кадр идёт один (`RenderSpeed.lanes`): иначе первая волна (до 8 кадров)
+        // рисуется без образца и выходит в разной манере. Память меряется перед каждым кадром (`RenderSpeed.canStart`).
+        let anchored = missing.first.map { job.anchor(Self.view(of: $0, map: map)) != nil } ?? true
+        var running = 0, completed = 0
         await withTaskGroup(of: Outcome.self) { group in
-            for _ in 0..<inFlight {
-                guard let k = pending.popFirst() else { break }
+            while let k = pending.first,
+                  RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                       availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                pending.removeFirst()
                 group.addTask { await render(k) }
+                running += 1
             }
             for await outcome in group {
+                running -= 1
+                completed += 1
                 let k = keys[outcome.index]
                 // Запасной точный 3D‑кадр тоже сохраняется (он точен; экспозиция — общая для кадра тура), но помечен:
                 // следующий запуск перерисует его со свежим ключом.
@@ -877,11 +903,23 @@ struct CineWalkProgressOverlay: View {
                     engine = job.engine
                     writeFile(KeyFile(v: 1, engine: engine, keys: keys.compactMap { records[$0.index] }), key: key)
                     DataLedger.record(.walk, key: key)
-                } else if failure == nil, let error = outcome.error {
-                    failure = error
+                    Live360Pending.clear(pendingID(key, outcome.index))
+                    failedInRow = 0
+                } else if let error = outcome.error {
+                    if failure == nil { failure = error }
+                    failedInRow += 1
                 }
                 progress(Status(done: finished, total: keys.count, title: roomName(k.room)))
-                if !Task.isCancelled, let next = pending.popFirst() { group.addTask { await render(next) } }
+                // Сервер не отвечает (целая волна кадров подряд без единого готового) или кредиты кончились — новые кадры
+                // не начинаем: каждый ждал бы тот же срок впустую. Готовые сохранены, повторный запуск продолжит с недостающих.
+                let serverDown = credits.out || failedInRow >= lanes
+                while !Task.isCancelled, !serverDown, let next = pending.first,
+                      RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
+                                           availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
+                    pending.removeFirst()
+                    group.addTask { await render(next) }
+                    running += 1
+                }
             }
         }
         try Task.checkCancellation()
@@ -954,6 +992,11 @@ struct CineWalkProgressOverlay: View {
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         return try await projector.film(path, size: size, overlays: overlays, title: title, to: url, progress: progress)
     }
+}
+
+/// Кредиты кончились на одном из кадров (кадры рисуются параллельно, флаг общий).
+@MainActor private final class CreditsFlag {
+    var out = false
 }
 
 /// Очередь разбора эскизов: один разбор кадра 2K за раз (≈115 МБ буферов на кадр), остальные ждут своей очереди.

@@ -35,6 +35,83 @@ _ = both.tick(1, appActive: true); _ = both.tick(1, appActive: true)
 for _ in 0..<30 { _ = both.tick(1, appActive: false) }
 check(both.tick(1, appActive: true) == .expired, "срок важнее возврата")
 
+// Скорость рендеров (`RenderSpeed`): быстрый движок по умолчанию, медленный — по «Максимуму качества».
+let fastNB3 = "openrouter:google/gemini-nano-banana-3", proSlow = "openrouter:google/gemini-3-pro-image"
+let gptImage = "openrouter:openai/gpt-image-2.6-sunburst"
+let oldServer = [proSlow, gptImage, "openrouter:black-forest-labs/flux-3-image", "openrouter:bytedance-seed/seedream-5-0-pro"]
+check(RenderSpeed.preferred(maxQuality: false, offered: oldServer + [fastNB3]) == fastNB3, "быстрый: Nano Banana 3, если сервер его предлагает")
+check(RenderSpeed.preferred(maxQuality: false, offered: oldServer) == nil, "без Nano Banana 3 — порядок сервера, не GPT Image (нет 2K)")
+check(RenderSpeed.preferred(maxQuality: false, offered: []) == fastNB3, "список ещё не пришёл — просим быстрый (незнакомый сервер пропустит)")
+check(RenderSpeed.preferred(maxQuality: true, offered: oldServer + [fastNB3]) == proSlow, "«Максимум качества» — Nano Banana Pro")
+check(RenderSpeed.hasChoice(offered: oldServer + [fastNB3]) && !RenderSpeed.hasChoice(offered: oldServer),
+      "переключатель — только когда есть оба движка")
+check(RenderSpeed.fast(maxQuality: false, offered: [fastNB3]) && !RenderSpeed.fast(maxQuality: true, offered: [fastNB3])
+      && !RenderSpeed.fast(maxQuality: false, offered: oldServer), "«15–30 с» — только когда рисует быстрый движок")
+check(RenderSpeed.pinned(proSlow, maxQuality: false, prefer: fastNB3) == nil, "медленный закреплённый движок при быстром выборе — не держим")
+check(RenderSpeed.pinned(proSlow, maxQuality: false, prefer: nil) == proSlow, "быстрого на сервере нет — облик дома важнее")
+check(RenderSpeed.pinned(fastNB3, maxQuality: false, prefer: fastNB3) == fastNB3, "закреплён тот же — держим")
+check(RenderSpeed.pinned(fastNB3, maxQuality: true, prefer: proSlow) == nil, "«Максимум качества» — быстрый закреплённый не держим")
+check(RenderSpeed.pinned(proSlow, maxQuality: true, prefer: proSlow) == proSlow, "«Максимум качества» — Pro держим")
+check(RenderSpeed.pinned("openrouter:bytedance-seed/seedream-5-0-pro", maxQuality: false, prefer: fastNB3) == nil, "Seedream (95 с) — не держим")
+check(RenderSpeed.pinned(gptImage, maxQuality: false, prefer: fastNB3) == gptImage, "GPT Image (17 с) — не медленный, облик дома держим")
+check(RenderSpeed.pinned(nil, maxQuality: false, prefer: fastNB3) == nil && RenderSpeed.pinned("", maxQuality: true, prefer: proSlow) == nil,
+      "без движка — порядок сервера")
+check(RenderSpeed.fastEngines.allSatisfy { !RenderSpeed.isSlow($0) } && RenderSpeed.qualityEngines.allSatisfy { RenderSpeed.isSlow($0) },
+      "быстрые — не медленные, качественный — медленный")
+
+// Параллельность по свободной памяти: точки 360° — 1…3, кадры прогулки — 4 или 6…8; память — перед каждым запуском.
+let speedMB: UInt64 = 1 << 20
+check(RenderSpeed.pointsInFlight(availableMemory: 0) == 1, "память неизвестна — точки по одной")
+check(RenderSpeed.pointsInFlight(availableMemory: 700 * speedMB) == 1, "мало памяти — по одной")
+check(RenderSpeed.pointsInFlight(availableMemory: 20_000 * speedMB) == 1, "стабильность: точки 360° — всегда по одной")
+check(RenderSpeed.walkInFlight(availableMemory: 0) == 4 && RenderSpeed.walkInFlight(availableMemory: 20_000 * speedMB) == 4,
+      "стабильность: кадры прогулки — по 4, как до ускорения")
+check(RenderSpeed.canStart(running: 0, lanes: 3, availableMemory: 0, perItem: RenderSpeed.pointMemory), "первая точка — всегда")
+check(RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 1200 * speedMB, perItem: RenderSpeed.pointMemory),
+      "вторая — если хватает памяти")
+check(!RenderSpeed.canStart(running: 1, lanes: 3, availableMemory: 900 * speedMB, perItem: RenderSpeed.pointMemory),
+      "память заняли — вторую не начинаем")
+check(!RenderSpeed.canStart(running: 3, lanes: 3, availableMemory: 20_000 * speedMB, perItem: RenderSpeed.pointMemory), "не больше lanes")
+// Разгон: без «образца манеры» первая точка/кадр — одна, потом все.
+check(RenderSpeed.lanes(3, anchored: false, finished: 0) == 1, "без образца — первая одна")
+check(RenderSpeed.lanes(3, anchored: false, finished: 1) == 3, "первая готова — все")
+check(RenderSpeed.lanes(8, anchored: true, finished: 0) == 8, "образец есть — сразу все")
+check(RenderSpeed.lanes(0, anchored: true, finished: 5) == 1, "хоть одна")
+
+// Темп: не чаще предела сервера в минуту, с запасом на другие запросы установки.
+check(RenderSpeed.serverPerMinute(billed: false, reported: nil) == 20 && RenderSpeed.serverPerMinute(billed: true, reported: nil) == 60,
+      "предел по умолчанию — как на сервере")
+check(RenderSpeed.serverPerMinute(billed: true, reported: 90) == 90 && RenderSpeed.serverPerMinute(billed: false, reported: 0) == 20,
+      "предел, который прислал сервер")
+check(RenderSpeed.pace(serverPerMinute: 20) == 17 && RenderSpeed.pace(serverPerMinute: 60) == 51 && RenderSpeed.pace(serverPerMinute: 1) == 1,
+      "запас ~15 %, не меньше двух")
+check(RenderSpeed.pacerWait(starts: [], now: 100, limit: 17) == 0, "пусто — сразу")
+let paced = (0..<17).map { 100 + TimeInterval($0) }
+check(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 18) == 0, "есть место — сразу")
+near(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 17), 40.05, "окно полно — ждать, пока выйдет самый ранний", 1e-6)
+near(RenderSpeed.pacerWait(starts: paced, now: 120, limit: 15), 42.05, "сверх предела — ждать третий с начала", 1e-6)
+check(RenderSpeed.pacerWait(starts: paced, now: 161, limit: 17) == 0, "минута прошла — сразу")
+// Сервер занят (429) — пауза и повтор, попытка не тратится, но не дольше срока кадра.
+check(RenderPolicy.decide(.busy, attempt: 2, active: 10) == .retry(after: RenderPolicy.busyPause), "занят — повтор после паузы")
+check(RenderPolicy.decide(.busy, attempt: 0, active: 590) == .giveUp, "занят, а срок кончается — не ждём")
+check(RenderPolicy.decide(.busy, attempt: RenderPolicy.busyAttempts - 1, active: 10) == .giveUp,
+      "занят много раз подряд — не повторяем бесконечно (быстрый 429 почти не двигал часы)")
+var busyClock = RenderClock(limit: 180)
+for _ in 0..<RenderPolicy.busyAttempts { busyClock.spend(RenderPolicy.busyPause) }
+check(busyClock.active == Double(RenderPolicy.busyAttempts) * RenderPolicy.busyPause && busyClock.remaining == 60,
+      "паузы повторов — в срок кадра")
+
+// Оценки на экране: было — точки по очереди по 1,6 мин и волны прогулки по 4 кадра × 75 с.
+check(RenderSpeed.hdSeconds(fast: true) < RenderSpeed.hdSeconds(fast: false), "HD быстрым движком — быстрее")
+near(RenderSpeed.seconds360(points: 9, fast: true, lanes: 3, pace: 51), 165, "улица 9 точек, быстрый движок, 3 сразу — 2¾ мин")
+near(RenderSpeed.seconds360(points: 9, fast: true, lanes: 3, pace: 17), 9 * 8 * 60 / 17.0, "без оплаты — по темпу сервера", 1e-6)
+near(RenderSpeed.seconds360(points: 9, fast: false, lanes: 1, pace: 51), 9 * 96, "медленный движок по одной — как раньше")
+check(RenderSpeed.seconds360(points: 0, fast: true, lanes: 3, pace: 51) == 0, "нет точек — ноль")
+near(RenderSpeed.walkSeconds(frames: 24, fast: true, lanes: 8, pace: 51), 180, "прогулка 24 кадра: разгон + 3 волны по 30 с + сборка")
+near(RenderSpeed.walkSeconds(frames: 24, fast: false, lanes: 4, pace: 51), 75 + 6 * 75 + 60, "медленный движок по 4 — около прежней оценки")
+near(RenderSpeed.walkSeconds(frames: 1, fast: true, lanes: 8, pace: 51), 90, "один кадр — кадр и сборка")
+check(RenderSpeed.minutes(165) == 3 && RenderSpeed.minutes(10) == 2 && RenderSpeed.minutes(0) == 2, "минуты — вверх, не меньше двух")
+
 // 3. Повторы: обрыв — пауза и повтор, не больше попыток и не дольше срока; сервер, отмена, срок — без повтора.
 check(RenderPolicy.decide(.transport, attempt: 0, active: 10) == .retry(after: 1.5), "первый обрыв — 1,5 с")
 check(RenderPolicy.decide(.transport, attempt: 1, active: 10) == .retry(after: 3.75), "второй — 3,75 с")
@@ -366,5 +443,56 @@ check(!winterPrompt.contains("real-estate") && !winterPrompt.contains("architect
 check(!winterPrompt.contains("no haze"), "скан в образе: дымка по образу")
 let plainScan = RenderRecipe(feature: .scan, view: .interior).fallbackPrompt(facts: "")
 check(plainScan.contains("architectural photographer"), "скан без образа — прежняя просьба")
+
+// Общий срок кадра на все попытки проверки геометрии: не 3 × 10 минут.
+check(RenderPolicy.attemptLimit(spent: 0, hasResult: false) == RenderPolicy.jobLimit, "первая попытка — полный срок")
+check(RenderPolicy.attemptLimit(spent: 500, hasResult: true) == 400, "перерисовка — остаток срока кадра")
+check(RenderPolicy.attemptLimit(spent: 800, hasResult: true) == nil, "мало времени и кадр есть — отдаём лучший")
+check(RenderPolicy.attemptLimit(spent: 2000, hasResult: false) == RenderPolicy.minFixWindow, "кадра нет — короткая последняя попытка")
+check(RenderPolicy.frameLimit < 3 * RenderPolicy.jobLimit, "кадр короче трёх полных попыток")
+
+// Журнал скорости: последние 200 записей, итоги по виду, виды задач по номеру плашки, накопление кадров задачи, файл.
+let perfFile = FileManager.default.temporaryDirectory.appendingPathComponent("perf-\(UUID().uuidString).json")
+PerfLog.file = perfFile
+PerfLog.clear()
+for i in 0..<205 { PerfLog.record(kind: .room, seconds: Double(i % 10 + 1)) }
+check(PerfLog.entries().count == PerfLog.limit, "журнал — последние 200")
+PerfLog.clear()
+PerfLog.record(kind: .room, seconds: 40)
+PerfLog.record(kind: .room, seconds: 80, outcome: .best)
+PerfLog.record(kind: .room, seconds: 500, outcome: .failed)
+PerfLog.record(kind: .voice, seconds: 0.8, firstFrame: 0.8)
+let roomStats = PerfLog.stats(PerfLog.entries()).first { $0.kind == .room }
+check(roomStats?.count == 3 && roomStats?.timed == 2 && roomStats?.failed == 1 && roomStats?.stopped == 0, "ошибка — в счётчике")
+check(roomStats?.last == 80 && roomStats?.average == 60 && roomStats?.worst == 80, "последний, средний, худший — без ошибок")
+check(PerfLog.stats(PerfLog.entries()).first { $0.kind == .voice }?.firstFrame == 0.8, "голос в итогах, задержка до звука")
+check(roomStats?.firstFrame == nil, "первый кадр не мерили — его нет в итогах")
+// Журнал переживает перезапуск: файл записан и читается заново.
+PerfLog.flush()
+PerfLog.file = perfFile
+check(PerfLog.entries().count == 4 && PerfLog.entries().last?.kind == .voice, "журнал читается из файла")
+check(PerfLog.parts(680).minutes == 11 && PerfLog.parts(680).seconds == 20, "11 мин 20 с")
+check(PerfLog.parts(42).minutes == 0 && PerfLog.parts(42).seconds == 42, "42 с")
+check(PerfKind.task("render-materials-1") == .materials && PerfKind.task("render-studio-x") == .studio, "вид задачи: отделка, студия")
+check(PerfKind.task("render-abc") == .room && PerfKind.task("render-abc", edit: true) == .roomEdit, "вид задачи: комната и правка")
+check(PerfKind.task("street360-k") == .street360 && PerfKind.task("smeta-1") == nil, "улица 360; смета — не рендер")
+check(PerfKind.task("design-pres-1") == .design && PerfKind.task("housephotos-h") == .housePhotos, "презентация, фото дома")
+check(PerfKind(feature: .windowPlate) == .window && PerfKind(feature: .housePhotos) == .houseShot, "вид из окна, кадр дома")
+check(PerfKind.housePhotos.countsFrames && PerfKind.walk.countsFrames && !PerfKind.street360.countsFrames && PerfKind.street360.countsPoints,
+      "фото дома и прогулка — кадры, улица 360 — точки")
+let t0 = Date()
+PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(30), attempts: 2, engine: "a", credits: 4)
+PerfLog.accumulate(job: "j", firstAnswer: t0.addingTimeInterval(20), attempts: 1, engine: "b", credits: 2, outcome: .best)
+PerfLog.accumulate(job: "j", firstAnswer: nil, attempts: 0, engine: nil, credits: nil)
+let acc = PerfLog.take(job: "j")
+check(acc?.attempts == 3 && acc?.credits == 6 && acc?.engine == "b", "кадры задачи складываются")
+check(acc?.firstAnswer == t0.addingTimeInterval(20), "первый ответ — самый ранний")
+check(acc?.outcome == .best, "итог кадров — худший (лучший вариант, а не «готово»)")
+check(PerfLog.take(job: "j") == nil, "накопленное забирается один раз")
+PerfLog.accumulate(job: "k", firstAnswer: nil, attempts: 1, engine: nil, credits: nil, outcome: .stopped)
+PerfLog.accumulate(job: "k", firstAnswer: nil, attempts: 1, engine: nil, credits: nil, outcome: .best)
+check(PerfLog.take(job: "k")?.outcome == .stopped, "остановка важнее лучшего варианта")
+PerfLog.clear()
+try? FileManager.default.removeItem(at: perfFile)
 
 print("Render tests passed: \(passed)")

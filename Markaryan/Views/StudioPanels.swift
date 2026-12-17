@@ -106,6 +106,7 @@ struct StudioPanelHeader: View {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                         .frame(width: 34, height: 34).background(Theme.panelRaised, in: Circle())
+                        .tapArea(5)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Закрыть"))

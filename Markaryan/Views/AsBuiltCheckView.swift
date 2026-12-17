@@ -33,7 +33,7 @@ struct AsBuiltCheckHubView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
-                .background(Theme.background)
+                .background { MeshBackground() }
             }
         }
         .navigationTitle("Приёмка по LiDAR")
@@ -98,7 +98,7 @@ struct AsBuiltCheckView: View {
                 .padding(.vertical, 12)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background { MeshBackground() }
         .navigationTitle("Приёмка по LiDAR")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -111,7 +111,9 @@ struct AsBuiltCheckView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle").foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Ещё")
             }
         }
         .sheet(isPresented: $showTolerances) {

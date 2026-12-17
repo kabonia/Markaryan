@@ -2,39 +2,43 @@ import SwiftUI
 import UIKit
 import Combine
 
-// MARK: - Оформление: «День», «Вечер» и «Авто» по солнцу в городе проекта
+// MARK: - Оформление: «Шёлк» (светлая), «Эспрессо» (тёмная) и «Авто» по солнцу в городе проекта
 // Цвета обеих тем — в `Theme` (Core/Brand.swift): токены динамические, экраны переключаются сами. Здесь — какая тема
 // сейчас: режим из Профиля («Оформление») или чипа «☀ 12:00 / ☾ 18:40» на «Доме», для «Авто» — восход и закат в точке
 // проекта. Тема ставится у корня (`.preferredColorScheme`) и всем окнам UIKit (листы, окно помощника, системные окна).
 
-/// Режим оформления.
+/// Режим оформления. Порядок — как в выборе темы: «Шёлк», «Эспрессо», «Авто». Значения в UserDefaults прежние
+/// (day / evening / auto), сохранённый выбор не теряется.
 enum AppearanceMode: String, CaseIterable, Identifiable {
-    /// По солнцу в городе проекта: после заката и до восхода — «Вечер». Город неизвестен — как в настройках iPhone.
-    case auto
+    /// «Шёлк» — светлая тема, основная.
     case day
+    /// «Эспрессо» — тёмная кофейная.
     case evening
+    /// По солнцу в городе проекта: после заката и до восхода — «Эспрессо». Город неизвестен — как в настройках iPhone.
+    case auto
 
     var id: String { rawValue }
 
-    /// Подпись — русский ключ каталога («Авто», «День», «Вечер»).
+    /// Подпись — русский ключ каталога («Шёлк», «Эспрессо», «Авто»).
     var title: String {
         switch self {
+        case .day: return "Шёлк"
+        case .evening: return "Эспрессо"
         case .auto: return "Авто"
-        case .day: return "День"
-        case .evening: return "Вечер"
         }
     }
 
     var icon: String {
         switch self {
-        case .auto: return "circle.lefthalf.filled"
         case .day: return "sun.max.fill"
-        case .evening: return "moon.stars.fill"
+        case .evening: return "cup.and.saucer.fill"
+        case .auto: return "circle.lefthalf.filled"
         }
     }
 }
 
-/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Авто»),
+/// Какая тема сейчас. Одна на приложение: режим хранится в UserDefaults («appearance.mode», по умолчанию «Шёлк» —
+/// белая тема в цвет значка; «Эспрессо» и «Авто» — в Настройках, «Тема»),
 /// точка для «Авто» — там же (последняя известная, чтобы при запуске тема была верной сразу).
 @MainActor final class AppearanceCenter: ObservableObject {
     static let shared = AppearanceCenter()
@@ -43,7 +47,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     private nonisolated static let latitudeKey = "appearance.latitude"
     private nonisolated static let longitudeKey = "appearance.longitude"
 
-    /// Выбранный режим: «Авто», «День» или «Вечер».
+    /// Выбранный режим: «Шёлк», «Эспрессо» или «Авто».
     @Published var mode: AppearanceMode {
         didSet {
             guard mode != oldValue else { return }
@@ -52,7 +56,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Сейчас «Вечер» (тёмная тема) — с учётом «Авто» и, если город неизвестен, настроек iPhone.
+    /// Сейчас «Эспрессо» (тёмная тема) — с учётом «Авто» и, если город неизвестен, настроек iPhone.
     @Published private(set) var isEvening = false
 
     /// Тема для `.preferredColorScheme` у корня: nil — как в настройках iPhone («Авто», а точка проекта неизвестна).
@@ -65,7 +69,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     private init() {
         let defaults = UserDefaults.standard
-        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .auto
+        mode = AppearanceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .day
         if let latitude = defaults.object(forKey: Self.latitudeKey) as? Double,
            let longitude = defaults.object(forKey: Self.longitudeKey) as? Double {
             place = (latitude, longitude)
@@ -344,7 +348,7 @@ struct DayEveningChip: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
-                .background(Theme.panel, in: Capsule())
+                .glassPanel(in: Capsule(), chip: true)
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 .contentShape(Capsule())
@@ -391,7 +395,7 @@ struct BalanceChip: View {
             }
             .padding(.leading, 6).padding(.trailing, 11)
             .frame(minHeight: 34)
-            .background(Theme.panel, in: Capsule())
+            .glassPanel(in: Capsule(), chip: true)
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
             .contentShape(Capsule())
@@ -472,7 +476,7 @@ struct AvatarButton: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.inkSecondary)
                 .frame(width: 36, height: 36)
-                .background(Theme.panel, in: Circle())
+                .glassPanel(in: Circle(), chip: true)
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
         } else {

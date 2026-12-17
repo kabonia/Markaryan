@@ -377,3 +377,236 @@ private struct LivePeekCard: View {
         .accessibilityLabel(Text(title.tr))
     }
 }
+
+// MARK: - «Как это работает»: ролик над способами начать на главной (первый запуск)
+//
+// Один файл DemoRenders/howto.mp4 — шесть сюжетов по 5 с подряд (скан, план по фото, нарисовать комнату, дизайн
+// по фото, дом снаружи, готовый интерьер), без звука и без звуковой дорожки: музыка пользователя не прерывается.
+// Подпись и полоски меняются по времени ролика. Играет, только пока карточка на экране, приложение активно, нет
+// «Уменьшения движения» и энергосбережения; иначе стоит на кадре текущего сюжета. Касание — открыть этот сюжет.
+
+enum HowToClip {
+    static let name = "howto"
+
+    struct Step {
+        let title: String
+        let text: String
+        /// Длина сюжета в ролике, с.
+        let length: Double
+    }
+
+    static let steps: [Step] = [
+        Step(title: "Скан комнаты", text: "Проведите телефоном по комнате — LiDAR построит 3D‑план.", length: 5),
+        Step(title: "План по фото", text: "Сфотографируйте план — ИИ превратит его в 3D.", length: 5),
+        Step(title: "Нарисовать комнату", text: "Нарисуйте стены пальцем — комната станет объёмной.", length: 5),
+        Step(title: "Дизайн по фото", text: "Снимите пустую комнату — ИИ подберёт мебель и стиль.", length: 5),
+        Step(title: "Студия 2D и 3D", text: "«Дом в соснах»: план в 2D, дом в 3D и в разрезе.", length: 8),
+        Step(title: "Прогулки и кино", text: "Пройдите по дому, с рендером и как в кино — видео для соцсетей.", length: 9),
+        Step(title: "Дом снаружи", text: "Посмотрите дом в 3D ещё до стройки.", length: 5),
+        Step(title: "Чертежи и сети", text: "Чертежи по нормам и разводка сетей — готовы к печати.", length: 6)
+    ]
+
+    /// Начало каждого сюжета в ролике, с.
+    static let starts: [Double] = steps.indices.map { i in steps[..<i].reduce(0) { $0 + $1.length } }
+
+    /// Номер сюжета, который идёт на этой секунде.
+    static func step(at seconds: Double) -> Int {
+        guard seconds.isFinite else { return 0 }
+        return max(0, (starts.lastIndex { $0 <= seconds + 0.01 }) ?? 0)
+    }
+}
+
+struct HowItWorksCard: View {
+    /// Открыть сюжет по номеру (см. `HowToClip.steps`).
+    let open: (Int) -> Void
+
+    @State private var step = 0
+    @State private var onScreen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        let count = HowToClip.steps.count
+        let current = HowToClip.steps[min(step, count - 1)]
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let playing = onScreen && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        return Button { Haptics.tap(); open(step) } label: {
+            ZStack(alignment: .bottomLeading) {
+                Theme.gypsum
+                HowToPlayerLayer(step: $step, playing: playing)
+                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count).uppercased())
+                        .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Color.white.opacity(0.9))
+                    Text(current.title.tr).font(.headline).foregroundStyle(Color.white)
+                    Text(current.text.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.92)).lineLimit(2)
+                    HStack(spacing: 4) {
+                        ForEach(0..<count, id: \.self) { i in
+                            Capsule().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(14)
+            }
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.Glass.edge, lineWidth: 1))
+            .shadow(color: Theme.Glass.shadow, radius: 14, x: 0, y: 8)
+        }
+        .buttonStyle(PremiumCardPressStyle())
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(current.title.tr) + Text(verbatim: ". ") + Text(current.text.tr))
+        .accessibilityHint(Text("Открыть"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step = (step + 1) % count
+            case .decrement: step = (step + count - 1) % count
+            @unknown default: break
+            }
+        }
+    }
+}
+
+/// Слой ролика «Как это работает»: зацикленный плеер без звука; сообщает номер сюжета по времени.
+private struct HowToPlayerLayer: UIViewRepresentable {
+    @Binding var step: Int
+    let playing: Bool
+
+    func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: HowToClip.name) }
+
+    func updateUIView(_ view: HowToPlayerView, context: Context) {
+        let binding = $step
+        view.onStep = { s in if binding.wrappedValue != s { binding.wrappedValue = s } }
+        view.update(playing: playing, step: step)
+    }
+
+    static func dismantleUIView(_ view: HowToPlayerView, coordinator: ()) { view.stop() }
+}
+
+final class HowToPlayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private var player: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var timeObserver: Any?
+    private var reported = -1
+    private let clip: String
+    var onStep: ((Int) -> Void)?
+
+    init(clip: String) {
+        self.clip = clip
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        playerLayer.videoGravity = .resizeAspectFill
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(playing: Bool, step: Int) {
+        if player == nil { build() }
+        guard let player else { return }
+        if playing {
+            if player.rate == 0 { player.play() }
+        } else {
+            if player.rate != 0 { player.pause() }
+            // Стоим на кадре выбранного сюжета (его могли сменить жестом VoiceOver). Пока ролик не загружен,
+            // время плеера не определено (NaN) — Int(NaN) уронил бы приложение, поэтому только конечное.
+            guard onStep != nil else { return }
+            let seconds = player.currentTime().seconds
+            let current = seconds.isFinite ? HowToClip.step(at: seconds) : -1
+            if current != step, HowToClip.starts.indices.contains(step) {
+                reported = step
+                player.seek(to: CMTime(seconds: HowToClip.starts[step] + 1.5, preferredTimescale: 600),
+                            toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+        }
+    }
+
+    func stop() {
+        if let timeObserver { player?.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        player?.pause()
+        looper?.disableLooping()
+        looper = nil
+        player = nil
+        playerLayer.player = nil
+    }
+
+    private func build() {
+        guard let url = LiveClips.url(clip) else { return }
+        let queue = AVQueuePlayer()
+        queue.isMuted = true
+        queue.preventsDisplaySleepDuringVideoPlayback = false
+        looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: url))
+        playerLayer.player = queue
+        timeObserver = queue.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
+            guard let self, time.seconds.isFinite else { return }
+            let s = min(HowToClip.step(at: time.seconds), HowToClip.steps.count - 1)
+            guard s != self.reported else { return }
+            self.reported = s
+            self.onStep?(s)
+        }
+        player = queue
+    }
+}
+
+/// Короткий зацикленный ролик в плашке «Добро пожаловать» (DemoRenders/tile-*.mp4, 5 с, без звука). Под ним —
+/// значок функции: он виден, пока первый кадр не готов, и когда файла нет. Играет на тех же условиях, что
+/// «Как это работает»; иначе стоит на первом кадре.
+/// Сколько роликов‑плиток играет разом. На экране со множеством значков остальные стоят на кадре‑постере:
+/// плееры не плодятся без меры (память, декодер, батарея). Место освобождается, когда плитка уходит с экрана.
+@MainActor enum TileClipBudget {
+    static let limit = 20
+    static var active = 0
+}
+
+struct TileClipView<Poster: View>: View {
+    let clip: String
+    let poster: Poster
+
+    /// Плитка на экране и получила место в `TileClipBudget`.
+    @State private var onScreen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
+    init(_ clip: String, @ViewBuilder poster: () -> Poster) {
+        self.clip = clip
+        self.poster = poster()
+    }
+
+    var body: some View {
+        ZStack {
+            poster
+            if onScreen, LiveClips.exists(clip) {
+                TileClipLayer(clip: clip, playing: onScreen && phase == .active && !reduceMotion
+                              && !ProcessInfo.processInfo.isLowPowerModeEnabled)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onAppear {
+            guard !onScreen, TileClipBudget.active < TileClipBudget.limit else { return }
+            TileClipBudget.active += 1
+            onScreen = true
+        }
+        .onDisappear {
+            guard onScreen else { return }
+            TileClipBudget.active -= 1
+            onScreen = false
+        }
+    }
+}
+
+private struct TileClipLayer: UIViewRepresentable {
+    let clip: String
+    let playing: Bool
+
+    func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: clip) }
+    func updateUIView(_ view: HowToPlayerView, context: Context) { view.update(playing: playing, step: 0) }
+    static func dismantleUIView(_ view: HowToPlayerView, coordinator: ()) { view.stop() }
+}

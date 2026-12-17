@@ -22,6 +22,8 @@ struct CreditsHistoryView: View {
     @State private var showSupportChat = false
     @State private var openArchived: PaidArchiveItem?
     @State private var deleting: PaidArchiveItem?
+    /// «Списались, а результата нет?» — обращение к оператору с темой «оплатил, но не получил».
+    @State private var complain = false
     /// Для снимков экрана: строки без сервера.
     var demo: [CreditOperation]? = nil
 
@@ -38,12 +40,24 @@ struct CreditsHistoryView: View {
                     .appearStagger(index: 0)
                 filterChips
                 if showArchive { archiveSection } else { historySection }
+                Button { Haptics.tap(); complain = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "questionmark.circle").font(.title3).foregroundStyle(Theme.muted)
+                        Text("Списались, а результата нет?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 6)
+                        Text("Написать").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    }
+                    .padding(14)
+                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             .padding(20)
             .readableWidth(720)
         }
         .screenBackground(mesh: false)
-        .navigationTitle("История кредитов")
+        .navigationTitle("На что ушли кредиты")
+        .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: "Оплата и баланс") } }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("История кредитов")
         .task { await start() }
@@ -307,42 +321,28 @@ struct CreditsSummaryCard: View {
     let balance: Int?
     let month: (spent: Int, returned: Int)
 
+    /// Три цифры в ряд, как в макете: потрачено · вернули · на балансе.
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(balance.map { "\($0)" } ?? "—")
-                    .font(.system(size: 40, weight: .heavy)).tracking(-1).monospacedDigit()
-                    .foregroundStyle(Color.white)
-                    .contentTransition(.numericText(value: Double(balance ?? 0)))
-                Text("кредитов на балансе").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
-            }
-            HStack(spacing: 10) {
-                metric("Потрачено за месяц", value: month.spent, icon: "arrow.down.right")
-                metric("Вернули за месяц", value: month.returned, icon: "arrow.uturn.backward")
-            }
+        HStack(spacing: 0) {
+            cell("\(month.spent)", "потрачено", Theme.ink)
+            Divider().overlay(Theme.hairline).frame(height: 36)
+            cell(month.returned > 0 ? "+\(month.returned)" : "0", "вернули", Theme.accent)
+            Divider().overlay(Theme.hairline).frame(height: 36)
+            cell(balance.map { "\($0)" } ?? "—", "на балансе", Theme.ink)
+                .contentTransition(.numericText(value: Double(balance ?? 0)))
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                Theme.heroGradient
-                Circle().fill(Theme.mint.opacity(0.35)).frame(width: 200, height: 200).blur(radius: 55).offset(x: 60, y: -80)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 20, y: 12)
+        .padding(.vertical, 14)
+        .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         .accessibilityElement(children: .combine)
     }
 
-    private func metric(_ title: String, value: Int, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(String(format: "%lld кр.".tr, value)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
+    private func cell(_ value: String, _ caption: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity)
     }
 }
 

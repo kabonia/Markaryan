@@ -150,8 +150,48 @@ struct FloorPlan: Codable, Identifiable {
     var openingsArea: Double { (doors + windows + partitionOpenings).reduce(0) { $0 + $1.length * $1.height } }
     /// Пол под колоннами и пилонами, м² (внутри контура комнаты).
     var columnsFloorArea: Double { columns.reduce(0) { $0 + $1.area } }
-    /// Стороны колонн, видные из комнаты, м: добавляются к плинтусу и к стенам под отделку.
-    var columnsPerimeter: Double { columns.reduce(0) { $0 + $1.exposedPerimeter } }
+    /// Сколько колонны и пилоны прибавляют к стенам под отделку и к плинтусу, м: их стороны, видные из комнаты, минус
+    /// полосы стен, которые они закрывают (`columnWall`). Отдельная колонна — весь её обвод, пилон — две боковины
+    /// (лицевая сторона встаёт вместо полосы стены за ним), пилон в углу — ноль, круглая — окружность.
+    var columnsPerimeter: Double {
+        columns.reduce(0) { total, column in
+            guard column.shape != .round else { return total + .pi * column.width }
+            return total + (column.width + column.depth) * 2 - columnWall(column).reduce(0, +) * 2
+        }
+    }
+    /// Сколько каждой стороны прямоугольной колонны прижато к стене или перегородке, м, — по сторонам `rect.edges`
+    /// (задняя, правая, передняя, левая): сторона идёт вдоль стены (до 5°) не дальше 5 см от её линии. Задняя сторона
+    /// пилона прижата вся. У круглой — пусто: стены она касается одной линией.
+    func columnWall(_ column: PlanColumn) -> [Double] {
+        guard column.shape != .round else { return [] }
+        let lines = walls.map { ($0.start, $0.end) }
+        let parallel = sin(5 * Double.pi / 180)
+        return column.rect.edges.enumerated().map { index, edge in
+            let length = edge.0.distance(to: edge.1)
+            if index == 0 && column.attached { return length }
+            guard length > 1e-6 else { return 0 }
+            let along = (edge.1 - edge.0) * (1 / length)
+            var spans: [(Double, Double)] = []
+            for (a, b) in lines {
+                let d = b - a, wallLength = d.length
+                guard wallLength > 1e-6, abs(d.cross(along)) <= parallel * wallLength else { continue }
+                let normal = PlanPoint(x: -d.y / wallLength, y: d.x / wallLength)
+                guard abs((edge.0 - a).dot(normal)) <= 0.05, abs((edge.1 - a).dot(normal)) <= 0.05 else { continue }
+                let t0 = (a - edge.0).dot(along), t1 = (b - edge.0).dot(along)
+                let from = max(0, min(t0, t1)), to = min(length, max(t0, t1))
+                if to - from > 1e-6 { spans.append((from, to)) }
+            }
+            // Куски стены могут заходить друг на друга — каждый сантиметр стороны считается один раз.
+            spans.sort { $0.0 < $1.0 }
+            var covered = 0.0, reach = 0.0
+            for span in spans {
+                let from = max(span.0, reach)
+                if span.1 > from { covered += span.1 - from }
+                reach = max(reach, span.1)
+            }
+            return covered
+        }
+    }
     /// Что детали помещения (короба, ниши, балки, арки, ступени…) добавляют к расчёту — см. `PlanFeatures.extras`.
     var featureExtras: PlanFeatures.Extras { PlanFeatures.extras(self) }
     /// Пол без колонн, коробов и уступов у стен — для напольных покрытий, м².
@@ -264,6 +304,27 @@ enum FloorPlanBuilder {
         return normalize(FloorPlan(name: name, source: .contour, segments: segments, objects: [], floorPolygon: polygon, ceilingHeight: ceilingHeight, modelFilename: nil))
     }
 
+    /// Высота потолка по стенам скана (длина и высота каждой). Не среднее всех стен: низкая стенка (спинка кухонного
+    /// острова, перила, полустенка) и стены под скатом мансарды ниже 1,9 м потолок не опускают — берутся стены от 1,9 м
+    /// (если их хотя бы 10 % длины), их медиана по длине, затем среднее по длине стен в ±10 см от неё (стена, обрезанная
+    /// по низу балки, тоже не в счёт). Нет стен — nil.
+    static func ceilingHeight(walls: [(length: Double, height: Double)]) -> Double? {
+        let all = walls.filter { $0.length.isFinite && $0.length > 0.05 && $0.height.isFinite && $0.height > 0.3 && $0.height < 12 }
+        let total = all.reduce(0) { $0 + $1.length }
+        guard total > 0 else { return nil }
+        let tall = all.filter { $0.height >= 1.9 }
+        let pool = (tall.reduce(0) { $0 + $1.length } >= 0.1 * total ? tall : all).sorted { $0.height < $1.height }
+        let poolTotal = pool.reduce(0) { $0 + $1.length }
+        var sum = 0.0, median = pool[pool.count - 1].height
+        for item in pool {
+            sum += item.length
+            if sum >= 0.5 * poolTotal - 1e-9 { median = item.height; break }
+        }
+        let near = pool.filter { abs($0.height - median) <= 0.1 }
+        let weight = near.reduce(0) { $0 + $1.length }
+        return weight > 0 ? near.reduce(0) { $0 + $1.height * $1.length } / weight : median
+    }
+
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }
@@ -315,8 +376,7 @@ enum FloorPlanBuilder {
             let axis = object.transform.columns.0
             return PlanObject(name: objectName(object.category), center: flat(c), width: Double(object.dimensions.x), depth: Double(object.dimensions.z), rotation: atan2(Double(axis.z), Double(axis.x)), height: Double(object.dimensions.y))
         }
-        let heights = room.walls.map { Double($0.dimensions.y) }
-        let height = heights.isEmpty ? 2.7 : heights.reduce(0, +) / Double(heights.count)
+        let height = Self.ceilingHeight(walls: room.walls.map { (length: Double($0.dimensions.x), height: Double($0.dimensions.y)) }) ?? 2.7
         return normalize(FloorPlan(name: name, source: .lidar, segments: segments, objects: objects, floorPolygon: polygon, ceilingHeight: height, modelFilename: modelFilename))
     }
 

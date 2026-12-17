@@ -1,12 +1,15 @@
 import SwiftUI
 import StoreKit
 import Combine
+import AVFoundation
 
 @main struct MarkaryanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = AppStore.main()
     @Environment(\.scenePhase) private var scenePhase
     init() {
+        QAPerf.start()  // замеры UI‑прогона: только с -qaPerf YES
+        QAPerf.mark("app_init")
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
         AccountData.wipeIfPending()
         // Числа в размерах и проверках — как принято в стране пользователя («1,5» / «1.5»).
@@ -19,6 +22,7 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         Self.applyAppearance()
+        QAPerf.mark("app_init_done")
     }
     /// Системные части в тон светлой теме: крупные заголовки навигации — 34 heavy с плотным трекингом, точки страниц —
     /// изумрудные. Цвет текста не задаём: его берёт система (на тёмных экранах камеры заголовки остаются светлыми).
@@ -93,95 +97,211 @@ import Combine
                 DocEstimateCenter.shared.resumeAll()
             }
         }
+        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+            EngineeringWindowRoot(objectID: objectID)
+                .environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
     }
 }
 
-/// Экран запуска «СтройПлан 3D» в стиле «Макет». Системный экран — только тёплый фон LaunchBackground (#F5F2ED), без
-/// картинки. Затем макет дома на «острове» (SplashHero — та же сцена, что на значке) «строится» снизу вверх: мягкая
-/// маска поднимается, по её краю идёт тонкая зелёная линия, как при 3D‑скане. Появляются «СтройПлан 3D» («3D» зелёным)
-/// и три шага — «Планировка», «3D», «Смета»: они по очереди загораются зелёным с галочкой, пока линейка заполняется.
-/// Всегда «День», как системный экран. При «Уменьшении движения» макет виден сразу, без стройки.
+/// Экран запуска «СтройПлан 3D» под значок «Комната‑студия» в стиле «Шёлк». Системный экран — только жемчужный фон
+/// LaunchBackground (#E4E4E1, средний тон шёлка). Затем проявляется белый шёлк (`SilkBackdrop`, тот же фон, что
+/// у приложения) и за 1,6 с собирается комната со значка — ролик `DemoRenders/splash-room.mp4` (960×960, 30 к/с,
+/// без звука): скан — мятные точки и каркас на мраморной плите, 3D — белые стены, студия — дубовый пол, мебель, свет.
+/// Ролик кончается ровно на картинке значка (`SplashRoom`). Под ним «СтройПлан 3D» («3D» зелёным) и шаги «Скан», «3D»,
+/// «Студия»: загораются с галочкой в такт ролику, линейка заполняется. За роликом — мягкое белое свечение
+/// (`SplashGlow`), края ролика растушёваны, поэтому квадрата не видно. «Уменьшение движения» — сразу готовая комната.
+/// Экран запуска всегда шёлковый, как значок: тема «Эспрессо» включается уже в приложении.
 struct SplashView: View {
     let revealed: Bool
+    /// Снимок экрана для проверки: сразу готовая комната, без ролика.
+    var still = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var built = false
-    @State private var measured = false
-    private let heroSide: CGFloat = 300
+    @State private var shown = false
+    @State private var progress: Double = 0
+    @State private var started = false
+    /// Ролик не открылся — показываем готовую комнату.
+    @State private var clipFailed = false
+
+    static let clipName = "splash-room"
+    /// Длина ролика сборки, с.
+    static let clipLength: Double = 1.6
+    /// Сколько показывать экран запуска до перехода в приложение: ролик и 0,25 с готовой комнаты; без ролика — 1,2 с.
+    static var showTime: Duration {
+        UIAccessibility.isReduceMotionEnabled || !LiveClips.exists(clipName) ? .milliseconds(1200) : .milliseconds(1850)
+    }
+
+    private var animates: Bool { !still && !reduceMotion && !clipFailed && LiveClips.exists(Self.clipName) }
 
     var body: some View {
-        ZStack {
-            Color("LaunchBackground")
-            SplashBuild(progress: built ? 1 : 0, side: heroSide)
-                .offset(y: -80)
-            VStack(spacing: 12) {
-                title.font(.system(size: 34, weight: .heavy)).tracking(-1.1)
-                SplashSteps(progress: measured ? 1 : 0)
-                SplashRuler(progress: measured ? 1 : 0).frame(width: 200, height: 18).padding(.top, 4)
+        GeometryReader { geo in
+            let side = min(geo.size.width - 32, 380)
+            ZStack {
+                Color("LaunchBackground")
+                Image("SilkBackdrop").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height).clipped()
+                    .opacity(shown ? 1 : 0)
+                VStack(spacing: 6) {
+                    room(side: side)
+                    VStack(spacing: 12) {
+                        title.font(.system(size: 34, weight: .heavy)).tracking(-1.1)
+                        SplashSteps(progress: progress)
+                        SplashRuler(progress: progress).frame(width: 200, height: 18).padding(.top, 4)
+                    }
+                    .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
+                }
+                .offset(y: -side * 0.06)
             }
-            .offset(y: 160)
-            .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear {
-            if reduceMotion { built = true } else { withAnimation(.easeOut(duration: 1.0)) { built = true } }
-            withAnimation(.easeInOut(duration: 1.2).delay(0.15)) { measured = true }
+            QAPerf.firstFrame("splash")
+            withAnimation(.easeOut(duration: 0.25)) { shown = true }
+            if !animates { progress = 1 }
+        }
+        .task {
+            guard animates else { return }
+            // Шаги идут в такт ролику: старт — когда плеер пошёл; задержался — всё равно через 0,3 с.
+            try? await Task.sleep(for: .milliseconds(300))
+            begin()
         }
     }
 
-    /// «СтройПлан» — цветом текста, «3D» — зелёным, как акцент «Макета».
+    private func begin() {
+        guard !started else { return }
+        started = true
+        withAnimation(.linear(duration: Self.clipLength)) { progress = 1 }
+    }
+
+    /// Комната: под роликом — его первый кадр (начало без мигания), без ролика — готовая комната со значка.
+    private func room(side: CGFloat) -> some View {
+        ZStack {
+            Image(animates ? "SplashRoomStart" : "SplashRoom").resizable()
+            if animates {
+                SplashClipPlayer(name: Self.clipName, onStart: begin) {
+                    clipFailed = true
+                    progress = 1
+                }
+            }
+        }
+        .frame(width: side, height: side)
+        .mask {
+            RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
+                .padding(side * 0.07)
+                .blur(radius: side * 0.06)
+        }
+        .background {
+            Image("SplashGlow").resizable()
+                .frame(width: side * 2.4, height: side * 2.4)
+                .allowsHitTesting(false)
+        }
+        .opacity(shown ? 1 : 0)
+        .accessibilityHidden(true)
+    }
+
+    /// «СтройПлан» — графитом, «3D» — зелёным, как линии скана на значке.
     private var title: Text {
         Text(Brand.wordmark).foregroundStyle(SplashPalette.ink) + Text(verbatim: " 3D").foregroundStyle(SplashPalette.green)
     }
 }
 
-/// Цвета экрана запуска — из стиля «Макет» (тема «День»): тёплый фон, тёмный текст, один зелёный.
+/// Цвета экрана запуска под значок «Шёлк»: графит на белом шёлке, зелёный — как линии скана на значке
+/// (тёмнее мятного, чтобы читался на белом).
 enum SplashPalette {
-    static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)      // #17191C — «Текст»
-    static let ink2 = Color(red: 0.345, green: 0.365, blue: 0.392)     // #585D64 — «Текст 2»
-    static let green = Color(red: 0.055, green: 0.561, blue: 0.431)    // #0E8F6E — «Зелёный»
-    static let line = Color(red: 0.204, green: 0.157, blue: 0.094).opacity(0.16)  // «Линия» rgba(52,40,24,.16)
+    static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)                // #17191C — графит
+    static let ink2 = Color(red: 0.090, green: 0.098, blue: 0.110).opacity(0.62) // графит, приглушённый
+    static let green = Color(red: 0.055, green: 0.561, blue: 0.431)              // #0E8F6E — зелёный «Макета»
+    static let line = Color.black.opacity(0.12)
 }
 
-/// Макет «строится» снизу вверх: progress 0 — пусто, 1 — целиком. Край маски мягкий, по нему идёт зелёная линия.
-/// Фон картинки — ровно LaunchBackground, края растушёваны, поэтому видна только сама сцена.
-struct SplashBuild: View, Animatable {
-    var progress: Double
-    let side: CGFloat
-    var animatableData: Double { get { progress } set { progress = newValue } }
-    private let feather: CGFloat = 36
+/// Ролик экрана запуска: играет один раз, без звука, и стоит на последнем кадре (картинка значка). Свой плеер, не из
+/// пула роликов: экран живёт 2 с, и плеер отдаётся вместе с ним.
+private struct SplashClipPlayer: UIViewRepresentable {
+    let name: String
+    let onStart: () -> Void
+    let onFail: () -> Void
 
-    var body: some View {
-        // Верхний край видимой части: от низа картинки (progress 0) до её верха (progress 1).
-        let front = (side + feather) * CGFloat(1 - progress)
-        // Линия видна только в пути: у начала и конца плавно гаснет.
-        let glow = max(0, min(1, min(progress, 1 - progress) * 7))
-        ZStack(alignment: .top) {
-            Image("SplashHero").resizable().frame(width: side, height: side)
-                .mask(alignment: .top) {
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: feather)
-                        Rectangle().fill(Color.black).frame(height: side)
-                    }
-                    .frame(width: side, height: side, alignment: .top)
-                    .offset(y: front - feather)
-                }
-            Capsule()
-                .fill(LinearGradient(colors: [SplashPalette.green.opacity(0), SplashPalette.green, SplashPalette.green.opacity(0)],
-                                     startPoint: .leading, endPoint: .trailing))
-                .frame(width: side * 0.86, height: 2)
-                .shadow(color: SplashPalette.green.opacity(0.45), radius: 6)
-                .offset(y: front - feather / 2)
-                .opacity(glow)
-        }
-        .frame(width: side, height: side, alignment: .top)
-        .accessibilityHidden(true)
+    func makeUIView(context: Context) -> SplashClipView {
+        let view = SplashClipView()
+        view.onStart = onStart
+        view.onFail = onFail
+        if let url = LiveClips.url(name) { view.load(url) } else { DispatchQueue.main.async(execute: onFail) }
+        return view
+    }
+
+    func updateUIView(_ view: SplashClipView, context: Context) {}
+
+    static func dismantleUIView(_ view: SplashClipView, coordinator: ()) {
+        view.stop()
     }
 }
 
-/// Три шага под названием — «Планировка», «3D», «Смета»: загораются зелёным с галочкой по мере загрузки
+final class SplashClipView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    var onStart: (() -> Void)?
+    var onFail: (() -> Void)?
+    private var observations: [NSKeyValueObservation] = []
+
+    init() {
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        playerLayer.videoGravity = .resizeAspect
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func load(_ url: URL) {
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.actionAtItemEnd = .pause
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        playerLayer.player = player
+        // KVO может прийти не на главном потоке: замыкания не привязаны к MainActor, на него переходим явно.
+        observations = [
+            player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
+                guard player.timeControlStatus == .playing else { return }
+                Task { @MainActor [weak self] in self?.fire(\.onStart) }
+            },
+            item.observe(\.status, options: [.new]) { @Sendable [weak self] item, _ in
+                guard item.status == .failed else { return }
+                Task { @MainActor [weak self] in self?.fire(\.onFail) }
+            },
+        ]
+        if window != nil { player.play() }
+    }
+
+    /// Каждое событие — один раз.
+    private func fire(_ key: ReferenceWritableKeyPath<SplashClipView, (() -> Void)?>) {
+        let action = self[keyPath: key]
+        self[keyPath: key] = nil
+        action?()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil, let player = playerLayer.player, player.currentTime() == .zero { player.play() }
+    }
+
+    func stop() {
+        observations.forEach { $0.invalidate() }
+        observations = []
+        playerLayer.player?.pause()
+        playerLayer.player = nil
+    }
+}
+
+/// Три шага под названием — «Скан», «3D», «Студия»: загораются мятным с галочкой в такт ролику сборки
 /// (статус — цветом, значком и словом, как везде в «Макете»).
 struct SplashSteps: View, Animatable {
     var progress: Double
@@ -189,11 +309,11 @@ struct SplashSteps: View, Animatable {
 
     var body: some View {
         HStack(spacing: 6) {
-            step("Планировка", done: progress >= 0.3)
+            step("Скан", done: progress >= 0.26)
             chevron
-            step("3D", done: progress >= 0.62)
+            step("3D", done: progress >= 0.49)
             chevron
-            step("Смета", done: progress >= 0.95)
+            step("Студия", done: progress >= 0.97)
         }
         .font(.subheadline.weight(.medium))
     }
@@ -285,7 +405,8 @@ struct LaunchGateView: View {
             BudgetActivityCenter.shared.attach(store)
             Task { await store.refreshPriceBook(silent: true) }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { revealsLogo = true }
-            try? await Task.sleep(for: .milliseconds(1600))
+            // Экран запуска: ролик сборки комнаты и миг готового значка (SplashView.showTime).
+            try? await Task.sleep(for: SplashView.showTime)
             withAnimation(.easeInOut(duration: 0.45)) { opensApp = true }
             store.track("app_open")
         }
@@ -314,6 +435,8 @@ struct PrimaryButton: View {
                 .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
         }
         .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
+        // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
+        .nikaOrbAvoids()
     }
 }
 /// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
@@ -369,7 +492,7 @@ struct InfoNote: View {
     }
 }
 
-/// Корень приложения: вкладки, плавающая панель со строкой помощника, листы и полноэкранные окна поверх всего.
+/// Корень приложения: вкладки, плавающая панель вкладок, листы и полноэкранные окна поверх всего (шар Ники — в окне помощника).
 ///
 /// Почему одна TabView и на iPhone: стеки NavigationStack всех вкладок живут всё время (TabView хранит их стек экранов,
 /// прокрутку и состояние, как раньше), работают onAppear/onDisappear вкладок (помощник знает экран,
@@ -379,10 +502,9 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var support = SupportCenter.shared
-    @ObservedObject private var tasks = TaskCenter.shared
     @Environment(\.requestReview) private var requestReview
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Последняя основная вкладка (0…3): сюда возвращаемся, когда закрыли профиль на iPhone.
+    /// Последняя основная вкладка (не профиль): сюда возвращаемся, когда закрыли профиль на iPhone.
     @State private var lastMainTab = 0
     /// Экскурсия показала профиль страницей вкладки — лист профиля не открываем, пока не уйдём с неё.
     @State private var profileSheetSuppressed = false
@@ -397,23 +519,21 @@ struct RootView: View {
         Binding(get: { profileAsSheet ? lastMainTab : store.tab }, set: { store.tab = $0 })
     }
 
-    private var detailShown: Binding<Bool> {
-        Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })
-    }
-
     private var profileSheetShown: Binding<Bool> {
         Binding(get: { profileAsSheet && !profileSheetSuppressed },
                 set: { shown in if !shown && store.tab == 4 { store.tab = lastMainTab } })
     }
 
-    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 2 «Студия», 4 «Профиль». На iPhone — без системной
-    /// полосы: её заменяет FloatingTabBar (Дом, Студия, Работы, Деньги и строка помощника; Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми пятью.
+    /// Вкладки (номера `store.tab`): 0 «Дом», 3 «Работы», 1 «Деньги», 5 «Объекты», 2 «Студия», 4 «Профиль». На iPhone —
+    /// без системной полосы: её заменяет FloatingTabBar (Дом, Работы, Деньги, Объекты и поиск; Студия — кнопкой «3D» на
+    /// главной, Профиль — аватар в шапке). На широком экране (iPad, разложенный iPhone Duo) — боковая панель со всеми.
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
                 Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
+                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack(chrome: false) { MaketObjectsView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
@@ -430,6 +550,9 @@ struct RootView: View {
                 tabStack { MoneyHubView() }
                     .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
                     .tag(1)
+                tabStack(chrome: false) { MaketObjectsView() }
+                    .tabItem { Label("Объекты", systemImage: "square.grid.2x2.fill") }
+                    .tag(5)
                 tabStack(chrome: false) { FloorPlansView() }
                     .tabItem { Label("Студия", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
@@ -462,7 +585,6 @@ struct RootView: View {
         .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .overlay { floatingBar }
-        .overlay(alignment: .bottomTrailing) { regularOrb }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
         .deepLinkRouting()
         .onChange(of: helper.tourStep) { _, step in tourChanged(step) }
@@ -501,25 +623,16 @@ struct RootView: View {
         .sheet(isPresented: profileSheetShown) { profileSheet }
         // Свёрнутые задачи (прогулка, 360°, рендеры, смета): ход и «Открыть» — поверх приложения, над панелью и шаром.
         .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
-        // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
-        .sheet(isPresented: detailShown) { ProcessDetailView(startID: tasks.detailID) }
-        .fullScreenCover(item: $tasks.presented) { screen in
-            switch screen {
-            case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
-            case .house(let twin, let look):
-                NavigationStack {
-                    HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
-                }
-            }
-        }
+        // «Что сейчас происходит» и экраны задач — в своём модификаторе: тики прогресса не перерисовывают RootView.
+        .modifier(TaskPresentations())
         // «Авто» в оформлении: восход и закат — в точке объекта или в городе проекта.
         .modifier(AppearancePlaceSync())
         .onAppear {
+            QAPerf.firstFrame("main")
             // Голосовой помощник: плавающий шар и панель разговора над всеми экранами и листами.
             AssistantOverlay.shared.install()
-            if store.tab < 4 { lastMainTab = store.tab }
-            tasks.openKind = { kind in
+            if store.tab != 4 { lastMainTab = store.tab }
+            TaskCenter.shared.openKind = { kind in
                 switch kind {
                 case "smeta": MoneyHubSection.estimate.open(in: store)
                 case "walk", "render": store.tab = 2
@@ -537,6 +650,8 @@ struct RootView: View {
         // «Отменить» после удаления и быстрых отметок; «Итог разговора» после звонка; итог восстановления копии.
         .modifier(RootHosts())
         .onChange(of: store.planToOpen) { _, id in if id != nil { store.tab = 2 } }
+        // Скан или план сделан без объекта — «Куда сохранить?» (объект, новый объект или оставить «Без объекта»).
+        .modifier(PlanSaveWhereHost())
         // Помощник открывает функцию с главной (там общий пульт функций).
         .onChange(of: helper.pendingFeature) { _, id in if id != nil { store.tab = 0 } }
         .onChange(of: store.apartmentToOpen) { _, id in if id != nil { store.tab = 2 } }
@@ -546,24 +661,19 @@ struct RootView: View {
         }
     }
 
-    /// Плавающая панель вкладок со строкой помощника — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
+    /// Плавающая панель вкладок — только на узком экране; уходит вниз под клавиатуру и не двигается с ней.
     @ViewBuilder private var floatingBar: some View {
         if compact {
             // Гибкий контейнер во весь экран: только он реально растягивается в нижнюю безопасную зону, и панель
             // встаёт вплотную к краю экрана (сама панель фиксированной высоты в зону не «выходит» — был зазор 34 pt).
             VStack(spacing: 0) {
                 Spacer(minLength: 0).allowsHitTesting(false)
-                FloatingTabBar(selection: tabSelection, allowsHint: helper.tourStep == nil)
+                FloatingTabBar(selection: tabSelection)
                     // Настоящий верх панели (без сдвига при скрытии) — по нему вкладки оставляют место внизу прокрутки.
                     .background(ScreenFrameReader { FloatingTabBarState.shared.setBarTop($0.minY) })
             }
             .ignoresSafeArea([.container, .keyboard], edges: .bottom)
         }
-    }
-
-    /// Шар помощника на широком экране: плавает внизу справа (над системной полосой вкладок iOS 17).
-    @ViewBuilder private var regularOrb: some View {
-        if !compact { RegularOrb() }
     }
 
     /// Профиль на iPhone — лист с кнопкой «Готово».
@@ -578,38 +688,17 @@ struct RootView: View {
     }
 }
 
-/// Шар помощника на широком экране (iPad): внизу справа. Экраны со своим нижним доком (`.hidesFloatingTabBar()`)
-/// и клавиатура прячут его так же, как панель на iPhone, — чтобы шар не закрывал инструменты.
-private struct RegularOrb: View {
-    @ObservedObject private var bar = FloatingTabBarState.shared
-
-    var body: some View {
-        let visible = bar.isVisible
-        VoiceOrbButton(size: 60, tracksVisibility: false)
-            .padding(.trailing, 28)
-            .padding(.bottom, bottom)
-            .opacity(visible ? 1 : 0)
-            .scaleEffect(visible ? 1 : 0.6)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: visible)
-    }
-
-    private var bottom: CGFloat {
-        if #available(iOS 18.0, *) { return 24 }
-        return 64
-    }
-}
-
-/// TaskPill над плавающей панелью (выше строки помощника); когда панель спрятана — у нижнего края.
+/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
+/// ему место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
         TaskPill()
-            .padding(.leading, 12)
-            .padding(.trailing, compact ? 12 : 100)
+            .padding(.leading, orbOnLeft ? 84 : 12)
+            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
             .padding(.bottom, bottom)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
     }
@@ -644,6 +733,30 @@ private struct RootHosts: ViewModifier {
 /// Студия поверх приложения — по AssistantBus (помощник открывает её сам, когда просьба про мебель, стены, отделку).
 /// Держит свою копию запроса, а не наблюдает за шиной целиком: громкость микрофона меняется 15–20 раз в секунду
 /// и не должна перерисовывать всё приложение. Панель разговора живёт в своём окне и студии не мешает.
+/// Листы задач (TaskCenter): «Что сейчас происходит» и прогулка / дом на весь экран. Своя подписка на TaskCenter —
+/// прогресс задач (360°, рендеры, прогулка) меняет `items` много раз в секунду и раньше перерисовывал весь RootView.
+private struct TaskPresentations: ViewModifier {
+    @ObservedObject private var tasks = TaskCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
+            .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
+                ProcessDetailView(startID: tasks.detailID)
+            }
+            .fullScreenCover(item: $tasks.presented) { screen in
+                switch screen {
+                case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
+                case .house(let twin, let look):
+                    NavigationStack {
+                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                    }
+                }
+            }
+    }
+}
+
 private struct AssistantPresentations: ViewModifier {
     @State private var studio: StudioRequest?
 

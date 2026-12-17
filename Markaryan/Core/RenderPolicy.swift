@@ -21,6 +21,19 @@ enum RenderPolicy {
     static let resumeAfterBackground: TimeInterval = 20
     /// Попыток при обрыве связи (возврат из фона попыткой не считается — он ограничен общим сроком).
     static let attempts = 3
+    /// Общий срок одного кадра со всеми перерисовками после проверки геометрии (`GeometryLockedRender`): без него
+    /// кадр мог идти до трёх попыток по 10 минут — полчаса на кадр, час на несколько кадров без единого результата.
+    static let frameLimit: TimeInterval = 900
+    /// Меньше этого остатка срока кадра — перерисовку «точнее» не начинаем: отдаём лучший готовый кадр.
+    static let minFixWindow: TimeInterval = 150
+
+    /// Срок следующей попытки кадра; nil — новую попытку не начинать (готовый кадр уже есть, а времени мало).
+    /// `spent` — сколько кадр уже идёт, `hasResult` — есть ли нарисованный кадр, который можно отдать.
+    static func attemptLimit(spent: TimeInterval, hasResult: Bool, frameLimit: TimeInterval = frameLimit) -> TimeInterval? {
+        let left = frameLimit - max(0, spent)
+        if hasResult, left < minFixWindow { return nil }
+        return min(jobLimit, max(left, minFixWindow))
+    }
 
     /// Чем кончилась попытка.
     enum Failure: Equatable {
@@ -34,6 +47,8 @@ enum RenderPolicy {
         case cancelled
         /// Вышел общий срок.
         case timedOut
+        /// Сервер просит подождать (429: слишком много запросов в минуту или движки заняты) — пауза и повтор тем же ключом.
+        case busy
     }
 
     enum Decision: Equatable {
@@ -44,12 +59,22 @@ enum RenderPolicy {
     /// Пауза перед повтором после обрыва: 1,5 с, 4 с, 8 с…
     static func backoff(_ attempt: Int) -> TimeInterval { min(8, 1.5 * pow(2.5, Double(max(0, attempt)))) }
 
+    /// Пауза перед повтором, когда сервер занят (429): окно счёта запросов на сервере — минута, треть её хватает,
+    /// чтобы освободилось место (`RenderPacer` и так держит темп ниже предела сервера).
+    static let busyPause: TimeInterval = 20
+    /// Повторов «сервер занят» на попытку кадра: не больше ~2 минут ожидания. Без предела быстрый ответ 429 почти не
+    /// двигал часы кадра (сторож считает раз в секунду, паузы не считались) — грань повторяла запрос часами
+    /// и висела на «ИИ рисует фотореализм» с 0 %.
+    static let busyAttempts = 6
+
     /// Повторять ли: `attempt` — номер неудачной попытки с нуля (возвраты из фона не в счёт), `active` — сколько активного
     /// времени уже ушло, `limit` — общий срок.
     static func decide(_ failure: Failure, attempt: Int, attempts: Int = attempts, active: TimeInterval, limit: TimeInterval = jobLimit) -> Decision {
         switch failure {
         case .cancelled, .timedOut, .server: return .giveUp
         case .lostInBackground: return active < limit ? .retry(after: 0) : .giveUp
+        // Попытку не тратит (кадр не рисовался), ограничен общим сроком кадра.
+        case .busy: return attempt + 1 < busyAttempts && active + busyPause < limit ? .retry(after: busyPause) : .giveUp
         case .transport:
             let pause = backoff(attempt)
             return attempt + 1 < attempts && active + pause < limit ? .retry(after: pause) : .giveUp
@@ -75,6 +100,9 @@ struct RenderClock {
     }
 
     var remaining: TimeInterval { max(0, limit - active) }
+
+    /// Пауза перед повтором (приложение на экране) — тоже время кадра: иначе повторы без конца не упирались бы в срок.
+    mutating func spend(_ seconds: TimeInterval) { active += max(0, seconds) }
 
     /// Прошло `dt` секунд по часам; `appActive` — приложение на экране сейчас.
     mutating func tick(_ dt: TimeInterval, appActive: Bool) -> Event {
@@ -223,4 +251,159 @@ struct RenderBatch {
 
     /// Самый свежий этап — его и показываем.
     var latest: Entry? { active.last }
+}
+
+// MARK: - Скорость рендеров: быстрый движок, параллельность по памяти и темпу сервера, меньше перерисовок
+//
+// Замер движков 14.12 (OpenRouter, кадр 2K с 2 образцами): Nano Banana 3 — 12,5 с, GPT Image 2.6 — 17 с,
+// Nano Banana Pro — 31 с, FLUX 3 — 61 с, Seedream 5.0 Pro — 95 с. Качество: в Design Arena (каталог OpenRouter, 15.12)
+// Nano Banana 3 — первое место в правке картинок (Elo 1371), Nano Banana Pro — шестое (1277); в генерации — 1370 против 1286.
+// Поэтому первым — Nano Banana 3: быстрее и не хуже. GPT Image в «быстрые» не входит: через OpenRouter у него нет выбора
+// разрешения (грань 360° могла прийти меньше 2K), и он чаще перекраивает кадр. Nano Banana Pro — по выбору
+// «Максимум качества». Чистая логика — проверяется на Linux (Tests/Render).
+
+enum RenderSpeed {
+    /// Быстрые движки: Nano Banana 3 (12,5 с, $0,064 за 2K — вдвое дешевле Pro).
+    static let fastEngines = ["openrouter:google/gemini-nano-banana-3"]
+    /// «Максимум качества»: Nano Banana Pro (31 с).
+    static let qualityEngines = ["openrouter:google/gemini-3-pro-image"]
+    /// Где хранится выбор «Максимум качества» (по умолчанию выключен — быстрый движок).
+    static let maxQualityKey = "renderMaxQuality"
+
+    static var maxQuality: Bool { UserDefaults.standard.bool(forKey: maxQualityKey) }
+
+    /// Движок, который сервер поставит первым (`prefer`; остальные — запасные по порядку сервера).
+    /// `offered` — движки сервера (imageEngines + renderModels); пусто (список ещё не пришёл) — первый из нужных:
+    /// незнакомый `prefer` сервер просто пропускает. nil — сервер не предлагает ни одного: его порядок.
+    static func preferred(maxQuality: Bool, offered: [String]) -> String? {
+        let wanted = maxQuality ? qualityEngines : fastEngines
+        guard !offered.isEmpty else { return wanted.first }
+        let set = Set(offered)
+        return wanted.first(where: set.contains)
+    }
+
+    /// Сервер предлагает и быстрый, и качественный движок — переключатель «Максимум качества» что‑то меняет.
+    static func hasChoice(offered: [String]) -> Bool {
+        let set = Set(offered)
+        return fastEngines.contains(where: set.contains) && qualityEngines.contains(where: set.contains)
+    }
+
+    /// Кадр пойдёт быстрым движком: он есть на сервере и «Максимум качества» выключен.
+    static func fast(maxQuality: Bool, offered: [String]) -> Bool {
+        !maxQuality && Set(offered).contains(where: fastEngines.contains)
+    }
+
+    /// Закреплённый за домом движок (`RenderJobState.engine`) против выбора человека сейчас (`prefer`):
+    /// без «Максимума качества» медленный движок не держим, с ним — не держим быстрый; иначе облик дома важнее.
+    /// nil — кадр идёт движками сервера по порядку с `prefer` первым.
+    static func pinned(_ engine: String?, maxQuality: Bool, prefer: String?) -> String? {
+        guard let engine, !engine.isEmpty else { return nil }
+        guard let prefer, prefer != engine else { return engine }
+        if maxQuality { return fastEngines.contains(engine) ? nil : engine }
+        return isSlow(engine) ? nil : engine
+    }
+
+    /// Медленнее 25 с на кадр по замеру 14.12.
+    static func isSlow(_ engine: String) -> Bool {
+        let id = engine.lowercased()
+        return ["gemini-3-pro-image", "flux-3-image", "seedream"].contains { id.contains($0) }
+    }
+
+    // MARK: Параллельность по памяти
+
+    /// Память на одну точку 360° в работе: 6 эскизов граней 2K (кадр, линии, маска окна, глубина) и ответы ИИ.
+    static let pointMemory: UInt64 = 450 << 20
+    /// Память на один кадр кино‑прогулки в работе (эскиз 2048×1152 и ответ ИИ).
+    static let walkFrameMemory: UInt64 = 90 << 20
+    /// Запас памяти, который рендер не трогает (SceneKit, интерфейс).
+    static let memoryReserve: UInt64 = 600 << 20
+    /// Стабильность важнее скорости (владелец, 17.12): 2–3 точки 360° и 6–8 кадров прогулки сразу умножали запросы к движку,
+    /// движок отвечал «занят» (429), грани уходили в точный 3D, а «Фото 360°» сборки 279 висело. Вернулись к тому, что
+    /// работало: точки — по одной (шесть граней точки и так идут параллельно), кадры прогулки — по 4.
+    static let maxPoints = 1
+    static let maxWalkFrames = 4
+
+    /// Сколько точек 360° (комнаты, улица, дом) рисовать одновременно — по одной (`maxPoints`); по свободной памяти
+    /// (`os_proc_available_memory()`, 0 — неизвестно) не больше, чем помещается, но не меньше одной.
+    static func pointsInFlight(availableMemory: UInt64) -> Int {
+        guard availableMemory > memoryReserve else { return 1 }
+        return max(1, min(maxPoints, Int((availableMemory - memoryReserve) / pointMemory)))
+    }
+
+    /// Сколько кадров кино‑прогулки рисовать одновременно: 4, как до ускорения (`maxWalkFrames`).
+    static func walkInFlight(availableMemory: UInt64) -> Int { maxWalkFrames }
+
+    /// Начинать ли ещё одну точку или кадр сейчас: первый — всегда; дальше — пока не больше `lanes` в работе и свободной
+    /// памяти хватает ещё на один (`perItem`) сверх запаса. Память меряется перед каждым запуском: другие задачи
+    /// приложения могли её занять.
+    static func canStart(running: Int, lanes: Int, availableMemory: UInt64, perItem: UInt64) -> Bool {
+        if running <= 0 { return true }
+        guard running < lanes else { return false }
+        return availableMemory >= memoryReserve + perItem
+    }
+
+    /// Разгон: пока у дома нет «образца манеры» (якоря — первый строго проверенный кадр), первая точка или кадр идут
+    /// одни — иначе первая волна (до 18 граней или 8 кадров) рисуется без образца и выходит в разной манере.
+    /// Образец уже есть или первый готов — все `lanes`.
+    static func lanes(_ lanes: Int, anchored: Bool, finished: Int) -> Int {
+        anchored || finished > 0 ? max(1, lanes) : 1
+    }
+
+    // MARK: Темп запросов: не упираться в предел сервера «запросов в минуту с установки»
+
+    /// Предел сервера в минуту с одной установки (`LIMIT_PER_MINUTE` 20 без оплаты, `LIMIT_PER_MINUTE_PAID` 60 с оплатой),
+    /// если сервер его не прислал (`/v1/ai/capabilities` → `rate`).
+    static func serverPerMinute(billed: Bool, reported: Int?) -> Int {
+        if let reported, reported > 0 { return reported }
+        return billed ? 60 : 20
+    }
+
+    /// Сколько кадров рендера начинать в минуту: предел сервера с запасом ~15 % (помощник, чат и другие запросы
+    /// установки идут в тот же счёт). Без него 3 точки 360° (18 граней) и 8 кадров прогулки упирались бы в 429,
+    /// а 429 раньше превращал грань в точный 3D.
+    static func pace(serverPerMinute: Int) -> Int { max(1, serverPerMinute - max(2, serverPerMinute * 15 / 100)) }
+
+    /// Сколько ждать до старта запроса: `starts` — моменты стартов (секунды), `now` — сейчас, `limit` — запросов в минуту.
+    /// 0 — можно сразу.
+    static func pacerWait(starts: [TimeInterval], now: TimeInterval, limit: Int) -> TimeInterval {
+        let recent = starts.filter { now - $0 < 60 }.sorted()
+        guard recent.count >= max(1, limit) else { return 0 }
+        // Место освободится, когда из окна выйдет самый ранний из тех, что сверх предела.
+        let oldest = recent[recent.count - max(1, limit)]
+        return max(0, 60 - (now - oldest)) + 0.05
+    }
+
+    // MARK: Сколько ждать (оценки на экране и плашке задачи)
+
+    /// Рендер HD с проверкой геометрии: быстрым движком ≈ 20 с, медленным ≈ 45 с.
+    static func hdSeconds(fast: Bool) -> TimeInterval { fast ? 20 : 45 }
+
+    /// Точка 360° (6 граней параллельно, проверка, перерисовка части граней, склейка): быстрым движком ≈ 45 с,
+    /// медленным ≈ 96 с (прежняя оценка «1,6 мин на точку»).
+    static func pointSeconds(fast: Bool) -> TimeInterval { fast ? 45 : 96 }
+
+    /// Точки 360°: первая — одна (разгон), остальные — по `lanes`, но не быстрее темпа сервера
+    /// (`pace` запросов в минуту, ≈ 8 запросов на точку: 6 граней и перерисовки).
+    static func seconds360(points: Int, fast: Bool, lanes: Int, pace: Int) -> TimeInterval {
+        guard points > 0 else { return 0 }
+        let point = pointSeconds(fast: fast)
+        let byLanes = point + Double(points - 1) * point / Double(max(1, lanes))
+        let byPace = Double(points) * 8 * 60 / Double(max(1, pace))
+        return max(byLanes, byPace)
+    }
+
+    /// Кадры кино‑прогулки: первый — один (разгон), остальные — волнами по `lanes` (кадр быстрым движком ≈ 30 с,
+    /// медленным ≈ 75 с), не быстрее темпа сервера (≈ 1,3 запроса на кадр), плюс минута на сборку видео.
+    static func walkSeconds(frames: Int, fast: Bool, lanes: Int, pace: Int) -> TimeInterval {
+        guard frames > 0 else { return 0 }
+        let frame: TimeInterval = fast ? 30 : 75
+        let lanes = max(1, lanes)
+        let waves = (frames - 1 + lanes - 1) / lanes
+        let byLanes = frame + Double(waves) * frame
+        let byPace = Double(frames) * 1.3 * 60 / Double(max(1, pace))
+        return max(byLanes, byPace) + 60
+    }
+
+    /// Минуты для текста «займёт около N мин»: вверх, не меньше двух.
+    static func minutes(_ seconds: TimeInterval) -> Int { max(2, Int((seconds / 60).rounded(.up))) }
 }

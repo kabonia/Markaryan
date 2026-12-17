@@ -428,20 +428,36 @@ struct RoomScanView: View {
                 }
                 // С 3D‑моделью — как при обходе дома: сколько снято по стенам, полу и потолку, кольцо по сторонам и мини‑карта.
                 if modelScan, capture3D.measured { modelChips.transition(.opacity) }
-                HStack(alignment: .bottom, spacing: 12) {
-                    if modelScan {
-                        modelMap
-                    } else if !savedRooms.isEmpty {
-                        // Мини‑карта — когда в квартире уже есть комнаты (в первой комнате она ничего не добавляет).
-                        ScanMapCard { RoomScanMiniMap(rooms: savedRooms, here: here).frame(width: 128, height: 104) }
+                // Мини‑карта — когда в квартире уже есть комнаты (в первой комнате она ничего не добавляет).
+                if modelScan || !savedRooms.isEmpty {
+                    HStack(alignment: .bottom, spacing: 12) {
+                        if modelScan {
+                            modelMap
+                        } else {
+                            ScanMapCard { RoomScanMiniMap(rooms: savedRooms, here: here).frame(width: 128, height: 104) }
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                    ScanShutterButton(title: "Готово") { finishRoom(next: false) }
                 }
-                HStack(spacing: 10) {
+                // Панель как в макете: что снято → «Деталь · Готово · Назад» → цена и точность.
+                VStack(spacing: 14) {
+                    ScanProgressChips(walls: counts.walls, windows: counts.windows, doors: counts.doors)
+                    HStack {
+                        ScanSmallControl(title: "Деталь", icon: "plus") { startAim() }
+                        Spacer()
+                        ScanShutterButton(title: "Готово", size: 60) { finishRoom(next: false) }
+                        Spacer()
+                        ScanSmallControl(title: "Назад", icon: "arrow.uturn.backward", disabled: live.features.isEmpty) {
+                            if let last = live.features.last { live.remove(last.id) }
+                        }
+                    }
                     ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
-                    ScanHUDButton(title: "Отметить", icon: "scope", highlighted: true) { startAim() }
+                    Text("Скан бесплатный · точность около 1 см").font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.65)).frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
+                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .glassSurface(in: RoundedRectangle(cornerRadius: 30, style: .continuous), tone: .dark)
             }
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
@@ -718,12 +734,14 @@ struct RoomScanView: View {
             return ("Потолок высокий: лидар достаёт до ~5 м. Снимите потолок с 2–3 мест — детали выше найду по камере", "arrow.up", false)
         }
         #endif
+        // Белые линии — что нашёл RoomPlan (стены, двери, окна, предметы); сетка лидара включается, как только он нашёл
+        // первую стену. Не включилась — честно: сетка и цвет будут сразу после плана.
         guard capture3D.meshOn else {
-            return elapsed < 6 ? ("Медленно обходите помещение, наводя камеру на стены, углы, окна и двери.", "arrow.right", false)
-                               : ("Сначала снимаю план. Сетку и цвет доснимем сразу после — подскажу, куда навести камеру.", "info.circle", false)
+            return elapsed < 6 ? ("Наведите камеру на стену: найденные стены, двери и окна появятся белыми линиями.", "arrow.right", false)
+                               : ("Сначала снимаю план — белые линии. Сетку и цвет доснимем сразу после — подскажу, куда навести камеру.", "info.circle", false)
         }
         guard capture3D.measured, elapsed > 6 else {
-            return ("Медленно обходите комнату: зелёная сетка ложится на всё, что уже снято.", "arrow.right", false)
+            return ("Медленно обходите комнату: сетка ложится на снятое, белые линии — найденные стены, двери и окна.", "arrow.right", false)
         }
         let guide = coverageGuide(marks: false)
         return (guide.text, guide.icon, false)
@@ -1104,7 +1122,11 @@ struct RoomScanView: View {
                 found.proposals = []
                 found = PlanEditor.renumbered(found, from: committed)
                 saved.features = PlanFeatures.merge(saved.features, adding: found.features)
-                if let survey = found.survey { saved.survey = survey }
+                if let survey = found.survey {
+                    saved.survey = survey
+                    // Высоту потолка после сохранения не меняли руками — она по сетке лидара.
+                    if saved.ceilingHeight == committed.ceilingHeight { saved = saved.withScannedCeiling(survey.height) }
+                }
                 store.savePlan(saved)
             }
         }
@@ -2284,6 +2306,8 @@ struct RoomModelScanCamera: UIViewRepresentable {
         coordinator.onInstruction = onInstruction
         coordinator.onUpdate = onUpdate
         coordinator.voice = voice
+        // Линии найденного RoomPlan (стены, двери, окна, предметы) — на этой камере.
+        coordinator.arView = view
         voice.prepare()
         let session = view.session
         let room = RoomCaptureSession(arSession: session)
@@ -2346,6 +2370,8 @@ struct RoomModelScanCamera: UIViewRepresentable {
         case .stop:
             guard !coordinator.stopped else { return }
             coordinator.stopped = true
+            // Линии RoomPlan — только пока идёт скан: на досъёмке на стенах отметки «доснять».
+            RoomPlanLines.update(view, anchor: &coordinator.linesAnchor, segments: [])
             // Сетка лидара до остановки — для поиска колонн и проверки, была ли она во время скана.
             let anchors = view.session.currentFrame?.anchors.compactMap { $0 as? ARMeshAnchor } ?? []
             sink.keep(anchors)
@@ -2360,6 +2386,7 @@ struct RoomModelScanCamera: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: ARView, coordinator: RoomScanCoordinator) {
+        RoomPlanLines.update(view, anchor: &coordinator.linesAnchor, segments: [])
         if !coordinator.stopped { coordinator.roomSession?.stop() }
         view.session.pause()
         coordinator.positionTimer?.invalidate()
@@ -2385,6 +2412,10 @@ final class RoomScanCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptureS
     /// Отметки «доснять» на камере и их версия.
     var marksAnchor: AnchorEntity?
     var marksToken = -1
+    /// Скан с 3D‑моделью: камера, на которой рисуются линии найденного RoomPlan, и сами линии.
+    weak var arView: ARView?
+    var linesAnchor: AnchorEntity?
+    private var lastLines = Date.distantPast
     private var lastAlive = Date.distantPast
     private var lastPhrase: String?
     private var lastCounts = RoomScanCounts()
@@ -2443,6 +2474,15 @@ final class RoomScanCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptureS
 
     func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) {
         live?.update(room)
+        // Что найдено — линиями на камере, два раза в секунду.
+        if let view = arView, !stopped, Date().timeIntervalSince(lastLines) > 0.5 {
+            lastLines = Date()
+            let segments = RoomPlanLines.segments(room)
+            Task { @MainActor [weak self] in
+                guard let self, !self.stopped else { return }
+                RoomPlanLines.update(view, anchor: &self.linesAnchor, segments: segments)
+            }
+        }
         if let capture, Date().timeIntervalSince(lastAlive) > 1 {
             lastAlive = Date()
             Task { @MainActor in capture.roomUpdated() }
@@ -2469,6 +2509,90 @@ final class RoomScanCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptureS
         DispatchQueue.main.async { callback?(processedResult, error) }
     }
 }
+
+// MARK: - Линии найденного RoomPlan
+
+/// Что RoomPlan уже нашёл — линиями на камере, как на его собственном экране (у скана «План + 3D как есть» его экрана
+/// нет): стены, двери, окна и проёмы — рамками, предметы — рёбрами коробок. Координаты — мира AR‑сессии.
+enum RoomPlanLines {
+    struct Segment: Sendable {
+        var a: SIMD3<Float>
+        var b: SIMD3<Float>
+        /// Стена, дверь, окно, проём; иначе — предмет (бледнее).
+        var strong: Bool
+    }
+
+    static func segments(_ room: CapturedRoom) -> [Segment] {
+        var out: [Segment] = []
+        func frame(_ t: simd_float4x4, _ d: simd_float3) {
+            let hx = d.x / 2, hy = d.y / 2
+            let corners = [SIMD4<Float>(-hx, -hy, 0, 1), SIMD4(hx, -hy, 0, 1), SIMD4(hx, hy, 0, 1), SIMD4(-hx, hy, 0, 1)].map { t * $0 }
+            for i in 0..<4 {
+                let p = corners[i], q = corners[(i + 1) % 4]
+                out.append(Segment(a: SIMD3(p.x, p.y, p.z), b: SIMD3(q.x, q.y, q.z), strong: true))
+            }
+        }
+        for surface in room.walls + room.doors + room.windows + room.openings { frame(surface.transform, surface.dimensions) }
+        for object in room.objects {
+            let h = object.dimensions / 2
+            let c: [SIMD3<Float>] = (0..<8).map { i in
+                let p = object.transform * SIMD4(i & 1 == 0 ? -h.x : h.x, i & 2 == 0 ? -h.y : h.y, i & 4 == 0 ? -h.z : h.z, 1)
+                return SIMD3(p.x, p.y, p.z)
+            }
+            for (i, j) in [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)] {
+                out.append(Segment(a: c[i], b: c[j], strong: false))
+            }
+        }
+        return out
+    }
+
+    /// Заменить линии на камере (пусто — убрать).
+    @MainActor static func update(_ view: ARView, anchor: inout AnchorEntity?, segments: [Segment]) {
+        if let old = anchor { view.scene.removeAnchor(old) }
+        anchor = nil
+        guard !segments.isEmpty else { return }
+        let placed = AnchorEntity(world: matrix_identity_float4x4)
+        if let entity = bars(segments.filter(\.strong), opacity: 0.9) { placed.addChild(entity) }
+        if let entity = bars(segments.filter { !$0.strong }, opacity: 0.5) { placed.addChild(entity) }
+        view.scene.addAnchor(placed)
+        anchor = placed
+    }
+
+    /// Отрезки — тонкими брусками 1,2 см (видны с любой стороны) одним куском.
+    @MainActor private static func bars(_ segments: [Segment], opacity: Float) -> ModelEntity? {
+        guard !segments.isEmpty else { return nil }
+        var positions: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        positions.reserveCapacity(segments.count * 8)
+        indices.reserveCapacity(segments.count * 48)
+        let w: Float = 0.006
+        for segment in segments {
+            let d = segment.b - segment.a
+            let length = simd_length(d)
+            guard length > 0.01, length.isFinite else { continue }
+            let axis = d / length
+            let helper: SIMD3<Float> = abs(axis.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0)
+            let p1 = simd_normalize(simd_cross(axis, helper)) * w, p2 = simd_normalize(simd_cross(axis, p1)) * w
+            let base = UInt32(positions.count)
+            for end in [segment.a, segment.b] {
+                positions += [end - p1 - p2, end + p1 - p2, end + p1 + p2, end - p1 + p2]
+            }
+            // Четыре грани бруска, каждая с двух сторон.
+            for k: UInt32 in 0..<4 {
+                let a0 = base + k, a1 = base + (k + 1) % 4, b0 = base + 4 + k, b1 = base + 4 + (k + 1) % 4
+                indices += [a0, a1, b1, a0, b1, b0, a0, b1, a1, a0, b0, b1]
+            }
+        }
+        guard !indices.isEmpty else { return nil }
+        var descriptor = MeshDescriptor(name: "room-lines")
+        descriptor.positions = MeshBuffers.Positions(positions)
+        descriptor.primitives = .triangles(indices)
+        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
+        var material = UnlitMaterial(color: .white)
+        material.blending = .transparent(opacity: .init(scale: opacity))
+        return ModelEntity(mesh: mesh, materials: [material])
+    }
+}
 #endif
 
 // MARK: - Проверка скана: выровненный контур, колонны и пилоны, сверка с рулеткой
@@ -2493,6 +2617,10 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
     /// Итог сверки с рулеткой: на сколько процентов поправлен масштаб.
     @Published var calibrationNote: String?
     @Published var foundColumns = 0
+    /// Окна и проходы, поправленные по откосам, и зеркала, которые RoomPlan принял за проёмы (сетка лидара).
+    @Published var openings = ScanOpenings.Report()
+    /// Высота потолка по сетке лидара, если она поправила высоту плана (по стенам RoomPlan), м.
+    @Published var measuredCeiling: Double?
     /// Сколько деталей нашли скан и ИИ (короба, балки, плинтусы, розетки…).
     @Published var foundDetails = 0
     /// Мелкие детали по кадрам не разобраны (нет сети, сервера, кредитов) — пояснение под списком деталей.
@@ -2545,8 +2673,20 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
                 }
             }
             let mesh = chunks()
+            let surface = ScanFeatureFinder.meshPoints(mesh)
+            // Окна и проходы — точно по откосам; зеркало, которое RoomPlan принял за окно или проём, — не проём.
+            let opened = ScanOpenings.refine(cleaned.plan, mesh: surface, floorY: floorY)
+            let refined = await MainActor.run { () -> ScanPlanBox in
+                if !opened.report.isEmpty {
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+                        self.plan = opened.applied(to: self.plan)
+                        self.openings = opened.report
+                    }
+                }
+                return ScanPlanBox(plan: self.plan)
+            }.plan
             let points = ColumnFinder.surfacePoints(mesh)
-            let found = ColumnFinder.find(in: points, plan: cleaned.plan, floorY: floorY)
+            let found = ColumnFinder.find(in: points, plan: refined, floorY: floorY)
             let snapshot = await MainActor.run {
                 self.finishColumns(found, marks: marks)
                 return ScanPlanBox(plan: self.plan)
@@ -2555,7 +2695,7 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
             let room = ScanDetailsRoom(name: title, ceilingHeight: snapshot.ceilingHeight, walls: PlanWalls.numbered(snapshot).count)
             let beforeTask = Task<ScanPhotoEarlier, Never> { await earlier?() ?? ScanPhotoEarlier() }
             // Детали и геометрия помещения (неровности, уклоны, завал стен, углы, высота) — одним разбором сетки.
-            let analysis = ScanFeatureFinder.analyze(chunks: mesh, plan: snapshot, floorY: floorY)
+            let analysis = ScanFeatureFinder.analyze(in: surface, plan: snapshot, floorY: floorY)
             let before = await beforeTask.value
             // ИИ в паре с лидаром: остаток кадров — с находками по полной сетке на них (кадры — в координатах скана).
             let placement = snapshot.placement ?? .identity
@@ -2609,7 +2749,15 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
             late(plan.id, added, survey)
             self.late = nil
         }
-        if let survey { plan.survey = survey }
+        if let survey {
+            plan.survey = survey
+            // Высота потолка — по сетке лидара (точнее стен RoomPlan); стены до потолка — до неё же.
+            let measured = plan.withScannedCeiling(survey.height)
+            if measured.ceilingHeight != plan.ceilingHeight {
+                plan = measured
+                measuredCeiling = measured.ceilingHeight
+            }
+        }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             plan.features = PlanFeatures.merge(plan.features, adding: added)
             foundDetails = added.count
@@ -2861,10 +3009,23 @@ struct ScanReviewView: View {
         case .cleaning: return "Выпрямляем углы и сшиваем стены…".tr
         case .columns: return "Углы выровнены. Ищем колонны и пилоны по сетке лидара…".tr
         case .details, .ready:
-            let base = model.report.isEmpty ? "Скан ровный — править нечего.".tr : "Выпрямили углы и сшили стены.".tr
+            let openings = model.openings
+            let base = !model.report.isEmpty ? "Выпрямили углы и сшили стены.".tr : openings.isEmpty ? "Скан ровный — править нечего.".tr : ""
+            var parts = base.isEmpty ? [] : [base]
+            // Окна и проходы по откосам, зеркала — не проёмы (сетка лидара).
+            if openings.resized > 0 {
+                parts.append(String(format: "Окна и проходы по откосам: %lld (поправка до %lld см).".tr,
+                                    openings.resized, max(2, Int((openings.largest * 100).rounded()))))
+            }
+            if openings.mirrors > 0 { parts.append(String(format: "Зеркала — не проёмы: убрано %lld.".tr, openings.mirrors)) }
+            if openings.swings > 0 {
+                parts.append(String(format: "Двери по открытому полотну — петли и сторона открывания: %lld.".tr, openings.swings))
+            }
+            if let height = model.measuredCeiling { parts.append(String(format: "Высота потолка по сетке лидара: %@.".tr, Units.length(height))) }
             let count = model.columnsInPlan.count
-            var text = base + " " + (count == 0 ? "Колонн не нашли — добавьте их, если они есть.".tr
-                                                : String(format: "Колонн и пилонов: %lld — проверьте, всё ли верно.".tr, count))
+            parts.append(count == 0 ? "Колонн не нашли — добавьте их, если они есть.".tr
+                                    : String(format: "Колонн и пилонов: %lld — проверьте, всё ли верно.".tr, count))
+            var text = parts.joined(separator: " ")
             if model.stage == .details {
                 text += " " + "Ищем короба, балки, ступени и мелкие детали…".tr
             } else if !model.plan.features.isEmpty {
