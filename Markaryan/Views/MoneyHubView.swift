@@ -5,13 +5,13 @@ import SwiftUI
 // прайс работ, калькуляторы и поиск по ним), — раздел «Смета». Бюджет объекта и траты, список покупок и платежи по
 // договору — свои разделы; «Откуда цифры», проверка сметы, чек в траты и сохранённые материалы — ссылками ниже.
 
-/// Разделы вкладки «Деньги»; последний открытый запоминается.
+/// Разделы «Денег». Вкладка по макету — сводка и четыре плитки; раздел открывается своим экраном поверх неё.
 enum MoneyHubSection: String, CaseIterable, Identifiable {
     case estimate, spending, shopping, payments
 
-    /// Открыть «Деньги» сразу на этом разделе: вкладка помнит последний открытый, а «Смета» и «Бюджет» ведут к своему.
+    /// Открыть «Деньги» сразу на этом разделе (из «Дома», экрана объекта, голосом).
     @MainActor func open(in store: AppStore) {
-        UserDefaults.standard.set(rawValue, forKey: "moneyHub.section")
+        UserDefaults.standard.set(rawValue, forKey: MoneyHubView.pendingKey)
         store.tab = 1
     }
 
@@ -21,64 +21,90 @@ enum MoneyHubSection: String, CaseIterable, Identifiable {
         switch self {
         case .estimate: return "Смета"
         case .spending: return "Траты"
-        case .shopping: return "Покупки"
+        case .shopping: return "Закупка"
         case .payments: return "Платежи"
+        }
+    }
+
+    var route: MoneyRoute {
+        switch self {
+        case .estimate: return .smeta(.positions)
+        case .spending: return .smeta(.positions)
+        case .shopping: return .shopping
+        case .payments: return .payments
+        }
+    }
+}
+
+/// Куда ведёт «Деньги».
+enum MoneyRoute: Hashable {
+    case smeta(SmetaMaketView.Mode)
+    case shopping, receipts, payments
+    case payment(UUID)
+}
+
+struct MoneyRouteScreen: View {
+    let route: MoneyRoute
+
+    var body: some View {
+        switch route {
+        case .smeta(let mode): SmetaMaketView(mode: mode)
+        case .shopping: PurchaseMaketView()
+        case .receipts: ReceiptsMaketView()
+        case .payments: PaymentsMaketView()
+        case .payment(let id): PaymentDetailView(stageID: id)
         }
     }
 }
 
 struct MoneyHubView: View {
+    /// Раздел, который попросили открыть из другой вкладки; открывается один раз.
+    static let pendingKey = "moneyHub.open"
     @EnvironmentObject private var store: AppStore
-    @AppStorage("moneyHub.section") private var sectionRaw = MoneyHubSection.estimate.rawValue
-    /// Поиск по калькуляторам (как на прежнем экране «Смета»): пока ищут — результаты вместо разделов.
-    @State private var search = ""
-
-    private var section: Binding<MoneyHubSection> {
-        Binding(get: { MoneyHubSection(rawValue: sectionRaw) ?? .estimate }, set: { sectionRaw = $0.rawValue })
-    }
-
-    private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    @AppStorage(MoneyHubView.pendingKey) private var pending = ""
+    @State private var route: MoneyRoute?
+    @State private var newObject = false
+    @State private var newName = ""
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !searching {
-                    MoneyMaketHeader()
-                    HubSectionPicker(selection: section, segments: MoneyHubSection.allCases.map { PillSegment($0.title, value: $0) })
-                }
-                content
-                    .transition(.opacity)
-                if !searching {
-                    MoneyHubLinks(showsEstimateTools: section.wrappedValue != .estimate)
-                }
+            VStack(alignment: .leading, spacing: 22) {
+                MWTabTitle(title: "Деньги", onNewObject: { newObject = true })
+                MoneyMaketHeader(route: $route)
+                MoneyHubLinks().maketAppear(4)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 30)
             .readableWidth()
         }
-        .scrollDismissesKeyboard(.immediately)
         .background { Theme.background.ignoresSafeArea() }
-        .searchable(text: $search, prompt: Text("Бетон, плитка, забор…"))
-        .navigationTitle("Деньги").helperScreen("Деньги")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Деньги")
+        .navigationDestination(item: $route) { MoneyRouteScreen(route: $0) }
+        .onAppear(perform: openPending)
+        .onChange(of: pending) { openPending() }
+        .alert("Новый объект", isPresented: $newObject) {
+            TextField("Например, дача", text: $newName)
+            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
+            Button("Отмена", role: .cancel) { newName = "" }
+        }
         // Голосом — те же действия, что в сводке объекта: оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
                          details: { ObjectDashboard.assistantDetails(store: store) },
                          handle: { action in ObjectDashboard.voiceHandle(action, store: store) })
     }
 
-    @ViewBuilder private var content: some View {
-        switch searching ? MoneyHubSection.estimate : section.wrappedValue {
-        case .estimate: CalculatorsContent(search: search, tucksCaption: false)
-        case .spending: MoneySpendingSection()
-        case .shopping: MoneyShoppingSection()
-        case .payments: MoneyPaymentsSection()
-        }
+    private func openPending() {
+        guard let section = MoneyHubSection(rawValue: pending) else { return }
+        pending = ""
+        route = section.route
     }
 }
 
 // MARK: - «Траты»: бюджет объекта и быстрые траты по статьям
 
-private struct MoneySpendingSection: View {
+struct MoneySpendingSection: View {
     @EnvironmentObject private var store: AppStore
     /// Статья, к которой добавляют трату (окно «Добавить трату»).
     @State private var spending: ProjectBudgetItem?
@@ -91,8 +117,8 @@ private struct MoneySpendingSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ObjectMoneyCard()
             itemsCard
+            ObjectMoneyCard()
             BudgetLiveActivityToggle()
         }
         .alert("Добавить трату", isPresented: Binding(get: { spending != nil }, set: { if !$0 { spending = nil } })) {
@@ -192,96 +218,6 @@ private struct MoneySpendingSection: View {
     }
 }
 
-// MARK: - «Покупки»: список покупок объекта
-
-private struct MoneyShoppingSection: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var totals: ShoppingTotals?
-    /// Строк закупки из расчётов комнат и калькуляторов — пока список ещё не открывали.
-    @State private var purchaseCount = 0
-    @State private var openList = false
-
-    private var listKey: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            summaryCard
-            NearbyStoresButton()
-        }
-        .navigationDestination(isPresented: $openList) { ShoppingListView() }
-        // Список хранится файлом: читаем в фоне при появлении (и после возврата из списка) и при смене объекта.
-        .task(id: listKey) { await load() }
-    }
-
-    private var summaryCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                GradientIconTile("cart.fill", palette: .orange, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Список покупок").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(progressLine).font(.caption).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                if let totals, !totals.isEmpty {
-                    ProgressRing(progress: totals.progress, size: 52, caption: "куплено")
-                }
-            }
-            if let totals, !totals.isEmpty, totals.planned > 0 {
-                VStack(spacing: 8) {
-                    amountRow("План", totals.planned)
-                    amountRow("Потрачено", totals.spent)
-                    amountRow("Остаток", totals.remaining)
-                }
-            }
-            PrimaryButton(title: "Открыть список покупок", icon: "cart") { openList = true }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-    }
-
-    private var progressLine: String {
-        if let totals, !totals.isEmpty {
-            return String(format: "Куплено %lld из %lld".tr, totals.bought, totals.items)
-        }
-        return purchaseCount == 0 ? "Появится после расчёта материалов".tr : String(format: "Куплено %lld из %lld".tr, 0, purchaseCount)
-    }
-
-    private func amountRow(_ title: String, _ value: Double) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
-            Spacer(minLength: 8)
-            Text(CalculationEngine.money(value)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-        }
-    }
-
-    @MainActor private func load() async {
-        purchaseCount = ObjectPurchase.lines(store: store).count
-        let key = listKey
-        let next = await Task.detached(priority: .utility) { ShoppingListStore().load(key)?.totals() }.value
-        guard !Task.isCancelled else { return }
-        if next != totals { totals = next }
-    }
-}
-
-// MARK: - «Платежи»: график платежей по договору
-
-private struct MoneyPaymentsSection: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if store.inObject {
-                PaymentStagesCard()
-            } else {
-                InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
-            }
-        }
-    }
-}
-
 // MARK: - Ссылки ниже разделов
 
 /// «Откуда цифры», смета по документам, сохранённые материалы, проверка сметы, чек в траты, бюджет объекта. Вне раздела
@@ -289,7 +225,7 @@ private struct MoneyPaymentsSection: View {
 /// прайс работ (в разделе «Смета» они уже на экране).
 private struct MoneyHubLinks: View {
     @EnvironmentObject private var store: AppStore
-    let showsEstimateTools: Bool
+    private let showsEstimateTools = true
     @State private var explainPrices = false
 
     var body: some View {

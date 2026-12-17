@@ -2,8 +2,10 @@ import SwiftUI
 
 // MARK: - Настройки голосового помощника (Профиль → Помощник)
 // Голос (женский/мужской, «Послушать»), темп речи, отвечать голосом, слушать дальше после ответа, имя помощника,
-// обращение «ты»/«вы»/авто, что помощник знает о человеке (смахнуть — забыть, «Забыть всё») и коротко о приватности.
+// обращение «ты»/«вы»/авто, «Запоминать, что вам нравится», что помощник помнит (× — забыть, «Стереть всё»), что он видит
+// в объекте (смета и деньги, фото, команда и дневник) и коротко о приватности.
 // Без своего NavigationStack: экран открывается внутри стека Профиля.
+// Ниже — `NikaMemoryView`, экран макета «Ника · что помнит и что видит»; сюда он ведёт из меню «Ещё».
 
 struct AssistantSettingsView: View {
     @ObservedObject private var memory = AssistantMemory.shared
@@ -56,6 +58,8 @@ struct AssistantSettingsView: View {
                 }
             } header: {
                 Text("Голос")
+            } footer: {
+                voiceFooter
             }
 
             Section {
@@ -86,25 +90,53 @@ struct AssistantSettingsView: View {
             }
 
             Section {
+                Toggle(isOn: $memory.learns) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Запоминать, что вам нравится").foregroundStyle(Theme.ink)
+                        Text(String(format: "%@ спросит «Запомнить это?» и запомнит только после «Да».".tr, memory.name))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.accent)
+            }
+
+            Section {
                 if memory.items.isEmpty {
                     Text("Пока ничего. Расскажите о себе в разговоре — например, «меня зовут Анна» или «ремонт у меня в квартире на Ленина».")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                 } else {
                     ForEach(memory.items) { item in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: item.text)
-                                .font(.body)
-                                .foregroundStyle(Theme.ink)
-                            if let date = item.date {
-                                Text(date, format: .dateTime.day().month().year())
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.faint)
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: item.text)
+                                    .font(.body)
+                                    .foregroundStyle(Theme.ink)
+                                if let date = item.date {
+                                    Text(String(format: "из разговора · %@".tr, Self.day(date)))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.faint)
+                                }
                             }
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 4)
+                            Button {
+                                Haptics.tap()
+                                memory.remove(id: item.id)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.footnote.weight(.bold))
+                                    .foregroundStyle(Theme.muted)
+                                    .frame(width: 32, height: 32)
+                                    .background(Theme.panelRaised, in: Circle())
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Забыть"))
                         }
                         .padding(.vertical, 2)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAction(named: Text("Забыть")) { memory.remove(id: item.id) }
                     }
                     .onDelete { offsets in
                         let items = memory.items
@@ -112,15 +144,37 @@ struct AssistantSettingsView: View {
                     }
                 }
             } header: {
-                Text("Что помощник знает обо мне")
+                HStack {
+                    Text(String(format: "Помнит · %lld".tr, memory.items.count))
+                    Spacer()
+                    if !memory.items.isEmpty { Text("удалите, что не так").textCase(nil) }
+                }
             } footer: {
-                Text("Смахните влево, чтобы помощник забыл. Можно и голосом: «забудь, что…».")
+                Text("Можно и голосом: «забудь, что…».")
+            }
+
+            Section {
+                accessRow("Смета, платежи, закупка", icon: "banknote", isOn: $memory.access.money)
+                accessRow("Фото и акты", icon: "photo.on.rectangle", isOn: $memory.access.photos)
+                accessRow("Команда и дневник", icon: "person.2", isOn: $memory.access.team)
+            } header: {
+                HStack {
+                    Text(String(format: "Что видит %@".tr, memory.name))
+                    Spacer()
+                    Text("только этот объект").textCase(nil)
+                }
+            } footer: {
+                Label {
+                    Text("Мастера и бригада это не видят. Выключенное помощник не получает и не передаёт ИИ‑сервисам; задачи, этапы и планы он видит всегда.")
+                } icon: {
+                    Image(systemName: "lock").foregroundStyle(Theme.faint)
+                }
             }
 
             if !memory.items.isEmpty {
                 Section {
                     Button(role: .destructive) { confirmForget = true } label: {
-                        Text("Забыть всё")
+                        Text(String(format: "Стереть всё, что помнит %@".tr, memory.name))
                     }
                 }
             }
@@ -136,7 +190,7 @@ struct AssistantSettingsView: View {
 
             Section {
                 Label {
-                    Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты — без адреса объекта и контактов) и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
+                    Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
                 } icon: {
@@ -159,7 +213,7 @@ struct AssistantSettingsView: View {
         .navigationTitle("Помощник")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Забыть всё, что помощник знает о вас?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Забыть всё", role: .destructive) {
+            Button("Стереть всё", role: .destructive) {
                 memory.clear()
                 Haptics.success()
             }
@@ -191,6 +245,27 @@ struct AssistantSettingsView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func accessRow(_ title: LocalizedStringKey, icon: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Label {
+                Text(title).foregroundStyle(Theme.ink)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(Theme.inkSecondary)
+            }
+        }
+        .tint(Theme.accent)
+        .onChange(of: isOn.wrappedValue) { _, _ in Haptics.selection() }
+    }
+
+    /// «сегодня», «вчера» или «2 дек».
+    fileprivate static func day(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "сегодня".tr }
+        if calendar.isDateInYesterday(date) { return "вчера".tr }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+        return sameYear ? date.formatted(.dateTime.day().month(.abbreviated)) : date.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+
     private var speedTitle: String {
         if abs(speed - 1) < 0.01 { return "Обычный".tr }
         return String(format: "%@×", CalculationEngine.format((speed * 100).rounded() / 100))
@@ -204,5 +279,389 @@ struct AssistantSettingsView: View {
             await HumanVoice.shared.preview()
             if serial == previewSerial { previewing = false }
         }
+    }
+
+    /// Под голосом: живой голос сейчас недоступен — почему; откуда живой голос и что бывает, когда его нет.
+    private var voiceFooter: some View {
+        let me = BillingCenter.shared.me
+        return VStack(alignment: .leading, spacing: 6) {
+            if let notice = voice.notice {
+                Label {
+                    Text(verbatim: notice)
+                } icon: {
+                    Image(systemName: "text.bubble").accessibilityHidden(true)
+                }
+                .foregroundStyle(Theme.ink)
+            }
+            Text(String(format: "Голос один — живой, его озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %lld кр.; частые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, ответ приходит текстом — другим голосом помощник не говорит.".tr,
+                        me?.helperFreePerDay ?? 20, me?.prices["tts"] ?? 1))
+        }
+    }
+}
+
+// MARK: - «Ника · что помнит и что видит» (макет nmem)
+// Свой экран вместо системного списка: шапка-капсула (имя помощника / «что помнит и что видит»), карточка «Запоминать, что
+// вам нравится» с шаром, что помощник помнит (× — забыть), что он видит в объекте, примечание о приватности и красная ссылка
+// «Стереть всё…» (с тем же подтверждением, что в «Помощнике»). Голос, имя и обращение, «Разговоры», «Что можно сказать»
+// и «Конфиденциальность» — в меню «Ещё» справа в шапке.
+// Открывается переходом в стеке или корнем NavigationStack в листе: «Назад» — `dismiss` (назад в стеке или закрыть лист).
+// Лист, показанный из UIKit (`UIHostingController`), может передать `close` — тогда «Назад» зовёт его.
+
+struct NikaMemoryView: View {
+    /// Закрыть экран самому (лист из UIKit); nil — обычный `dismiss`.
+    private let close: (() -> Void)?
+
+    @ObservedObject private var memory = AssistantMemory.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmForget = false
+    @State private var showsSettings = false
+    @State private var showsSkills = false
+    @State private var showsPrivacy = false
+
+    init(close: (() -> Void)? = nil) {
+        self.close = close
+    }
+
+    var body: some View {
+        page
+            .scrollIndicators(.hidden)
+            .background { Theme.background.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
+            .hidesFloatingTabBar()
+            .navigationDestination(isPresented: $showsSettings) { AssistantSettingsView() }
+            .navigationDestination(isPresented: $showsSkills) { VoiceSkillsView() }
+            .navigationDestination(isPresented: $showsPrivacy) { AIConsentSettingsView() }
+            .confirmationDialog("Забыть всё, что помощник знает о вас?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Стереть всё", role: .destructive) {
+                    memory.clear()
+                    Haptics.success()
+                }
+            } message: {
+                Text("Имя помощника и обращение останутся.")
+            }
+    }
+
+    private var page: some View {
+        let items = memory.items
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                MaketTopBar(title: memory.name, subtitle: "что помнит и что видит".tr, back: { leave() }) {
+                    moreMenu
+                }
+                learnCard
+                    .padding(.top, 12)
+                NikaMemSectionHeader(title: String(format: "Помнит · %lld".tr, items.count),
+                                     note: items.isEmpty ? nil : "удалите, что не так".tr)
+                factsBlock(items)
+                NikaMemSectionHeader(title: String(format: "Что видит %@".tr, memory.name), note: "только этот объект".tr)
+                accessCard
+                privacyNote
+                    .padding(.top, 12)
+                if !items.isEmpty {
+                    eraseLink
+                        .padding(.top, 14)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 30)
+        }
+    }
+
+    // MARK: Шапка
+
+    /// «Ещё»: всё, что было в «Помощнике» и не поместилось на экран макета.
+    @ViewBuilder private var moreMenu: some View {
+        Button { showsSettings = true } label: {
+            Label("Голос, имя и ответы", systemImage: "waveform")
+        }
+        Button { VoiceAssistantModel.shared.openConversations() } label: {
+            Label("Разговоры", systemImage: "bubble.left.and.bubble.right")
+        }
+        Button { showsSkills = true } label: {
+            Label("Что можно сказать", systemImage: "text.bubble")
+        }
+        Button { showsPrivacy = true } label: {
+            Label("Конфиденциальность", systemImage: "hand.raised.fill")
+        }
+    }
+
+    private func leave() {
+        if let close { close() } else { dismiss() }
+    }
+
+    // MARK: Карточки
+
+    /// Шар 40 · «Запоминать, что вам нравится» · переключатель.
+    private var learnCard: some View {
+        HStack(spacing: 12) {
+            NikaOrb(size: 40)
+            Toggle(isOn: $memory.learns) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Запоминать, что вам нравится")
+                        .font(NikaInk.font(15.5, NikaInk.w650))
+                        .foregroundStyle(Theme.ink)
+                    Text(verbatim: String(format: "%@ предложит похожее в других комнатах".tr, memory.name))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .toggleStyle(NikaMemSwitchStyle())
+        }
+        .modifier(NikaMemCard(vertical: 12))
+    }
+
+    /// Что помощник помнит: строка на факт, × — забыть. Пусто — короткая подсказка без карточки.
+    @ViewBuilder private func factsBlock(_ items: [AssistantMemory.Item]) -> some View {
+        if items.isEmpty {
+            Text("Пока ничего. Расскажите о себе в разговоре — например, «меня зовут Анна» или «ремонт у меня в квартире на Ленина».")
+                .font(.system(size: 13.5))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    NikaMemFactRow(item: item, first: item.id == items.first?.id) { forget(item) }
+                }
+            }
+            .modifier(NikaMemCard(vertical: 0))
+        }
+    }
+
+    private func forget(_ item: AssistantMemory.Item) {
+        Haptics.tap()
+        withAnimation(.easeInOut(duration: 0.25)) { memory.remove(id: item.id) }
+    }
+
+    /// Что помощник видит в открытом объекте.
+    private var accessCard: some View {
+        VStack(spacing: 0) {
+            NikaMemAccessRow(icon: "banknote", title: "Смета, платежи, закупка", first: true, isOn: $memory.access.money)
+            NikaMemAccessRow(icon: "photo.on.rectangle", title: "Фото и акты", first: false, isOn: $memory.access.photos)
+            // `team`: роли команды и последняя запись дневника объекта (VoiceAssistant, сводка объекта). Переписки с бригадой
+            // в приложении нет — подпись макета «Переписка с бригадой» вводила бы в заблуждение, поэтому честное название.
+            NikaMemAccessRow(icon: "person.2", title: "Команда и дневник", first: false, isOn: $memory.access.team)
+        }
+        .modifier(NikaMemCard(vertical: 0))
+    }
+
+    /// Плашка `--panel-2` с замком.
+    private var privacyNote: some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: "lock")
+                .font(.system(size: 14.5, weight: .medium))
+                .foregroundStyle(Theme.muted)
+                .frame(height: 18)
+                .accessibilityHidden(true)
+            Text(verbatim: noteText)
+                .font(.system(size: 13))
+                .lineSpacing(2.5)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 11)
+        .padding(.horizontal, 12)
+        .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Что видят мастера и что уходит ИИ‑сервисам — как в «Помощнике». Фраза макета «Разговоры … не уходят из приложения
+    /// в чужие руки» неверна: просьба и сводка объекта идут через наш сервер внешним ИИ‑сервисам (полностью — в
+    /// «Конфиденциальность»), поэтому здесь прежний честный текст.
+    private var noteText: String {
+        "Мастера и бригада это не видят. Выключенное помощник не получает и не передаёт ИИ‑сервисам; задачи, этапы и планы он видит всегда.".tr
+    }
+
+    /// Красная ссылка текстом, без кнопки; подтверждение — как в «Помощнике».
+    private var eraseLink: some View {
+        Button { confirmForget = true } label: {
+            Text(verbatim: String(format: "Стереть всё, что помнит %@".tr, memory.name))
+                .font(NikaInk.font(15, NikaInk.w650))
+                .foregroundStyle(Theme.danger)
+                .multilineTextAlignment(.leading)
+                .tapArea(13, .vertical)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 2)
+    }
+}
+
+// MARK: Части экрана «Что помнит и что видит»
+
+/// Карточка `.crd`: `--panel`, линия `--line`, радиус 22, тень `--sh-1`, по бокам 14.
+private struct NikaMemCard: ViewModifier {
+    var vertical: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return content
+            .padding(.vertical, vertical)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                shape.fill(Theme.panel)
+                    .shadow(color: Theme.cardShadowTight, radius: 1, x: 0, y: 1)
+                    .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 6)
+            }
+            .overlay { shape.strokeBorder(Theme.hairline, lineWidth: 1) }
+    }
+}
+
+/// Заголовок раздела `.gh2`: 16.5/700 слева, 12.5/600 `--text-2` справа.
+private struct NikaMemSectionHeader: View {
+    let title: String
+    var note: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: title)
+                .font(.system(size: 16.5, weight: .bold))
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            if let note {
+                Text(verbatim: note)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Линия между строками карточки (`.n-li + .n-li`).
+private struct NikaMemLine: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.hairline)
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Строка памяти: факт 15/600, «из разговора · дата» 12.5/500, круглая × 30.
+private struct NikaMemFactRow: View {
+    let item: AssistantMemory.Item
+    let first: Bool
+    let forget: () -> Void
+
+    var body: some View {
+        HStack(spacing: 11) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.text)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let date = item.date {
+                    // Факты приходят только из разговора: «Запомнить это?» → «Да» или «запомни…» (AssistantMemory.learn).
+                    Text(verbatim: String(format: "из разговора · %@".tr, AssistantSettingsView.day(date)))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityAction(named: Text("Забыть")) { forget() }
+            Button(action: forget) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 30, height: 30)
+                    .background(NikaInk.panel2, in: Circle())
+                    .tapArea(7)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.9))
+            .accessibilityLabel(Text("Забыть"))
+            .accessibilityValue(Text(verbatim: item.text))
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) {
+            if !first { NikaMemLine() }
+        }
+    }
+}
+
+/// Строка «что видит»: плитка 34 со значком, название 15/600 («выключено» под ним), переключатель.
+private struct NikaMemAccessRow: View {
+    let icon: String
+    let title: LocalizedStringKey
+    let first: Bool
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 34, height: 34)
+                .background(NikaInk.panel2, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+            Toggle(isOn: $isOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    if !isOn {
+                        // Состояние VoiceOver читает из значения переключателя — здесь не повторяем.
+                        Text("выключено")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(Theme.muted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .toggleStyle(NikaMemSwitchStyle())
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) {
+            if !first { NikaMemLine() }
+        }
+    }
+}
+
+/// Переключатель макета: дорожка 46×28 (`--accent` / `--line-2`), белый кружок 22 с тенью, переезд .25 с.
+/// Для VoiceOver — переключатель: название, «включено» / «выключено», двойное касание переключает.
+private struct NikaMemSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.25)) { configuration.isOn.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                NikaMemSwitch(isOn: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(verbatim: (configuration.isOn ? "включено" : "выключено").tr))
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+private struct NikaMemSwitch: View {
+    let isOn: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(isOn ? Theme.accent : Theme.stroke)
+            .frame(width: 46, height: 28)
+            .overlay {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 22, height: 22)
+                    .shadow(color: Color.black.opacity(0.25), radius: 1.5, x: 0, y: 1)
+                    .offset(x: isOn ? 9 : -9)
+            }
+            .animation(.easeInOut(duration: 0.25), value: isOn)
+            .accessibilityHidden(true)
     }
 }

@@ -712,16 +712,17 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
 
     /// Количество в единицах покупки этой позиции: «3 мешка по 30 кг», «12 шт».
     func countText(_ count: Double) -> String {
-        if let package {
-            let n = Int(count.rounded())
+        // Ручное «Количество» не ограничено сверху: 20 цифр в Int() — падение при каждом показе списка.
+        let whole = count.isFinite ? Int(exactly: count.rounded()) : nil
+        if let package, let n = whole {
             guard ShoppingText.isRussian else { return "\(n) × " + package.label }
             let forms = package.kind.forms
             let word = ShoppingText.plural(n, forms.one, forms.few, forms.many)
             let size = ShoppingText.number(package.size) + " " + package.unit
             return n == 1 ? "1 \(word) \(size)" : "\(n) \(word) по \(size)"
         }
-        if fixedPacks != nil, let label = packLabel, !label.isEmpty {
-            return "\(Int(count.rounded())) × " + ShoppingText.t(label)
+        if fixedPacks != nil, let label = packLabel, !label.isEmpty, let n = whole {
+            return "\(n) × " + ShoppingText.t(label)
         }
         return ShoppingText.quantity(count) + " " + ShoppingText.t(unit)
     }

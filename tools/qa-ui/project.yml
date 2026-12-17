@@ -1,0 +1,39 @@
+# Мини‑проект для UI‑прогона «как у пользователя» (workflow qa-launch.yml). Собирается xcodegen на раннере.
+# Тест запускает уже установленное приложение по bundle id (QA_BID) — основной проект Markaryan не меняется.
+name: QAUI
+options:
+  bundleIdPrefix: qa.stroyplan
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "5.0"
+targets:
+  QAHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      base:
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  QAUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: QAHost
+    settings:
+      base:
+        TEST_TARGET_NAME: QAHost
+schemes:
+  QAUI:
+    build:
+      targets:
+        QAHost: all
+        QAUITests: [test]
+    test:
+      targets: [QAUITests]

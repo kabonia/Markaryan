@@ -10,6 +10,9 @@
 // осёкся быстро — ещё одна попытка им же, и только потом запасной. Голос не скачет туда‑обратно посреди разговора.
 // Страховка скорости (TTS_HEDGE_MS): модель OpenRouter молчит дольше — рядом запускается следующая, звучит ответившая
 // первой; приложение продолжает разговор её голосом, а фраза опоздавшей ложится в кэш её голосом.
+// Один голос навсегда (`lock: true` — так просят новые версии приложения): только голос помощника — без запасной модели,
+// без другого провайдера и без страховки скорости; быстрая осечка — ещё попытка им же. Не вышло — ошибка: приложение
+// покажет ответ текстом, но другим голосом не заговорит.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +58,9 @@ export function normalize(body = {}) {
   const language = LANGUAGES.includes(lang) ? lang : 'ru';
   // Метка голоса, которым уже идёт разговор (X-TTS-Voice прошлого ответа): им и продолжаем.
   const prefer = typeof body.prefer === 'string' && /^[0-9a-f]{12}$/.test(body.prefer) ? body.prefer : null;
-  return { text, voice, emotion, speed, language, ...(prefer ? { prefer } : {}) };
+  // Только голос помощника, никаких запасных.
+  const lock = body.lock === true;
+  return { text, voice, emotion, speed, language, ...(prefer ? { prefer } : {}), ...(lock ? { lock } : {}) };
 }
 
 /** Ключ кэша — что, как и каким голосом сказано (`speaker` — id голоса из `voices`, по умолчанию — голос помощника). */
@@ -147,9 +152,10 @@ export const available = () => activeProviders().length > 0;
  * Кто может сказать фразу этим голосом и на этом языке, по порядку: у OpenRouter — каждая модель, у SpeechKit — его
  * голос. id — «провайдер:модель:голос»: первый в настройке (primary) — голос помощника, остальные — запасные. Голоса
  * другого пола нет (у SpeechKit для английского только мужской) — такой провайдер не в списке. `prefer` — метка голоса
- * разговора: он первый в очереди (разговор, начатый запасным голосом, им и продолжается).
+ * разговора: он первый в очереди (разговор, начатый запасным голосом, им и продолжается). `lock` — только голос
+ * помощника (первый в настройке), `prefer` не в счёт.
  */
-export function voices({ voice = 'female', language = 'ru', prefer } = {}) {
+export function voices({ voice = 'female', language = 'ru', prefer, lock } = {}) {
   const list = [];
   const add = (candidate) => list.push({ ...candidate, primary: list.length === 0 });
   for (const name of activeProviders()) {
@@ -163,6 +169,7 @@ export function voices({ voice = 'female', language = 'ru', prefer } = {}) {
       if (picked) add({ provider: name, id: `yandex:${picked.voice}` });
     }
   }
+  if (lock) return list.slice(0, 1);
   const at = prefer ? list.findIndex((candidate) => voiceTag(candidate.id) === prefer) : -1;
   if (at > 0) list.unshift(...list.splice(at, 1));
   return list;
@@ -193,7 +200,8 @@ function synthesize(input, list) {
   const queue = [...list];
   const stopped = new Set();
   const flying = new Set();
-  let retry = Date.now() - (failedAt.get(list[0].id) ?? 0) > 30_000;
+  // Один голос (`lock`) — второй попытке им же ничто не мешает: запасного всё равно нет.
+  let retry = input.lock || Date.now() - (failedAt.get(list[0].id) ?? 0) > 30_000;
   let done = false;
   let lastError;
   let timer;
