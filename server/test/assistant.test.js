@@ -348,6 +348,10 @@ test('ответы короткие, как у первой Ники: одно�
   assert.match(system, /коротко и по делу, как опытный мастер/);
   assert.doesNotMatch(system, /два‑четыре предложения|предложи продолжить|Есть подходящая функция приложения — предложи её/);
   assert.match(system, /не чаще одного раза за разговор и никогда после мелких действий/);
+  // Раскладка как на iPhone: «Объекты» есть, вкладки «Студия» внизу нет (студия — кнопка «3D»).
+  assert.match(system, /Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты»/);
+  assert.match(system, /3D‑студия — кнопка «3D» на главной/);
+  assert.doesNotMatch(system, /четыре вкладки: «Дом», «Студия»/);
   const schema = assistant.schema(TOOLS, ['ignore', 'results', 'app']);
   assert.match(schema.properties.say.description, /обычно 1–3 коротких предложения/);
 });
