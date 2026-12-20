@@ -432,7 +432,11 @@ struct ARMeasureView: View {
             }
             .padding(.top, 8)
         }.onDisappear { model.stop() }
-            .onAppear { model.checkExistingAccess() }
+            .onAppear {
+                model.checkExistingAccess()
+                // «Обвести пол камерой» из скана: сразу режим площади.
+                if store.arStartsWithArea { model.mode = .area; store.arStartsWithArea = false }
+            }
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
             .helperScreen("AR‑замер").featureIntro(.ar)
             .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }

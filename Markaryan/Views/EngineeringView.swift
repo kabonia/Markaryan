@@ -656,9 +656,9 @@ struct EngineeringScreen: View {
         if let result {
             switch tab {
             case .layers:
-                EngineeringLayersPane(plan: result, level: level, visible: $visible)
+                EngineeringLayersPane(plan: result, level: level, visible: $visible, onSettings: { showSettings = true })
             case .panel:
-                EngineeringPanelPane(plan: result)
+                EngineeringPanelPane(plan: result, onShare: { shareWithElectrician() })
             case .lint:
                 EngineeringLintPane(plan: result) { issue in
                     selection = .issue(issue.id)

@@ -435,6 +435,8 @@ struct RoomScanView: View {
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
+            // Функции «Дома» открываются с вкладки «Дом»: скан мог быть открыт с другой вкладки.
+            store.tab = 0
             HelperCenter.shared.pendingFeature = feature
         }
     }
