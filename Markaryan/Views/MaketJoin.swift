@@ -17,7 +17,8 @@ struct MaketJoinByCodeSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Открыть по коду").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                Text("Код даёт хозяин объекта — в «Доступ» на объекте").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Войдёте в чужой объект: увидите план, работы и фото и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его даёт хозяин в разделе «Доступ» на объекте.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ZStack {
@@ -60,17 +61,30 @@ struct MaketJoinByCodeSheet: View {
             }
             .padding(12)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            if let error { Text(error).font(.footnote).foregroundStyle(Theme.danger) }
+            if let error {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Не получилось открыть объект", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
+                    Text("Проверьте код и интернет и попробуйте ещё раз. Не помогает — попросите у хозяина новый код.")
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: error).font(.caption2).foregroundStyle(Theme.faint).lineLimit(2)
+                }
+            }
             Spacer(minLength: 0)
+            if !busy && code.count < length {
+                // Почему «Открыть» пока недоступна.
+                MaketDisabledReason(String(format: "Введите код полностью: осталось знаков — %lld.".tr, length - code.count))
+            }
             HStack(spacing: 10) {
-                MaketButton(title: busy ? "Открываем…" : "Открыть", fill: true) { Task { await open() } }
+                MaketButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right.circle", fill: true) { Task { await open() } }
                     .disabled(busy || code.count < length)
+                    .opacity(busy || code.count < length ? 0.5 : 1)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
         }
         .padding(20)
         .background { MeshBackground() }
-        .presentationDetents([.height(430)])
+        .presentationDetents([.height(540), .large])
         .onAppear { focused = true }
     }
 

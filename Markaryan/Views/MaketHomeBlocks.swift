@@ -92,9 +92,14 @@ struct MaketOnSiteRow: View {
                 .accessibilityHint(Text("Задачи объекта"))
                 if let tel, let url = URL(string: "tel:" + tel.filter { $0.isNumber || $0 == "+" }) {
                     Button { Haptics.tap(); openURL(url) } label: {
-                        Image(systemName: "phone.fill").font(.headline).foregroundStyle(Theme.accentDeep)
-                            .frame(width: 42, height: 42)
-                            .background(Theme.accentTint, in: Circle())
+                        // «значок + слово»: сразу видно, что кнопка звонит.
+                        VStack(spacing: 2) {
+                            Image(systemName: "phone.fill").font(.subheadline.weight(.semibold))
+                            Text("Позвонить").font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        .foregroundStyle(Theme.accentDeep)
+                        .frame(width: 66, height: 48)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.92))
                     .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, task.assignee)))
@@ -152,6 +157,7 @@ struct MaketNikaHint: View {
                     Button { close(task) } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                             .frame(width: 30, height: 30).contentShape(Rectangle())
+                            .tapArea(7)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Закрыть"))
@@ -167,14 +173,14 @@ struct MaketNikaHint: View {
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         Button { remind(task, due: due) } label: {
-                            Text("Напомнить").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                                .padding(.horizontal, 14).frame(height: 36)
+                            Label("Напомнить", systemImage: "bell").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                                .padding(.horizontal, 14).frame(height: 44)
                                 .background(Theme.assistant, in: Capsule())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                         Button { close(task) } label: {
                             Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                                .padding(.horizontal, 14).frame(height: 36)
+                                .padding(.horizontal, 14).frame(height: 44)
                                 .background(Theme.track, in: Capsule())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -274,11 +280,11 @@ struct MaketHome3DView: View {
     private func topBar(_ path: MaketPath) -> some View {
         HStack(spacing: 10) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
+                Label("Закрыть", systemImage: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .labelStyle(.iconOnly)
                     .frame(width: 44, height: 44).glassSurface(in: Circle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.92))
-            .accessibilityLabel(Text("Закрыть"))
             VStack(spacing: 1) {
                 Text(store.projectDisplayName).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(summary(path)).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -293,6 +299,8 @@ struct MaketHome3DView: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .disabled(store.floorPlans.isEmpty)
+            .opacity(store.floorPlans.isEmpty ? 0.5 : 1)
+            .accessibilityHint(Text(store.floorPlans.isEmpty ? "Сначала снимите хотя бы одну комнату" : "Прогулка по дому от первого лица"))
         }
     }
 
@@ -371,7 +379,10 @@ struct MaketHome3DView: View {
                 }
                 MaketSegmentBar(done: path.doneCount, current: path.current.map { path.progress($0) } ?? 0)
                 if rooms.isEmpty {
-                    Text("Снимите комнаты — они появятся на макете").font(.footnote).foregroundStyle(Theme.muted)
+                    // Пусто: что это и одна главная кнопка.
+                    Text("Снимите комнаты — они появятся на макете. «Пройтись» заработает после первой комнаты.")
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    MaketButton(title: "Снять комнату", icon: "viewfinder", fill: true) { scanRoom() }
                 } else {
                     Text("Выберите комнату — она подсветится на макете").font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -379,6 +390,14 @@ struct MaketHome3DView: View {
             .padding(16)
             .maketGlass(radius: 26)
             .transition(.opacity)
+        }
+    }
+
+    /// Скан первой комнаты — тем же путём, что «Начать со скана» в знакомстве.
+    private func scanRoom() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            if MaketCamera.gate { HelperCenter.shared.pendingFeature = "maket.camera" } else { store.showRoomScan = true }
         }
     }
 

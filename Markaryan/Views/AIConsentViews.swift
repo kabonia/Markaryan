@@ -174,10 +174,23 @@ struct AIConsentSheet: View {
                     Text("Обработка нейросетью").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 8)
+                // Коротко и простыми словами — до юридического текста.
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Коротко").font(.headline).foregroundStyle(Theme.ink)
+                    plain("sparkles", "Функции с ИИ — дизайн, рендер, распознавание фото и документов, умная Ника — работают на внешних нейросетях.")
+                    plain("arrow.up.doc", "Чтобы они сработали, мы отправим нейросети ваш запрос — фото, документ или вопрос — и данные объекта, с которым вы работаете.")
+                    plain("hand.thumbsup", "Разрешаете один раз — для всех функций с ИИ. Передумаете — отзовите в Профиле.")
+                    plain("checkmark.shield", "Без согласия работают калькуляторы, обычные сметы и проекты.")
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .softCard(fill: Theme.accentTint)
+                Text("Полностью").font(.headline).foregroundStyle(Theme.ink).padding(.top, 4)
                 VStack(alignment: .leading, spacing: 12) {
                     Text(String(format: "Чтобы выполнить запрос, мы передадим %@ через наш сервер сторонним ИИ‑сервисам — OpenRouter, Anthropic, Google, OpenAI, DeepSeek и другим (весь список — в «Подробнее»). Большинство из них находится за пределами России: в США, Германии, Китае и Сингапуре.".tr, kind.what.tr))
                     Text("Вместе с запросом могут уйти последние реплики разговора и данные объекта или сметы, с которыми вы работаете, а от голосового помощника — ещё описание открытого экрана, краткая сводка ваших объектов и то, что он о вас запомнил. В них могут быть персональные данные — ваши или других людей. Мы передаём их только для выполнения запроса.")
                 }
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16)
@@ -206,6 +219,10 @@ struct AIConsentSheet: View {
                     Text("Не сейчас").font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(minHeight: 44)
                 }
                 .buttonStyle(PremiumPressStyle())
+                Text("«Не сейчас» — этот запрос не выполнится, остальное приложение работает.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
@@ -215,6 +232,19 @@ struct AIConsentSheet: View {
             .background(Theme.background)
         }
         .screenBackground(mesh: false)
+    }
+
+    /// Строка «Коротко»: значок и одна мысль.
+    private func plain(_ symbol: String, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accentDeep)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

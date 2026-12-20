@@ -476,7 +476,7 @@ struct ToolsCarousel: View {
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
-                Label(slide.steps.tr, systemImage: "clock")
+                Label(stepsLine(slide), systemImage: "clock")
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 6)
@@ -491,6 +491,12 @@ struct ToolsCarousel: View {
             }
         }
         .padding(16)
+    }
+
+    /// «3 шага · 1 мин» — и у платного шага цена до нажатия («· 4 кредита» из прайса сервера).
+    private func stepsLine(_ slide: Slide) -> String {
+        guard slide == .photoDesign else { return slide.steps.tr }
+        return slide.steps.tr + " · " + MaketPrice.label(MaketPrice.credits(.photoDesign))
     }
 
     @ViewBuilder private func visual(_ slide: Slide, active: Bool) -> some View {

@@ -214,7 +214,21 @@ private struct NikaSheetHeader: View {
             }
             Spacer(minLength: 8)
             if !inCall {
-                NikaRoundButton(icon: "sun.max", label: "Что помнит и что видит") { model.openMemory() }
+                // Подписанная кнопка: «Память» — что Ника помнит и что видит.
+                Button { model.openMemory() } label: {
+                    Label("Память", systemImage: "brain")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(NikaInk.panel2, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                        .contentShape(Capsule())
+                        .tapArea(2)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .accessibilityHint(Text("Что помнит и что видит"))
                 NikaRoundButton(icon: "xmark", label: "Закрыть") { model.endConversation() }
             }
         }
@@ -311,9 +325,16 @@ private struct NikaHomeContent: View {
                 .tracking(-0.33)
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 18)
-                .padding(.bottom, 10)
+                .padding(.bottom, 4)
                 .padding(.horizontal, 2)
                 .accessibilityAddTraits(.isHeader)
+            // Что вообще можно спросить — одной строкой, а ниже примеры: нажмите — и вопрос уйдёт Нике.
+            Text("Спросите про объект, деньги и сроки или попросите что‑то поменять. Например:")
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 10)
+                .padding(.horizontal, 2)
             VStack(spacing: 7) {
                 ForEach(suggestions) { item in row(item).maketAppear(item.id + 1) }
             }
@@ -391,25 +412,39 @@ private struct NikaInputRow: View {
                     focused = false
                     model.listen()
                 } label: {
-                    Image(systemName: "mic")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 50, height: 50)
-                        .background(Theme.assistant, in: Circle())
-                        .shadow(color: NikaInk.micShadow, radius: 8, x: 0, y: 6)
+                    // «значок + слово»: голосом — кнопка «Говорить».
+                    HStack(spacing: 6) {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                        Text("Говорить")
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 50)
+                    .background(Theme.assistant, in: Capsule())
+                    .shadow(color: NikaInk.micShadow, radius: 8, x: 0, y: 6)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.92))
-                .accessibilityLabel(Text("Сказать голосом"))
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .accessibilityHint(Text("Сказать голосом"))
             } else {
                 Button(action: send) {
-                    Image(systemName: "paperplane")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: 50, height: 50)
-                        .background(Theme.accent, in: Circle())
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("Отправить")
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 16)
+                    .frame(height: 50)
+                    .background(Theme.accent, in: Capsule())
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.92))
-                .accessibilityLabel(Text("Отправить"))
+                .buttonStyle(PressScaleStyle(scale: 0.94))
             }
         }
         .onChange(of: focused) { _, now in if !now { AssistantOverlay.shared.endTyping() } }
@@ -464,6 +499,7 @@ private struct NikaFooter: View {
             .foregroundStyle(NikaInk.accentInk)
             .buttonStyle(.plain)
             .lineLimit(1)
+            .frame(minHeight: 44)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
@@ -519,6 +555,15 @@ private struct NikaVoiceContent: View {
                     .font(.system(size: 13))
                     .foregroundStyle(NikaInk.text3)
                     .multilineTextAlignment(.center)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 26)
+            } else {
+                // Что делать во время звонка — простыми словами.
+                Text("Говорите как обычно. Коснитесь шара, чтобы перебить; «Чат» — продолжить текстом.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(NikaInk.text3)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
                     .padding(.horizontal, 26)
             }
@@ -740,14 +785,21 @@ private struct NikaListeningBar: View {
             .background(NikaInk.panel2, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
             Button { model.startTyping() } label: {
-                Image(systemName: "mic.slash")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 50, height: 50)
-                    .background(NikaInk.stop, in: Circle())
+                HStack(spacing: 6) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                    Text("Стоп")
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 16)
+                .frame(height: 50)
+                .background(NikaInk.stop, in: Capsule())
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .buttonStyle(PressScaleStyle(scale: 0.92))
-            .accessibilityLabel(Text("Выключить микрофон"))
+            .buttonStyle(PressScaleStyle(scale: 0.94))
+            .accessibilityHint(Text("Выключить микрофон"))
         }
     }
 }

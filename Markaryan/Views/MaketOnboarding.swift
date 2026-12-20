@@ -26,11 +26,29 @@ struct MaketOnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(Brand.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Brand.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    // Сколько шагов и где мы: «Шаг 3 из 8».
+                    Text(String(format: "Шаг %lld из %lld".tr, page + 1, count))
+                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                        .contentTransition(.numericText())
+                }
                 Spacer()
                 if page < count - 1 {
-                    Button("Пропустить") { finish(nil) }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    // Пропустить можно в любой момент.
+                    Button {
+                        finish(nil)
+                    } label: {
+                        Label("Пропустить", systemImage: "forward.end")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Theme.panelRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.96))
+                    .accessibilityHint(Text("Закрыть знакомство и перейти на главную"))
                 }
             }
             .padding(.horizontal, 20).padding(.top, 8)
@@ -65,12 +83,22 @@ struct MaketOnboardingView: View {
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: page)
             HStack(spacing: 10) {
+                if page > 0 {
+                    MaketButton(title: "Назад", icon: "chevron.left", primary: false) { withAnimation { page -= 1 } }
+                }
                 if page == count - 1 {
                     MaketButton(title: "Начать со скана", icon: "viewfinder", fill: true) { finish(.scan) }
-                    MaketButton(title: "Сначала", primary: false) { withAnimation { page = 0 } }
                 } else {
-                    MaketButton(title: "Дальше", icon: "arrow.right", fill: true) { Haptics.tap(); withAnimation { page += 1 } }
+                    MaketButton(title: "Дальше", icon: "arrow.right", fill: true) { withAnimation { page += 1 } }
                 }
+            }
+            if page == count - 1 {
+                // Последний шаг: можно ничего не выбирать — откроется пустая главная.
+                Button { finish(nil) } label: {
+                    Text("Начать без выбора").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 20).padding(.bottom, 10)

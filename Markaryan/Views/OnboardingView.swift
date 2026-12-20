@@ -187,25 +187,31 @@ struct OnboardingView: View {
         HStack(spacing: 10) {
             if step > 0 {
                 Button { back() } label: {
-                    Image(systemName: "chevron.left").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(width: 38, height: 38)
-                        .glassSurface(in: Circle(), interactive: true)
-                        .tapArea(4)
+                    Label("Назад", systemImage: "chevron.left")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .glassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.pressScale)
-                .accessibilityLabel("Назад")
                 .transition(.scale.combined(with: .opacity))
+            } else {
+                AppMark(size: 32)
             }
-            AppMark(size: 32)
-            Text(Brand.name).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Brand.name).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                // Сколько шагов и где мы.
+                Text(String(format: "Шаг %lld из %lld".tr, step + 1, steps))
+                    .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+            }
             Spacer(minLength: 8)
             if step < steps - 1 {
                 Button { finish(start: false) } label: {
                     Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
                         .glassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.pressScale)
+                .accessibilityHint(Text("Закрыть знакомство и перейти на главную"))
             }
         }
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
@@ -216,12 +222,19 @@ struct OnboardingView: View {
         if step >= pages {
             doneActions
         } else {
-            HStack(spacing: 16) {
-                OnboardingPageDots(count: pages, index: step)
-                Spacer(minLength: 0)
-                PrimaryButton(title: step == pages - 1 ? "Начать" : "Далее", icon: "arrow.right") { next() }
-                    .frame(maxWidth: step == pages - 1 ? 230 : 172)
-                    .disabled(!canAdvance)
+            VStack(alignment: .trailing, spacing: 8) {
+                if !canAdvance {
+                    // Почему «Начать» недоступна и что сделать.
+                    MaketDisabledReason("Выберите, что планируете, — или нажмите «Пропустить» вверху.")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: 16) {
+                    OnboardingPageDots(count: pages, index: step)
+                    Spacer(minLength: 0)
+                    PrimaryButton(title: step == pages - 1 ? "Начать" : "Далее", icon: "arrow.right") { next() }
+                        .frame(maxWidth: step == pages - 1 ? 230 : 172)
+                        .disabled(!canAdvance)
+                }
             }
             .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)
             .readableWidth(620)
@@ -448,7 +461,7 @@ struct OnboardingView: View {
                     GlassChip(preset, selected: objectName == preset.tr) { objectName = preset.tr }
                 }
             }
-            Text("Можно пропустить — объект создадите позже. Объект хранится на вашем iPhone. Фото, документы и ваши запросы ИИ получает только с вашего согласия и только для функций, которые вы запускаете. Без согласия — только для рыночных цен обычной сметы: названия и количество работ и материалов и город.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Можно не заполнять — назовёте позже. Объект хранится на вашем iPhone.").font(.caption).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -481,7 +494,10 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 12) {
             trust("gift.fill", "Калькуляторы, сканы, AR‑рулетка и прогулка — бесплатно")
             trust("arrow.uturn.backward.circle.fill", "Если ИИ не справился — кредиты вернутся сами")
-            trust("hand.raised.fill", "Фото и документы уходят ИИ только с вашего согласия")
+            HStack(alignment: .top, spacing: 2) {
+                trust("hand.raised.fill", "Фото и документы уходят ИИ только с вашего согласия")
+                MaketInfoButton("Что видит ИИ", text: "Фото, документы и ваши вопросы ИИ получает, только когда вы сами запускаете функцию с ИИ и согласились на это. Без согласия на сервер уходят лишь названия и количество работ и материалов и ваш город — чтобы подобрать рыночные цены для сметы.")
+            }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .softCard(fill: Theme.accentTint)
