@@ -378,7 +378,8 @@ struct WorkScheduleMaketView: View {
                         Text("Соберите его из сметы комнат — этапы и сроки встанут сами — или добавьте работы вручную. График хранится в объекте.")
                             .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", fill: true) { fromEstimate() }
-                        Text("Этапы и сроки возьмём из сметы комнат. Комнат ещё нет — откроем добавление работы.")
+                        Text(store.floorPlans.isEmpty ? "Этапы и сроки возьмём из сметы комнат. Комнат ещё нет — откроем добавление работы."
+                                                       : "Этапы и сроки возьмём из сметы комнат.")
                             .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                         Button { Haptics.tap(); creating = true } label: {

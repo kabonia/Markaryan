@@ -29499,6 +29499,29 @@
         }
       }
     },
+    "Введённые размеры, окна и двери не сохранятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dimensions, windows and doors you entered won’t be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las medidas, ventanas y puertas que introdujiste no se guardarán."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已输入的尺寸、窗户和门将不会保存。"
+          }
+        }
+      }
+    },
     "Вверх": {
       "extractionState": "manual",
       "localizations": {
@@ -85368,6 +85391,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "报价单免费生成。只需填写客户和工期，其余可保持不变。“生成 PDF”按钮在最底部。"
+          }
+        }
+      }
+    },
+    "КП формируется бесплатно. Нужны только номер КП и этапы оплаты, в сумме 100 % — остальное можно оставить как есть. Кнопка «Сформировать PDF» — в самом низу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating a quote is free. You only need a quote number and payment stages that add up to 100% — everything else can stay as is. The “Create PDF” button is at the very bottom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear la propuesta es gratis. Solo necesitas el número de propuesta y etapas de pago que sumen 100 % — lo demás puede quedar como está. El botón «Crear PDF» está al final."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成报价单免费。只需填写报价单编号，并让付款阶段合计 100%——其余可保持不变。“生成 PDF”按钮在最下方。"
           }
         }
       }
@@ -148696,6 +148742,29 @@
         }
       }
     },
+    "Отменить ввод размеров?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel entering dimensions?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cancelar la introducción de medidas?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消输入尺寸？"
+          }
+        }
+      }
+    },
     "Отменить запись": {
       "extractionState": "manual",
       "localizations": {
@@ -183266,6 +183335,29 @@
         }
       }
     },
+    "Продолжить ввод": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep editing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir editando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续输入"
+          }
+        }
+      }
+    },
     "Продолжить писать": {
       "extractionState": "manual",
       "localizations": {
@@ -185275,6 +185367,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有进行中的任务"
+          }
+        }
+      }
+    },
+    "Прочее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
           }
         }
       }
@@ -255135,6 +255250,29 @@
         }
       }
     },
+    "Чертежи не собрались — выгружать пока нечего. Измените настройки листов или откройте экран заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drawings couldn’t be built, so there’s nothing to export yet. Change the sheet settings or reopen this screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron generar los planos, así que aún no hay nada que exportar. Cambia los ajustes de las hojas o vuelve a abrir esta pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸未能生成，暂时没有可导出的内容。请更改图纸设置或重新打开此页面。"
+          }
+        }
+      }
+    },
     "Чертежи открываются в своём проекте": {
       "extractionState": "manual",
       "localizations": {
@@ -263393,6 +263531,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "阶段与项目信息"
+          }
+        }
+      }
+    },
+    "Этапы и сроки возьмём из сметы комнат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We’ll take stages and dates from the room estimates."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomaremos las etapas y los plazos del presupuesto de las habitaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阶段和工期将取自房间预算。"
           }
         }
       }
@@ -295508,6 +295669,29 @@
         }
       }
     },
+    "скан комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "room scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "escaneo de habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间扫描"
+          }
+        }
+      }
+    },
     "скан, рулетка, план по фото": {
       "extractionState": "manual",
       "localizations": {
@@ -295917,6 +296101,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "斜角"
+          }
+        }
+      }
+    },
+    "скрыт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hidden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "oculto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏"
           }
         }
       }

@@ -674,7 +674,10 @@ struct ARMeasureView: View {
                     HStack(spacing: 8) {
                         ForEach(ARPreviewKind.allCases) { kind in
                             GlassChip(kind.rawValue, icon: kind.icon, selected: model.previewKind == kind) {
+                                guard model.previewKind != kind else { return }
                                 model.previewKind = kind
+                                // Прежний макет убираем вместе с «Что дальше» — новый ставится главной кнопкой.
+                                if previewPlaced { model.reset() }
                                 previewPlaced = false
                             }
                         }

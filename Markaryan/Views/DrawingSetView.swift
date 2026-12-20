@@ -388,6 +388,12 @@ struct DrawingSetView: View {
             Label(exportNote, systemImage: "exclamationmark.circle")
                 .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if files == nil, error != nil {
+            // Сборка не вышла: кнопки приглушены — объясняем почему и что сделать.
+            Label("Чертежи не собрались — выгружать пока нечего. Измените настройки листов или откройте экран заново.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
         } else if files == nil && (progress.waiting || progress.remaining) {
             Label("Собираем листы…", systemImage: "hourglass")
                 .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)

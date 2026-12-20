@@ -295,8 +295,7 @@ struct MaketGlassShelf: View {
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.92))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(item.title.tr) + Text(verbatim: ", ") + Text(item.note.tr)
-                                        + Text(verbatim: price(item.id).map { ", " + $0 } ?? ""))
+                    .accessibilityLabel(Text(verbatim: spoken(item)))
                     .accessibilityValue(item.badge > 0 ? Text(verbatim: "\(item.badge)") : Text(verbatim: ""))
                     .accessibilityAddTraits(.isButton)
                 }
@@ -316,6 +315,13 @@ struct MaketGlassShelf: View {
 
     /// Цена платного пункта до нажатия — мелкой строкой под подписью («7 кр.»), из того же прайса, что у кнопки внутри
     /// функции (`MaketPrice`, `FeatureCatalog`). Бесплатное, неизвестная цена или выключенная оплата — строки нет.
+    /// Для VoiceOver: «План по фото, подпись, цена» — одной строкой, без длинной склейки Text.
+    private func spoken(_ item: MaketGlassFunction) -> String {
+        var parts = [item.title.tr, item.note.tr]
+        if let cost = price(item.id) { parts.append(cost) }
+        return parts.joined(separator: ", ")
+    }
+
     private func price(_ id: String) -> String? {
         let kind: MaketPrice.Kind?
         switch id {

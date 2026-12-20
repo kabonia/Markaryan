@@ -603,7 +603,7 @@ private struct PaidArchiveRow: View {
                 .frame(minHeight: 44)
                 .background(Theme.panelRaised, in: Capsule())
             }
-            .accessibilityLabel(Text("Действия"))
+            .accessibilityLabel(Text("Ещё"))
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .contentShape(Rectangle())
