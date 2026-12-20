@@ -2189,6 +2189,7 @@ import os
             case .design: store.tab = 2
             case .project: store.tab = 3
             case .profile: store.tab = 4
+            case .objects: store.tab = 5
             }
             return .done(nil)
         case .openFeature(let id):

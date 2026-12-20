@@ -221,6 +221,9 @@ check(mapped("global.budget", ["amount": .string("1,5 млн")]) == .budget(1_50
 check(mapped("global.budget", ["amount": .number(0)]) == nil, "zero budget")
 check(mapped("global.spend", ["amount": .number(5000), "item": .string("плитка")]) == .spend(5000, item: "Отделка"), "spend item → budget line")
 check(mapped("global.openTab", ["tab": .string("смета")]) == .openTab(.estimate), "tab in Russian")
+check(mapped("global.openTab", ["tab": .string("objects")]) == .openTab(.objects) && mapped("global.openTab", ["tab": .string("Объекты")]) == .openTab(.objects)
+      && mapped("global.openTab", ["tab": .string("объект")]) == .openTab(.project) && mapped("global.openTab", ["tab": .string("работы")]) == .openTab(.project),
+      "objects tab vs the site's jobs")
 check(mapped("global.openFeature", ["id": .string("Скан комнаты")]) == .openFeature("scan"), "feature by name")
 check(mapped("global.openFeature", ["id": .string("SCAN")]) == .openFeature("scan"), "feature id, any case")
 check(mapped("global.openFeature", ["id": .string("телепорт")]) == nil, "unknown feature")
