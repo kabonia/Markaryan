@@ -399,15 +399,17 @@ private struct ProjectGalleryCard<PreviewContent: View, Destination: View>: View
                 .buttonStyle(PremiumCardPressStyle())
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).monospacedDigit()
                 }
                 Spacer(minLength: 6)
                 Button { Haptics.tap(); openStudio() } label: {
-                    Label("Открыть студию", systemImage: "cube.transparent")
+                    // Короткая подпись целиком, без «Открыть студ…»: название проекта уступает место кнопке.
+                    Label("В студию", systemImage: "cube.transparent")
                         .font(.footnote.weight(.bold)).lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 12).frame(minHeight: 36)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
                         .background(Theme.accentGradient, in: Capsule())
                         .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
                 }

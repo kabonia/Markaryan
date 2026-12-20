@@ -246,6 +246,8 @@ struct MaketGlassShelf: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Цены платных пунктов приходят с сервера — полка перерисуется, когда прайс загрузится.
+    @ObservedObject private var billing = BillingCenter.shared
     /// Полка на экране: на iOS 18+ — по прокрутке, раньше — пока открыт экран.
     @State private var onScreen = false
 
@@ -281,13 +283,20 @@ struct MaketGlassShelf: View {
                             Text(item.note.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
                                 .lineLimit(1).minimumScaleFactor(0.75)
                                 .padding(.top, 1)
+                            if let cost = price(item.id) {
+                                Text(cost).font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+                                    .foregroundStyle(tone.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                    .padding(.top, 2)
+                            }
                         }
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.92))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(item.title.tr) + Text(verbatim: ", ") + Text(item.note.tr))
+                    .accessibilityLabel(Text(item.title.tr) + Text(verbatim: ", ") + Text(item.note.tr)
+                                        + Text(verbatim: price(item.id).map { ", " + $0 } ?? ""))
                     .accessibilityValue(item.badge > 0 ? Text(verbatim: "\(item.badge)") : Text(verbatim: ""))
                     .accessibilityAddTraits(.isButton)
                 }
@@ -303,6 +312,26 @@ struct MaketGlassShelf: View {
         }
         .maketGlass(radius: 26)
         .modifier(MaketShelfVisibility(visible: $onScreen))
+    }
+
+    /// Цена платного пункта до нажатия — мелкой строкой под подписью («7 кр.»), из того же прайса, что у кнопки внутри
+    /// функции (`MaketPrice`, `FeatureCatalog`). Бесплатное, неизвестная цена или выключенная оплата — строки нет.
+    private func price(_ id: String) -> String? {
+        let kind: MaketPrice.Kind?
+        switch id {
+        case "planfoto": kind = .planPhoto
+        case "dphoto": kind = .photoDesign
+        case "render": kind = .renderHD
+        default: kind = nil
+        }
+        if let kind {
+            guard let credits = MaketPrice.credits(kind), credits > 0 else { return nil }
+            return String(format: "%lld кр.".tr, credits)
+        }
+        // Разбор фото чека и проверка работ по фото — та же задача сервера, что в каталоге функций.
+        guard id == "receipt" || id == "shield" else { return nil }
+        guard let label = FeatureCatalog.label(.kinds(["vision"]), billing: billing), label.style == .credits else { return nil }
+        return label.text
     }
 }
 

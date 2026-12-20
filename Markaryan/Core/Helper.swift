@@ -597,6 +597,13 @@ struct HelperChatContent: View {
             Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
             Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
+            if !helper.isThinking && !helper.suggestions.isEmpty {
+                Text("Например, спросите — нажмите на вопрос:")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+            }
         }
         .padding(.bottom, 6)
         .appearStagger(index: 0)
@@ -670,7 +677,8 @@ struct HelperChatContent: View {
     private var operatorStrip: some View {
         HStack {
             Button { Haptics.tap(); onOperator() } label: {
-                Label("Не помогло? Позвать оператора", systemImage: "headphones")
+                // В пустом чате «Не помогло?» ни к чему — просто «Позвать оператора».
+                Label(helper.messages.isEmpty ? "Позвать оператора".tr : "Не помогло? Позвать оператора".tr, systemImage: "headphones")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Theme.accentTint, in: Capsule())
@@ -698,6 +706,7 @@ struct HelperChatContent: View {
                         .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
                 }
                 .accessibilityLabel("Прикрепить фото")
+                .accessibilityHint(Text("Снимок экрана или ошибки — помощник посмотрит"))
                 TextField(listener.listening ? "Говорите…" : "Опишите вопрос или проблему…", text: $text, axis: .vertical)
                     .lineLimit(1...4).focused($focused)
                     .foregroundStyle(Theme.ink)

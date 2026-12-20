@@ -4,7 +4,7 @@ import UIKit
 // MARK: - «Что умеет приложение»: каталог функций — экран «Все функции» и пустой поиск.
 // Сверху — «Лучшее»: настоящие результаты пяти функций (картинки из приложения). Ниже — все функции по шагам проекта
 // и «Инструменты». У каждой функции один дом (шаг или «Инструменты») и цена: «N кр.» или «бесплатно».
-// Функцию открывает тот же пульт, что и раньше (`FeatureLauncher`); ▶ — посмотреть её вживую в витрине.
+// Функцию открывает тот же пульт, что и раньше (`FeatureLauncher`); «Пример» — посмотреть её вживую в витрине.
 
 /// Где функция живёт в каталоге: шаг проекта или «Инструменты». У каждой функции — ровно один дом.
 enum CatalogHome: Hashable, Identifiable {
@@ -152,11 +152,11 @@ enum FeatureCatalog {
     static func countLine(_ count: Int) -> String {
         if AppLanguage.isRussian {
             return String(format: ShoppingText.plural(count,
-                                                      "%lld функция — по шагам проекта. Нажмите, чтобы открыть; ▶ — посмотреть вживую.",
-                                                      "%lld функции — по шагам проекта. Нажмите, чтобы открыть; ▶ — посмотреть вживую.",
-                                                      "%lld функций — по шагам проекта. Нажмите, чтобы открыть; ▶ — посмотреть вживую."), count)
+                                                      "%lld функция — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.",
+                                                      "%lld функции — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.",
+                                                      "%lld функций — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую."), count)
         }
-        return String(format: "%lld функций — по шагам проекта. Нажмите, чтобы открыть; ▶ — посмотреть вживую.".tr, count)
+        return String(format: "%lld функций — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.".tr, count)
     }
 }
 
@@ -165,7 +165,7 @@ enum FeatureCatalog {
 /// «Что умеет приложение» (без прокрутки и навигации): заголовок и счётчик, «Лучшее», функции по шагам проекта
 /// и «Инструменты». Один и тот же на «Все функции» и в пустом поиске.
 /// `only` — функции одного шага, как в его ленте витрины (без «Лучшего» и без «Инструментов»).
-/// Нажатие и ▶ решает экран: `onOpen` — открыть функцию, `onWatch` — посмотреть вживую.
+/// Нажатие и «Пример» решает экран: `onOpen` — открыть функцию, `onWatch` — посмотреть вживую.
 struct FeatureCatalogContent: View {
     var only: ShowcaseStep? = nil
     let onOpen: (ShowcaseItem) -> Void
@@ -243,8 +243,8 @@ struct CatalogHomeHeader: View {
 }
 
 /// Функция в каталоге: объёмный значок, название (с меткой «НОВОЕ», «ХИТ»…), что даёт — в одну‑две строки;
-/// справа — цена и ▶ «посмотреть вживую». Нажатие на строку открывает функцию.
-/// Шрифт крупнее обычного — цена и ▶ уходят под описание: текст не сжимается в узкую колонку и не рвётся посреди слова.
+/// справа — цена и подписанная кнопка «Пример» (посмотреть вживую). Нажатие на строку открывает функцию.
+/// Шрифт крупнее обычного — цена и «Пример» уходят под описание: текст не сжимается в узкую колонку и не рвётся посреди слова.
 struct CatalogFeatureRow: View {
     let item: ShowcaseItem
     let onOpen: () -> Void
@@ -280,12 +280,27 @@ struct CatalogFeatureRow: View {
             .accessibilityValue(price?.spoken ?? "")
             side {
                 if stacked { Spacer(minLength: 0) }
-                if let price { CatalogPriceChip(label: price).accessibilityHidden(true) }
+                if let price {
+                    CatalogPriceChip(label: price).accessibilityHidden(true)
+                } else {
+                    // Цена зависит от задачи — функция покажет её сама, до запуска.
+                    Text("цена — перед запуском").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                // Подписанная кнопка вместо безымянного ▶: «Пример» — посмотреть функцию вживую.
                 Button(action: onWatch) {
-                    Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                        .frame(width: 38, height: 38)
-                        .background(Theme.accentTint, in: Circle())
-                        .tapArea(3)
+                    HStack(spacing: 4) {
+                        Image(systemName: "play.fill").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                        Text("Пример")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accentDeep)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 38)
+                    .background(Theme.accentTint, in: Capsule())
+                    .contentShape(Capsule())
+                    .tapArea(3, .vertical)
                 }
                 .buttonStyle(PremiumPressStyle())
                 .accessibilityLabel(String(format: "Посмотреть вживую: %@".tr, item.name.tr))
@@ -427,10 +442,17 @@ struct CatalogBestCard: View {
                 HStack(spacing: 8) {
                     if let price { CatalogPriceChip(label: price, coin: true) }
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 32, height: 32)
-                        .background(Theme.accentGradient, in: Circle())
-                        .accessibilityHidden(true)
+                    // Подпись вместо безымянной стрелки: сразу понятно, что карточка открывает функцию.
+                    HStack(spacing: 4) {
+                        Text("Открыть")
+                        Image(systemName: "arrow.right").font(.caption.weight(.bold))
+                    }
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .accessibilityHidden(true)
                 }
             }
             .padding(14)

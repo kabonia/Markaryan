@@ -456,7 +456,11 @@ private struct FeatureIntroModifier: ViewModifier {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { shown = true } label: { Image(systemName: "questionmark.circle") }.accessibilityLabel("Как пользоваться")
+                    // Подписанная кнопка, а не безымянный «?»: сразу видно, что за ней памятка по экрану.
+                    Button { shown = true } label: {
+                        Label("Как работает", systemImage: "questionmark.circle").labelStyle(.titleAndIcon)
+                    }
+                    .accessibilityLabel(Text("Как пользоваться"))
                 }
             }
             .sheet(isPresented: $shown) { FeatureIntroSheet(intro: intro) }
@@ -473,7 +477,7 @@ private struct FeatureIntroModifier: ViewModifier {
 
 extension View {
     /// Памятка «как пользоваться»: сама всплывает один раз, при первом входе (если на экране нет карточки «Как это работает»);
-    /// потом — только кнопкой «?». `auto: false` — только по «?» (у экрана своя подсказка, или сейчас не до неё).
+    /// потом — только кнопкой «Как работает». `auto: false` — только по «?» (у экрана своя подсказка, или сейчас не до неё).
     func featureIntro(_ intro: FeatureIntro, auto: Bool = true) -> some View { modifier(FeatureIntroModifier(intro: intro, auto: auto)) }
 }
 

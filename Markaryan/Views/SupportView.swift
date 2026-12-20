@@ -222,6 +222,8 @@ struct SupportAssistantChat: View {
                 if showsDone {
                     ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
                 }
+                // «Позвать оператора» — подписанной кнопкой на виду над полем ввода (HelperChatContent), а не пунктом в «…»;
+                // здесь — только второстепенное, под подписанным «Ещё».
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
             .sheet(item: $draft, onDismiss: { showSentTicket() }) { draft in
@@ -251,7 +253,6 @@ struct SupportAssistantChat: View {
 
     private var menu: some View {
         Menu {
-            Button { callOperator() } label: { Label("Позвать оператора", systemImage: "headphones") }
             Toggle(isOn: $helper.speaks) { Label("Ответ вслух", systemImage: "speaker.wave.2.fill") }
             if showsDone {
                 Button { showTickets = true } label: { Label("Мои обращения", systemImage: "tray.full") }
@@ -263,9 +264,9 @@ struct SupportAssistantChat: View {
                 .disabled(helper.isThinking)
             }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.body.weight(.semibold))
+            Label("Ещё", systemImage: "ellipsis.circle").labelStyle(.titleAndIcon)
         }
-        .accessibilityLabel("Ещё")
+        .accessibilityLabel(Text("Ещё"))
     }
 
     /// Флаг «позвать оператора» (голосом или из ответа помощника) — открыть обращение один раз.

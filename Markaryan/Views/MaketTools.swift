@@ -26,7 +26,7 @@ struct MaketCapabilityGroup: Identifiable, Hashable {
 }
 
 /// «Что умеет приложение» по макету: «Новое» (две карточки), «Что хотите сделать?» (шесть строк — касание сразу
-/// открывает раздел), «Спросить Нику» и «Поддержка». Справа в шапке — поиск по приложению. «Все функции» (список
+/// открывает раздел; у каждой — цена чипом и «Открыть»), «Спросить Нику» и «Поддержка». Справа в шапке — «Поиск». «Все функции» (список
 /// с «Посмотреть вживую») и калькулятор плитки по обмеру — в «Ещё» внизу. Плавающего шара Ники здесь нет.
 struct MaketCapabilitiesView: View {
     @EnvironmentObject private var store: AppStore
@@ -43,6 +43,8 @@ struct MaketCapabilitiesView: View {
     @State private var support = false
     @State private var tiles = false
     @State private var material = false
+    /// Цены разделов («план по фото 7 кр.») — обновляются, когда приходит прайс.
+    @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
         ScrollView {
@@ -86,16 +88,10 @@ struct MaketCapabilitiesView: View {
     // MARK: Шапка
 
     private var header: some View {
-        MaketTopBar(title: "Что умеет приложение".tr, subtitle: Brand.name, trailingSymbol: "magnifyingglass", back: { dismiss() }) {
+        // Круг справа с подписью «Поиск» сразу открывает поиск по приложению, без меню.
+        MaketTopBar(title: "Что умеет приложение".tr, subtitle: Brand.name, trailingSymbol: "magnifyingglass", trailingCaption: "Поиск",
+                    trailingAction: { search = true }, back: { dismiss() }) {
             Button { search = true } label: { Label("Поиск", systemImage: "magnifyingglass") }
-        }
-        // Круг справа сразу открывает поиск по приложению, без меню: касание ловит прозрачная кнопка поверх круга.
-        .overlay(alignment: .trailing) {
-            Button { Haptics.tap(); search = true } label: {
-                Color.clear.frame(width: 48, height: 48).contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Поиск"))
         }
     }
 
@@ -136,7 +132,8 @@ struct MaketCapabilitiesView: View {
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                 }
                 Button { Haptics.tap(); go(item.target) } label: {
-                    MaketCapabilityRow(symbol: item.symbol, title: item.title.tr, subtitle: subtitle(item), count: count(item.target))
+                    MaketCapabilityRow(symbol: item.symbol, title: item.title.tr, subtitle: subtitle(item), count: nil,
+                                       price: price(item.target))
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -166,6 +163,30 @@ struct MaketCapabilitiesView: View {
         case .money: return MoneyHubSection.allCases.count + 1
         // «Экспорт и отправка»: смета, таблица, чертежи, DXF, 3D‑модель, акт
         case .export: return ExportSendSheet.Format.allCases.count
+        }
+    }
+
+    /// Цена раздела до нажатия, теми же чипами, что в «Все функции»: бесплатное — «бесплатно», платное — кредиты из прайса
+    /// сервера (`MaketPrice`, `FeatureCatalog`). nil — цена ещё не пришла; строка тогда без чипа.
+    private func price(_ target: MaketCapabilityGroup.Target) -> CatalogPriceLabel? {
+        let free: CatalogPriceLabel? = FeatureCatalog.label(.free, billing: billing)
+        switch target {
+        case .measure:
+            // Скан и рулетка — бесплатно, платный только план по фото: чип короткий, чтобы влезал рядом с «Открыть».
+            guard let credits = MaketPrice.credits(.planPhoto), credits > 0 else { return free }
+            let text: String = String(format: "план по фото %lld кр.".tr, credits)
+            return CatalogPriceLabel(text: text, spoken: text, style: .credits)
+        case .design:
+            guard let credits = MaketPrice.credits(.photoDesign), credits > 0 else { return free }
+            let text: String = String(format: "от %lld кр.".tr, credits)
+            return CatalogPriceLabel(text: text, spoken: text, style: .credits)
+        case .works, .money:
+            // Сами разделы бесплатны; кредиты — только за разбор фото (проверка работ, чеки): «4 кр. за фото».
+            guard let photo = FeatureCatalog.label(.kinds(["vision"]), billing: billing), photo.style == .credits else { return free }
+            let text: String = String(format: "%@ за фото".tr, photo.text)
+            return CatalogPriceLabel(text: text, spoken: text, style: .credits)
+        case .calculators, .export:
+            return free
         }
     }
 
@@ -224,7 +245,8 @@ struct MaketCapabilitiesView: View {
             .buttonStyle(PremiumPressStyle())
             Rectangle().fill(Theme.hairline).frame(height: 1)
             Button { Haptics.tap(); tiles = true } label: {
-                MaketCapabilityRow(symbol: "square.grid.3x3", title: "Калькулятор плитки".tr, subtitle: "по обмеру · бесплатно".tr, count: nil)
+                MaketCapabilityRow(symbol: "square.grid.3x3", title: "Калькулятор плитки".tr, subtitle: "по обмеру".tr, count: nil,
+                                   price: FeatureCatalog.label(.free, billing: billing))
             }
             .buttonStyle(PremiumPressStyle())
         }
@@ -280,34 +302,58 @@ private struct MaketHelpCard<Icon: View>: View {
     }
 }
 
-/// Строка «Что хотите сделать?»: плитка 42 со значком, название 15.5/650 и подпись 12.5/500, справа число и шеврон.
+/// Строка «Что хотите сделать?»: плитка 42 со значком, название 15.5/650, что внутри — одной строкой 12.5/500,
+/// под ней цена чипом (как в «Все функции»); справа — подписанная кнопка «Открыть» (касание всей строки делает то же).
 private struct MaketCapabilityRow: View {
     let symbol: String
     /// Уже переведены.
     let title: String
     let subtitle: String
     let count: Int?
+    var price: CatalogPriceLabel? = nil
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(NikaInk.accentInk)
                 .frame(width: 42, height: 42)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(NikaInk.font(15.5, NikaInk.w650)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(subtitle).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            HStack(spacing: 2) {
-                if let count {
-                    Text(verbatim: String(count)).font(NikaInk.font(13, NikaInk.w650)).monospacedDigit()
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title).font(NikaInk.font(15.5, NikaInk.w650)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                    if let count {
+                        Text(verbatim: String(count)).font(NikaInk.font(13, NikaInk.w650)).monospacedDigit()
+                            .foregroundStyle(Theme.muted)
+                    }
                 }
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).frame(width: 16, height: 16)
+                Text(subtitle).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let price {
+                    CatalogPriceChip(label: price)
+                }
             }
-            .foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            openLabel
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
+    }
+
+    /// «Открыть →» капсулой: видно, что строка — кнопка и куда она ведёт.
+    private var openLabel: some View {
+        HStack(spacing: 3) {
+            Text("Открыть")
+            Image(systemName: "arrow.right").font(.caption2.weight(.bold))
+        }
+        .font(.footnote.weight(.bold))
+        .foregroundStyle(Theme.onAccent)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(Theme.accentGradient, in: Capsule())
+        .accessibilityHidden(true)
     }
 }
 
