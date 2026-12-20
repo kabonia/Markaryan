@@ -228,6 +228,11 @@ private struct MoneyHubLinks: View {
     private let showsEstimateTools = true
     @State private var explainPrices = false
 
+    /// «Мои расчёты»: «Пока пусто» или «Сохранено: N».
+    private var calculationsDetail: String {
+        store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + String(store.calculations.count)
+    }
+
     var body: some View {
         // Было: 13 одинаковых плиток подряд. Стало: три группы по задаче — «посчитать», «проверить и учесть»,
         // «справочно» (строками), у платных — цена до нажатия.
@@ -288,7 +293,7 @@ private struct MoneyHubLinks: View {
                     if showsEstimateTools {
                         NavigationLink { CalculationHistoryView() } label: {
                             MaketActionRowLabel(symbol: "clock.arrow.circlepath", title: "Мои расчёты",
-                                                detail: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)",
+                                                detail: calculationsDetail,
                                                 palette: .amber, separator: true)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.98))

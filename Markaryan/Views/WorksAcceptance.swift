@@ -899,6 +899,21 @@ struct AcceptanceActView: View {
 
     private var act: RoomAcceptanceAct? { store.objectWorks.acts.first { $0.id == actID } }
 
+    /// Шаг акта: 0 — проверить состав, 1 — подписи, 2 — отправка.
+    private static func step(_ act: RoomAcceptanceAct) -> Int {
+        if act.signedByBoth { return 2 }
+        return (act.ownerSignature != nil || act.executorSignature != nil) ? 1 : 0
+    }
+
+    /// Что сделать сейчас — под полосой шагов.
+    private static func stepHint(_ act: RoomAcceptanceAct) -> String {
+        switch step(act) {
+        case 2: return "отправьте акт мастеру и отметьте оплату этапа в «Деньгах»"
+        case 1: return "осталась вторая подпись — ниже"
+        default: return "проверьте работы, исполнителя и итог — затем подпишите ниже"
+        }
+    }
+
     var body: some View {
         if let act { content(act) } else { Text("Акт удалён").foregroundStyle(Theme.muted) }
     }
@@ -916,11 +931,7 @@ struct AcceptanceActView: View {
                         dismiss()
                     } label: { Label("Удалить акт", systemImage: "trash") }
                 }
-                StepsBar(steps: ["Проверьте состав", "Подписи", "Отправка"],
-                         current: act.signedByBoth ? 2 : ((act.ownerSignature != nil || act.executorSignature != nil) ? 1 : 0),
-                         hint: act.signedByBoth ? "отправьте акт мастеру и отметьте оплату этапа в «Деньгах»"
-                             : ((act.ownerSignature != nil || act.executorSignature != nil) ? "осталась вторая подпись — ниже"
-                                : "проверьте работы, исполнителя и итог — затем подпишите ниже"))
+                StepsBar(steps: ["Проверьте состав", "Подписи", "Отправка"], current: Self.step(act), hint: Self.stepHint(act))
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Акт приёмки работ").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text([act.room, store.projectDisplayName, act.date.formatted(.dateTime.day().month(.abbreviated))].joined(separator: " · "))
