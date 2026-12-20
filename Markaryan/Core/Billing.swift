@@ -471,20 +471,29 @@ struct BillingView: View {
         .shadow(color: Theme.accent.opacity(0.28), radius: 22, y: 14)
     }
 
-    /// Что даёт оплата: три главные платные функции объёмными плитками.
+    /// Что даёт оплата: три главные платные функции объёмными плитками — с ценой одной задачи под названием.
     private var perksStrip: some View {
-        HStack(alignment: .top, spacing: 10) {
-            perk("photo.fill", .violet, "Визуализация")
-            perk("doc.text.fill", .blue, "Смета по документам")
-            perk("house.lodge.fill", .green, "Макет дома снаружи")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                Text("За что платят кредитами").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                    .textCase(.uppercase)
+                MaketInfoButton("Что такое кредиты",
+                                text: "Кредиты — внутренняя валюта приложения. Ими платят только за работу ИИ: визуализации, сметы по документам, макет дома по фото. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.")
+            }
+            HStack(alignment: .top, spacing: 10) {
+                perk("photo.fill", .violet, "Визуализация", kind: "imageEdit")
+                perk("doc.text.fill", .blue, "Смета по документам", kind: "smeta")
+                perk("house.lodge.fill", .green, "Макет дома снаружи", kind: "houseScan")
+            }
         }
     }
 
-    private func perk(_ icon: String, _ palette: IconPalette, _ title: String) -> some View {
-        VStack(spacing: 8) {
+    private func perk(_ icon: String, _ palette: IconPalette, _ title: String, kind: String) -> some View {
+        VStack(spacing: 6) {
             GradientIconTile(icon, palette: palette, size: 46)
             Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+            HubPriceCaption(kind: kind)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14).padding(.horizontal, 6)
@@ -559,7 +568,15 @@ struct BillingView: View {
 
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+            HStack(spacing: 4) {
+                Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                MaketInfoButton("Подписка, кредиты или пакет",
+                                text: "Подписка — каждый месяц на баланс приходят кредиты, отменить можно в настройках Apple ID. Кредиты — разовая покупка на любые платные функции. Пакет — готовые задачи одной функции (например, визуализации): тратится раньше кредитов.")
+            }
+            if !billing.storeProducts.isEmpty {
+                Text("Выберите вариант — внизу кнопка покупки с ценой.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
             if billing.storeProducts.isEmpty {
                 if billing.offersState == .failed {
                     // Тайм-аут, ошибка или App Store вернул пустой список — не вечная загрузка, а понятный итог и «Повторить».
@@ -638,6 +655,8 @@ struct BillingView: View {
                     Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                     Text(item?.includesShown ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
                         .multilineTextAlignment(.leading)
+                    Text(purposeLine(product, item: item)).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if let trial = trialLine(product) {
                         Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
                     }
@@ -664,6 +683,21 @@ struct BillingView: View {
         .buttonStyle(PremiumCardPressStyle())
         .disabled(billing.busy)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// «Что это даёт» под составом предложения: чем подписка отличается от кредитов и пакета и на сколько визуализаций
+    /// примерно хватит кредитов (по цене одного кадра с сервера).
+    private func purposeLine(_ product: Product, item: BillingMe.Item?) -> String {
+        if item?.grants != nil {
+            return "Готовые задачи одной функции — тратятся раньше кредитов; если ИИ не справился, задача вернётся.".tr
+        }
+        let base: String = product.subscription != nil
+            ? "Кредиты приходят каждый месяц — на любые платные функции.".tr
+            : "Разовая покупка — кредиты на любые платные функции.".tr
+        if let credits = item?.credits, credits > 0, let frame = billing.credits(for: "imageEdit"), frame > 0 {
+            return base + " " + String(format: "Это ≈ %lld визуализаций.".tr, credits / frame)
+        }
+        return base
     }
 
     // MARK: Подписка: период, пробный период, ссылки (требования App Store к экрану подписки)

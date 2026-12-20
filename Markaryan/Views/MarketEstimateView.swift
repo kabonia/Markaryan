@@ -311,6 +311,8 @@ struct MarketEstimateView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var budgetDone = false
+    /// «Закупка объекта» из блока «Что дальше».
+    @State private var openShopping = false
     /// Ключ платного запроса: повтор после обрыва связи вернёт тот же ответ без второго списания.
     @State private var requestKey = UUID().uuidString
 
@@ -357,6 +359,9 @@ struct MarketEstimateView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else {
                     if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
+                    // Что получите — до нажатия: что ищем, сколько ждать и сколько стоит.
+                    Text("Найдём цены материалов и работ для этой комнаты в магазинах и у мастеров вашего города: обычную цену и вилку, со ссылками на источники. Обычно 15–40 секунд.")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
                     PaidNote(kind: "priceEstimate25")
                 }
@@ -367,6 +372,7 @@ struct MarketEstimateView: View {
         .screenBackground()
         .navigationTitle("Смета по рынку").helperScreen("Смета дизайн‑проекта по рынку", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openShopping) { ShoppingListView() }
         // Платный расчёт — только по кнопке; готовая смета этого дизайна открывается сразу, без нового списания.
         .task { if estimate == nil { estimate = MarketEstimateCache.load(proposal.id) } }
     }
@@ -386,12 +392,13 @@ struct MarketEstimateView: View {
     /// Куда идти со сметой дальше: бюджет объекта, закупка, отправить.
     private func nextSteps(_ estimate: MarketEstimate) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Что дальше")
-            HStack(spacing: 10) {
-                Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }
-                NavigationLink { ShoppingListView() } label: { SecondaryActionLabel(title: "Закупка объекта", icon: "cart") }
-            }
-            .buttonStyle(PremiumPressStyle())
+            // «Что дальше» — шаги с пояснением: бюджет объекта и закупка.
+            MaketNextSteps([
+                MaketNextStep(symbol: "chart.pie", title: "В бюджет объекта",
+                              detail: "Сумма комнаты — строкой в бюджет: видно план и сколько потрачено.") { toBudget() },
+                MaketNextStep(symbol: "cart", title: "Закупка объекта",
+                              detail: "Список покупок: что и сколько купить.") { openShopping = true }
+            ], prominent: false)
             if budgetDone {
                 Label("Смета добавлена в бюджет объекта — смотрите во вкладке «Проект».", systemImage: "checkmark.circle.fill")
                     .font(.caption).foregroundStyle(Theme.success)
@@ -408,8 +415,11 @@ struct MarketEstimateView: View {
             // Сохранённая смета не обновляется сама: свежие цены — новым (платным) расчётом, по кнопке.
             Button { Task { await load() } } label: {
                 Label("Пересчитать по свежим ценам".tr, systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
             }
             .disabled(loading)
+            // Пересчёт — платный, как и первый расчёт: цена до нажатия.
+            PaidNote(kind: "priceEstimate25")
             if loading { ProgressView().frame(maxWidth: .infinity) }
             if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }

@@ -200,6 +200,9 @@ struct ProposalExportSheet: View {
                 }
             }
             .padding(.vertical, 4)
+        } footer: {
+            // Что делать на этом длинном экране: обязательное — одно, остальное по желанию; кнопка — внизу.
+            Text("КП формируется бесплатно. Достаточно заказчика и срока — остальное можно оставить как есть. Кнопка «Сформировать PDF» — в самом низу.")
         }
     }
 
@@ -346,7 +349,8 @@ struct ProposalExportSheet: View {
     private var actionSection: some View {
         Section {
             PrimaryButton(title: generating ? "Готовлю PDF…" : "Сформировать PDF", icon: "doc.richtext") { makePDF() }
-                .disabled(!canExport)
+                .disabled(generating)
+                .maketDisabled(exportBlockReason, dims: false)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             Button { makeCSV() } label: { SecondaryActionLabel(title: "Таблица Excel (CSV)", icon: "tablecells") }
@@ -356,6 +360,13 @@ struct ProposalExportSheet: View {
                 .listRowInsets(EdgeInsets())
             if failed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.footnote).foregroundStyle(Theme.danger).listRowBackground(Color.clear) }
         }
+    }
+
+    /// Почему КП нельзя сформировать — простыми словами (nil — можно или уже готовится).
+    private var exportBlockReason: String? {
+        if details.number.trimmingCharacters(in: .whitespaces).isEmpty { return "Впишите номер КП в разделе «Предложение»." }
+        if !stagesOK { return "Сумма этапов оплаты должна быть 100 % — поправьте «Этапы оплаты»." }
+        return nil
     }
 
     /// PDF рисуется в фоне (две проходки — для «стр. N из M»), экран не замирает; результат — на главном потоке.

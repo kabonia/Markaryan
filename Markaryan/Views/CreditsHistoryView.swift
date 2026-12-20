@@ -39,6 +39,10 @@ struct CreditsHistoryView: View {
                 CreditsSummaryCard(balance: demo == nil ? billing.me?.credits : 240, month: monthTotals)
                     .appearStagger(index: 0)
                 filterChips
+                // Что в выбранном разделе — строкой под фильтрами (у «ИИ» и «Оплаченных» пояснение уже стоит ниже).
+                if !showArchive, let caption = filterCaption {
+                    Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
                 if showArchive { archiveSection } else { historySection }
                 Button { Haptics.tap(); complain = true } label: {
                     HStack(spacing: 12) {
@@ -125,6 +129,17 @@ struct CreditsHistoryView: View {
             .padding(.vertical, 2)
         }
         .scrollClipDisabled()
+    }
+
+    /// Пояснение к выбранному фильтру; nil — пояснение уже есть ниже.
+    private var filterCaption: String? {
+        switch filter {
+        case .all: return "Все списания, возвраты и покупки кредитов — по дням."
+        case .ai: return nil
+        case .running: return "Задачи, которые ещё считаются. Если не получится — кредиты вернутся сами."
+        case .refunds: return "Что вернули: задача не удалась или вышла дешевле оценки."
+        case .purchases: return "Купленные кредиты, пакеты и подписка."
+        }
     }
 
     // MARK: История
@@ -578,8 +593,15 @@ private struct PaidArchiveRow: View {
                 ShareLink(items: PaidArchive.files(item)) { Label("Поделиться", systemImage: "square.and.arrow.up") }
                 Button(role: .destructive, action: onDelete) { Label("Удалить навсегда", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Theme.muted)
-                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                // Подписанная кнопка вместо безымянного «…»: здесь же «Удалить навсегда».
+                HStack(spacing: 4) {
+                    Image(systemName: "ellipsis").font(.footnote.weight(.bold)).accessibilityHidden(true)
+                    Text("Ещё").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Theme.panelRaised, in: Capsule())
             }
             .accessibilityLabel(Text("Действия"))
         }

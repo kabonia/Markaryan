@@ -169,6 +169,17 @@ struct MoneyMaketHeader: View {
                 } else {
                     Text("Добавьте смету или статьи бюджета — здесь будет видно, идём ли по плану.")
                         .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                    // Пусто — одна явная кнопка «что сделать» (вся карточка и так ведёт в смету, но это не было видно).
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill").accessibilityHidden(true)
+                        Text("Заполнить смету")
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Theme.accentTint, in: Capsule())
                 }
             }
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 26)
@@ -351,8 +362,10 @@ struct PaymentDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 MaketTopBar(title: stage.payee.isEmpty ? stage.title.tr : String(format: "Платёж: %@".tr, stage.payee),
-                            subtitle: stage.title.tr + (stage.due.map { " · " + $0.mwShort } ?? ""), back: { dismiss() }) {
-                    Button { when = true } label: { Label("Когда и кому", systemImage: "calendar") }
+                            subtitle: stage.title.tr + (stage.due.map { " · " + $0.mwShort } ?? ""),
+                            trailingSymbol: "calendar", trailingCaption: "Когда",
+                            trailingAction: { when = true }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
@@ -562,6 +575,8 @@ struct PaymentWhenSheet: View {
 struct ReceiptsMaketView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// «+ Чек» в верхней строке — сразу к скану чека (раньше — меню с одним пунктом).
+    @State private var addReceipt = false
 
     var body: some View {
         let receipts = store.objectMoney.receipts.sorted { ($0.date ?? $0.createdAt) > ($1.date ?? $1.createdAt) }
@@ -569,8 +584,9 @@ struct ReceiptsMaketView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MaketTopBar(title: "Чеки".tr, subtitle: store.projectDisplayName + (total > 0 ? " · " + LiveHomeMoney.short(total) : ""),
-                            trailingSymbol: "plus", back: { dismiss() }) {
-                    NavigationLink { ReceiptScanView() } label: { Label("Добавить чек", systemImage: "qrcode.viewfinder") }
+                            trailingSymbol: "plus", trailingCaption: "Чек",
+                            trailingAction: { addReceipt = true }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 HStack(spacing: 10) {
                     NavigationLink { ReceiptScanView() } label: {
@@ -586,8 +602,10 @@ struct ReceiptsMaketView: View {
                 }
                 .buttonStyle(MaketPressStyle())
                 if receipts.isEmpty {
-                    Text("Чеков пока нет. Фото чека и его данные хранятся в объекте — их видят участники объекта.")
+                    Text("Чеков пока нет. Выберите выше, какой у вас чек. Фото чека и его данные хранятся в объекте — их видят участники объекта.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
+                } else {
+                    MaketHint("Чтобы убрать чек из списка, нажмите на него и подержите.", key: "receipts.remove")
                 }
                 ForEach(receipts) { receipt in
                     HStack(spacing: 12) {
@@ -621,6 +639,7 @@ struct ReceiptsMaketView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Чеки")
+        .navigationDestination(isPresented: $addReceipt) { ReceiptScanView() }
     }
 
     private func addTile<Price: View>(symbol: String, title: String, subtitle: String, @ViewBuilder price: () -> Price) -> some View {
@@ -663,14 +682,15 @@ struct PurchaseMaketView: View {
                             subtitle: all.isEmpty ? store.projectDisplayName
                                 : String(format: "Куплено: %lld из %lld".tr, bought.count, all.count)
                                     + (totals.map { $0.planned > 0 ? " · " + LiveHomeMoney.short($0.planned) : "" } ?? ""),
-                            trailingSymbol: "cart", back: { dismiss() }) {
-                    Button { openList = true } label: { Label("Список покупок", systemImage: "cart") }
+                            trailingSymbol: "cart", trailingCaption: "Список",
+                            trailingAction: { openList = true }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 if all.isEmpty {
                     VStack(spacing: 12) {
                         MaketIcon(asset: "i3d_cart", symbol: "cart", size: 84)
                         Text("Списка покупок пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                        Text("Соберите его из сметы: материалы по мешкам и коробкам — или добавьте вручную.")
+                        Text("Соберите его из сметы: материалы по мешкам и коробкам — или добавьте вручную. Кнопка «Список покупок» — внизу.")
                             .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)

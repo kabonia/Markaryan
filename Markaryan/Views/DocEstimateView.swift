@@ -4,9 +4,13 @@ import UniformTypeIdentifiers
 
 // MARK: - Hub: new estimate, jobs in progress, saved estimates
 
+/// Пояснение к «АР, КР, ТЗ» — для кнопки «i» на экранах сметы по документам.
+private let docTermsText = "АР — архитектурные решения: планы этажей с размерами, разрезы, фасады, ведомости отделки и проёмов. КР — конструктивные решения: фундамент, стены, перекрытия, арматура. ТЗ — техническое задание: список работ своими словами. Подойдёт и готовая смета подрядчика в Excel."
+
 struct DocEstimateHubView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var center = DocEstimateCenter.shared
+    @ObservedObject private var billing = BillingCenter.shared
 
     var body: some View {
         ScrollView {
@@ -43,6 +47,15 @@ struct DocEstimateHubView: View {
                     .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
                 }
                 .buttonStyle(PremiumCardPressStyle())
+                // Цена — до нажатия: сколько стоит смета и что точную цену покажем перед запуском.
+                if billing.credits(for: "smeta") != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PaidNote(kind: "smeta")
+                        Text(billing.smetaByContent ? "Точную цену покажем перед запуском — по числу позиций. До «Запустить» ничего не списывается."
+                             : "Если ИИ не справился — кредиты вернутся сами.")
+                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 if !center.running.isEmpty {
                     SectionHeader("Считается")
@@ -71,12 +84,16 @@ struct DocEstimateHubView: View {
                         }
                     }
                     .softCard()
+                    MaketHint("Чтобы удалить смету, нажмите на неё и подержите.", key: "docEstimate.delete")
                 }
                 if center.saved.count >= 2 {
                     NavigationLink { DocEstimateCompareView() } label: { SecondaryActionLabel(title: "Сравнить две сметы", icon: "arrow.left.arrow.right") }
                         .buttonStyle(PremiumPressStyle())
                 }
-                InfoNote(text: "Точность зависит от документов: чем полнее АР и КР (планы с размерами, разрезы, спецификации, ведомости отделки и проёмов), тем точнее объёмы. Каждая цифра в смете — с формулой или ссылкой на лист.")
+                HStack(alignment: .top, spacing: 2) {
+                    InfoNote(text: "Точность зависит от документов: чем полнее АР и КР (планы с размерами, разрезы, спецификации, ведомости отделки и проёмов), тем точнее объёмы. Каждая цифра в смете — с формулой или ссылкой на лист.")
+                    MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
+                }
             }
             .padding(20)
             .readableWidth()
@@ -191,7 +208,11 @@ struct DocEstimateNewView: View {
                 }
                 .padding(12).softCard(radius: 18)
 
-                SectionHeader("Документы").padding(.top, 6)
+                HStack(alignment: .center, spacing: 2) {
+                    SectionHeader("Документы")
+                    MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
+                }
+                .padding(.top, 6)
                 ForEach(rows: $docs) { $doc in
                     HStack(spacing: 12) {
                         Group {
@@ -272,7 +293,8 @@ struct DocEstimateNewView: View {
                         .frame(maxWidth: .infinity).padding(16)
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await count() } }
-                        .disabled(!canStart).opacity(canStart ? 1 : 0.5)
+                        .opacity(canStart ? 1 : 0.5)
+                        .maketDisabled(canStart ? nil : "Загрузите документ или опишите работы текстом.", dims: false)
                     priceNote
                 }
             }
@@ -549,6 +571,8 @@ struct DocEstimateResultView: View {
     @State private var moreOpen = false
     @State private var appeared = false
     @State private var exportFailed = false
+    /// «График и риски» из блока «Что дальше».
+    @State private var riskOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Кто что покупает, договор и поставки этой сметы (Documents/doc-estimates/smeta/<id>.json).
     /// Одна модель на смету: та же смета, открытая в другой вкладке, видит те же правки.
@@ -563,6 +587,7 @@ struct DocEstimateResultView: View {
     private var t: DocTotals { result.totals.typical }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
@@ -576,6 +601,7 @@ struct DocEstimateResultView: View {
                 PillSegmented(selection: $tab, segments: [PillSegment("Смета", value: 0, icon: "list.bullet.rectangle"),
                                                           PillSegment("Закупка", value: 1, icon: "cart"),
                                                           PillSegment("Откуда цифры", value: 2, icon: "ruler")], style: .neutral)
+                    .id("estimateTabs")
                 Group {
                     switch tab {
                     case 0: sectionsList
@@ -587,23 +613,32 @@ struct DocEstimateResultView: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.88), value: tab)
                 exportRow
                 DocCrewCard(result: result)
-                SectionHeader("Что дальше").padding(.top, 6)
-                EstimateToObjectButtons(result: result)
-                NavigationLink { ContractRiskView(result: result, model: workspace) } label: {
-                    SecondaryActionLabel(title: "График и риски", icon: "calendar.badge.exclamationmark")
+                // «Что дальше» — следующие шаги по готовой смете: закупка, график и риски, перенос в объект.
+                MaketNextSteps([
+                    MaketNextStep(symbol: "cart", title: "Закупка по смете", detail: "Что и сколько купить — материалы из этой сметы.") {
+                        withAnimation(.snappy) { tab = 1; proxy.scrollTo("estimateTabs", anchor: .top) }
+                    },
+                    MaketNextStep(symbol: "calendar.badge.exclamationmark", title: "График и риски",
+                                  detail: "Сроки по разделам и что проверить в договоре.") { riskOpen = true }
+                ], prominent: false)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Перенести в объект").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    EstimateToObjectButtons(result: result)
                 }
-                .buttonStyle(PremiumPressStyle())
                 moreActions
             }
             .padding(20)
             .readableWidth()
         }
+        }
         .screenBackground()
+        .navigationDestination(isPresented: $riskOpen) { ContractRiskView(result: result, model: workspace) }
         .navigationTitle(result.title.tr).helperScreen("Смета по документам: \(result.title)", details: "Итого \(CalculationEngine.money(t.total)); разделы: " + result.sections.map { "\($0.title) \(CalculationEngine.money($0.total))" }.joined(separator: "; "))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { proposalOpen = true } label: { Image(systemName: "square.and.arrow.up") }
+                // Подписанная кнопка вместо безымянного значка «поделиться».
+                Button { proposalOpen = true } label: { Label("КП", systemImage: "square.and.arrow.up").labelStyle(.titleAndIcon) }
                     .accessibilityLabel("КП в PDF")
             }
         }
@@ -732,21 +767,25 @@ struct DocEstimateResultView: View {
     private var exportRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             PrimaryButton(title: "Отправить смету в PDF", icon: "square.and.arrow.up") { proposalOpen = true }
-            HStack(spacing: 10) {
-                Button { share(DocEstimateExport.csv(result)) } label: { SecondaryActionLabel(title: "Excel (CSV)", icon: "tablecells") }
-                    .buttonStyle(PremiumPressStyle())
-                Menu {
-                    Button { share(DocEstimateExport.pdf(result)) } label: { Label("Смета PDF — таблица с ценами", systemImage: "doc.richtext") }
-                    Button { share(DocEstimateExport.pdf(result, showPrices: false)) } label: { Label("Объём работ без цен (PDF)", systemImage: "list.bullet.rectangle") }
-                    ShareLink(item: DocEstimateExport.scopeText(result)) { Label("Объём работ текстом", systemImage: "text.alignleft") }
-                } label: {
-                    SecondaryActionLabel(title: "Экспорт", icon: "ellipsis.circle")
+            Text("КП — коммерческое предложение для заказчика: итог, разделы и сроки.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            // Другие форматы — строками с пояснением, а не в меню «…».
+            MaketActionGroup {
+                MaketActionRow(symbol: "tablecells", title: "Таблица Excel", detail: "Открывается в Excel, Numbers и Google Таблицах.",
+                               value: "CSV", palette: .green, separator: true) { share(DocEstimateExport.csv(result)) }
+                MaketActionRow(symbol: "doc.richtext", title: "Смета PDF", detail: "Таблица с ценами по каждой позиции.",
+                               value: "PDF", palette: .blue, separator: true) { share(DocEstimateExport.pdf(result)) }
+                MaketActionRow(symbol: "list.bullet.rectangle", title: "Объём работ без цен",
+                               detail: "Чтобы мастер назвал свою цену.", value: "PDF", palette: .teal, separator: true) {
+                    share(DocEstimateExport.pdf(result, showPrices: false))
                 }
-                .buttonStyle(PremiumPressStyle())
+                ShareLink(item: DocEstimateExport.scopeText(result)) {
+                    MaketActionRowLabel(symbol: "text.alignleft", title: "Объём работ текстом",
+                                        detail: "Отправить в мессенджер одним сообщением.", palette: .amber)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             if exportFailed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.caption).foregroundStyle(Theme.danger) }
-            Text("КП — коммерческое предложение для заказчика. Таблица открывается в Excel, Numbers и Google Таблицах. «Объём работ без цен» — чтобы мастер назвал свою цену.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 

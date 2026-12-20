@@ -107,7 +107,7 @@ struct CalculatorsContent: View {
     private var toolsGrid: some View {
         LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
             NavigationLink { DocEstimateHubView() } label: {
-                CompactEstimateCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", caption: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", palette: .blue)
+                CompactEstimateCard(icon: "doc.text.magnifyingglass", title: "Смета по документам", caption: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", palette: .blue, priceKind: "smeta")
             }
             NavigationLink { FullEstimateHubView() } label: {
                 CompactEstimateCard(icon: "house.and.flag.fill", title: "Полная смета объекта", caption: "Дом, навес, ангар, забор — с техникой и доставкой", palette: .green)
@@ -116,7 +116,7 @@ struct CalculatorsContent: View {
                 CompactEstimateCard(icon: "clock.arrow.circlepath", title: "Мои расчёты", caption: store.calculations.isEmpty ? "Пока пусто" : "Сохранено: \(store.calculations.count)", palette: .amber)
             }
             NavigationLink { PhotoCountView() } label: {
-                CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски", palette: .pink)
+                CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски", palette: .pink, priceKind: "vision")
             }
             NavigationLink { WorksPriceListView() } label: {
                 CompactEstimateCard(icon: "list.bullet.rectangle", title: "Прайс работ", caption: "Цены за работу, без материалов — и ваши цены", palette: .violet)
@@ -256,6 +256,8 @@ struct CompactEstimateCard: View {
     let title: String
     let caption: String
     var palette: IconPalette = .green
+    /// Ключ цены платной функции («smeta», «vision») — цена под подписью до нажатия; nil — без цены.
+    var priceKind: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -263,6 +265,7 @@ struct CompactEstimateCard: View {
             Spacer(minLength: 2)
             Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).lineLimit(2)
             Text(caption.tr).font(.captionSmall).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).lineLimit(2)
+            if let priceKind { HubPriceCaption(kind: priceKind) }
         }
         .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
         .padding(15)
@@ -276,6 +279,8 @@ struct ApartmentEstimateHubView: View {
 
     @State private var openingsOpen = false
     @State private var budgetMessage: String?
+    /// «График работ» из блока «Что дальше».
+    @State private var openSchedule = false
 
     private var designed: [FloorPlan] { store.floorPlans.filter { !$0.proposals.isEmpty } }
     private var plain: [FloorPlan] { store.floorPlans.filter { $0.proposals.isEmpty } }
@@ -300,6 +305,12 @@ struct ApartmentEstimateHubView: View {
                 if !designed.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionHeader("Комнаты с дизайном")
+                        // Что будет по нажатию и сколько стоит — до нажатия (готовая смета комнаты открывается без нового списания).
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Нажмите комнату — найдём рыночные цены материалов и работ. Готовая смета открывается без новой оплаты.")
+                                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            HubPriceCaption(kind: "priceEstimate25")
+                        }
                         ForEach(Array(designed.enumerated()), id: \.element.id) { index, plan in
                             if let proposal = plan.proposals.last {
                                 NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
@@ -343,6 +354,10 @@ struct ApartmentEstimateHubView: View {
         .screenBackground()
         .navigationTitle("Смета квартиры").navigationBarTitleDisplayMode(.inline)
         .helperScreen("Смета квартиры")
+        .navigationDestination(isPresented: $openSchedule) {
+            WorkScheduleView(estimate: StudioEstimate.make(roomInputs, options: store.studioEstimateOptions()),
+                             title: store.projectDisplayName, savesSettings: store.activeProjectID != nil)
+        }
         .sheet(isPresented: $openingsOpen) { OpeningsListView(plans: store.floorPlans) }
         .alert("Бюджет проекта", isPresented: Binding(get: { budgetMessage != nil }, set: { if !$0 { budgetMessage = nil } })) {
             Button("Понятно") { budgetMessage = nil }
@@ -360,27 +375,28 @@ struct ApartmentEstimateHubView: View {
             EstimateHintsCard(rooms: rooms, estimate: estimate, openings: { openingsOpen = true })
             EstimateBreakdownCard(estimate: estimate, plans: store.floorPlans)
             TierCompareCard(rooms: rooms)
-            if estimate.works > 0 {
-                NavigationLink {
-                    WorkScheduleView(estimate: estimate, title: store.projectDisplayName, savesSettings: store.activeProjectID != nil)
-                } label: {
-                    SecondaryActionLabel(title: "График работ", icon: "calendar")
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
-            if store.activeProjectID != nil {
-                Button {
-                    let count = store.applyStudioEstimateToBudget(estimate)
-                    Haptics.success()
-                    budgetMessage = String(format: "Бюджет обновлён, статей: %lld".tr, count)
-                } label: {
-                    SecondaryActionLabel(title: "Перенести в бюджет объекта", icon: "chart.bar.doc.horizontal")
-                }
-                .buttonStyle(PremiumPressStyle())
-            }
+            // «Что дальше» по готовой смете: график работ и перенос в бюджет — с пояснением, что даёт каждый шаг.
+            MaketNextSteps(nextSteps(estimate), prominent: false)
             Text("Ориентир 2026 по ценам вашего региона; ваши цены из «Моего прайса» — вместо ориентира. Материалы и мебель — по дизайну комнат.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func nextSteps(_ estimate: StudioEstimate) -> [MaketNextStep] {
+        var steps: [MaketNextStep] = []
+        if estimate.works > 0 {
+            steps.append(MaketNextStep(symbol: "calendar", title: "График работ",
+                                       detail: "Что за чем делать и сколько дней займёт каждый этап.") { openSchedule = true })
+        }
+        if store.activeProjectID != nil {
+            steps.append(MaketNextStep(symbol: "chart.bar.doc.horizontal", title: "Перенести в бюджет объекта",
+                                       detail: "Суммы сметы станут планом в «Деньгах» — будет видно перерасход.") {
+                let count = store.applyStudioEstimateToBudget(estimate)
+                Haptics.success()
+                budgetMessage = String(format: "Бюджет обновлён, статей: %lld".tr, count)
+            })
+        }
+        return steps
     }
 
     private var emptyState: some View {

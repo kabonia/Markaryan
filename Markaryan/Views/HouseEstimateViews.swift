@@ -391,12 +391,14 @@ struct HouseEstimateParamsView: View {
                     HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Считаем объёмы и цены…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
                         .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
                 } else {
+                    // Два пути расчёта — с пояснением и ценой: обычная смета бесплатно, ИИ‑сметчик — платно, цена до запуска.
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .disabled(!canCalculate).opacity(canCalculate ? 1 : 0.5)
-                    Button { Task { await sendToAI() } } label: {
-                        SecondaryActionLabel(title: aiSent ? "Отправлено ИИ‑сметчику" : "Точный расчёт ИИ‑сметчиком", icon: "doc.text.magnifyingglass")
+                        .opacity(canCalculate ? 1 : 0.5)
+                        .maketDisabled(blockReason, dims: false)
+                    if canCalculate {
+                        Label("Бесплатно · по ценам вашего города", systemImage: "gift.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
                     }
-                    .buttonStyle(PremiumPressStyle()).disabled(!canCalculate || aiSent || sendingAI)
                     aiNote
                     if let lastResult, result == nil { HouseCrewSection(result: lastResult, title: houseTitle) { result = lastResult } }
                 }
@@ -431,10 +433,21 @@ struct HouseEstimateParamsView: View {
             NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть «Смета по документам»", icon: "doc.text") }
                 .buttonStyle(PremiumPressStyle())
         } else {
-            Text("ИИ‑сметчик пересчитает дом по описанию с поиском цен под ваш объект. Готово через 10–30 минут — результат появится в «Смета по документам».")
-                .font(.caption).foregroundStyle(Theme.muted)
-            PaidNote(kind: "smeta")
+            MaketChoiceCard(symbol: "doc.text.magnifyingglass", title: "Точный расчёт ИИ‑сметчиком",
+                            detail: "Пересчитает дом по описанию с поиском цен под ваш объект. Готово через 10–30 минут — в «Смета по документам». Точную цену покажем до запуска.",
+                            badge: "ИИ", badgeKind: .assistant,
+                            disabledReason: sendingAI ? "Считаем позиции и цену…" : blockReason,
+                            priceKind: "smeta", palette: .blue) {
+                Task { await sendToAI() }
+            }
         }
+    }
+
+    /// Почему расчёт недоступен — простыми словами; nil — можно считать.
+    private var blockReason: String? {
+        if p.needsRigidBase { return "Под эти стены нужен другой фундамент — смотрите подсказку в «Фундаменте»." }
+        if !canCalculate { return "Впишите длину и ширину дома — от 4 м." }
+        return nil
     }
 
     private var areaLine: String {

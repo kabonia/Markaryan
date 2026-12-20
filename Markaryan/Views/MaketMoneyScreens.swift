@@ -22,10 +22,12 @@ struct PaymentsMaketView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    MaketTopBar(title: "Платежи".tr, subtitle: store.projectDisplayName + " · " + "работы".tr, trailingSymbol: "plus", back: { dismiss() }) {
-                        Button { withAnimation { proxy.scrollTo("stages", anchor: .top) } } label: {
-                            Label("Этапы и суммы договора", systemImage: "list.number")
-                        }
+                    // Справа — прямой переход к этапам договора с подписью (раньше — «+» с меню из одного пункта).
+                    MaketTopBar(title: "Платежи".tr, subtitle: store.projectDisplayName + " · " + "работы".tr,
+                                trailingSymbol: "list.number", trailingCaption: "Этапы",
+                                trailingAction: { withAnimation { proxy.scrollTo("stages", anchor: .top) } },
+                                back: { dismiss() }) {
+                        EmptyView()
                     }
                     if !store.inObject {
                         InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
@@ -35,6 +37,8 @@ struct PaymentsMaketView: View {
                             Text("Платежей пока нет").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
                             Text("Разбейте договор на этапы: сколько и когда платить, кому — напомним накануне и в день оплаты.")
                                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                            Text("Начните с кнопки «Составить график» ниже.")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
                         }
                         .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                     } else {
@@ -153,12 +157,15 @@ struct SmetaMaketView: View {
         let count = store.budgetItems.filter(\.included).count
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // «Экспорт» — прямо в верхней строке с подписью (раньше — меню из одного пункта и дубль в нижней панели).
                 MaketTopBar(title: "Смета".tr,
                             subtitle: (planned > 0 ? LiveHomeMoney.short(planned) + " · " : "") + String(format: "статей: %lld".tr, count),
-                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
-                    Button { ContactActions.share([exportText()]) } label: { Label("Экспорт", systemImage: "square.and.arrow.up") }
+                            trailingSymbol: "square.and.arrow.up", trailingCaption: "Экспорт",
+                            trailingAction: { ContactActions.share([exportText()]) }, back: { dismiss() }) {
+                    EmptyView()
                 }
-                MWChips(selection: $mode, items: Mode.allCases.map { ($0, $0.title.tr) })
+                // Три режима видны сразу и с пояснением выбранного — вместо чипов, где третий обрезался.
+                MaketModeSwitch(modeChoices, selection: $mode)
                 if planned > 0 {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -226,9 +233,7 @@ struct SmetaMaketView: View {
         .scrollDismissesKeyboard(.immediately)
         .background { MeshBackground() }
         .overlay(alignment: .bottom) {
-            MWFooterBar(primary: "Статья".tr, primaryIcon: "plus", primaryAction: { newItem = true },
-                        secondary: "Экспорт".tr, secondaryIcon: "square.and.arrow.up",
-                        secondaryAction: { ContactActions.share([exportText()]) })
+            MWFooterBar(primary: "Добавить статью".tr, primaryIcon: "plus", primaryAction: { newItem = true })
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
@@ -240,6 +245,18 @@ struct SmetaMaketView: View {
             Button("Добавить") { addItem() }
             Button("Отмена", role: .cancel) { newTitle = ""; newPlan = "" }
         }
+    }
+
+    /// Режимы сметы: короткое слово в переключателе и строка «что здесь».
+    private var modeChoices: [MaketChoice<Mode>] {
+        [
+            MaketChoice(id: Mode.positions, symbol: "list.bullet", title: "Траты",
+                        detail: "Статьи бюджета объекта: план, сколько потрачено и остаток."),
+            MaketChoice(id: Mode.calculators, symbol: "function", title: "Калькуляторы",
+                        detail: "Сколько нужно бетона, плитки, кирпича — бесплатно."),
+            MaketChoice(id: Mode.estimates, symbol: "doc.text", title: "Сметы",
+                        detail: "Готовая смета дома, квартиры или по документам — по ценам вашего города.")
+        ]
     }
 
     private var estimates: some View {

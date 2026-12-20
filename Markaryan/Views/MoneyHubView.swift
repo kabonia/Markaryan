@@ -229,61 +229,82 @@ private struct MoneyHubLinks: View {
     @State private var explainPrices = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Ещё о деньгах")
-            LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                Button { Haptics.tap(); explainPrices = true } label: {
-                    HubLinkTile(icon: "function", palette: .blue, title: "Откуда цифры",
-                                subtitle: "Как считаем цены в вашем городе")
-                }
-                NavigationLink { DocEstimateHubView() } label: {
-                    HubLinkTile(icon: "doc.text.magnifyingglass", palette: .blue, title: "Смета по документам",
-                                subtitle: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", priceKind: "smeta")
-                }
-                NavigationLink { UserMaterialsView() } label: {
-                    HubLinkTile(icon: "photo.on.rectangle.angled", palette: .amber, title: "Сохранённые материалы",
-                                subtitle: "своя плитка, обои и ламинат")
-                }
-                NavigationLink { QuoteCheckView() } label: {
-                    HubLinkTile(icon: "checkmark.shield.fill", palette: .violet, title: "Проверка сметы",
-                                subtitle: "Фото сметы подрядчика → где завышено, переплата и что забыли.", priceKind: "vision")
-                }
-                NavigationLink { ReceiptScanView() } label: {
-                    HubLinkTile(icon: "receipt.fill", palette: .orange, title: "Чек → в траты",
-                                subtitle: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", priceKind: "vision")
-                }
-                NavigationLink { ProjectBudgetTrackerView() } label: {
-                    HubLinkTile(icon: "chart.line.uptrend.xyaxis", palette: .green, title: "Бюджет объекта",
-                                subtitle: "План, факт и остаток по каждому этапу")
-                }
-                if showsEstimateTools {
-                    NavigationLink { HouseEstimateParamsView() } label: {
-                        HubLinkTile(icon: "house.fill", palette: .green, title: "Смета дома",
-                                    subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города")
+        // Было: 13 одинаковых плиток подряд. Стало: три группы по задаче — «посчитать», «проверить и учесть»,
+        // «справочно» (строками), у платных — цена до нажатия.
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Посчитать смету")
+                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                    if showsEstimateTools {
+                        NavigationLink { HouseEstimateParamsView() } label: {
+                            HubLinkTile(icon: "house.fill", palette: .green, title: "Смета дома",
+                                        subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города")
+                        }
+                        NavigationLink { ApartmentEstimateHubView() } label: {
+                            HubLinkTile(icon: "sofa.fill", palette: .violet, title: "Смета квартиры",
+                                        subtitle: "Ремонт по дизайну комнат: материалы и работы по рыночным ценам")
+                        }
                     }
-                    NavigationLink { ApartmentEstimateHubView() } label: {
-                        HubLinkTile(icon: "sofa.fill", palette: .violet, title: "Смета квартиры",
-                                    subtitle: "Ремонт по дизайну комнат: материалы и работы по рыночным ценам")
+                    NavigationLink { DocEstimateHubView() } label: {
+                        HubLinkTile(icon: "doc.text.magnifyingglass", palette: .blue, title: "Смета по документам",
+                                    subtitle: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", priceKind: "smeta")
                     }
-                    NavigationLink { FullEstimateHubView() } label: {
-                        HubLinkTile(icon: "house.and.flag.fill", palette: .green, title: "Полная смета объекта",
-                                    subtitle: "Дом, навес, ангар, забор — с техникой и доставкой")
+                    if showsEstimateTools {
+                        NavigationLink { FullEstimateHubView() } label: {
+                            HubLinkTile(icon: "house.and.flag.fill", palette: .green, title: "Полная смета объекта",
+                                        subtitle: "Дом, навес, ангар, забор — с техникой и доставкой")
+                        }
+                        NavigationLink { PhotoCountView() } label: {
+                            HubLinkTile(icon: "camera.viewfinder", palette: .pink, title: "Счёт по фото",
+                                        subtitle: "Арматура, трубы, доски", priceKind: "vision")
+                        }
                     }
-                    NavigationLink { CalculationHistoryView() } label: {
-                        HubLinkTile(icon: "clock.arrow.circlepath", palette: .amber, title: "Мои расчёты",
-                                    subtitle: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)")
+                }
+                .buttonStyle(PremiumCardPressStyle())
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Проверить и учесть")
+                LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                    NavigationLink { QuoteCheckView() } label: {
+                        HubLinkTile(icon: "checkmark.shield.fill", palette: .violet, title: "Проверка сметы",
+                                    subtitle: "Фото сметы подрядчика → где завышено, переплата и что забыли.", priceKind: "vision")
                     }
-                    NavigationLink { PhotoCountView() } label: {
-                        HubLinkTile(icon: "camera.viewfinder", palette: .pink, title: "Счёт по фото",
-                                    subtitle: "Арматура, трубы, доски", priceKind: "vision")
+                    NavigationLink { ReceiptScanView() } label: {
+                        HubLinkTile(icon: "receipt.fill", palette: .orange, title: "Чек → в траты",
+                                    subtitle: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", priceKind: "vision")
                     }
-                    NavigationLink { WorksPriceListView() } label: {
-                        HubLinkTile(icon: "list.bullet.rectangle", palette: .violet, title: "Прайс работ",
-                                    subtitle: "Цены за работу, без материалов — и ваши цены")
+                    NavigationLink { ProjectBudgetTrackerView() } label: {
+                        HubLinkTile(icon: "chart.line.uptrend.xyaxis", palette: .green, title: "Бюджет объекта",
+                                    subtitle: "План, факт и остаток по каждому этапу")
                     }
+                }
+                .buttonStyle(PremiumCardPressStyle())
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader("Справочно")
+                MaketActionGroup {
+                    MaketActionRow(symbol: "function", title: "Откуда цифры", detail: "Как считаем цены в вашем городе",
+                                   palette: .blue, separator: true) { explainPrices = true }
+                    if showsEstimateTools {
+                        NavigationLink { CalculationHistoryView() } label: {
+                            MaketActionRowLabel(symbol: "clock.arrow.circlepath", title: "Мои расчёты",
+                                                detail: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)",
+                                                palette: .amber, separator: true)
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                        NavigationLink { WorksPriceListView() } label: {
+                            MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Прайс работ",
+                                                detail: "Цены за работу, без материалов — и ваши цены", palette: .violet, separator: true)
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                    }
+                    NavigationLink { UserMaterialsView() } label: {
+                        MaketActionRowLabel(symbol: "photo.on.rectangle.angled", title: "Сохранённые материалы",
+                                            detail: "своя плитка, обои и ламинат", palette: .amber)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .buttonStyle(PremiumCardPressStyle())
         }
         .sheet(isPresented: $explainPrices) { PriceRegionExplainer().environmentObject(store) }
     }
