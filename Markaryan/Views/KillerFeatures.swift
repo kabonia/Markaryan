@@ -94,6 +94,7 @@ struct QuoteCheckView: View {
         }
     }
 
+    /// Откуда взять смету — строки с пояснением; после выбора страниц — что получится, цена и главная кнопка.
     private var inputCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !pages.isEmpty {
@@ -109,17 +110,20 @@ struct QuoteCheckView: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            MaketActionGroup {
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 4, matching: .images) {
-                    SecondaryActionLabel(title: "Фото сметы", icon: "camera.fill")
+                    MaketActionRowLabel(symbol: "camera.fill", title: pages.isEmpty ? "Фото сметы" : "Добавить страницы",
+                                        detail: "до 4 страниц — ровно и при хорошем свете", palette: .blue, separator: true)
                 }
-                Button { importingPDF = true } label: { SecondaryActionLabel(title: "PDF", icon: "doc.fill") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketActionRow(symbol: "doc.fill", title: "Файл PDF", detail: "возьмём первые 4 страницы", palette: .teal) {
+                    importingPDF = true
+                }
             }
-            .buttonStyle(PremiumPressStyle())
-            Text("До 4 страниц. Лучше ровно, при хорошем свете.").font(.caption).foregroundStyle(Theme.muted)
+            QuoteCheckOutcome()
             PrimaryButton(title: "Проверить смету", icon: "checkmark.shield") { Task { await check() } }
-                .disabled(pages.isEmpty || stage != nil).opacity(pages.isEmpty ? 0.5 : 1)
-            HStack(spacing: 6) { PaidNote(kind: "vision"); PaidNote(kind: "priceEstimate25") }
+                .disabled(pages.isEmpty || stage != nil)
+                .maketDisabled(pages.isEmpty ? "Сначала добавьте фото или PDF сметы" : nil, dims: false)
         }
         .padding(16).softCard(radius: 20)
     }
@@ -166,9 +170,22 @@ struct QuoteCheckView: View {
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
         }
 
-        ShareLink(item: report(reading)) { SecondaryActionLabel(title: "Отправить разбор", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
-        Button { self.reading = nil; verdicts = []; pages = []; pickerItems = [] } label: { SecondaryActionLabel(title: "Проверить другую смету", icon: "arrow.counterclockwise") }
-            .buttonStyle(PremiumPressStyle())
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Что дальше").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            MaketActionGroup {
+                ShareLink(item: report(reading)) {
+                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить разбор подрядчику",
+                                        detail: "завышенные строки со ссылками на цены — повод обсудить скидку", palette: .green,
+                                        separator: true)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketActionRow(symbol: "arrow.counterclockwise", title: "Проверить другую смету",
+                               detail: "этот разбор закроется — сначала отправьте его", palette: .blue) {
+                    self.reading = nil; verdicts = []; pages = []; pickerItems = []
+                }
+            }
+        }
         Text("Сверка — ориентир по открытым предложениям магазинов и мастеров. Цена бригады зависит от сложности, сроков и гарантии.").font(.caption2).foregroundStyle(Theme.muted)
     }
 
@@ -326,18 +343,24 @@ struct ReceiptScanView: View {
                         .frame(maxWidth: .infinity)
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
-                HStack(spacing: 10) {
-                    Button { showCamera = true } label: { SecondaryActionLabel(title: "Снять чек", icon: "camera.fill") }
-                    PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
+                if !added {
+                    HStack(spacing: 10) {
+                        Button { showCamera = true } label: { SecondaryActionLabel(title: photo == nil ? "Снять чек" : "Переснять", icon: "camera.fill") }
+                        PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
+                    }
+                    .buttonStyle(PremiumPressStyle())
                 }
-                .buttonStyle(PremiumPressStyle())
+                if photo == nil { receiptPriceInfo }
                 if busy { HStack(spacing: 10) { ProgressView(); Text("Читаем чек…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if let reading { resultCard(reading) }
                 if reading == nil && photo != nil && !busy {
-                    Text("QR на чеке не нашли — прочитаем фото ИИ").font(.footnote).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("QR‑кода на чеке не нашли — прочитаем фото ИИ: магазин, сумму и покупки. Сумму проверите до записи.")
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        ReceiptAIPriceNote()
+                    }
                     PrimaryButton(title: "Прочитать чек", icon: "text.viewfinder") { Task { await read() } }
-                    ReceiptAIPriceNote()
                 }
             }
             .padding(20)
@@ -353,6 +376,18 @@ struct ReceiptScanView: View {
         }
     }
 
+    /// До фото: что будет с чеком и сколько стоит — с QR бесплатно, без QR читает ИИ.
+    private var receiptPriceInfo: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Чек с QR‑кодом — бесплатно: сумму и дату возьмём из кода", systemImage: "qrcode")
+                .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Label("Без QR‑кода чек прочитает ИИ — магазин, сумму и покупки", systemImage: "text.viewfinder")
+                .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            ReceiptAIPriceNote()
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
+    }
+
     private func resultCard(_ r: ReceiptReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
@@ -366,13 +401,13 @@ struct ReceiptScanView: View {
                 Label(String(format: "QR чека: ФН %@ · ФД %@ · ФП %@".tr, fiscal.fn, fiscal.fd, fiscal.fp), systemImage: "qrcode")
                     .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            if amount == nil { Text("Впишите сумму с чека").font(.caption).foregroundStyle(Theme.danger) }
-            else if let amount, abs(amount - r.total) >= 0.5 {
+            if let amount, abs(amount - r.total) >= 0.5 {
                 Text("ИИ прочитал \(CalculationEngine.money(r.total)) — записываем вашу сумму").font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
                 HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
+            Text("Куда записать").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
             Picker("Статья бюджета", selection: $category) {
                 ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
             }
@@ -380,14 +415,18 @@ struct ReceiptScanView: View {
             .disabled(added)
             if added {
                 Label("Добавлено в «\(category)» · \(store.projectDisplayName)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
-                HStack {
-                    Button("Отменить", role: .destructive) { undo() }
-                    Spacer()
-                    Button("Готово") { dismiss() }
+                MaketNextSteps([
+                    MaketNextStep(symbol: "checkmark", title: "Готово", detail: "трата уже видна в «Деньги» → «Потрачено»") { dismiss() },
+                    MaketNextStep(symbol: "camera.fill", title: "Снять ещё чек", detail: "следующая покупка — так же быстро") { showCamera = true }
+                ])
+                MaketActionGroup {
+                    MaketActionRow(symbol: "arrow.uturn.backward", title: "Отменить запись",
+                                   detail: "сумма уйдёт из статьи, фото чека удалим", destructive: true, chevron: false) { undo() }
                 }
             } else {
                 PrimaryButton(title: "Добавить в «Потрачено»", icon: "plus.circle") { add(r) }
                     .disabled(amount == nil)
+                    .maketDisabled(amount == nil ? "Впишите сумму с чека — тогда можно записать" : nil, dims: false)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
@@ -522,11 +561,21 @@ struct PhotoRoomView: View {
                 }
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 3, matching: .images) { SecondaryActionLabel(title: photos.isEmpty ? "Выбрать фото комнаты" : "Другие фото", icon: "photo.on.rectangle") }
                     .buttonStyle(PremiumPressStyle())
+                if photos.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("Оценка размеров ИИ").font(.caption).foregroundStyle(Theme.muted)
+                        HubPriceCaption(kind: "vision")
+                    }
+                }
                 if busy { HStack(spacing: 10) { ProgressView(); Text("Оцениваем размеры…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if reading == nil && !photos.isEmpty && !busy {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Получите длину, ширину и высоту комнаты, число окон и дверей. Цифры можно поправить до создания комнаты.")
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        PaidNote(kind: "vision")
+                    }
                     PrimaryButton(title: "Оценить размеры", icon: "ruler") { Task { await read() } }
-                    PaidNote(kind: "vision")
                 }
                 if let reading { sizesCard(reading) }
             }
@@ -554,11 +603,16 @@ struct PhotoRoomView: View {
             Text("Окон: \(r.windows ?? 0) · дверей: \(r.doors ?? 1)" + (r.confidence.map { " · точность: \($0)" } ?? "")).font(.caption).foregroundStyle(Theme.muted)
             if let notes = r.notes, !notes.isEmpty { Text(notes).font(.caption).foregroundStyle(Theme.muted) }
             Label("Это оценка ±5–10 %. Для точной закупки измерьте рулеткой одну стену и поправьте цифру.", systemImage: "ruler").font(.caption).foregroundStyle(Theme.gold)
+            Text("Дальше: откроем новую комнату — там материалы, цены и визуализация.")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: "Создать комнату и посчитать", icon: "arrow.right.circle") { create() }
-                .disabled(value(length) < 0.8 || value(width) < 0.8 || value(height) < 1.8 || value(height) > 8)
+                .disabled(sizesInvalid)
+                .maketDisabled(sizesInvalid ? "Проверьте цифры: длина и ширина — от 0,8 м, высота — от 1,8 до 8 м" : nil, dims: false)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
+
+    private var sizesInvalid: Bool { value(length) < 0.8 || value(width) < 0.8 || value(height) < 1.8 || value(height) > 8 }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -610,6 +664,43 @@ struct PhotoRoomView: View {
             Haptics.success()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Проверка сметы до запуска: что получится и сколько стоит — чтение страниц ИИ и сверка с ценами города.
+private struct QuoteCheckOutcome: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Что получите").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 6) {
+                point("list.bullet.rectangle", "Каждую строку сметы — с ценой рынка вашего города")
+                point("exclamationmark.octagon", "Где завышено и на сколько рублей")
+                point("plus.circle", "Что подрядчик мог забыть включить")
+            }
+            Divider()
+            Text("Сколько стоит").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            priceLine("Прочитать смету (ИИ)", kind: "vision")
+            priceLine("Сверить с ценами города", kind: "priceEstimate25")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panelCard(16)
+    }
+
+    private func point(_ symbol: String, _ text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.footnote).foregroundStyle(Theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func priceLine(_ title: LocalizedStringKey, kind: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.footnote).foregroundStyle(Theme.muted)
+            Spacer(minLength: 6)
+            HubPriceCaption(kind: kind)
         }
     }
 }

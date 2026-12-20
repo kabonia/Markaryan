@@ -26,7 +26,7 @@ struct WorkItemDetailView: View {
         let stage = paymentStage(item)
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                MaketTopBar(title: item.title, subtitle: subtitle(item, member: member), trailingSymbol: "pencil", back: { dismiss() }) {
+                MaketTopBar(title: item.title, subtitle: subtitle(item, member: member), trailingSymbol: "pencil", trailingCaption: "Изменить", back: { dismiss() }) {
                     Button { editing = item } label: { Label("Изменить", systemImage: "pencil") }
                     Button(role: .destructive) {
                         store.updateWorks { $0.schedule.removeAll { $0.id == itemID } }
@@ -209,9 +209,11 @@ struct WorksTeamMaketView: View {
         let onSite = store.projectTeam.first { ["master", "brigade", "foreman"].contains($0.role) }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // Правая кнопка — сразу к Нике (пункт был один, прятать его в меню незачем); добавить участника — в карточке ниже.
                 MaketTopBar(title: "Команда".tr, subtitle: store.projectDisplayName + " · " + "\(store.projectTeam.count)",
-                            trailingSymbol: "person.badge.plus", back: { dismiss() }) {
-                    Button { VoiceOrbButton.openVoice() } label: { Label("Попросить Нику найти мастера", systemImage: "sparkles") }
+                            trailingSymbol: "sparkles", trailingCaption: "Найти мастера",
+                            trailingAction: { VoiceOrbButton.openVoice() }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 if let onSite {
                     MWGroupHeader(title: "На объекте".tr)
@@ -224,14 +226,20 @@ struct WorksTeamMaketView: View {
                             }
                             Spacer(minLength: 6)
                             if let phone = onSite.phone, !phone.isEmpty {
-                                circle("phone", "Позвонить") { ContactActions.call(name: onSite.name, phone: phone) }
-                                circle("message", "Написать") { ContactActions.sms(phone: phone, body: nil) }
+                                MaketToolButton(symbol: "phone.fill", title: "Позвонить", tone: .page, standalone: true) {
+                                    ContactActions.call(name: onSite.name, phone: phone)
+                                }
+                                MaketToolButton(symbol: "message.fill", title: "Написать", tone: .page, standalone: true) {
+                                    ContactActions.sms(phone: phone, body: nil)
+                                }
                             }
                         }
                         .padding(.vertical, 11)
                     }
                 }
-                MWGroupHeader(title: String(format: "Все · %lld".tr, store.projectTeam.count))
+                if !store.projectTeam.isEmpty {
+                    MWGroupHeader(title: String(format: "Все · %lld".tr, store.projectTeam.count))
+                }
                 ObjectTeamCard()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
@@ -241,14 +249,5 @@ struct WorksTeamMaketView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Команда")
-    }
-
-    private func circle(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(Text(label))
     }
 }

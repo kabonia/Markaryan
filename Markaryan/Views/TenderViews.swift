@@ -74,10 +74,11 @@ struct TendersListView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Тендер собирает цены подрядчиков по вашей точной смете: каждый вписывает цену за единицу по строкам, приложение сравнивает и подсказывает, кто честнее.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
                 if center.tenders.isEmpty {
-                    InfoNote(text: "Тендеров пока нет. Запустите его из сметы с объёмами работ кнопкой «Собрать цены подрядчиков»: в «Смете по документам» (раздел «Ещё») или в «Ведомости» двойника дома.")
+                    emptyState
+                } else {
+                    Text("Тендер собирает цены подрядчиков по вашей точной смете: каждый вписывает цену за единицу по строкам, приложение сравнивает и подсказывает, кто честнее.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ForEach(center.tenders) { t in
                     NavigationLink { TenderDetailView(tenderID: t.id) } label: {
@@ -108,6 +109,35 @@ struct TendersListView: View {
         .navigationTitle("Тендеры подрядчиков").navigationBarTitleDisplayMode(.inline)
         .refreshable { await center.refresh() }
         .task { await center.refresh() }
+    }
+
+    /// Пусто: что такое тендер и одна главная кнопка — к смете, из которой он собирается.
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            GradientIconTile("person.3.sequence.fill", palette: .violet, size: 52)
+            Text("Тендеров пока нет").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("Тендер — это ссылка на вашу смету для 3–5 бригад. Каждая впишет цену по строкам, а приложение сравнит и подскажет, кто честнее.")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            NavigationLink { DocEstimateHubView() } label: {
+                HStack(spacing: 8) {
+                    Text("Открыть сметы").font(.headline)
+                    Image(systemName: "arrow.right").font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(Theme.onAccent)
+                .frame(maxWidth: .infinity).frame(minHeight: 54)
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(PremiumPressStyle())
+            Text("В смете с объёмами работ нажмите «Собрать цены подрядчиков» — тендер появится здесь. Это бесплатно.")
+                .font(.footnote).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard(radius: Theme.Radius.card)
     }
 }
 

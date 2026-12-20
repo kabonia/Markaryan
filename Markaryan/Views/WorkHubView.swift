@@ -220,12 +220,21 @@ private struct WorkObjectBar: View {
                 Menu { menuContent } label: { label }
                     .accessibilityHint(Text("Мои объекты"))
                 Button { Haptics.tap(); onNew() } label: {
-                    Image(systemName: "plus")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: 48, height: 48)
-                        .background(Theme.accentGradient, in: Circle())
-                        .shadow(color: Theme.accent.opacity(0.28), radius: 10, y: 5)
+                    VStack(spacing: 2) {
+                        Image(systemName: "plus")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(width: 48, height: 48)
+                            .background(Theme.accentGradient, in: Circle())
+                            .shadow(color: Theme.accent.opacity(0.28), radius: 10, y: 5)
+                        Text("Новый объект")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: 64)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityLabel("Добавить объект")

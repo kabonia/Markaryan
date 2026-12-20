@@ -62,6 +62,14 @@ struct WorksTabView: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 weekStrip.maketAppear(1)
+                if book.schedule.isEmpty {
+                    // Пустой объект: что сделать сейчас — одна главная кнопка.
+                    MaketNextSteps([
+                        MaketNextStep(symbol: "calendar.badge.plus", title: "Составить график работ",
+                                      detail: "соберём из сметы или добавьте работы сами — появятся дни и сроки") { route = .schedule }
+                    ], title: "С чего начать")
+                    .maketAppear(2)
+                }
                 onSite.maketAppear(2)
                 waiting.maketAppear(3)
                 sections.maketAppear(4)
@@ -175,8 +183,12 @@ struct WorksTabView: View {
                     }
                     Spacer(minLength: 4)
                     if let phone = member.phone, !phone.isEmpty {
-                        circle("phone", "Позвонить") { ContactActions.call(name: member.name, phone: phone) }
-                        circle("message", "Написать") { ContactActions.sms(phone: phone, body: nil) }
+                        MaketToolButton(symbol: "phone.fill", title: "Позвонить", tone: .page, standalone: true) {
+                            ContactActions.call(name: member.name, phone: phone)
+                        }
+                        MaketToolButton(symbol: "message.fill", title: "Написать", tone: .page, standalone: true) {
+                            ContactActions.sms(phone: phone, body: nil)
+                        }
                     }
                 }
             } else {
@@ -205,15 +217,6 @@ struct WorksTabView: View {
         }
         .padding(18)
         .softCard(radius: 28)
-    }
-
-    private func circle(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                .frame(width: 48, height: 48).background(Theme.accentTint, in: Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(Text(label))
     }
 
     // MARK: Ждут вас
@@ -276,7 +279,7 @@ struct WorksTabView: View {
                 }
             }
             if items.isEmpty {
-                Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь.").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь. Своё дело на объекте — кнопкой «Задача».").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { index, item in
@@ -361,7 +364,7 @@ struct WorkScheduleMaketView: View {
         let items = self.items
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "График работ".tr, subtitle: subtitle(items), trailingSymbol: "plus", back: { dismiss() }) {
+                MaketTopBar(title: "График работ".tr, subtitle: subtitle(items), trailingSymbol: "plus", trailingCaption: "Добавить", back: { dismiss() }) {
                     Button { creating = true } label: { Label("Работа", systemImage: "hammer") }
                     Button { fromEstimate() } label: { Label("Собрать из сметы", systemImage: "doc.text") }
                     if !items.isEmpty {
@@ -375,7 +378,14 @@ struct WorkScheduleMaketView: View {
                         Text("Соберите его из сметы комнат — этапы и сроки встанут сами — или добавьте работы вручную. График хранится в объекте.")
                             .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", fill: true) { fromEstimate() }
-                        MaketButton(title: "Добавить работу", icon: "plus", primary: false, fill: true) { creating = true }
+                        Text("Этапы и сроки возьмём из сметы комнат. Комнат ещё нет — откроем добавление работы.")
+                            .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button { Haptics.tap(); creating = true } label: {
+                            Label("Добавить работу вручную", systemImage: "plus")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                                .frame(minHeight: 44)
+                        }
                     }
                     .padding(22).frame(maxWidth: .infinity).softCard(radius: 28)
                 } else {
@@ -385,6 +395,7 @@ struct WorkScheduleMaketView: View {
                         MaketButton(title: "Работа", icon: "plus", primary: false) { creating = true }
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", primary: false) { fromEstimate() }
                     }
+                    MaketHint("Нажмите на полосу работы — подробности, статус и фото.", key: "works.gantt")
                     WorkGantt(items: items) { opened = $0.id }
                         .padding(14)
                         .softCard(radius: 26)

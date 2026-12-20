@@ -103,6 +103,7 @@ struct ShoppingListView: View {
                     spendBanner
                     reminderCard
                     controls
+                    MaketHint("Кружок слева — отметить купленным. Нажмите на позицию — цена, где купить, удалить.", key: "shopping.rows")
                     suggestions
                     groupsList
                     footer
@@ -120,7 +121,6 @@ struct ShoppingListView: View {
                          details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
                          handle: { action in voiceHandle(action) })
         .featureIntro(.purchase)
-        .toolbar { toolbar }
         .safeAreaInset(edge: .bottom) { cartBar }
         .overlay(alignment: .top) { toastView }
         .sheet(item: $sheet, onDismiss: presentPending) { sheetView($0) }
@@ -288,7 +288,6 @@ struct ShoppingListView: View {
     // MARK: Напоминание
 
     @ViewBuilder private var reminderCard: some View {
-        let open = totals.items - totals.bought
         if let date = list.reminder, date > Date() {
             HStack(spacing: 12) {
                 GradientIconTile("bell.badge.fill", palette: .amber, size: 40)
@@ -299,29 +298,23 @@ struct ShoppingListView: View {
                 }
                 Spacer()
                 Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
+                    .frame(minHeight: 44)
                 Button { cancelReminder() } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Theme.faint)
+                    Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        .frame(minHeight: 44)
                 }
                 .accessibilityLabel("Отменить напоминание")
             }
             .padding(14)
             .softCard(radius: 20)
-        } else if open > 0 {
-            Button { sheet = .reminder } label: {
-                HStack(spacing: 12) {
-                    GradientIconTile("bell.fill", palette: .amber, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Напомнить купить").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                        Text("Пришлём уведомление со списком к нужному дню").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
-                }
-                .padding(14)
-                .softCard(radius: 20)
-            }
-            .buttonStyle(PremiumCardPressStyle())
         }
+        // Предложение «Напомнить купить» — строкой в «Действиях со списком» внизу: наверху только то, что уже стоит.
+    }
+
+    /// Напоминание поставлено и ещё не прошло.
+    private var reminderActive: Bool {
+        if let date = list.reminder, date > Date() { return true }
+        return false
     }
 
     private func scheduleReminder(_ date: Date) async {
@@ -518,14 +511,54 @@ struct ShoppingListView: View {
                 Text("Запас уже учтён в расчёте. Количество округлено до упаковок.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
-            if totals.items > totals.bought {
-                Button { sheet = .storeRequest } label: { SecondaryActionLabel(title: "Заявка в магазин", icon: "paperplane.fill") }
-                    .buttonStyle(PremiumPressStyle())
+            Text("Действия со списком").font(.headline).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 6)
+            MaketActionGroup {
+                if totals.items > totals.bought {
+                    MaketActionRow(symbol: "paperplane.fill", title: "Заявка в магазин",
+                                   detail: "отправим магазину список с количеством — пришлют счёт", palette: .blue,
+                                   separator: true) { sheet = .storeRequest }
+                }
+                ShareLink(item: list.shareText(grouping: grouping, footer: Brand.shareFooter)) {
+                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить список",
+                                        detail: "текстом — мастеру, водителю или себе", palette: .green, separator: true)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                if !reminderActive && totals.items > totals.bought {
+                    MaketActionRow(symbol: "bell.fill", title: "Напомнить купить",
+                                   detail: "пришлём уведомление со списком к нужному дню", palette: .amber,
+                                   separator: true) { sheet = .reminder }
+                }
+                if demo == nil {
+                    MaketActionRow(symbol: "arrow.triangle.2.circlepath", title: "Обновить из сметы",
+                                   detail: "добавим новое из расчётов объекта, купленное не тронем", palette: .teal,
+                                   chevron: false, separator: true) { refreshFromProject() }
+                }
+                Menu {
+                    Picker(selection: Binding(get: { list.reservePercent }, set: { list.reservePercent = $0 })) {
+                        ForEach([0.0, 5, 10, 15], id: \.self) { value in
+                            Text(verbatim: "+\(Int(value)) %").tag(value)
+                        }
+                    } label: {
+                        Text("Общий запас списка")
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    MaketActionRowLabel(symbol: "plus.forwardslash.minus", title: "Общий запас",
+                                        detail: "на бой и подрезку — если в расчёте запас не учтён",
+                                        value: "+" + ShoppingText.number(list.reservePercent, digits: 0) + " %", valueKind: .accent,
+                                        palette: .violet, separator: true)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                if totals.bought > 0 {
+                    MaketActionRow(symbol: "checkmark.circle.badge.xmark", title: "Убрать купленное",
+                                   detail: "траты в бюджете останутся", palette: .slate,
+                                   chevron: false, separator: true) { list.removeBought() }
+                }
+                MaketActionRow(symbol: "trash", title: "Очистить список", detail: "спросим ещё раз перед удалением",
+                               destructive: true, chevron: false) { confirmClear = true }
             }
-            ShareLink(item: list.shareText(grouping: grouping, footer: Brand.shareFooter)) {
-                SecondaryActionLabel(title: "Отправить список", icon: "square.and.arrow.up")
-            }
-            .buttonStyle(PremiumPressStyle())
         }
         .padding(.top, 4)
     }
@@ -539,27 +572,24 @@ struct ShoppingListView: View {
             Text("Список покупок пуст").font(.sectionTitle).foregroundStyle(Theme.ink)
             Text("Посчитайте материалы — они сами соберутся сюда: одинаковое сложено, округлено до мешков, коробок и рулонов, с запасом.")
                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            VStack(alignment: .leading, spacing: 12) {
-                ShoppingHowRow(number: 1, text: "Комната → «Материалы, цены и визуализация» → «В список покупок»")
-                ShoppingHowRow(number: 2, text: "Калькулятор или смета дома → «Список покупок»")
-                ShoppingHowRow(number: 3, text: "В магазине сканируйте штрихкоды — позиция отметится сама")
-            }
-            .padding(16)
-            .softCard(radius: 22)
-            HStack(spacing: 10) {
-                Button { store.tab = 2 } label: { SecondaryActionLabel(title: "Комнаты", icon: "square.split.bottomrightquarter") }
-                Button {
-                    // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
-                    UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: MoneyHubView.pendingKey)
-                    if store.tab == 1 { dismiss() } else { store.tab = 1 }
-                } label: { SecondaryActionLabel(title: "Смета", icon: "function") }
-            }
-            .buttonStyle(PremiumPressStyle())
             PrimaryButton(title: "Добавить вручную", icon: "plus") { sheet = .add(code: nil) }
-            Button { scanning = true } label: {
-                Label("Сканировать штрихкод", systemImage: "barcode.viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Или соберите из расчётов").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                    .accessibilityAddTraits(.isHeader)
+                MaketActionGroup {
+                    MaketActionRow(symbol: "square.split.bottomrightquarter", title: "Из комнаты",
+                                   detail: "«Материалы, цены и визуализация» → «В список покупок»", palette: .green,
+                                   separator: true) { store.tab = 2 }
+                    MaketActionRow(symbol: "function", title: "Из сметы",
+                                   detail: "калькулятор или смета дома → «Список покупок»", palette: .blue, separator: true) {
+                        // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
+                        UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: MoneyHubView.pendingKey)
+                        if store.tab == 1 { dismiss() } else { store.tab = 1 }
+                    }
+                    MaketActionRow(symbol: "barcode.viewfinder", title: "Сканировать штрихкод",
+                                   detail: "в магазине — товар добавится или отметится сам", palette: .teal) { scanning = true }
+                }
             }
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
     }
@@ -596,49 +626,6 @@ struct ShoppingListView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
-
-    // MARK: Панель
-
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { scanning = true } label: { Image(systemName: "barcode.viewfinder") }
-                .accessibilityLabel("Сканировать штрихкод")
-            Menu {
-                Button { sheet = .add(code: nil) } label: { Label("Добавить позицию", systemImage: "plus") }
-                if demo == nil {
-                    Button { refreshFromProject() } label: { Label("Обновить из сметы", systemImage: "arrow.triangle.2.circlepath") }
-                }
-                Picker(selection: Binding(get: { list.reservePercent }, set: { list.reservePercent = $0 })) {
-                    ForEach([0.0, 5, 10, 15], id: \.self) { value in
-                        Text(verbatim: "+\(Int(value)) %").tag(value)
-                    }
-                } label: {
-                    Label("Общий запас списка", systemImage: "plus.forwardslash.minus")
-                }
-                .pickerStyle(.menu)
-                Button { sheet = .reminder } label: { Label("Напомнить купить", systemImage: "bell") }
-                if totals.items > totals.bought {
-                    Button { sheet = .storeRequest } label: { Label("Заявка в магазин", systemImage: "paperplane") }
-                }
-                if !list.isEmpty {
-                    ShareLink(item: list.shareText(grouping: grouping, footer: Brand.shareFooter)) {
-                        Label("Отправить список", systemImage: "square.and.arrow.up")
-                    }
-                }
-                if totals.bought > 0 {
-                    Button { list.removeBought() } label: { Label("Убрать купленное", systemImage: "checkmark.circle.badge.xmark") }
-                }
-                if !list.isEmpty {
-                    Button(role: .destructive) { confirmClear = true } label: { Label("Очистить список", systemImage: "trash") }
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .accessibilityLabel("Действия")
-        }
-    }
-
-    // MARK: Листы
 
     @ViewBuilder private func sheetView(_ sheet: ShoppingSheet) -> some View {
         switch sheet {
@@ -893,20 +880,6 @@ private struct ShoppingHeroPill: View {
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 10).frame(height: 28)
             .background(Color.white.opacity(0.16), in: Capsule())
-    }
-}
-
-private struct ShoppingHowRow: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(verbatim: "\(number)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
-                .frame(width: 28, height: 28).background(Theme.accentTint, in: Circle())
-            Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
     }
 }
 

@@ -20,7 +20,11 @@ struct AsBuiltCheckHubView: View {
                             NavigationLink { AsBuiltCheckView(design: plan) } label: { AsBuiltPlanRow(plan: plan) }
                         }
                     } header: {
-                        Text("Какой план считать проектом?")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Какой план считать проектом?")
+                            Text("Выберите, какой комната должна быть по плану")
+                                .font(.footnote).foregroundStyle(Theme.muted).textCase(nil)
+                        }
                     } footer: {
                         Text("Потом отсканируйте готовую комнату — сравним с проектом по нормам СП.")
                     }
@@ -102,18 +106,15 @@ struct AsBuiltCheckView: View {
         .navigationTitle("Приёмка по LiDAR")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Вместо «…»: одна подписанная кнопка; «Отсканировать заново» и «Другой план» — строками под результатом.
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { showTolerances = true } label: { Label("Допуски", systemImage: "slider.horizontal.3") }
-                    if asBuilt != nil {
-                        Button { startScan() } label: { Label("Отсканировать заново", systemImage: "viewfinder") }
-                        Button { showPicker = true } label: { Label("Выбрать другой план", systemImage: "square.stack.3d.up") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle").foregroundStyle(Theme.accent)
-                        .frame(minWidth: 44, minHeight: 44)
+                Button { Haptics.tap(); showTolerances = true } label: {
+                    Label("Допуски", systemImage: "slider.horizontal.3")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
                 }
-                .accessibilityLabel("Ещё")
             }
         }
         .sheet(isPresented: $showTolerances) {
@@ -188,6 +189,9 @@ struct AsBuiltCheckView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .panelCard()
 
+            StepsBar(steps: ["Проект", "Скан готовой комнаты", "Отклонения и акт"], current: 1,
+                     hint: "отсканируйте комнату после ремонта или возьмите уже сохранённый скан")
+
             AsBuiltDeviationMap(design: design, report: nil, selected: nil)
                 .frame(height: 240)
                 .padding(10)
@@ -198,10 +202,11 @@ struct AsBuiltCheckView: View {
 
             PrimaryButton(title: "Отсканировать сейчас", icon: "viewfinder") { startScan() }
             Button { Haptics.tap(); showPicker = true } label: {
-                SecondaryActionLabel(title: "Выбрать сохранённый план", icon: "square.stack.3d.up")
+                SecondaryActionLabel(title: "Взять сохранённый скан", icon: "square.stack.3d.up")
             }
             .buttonStyle(.plain)
-            .disabled(store.floorPlans.filter { $0.id != design.id }.isEmpty)
+            .maketDisabled(store.floorPlans.filter { $0.id != design.id }.isEmpty
+                           ? "Других сохранённых планов нет — отсканируйте комнату кнопкой выше" : nil)
 
             VStack(alignment: .leading, spacing: 6) {
                 asBuiltHint("iphone.gen3", "Нужен iPhone или iPad Pro с LiDAR.")
@@ -239,7 +244,7 @@ struct AsBuiltCheckView: View {
         .panelCard()
         .id("asBuiltMap")
 
-        HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Button { makeAct(report) } label: {
                 HStack(spacing: 8) {
                     if makingAct { ProgressView().tint(.white) } else { Image(systemName: "doc.richtext") }
@@ -251,14 +256,9 @@ struct AsBuiltCheckView: View {
             }
             .buttonStyle(.plain)
             .disabled(makingAct)
-            ShareLink(item: AsBuiltText.summary(report, design: design)) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.headline)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 58, height: 54)
-                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .accessibilityLabel(Text("Поделиться"))
+            Text("Бесплатно. Карта, отклонения в мм и нормы — для подрядчика или застройщика.")
+                .font(.footnote).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
 
         ForEach(AsBuiltGroup.allCases) { group in
@@ -271,6 +271,26 @@ struct AsBuiltCheckView: View {
                         proxy.scrollTo("asBuiltMap", anchor: .top)
                     }
                 }
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ещё").font(.headline).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            MaketActionGroup {
+                ShareLink(item: AsBuiltText.summary(report, design: design)) {
+                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить итог текстом",
+                                        detail: "короткий список замечаний — в мессенджер", palette: .green, separator: true)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketActionRow(symbol: "viewfinder", title: "Отсканировать заново",
+                               detail: "после исправлений — сравним ещё раз", palette: .blue, separator: true) { startScan() }
+                MaketActionRow(symbol: "square.stack.3d.up", title: "Взять другой скан",
+                               detail: "сравнить проект с другим сохранённым планом",
+                               disabledReason: store.floorPlans.filter { $0.id != design.id }.isEmpty ? "Других сохранённых планов нет" : nil,
+                               palette: .teal, separator: true) { showPicker = true }
+                MaketActionRow(symbol: "slider.horizontal.3", title: "Допуски",
+                               detail: "по умолчанию — СП 71.13330; можно строже или мягче", palette: .slate) { showTolerances = true }
             }
         }
 

@@ -108,8 +108,9 @@ struct RemarksListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 MaketTopBar(title: "Замечания".tr, subtitle: String(format: "Открыто: %lld из %lld".tr, all.filter { !$0.isClosed }.count, all.count),
-                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
-                    Button { ContactActions.share([shareText(open + check)]) } label: { Label("Поделиться списком", systemImage: "square.and.arrow.up") }
+                            trailingSymbol: "square.and.arrow.up", trailingCaption: "Отправить",
+                            trailingAction: { ContactActions.share([shareText(open + check)]) }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 MWChips(selection: $filter, items: [(.all, String(format: "Все · %lld".tr, all.count)),
                                                     (.open, String(format: "Открыты · %lld".tr, open.count)),
@@ -345,7 +346,7 @@ struct RemarkDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MaketTopBar(title: String(format: "Замечание %lld".tr, remark.number),
-                            subtitle: [remark.title, room].compactMap { $0 }.joined(separator: " · "), back: { dismiss() }) {
+                            subtitle: [remark.title, room].compactMap { $0 }.joined(separator: " · "), trailingCaption: "Ещё", back: { dismiss() }) {
                     Button(role: .destructive) {
                         store.updateWorks { $0.remarks.removeAll { $0.id == remarkID } }
                         dismiss()
@@ -511,8 +512,9 @@ struct DailyReportsView: View {
         let reports = store.objectWorks.reports.sorted { $0.date > $1.date }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Отчёты мастера".tr, subtitle: store.projectDisplayName, trailingSymbol: "plus", back: { dismiss() }) {
-                    Button { creating = true } label: { Label("Отчёт за день", systemImage: "plus") }
+                MaketTopBar(title: "Отчёты мастера".tr, subtitle: store.projectDisplayName, trailingSymbol: "plus", trailingCaption: "Отчёт",
+                            trailingAction: { creating = true }, back: { dismiss() }) {
+                    EmptyView()
                 }
                 if reports.isEmpty {
                     VStack(spacing: 12) {
@@ -570,7 +572,7 @@ struct DailyReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MaketTopBar(title: String(format: "Отчёт за %@".tr, report.date.formatted(.dateTime.day().month(.abbreviated))),
-                            subtitle: report.author, trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
+                            subtitle: report.author, trailingSymbol: "ellipsis", trailingCaption: "Ещё", back: { dismiss() }) {
                     Button { ContactActions.share([text(report)]) } label: { Label("Поделиться", systemImage: "square.and.arrow.up") }
                     Button(role: .destructive) {
                         store.updateWorks { $0.reports.removeAll { $0.id == reportID } }
@@ -777,9 +779,11 @@ struct AcceptanceHubView: View {
         let acts = store.objectWorks.acts.sorted { $0.date > $1.date }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Приёмка".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
-                    Button { newRemark = true } label: { Label("Новое замечание", systemImage: "exclamationmark.bubble") }
+                MaketTopBar(title: "Приёмка".tr, subtitle: store.projectDisplayName, trailingSymbol: "exclamationmark.bubble",
+                            trailingCaption: "Замечание", trailingAction: { newRemark = true }, back: { dismiss() }) {
+                    EmptyView()
                 }
+                stepTitle("1", "Проверьте работу", detail: "по чек‑листу или сканом — что не так, станет замечанием")
                 VStack(spacing: 0) {
                     tool("Чек‑лист приёмки", subtitle: "По нормам СП, по шагам", asset: "i3d_acceptance") { open("acceptance") }
                     Divider().padding(.leading, 82)
@@ -788,7 +792,16 @@ struct AcceptanceHubView: View {
                     tool("Новое замечание", subtitle: "Фото, номер, исполнитель и срок", asset: "i3d_quote_check") { newRemark = true }
                 }
                 .padding(.horizontal, 14).softCard(radius: 26)
-                Text("Акты по комнатам").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                stepTitle("2", "Подпишите акт комнаты", detail: "вы и мастер пальцем на этом телефоне, затем отправьте PDF")
+                if store.floorPlans.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Акты собираются по комнатам — добавьте первую комнату объекта.")
+                            .font(.subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        MaketButton(title: "Добавить комнату", icon: "plus", fill: true) { store.tab = 2 }
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+                }
                 ForEach(store.floorPlans) { plan in
                     let act = acts.first { $0.roomID == plan.id }
                     Button { openAct(plan, existing: act) } label: {
@@ -826,6 +839,22 @@ struct AcceptanceHubView: View {
     }
 
     private func open(_ id: String) { launch = ShowcaseItem.all.first { $0.id == id } }
+
+    /// Заголовок шага: номер в кружке, что сделать и пояснение мелко.
+    private func stepTitle(_ number: String, _ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(verbatim: number).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
+                .frame(width: 28, height: 28).background(Theme.accentTint, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail).font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 4)
+    }
 
     private func tool(_ title: String, subtitle: String, asset: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
@@ -880,13 +909,18 @@ struct AcceptanceActView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MaketTopBar(title: "Акт приёмки".tr, subtitle: act.room + " · " + act.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
-                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
-                    Button { sharePDF(act, remarks: remarks) } label: { Label("PDF", systemImage: "doc") }
+                            trailingSymbol: "ellipsis", trailingCaption: "Ещё", back: { dismiss() }) {
+                    Button { sharePDF(act, remarks: remarks) } label: { Label("Отправить PDF", systemImage: "doc") }
                     Button(role: .destructive) {
                         store.updateWorks { $0.acts.removeAll { $0.id == actID } }
                         dismiss()
                     } label: { Label("Удалить акт", systemImage: "trash") }
                 }
+                StepsBar(steps: ["Проверьте состав", "Подписи", "Отправка"],
+                         current: act.signedByBoth ? 2 : ((act.ownerSignature != nil || act.executorSignature != nil) ? 1 : 0),
+                         hint: act.signedByBoth ? "отправьте акт мастеру и отметьте оплату этапа в «Деньгах»"
+                             : ((act.ownerSignature != nil || act.executorSignature != nil) ? "осталась вторая подпись — ниже"
+                                : "проверьте работы, исполнителя и итог — затем подпишите ниже"))
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Акт приёмки работ").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text([act.room, store.projectDisplayName, act.date.formatted(.dateTime.day().month(.abbreviated))].joined(separator: " · "))
@@ -944,9 +978,6 @@ struct AcceptanceActView: View {
                         Label(act.executor.isEmpty ? "Отправить".tr : String(format: "Отправить: %@".tr, act.executor), systemImage: "paperplane")
                             .font(.headline).foregroundStyle(Theme.onAccent).lineLimit(1)
                             .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
-                    }
-                    Button { sharePDF(act, remarks: remarks) } label: {
-                        Label("PDF", systemImage: "doc").font(.headline).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 52)
                     }
                 }
                 .padding(6).glassPanel(in: Capsule(), chip: true)

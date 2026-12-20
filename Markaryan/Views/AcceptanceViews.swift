@@ -498,11 +498,12 @@ struct AcceptanceView: View {
                 hero
                 StepsBar(steps: ["Замер или фото", "Дефекты", "Акт"], current: acceptance.checks.isEmpty ? 0 : (problems.isEmpty ? 2 : 1),
                          hint: acceptance.checks.isEmpty ? "померьте ровность лидаром или снимите фото — ИИ найдёт дефекты" : (problems.isEmpty ? "всё исправлено — отправьте акт" : "отметьте исправленное — затем сформируйте акт"))
-                FeatureGuideCard(.acceptance)
-                tools
                 if finding { HStack(spacing: 10) { ProgressView(); Text("Ищем дефекты…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                if acceptance.checks.isEmpty { howTo } else { summary; checksList; actions }
+                // Пусто — сразу способы проверки; есть пункты — сначала итог и «Что дальше», добавить ещё — ниже.
+                if acceptance.checks.isEmpty { tools } else { summary; checksList; actions; tools }
+                // Подробная инструкция — второстепенное: под инструментами, а не между шагом и кнопками.
+                FeatureGuideCard(.acceptance)
             }
             .padding(20)
             .readableWidth()
@@ -551,39 +552,36 @@ struct AcceptanceView: View {
         .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
     }
 
+    /// «Что сделать сейчас»: комната и способы проверки строками — у каждого пояснение и цена.
     private var tools: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Комната, например «Ванная»", text: $room).foregroundStyle(Theme.ink).padding(14).softCard(radius: 16)
-            if HouseScanRecorder.hasLiDAR {
-                Button { scanning = true } label: {
-                    AppTabRow(icon: "ruler.fill", title: "Ровность стен и пола — iPhone Pro", subtitle: "Цветная карта горбов и ям, просвет и вертикаль в мм против нормы")
+            Text((acceptance.checks.isEmpty ? "С чего начать" : "Добавить проверку").tr)
+                .font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("1. Какую комнату проверяете").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                TextField("Комната, например «Ванная»", text: $room).foregroundStyle(Theme.ink).padding(14).softCard(radius: 16)
+            }
+            Text("2. Чем проверить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            MaketActionGroup {
+                MaketActionRow(symbol: "ruler.fill", title: "Ровность стен и пола",
+                               detail: "iPhone Pro рисует карту горбов и ям в мм против нормы",
+                               value: HouseScanRecorder.hasLiDAR ? "бесплатно" : nil, valueKind: .success,
+                               disabledReason: HouseScanRecorder.hasLiDAR ? nil : "Нужен iPhone Pro с датчиком глубины — на этом iPhone меряйте рейкой или снимайте дефекты",
+                               palette: .blue, separator: true) { scanning = true }
+                MaketActionRow(symbol: "level.fill", title: "Замер рейкой или уровнем",
+                               detail: "впишите отклонение — сравним с допуском СП",
+                               value: "бесплатно", valueKind: .success, palette: .teal, separator: true) { manual = true }
+                MaketActionRow(symbol: "camera.fill", title: "Снять дефект",
+                               detail: "ИИ отметит на фото трещины, сколы, щели", priceKind: "vision",
+                               palette: .amber, separator: true) { showCamera = true }
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    MaketActionRowLabel(symbol: "photo", title: "Дефект с готового фото",
+                                        detail: "выберите снимок из галереи", priceKind: "vision", palette: .orange)
                 }
-                .buttonStyle(PremiumCardPressStyle())
-            } else {
-                InfoNote(text: "Ровность стен меряет только iPhone Pro. На этом iPhone доступен поиск дефектов по фото.")
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            Button { manual = true } label: {
-                AppTabRow(icon: "level.fill", title: "Замер рейкой или уровнем", subtitle: "Отклонение против допуска СП: ровность, вертикаль, швы плитки")
-            }
-            .buttonStyle(PremiumCardPressStyle())
-            HStack(spacing: 10) {
-                Button { showCamera = true } label: { SecondaryActionLabel(title: "Снять дефект", icon: "camera.fill") }
-                PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
-            }
-            .buttonStyle(PremiumPressStyle())
-            PaidNote(kind: "vision")
         }
-    }
-
-    private var howTo: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Как проверить", inCard: true)
-            Label("Впишите комнату и измерьте каждую стену, пол и потолок — по одному замеру на участок 1–1,5 м", systemImage: "1.circle.fill")
-            Label("Снимите вблизи всё подозрительное: швы плитки, углы, окна, двери, стыки — ИИ отметит дефекты на фото", systemImage: "2.circle.fill")
-            Label("Нажмите «Акт осмотра» — PDF с фото, мм и пунктами норм. Замечания одной кнопкой станут задачами бригаде", systemImage: "3.circle.fill")
-        }
-        .font(.footnote).foregroundStyle(Theme.ink).symbolRenderingMode(.hierarchical).tint(Theme.accent)
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     private var summary: some View {
@@ -613,9 +611,11 @@ struct AcceptanceView: View {
                     }
                     Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
+                    checkActions(check).padding(.top, 4)
                 }
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .softCard(radius: 20)
             .contextMenu {
                 if !check.ok { Button { acceptance.toggleFixed(check.id) } label: { Label(check.fixed ? "Не исправлено" : "Исправлено", systemImage: "checkmark") } }
                 Button(role: .destructive) { acceptance.remove(check.id) } label: { Label("Удалить", systemImage: "trash") }
@@ -623,20 +623,58 @@ struct AcceptanceView: View {
         }
     }
 
-    private var actions: some View {
-        VStack(spacing: 10) {
-            PrimaryButton(title: "Акт осмотра (PDF)", icon: "doc.richtext") { if let url = AcceptanceAct.pdf(checks: acceptance.checks, store: store, images: acceptance.image) { act = SharedFile(url: url); Haptics.success() } }
-            if !problems.isEmpty {
-                Button {
-                    for c in problems {
-                        let notes = [c.measureText, c.detail, c.norm.tr].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-                        store.projectTasks.insert(ProjectTask(title: "Устранить: \(c.title) (\(c.room))", notes: notes), at: 0)
-                    }
-                    tasksAdded = true; Haptics.success()
-                } label: { SecondaryActionLabel(title: tasksAdded ? "Замечания в задачах объекта" : "Замечания → задачи бригаде", icon: tasksAdded ? "checkmark" : "checklist") }
-                .buttonStyle(PremiumPressStyle()).disabled(tasksAdded)
+    /// Видимые действия пункта вместо долгого нажатия: «Исправлено» (для замечания) и «Удалить».
+    private func checkActions(_ check: AcceptanceCheck) -> some View {
+        HStack(spacing: 6) {
+            if !check.ok {
+                Button { Haptics.tap(); acceptance.toggleFixed(check.id) } label: {
+                    Label((check.fixed ? "Не исправлено" : "Исправлено").tr, systemImage: check.fixed ? "arrow.uturn.backward" : "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                        .background(Theme.accentTint, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .tapArea(6, .vertical)
             }
-            Text("Долгое нажатие на пункт — «Исправлено» или удалить. Акт — техническое заключение собственника, не замена экспертизы.").font(.caption2).foregroundStyle(Theme.muted)
+            Button(role: .destructive) { Haptics.tap(); acceptance.remove(check.id) } label: {
+                Image(systemName: "trash")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.danger)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.danger.opacity(0.1), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.95))
+            .tapArea(6)
+            .accessibilityLabel("Удалить")
+        }
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Что дальше").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            PrimaryButton(title: "Акт осмотра (PDF)", icon: "doc.richtext") { if let url = AcceptanceAct.pdf(checks: acceptance.checks, store: store, images: acceptance.image) { act = SharedFile(url: url); Haptics.success() } }
+            Text("Бесплатно. Фото, миллиметры и пункты норм — отправьте застройщику или бригаде.")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if !problems.isEmpty || tasksAdded {
+                MaketActionGroup {
+                    MaketActionRow(symbol: tasksAdded ? "checkmark" : "checklist",
+                                   title: tasksAdded ? "Замечания в задачах объекта" : "Замечания → задачи бригаде",
+                                   detail: tasksAdded ? "бригада увидит их во вкладке «Работы»" : "каждое замечание станет задачей с замером и нормой",
+                                   enabled: !tasksAdded, palette: .green, chevron: false) {
+                        for c in problems {
+                            let notes = [c.measureText, c.detail, c.norm.tr].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+                            store.projectTasks.insert(ProjectTask(title: "Устранить: \(c.title) (\(c.room))", notes: notes), at: 0)
+                        }
+                        tasksAdded = true; Haptics.success()
+                    }
+                }
+            }
+            Text("Акт — техническое заключение собственника, не замена экспертизы.").font(.caption2).foregroundStyle(Theme.muted)
         }
     }
 
