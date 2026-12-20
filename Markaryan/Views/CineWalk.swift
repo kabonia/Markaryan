@@ -715,7 +715,7 @@ struct CineWalkProgressOverlay: View {
     /// Опорный кадр: 2K, 16:9 (как кадр видео, 90° по горизонтали).
     static let keySize = CGSize(width: 2048, height: 1152)
     static let videoSize = CGSize(width: 1920, height: 1080)
-    /// Сколько кадров ИИ рисуется одновременно: 6–8 по свободной памяти (`RenderSpeed.walkInFlight`), мало памяти — 4.
+    /// Сколько кадров ИИ рисуется одновременно: 4 (`RenderSpeed.walkInFlight`).
     static var inFlight: Int { RenderSpeed.walkInFlight(availableMemory: Live360V2.availableMemory()) }
     /// Срок одного опорного кадра со всеми попытками. Без него кадр мог ждать до 3 попыток × 10 минут, и 24 кадра
     /// по 4 одновременно шли часами; теперь кадр, не успевший за срок, — «не готов», остальные сохраняются,
