@@ -1109,6 +1109,7 @@ struct ObjectTeamCard: View {
                 VStack(spacing: 8) {
                     ForEach(store.projectTeam) { member in memberRow(member) }
                 }
+                MaketHint("Нажмите на участника, чтобы изменить роль, телефон или убрать его из команды.", key: "object.team.edit")
             }
             NavigationLink { ContactsBookView() } label: {
                 HStack(spacing: 10) {

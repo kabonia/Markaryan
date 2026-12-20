@@ -92,16 +92,24 @@ struct AssistantSettingsView: View {
             }
 
             Section {
-                Toggle("Отвечать голосом", isOn: $speaks)
-                Toggle("Слушать дальше после ответа", isOn: $continuous)
+                Toggle(isOn: $speaks) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Отвечать голосом").foregroundStyle(Theme.ink)
+                        Text("помощник читает ответы вслух").font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                Toggle(isOn: $continuous) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Слушать дальше после ответа").foregroundStyle(Theme.ink)
+                        Text("микрофон включается сам — можно продолжать разговор").font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                }
             } header: {
                 Text("Разговор")
             } footer: {
                 Text("Голосовой режим — как звонок: помощник слушает, отвечает голосом и снова слушает, пока вы не нажмёте «Чат» или «Завершить». «Слушать дальше» — для чата: после ответа микрофон включается сам. Шумно — нажмите «Чат» и напишите.")
             }
             .tint(Theme.accent)
-
-            AssistantLatencySection()
 
             Section {
                 TextField(AssistantMemory.defaultName(voice: gender), text: $memory.customName)
@@ -238,6 +246,9 @@ struct AssistantSettingsView: View {
                         .foregroundStyle(Theme.ink)
                 }
             }
+
+            // Замеры скорости — второстепенное, в самом низу.
+            AssistantLatencySection()
         }
         .scrollContentBackground(.hidden)
         .screenBackground()

@@ -519,7 +519,7 @@ struct HomeStepCard: View {
 // MARK: - Все функции
 
 /// «Что умеет приложение» — все функции: «Лучшее» с настоящими результатами, затем по шагам проекта и «Инструменты»,
-/// у каждой — цена в кредитах или «бесплатно» (`FeatureCatalogContent`). Нажатие — открыть, ▶ — посмотреть вживую.
+/// у каждой — что даёт, цена в кредитах или «бесплатно» и две подписанные кнопки: «Открыть» и «Пример» (посмотреть вживую).
 /// `only` — функции одного шага (лист «Списком» в ленте шага витрины).
 struct AllFeaturesView: View {
     var only: ShowcaseStep? = nil
@@ -533,7 +533,16 @@ struct AllFeaturesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                FeatureCatalogContent(only: only, onOpen: { openItem($0) }, onWatch: { watchItem($0) })
+                header
+                if only == nil { CatalogBestCarousel(onOpen: { openItem($0) }) }
+                ForEach(homes) { home in
+                    VStack(alignment: .leading, spacing: 10) {
+                        CatalogHomeHeader(home: home)
+                        ForEach(items(home)) { item in
+                            AllFeaturesRow(item: item, onOpen: { openItem(item) }, onWatch: { watchItem(item) })
+                        }
+                    }
+                }
                 if only == nil { tariffs }
             }
             .padding(20)
@@ -548,6 +557,35 @@ struct AllFeaturesView: View {
             }
         }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
+    }
+
+    private var homes: [CatalogHome] { only.map { [CatalogHome.stage($0)] } ?? CatalogHome.all }
+
+    /// Функции раздела: в ленте шага — все функции шага (как в витрине), в каталоге — по дому функции.
+    private func items(_ home: CatalogHome) -> [ShowcaseItem] {
+        if let only { return only.items }
+        return FeatureCatalog.items(in: home)
+    }
+
+    /// Заголовок и как читать список: «Открыть» — начать, «Пример» — посмотреть, цена — на каждой строке.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if only == nil {
+                Text("Что умеет приложение").sectionTitleStyle()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("По шагам проекта. У каждой функции — что она даёт и цена: «бесплатно» или в кредитах.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                MaketInfoButton("Что такое кредиты",
+                                text: "Кредиты — внутренняя валюта приложения. Ими платят только за работу ИИ: визуализации, сметы по документам, макет дома по фото. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.")
+            }
+            MaketHint("«Открыть» — начать работу с функцией. «Пример» — посмотреть, как она работает, ничего не тратя.",
+                      key: "features.open-or-watch")
+        }
     }
 
     /// Открыть функцию: выбор из витрины решает витрина, иначе — тот же пульт, что на главной.
@@ -580,6 +618,116 @@ struct AllFeaturesView: View {
             .panelCard(18)
         }
         .buttonStyle(PremiumCardPressStyle())
+    }
+}
+
+/// Функция в списке «Что умеет приложение»: значок, название (с меткой «НОВОЕ», «ХИТ»…), что даёт — одной‑двумя строками,
+/// цена чипом и две подписанные кнопки: «Пример» (посмотреть вживую) и «Открыть». Нажатие на текст тоже открывает.
+/// Крупный шрифт — кнопки уходят под описание, растянутые на ширину.
+private struct AllFeaturesRow: View {
+    let item: ShowcaseItem
+    let onOpen: () -> Void
+    let onWatch: () -> Void
+    @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let price: CatalogPriceLabel? = FeatureCatalog.label(FeatureCatalog.price(of: item.id), billing: billing)
+        let stacked: Bool = typeSize > .large
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Button(action: onOpen) {
+                    HStack(alignment: .top, spacing: 12) {
+                        GradientIconTile(item.symbol, palette: item.palette, size: 44)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .lineLimit(item.name.tr.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let badge { TileBadge(badge) }
+                            }
+                            Text(item.title.tr).font(.footnote).foregroundStyle(Theme.muted)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            priceLine(price)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(TiltPressStyle(scale: 0.98, maxTilt: 3))
+                .accessibilityValue(price?.spoken ?? "")
+                if !stacked {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        openButton(wide: false)
+                        watchButton(wide: false)
+                    }
+                }
+            }
+            if stacked {
+                HStack(spacing: 8) {
+                    watchButton(wide: true)
+                    openButton(wide: true)
+                }
+            }
+        }
+        .padding(12)
+        .panelCard(Theme.Radius.card)
+    }
+
+    /// Цена: «бесплатно», «4 кр.», «Из пакета»; цену, которая зависит от задачи, функция покажет сама.
+    @ViewBuilder private func priceLine(_ price: CatalogPriceLabel?) -> some View {
+        if let price {
+            CatalogPriceChip(label: price).accessibilityHidden(true)
+        } else {
+            Text("цена — перед запуском")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func openButton(wide: Bool) -> some View {
+        Button(action: onOpen) {
+            HStack(spacing: 4) {
+                Text("Открыть")
+                Image(systemName: "arrow.right").font(.caption.weight(.bold)).accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Theme.onAccent)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: wide ? CGFloat.infinity : nil, minHeight: 40)
+            .background(Theme.accentGradient, in: Capsule())
+            .contentShape(Capsule())
+            .tapArea(2, .vertical)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(Text(verbatim: String(format: "Открыть: %@".tr, item.name.tr)))
+    }
+
+    private func watchButton(wide: Bool) -> some View {
+        Button(action: onWatch) {
+            HStack(spacing: 4) {
+                Image(systemName: "play.fill").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                Text("Пример")
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.accentDeep)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: wide ? CGFloat.infinity : nil, minHeight: wide ? 40 : 32)
+            .background(Theme.accentTint, in: Capsule())
+            .contentShape(Capsule())
+            .tapArea(6, .vertical)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(Text(verbatim: String(format: "Посмотреть вживую: %@".tr, item.name.tr)))
+    }
+
+    /// Метка у названия; «бесплатно» уже на ценнике — не повторяем.
+    private var badge: String? {
+        guard let tag = item.tag, tag != "бесплатно" else { return nil }
+        return tag.tr.uppercased()
     }
 }
 
@@ -975,7 +1123,9 @@ struct AppSearchView: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            AppSearchRoundButton(symbol: "questionmark.circle", label: "Что умеет приложение") { destination = .capabilities }
+            AppSearchRoundButton(symbol: "questionmark.circle", label: "Что умеет приложение", caption: "Что умеет") {
+                destination = .capabilities
+            }
         }
         .padding(.leading, isPresented ? 0 : 4)
     }
@@ -987,6 +1137,7 @@ struct AppSearchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if !recents.isEmpty { recentRow }
+                examples
                 AppSearchSectionTitle(title: "Инструменты".tr) {
                     Text("камерой iPhone · бесплатно")
                         .font(.system(size: 12.5, weight: .semibold))
@@ -1015,6 +1166,27 @@ struct AppSearchView: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Пустой поиск: что здесь ищется и примеры запросов — нажатие подставляет пример в поле.
+    private var examples: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            AppSearchSectionTitle(title: "Что можно найти".tr) { EmptyView() }
+            Text("Задачи, покупки, фото, комнаты, расчёты и функции приложения — сразу по всем объектам. Можно голосом: нажмите микрофон в поле.")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(AppSearchExampleChip.samples, id: \.self) { sample in
+                        AppSearchExampleChip(text: sample.tr) { tryExample(sample.tr) }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.horizontal, -16)
+        }
     }
 
     private var recentRow: some View {
@@ -1078,6 +1250,14 @@ struct AppSearchView: View {
                     ContentUnavailableView.search(text: query)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 24)
+                    Text((filter == .all ? "Проверьте написание или попробуйте другое слово. Ника поищет в данных объекта — кнопка ниже."
+                                         : "В этом разделе пусто — нажмите «Все», чтобы искать везде.").tr)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 12)
                 }
                 ForEach(shown) { kind in
                     section(kind, found: found, count: counts[kind] ?? 0)
@@ -1344,6 +1524,12 @@ struct AppSearchView: View {
         recentRaw = AppSearchRecents.adding(text, to: recentRaw)
     }
 
+    /// Пример запроса: подставить в поле, не запоминая в «Недавних».
+    private func tryExample(_ text: String) {
+        Haptics.selection()
+        query = text
+    }
+
     private func forget(_ text: String) {
         recentRaw = AppSearchRecents.removing(text, from: recentRaw)
     }
@@ -1489,6 +1675,8 @@ private struct AppSearchRoundButton: View {
     let symbol: String
     /// Русский ключ для VoiceOver.
     let label: String
+    /// Подпись рядом со значком (русский ключ); nil — только круглый значок.
+    var caption: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -1496,6 +1684,30 @@ private struct AppSearchRoundButton: View {
             Haptics.tap()
             action()
         } label: {
+            face
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel(Text(label.tr))
+    }
+
+    /// С подписью — капсула «значок + слово», без неё — круг 36.
+    @ViewBuilder private var face: some View {
+        if let caption {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(caption.tr)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .appSearchCard(18)
+            .tapArea(4)
+        } else {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
@@ -1503,8 +1715,38 @@ private struct AppSearchRoundButton: View {
                 .appSearchCard(18)
                 .tapArea(4)
         }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel(Text(label.tr))
+    }
+}
+
+/// Пример запроса для пустого поиска — капсула 34 с лупой; нажатие подставляет пример в поле.
+private struct AppSearchExampleChip: View {
+    /// Уже переведён.
+    let text: String
+    let onPick: () -> Void
+
+    /// Примеры (русские ключи).
+    static let samples: [String] = ["плитка", "смеситель", "электрика", "оплата бригаде", "кухня"]
+
+    var body: some View {
+        Button(action: onPick) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NikaInk.accentInk)
+                    .accessibilityHidden(true)
+                Text(verbatim: text)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .glassPanel(in: Capsule(), chip: true)
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .tapArea(5, .vertical)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityHint(Text("Пример запроса"))
     }
 }
 

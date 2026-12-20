@@ -19,8 +19,19 @@ struct HouseScansView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-                    if loaded && scans.isEmpty {
-                        InfoNote(text: "Макетов пока нет. Обойдите дом в разделе «Макет дома снаружи» — он появится здесь через пару минут.")
+                    if loaded && scans.isEmpty && error == nil {
+                        // Пустой список: что здесь будет и как это получить.
+                        VStack(spacing: 10) {
+                            GradientIconTile("house.lodge.fill", palette: .green, size: 60)
+                            Text("Макетов дома пока нет").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.center)
+                            Text("Обойдите дом с iPhone в разделе «Макет дома снаружи» — через пару минут здесь появится макет с размерами стен и крыши.")
+                                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(22)
+                        .frame(maxWidth: .infinity)
+                        .softCard()
                     }
                     ForEach(scans) { scan in
                         HStack(spacing: 10) {
@@ -41,7 +52,21 @@ struct HouseScansView: View {
                             Button(role: .destructive) { toDelete = scan } label: { Label("Удалить макет", systemImage: "trash") }
                         }
                     }
-                    if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                    if let error {
+                        // Ошибка простыми словами и что делать.
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Не получилось загрузить макеты", systemImage: "exclamationmark.triangle")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+                            Text(error.tr).font(.footnote).foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("Проверьте интернет и потяните список вниз, чтобы попробовать ещё раз.")
+                                .font(.footnote).foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .softCard(radius: 18)
+                    }
                 }
                 .padding(20)
                 .readableWidth()
@@ -94,7 +119,7 @@ struct HouseScansView: View {
     }
 
     private func refresh() async {
-        guard let uploader = HouseScanUploader() else { error = "Сервер не настроен."; loaded = true; return }
+        guard let uploader = HouseScanUploader() else { error = "Сервис макетов сейчас недоступен."; loaded = true; return }
         do {
             let fresh = try await uploader.list()
             for scan in fresh where waiting.contains(scan.id) && scan.status == "ready" {
@@ -323,13 +348,13 @@ struct HouseResultView: View {
     /// Быстрые действия с объёмными плитками.
     private func actionsGrid(_ proxy: ScrollViewProxy) -> some View {
         LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-            IconTileButton("Двойник", symbol: "house.fill", palette: .teal) { openTwin = true }
-            IconTileButton("Студия", symbol: "cube.transparent.fill", palette: .violet) { proStudio = true }
-            IconTileButton("Размеры", symbol: "ruler.fill", palette: .blue) {
+            IconTileButton("Двойник", symbol: "house.fill", palette: .teal, caption: "3D‑копия дома", featured: true) { openTwin = true }
+            IconTileButton("Студия", symbol: "cube.transparent.fill", palette: .violet, caption: "фасад и кровля") { proStudio = true }
+            IconTileButton("Размеры", symbol: "ruler.fill", palette: .blue, caption: "все цифры") {
                 section = 0
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("measures", anchor: .top) }
             }
-            IconTileButton("Смета", symbol: "rublesign.circle.fill", palette: .amber) {
+            IconTileButton("Смета", symbol: "rublesign.circle.fill", palette: .amber, caption: "материалы и цена") {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("next", anchor: .top) }
             }
         }

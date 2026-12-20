@@ -30,7 +30,10 @@ struct MaketObjectRendersView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Пункт один — правая кнопка сразу открывает «Фото 360°» и подписана, без меню «…».
                 MaketTopBar(title: "Рендер".tr, subtitle: store.projectDisplayName + (shots.isEmpty ? "" : " · \(shots.count)"),
+                            trailingSymbol: "pano", trailingCaption: "Фото 360°",
+                            trailingAction: { launch = ShowcaseItem.all.first { $0.id == "live360" } },
                             back: { dismiss() }) {
                     Button { launch = ShowcaseItem.all.first { $0.id == "live360" } } label: { Label("Фото 360°", systemImage: "pano") }
                 }
@@ -60,12 +63,20 @@ struct MaketObjectRendersView: View {
                     }
                 }
                 if !plans.isEmpty {
-                    Text("Сделать рендер комнаты").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                        .padding(.top, 6).accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("Сделать рендер комнаты").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        MaketInfoButton("Что такое рендер",
+                                        text: "Картинка комнаты, похожая на фотографию: ваши стены, окна и выбранный дизайн. Делает ИИ, за кредиты — цена видна до запуска.")
+                    }
+                    .padding(.top, 6)
+                    Text("Нажмите на комнату: откроется её страница, там рендер и запускается. Без дизайна сначала подберите стиль.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     VStack(spacing: 10) {
                         ForEach(plans) { plan in
                             MaketObjectRoomRow(plan: plan, detail: plan.proposals.isEmpty ? "сначала дизайн" : "дизайн готов",
-                                               action: "Рендер") { room = plan.id }
+                                               action: plan.proposals.isEmpty ? "Дизайн" : "Рендер") { room = plan.id }
                         }
                     }
                 }
@@ -128,6 +139,8 @@ struct MaketObjectVariantsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 MaketTopBar(title: "Варианты дизайна".tr,
                             subtitle: store.projectDisplayName + (total > 0 ? " · " + String(format: "вариантов: %lld".tr, total) : ""),
+                            trailingSymbol: "photo.artframe", trailingCaption: "По фото",
+                            trailingAction: { photoDesign = true },
                             back: { dismiss() }) {
                     Button { photoDesign = true } label: { Label("Дизайн по фото", systemImage: "photo.artframe") }
                 }
@@ -136,6 +149,8 @@ struct MaketObjectVariantsView: View {
                                          text: "Снимите или нарисуйте комнату — и подберите для неё несколько вариантов дизайна.")
                     MaketButton(title: "Дизайн по фото", icon: "photo.artframe", fill: true) { photoDesign = true }
                 } else {
+                    MaketHint("Нажмите на комнату — там варианты сравнивают, выбирают лучший и подбирают новые.",
+                              key: "object.variants.tap-room")
                     ForEach(plans) { plan in variantsCard(plan) }
                 }
             }
@@ -202,6 +217,7 @@ struct MaketObjectDocsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var links = ObjectLinks.shared
+    @ObservedObject private var billing = BillingCenter.shared
     @State private var export: Set<ExportSendSheet.Format>?
     @State private var estimate: String?
     @State private var media = false
@@ -234,7 +250,7 @@ struct MaketObjectDocsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Документы".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
+                MaketTopBar(title: "Документы".tr, subtitle: store.projectDisplayName, trailingCaption: "Ещё", back: { dismiss() }) {
                     Button { export = [.smeta, .act] } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
                     Button { media = true } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
                 }
@@ -254,11 +270,11 @@ struct MaketObjectDocsView: View {
                         MoneyHubSection.payments.open(in: store)
                     }
                     Divider().overlay(Theme.hairline).padding(.leading, 62)
-                    docRow(symbol: "checkmark.shield", title: "Акт приёмки".tr, note: "проверка по нормам и подпись".tr) {
+                    docRow(symbol: "checkmark.shield", title: "Акт приёмки".tr, note: "проверка по нормам и подпись".tr, price: price("acceptance")) {
                         launch = ShowcaseItem.all.first { $0.id == "acceptance" }
                     }
                     Divider().overlay(Theme.hairline).padding(.leading, 62)
-                    docRow(symbol: "doc.text.magnifyingglass", title: "Проверка сметы бригады".tr, note: "по фото или PDF".tr) {
+                    docRow(symbol: "doc.text.magnifyingglass", title: "Проверка сметы бригады".tr, note: "по фото или PDF".tr, price: price("quoteCheck")) {
                         launch = ShowcaseItem.all.first { $0.id == "quoteCheck" }
                     }
                 }
@@ -267,7 +283,8 @@ struct MaketObjectDocsView: View {
 
                 section("Сметы по документам")
                 if estimates.isEmpty {
-                    docRow(symbol: "doc.on.doc", title: "Смета по чертежам".tr, note: "загрузите чертежи или ТЗ — посчитаем".tr) {
+                    docRow(symbol: "doc.on.doc", title: "Смета по чертежам".tr, note: "загрузите чертежи или ТЗ — ИИ посчитает объёмы и цены".tr,
+                           price: price("docs")) {
                         launch = ShowcaseItem.all.first { $0.id == "docs" }
                     }
                     .padding(.horizontal, 14)
@@ -306,8 +323,14 @@ struct MaketObjectDocsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// Строка документа: слева значок формата («PDF») или стеклянный значок, название, подпись, шеврон.
-    private func docRow(badge: String? = nil, symbol: String? = nil, title: String, note: String, action: @escaping () -> Void) -> some View {
+    /// Цена функции витрины чипом — как в «Что умеет приложение» («4 кр.», «бесплатно»); nil — цены нет или она не пришла.
+    private func price(_ id: String) -> CatalogPriceLabel? {
+        FeatureCatalog.label(FeatureCatalog.price(of: id), billing: billing)
+    }
+
+    /// Строка документа: слева значок формата («PDF») или стеклянный значок, название, подпись, справа цена (у платного) и шеврон.
+    private func docRow(badge: String? = nil, symbol: String? = nil, title: String, note: String, price: CatalogPriceLabel? = nil,
+                        action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 12) {
                 if let badge {
@@ -327,6 +350,7 @@ struct MaketObjectDocsView: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 6)
+                if let price { CatalogPriceChip(label: price) }
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.vertical, 11)

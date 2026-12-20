@@ -30,10 +30,6 @@ struct RegionPickerView: View {
                     }
                     SectionHeader("Города")
                     citiesList.appearStagger(index: 1)
-                    Text("Используется только город, чтобы подставить цены магазинов и мастеров вашего региона. Точные координаты не сохраняются.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
                 .readableWidth(680)
@@ -67,6 +63,10 @@ struct RegionPickerView: View {
                     StatusTag("По геопозиции", kind: .success, icon: "location.fill")
                 }
             }
+            // Зачем выбирать город — сразу, а не внизу длинного списка.
+            Text("По городу подставляются цены магазинов и мастеров — в смете, закупке и расчётах. Берём только город, точные координаты не сохраняются.")
+                .font(.footnote).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 Haptics.tap()
                 Task { if await store.detectRegion() { dismiss() } }
@@ -112,7 +112,8 @@ struct RegionPickerView: View {
             HStack(spacing: 12) {
                 Image(systemName: "slider.horizontal.3").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Свой коэффициент").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Как считаем цены · свой коэффициент").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(store.priceRegionLabel).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 0)

@@ -37,6 +37,12 @@ struct HelpCenterView: View {
                 if !faq.isEmpty { faqSection.appearStagger(index: 4) }
                 if lessons.isEmpty && guides.isEmpty && faq.isEmpty {
                     ContentUnavailableView.search(text: query)
+                    // Не нашлось в уроках и инструкциях — один понятный следующий шаг: спросить своими словами.
+                    MaketChoiceCard(symbol: "sparkles", title: "Спросить помощника",
+                                    detail: "Опишите вопрос своими словами — ответит сразу, а если не справится, позовёт оператора.",
+                                    badge: "бесплатно", badgeKind: .success, palette: .violet) {
+                        askAssistant(query)
+                    }
                 }
                 supportCard.appearStagger(index: 5)
                 if needle.isEmpty { perfCard.appearStagger(index: 6) }
@@ -50,8 +56,9 @@ struct HelpCenterView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { SupportView() } label: { Image(systemName: "bubble.left") }
-                    .accessibilityLabel("Поддержка")
+                NavigationLink { SupportView() } label: {
+                    Label("Поддержка", systemImage: "bubble.left").labelStyle(.titleAndIcon)
+                }
             }
         }
         .navigationDestination(isPresented: $showAll) { AllFeaturesView() }
@@ -87,7 +94,7 @@ struct HelpCenterView: View {
 
     private var videoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Видеоуроки", actionTitle: "Все") { showAll = true }
+            SectionHeader("Видеоуроки", actionTitle: "Все функции") { showAll = true }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(lessons) { item in
@@ -339,6 +346,7 @@ private struct HelpLessonCard: View {
 /// Инструкция: что даёт функция, шаги таймлайном, «Смотреть видео» и «Попробовать».
 struct HelpGuideView: View {
     let guide: HelpGuide
+    @ObservedObject private var billing = BillingCenter.shared
     @State private var lesson: ShowcaseItem?
 
     var body: some View {
@@ -365,15 +373,23 @@ struct HelpGuideView: View {
                     }
                     .padding(18)
                     .softCard()
-                    Button { Haptics.tap(); lesson = item } label: {
-                        SecondaryActionLabel(title: "Смотреть видео", icon: "play.fill")
+                    if let price = FeatureCatalog.label(FeatureCatalog.price(of: item.id), billing: billing) {
+                        HStack(spacing: 8) {
+                            Text("Стоимость").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                            CatalogPriceChip(label: price)
+                            Spacer(minLength: 0)
+                        }
                     }
-                    .buttonStyle(PremiumPressStyle())
+                    // Главная кнопка — сразу попробовать; видео — запасной путь под ней.
                     // Через помощника: на iPhone сначала уходит лист профиля, функция открывается после него
                     // (сразу два показа SwiftUI не делает — Главная открывалась, а функция нет).
                     PrimaryButton(title: item.tryTitle, icon: "arrow.right") {
                         HelperCenter.shared.openFeature(item.id)
                     }
+                    Button { Haptics.tap(); lesson = item } label: {
+                        SecondaryActionLabel(title: "Смотреть видео", icon: "play.fill")
+                    }
+                    .buttonStyle(PremiumPressStyle())
                     InfoNote(text: item.why)
                 }
             }

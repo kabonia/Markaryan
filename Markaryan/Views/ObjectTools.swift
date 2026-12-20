@@ -90,16 +90,19 @@ struct VariantsRow: View {
     let high: Double
     var body: some View {
         HStack(spacing: 8) {
-            variant("Эконом", low, Theme.sage)
-            variant("Средний", typical, Theme.accent)
-            variant("Премиум", high, IconPalette.violet.deep)
+            variant("Эконом", "дешёвые предложения", low, Theme.sage)
+            variant("Средний", "обычные цены", typical, Theme.accent)
+            variant("Премиум", "дорогие материалы", high, IconPalette.violet.deep)
         }
     }
-    private func variant(_ title: String, _ value: Double, _ color: Color) -> some View {
+    /// Вариант с пояснением мелким: что значит «эконом», «средний», «премиум».
+    private func variant(_ title: String, _ note: String, _ value: Double, _ color: Color) -> some View {
         VStack(spacing: 4) {
             Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(color)
             Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+            Text(note.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.18), lineWidth: 1))

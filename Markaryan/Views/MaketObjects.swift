@@ -220,9 +220,24 @@ struct MaketObjectsView: View {
                     Text(summary(path)).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 6)
+                // То, что раньше было только по долгому нажатию, — в подписанной кнопке «Ещё».
+                Menu {
+                    otherMenu(workspace)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "ellipsis").font(.footnote.weight(.bold))
+                        Text("Ещё").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .glassPanel(in: Capsule(), chip: true)
+                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                    .contentShape(Capsule())
+                }
+                .accessibilityLabel(Text("Ещё"))
                 Button { open(workspace) } label: {
                     Text("Открыть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16).frame(height: 38)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
                         .background(Theme.accentGradient, in: Capsule())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -233,14 +248,19 @@ struct MaketObjectsView: View {
         .onTapGesture { open(workspace) }
         .contextMenu {
             Button { open(workspace) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
-            Button { library = workspace.id } label: { Label("Сканы и планы", systemImage: "square.stack.3d.up") }
-            Button { newName = workspace.displayName; renaming = workspace } label: { Label("Переименовать", systemImage: "pencil") }
-            Button { archiving = workspace } label: { Label("В архив", systemImage: "archivebox") }
-            Button(role: .destructive) { deleting = workspace } label: { Label("Удалить", systemImage: "trash") }
+            otherMenu(workspace)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(Text("Открыть объект"))
+    }
+
+    /// Действия с другим объектом: в кнопке «Ещё» и по долгому нажатию.
+    @ViewBuilder private func otherMenu(_ workspace: ProjectWorkspace) -> some View {
+        Button { library = workspace.id } label: { Label("Сканы и планы", systemImage: "square.stack.3d.up") }
+        Button { newName = workspace.displayName; renaming = workspace } label: { Label("Переименовать", systemImage: "pencil") }
+        Button { archiving = workspace } label: { Label("В архив", systemImage: "archivebox") }
+        Button(role: .destructive) { deleting = workspace } label: { Label("Удалить", systemImage: "trash") }
     }
 
     private func open(_ workspace: ProjectWorkspace) {
@@ -259,13 +279,15 @@ struct MaketObjectsView: View {
                     .background(Theme.accentGradient, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Новый объект").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text("Выберите, с чего начать").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text("Выберите, с чего начать: скан, рисунок и пустой — бесплатно, план по фото — ИИ за кредиты")
+                        .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 6)
             HStack(alignment: .top, spacing: 2) {
                 newOption(.scan, icon: "scan", title: "Скан", note: "квартиры")
-                newOption(.planPhoto, icon: "planfoto", title: "По фото", note: "плана")
+                newOption(.planPhoto, icon: "planfoto", title: "По фото", note: MaketPrice.label(MaketPrice.credits(.planPhoto)))
                 newOption(.draw, icon: "draw", title: "Нарисовать", note: "план")
                 newOption(.blank, icon: "blank", title: "С нуля", note: "пустой")
             }

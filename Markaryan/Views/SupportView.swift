@@ -20,6 +20,10 @@ struct SupportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 nikaRow.maketAppear(0)
+                Text("Частая проблема? Нажмите — откроется то, что поможет.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
                 topicGrid.maketAppear(1)
                 sectionTitle("Нужен человек?")
                 Button { compose(topic: presetTopic ?? "broken", feature: presetFeature) } label: {
@@ -60,7 +64,7 @@ struct SupportView: View {
                     sectionTitle("Частые вопросы")
                     Spacer()
                     NavigationLink { MaketCapabilitiesView() } label: {
-                        Text("Все").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text("Все функции").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                 }
                 VStack(spacing: 0) {
@@ -121,7 +125,8 @@ struct SupportView: View {
                     HStack(spacing: 5) {
                         LiveDot(color: Theme.accent, size: 7)
                         Text("ответит сразу").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                        Text("· знает ваш объект").font(.footnote).foregroundStyle(Theme.muted)
+                        Text("· знает ваш объект · бесплатно").font(.footnote).foregroundStyle(Theme.muted)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 Spacer(minLength: 6)

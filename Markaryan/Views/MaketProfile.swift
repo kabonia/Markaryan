@@ -124,22 +124,26 @@ struct MaketProfileView: View {
                     Spacer()
                 }
                 creditsCard.maketAppear(1)
+                groupTitle("Мой ремонт")
                 group {
-                    link("house", "Мои объекты", nil, "\(store.objects.count)") { ProjectsTabView() }
-                    link("person.2", "Мастера и магазины", nil, "\(contacts.contacts.count)") { ContactsBookView() }
-                    link("folder", "Мои файлы", "акты, чеки, PDF", "\(store.projectPhotos.count)") { ObjectMediaView() }
+                    link("house", "Мои объекты", "квартиры и дома — открыть или переключить", "\(store.objects.count)") { ProjectsTabView() }
+                    link("person.2", "Мастера и магазины", "телефоны бригады и поставщиков", "\(contacts.contacts.count)") { ContactsBookView() }
+                    link("folder", "Мои файлы", "фото, акты, чеки и PDF по объекту", "\(store.projectPhotos.count)") { ObjectMediaView() }
                 }
                 .maketAppear(2)
+                groupTitle("Приложение")
                 group {
-                    link("gearshape", "Настройки", "регион, единицы, тема, Ника", nil) { MaketSettingsView() }
-                    link("bell", "Уведомления", "платежи, доставки, фото дня", nil) { MaketNotificationsView() }
-                    link("lock", "Данные и аккаунт", "выгрузить, удалить", nil) { MaketDataAccountView() }
+                    link("gearshape", "Настройки", "город для цен, единицы, тема, голос Ники", nil) { MaketSettingsView() }
+                    link("bell", "Уведомления", "что присылать: платежи, доставки, фото дня", nil) { MaketNotificationsView() }
+                    link("lock", "Данные и аккаунт", "выгрузить всё архивом или удалить", nil) { MaketDataAccountView() }
                 }
                 .maketAppear(3)
+                groupTitle("Помощь")
                 group {
-                    link("headphones", "Поддержка", unread.map { String(format: "ответ по обращению №%lld".tr, $0.number) }, nil, dot: unread != nil) { SupportView() }
-                    link("questionmark.circle", "Что умеет приложение", nil, nil) { MaketCapabilitiesView() }
-                    link("slider.horizontal.3", "Все настройки", "подробный профиль, как раньше", nil) { ProfileTabView() }
+                    link("headphones", "Поддержка", unread.map { String(format: "ответ по обращению №%lld".tr, $0.number) } ?? "написать нам, если что‑то не получается",
+                         nil, dot: unread != nil) { SupportView() }
+                    link("questionmark.circle", "Что умеет приложение", "все функции, цены и примеры", nil) { MaketCapabilitiesView() }
+                    link("slider.horizontal.3", "Все настройки", "полный список: компания для КП, расчёты и остальное", nil) { ProfileTabView() }
                 }
                 .maketAppear(4)
             }
@@ -165,6 +169,9 @@ struct MaketProfileView: View {
                 .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
                 if let credits, design > 0 {
                     Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(.white.opacity(0.85))
+                } else {
+                    Text("нужны только для ИИ: дизайн, рендер, смета по файлам").font(.caption).foregroundStyle(.white.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
@@ -183,6 +190,13 @@ struct MaketProfileView: View {
             .padding(.vertical, 4)
             .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+    }
+
+    /// Подпись над группой строк: о чём эта группа.
+    private func groupTitle(_ title: String) -> some View {
+        Text(title.tr).font(.footnote.weight(.bold)).tracking(0.4).textCase(.uppercase).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, -8)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func link<Destination: View>(_ symbol: String, _ title: String, _ detail: String?, _ value: String?, dot: Bool = false,
@@ -207,7 +221,7 @@ struct MaketProfileRow: View {
                 .frame(width: 34, height: 34).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                if let detail, !detail.isEmpty { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                if let detail, !detail.isEmpty { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             Spacer(minLength: 6)
             if dot { Circle().fill(Theme.danger).frame(width: 8, height: 8) }
@@ -417,6 +431,7 @@ struct MaketSettingsView: View {
     @State private var pickRegion = false
     @AppStorage(HumanVoice.speakKey) private var speaks = true
     @State private var tips = NotifyPrefs.isOn(.nika)
+    @State private var hintsReset = false
 
     var body: some View {
         ScrollView {
@@ -424,12 +439,15 @@ struct MaketSettingsView: View {
                 header("Цены и единицы")
                 card {
                     Button { pickRegion = true } label: {
-                        MaketProfileRow(symbol: "globe", title: "Регион и цены", detail: "для сметы и закупки", value: store.userRegion?.city ?? store.projectCity)
+                        MaketProfileRow(symbol: "globe", title: "Регион и цены", detail: "по этому городу считаются смета и закупка", value: store.userRegion?.city ?? store.projectCity)
                     }
                     .buttonStyle(.plain)
                     HStack(spacing: 14) {
                         icon("ruler")
-                        Text("Единицы").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Единицы").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("в чём показывать размеры").font(.footnote).foregroundStyle(Theme.muted)
+                        }
                         Spacer()
                         Picker("Единицы", selection: $imperial) {
                             Text("м, м²").tag(false)
@@ -439,7 +457,8 @@ struct MaketSettingsView: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     Button { openSettings() } label: {
-                        MaketProfileRow(symbol: "character.bubble", title: "Язык", value: Locale.current.localizedString(forLanguageCode: AppLanguage.code) ?? AppLanguage.code)
+                        MaketProfileRow(symbol: "character.bubble", title: "Язык", detail: "меняется в настройках iPhone",
+                                        value: Locale.current.localizedString(forLanguageCode: AppLanguage.code) ?? AppLanguage.code)
                     }
                     .buttonStyle(.plain)
                 }
@@ -448,32 +467,44 @@ struct MaketSettingsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
                             icon(appearance.mode.icon)
-                            Text("Тема").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Тема").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text("«Авто» — днём светлая, вечером тёмная").font(.footnote).foregroundStyle(Theme.muted)
+                            }
                             Spacer()
                         }
                         MaketThemeChooser(mode: $appearance.mode)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     Button { openSettings() } label: {
-                        MaketProfileRow(symbol: "textformat.size", title: "Крупный текст", detail: "как в настройках iPhone")
+                        MaketProfileRow(symbol: "textformat.size", title: "Крупный текст", detail: "меняется в настройках iPhone")
                     }
                     .buttonStyle(.plain)
                     NavigationLink { MaketPermissionsView() } label: {
-                        MaketProfileRow(symbol: "hand.raised", title: "Разрешения", detail: "что приложение может")
+                        MaketProfileRow(symbol: "hand.raised", title: "Разрешения", detail: "камера, фото, микрофон — что разрешено")
                     }
                     .buttonStyle(.plain)
                 }
                 header("Ника")
                 card {
-                    toggleRow("mic", "Отвечать голосом", nil, isOn: $speaks)
-                    NavigationLink { AssistantSettingsView() } label: {
-                        MaketProfileRow(symbol: "brain", title: "Что помнит и что видит", value: "\(memory.memory.facts.count)")
-                    }
-                    .buttonStyle(.plain)
+                    toggleRow("mic", "Отвечать голосом", "Ника читает ответы вслух", isOn: $speaks)
                     toggleRow("sparkles", "Советы Ники", "не чаще раза в день",
                               isOn: Binding(get: { tips }, set: { tips = $0; NotifyPrefs.set(.nika, $0); Haptics.selection() }))
                     NavigationLink { AssistantSettingsView() } label: {
-                        MaketProfileRow(symbol: "waveform", title: "Голос и ответы Ники")
+                        MaketProfileRow(symbol: "brain", title: "Память, голос и ответы", detail: "что Ника помнит об объекте и как отвечает",
+                                        value: "\(memory.memory.facts.count)")
+                    }
+                    .buttonStyle(.plain)
+                }
+                header("Подсказки")
+                card {
+                    Button {
+                        MaketHintStore.resetAll()
+                        Haptics.success()
+                        hintsReset = true
+                    } label: {
+                        MaketProfileRow(symbol: "lightbulb", title: "Показать подсказки заново",
+                                        detail: hintsReset ? "Готово — подсказки снова появятся на экранах" : "закрытые подсказки на экранах вернутся")
                     }
                     .buttonStyle(.plain)
                 }

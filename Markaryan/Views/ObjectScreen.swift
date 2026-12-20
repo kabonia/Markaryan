@@ -210,13 +210,12 @@ struct ObjectScreenView: View {
 
     private func topBar(_ path: MaketPath) -> some View {
         let area = path.area >= 0.5 ? " · " + Units.area(path.area, digits: 0) : ""
-        return MaketTopBar(title: store.projectDisplayName, subtitle: path.stepLine + area,
+        // «Фото и файлы» и «Команда» — вкладки шторки внизу, в меню «Ещё» их не дублируем.
+        return MaketTopBar(title: store.projectDisplayName, subtitle: path.stepLine + area, trailingCaption: "Ещё",
                            back: { dismiss() }, titleAction: { switching = true }) {
             Button { route = .project } label: { Label("Все разделы объекта", systemImage: "square.grid.2x2") }
-            Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
             Button { route = .export } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
             Button { engineering = true } label: { Label("Инженерные сети", systemImage: "bolt.horizontal") }
-            Button { route = .team } label: { Label("Команда", systemImage: "person.2") }
             Divider()
             Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
             Button { joining = true } label: { Label("Открыть по коду", systemImage: "key") }
@@ -242,8 +241,8 @@ struct ObjectScreenView: View {
         MaketToolColumn(items: [
             MaketToolItem(id: "walk", title: "Прогулка", symbol: "figure.walk") { openWalk() },
             MaketToolItem(id: "photo", title: "Фото", symbol: "camera") { route = .media },
-            MaketToolItem(id: "layers", title: "Слои", symbol: "square.3.layers.3d") { openStudio(.plan) },
-            MaketToolItem(id: "edit", title: "Править", symbol: "pencil") { openStudio(.inside) }
+            MaketToolItem(id: "layers", title: "План", symbol: "square.3.layers.3d") { openStudio(.plan) },
+            MaketToolItem(id: "edit", title: "Студия", symbol: "cube") { openStudio(.inside) }
         ])
     }
 
@@ -297,7 +296,7 @@ struct ObjectScreenView: View {
                     if let due = dated?.dueDate {
                         Text(String(format: "Сейчас · %@".tr, due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))))
                     } else {
-                        Text(String(format: "Сейчас · этап %lld из %lld".tr, stage.number, MaketStage.allCases.count))
+                        Text(String(format: "Что дальше · этап %lld из %lld".tr, stage.number, MaketStage.allCases.count))
                     }
                 }
                 .font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
@@ -305,9 +304,9 @@ struct ObjectScreenView: View {
             }
             Spacer(minLength: 6)
             if dated != nil {
-                MaketButton(title: "Задачи") { route = .tasks }
+                MaketButton(title: "Задачи", icon: "checklist") { route = .tasks }
             } else {
-                MaketButton(title: action.title, action: action.run).maketShine()
+                MaketButton(title: action.title, icon: action.icon, action: action.run).maketShine()
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -327,7 +326,7 @@ struct ObjectScreenView: View {
                 }
             }
             VStack(spacing: 0) {
-                startRow("i3d_scan", "viewfinder", "Скан камерой", "2 минуты на комнату · ±1 см", badge: "Советуем") { scan() }
+                startRow("i3d_scan", "viewfinder", "Скан камерой", "2 минуты на комнату · ±1 см · бесплатно", badge: "Советуем") { scan() }
                 Divider().overlay(Theme.hairline)
                 startRow("i3d_dims", "ruler", "Ввести размеры", "рулеткой и вручную · бесплатно") { route = .manualRoom }
                 Divider().overlay(Theme.hairline)

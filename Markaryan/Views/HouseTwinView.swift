@@ -170,8 +170,9 @@ struct HouseTwinView: View {
         return sum
     }
 
-    private var tabItems: [StudioTab<Tab>] {
-        Tab.allCases.map { StudioTab($0, $0.title, $0.icon) }
+    /// Вкладки для переключателя с пояснением: подпись целиком (значок над словом), под ним — что делает вкладка.
+    private var tabModes: [MaketChoice<Tab>] {
+        Tab.allCases.map { MaketChoice(id: $0, symbol: $0.icon, title: $0.title, detail: $0.what) }
     }
 
     @ViewBuilder private var tabContent: some View {
@@ -183,12 +184,11 @@ struct HouseTwinView: View {
         }
     }
 
-    /// Что делает открытая вкладка и зачем она в жизни.
+    /// Зачем открытая вкладка в жизни (что она делает — уже под переключателем).
     private var tabNote: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: tab.icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tab.what.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Text(tab.why.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -211,7 +211,8 @@ struct HouseTwinView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     hero.id("hero").appearStagger(index: 0)
-                    PillSegmented(selection: $tab, segments: tabItems.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
+                    // Четыре вкладки целиком: значок над словом, без обрезанных «Вед…», и строка «что делает» под ними.
+                    MaketModeSwitch(tabModes, selection: $tab)
                         .id("tabs").appearStagger(index: 1)
                     tabNote
                     tabContent
