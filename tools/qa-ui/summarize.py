@@ -89,6 +89,8 @@ for (t, k, a) in perf:
         if nm.startswith('tab_'):
             nm = 'вкладка ' + tabs.get(nm[4:], nm[4:])
         extra.append(f"переход {nm}: главный поток {float(a[1]) * 1000:.0f} мс")
+    if k == 'idle':
+        extra.append(f"до простоя {a[0]}: главный поток {float(a[1]) * 1000:.0f} мс")
 extra.append(f"зависаний >100 мс: {len(hangs)}, сумма {sum(h for _, h in hangs):.2f} с, "
              f"макс {max((h for _, h in hangs), default=0):.2f} с")
 # Простой на главной: CPU между отметками 13-idle-start и 13-idle-20s (20 с без касаний, через 40 с после запуска).

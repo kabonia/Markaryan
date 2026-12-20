@@ -881,6 +881,8 @@ struct AppSearchView: View {
     @State private var savedPanorama: PanoramaItem?
     /// Списки покупок объектов (файлы, не AppStore) — читаются раз на открытие поиска.
     @State private var shoppingLists: [UUID: ShoppingList] = [:]
+    /// Проба UI‑прогона (`QAPerf.searchProbe`): какой запрос ставить следующим.
+    @State private var probeStep = 0
 
     private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
     private var topic: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -903,6 +905,16 @@ struct AppSearchView: View {
             if value != query { QAPerf.step("search") }
             query = value
         })
+    }
+
+    /// Проба UI‑прогона без XCUITest: «с» (первая выдача), «см», пусто. Замеры «search-probe» в qa-perf.log.
+    private func searchProbe() {
+        let steps = ["с", "см", ""]
+        guard probeStep < steps.count else { return }
+        QAPerf.step("search-probe")
+        QAPerf.untilIdle("search-probe")
+        query = steps[probeStep]
+        probeStep += 1
     }
     private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
     private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
@@ -998,6 +1010,8 @@ struct AppSearchView: View {
         .fullScreenCover(item: $savedPanorama) { item in PanoramaScreen(item: item) }
         .modifier(FeatureLauncher(open: $open, watch: $watch))
         .task { await loadShopping() }
+        .onAppear { QAPerf.listenSearchProbe() }
+        .onReceive(NotificationCenter.default.publisher(for: QAPerf.searchProbe)) { _ in searchProbe() }
     }
 
     @ViewBuilder private func destinationView(_ target: AppSearchDestination) -> some View {

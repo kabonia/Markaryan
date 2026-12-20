@@ -111,9 +111,11 @@ final class LaunchTourTests: XCTestCase {
         check("09-search", tree: true)
         if app.keyboards.count == 0, let field = searchField() { _ = tapAny(field, timeout: 2) }
         if app.keyboards.count > 0 {
-            // Стеки поиска (в круге со стеками; в чистом круге запросы пропускаются — паузы те же): первое нажатие —
-            // выдача рисуется впервые (1,3–1,4 с главного потока на медленном раннере), и обычное нажатие («а»).
-            requestSample("search-first"); sleep(2)
+            // Проба без XCUITest: приложение само ставит «с», «см», пусто по Darwin‑уведомлению, тест в это время спит —
+            // в стеке (20 с, подключён заранее) и в замерах «search-probe» только работа приложения.
+            requestSample("search-probe"); sleep(6)
+            for _ in 0..<3 { searchProbe(); sleep(3) }
+            // Для сравнения — те же нажатия через XCUITest (со снимками дерева доступности) и стек обычного нажатия.
             app.typeText("с")
             sleep(4)
             app.typeText("мет")
@@ -284,6 +286,13 @@ final class LaunchTourTests: XCTestCase {
     }
 
     /// Попросить workflow снять стек приложения (sample, 5 с): файл-запрос в папке итогов, его подбирает цикл замера CPU.
+    /// Проба поиска: Darwin‑уведомление приложению (`QAPerf.searchProbe`), без обращения к дереву доступности.
+    private func searchProbe() {
+        mark("search-probe")
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("com.sochiart.markaryan.qa.search-probe" as CFString), nil, nil, true)
+    }
+
     /// Просит стек у tour.sh и ждёт, пока профилировщик запущен (до 20 с), плюс 2 с на подключение.
     private func requestSample(_ name: String) {
         mark("sample-" + name)

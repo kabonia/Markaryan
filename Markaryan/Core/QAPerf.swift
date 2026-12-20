@@ -9,7 +9,8 @@ import QuartzCore
 ///   step <имя> <секунды> — работа главного потока на переход (смена вкладки, открытие Ники): от изменения до
 ///                          следующего витка главного цикла, когда SwiftUI уже пересчитал экран;
 ///   hang <секунды> — главный поток не отвечал дольше 100 мс (сторож из фонового потока);
-///   hang-start 2.0 — главный поток не отвечает уже 2 с (пишется сразу, пока зависание идёт).
+///   hang-start 2.0 — главный поток не отвечает уже 2 с (пишется сразу, пока зависание идёт);
+///   idle <имя> <секунды> — от изменения до первого засыпания главного цикла (после коммитов SwiftUI и CA).
 enum QAPerf {
     private static let enabled = UserDefaults.standard.bool(forKey: "qaPerf")
     private static let lock = NSLock()
@@ -87,6 +88,31 @@ enum QAPerf {
             write(String(format: "launch %@ %.3f", screen, Date().timeIntervalSince1970 - processStart))
         }
         }
+
+    /// Сколько главный поток работал после изменения: до первого засыпания главного цикла (наблюдатель с последним
+    /// порядком — после коммита SwiftUI и Core Animation). Для пробы без XCUITest: тест в это время спит.
+    static func untilIdle(_ name: String) {
+        guard enabled else { return }
+        let begin = CACurrentMediaTime()
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            write(String(format: "idle %@ %.3f", name, CACurrentMediaTime() - begin))
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
+    /// Проба поиска без XCUITest: тест шлёт Darwin‑уведомление, экран поиска сам меняет запрос (`searchProbe`).
+    static let searchProbe = Notification.Name("qaSearchProbe")
+    private static let probeListener: Void = {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: QAPerf.searchProbe, object: nil) }
+        }, "com.sochiart.markaryan.qa.search-probe" as CFString, nil, .deliverImmediately)
+    }()
+
+    /// Подписаться на пробу поиска (раз за запуск; без `-qaPerf YES` — ничего).
+    static func listenSearchProbe() {
+        guard enabled else { return }
+        _ = probeListener
+    }
 
     /// Переход: сколько главный поток считал новый экран (до следующего витка главного цикла).
     static func step(_ name: String) {

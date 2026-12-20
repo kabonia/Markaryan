@@ -39,11 +39,12 @@ PERF="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/tmp/qa-p
       hangs=$n; hangsamples=$((hangsamples+1))
       sample "$PID" 4 -file "$OUT/hang-sample-$hangsamples.txt" >/dev/null 2>&1 &
     fi
-    # Тест просит стек (файл sample-request-<имя>): sample на 8 с, например в простое на главной.
+    # Тест просит стек (файл sample-request-<имя>): sample на 8 с (пробы *-probe — 20 с), например в простое на главной.
     for req in "$OUT"/sample-request-*; do
       [ -f "$req" ] || continue
       name="${req##*/sample-request-}"; rm -f "$req"
-      [ "$DIAG" = 1 ] && [ -n "$PID" ] && sample "$PID" 8 -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
+      secs=8; case "$name" in *-probe) secs=20;; esac
+      [ "$DIAG" = 1 ] && [ -n "$PID" ] && sample "$PID" $secs -file "$OUT/idle-sample-$name.txt" >/dev/null 2>&1 &
       # Тест ждёт этот файл и только потом действует: стек не опаздывает к началу шага.
       touch "$OUT/sample-ack-$name"
     done
