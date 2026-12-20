@@ -493,6 +493,17 @@ struct MaketManualRoomView: View {
     @State private var openings: [MaketOpeningDraft] = []
     @State private var editing: MaketOpeningDraft?
     @State private var created: UUID?
+    /// «Отменить» при введённых данных — сначала спросить.
+    @State private var confirmCancel = false
+
+    /// Введено что‑то своё (не стартовые значения) — отмена потеряет это.
+    private var hasInput: Bool {
+        texts != ["4", "3,5"] || shape != .rect || !openings.isEmpty || name != "Комната".tr
+    }
+
+    private func cancel() {
+        if hasInput { confirmCancel = true } else { dismiss() }
+    }
 
     private var values: [Double] { texts.map { CalculationEngine.parse($0) ?? 0 } }
     private var polygon: [PlanPoint]? { shape.polygon(values) }
@@ -509,6 +520,12 @@ struct MaketManualRoomView: View {
             MeasureResultView(planID: created, fresh: true)
         } else {
             editor
+                .confirmationDialog("Отменить ввод размеров?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                    Button("Отменить и выйти", role: .destructive) { dismiss() }
+                    Button("Продолжить ввод", role: .cancel) {}
+                } message: {
+                    Text("Введённые размеры, окна и двери не сохранятся.")
+                }
         }
     }
 
@@ -516,10 +533,7 @@ struct MaketManualRoomView: View {
         VStack(spacing: 12) {
             MaketTopBar(title: String(format: "%@ · по размерам".tr, name),
                         subtitle: String(format: "шаг %lld из 3 · %@".tr, step.rawValue + 1, stepTitle.tr),
-                        trailingSymbol: "xmark", trailingCaption: "Отменить", trailingAction: { dismiss() }, back: { back() }) {
-                Button { step = .shape } label: { Label("Форма", systemImage: "square.on.square") }
-                Button(role: .destructive) { dismiss() } label: { Label("Отменить", systemImage: "xmark") }
-            }
+                        trailingSymbol: "xmark", trailingCaption: "Отменить", trailingAction: { cancel() }, back: { back() }) { EmptyView() }
             MaketSegments(selection: $step, items: [(Step.shape, "Форма", nil), (Step.sizes, "Размеры", nil), (Step.openings, "Окна и двери", nil)])
             ZStack {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.panelRaised)
@@ -881,10 +895,7 @@ struct MeasureResultView: View {
                 MaketTopBar(title: plan.name.tr,
                             subtitle: method.title.tr + " · " + plan.createdAt.formatted(.dateTime.day().month().hour().minute()),
                             trailingSymbol: "square.and.arrow.up", trailingCaption: "Отправить", trailingAction: { export = true },
-                            back: { dismiss() }) {
-                    Button { export = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
-                    Button { remeasure = true } label: { Label("Переснять", systemImage: "arrow.counterclockwise") }
-                }
+                            back: { dismiss() }) { EmptyView() }
                 HStack(spacing: 10) {
                     MeasureTile(value: Units.area(plan.area, digits: 1), caption: "пол",
                                 number: plan.area, format: { Units.area($0, digits: 1) })
