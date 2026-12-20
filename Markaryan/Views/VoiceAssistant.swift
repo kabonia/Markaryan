@@ -19,9 +19,11 @@ import os
 // Панель разговора и плавающий шар — Views/AssistantOverlay.swift (своё окно поверх всех экранов и листов).
 //
 // Голосовой режим (микрофон в листе Ники) — как звонок: слушает → конец фразы по паузе ~1,2 с → отвечает голосом →
-// сразу снова слушает. Сам не выключается: ни тишина, ни «спасибо», ни ответ без вопроса его не закрывают — только кнопки
-// «Чат» (та же беседа текстом) и «Завершить». Панель звонка — внизу, без затемнения, как у первой Ники: всё, что Ника
-// открывает, видно над ней. Текста в ней нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо копятся в беседе. Речь
+// сразу снова слушает. Сам не выключается: ни тишина, ни «спасибо», ни ответ без вопроса, ни открытая функция его не
+// закрывают — только кнопки «Чат» (та же беседа текстом) и «Завершить»; камера, «Поделиться» или системное окно прячут
+// панель — звонок замирает и слушает дальше, когда она снова видна. Панель звонка — внизу, без затемнения, как у первой
+// Ники: всё, что Ника открывает, видно над ней. Текста в ней нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо копятся
+// в беседе, «делаем?» — тоже голосом (карточка плана — только в чате). Речь
 // распознаёт сервер Apple (русскую — гораздо лучше телефона), без интернета — телефон; в долгой тишине распознавание
 // «дремлет» (микрофон меряет только громкость), голос будит его с последними 0,8 с звука. Ответы — обычной длины.
 // Задержка «конец фразы → первый звук» — в журнале и в настройках помощника (`VoiceLatency`).
@@ -151,6 +153,8 @@ import os
     private var callSuspended = false
     /// Перебили голосом: новое распознавание получит и звук до срабатывания перебивания (первые слова не теряются).
     private var replayNextListen = false
+    /// С какой секунды (systemUptime) отдать хвост звука при перебивании: с начала речи человека — без конца речи Ники.
+    private var replaySince: TimeInterval?
     /// Замер задержки текущей фразы: когда человек замолчал, когда пауза засчитана концом фразы, когда пришёл ответ.
     private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
     /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
@@ -230,6 +234,9 @@ import os
         var source: AIActionSource = .voice
     }
     private var held: Held?
+    /// Вопрос «делаем?» снят ответом не «да» и не «нет» («да, убери ковёр в спальне»): если сервер на эту фразу вернёт
+    /// ровно те же действия, это и есть согласие — делаем без второго вопроса, иначе Ника переспрашивала бы по кругу.
+    private var droppedHeld: Held?
     /// Человек сказал «да» на рендер с ценой: при отправке рендера в студию — согласие на 10 с (`AssistantBus.confirmPaid`).
     private var paidAgreed: Int?
     /// Голос отправил кино‑прогулку: её экран спросит цену в панели (`askPaid`), а не своим окном.
@@ -310,10 +317,12 @@ import os
         collapseTask?.cancel()
         openPanel()
         // Звонок начинается: соединение с сервером и распознаватель — заранее, пока человек только начинает говорить.
+        // Баланс — тоже: цена рендера нужна к первой просьбе, иначе Ника ждёт его до 4 с и просит повторить.
         if !voiceScreen {
             AssistantClient.warmUp()
             _ = speechRecognizer()
             Haptics.selection()
+            Task { await BillingCenter.shared.refresh() }
         }
         voiceScreen = true
         callSuspended = false
@@ -367,6 +376,7 @@ import os
             awaitingReply = false
             quickFailures = 0
             dropHeld()
+            droppedHeld = nil
             // Частые фразы — заранее живым голосом: звучат сразу и без связи.
             var phrases: [(text: String, emotion: String?)] = []
             for filler in Self.fillers { phrases.append((filler.tr, nil)) }
@@ -481,6 +491,7 @@ import os
             quickFailures = 0
         }
         dropHeld()
+        droppedHeld = nil
         // Siri получила ответ сервера — согласие уже есть: панель тоже выходит из «Без согласия».
         if noConsent, AIConsent.shared.isGranted { leaveNoConsent() }
         if !bus.assistantOpen { bus.assistantOpen = true }
@@ -536,6 +547,7 @@ import os
         voiceScreen = false
         awaitingReply = false
         dropHeld()
+        droppedHeld = nil
         paidAgreed = nil
         voiceCineAt = nil
         fillerSpeaking = false
@@ -590,10 +602,19 @@ import os
         startTyping()
     }
 
+    /// Идёт звонок: панель открыта голосом и не переключена на переписку.
+    private var inCall: Bool { panelOpen && voiceScreen && !typing && !sampleMode }
+
     /// Приложение ушло в фон или звук забрала система (звонок, Siri): звонок замирает и отпускает микрофон, обычный
     /// разговор кончается, как раньше.
     private func interrupted() {
-        guard panelOpen, voiceScreen, !typing, !sampleMode else { endConversation(); return }
+        guard inCall else { endConversation(); return }
+        suspendCall()
+    }
+
+    /// Звонок замирает: микрофон и речь отпущены, круг прерван. Продолжит `resumeCall` — приложение снова на экране,
+    /// перерыв звука кончился, панель снова видна.
+    private func suspendCall() {
         turn += 1
         listenID += 1
         collapseTask?.cancel()
@@ -609,7 +630,7 @@ import os
 
     /// Перерыв кончился, приложение снова на экране: звонок слушает дальше (новые наушники, маршрут — микрофон заново).
     private func resumeCall() {
-        guard callSuspended, panelOpen, voiceScreen, !typing, !sampleMode else { return }
+        guard callSuspended, inCall, !panelIsHidden else { return }
         guard UIApplication.shared.applicationState == .active else { return }
         callSuspended = false
         turn += 1
@@ -630,12 +651,18 @@ import os
         latency = measured
     }
 
-    /// Панель спрятана (экран камеры, системное окно) или снова видна. Спрятана — микрофон не держим: слушает — разговор
-    /// заканчивается сразу, говорит или думает — когда договорит (afterTurn).
+    /// Панель спрятана (экран камеры, «Поделиться», системное окно) или снова видна. Спрятана — микрофон не держим:
+    /// слушает — сразу, говорит или думает — когда договорит (afterTurn). Звонок при этом замирает и, когда панель снова
+    /// видна, слушает дальше: его кончают только «Чат» и «Завершить». Обычный разговор кончается.
     func panelHidden(_ hidden: Bool) {
         panelIsHidden = hidden
-        guard hidden, panelOpen else { return }
-        if phase == .listening || phase == .idle { endConversation() }
+        guard panelOpen else { return }
+        guard hidden else {
+            resumeCall()
+            return
+        }
+        guard phase == .listening || phase == .idle else { return }
+        if inCall { suspendCall() } else { endConversation() }
     }
 
     /// «Забыть всё» в настройках: нить разговора тоже.
@@ -643,6 +670,7 @@ import os
         removeAllConversations()
         lastActivity = .distantPast
         dropHeld()
+        droppedHeld = nil
         dataUndo = nil
         dataUndoEntry = nil
         journalSaid = ""
@@ -657,14 +685,19 @@ import os
     private func beginListening() async {
         let myTurn = turn
         let replay = replayNextListen
+        let replayFrom = replaySince
         replayNextListen = false
+        replaySince = nil
         stopRecognition()
         dozing = false
         pendingLatency = nil
         problem = nil
         needsSettings = false
         needsTopUp = false
-        guard !panelIsHidden else { endConversation(); return }
+        guard !panelIsHidden else {
+            if inCall { suspendCall() } else { endConversation() }
+            return
+        }
         guard await ensurePermissions(), turn == myTurn, panelOpen, !typing else { return }
         guard let recognizer = speechRecognizer() else {
             await explain("Распознавание речи на этом языке недоступно.", settings: false, turn: myTurn)
@@ -691,7 +724,7 @@ import os
         bus.assistantListening = true
         // В звонке круг повторяется после каждого ответа — вибрация только у обычного разговора.
         if !voiceScreen { Haptics.selection() }
-        startRecognition(recognizer, onDevice: onDevice, replay: replay)
+        startRecognition(recognizer, onDevice: onDevice, replay: replay, from: replayFrom)
         startWatchdog(listenID)
     }
 
@@ -709,7 +742,7 @@ import os
         recognizer.supportsOnDeviceRecognition && !online
     }
 
-    private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool, replay: Bool = false) {
+    private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool, replay: Bool = false, from: TimeInterval? = nil) {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = onDevice
@@ -720,7 +753,7 @@ import os
         recognitionSerial += 1
         let serial = recognitionSerial
         self.request = request
-        tap.setRequest(request, replay: replay)
+        tap.setRequest(request, replay: replay, from: from)
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
@@ -815,10 +848,11 @@ import os
         let waited = now.timeIntervalSince(listenStartedAt)
         if said.isEmpty {
             if voiceScreen {
-                // Звонок: тишина его не кончает — Ника молча ждёт. 8 с без голоса — распознавание «дремлет»
-                // (CPU почти ноль), микрофон меряет громкость; голос будит распознавание (`wake`).
+                // Звонок: тишина его не кончает — Ника молча ждёт. 20 с без голоса — распознавание «дремлет»
+                // (CPU почти ноль), микрофон меряет громкость; голос будит распознавание (`wake`). Не раньше: ответ
+                // Нике обдумывают и дольше 8 с, и начало такой фразы не должно зависеть от пробуждения.
                 if dozing { return }
-                if waited > 6 && quiet > 8 && request != nil { doze(); return }
+                if waited > 15 && quiet > 20 && request != nil { doze(); return }
                 if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
                 return
             }
@@ -1007,8 +1041,8 @@ import os
             if bus.assistantLevel != shown { bus.assistantLevel = shown }
             let threshold = max(0.38, ambient + 0.15)
             // Дремлющее распознавание будит и тихий голос (порог ниже): лишнее пробуждение (кашель, дверь) само
-            // задремлет через 8 с, а пропущенное слово — потеря.
-            if dozing, level > max(0.3, ambient + 0.1) { wake() }
+            // задремлет через 20 с, а пропущенное слово — потеря.
+            if dozing, level > max(0.25, ambient + 0.08) { wake() }
             if level > threshold {
                 lastLoudAt = Date()
             } else {
@@ -1034,8 +1068,10 @@ import os
             if let since = loudSince, now.timeIntervalSince(since) >= 0.3 {
                 loudSince = nil
                 Haptics.tap()
-                // Человек говорит уже 0,3 с: распознавание начнёт с его первых слов, а не с середины фразы.
+                // Человек говорит уже 0,3 с: распознавание начнёт с его первых слов, а не с середины фразы, — и не с
+                // хвоста речи Ники перед ними (с 0,15 с до начала громкого звука).
                 replayNextListen = voiceScreen
+                replaySince = ProcessInfo.processInfo.systemUptime - now.timeIntervalSince(since) - 0.15
                 listen()
             }
         } else {
@@ -1064,7 +1100,7 @@ import os
                 dropHeld()
             } else {
                 // Платное (рендер, кино‑прогулка) — только чистое «да»: «давай потом», «да, но дешевле» денег не тратят.
-                switch AssistantConfirm.answer(text, strict: waiting.renderCredits != nil || waiting.start != nil) {
+                switch AssistantConfirm.answer(text, strict: waiting.renderCredits != nil || waiting.start != nil, about: confirmQuestion) {
                 case .yes:
                     lastSpokeAt = Date()
                     await confirmHeld(said: text, turn: myTurn)
@@ -1080,6 +1116,7 @@ import os
                         return
                     }
                     dropHeld()
+                    droppedHeld = waiting
                 }
             }
         }
@@ -1128,17 +1165,7 @@ import os
         offline = false
         outcome = nil
         let request = makeRequest(text, typed: typed)
-        // Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт.
-        // В звонке тишина заметнее — «секунду» раньше.
-        let fillerDelay = voiceScreen ? 2.4 : 3.2
-        let filler = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(fillerDelay))
-            // Окно согласия на экране — человек читает: не перебиваем.
-            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking, AIConsent.shared.asking == nil else { return }
-            self.fillerSpeaking = true
-            await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
-            self.fillerSpeaking = false
-        }
+        let filler = startFiller(after: fillerDelay, turn: myTurn)
         do {
             let reply = try await askServer(request, consentRetry: consentRetry, turn: myTurn)
             filler.cancel()
@@ -1169,7 +1196,8 @@ import os
                 return
             }
             // Кончились кредиты или дневной лимит — это не «нет связи»: простые команды выполним сами и скажем как есть.
-            await fallback(text, refusal: Self.refusal(error), turn: myTurn)
+            // Ошибка самого сервера при живой сети — тоже не «нет связи»: Ника говорит живым голосом, а не молчит.
+            await fallback(text, refusal: Self.refusal(error), connectionLost: !online || Self.lostConnection(error), turn: myTurn)
         }
     }
 
@@ -1261,11 +1289,28 @@ import os
 
     private static let fillers = ["Секунду…", "Так, сейчас посмотрю.", "Минутку."]
 
-    /// «Секунду…» уже звучит — дать ей договорить (не дольше 1,5 с), потом ответ.
+    /// Через сколько секунд раздумий сервера звучит «секунду»: обычно он отвечает за 2–3 с — раньше заполнитель лишь
+    /// отодвинул бы ответ (он ждёт, пока «секунду» договорит). В звонке тишина заметнее — чуть раньше, чем в разговоре.
+    private var fillerDelay: Double { voiceScreen ? 3.0 : 3.2 }
+
+    /// Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт (`letFillerFinish`).
+    private func startFiller(after delay: Double, turn myTurn: Int) -> Task<Void, Never> {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            // Окно согласия на экране — человек читает: не перебиваем.
+            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking, AIConsent.shared.asking == nil else { return }
+            self.fillerSpeaking = true
+            await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
+            self.fillerSpeaking = false
+        }
+    }
+
+    /// Ответ пришёл, а «секунду» уже звучит — дать ей договорить (не дольше 0,8 с). Ещё не зазвучала (звук качается) —
+    /// не ждём: речь ответа сама её остановит, и ответ не опаздывает из‑за заполнителя.
     private func letFillerFinish(turn myTurn: Int) async {
-        let deadline = Date().addingTimeInterval(1.5)
-        while fillerSpeaking, voice.isSpeaking, turn == myTurn, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(80))
+        let deadline = Date().addingTimeInterval(0.8)
+        while fillerSpeaking, voice.isSounding, turn == myTurn, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
         fillerSpeaking = false
     }
@@ -1291,6 +1336,16 @@ import os
         Task { await beginListening() }
     }
 
+    /// Связи с сервером нет на самом деле: телефон без сети, сервер недоступен по сети или не настроен в сборке. Долгий
+    /// ответ ИИ, ошибка сервера, непонятный ответ — связь есть: живой голос работает.
+    static func lostConnection(_ error: Error) -> Bool {
+        if case .noServer? = error as? AssistantClientError { return true }
+        guard let error = error as? URLError else { return false }
+        let lost: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
+                                     .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed, .callIsActive]
+        return lost.contains(error.code)
+    }
+
     /// 402 (кончились кредиты) и 429 (дневной лимит, слишком часто) — понятный текст сервера.
     static func refusal(_ error: Error) -> (status: Int, message: String)? {
         guard case .server(let status, let message)? = error as? AssistantClientError, status == 402 || status == 429 else { return nil }
@@ -1304,6 +1359,7 @@ import os
             await hold(reply, at: cut, said: said, request: request, turn: myTurn)
             return
         }
+        droppedHeld = nil
         remember(user: said, assistant: reply.say)
         await finish(reply, actions: reply.actions, said: said, request: request, turn: myTurn)
     }
@@ -1312,6 +1368,9 @@ import os
     /// request nil — второго круга не будет (это уже доклад итогов).
     private func finish(_ reply: AssistantReply, actions: [AssistantAction], said: String, request: AssistantRequest?, turn myTurn: Int) async {
         beginSpeaking()
+        // Вопрос Ники — ответ ждём уже с первого слова: «да» или «3», сказанные поверх вопроса, — ответ, а не шум.
+        let expects = AssistantSpeech.expectsReply(reply)
+        awaitingReply = expects
         let words = reply.say
         let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
         let (results, ends) = await runActions(actions)
@@ -1335,7 +1394,7 @@ import os
             await voice.say("Готово.".tr, emotion: "good")
             guard turn == myTurn else { return }
         }
-        afterTurn(expectReply: reply.expectReply, turn: myTurn)
+        afterTurn(expectReply: expects, turn: myTurn)
     }
 
     /// Выполнить действия по порядку: итог каждого — для подписи, «Отменить» и второго круга.
@@ -1382,8 +1441,13 @@ import os
         next.parentKey = request.requestKey
         next.requestKey = UUID().uuidString
         phase = .thinking
+        // Первый круг ничего не сказал («узнать» с пустой фразой) — пока думает второй, короткое «сейчас посмотрю».
+        let filler = startFiller(after: spoken.isEmpty ? 0.6 : fillerDelay, turn: myTurn)
         do {
             let reply = try await AssistantClient.ask(next)
+            filler.cancel()
+            guard turn == myTurn, panelOpen else { return }
+            await letFillerFinish(turn: myTurn)
             guard turn == myTurn, panelOpen else { return }
             learn(reply, said: said)
             // Доклад предлагает удалить или записать — тоже только после «да» (третьего круга не будет).
@@ -1393,6 +1457,8 @@ import os
             }
             appendAssistant(reply.say)
             beginSpeaking()
+            let expects = AssistantSpeech.expectsReply(reply)
+            awaitingReply = expects
             let words = reply.say
             let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
             let (more, ends) = await runActions(reply.actions)
@@ -1406,8 +1472,11 @@ import os
                 await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
                 guard turn == myTurn else { return }
             }
-            afterTurn(expectReply: reply.expectReply, turn: myTurn)
+            afterTurn(expectReply: expects, turn: myTurn)
         } catch {
+            filler.cancel()
+            guard turn == myTurn, panelOpen else { return }
+            await letFillerFinish(turn: myTurn)
             guard turn == myTurn, panelOpen else { return }
             // Второй круг не удался — итог по делу: что не вышло или что узнали.
             let failed = results.first { !$0.ok }
@@ -1536,6 +1605,18 @@ import os
         }
         let context = context()
         let risks = rest.compactMap { AssistantRisk.of($0, context: context) }
+        // На «делаем?» человек ответил своими словами, а сервер вернул ровно те же действия — это согласие: делаем без
+        // второго вопроса. Платное — только после «да» на вопрос с ценой.
+        let repeated = droppedHeld.map { dropped in
+            Date().timeIntervalSince(dropped.at) <= Self.heldLimit
+                && AssistantRisk.same(dropped.actions.compactMap { AssistantRisk.of($0, context: context) }, risks)
+        } ?? false
+        droppedHeld = nil
+        if repeated, !risks.contains(where: \.isPaid) {
+            if request != nil { remember(user: said, assistant: reply.say) } else { appendAssistant(reply.say) }
+            await finish(reply, actions: rest, said: said, request: request, turn: myTurn)
+            return
+        }
         switch await paidGate(risks) {
         case .stop(let words):
             guard turn == myTurn, panelOpen else { return }
@@ -1794,7 +1875,7 @@ import os
     private func afterTurn(expectReply: Bool, turn myTurn: Int) {
         guard turn == myTurn, panelOpen else { return }
         if panelIsHidden {
-            endConversation()
+            if inCall { suspendCall() } else { endConversation() }
             return
         }
         awaitingReply = expectReply
@@ -1805,7 +1886,12 @@ import os
         }
         // Звонок: сразу снова слушает, что бы ни стояло в «Слушать дальше». Голос не прозвучал — ответ ждёт в чате.
         if voiceScreen {
-            callNote = voice.silentReason == nil ? nil : "Голос не ответил — ответ в чате".tr
+            if voice.silentReason != nil {
+                callNote = "Голос не ответил — ответ в чате".tr
+            } else {
+                // Без связи новые фразы не звучат (готовые — звучат): пусть будет видно, почему Ника промолчала.
+                callNote = offline && voice.unspoken ? "Нет связи — ответ в чате".tr : nil
+            }
             Task { await beginListening() }
             return
         }
@@ -1936,9 +2022,11 @@ import os
         let turns = history.suffix(12).map { AssistantTurn(role: $0.role, text: String($0.text.prefix(500))) }
         let memory = AssistantMemory.shared
         let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
-        // Написанное — всегда к помощнику: «посторонняя речь» только для голоса.
+        // Написанное — всегда к помощнику: «посторонняя речь» только для голоса. Голосом — тоже к ней, когда Ника только
+        // что спросила (это ответ ей) или её назвали по имени: такую фразу сервер не должен молча отбросить.
         // Ответы в звонке — обычной длины, как у первой Ники: обрезанные до одной‑двух фраз звучали глупее и непонятнее.
-        let capabilities = typed ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
+        let toNika = typed || awaitingReply || AssistantSpeech.names(memory.name, in: text)
+        let capabilities = toNika ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
         return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
                                 tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
                                 capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
@@ -2106,8 +2194,9 @@ import os
         case .openFeature(let id):
             guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return .failed("Такой функции пока нет".tr) }
             await openFeature(id)
-            // Человек ушёл в функцию — разговор заканчивается, когда помощник договорит.
-            return .ended
+            // Человек ушёл в функцию — разговор заканчивается, когда помощник договорит. Звонок остаётся панелью над
+            // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
+            return inCall ? .done(nil) : .ended
         case .openStudio(let project, let mode):
             usedStudio = true
             if bus.studioMode != nil {
@@ -2124,7 +2213,7 @@ import os
             guard let store else { return .failed("Не получилось открыть скан".tr) }
             if kind == .photo {
                 await openFeature("photoScan")
-                return .ended
+                return inCall ? .done(nil) : .ended
             }
             await clearModals()
             switch kind {
@@ -2133,8 +2222,9 @@ import os
             case .ar: store.showAR = true
             case .photo: break
             }
-            // Камера на весь экран — разговор заканчивается, когда помощник договорит.
-            return .ended
+            // Камера на весь экран — разговор заканчивается, когда помощник договорит; звонок замирает, пока камера
+            // прячет панель, и слушает дальше, когда скан закрыт.
+            return inCall ? .done(nil) : .ended
         case .calculator(let kind, let values):
             guard let calc = CalculationKind(rawValue: kind) else { return .failed("Не нашёл такой калькулятор".tr) }
             bus.presentCalculator(calc, values: values.mapValues(Self.number))
@@ -2252,8 +2342,9 @@ import os
 
     /// Сервер не ответил (нет связи) или отказал (кредиты, лимит), или нет согласия на обработку нейросетью (`noConsent`):
     /// простые команды разбираем правилами на устройстве.
-    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, noConsent: Bool = false, turn myTurn: Int) async {
-        offline = refusal == nil && !noConsent
+    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, noConsent: Bool = false, connectionLost: Bool = true,
+                          turn myTurn: Int) async {
+        offline = refusal == nil && !noConsent && connectionLost
         if noConsent {
             self.noConsent = true
             consentPendingPhrase = nil
@@ -2835,20 +2926,22 @@ final class VoiceTap: @unchecked Sendable {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var lastLevelAt: TimeInterval = 0
     private var monoFormat: AVAudioFormat?
-    /// Последние ~0,8 с звука, пока распознавание «дремлет» (звонок в тишине): проснулось — получает их первыми.
-    private var recent: [AVAudioPCMBuffer] = []
+    /// Последние ~0,8 с звука (и когда записан, systemUptime), пока распознавание «дремлет» (звонок в тишине) или
+    /// говорит Ника: проснулось или её перебили — получает их первыми.
+    private var recent: [(buffer: AVAudioPCMBuffer, at: TimeInterval)] = []
     private var recentFrames: AVAudioFrameCount = 0
     private var keepsRecent = false
     /// Громкость 0…1 не чаще 20 раз в секунду (ставится один раз до запуска микрофона).
     var onLevel: (@Sendable (Double) -> Void)?
 
     /// `replay` — сначала отдать новому распознаванию звук последних ~0,8 с (первое слово после тишины или перебивания не
-    /// теряется). Новое распознавание всегда начинает хвост заново; остановка (nil) его не трогает — его заберёт следующее.
-    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?, replay: Bool = false) {
+    /// теряется); `from` — только записанный с этой секунды (перебили: с начала речи человека, без хвоста речи Ники).
+    /// Новое распознавание всегда начинает хвост заново; остановка (nil) его не трогает — его заберёт следующее.
+    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?, replay: Bool = false, from: TimeInterval? = nil) {
         lock.lock()
         self.request = request
         if let request {
-            if replay { for buffer in recent { request.append(buffer) } }
+            if replay { for kept in recent where kept.at >= (from ?? 0) { request.append(kept.buffer) } }
             recent = []
             recentFrames = 0
             keepsRecent = false
@@ -2864,6 +2957,7 @@ final class VoiceTap: @unchecked Sendable {
     }
 
     func consume(_ buffer: AVAudioPCMBuffer) {
+        let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         let target = request
         let keeping = keepsRecent
@@ -2873,15 +2967,14 @@ final class VoiceTap: @unchecked Sendable {
         } else if keeping, let copy = Self.copy(mono(buffer)) {
             // Распознавания нет — копим короткий хвост звука для пробуждения.
             lock.lock()
-            recent.append(copy)
+            recent.append((copy, now))
             recentFrames += copy.frameLength
             let keep = AVAudioFrameCount(copy.format.sampleRate * 0.8)
             while recentFrames > keep, recent.count > 1 {
-                recentFrames -= recent.removeFirst().frameLength
+                recentFrames -= recent.removeFirst().buffer.frameLength
             }
             lock.unlock()
         }
-        let now = ProcessInfo.processInfo.systemUptime
         guard now - lastLevelAt >= 0.05 else { return }
         lastLevelAt = now
         onLevel?(Self.level(of: buffer))

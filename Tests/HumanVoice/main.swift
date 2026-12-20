@@ -140,7 +140,7 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     check(speechCalls.count == g2 && playedAudio.count == gp2 && voice.silentReason == voice.notice, "G: paused → no server wait, text with the reason")
     await voice.say(two)
     check(speechCalls.count == g2 && playedAudio.count == gp2 + 2, "G: paused → cached phrases still by the live voice")
-    // Новый разговор паузу не снимает: молчащий сервер не ждём по 10 с.
+    // Новый разговор паузу не снимает: молчащий сервер не ждём по 6 с.
     voice.conversationEnded()
     await voice.say("Новый разговор во время паузы.")
     check(speechCalls.count == g2, "G: the pause outlives the conversation")

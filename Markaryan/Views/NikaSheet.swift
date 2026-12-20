@@ -134,9 +134,11 @@ struct NikaSheet: View {
     enum Mode { case home, voice, chat, plan }
 
     private var mode: Mode {
-        if model.showsPlan { return .plan }
-        // Звонок держится, пока его не закончили кнопками: и в коротких паузах между кругами (phase == .idle).
+        // Звонок держится, пока его не закончили кнопками: и в коротких паузах между кругами (phase == .idle), и пока
+        // Ника спрашивает «делаем?» — вопрос с ценой звучит голосом, ответ тоже голосом («Скажите «да» или «нет»»).
+        // Карточка плана — только в чате: в звонке она закрывала бы то, что Ника только что открыла.
         if model.voiceScreen, !model.typing, model.problem == nil { return .voice }
+        if model.showsPlan { return .plan }
         if !model.sheetTurns.isEmpty || model.phase != .idle || model.problem != nil || !model.transcript.isEmpty
             || model.working || model.confirmQuestion != nil || model.needsTopUp || model.needsSettings || model.noConsent {
             return .chat

@@ -378,6 +378,16 @@ check(AssistantSpeech.isNoise("угу", expectingReply: false) && AssistantSpeec
 check(!AssistantSpeech.isNoise("да", expectingReply: true) && !AssistantSpeech.isNoise("убери ковёр", expectingReply: false), "answers and requests are not")
 check(AssistantSpeech.isNoise("а", expectingReply: true) && AssistantSpeech.isNoise(" ,. ", expectingReply: true), "one letter or nothing")
 check(!AssistantSpeech.isNoise("停", expectingReply: false) && AssistantSpeech.isNoise("嗯", expectingReply: false), "Chinese: one character can be a request")
+// «Сколько комнат?» — «3»: ответ; без вопроса одна цифра — обрывок.
+check(!AssistantSpeech.isNoise("3", expectingReply: true) && !AssistantSpeech.isNoise("5.", expectingReply: true)
+      && AssistantSpeech.isNoise("3", expectingReply: false), "one digit answers a question")
+// Ника ждёт ответа и тогда, когда сервер не сказал expectReply, а её фраза — вопрос.
+check(AssistantSpeech.expectsReply(AssistantReply(say: "Какой бюджет?")) && AssistantSpeech.expectsReply(AssistantReply(say: "预算多少？"))
+      && AssistantSpeech.expectsReply(AssistantReply(say: "Открыла смету.", expectReply: true))
+      && !AssistantSpeech.expectsReply(AssistantReply(say: "Открыла смету.")), "a question expects a reply")
+// По имени — к Нике (и «Ники», «Нике»); «Никита» — другое имя.
+check(AssistantSpeech.names("Ника", in: "Ника, открой смету") && AssistantSpeech.names("Ника", in: "спроси у Ники бюджет")
+      && !AssistantSpeech.names("Ника", in: "Никита пришёл") && !AssistantSpeech.names("Ника", in: "открой смету"), "addressed by name")
 let queryTools = [AssistantTool("studio.listItems", "Назвать, что стоит в комнате"), AssistantTool("studio.removeItem", "Убрать предмет"),
                   AssistantTool("plan.info", "Узнать размеры комнаты")]
 check(AssistantToolCatalog.isQuery("studio.listItems", in: queryTools) && AssistantToolCatalog.isQuery("plan.info", in: queryTools), "query tools")
@@ -419,6 +429,33 @@ for other in ["можно дешевле?", "да ладно", "да, а ско�
 }
 check(AssistantConfirm.answer("давай отменим") == .no && AssistantConfirm.answer("хорошо, без рендера") == .no, "decline after a yes word")
 check(AssistantConfirm.answer("можно дешевле?") == .other && AssistantConfirm.answer("да, без проблем") == .yes, "price question, yes phrase")
+// Голое повелительное на «делаем?» — согласие (иначе Ника переспрашивала по кругу); с другим предметом — новая просьба.
+for yes in ["Убирай", "убери", "удали его", "убирай уже", "давай, ставь", "запиши", "сделай это, пожалуйста", "remove it", "quítalo"] {
+    check(AssistantConfirm.answer(yes) == .yes, "imperative yes: \(yes)")
+}
+for other in ["убери стол", "поставь диван", "запиши трату на клей", "удали стену три"] {
+    check(AssistantConfirm.answer(other) == .other, "imperative with another object: \(other)")
+}
+check(AssistantConfirm.answer("не убирай") == .no && AssistantConfirm.answer("убирай потом") != .yes, "imperative refusals")
+for yes in ["давай рендер", "сделай рендер", "запускай рендер", "снимай видео", "сделай"] {
+    check(AssistantConfirm.answer(yes, strict: true) == .yes, "paid imperative yes: \(yes)")
+}
+for other in ["сделай рендер дешевле", "рендер", "сделай рендер кухни"] {
+    check(AssistantConfirm.answer(other, strict: true) == .other, "paid imperative other: \(other)")
+}
+check(AssistantConfirm.answer("давай без рендера", strict: true) == .no && AssistantConfirm.answer("сделай рендер потом", strict: true) != .yes,
+      "paid imperative refusals")
+// «Да + просьба» — согласие, только если просьба о том же, о чём спросили: «да, убери стол» на «Убрать „ковёр“?» —
+// новая просьба (иначе убрался бы ковёр).
+check(AssistantConfirm.answer("да, убери стол", about: "Убрать «ковёр»?") == .other
+      && AssistantConfirm.answer("да, убери ковёр", about: "Убрать «ковёр»?") == .yes
+      && AssistantConfirm.answer("да, удали стену", about: "Удалить стену 3?") == .yes
+      && AssistantConfirm.answer("да, записывай трату", about: "Записать трату 4 500 ₽ — «Плитка»?") == .yes
+      && AssistantConfirm.answer("да, убирай её", about: "Убрать «ковёр»?") == .yes, "yes with a request about the same thing")
+// Сервер на новую фразу вернул то же, о чём спрашивали («ковер» вместо «ковёр») — то же действие.
+check(AssistantRisk.same([.removeItem("ковёр")], [.removeItem("Ковер ")]) && !AssistantRisk.same([.removeItem("ковёр")], [.removeItem("стол")])
+      && AssistantRisk.same([.spend(4500, item: "Плитка"), .removeWall(3)], [.spend(4500, item: "плитка"), .removeWall(3)])
+      && !AssistantRisk.same([.removeWall(3)], [.removeWall(2)]) && !AssistantRisk.same([], [.removeWall(3)]), "same risks")
 
 // MARK: Что делать только после «да»
 
