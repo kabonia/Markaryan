@@ -155,6 +155,8 @@ enum StudioRailMoney {
 struct StudioRailEstimate: View {
     let total: Double
     var enabled = true
+    /// «+54 900 ₽» на 1,6 с после изменения — вместо суммы, в самой ячейке.
+    var delta: String? = nil
     let action: () -> Void
     /// Подпись — как у остальных ячеек рельса.
     @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10
@@ -165,7 +167,13 @@ struct StudioRailEstimate: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 2) {
                 Group {
-                    if short.isEmpty {
+                    if let delta {
+                        Text(delta).font(.system(size: 11, weight: .heavy)).monospacedDigit()
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 4).padding(.vertical, 2)
+                            .background(Theme.accentGradient, in: Capsule())
+                            .transition(.scale.combined(with: .opacity))
+                    } else if short.isEmpty {
                         // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
                         Text(verbatim: CalculationEngine.currencySymbol).font(.system(size: 17, weight: .bold))
                             .foregroundStyle(enabled ? Theme.ink : Theme.faint)
@@ -646,32 +654,43 @@ struct StudioStatusChip: View {
     var busy = false
     let run: () -> Void
 
+    /// Плашка «идёт работа» без действия — просто статус, не кнопка.
+    private var statusOnly: Bool { busy && action == nil }
+
     var body: some View {
-        Button { Haptics.tap(); run() } label: {
-            HStack(spacing: 6) {
-                if busy {
-                    ProgressView().controlSize(.mini).tint(Theme.accent)
-                } else {
-                    Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
-                }
-                Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                if let action {
-                    Text(verbatim: "·").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
-                    Text(action.tr).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent).lineLimit(1)
-                }
-            }
-            .minimumScaleFactor(0.85)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .glassSurface(in: Capsule())
-            .contentShape(Capsule())
+        if statusOnly {
+            face
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(text.tr))
+        } else {
+            Button { Haptics.tap(); run() } label: { face }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .tapArea(6)
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(Text(text.tr))
+                .accessibilityHint(hint.map { Text($0.tr) } ?? action.map { Text($0.tr) } ?? Text(verbatim: ""))
         }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-        .tapArea(6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text(text.tr))
-        .accessibilityHint(hint.map { Text($0.tr) } ?? action.map { Text($0.tr) } ?? Text(verbatim: ""))
+    }
+
+    private var face: some View {
+        HStack(spacing: 6) {
+            if busy {
+                ProgressView().controlSize(.mini).tint(Theme.accent)
+            } else {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+            }
+            Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            if let action {
+                Text(verbatim: "·").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text(action.tr).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent).lineLimit(1)
+            }
+        }
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .glassSurface(in: Capsule())
+        .contentShape(Capsule())
     }
 }
 

@@ -417,7 +417,8 @@ struct ReelMakerView: View {
         // Переключатель «Контакты» читает реквизиты при перерисовке.
         model.objectWillChange.send()
         guard autoDemo, model.source == .demo else { return }
-        if case .idle = model.phase {
+        // Пример перезагружаем, только если у объекта появились свои кадры: иначе выбор и порядок кадров сбросятся.
+        if case .idle = model.phase, ReelMakerModel.projectCandidates(store).count >= 2 {
             model.load(store: store, preferDemo: false)
             autoDemo = model.source == .demo
         }

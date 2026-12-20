@@ -378,17 +378,14 @@ struct StudioObjectSheet: View {
         })
     }
 
-    /// «в смете: 64 900 ₽ · подобрать товар» (у предмета с товаром — «товар выбран»).
+    /// «в смете: 64 900 ₽». Товар подбирается одной кнопкой — чипом «Подобрать товар» ниже.
     private func subtitle(_ item: DesignFurniture, price: Double?) -> some View {
         HStack(spacing: 5) {
             if let price {
                 Text(String(format: "в смете: %@".tr, StudioMoney.full(price))).foregroundStyle(Theme.muted).monospacedDigit()
-                Text(verbatim: "·").foregroundStyle(Theme.faint)
+            } else if item.product != nil {
+                Text("товар выбран").foregroundStyle(Theme.muted)
             }
-            Button { Haptics.tap(); bus.shopOpen = true } label: {
-                Text((item.product == nil ? "подобрать товар" : "товар выбран").tr).foregroundStyle(Theme.accent)
-            }
-            .buttonStyle(.plain)
         }
         .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)

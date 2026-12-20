@@ -1088,7 +1088,6 @@ extension ProStudioView {
             }
             if showsRail {
                 rail(scrollHeight: scroll)
-                    .overlay(alignment: .topTrailing) { deltaBadge }
                     .transition(.opacity)
             }
             if showsSlider {
@@ -1110,7 +1109,7 @@ extension ProStudioView {
     private func rail(scrollHeight: CGFloat?) -> some View {
         StudioRail(scrollHeight: scrollHeight) {
             if !studio.rooms.isEmpty { designCell }
-            StudioRailButton(symbol: "camera", caption: "Рендер") { openRenderCard() }
+            StudioRailButton(symbol: "camera", caption: "Рендер", enabled: !studio.rooms.isEmpty || studio.twin != nil) { openRenderCard() }
             if !studio.rooms.isEmpty {
                 Menu { walkMenuItems } label: { StudioRailIcon(symbol: "figure.walk", caption: "Прогулка") }
                     .accessibilityLabel(Text("Прогулка"))
@@ -1123,7 +1122,8 @@ extension ProStudioView {
                     .accessibilityLabel(Text(floorsCaption))
             }
             if !studio.rooms.isEmpty {
-                StudioRailEstimate(total: studio.estimate.total) { togglePanel(.estimate) }
+                // «+54 900 ₽» — в самой ячейке «Смета»: плашка не отстаёт при прокрутке рельса.
+                StudioRailEstimate(total: studio.estimate.total, delta: deltaChip) { togglePanel(.estimate) }
             }
             Menu { shareMenuItems } label: { StudioRailIcon(symbol: "arrow.down.doc", caption: "Выгрузка") }
                 .accessibilityLabel(Text("Выгрузка"))
@@ -1131,22 +1131,6 @@ extension ProStudioView {
                 .accessibilityLabel(Text("Ещё"))
         }
         .studioCoachTarget(2)
-    }
-
-    /// «+54 900 ₽» слева от «Сметы» на рельсе на 1,6 с.
-    @ViewBuilder private var deltaBadge: some View {
-        if let deltaChip {
-            Text(deltaChip).font(.system(size: 12.5, weight: .heavy)).monospacedDigit().foregroundStyle(Color.white)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 4)
-                .fixedSize()
-                // «Смета» — пятая ячейка: 4 + 4 × 50 сверху и до середины ячейки, левее рельса.
-                .padding(.top, 4 + 4 * (StudioChromeMetrics.railCell + 2) + 10)
-                .padding(.trailing, StudioChromeMetrics.railWidth + 6)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-                .allowsHitTesting(false)
-        }
     }
 
     /// Подпись ячейки «Этажи»: «Этаж 2» (открытый этаж), «Весь дом» / «Вся квартира», снаружи — «Этажи»; один уровень —
@@ -2214,7 +2198,8 @@ extension ProStudioView {
         case .finish:
             StudioFinishPanel(studio: studio, close: closable ? close : nil)
         case .estimate:
-            StudioEstimatePanel(studio: studio, sendPDF: { exportEstimate() }, market: marketAction, close: closable ? close : nil)
+            StudioEstimatePanel(studio: studio, sendPDF: { exportEstimate() }, market: marketAction, close: closable ? close : nil,
+                                furniture: studio.rooms.isEmpty ? nil : { afterPanel { furnitureList = true } })
         case .info:
             StudioInfoPanel(studio: studio, canRename: persist, rename: { afterPanel { renameText = studio.title; renaming = true } }, close: closable ? close : nil)
         }
