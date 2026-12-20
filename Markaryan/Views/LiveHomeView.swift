@@ -57,6 +57,17 @@ struct LiveHomeView: View {
     @ObservedObject private var network = MaketNetwork.shared
     @ObservedObject private var consent = AIConsent.shared
     @State private var unsentScans = 0
+    /// Шапка‑карточка: на сколько прокручена главная. LiveHomeView за моделью не следит — при прокрутке
+    /// перерисовываются только шапка и вуаль под часами.
+    @State private var headerScroll = MaketHeaderScroll()
+    @State private var showCredits = false
+    @State private var showCreditsHistory = false
+    @State private var showBilling = false
+    @State private var showSettings = false
+    @State private var showHelp = false
+    @State private var showSupport = false
+    /// Сервер оплаты есть в сборке (адрес читается из файла — один раз).
+    private static let hasBilling = AIServerConfig.marketURL != nil
 
     /// Что открыть кнопкой «Дальше».
     private enum NowAction {
@@ -114,7 +125,21 @@ struct LiveHomeView: View {
         let path = MaketPath.active(store)
         return routes(ScrollViewReader { scroll in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header(first: first).maketAppear(0)
+                MaketHomeHeader(
+                    scroll: headerScroll,
+                    showsCredits: Self.hasBilling && billing.me?.enabled != false,
+                    credits: billing.me?.credits,
+                    openProfile: { store.tab = 4 },
+                    openCredits: { showCredits = true },
+                    openHistory: { showCreditsHistory = true },
+                    openPayments: { showBilling = true },
+                    openSettings: { showSettings = true },
+                    openHelp: { showHelp = true },
+                    openSupport: { showSupport = true })
+                // Карточка на 4 точки шире ленты с каждой стороны и поверх неё, когда стоит сверху капсулой.
+                .padding(.horizontal, -4)
+                .maketAppear(0)
+                .zIndex(1)
                 if !network.online { MaketOfflineBanner() }
 
                 HowItWorksCard { openHowTo($0) }.maketAppear(1)
@@ -139,13 +164,22 @@ struct LiveHomeView: View {
             guard let target = Self.shotScrollTarget else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { scroll.scrollTo(target, anchor: .top) }
         }
+        // Верх ленты — от него шапка меряет прокрутку; под часами вуаль, пока лента прокручена.
+        .overlay(alignment: .top) { MaketHomeTopEdge(scroll: headerScroll, topPadding: 4) }
+        .coordinateSpace(.named(MaketHeaderScroll.space))
         }
         .scrollIndicators(.hidden)
         .background { MaketGlassBackground() }
         .navigationBarTitleDisplayMode(.inline)
+        // Аватар и кредиты — в шапке‑карточке, «Как пользоваться» — в меню аватара: верхней панели на главной нет.
+        .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Главная")
         .featureIntro(.home))
         .refreshable { await store.refreshPriceBook(silent: true) }
+        // Памятка по главной — из меню аватара (раньше — кнопка «?» в верхней панели).
+        .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .home) }
+        // Баланс для шапки (раньше его загружал баланс в верхней панели).
+        .task { if billing.me == nil, Self.hasBilling { await billing.refresh() } }
         .task {
             unsentScans = HouseScanStore.pending().count
             await Task.detached(priority: .background) { HouseScanStore.cleanupUploaded() }.value
@@ -179,6 +213,12 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showRenders) { MaketObjectRendersView() }
         .navigationDestination(isPresented: $showVariants) { MaketObjectVariantsView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
+        // Шапка главной: кредиты, история, оплата, настройки, поддержка.
+        .navigationDestination(isPresented: $showCredits) { MaketCreditsView() }
+        .navigationDestination(isPresented: $showCreditsHistory) { CreditsHistoryView(filter: .all) }
+        .navigationDestination(isPresented: $showBilling) { BillingView() }
+        .navigationDestination(isPresented: $showSettings) { MaketSettingsView() }
+        .navigationDestination(isPresented: $showSupport) { SupportView() }
         .sheet(isPresented: $sending) { ExportSendSheet(planID: nil) }
         // «3D» на карточке квартиры — макет на весь экран с выбором комнаты.
         .fullScreenCover(isPresented: $show3D) {
@@ -197,65 +237,6 @@ struct LiveHomeView: View {
         .fullScreenCover(item: $liveWalk) { walk in
             if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
         }
-    }
-
-    // MARK: Шапка: приветствие, «Добро пожаловать», баланс, профиль
-
-    /// «Добрый вечер» и значок времени суток.
-    private var greeting: (text: String, symbol: String) {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: return ("Доброе утро", "sun.max")
-        case 12..<17: return ("Добрый день", "sun.max")
-        case 17..<23: return ("Добрый вечер", "moon")
-        default: return ("Доброй ночи", "moon")
-        }
-    }
-
-    private func header(first: Bool) -> some View {
-        let hello = greeting
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: hello.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.Glass.sandGlow)
-                        MaketGreeting(text: hello.text)
-                    }
-                    // Вариант B: всегда «Добро пожаловать»; объект и переключатель объектов — во вкладке «Объекты».
-                    Text("Добро пожаловать").font(.system(size: 28, weight: .heavy)).tracking(-0.7)
-                        .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Spacer(minLength: 6)
-                // Баланс кредитов и профиль (поиск — круглая кнопка у вкладок, тема — в профиле).
-                if !first, let credits = billing.me?.enabled == true ? billing.me?.credits : nil {
-                    NavigationLink { MaketCreditsView() } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "bolt.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.accentDeep)
-                            Text(String(format: "%lld кр.".tr, credits)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        }
-                        .padding(.horizontal, 10).frame(height: 36)
-                        .glassSurface(in: Capsule())
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.95))
-                }
-                roundButton("person", label: "Профиль") { store.tab = 4 }
-            }
-            Text("Начните со своей квартиры или дома — или откройте готовый пример.")
-                .font(.body).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 42, height: 42)
-                .glassSurface(in: Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(Text(label.tr))
     }
 
     // MARK: Квартира в 3D и ход ремонта

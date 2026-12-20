@@ -3,41 +3,13 @@ import UIKit
 import UserNotifications
 
 // MARK: - Блоки главной «Стекло»
-// Приветствие с именем, «Сейчас на объекте», подсказка Ники и 3D‑квартира на весь экран с выбором комнаты.
-// LiveHomeView только вставляет их. Постоянных анимаций здесь нет: всё стоит, пока человек ничего не трогает.
+// Шапка‑карточка (аватар, приветствие с именем, кредиты), «Сейчас на объекте», подсказка Ники и 3D‑квартира на весь
+// экран с выбором комнаты. LiveHomeView только вставляет их. Постоянных анимаций здесь нет: всё стоит, пока человек
+// ничего не трогает.
 
 /// Как к человеку обращаться на главной («Добрый вечер, Елена»). Хранится на этом iPhone; пусто — без имени.
 enum MaketUserName {
     static let key = "maket.userName"
-}
-
-/// «Добрый вечер, Елена». Касание — «Как к вам обращаться?» (имя можно поменять или стереть).
-struct MaketGreeting: View {
-    /// Русский ключ приветствия («Добрый вечер»).
-    let text: String
-    @AppStorage(MaketUserName.key) private var name = ""
-    @State private var asking = false
-    @State private var draft = ""
-
-    private var shownName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        Button { draft = shownName; asking = true } label: {
-            Text(shownName.isEmpty ? text.tr : String(format: "%@, %@".tr, text.tr, shownName))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                .lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("Как к вам обращаться"))
-        .alert("Как к вам обращаться?", isPresented: $asking) {
-            TextField("Имя", text: $draft)
-                .textContentType(.givenName)
-            Button("Сохранить") { name = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30)) }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Имя видно только на этом iPhone — в приветствии на главной.")
-        }
-    }
 }
 
 // MARK: «Сейчас на объекте»
@@ -411,5 +383,485 @@ struct MaketHome3DView: View {
         if work > 0 { parts.append(String(format: "в работе: %lld".tr, work)) }
         if wait > 0 { parts.append(String(format: "ждут: %lld".tr, wait)) }
         return parts.isEmpty ? String(format: "комнат: %lld".tr, rooms.count) : parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Шапка главной «Стеклянная карточка»
+
+/// Сколько главная прокручена под шапкой. По этому числу шапка (`MaketHomeHeader`) сжимается в капсулу и остаётся
+/// сверху, а под часами проявляется вуаль (`MaketHomeTopEdge`). LiveHomeView хранит модель, но не следит за ней:
+/// при прокрутке перерисовываются только шапка и вуаль.
+@MainActor final class MaketHeaderScroll: ObservableObject {
+    /// Система координат прокрутки главной (ставится на ScrollView).
+    static let space = "maket.home.scroll"
+
+    /// Где верх ленты без прокрутки — низ метки `MaketHomeTopEdge`; nil — ещё не измерено.
+    @Published private(set) var restY: CGFloat?
+    /// Где сейчас место шапки в ленте: при прокрутке уезжает вверх; nil — ещё не измерено.
+    @Published private(set) var slotY: CGFloat?
+    /// Высота раскрытой карточки.
+    @Published private(set) var expandedHeight: CGFloat = 0
+
+    /// На сколько точек лента ушла вверх; меньше нуля — ленту тянут вниз (обновление).
+    var scrolled: CGFloat {
+        guard let restY, let slotY else { return 0 }
+        return restY - slotY
+    }
+
+    func setRest(_ y: CGFloat) {
+        if restY.map({ abs($0 - y) > 0.25 }) ?? true { restY = y }
+    }
+
+    func setSlot(_ frame: CGRect) {
+        if slotY.map({ abs($0 - frame.minY) > 0.25 }) ?? true { slotY = frame.minY }
+        if abs(expandedHeight - frame.height) > 0.5 { expandedHeight = frame.height }
+    }
+}
+
+/// Рамка вида в системе координат прокрутки главной (`MaketHeaderScroll.space`).
+private struct HomeSpaceFrameReader: View {
+    let onChange: (CGRect) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .named(MaketHeaderScroll.space))
+            Color.clear
+                .onAppear { onChange(frame) }
+                .onChange(of: frame) { _, value in onChange(value) }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Метка верха ленты главной — кладётся `.overlay(alignment: .top)` на ScrollView; по ней меряется прокрутка.
+/// Пока лента прокручена, под часами мягкая вуаль: текст ленты не спорит с часами над капсулой шапки.
+struct MaketHomeTopEdge: View {
+    @ObservedObject var scroll: MaketHeaderScroll
+    /// Отступ ленты сверху — там без прокрутки стоит шапка.
+    var topPadding: CGFloat = 4
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: topPadding)
+            .background(alignment: .bottom) {
+                // Размытие и цвет страницы: плотно под часами, к капсуле сходит на нет.
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Theme.background.opacity(0.7)
+                }
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
+                                             .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .top)
+                .opacity(Double(min(max(scroll.scrolled / 24, 0), 1)))
+            }
+            .background { HomeSpaceFrameReader { scroll.setRest($0.maxY) } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Шапка главной «Стеклянная карточка»: аватар, «Добрый день» и имя, кредиты, «Добро пожаловать» и подсказка —
+/// в одной стеклянной карточке. При прокрутке карточка остаётся сверху и сжимается в капсулу: аватар,
+/// «Добро пожаловать», кредиты. Аватар — профиль (долгое нажатие: имя, оформление, настройки, «Как пользоваться»,
+/// поддержка); кредиты — пополнить (долгое нажатие: на что хватит, история, способы оплаты); приветствие — как к вам
+/// обращаться. Сжатие идёт за пальцем, без своих анимаций; постоянных анимаций нет.
+struct MaketHomeHeader: View {
+    @ObservedObject var scroll: MaketHeaderScroll
+    /// Кредиты в шапке есть всегда, кроме сборки без сервера оплаты и выключенной оплаты.
+    var showsCredits: Bool
+    /// Баланс; nil — ещё загружается: монета и «…».
+    var credits: Int?
+    var openProfile: () -> Void
+    var openCredits: () -> Void
+    var openHistory: () -> Void
+    var openPayments: () -> Void
+    var openSettings: () -> Void
+    var openHelp: () -> Void
+    var openSupport: () -> Void
+
+    @AppStorage(MaketUserName.key) private var name = ""
+    @State private var askingName = false
+    @State private var draftName = ""
+
+    /// Высота капсулы после прокрутки.
+    private static let capsule: CGFloat = 58
+
+    private var shownName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        let s = scroll.scrolled
+        let full = max(scroll.expandedHeight, Self.capsule + 1)
+        let travel = full - Self.capsule
+        // 0 — раскрыта, 1 — капсула. Низ стекла едет вместе с лентой, пока карточка не станет капсулой.
+        let p = min(max(s / travel, 0), 1)
+        let glass = full - travel * p
+        let shape = RoundedRectangle(cornerRadius: min(30, glass / 2), style: .continuous)
+
+        VStack(alignment: .leading, spacing: 12) {
+            topRow(p)
+            title(p)
+            subtitle(p)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .mask(alignment: .top) { shape.frame(height: glass) }
+        .background(alignment: .top) {
+            // Заливка ловит касания пустого места карточки: сквозь капсулу не открываются плитки под ней.
+            Color.clear
+                .frame(height: glass)
+                .glassSurface(in: shape)
+                .overlay(shape.fill(Theme.panel.opacity(Double(0.3 + 0.15 * p))))
+        }
+        // Карточка стоит под часами, а её место в ленте уезжает вверх.
+        .offset(y: max(s, 0))
+        .background { HomeSpaceFrameReader { scroll.setSlot($0) } }
+        .alert("Как к вам обращаться?", isPresented: $askingName) {
+            TextField("Имя", text: $draftName)
+                .textContentType(.givenName)
+            Button("Сохранить") { name = String(draftName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30)) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Имя видно только на этом iPhone — в приветствии на главной.")
+        }
+    }
+
+    /// Аватар, приветствие с именем и кредиты. В капсуле аватар 38, кредиты чуть меньше, приветствие гаснет.
+    private func topRow(_ p: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            MaketHomeAvatar(name: shownName, open: openProfile, askName: askName,
+                            openSettings: openSettings, openHelp: openHelp, openSupport: openSupport)
+                .scaleEffect(1 - 0.21 * p)
+                .offset(x: -11 * p)
+            greetingLabel
+                .opacity(Double(1 - min(1, 2.2 * p)))
+                .allowsHitTesting(p < 0.3)
+            Spacer(minLength: 8)
+            if showsCredits {
+                MaketHeaderCredits(credits: credits, open: openCredits, openHistory: openHistory, openPayments: openPayments)
+                    .scaleEffect(1 - 0.06 * p, anchor: .trailing)
+                    .offset(x: 6 * p)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+            }
+        }
+        .frame(height: 48)
+        .offset(y: -9 * p)
+        .animation(.snappy, value: showsCredits)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    /// «Добро пожаловать»: 30 в карточке, 17 в капсуле — справа от аватара.
+    private func title(_ p: CGFloat) -> some View {
+        Text("Добро пожаловать")
+            .font(.system(size: 30, weight: .heavy))
+            .tracking(-0.9)
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .scaleEffect(1 - (1 - 17.0 / 30.0) * p, anchor: .leading)
+            .offset(x: 42 * p, y: -63 * p)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func subtitle(_ p: CGFloat) -> some View {
+        Text("Начните со своей квартиры или дома — или откройте готовый пример.")
+            .font(.subheadline)
+            .foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(Double(1 - min(1, 3 * p)))
+            .offset(y: -30 * p)
+    }
+
+    /// «Добрый вечер» и значок времени суток.
+    private var greeting: (text: String, symbol: String) {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: return ("Доброе утро", "sun.max")
+        case 12..<17: return ("Добрый день", "sun.max")
+        case 17..<23: return ("Добрый вечер", "moon")
+        default: return ("Доброй ночи", "moon")
+        }
+    }
+
+    /// «☀ Добрый день» и имя под ним (пунктир — можно поменять); имени нет — «Как к вам обращаться?».
+    private var greetingLabel: some View {
+        let hello = greeting
+        return Button(action: askName) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Image(systemName: hello.symbol)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.Glass.sandGlow)
+                    Text(hello.text.tr)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                }
+                if shownName.isEmpty {
+                    Text("Как к вам обращаться?")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.accentDeep)
+                } else {
+                    Text(verbatim: shownName)
+                        .underline(true, pattern: .dot, color: Theme.muted.opacity(0.45))
+                        .font(.headline.weight(.heavy))
+                        .foregroundStyle(Theme.ink)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: shownName.isEmpty ? hello.text.tr : String(format: "%@, %@".tr, hello.text.tr, shownName)))
+        .accessibilityHint(Text("Как к вам обращаться"))
+    }
+
+    private func askName() {
+        draftName = shownName
+        askingName = true
+    }
+}
+
+/// Аватар в шапке главной: буква имени в мятном круге с ободком (шёлк — песок, мята, лаванда, крем; эспрессо — медь,
+/// мята, корица, персик); красная цифра — новые ответы поддержки. Касание — профиль; долгое нажатие — как к вам
+/// обращаться, оформление (Шёлк, Эспрессо, Авто), настройки, «Как пользоваться», поддержка.
+private struct MaketHomeAvatar: View {
+    /// Имя из приветствия; пусто — буква из «Реквизитов для КП».
+    let name: String
+    let open: () -> Void
+    let askName: () -> Void
+    let openSettings: () -> Void
+    let openHelp: () -> Void
+    let openSupport: () -> Void
+
+    @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var company = ProposalProfileStore.shared
+    @ObservedObject private var appearance = AppearanceCenter.shared
+
+    private static let ring: [Color] = [
+        Theme.adaptive(UIColor(red: 0.910, green: 0.827, blue: 0.659, alpha: 1), UIColor(red: 0.627, green: 0.275, blue: 0.157, alpha: 1)), // #E8D3A8 / #A04628
+        Theme.adaptive(UIColor(red: 0.804, green: 0.933, blue: 0.886, alpha: 1), UIColor(red: 0.494, green: 0.902, blue: 0.769, alpha: 1)), // #CDEEE2 / #7EE6C4
+        Theme.adaptive(UIColor(red: 0.906, green: 0.882, blue: 0.969, alpha: 1), UIColor(red: 0.541, green: 0.290, blue: 0.133, alpha: 1)), // #E7E1F7 / #8A4A22
+        Theme.adaptive(UIColor(red: 0.957, green: 0.902, blue: 0.827, alpha: 1), UIColor(red: 1.000, green: 0.706, blue: 0.549, alpha: 1)), // #F4E6D3 / #FFB48C
+    ]
+
+    var body: some View {
+        let unread = support.unread
+        Button {
+            Haptics.tap()
+            open()
+        } label: {
+            face
+                .frame(width: 48, height: 48)
+                .overlay(alignment: .topTrailing) {
+                    if unread > 0 { badge(unread) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: unread)
+        .contextMenu { menu }
+        .accessibilityLabel(Text("Профиль"))
+        .accessibilityValue(unread > 0 ? Text("Новых ответов поддержки: \(unread)") : Text(verbatim: ""))
+        .accessibilityAction(named: Text("Как к вам обращаться"), askName)
+        .accessibilityAction(named: Text("Настройки"), openSettings)
+        .accessibilityAction(named: Text("Как пользоваться"), openHelp)
+        .accessibilityAction(named: Text("Поддержка"), openSupport)
+    }
+
+    /// Первая буква: имя из приветствия, иначе подписант или компания из «Реквизитов для КП»; пусто — значок человека.
+    private var initial: String {
+        let profile = company.profile
+        let signer = profile.signerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = name.isEmpty ? (signer.isEmpty ? profile.company : signer) : name
+        guard let letter = source.first(where: { $0.isLetter }) else { return "" }
+        return String(letter).uppercased()
+    }
+
+    private var face: some View {
+        let letter = initial
+        return ZStack {
+            Circle().fill(AngularGradient(colors: Self.ring + [Self.ring[0]], center: .center))
+            Circle().fill(Theme.panel).padding(2.5)
+            Group {
+                if letter.isEmpty {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.accentDeep)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.accentTint, in: Circle())
+                } else {
+                    Text(verbatim: letter)
+                        .font(.system(size: 19, weight: .heavy))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.accentGradient, in: Circle())
+                }
+            }
+            .padding(4.5)
+        }
+        .shadow(color: Theme.accent.opacity(0.22), radius: 6, x: 0, y: 3)
+    }
+
+    private func badge(_ unread: Int) -> some View {
+        Text(verbatim: unread > 99 ? "99+" : String(unread))
+            .font(.caption2.weight(.heavy).monospacedDigit())
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(Theme.danger, in: Capsule())
+            .overlay(Capsule().stroke(Theme.panel, lineWidth: 1.5))
+            .offset(x: 4, y: -3)
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button(action: askName) { Label("Как к вам обращаться", systemImage: "pencil") }
+        Section("Оформление") {
+            Picker("Оформление", selection: theme) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Label(mode.title.tr, systemImage: mode.icon).tag(mode)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+        Button(action: openSettings) { Label("Настройки", systemImage: "gearshape") }
+        Button(action: openHelp) { Label("Как пользоваться", systemImage: "questionmark.circle") }
+        Button(action: openSupport) { Label("Поддержка", systemImage: "headphones") }
+    }
+
+    /// Шёлк, Эспрессо или Авто — как переключатель в профиле.
+    private var theme: Binding<AppearanceMode> {
+        Binding(get: { appearance.mode }, set: { mode in
+            guard mode != appearance.mode else { return }
+            Haptics.selection()
+            appearance.mode = mode
+        })
+    }
+}
+
+/// Кредиты в шапке главной: монета и баланс. Касание — «Кредиты» (пополнить); долгое нажатие — на что хватит,
+/// на что ушли кредиты, все способы оплаты. Баланс вырос — монета делает оборот, слева на миг «+N».
+private struct MaketHeaderCredits: View {
+    /// nil — баланс ещё загружается: «…».
+    let credits: Int?
+    let open: () -> Void
+    let openHistory: () -> Void
+    let openPayments: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Сколько кредитов пришло — плашка «+N» слева на 1,8 с.
+    @State private var gained: Int?
+    @State private var turn: Double = 0
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            open()
+        } label: {
+            HStack(spacing: 6) {
+                CreditCoin(size: 22, shine: false)
+                    .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0))
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(verbatim: credits?.formatted() ?? "…")
+                        .font(.system(size: 16, weight: .heavy).monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                        .contentTransition(.numericText(value: Double(credits ?? 0)))
+                    if credits != nil {
+                        Text(verbatim: Self.unit)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+            .padding(.leading, 7)
+            .padding(.trailing, 12)
+            .frame(height: 36)
+            .background(Theme.accentTint.opacity(0.9), in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.2), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .animation(.snappy, value: credits)
+        .overlay(alignment: .leading) { gainedPill }
+        .contextMenu { menu }
+        .onChange(of: credits) { old, new in
+            // Первая загрузка баланса — не пополнение.
+            guard let old, let new, new > old else { return }
+            Haptics.success()
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { gained = new - old }
+            if !reduceMotion { withAnimation(.easeInOut(duration: 0.8)) { turn += 360 } }
+        }
+        .task(id: gained) {
+            guard gained != nil else { return }
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { gained = nil }
+        }
+        .accessibilityLabel(Text(verbatim: accessibilityText))
+        .accessibilityAction(named: Text("На что ушли кредиты"), openHistory)
+        .accessibilityAction(named: Text("Все способы оплаты"), openPayments)
+    }
+
+    /// «кр.» — ключ «%@ кр.» без числа: на других языках «cr.», «积分».
+    private static var unit: String {
+        "%@ кр.".tr.replacingOccurrences(of: "%@", with: "").trimmingCharacters(in: .whitespaces)
+    }
+
+    @ViewBuilder private var gainedPill: some View {
+        if let gained {
+            Text(verbatim: "+" + gained.formatted())
+                .font(.system(size: 13, weight: .heavy).monospacedDigit())
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(Theme.accent, in: Capsule())
+                .fixedSize()
+                .alignmentGuide(.leading) { $0[.trailing] + 8 }
+                .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        if let enough = enoughText {
+            Section(enough) { menuButtons }
+        } else {
+            menuButtons
+        }
+    }
+
+    @ViewBuilder private var menuButtons: some View {
+        Button(action: open) { Label("Пополнить", systemImage: "plus.circle") }
+        Button(action: openHistory) { Label("На что ушли кредиты", systemImage: "clock.arrow.circlepath") }
+        Button(action: openPayments) { Label("Все способы оплаты", systemImage: "creditcard") }
+    }
+
+    /// «Хватит на 12 дизайнов по фото или 7 планов по фото» — по ценам сервера; цен нет или не хватает ни на что — nil.
+    private var enoughText: String? {
+        guard let credits, let design = MaketPrice.credits(.photoDesign), let plan = MaketPrice.credits(.planPhoto),
+              design > 0, plan > 0 else { return nil }
+        let designs = credits / design
+        let plans = credits / plan
+        guard designs > 0 || plans > 0 else { return nil }
+        if AppLanguage.isRussian {
+            let designWord = ShoppingText.plural(designs, "дизайн", "дизайна", "дизайнов")
+            let planWord = ShoppingText.plural(plans, "план", "плана", "планов")
+            return "Хватит на \(designs) \(designWord) по фото или \(plans) \(planWord) по фото"
+        }
+        return String(format: "Хватит на %lld дизайнов по фото или %lld планов по фото".tr, designs, plans)
+    }
+
+    /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
+    private var accessibilityText: String {
+        guard let credits else { return "Баланс загружается…".tr }
+        if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
+        return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
     }
 }

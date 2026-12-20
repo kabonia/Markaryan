@@ -250301,6 +250301,29 @@
         }
       }
     },
+    "Хватит на %lld дизайнов по фото или %lld планов по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers photo designs: %lld, photo plans: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcanza para diseños por foto: %lld, planos por foto: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "够做照片设计 %lld 次或照片平面图 %lld 次"
+          }
+        }
+      }
+    },
     "Ход ремонта": {
       "extractionState": "manual",
       "localizations": {
