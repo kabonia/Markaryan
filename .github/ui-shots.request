@@ -1,5 +1,8 @@
-studio-2d@20 studio-3d@20 studio-outside@20 studio-house@20 studio-apartment@20 studio-2d-sheet@20 studio-3d-render@20 studio-estimate@20 studio-inspector@20 studio-catalog@20 studio-render-result@20
-room-scan scan-guide scan-guide-help scan-review lidar-intro photoscan pano-intro
-walk-apartment@10 walk-house@10 walkways cinewalk phototour reel
-drw-viewer eng-panel myfiles
-evening:studio-3d@20 evening:scan-guide evening:walkways
+maket-home maket-works maket-money maket-objects maket-profile maket-onboarding:0 maket-onboarding:3 maket-onboarding:7 onboarding maket-join maket-voice voice helper search features billing
+maket-object docs renders variants myfiles houseresult housescans twin help helpguide support region
+maket-smeta maket-payments shopping purchase estimate estimate-result apartment-estimate market-estimate quote-check receipt-scan calcs kp-sheet credits-history
+acceptance tenders asbuilt asbuilt-start asbuilt-hub maket-team photo-room
+room-page room3d room-materials manualroom planimage floors templates finishpicker ar-measure maket-measure photocount
+photodesign design-request design-gallery ideas furniture
+studio-2d@20 studio-3d@20 studio-estimate@20 room-scan scan-guide walkways cinewalk reel drw-viewer
+evening:maket-home evening:maket-profile
