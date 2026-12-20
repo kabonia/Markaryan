@@ -55,10 +55,19 @@ enum UserDataPaths {
 extension String { var tr: String { self } }
 
 // Клиент сервера речи: ответы задаёт тест (speechScript; с голосом разговора — speechVoiceScript), запросы пишутся в
-// speechCalls, голос разговора в запросе — в speechPrefers.
+// speechCalls, голос разговора в запросе — в speechPrefers. Всё под замком: запасённая заранее фраза может спросить
+// сервер в фоне, пока тест меняет сценарий.
 enum AssistantRequest { static var deviceLanguage: String { "ru" } }
-nonisolated(unsafe) var speechScript: (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.noServer }
-nonisolated(unsafe) var speechVoiceScript: ((String, String?) throws -> AssistantSpeechAudio)?
+nonisolated(unsafe) private var scriptStorage: (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.noServer }
+nonisolated(unsafe) private var voiceScriptStorage: ((String, String?) throws -> AssistantSpeechAudio)?
+var speechScript: (String) throws -> AssistantSpeechAudio {
+    get { locked { scriptStorage } }
+    set { locked { scriptStorage = newValue } }
+}
+var speechVoiceScript: ((String, String?) throws -> AssistantSpeechAudio)? {
+    get { locked { voiceScriptStorage } }
+    set { locked { voiceScriptStorage = newValue } }
+}
 nonisolated(unsafe) var speechLog: [String] = []
 nonisolated(unsafe) var preferLog: [String?] = []
 let speechLock = NSLock()
@@ -70,7 +79,7 @@ enum AssistantClient {
         let (script, voiceScript) = locked { () -> ((String) throws -> AssistantSpeechAudio, ((String, String?) throws -> AssistantSpeechAudio)?) in
             speechLog.append(text)
             preferLog.append(prefer)
-            return (speechScript, speechVoiceScript)
+            return (scriptStorage, voiceScriptStorage)
         }
         if let voiceScript { return try voiceScript(text, prefer) }
         return try script(text)
