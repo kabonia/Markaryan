@@ -93,6 +93,10 @@ struct IdeasGalleryView: View {
                 SecondaryActionLabel(title: "Сделать так у себя — по фото комнаты", icon: "wand.and.stars")
             }
             .buttonStyle(PremiumPressStyle())
+            // Цена — до перехода: сначала фото и режим, ИИ запускается только кнопкой «Показать».
+            Text(String(format: "Один вариант — %@. Сначала выберете фото, ИИ запустится только по кнопке.".tr,
+                        MaketPrice.label(MaketPrice.credits(.photoDesign))))
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .softCard()

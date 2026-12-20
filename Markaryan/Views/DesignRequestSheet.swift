@@ -78,8 +78,7 @@ struct DesignRequestSheet: View {
                         onSubmit(style.title, purpose, wishes.trimmingCharacters(in: .whitespacesAndNewlines))
                         dismiss()
                     }
-                    .disabled(!canSubmit)
-                    .opacity(canSubmit ? 1 : 0.5)
+                    .maketDisabled(submitReason, dims: false)
                     PaidNote(kind: "json")
                     Text("Дизайн — расстановка мебели, отделка и материалы. Рендеры — следующим шагом.")
                         .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -102,6 +101,13 @@ struct DesignRequestSheet: View {
     }
 
     private var canSubmit: Bool { !purpose.isEmpty && style != nil }
+
+    /// Почему кнопка недоступна — что выбрать. Русский ключ; nil — всё выбрано.
+    private var submitReason: String? {
+        if purpose.isEmpty { return "Выберите назначение помещения вверху." }
+        if style == nil { return "Выберите карточку стиля — под ней будет видно, что в него входит." }
+        return nil
+    }
 
     /// Заголовок блока листа: объёмная плитка и название.
     private func sectionLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {

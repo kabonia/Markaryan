@@ -758,7 +758,8 @@ struct FloorPlanDetailView: View {
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить план", systemImage: "trash") }
         } label: {
-            Label("Ещё", systemImage: "ellipsis.circle")
+            // Слово «Ещё» рядом со значком — в панели видно, что тут меню.
+            Label("Ещё", systemImage: "ellipsis.circle").labelStyle(.titleAndIcon)
         }
     }
 

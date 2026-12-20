@@ -125,7 +125,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         let retained = Array(points.dropLast()); reset(); points = retained; floorY = points.first?.y; redraw()
     }
     func addPoint() {
-        guard var hit = centerHit() else { status = "Сначала найдите поверхность. Центр должен стать оранжевым."; return }
+        guard var hit = centerHit() else { status = "Сначала найдите поверхность: крестик в центре должен стать зелёным."; return }
         if mode == .preview { placePreview(at: hit); return }
         if mode == .distance && points.count == 2 { reset() }
         guard points.count < 12 else { status = "До 12 точек в одном контуре."; return }
@@ -375,6 +375,8 @@ struct ARMeasureView: View {
     @State private var snapshot: SnapshotShare?
     private struct SnapshotShare: Identifiable { let id = UUID(); let image: UIImage }
     @State private var showLengthTransfer = false
+    /// Макет поставлен — шаг «Готово» и «Что дальше». Только подача: сбрасывается при смене режима и «Сбросить».
+    @State private var previewPlaced = false
     private var cameraOn: Bool { model.supported && model.permission }
 
     private static func modeIcon(_ mode: ARMode) -> String {
@@ -383,6 +385,18 @@ struct ARMeasureView: View {
         case .area: return "square.dashed"
         case .preview: return "cube"
         }
+    }
+
+    /// Три режима с пояснением: что меряет и как. Русские ключи.
+    private var modeChoices: [MaketChoice<ARMode>] {
+        [
+            MaketChoice(id: ARMode.distance, symbol: Self.modeIcon(.distance), title: "Длина",
+                        detail: "Две точки — расстояние между ними: стена, проём, участок.", palette: .green),
+            MaketChoice(id: ARMode.area, symbol: Self.modeIcon(.area), title: "Площадь",
+                        detail: "Отметьте углы пола по кругу — посчитаем площадь и сохраним как план.", palette: .blue),
+            MaketChoice(id: ARMode.preview, symbol: Self.modeIcon(.preview), title: "Макет",
+                        detail: "Поставьте на площадке плиту, стены, крышу, окно или септик в натуральную величину.", palette: .violet)
+        ]
     }
 
     var body: some View {
@@ -397,17 +411,23 @@ struct ARMeasureView: View {
             VStack(spacing: 12) {
                 topBar
                 if cameraOn {
-                    PillSegmented(selection: $model.mode, segments: ARMode.allCases.map { PillSegment($0.rawValue, value: $0, icon: Self.modeIcon($0)) })
+                    // Режим — подписанные сегменты и строка «что делает выбранный».
+                    MaketModeSwitch(modeChoices, selection: $model.mode, tone: .overlay)
                         .padding(.horizontal, 16)
-                        .onChange(of: model.mode) { _, _ in model.reset() }
+                        .onChange(of: model.mode) { _, _ in
+                            model.reset()
+                            previewPlaced = false
+                        }
                     ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
                         .padding(.horizontal, 20)
                     Spacer()
                     controls
                 } else {
-                    Spacer()
-                    intro
-                    Spacer()
+                    ScrollView {
+                        intro
+                            .frame(maxWidth: .infinity)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             }
             .padding(.top, 8)
@@ -444,11 +464,11 @@ struct ARMeasureView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             if cameraOn {
-                Text("AR‑студия").font(.headline).foregroundStyle(.white)
+                Text("AR‑замер").font(.headline).foregroundStyle(.white)
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .glassSurface(in: Capsule(), tone: .dark)
             } else {
-                KickerLabel("AR‑студия", icon: "viewfinder")
+                KickerLabel("AR‑замер", icon: "viewfinder")
             }
             Spacer()
             if cameraOn { TorchButton() }
@@ -459,23 +479,22 @@ struct ARMeasureView: View {
     }
 
     private var intro: some View {
-        VStack(spacing: 20) {
-            GradientIconTile("viewfinder", palette: .blue, size: 92)
+        VStack(spacing: 18) {
+            GradientIconTile("viewfinder", palette: .blue, size: 72)
             Text(model.supported ? "Пространство\nв цифрах." : "AR недоступен на этом устройстве")
                 .font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(model.supported ? "Измеряйте расстояния и площадь пола. Размещайте на площадке плиту, стены, крышу, окна, двери и септик с заданными размерами." : "Для замеров нужен совместимый iPhone с камерой. Обычные калькуляторы работают без AR.")
+            Text(model.supported ? "Наведите камеру — нажмите — готово: длина, площадь пола или макет постройки в натуральную величину." : "Для замеров нужен совместимый iPhone с камерой. Обычные калькуляторы работают без AR.")
                 .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             if model.supported {
-                HStack(spacing: 10) {
-                    ForEach(Array(ARMode.allCases.enumerated()), id: \.element) { index, mode in
-                        VStack(spacing: 8) {
-                            GradientIconTile(Self.modeIcon(mode), palette: IconPalette.cycle(index), size: 46)
-                            Text(mode.rawValue.tr).font(.captionMedium).foregroundStyle(Theme.ink)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 14).softCard(radius: 20)
-                        .appearStagger(index: index)
-                    }
+                // Что измерить — выбор с пояснением до включения камеры (режим можно сменить и потом).
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Что измерить").font(.headline).foregroundStyle(Theme.ink)
+                    MaketChoiceList(modeChoices, selection: $model.mode)
+                    Text("Режим можно сменить и потом — вверху экрана камеры.").font(.footnote).foregroundStyle(Theme.muted)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                MaketHint("Без AR: в «Обмере» задайте комнату по размерам рулетки или по фото плана — площадь посчитается сама.", symbol: "ruler")
             }
             if model.denied {
                 Text("Разрешите камеру в настройках iPhone, затем откройте AR снова.").font(.footnote).foregroundStyle(Theme.ink)
@@ -495,55 +514,205 @@ struct ARMeasureView: View {
         return model.points.count >= 3 ? "≈ " + Units.area(model.area, digits: 2) : "Отметьте углы пола".tr
     }
 
+    // MARK: Шаги «Наведите — Нажмите — Готово»
+
+    private enum Stage: Int { case aim = 0, tap, done }
+
+    /// Результат уже есть: длина по двум точкам, площадь по трём углам, макет поставлен.
+    private var measured: Bool {
+        switch model.mode {
+        case .distance: return model.points.count == 2
+        case .area: return model.points.count >= 3 && model.area > 0
+        case .preview: return previewPlaced
+        }
+    }
+
+    private var stage: Stage {
+        if measured { return .done }
+        return model.ready ? .tap : .aim
+    }
+
+    /// Те же пределы, что у размещения макета: иначе кнопка «Поставить» молча не сработает.
+    private var previewSizesValid: Bool {
+        guard let length = CalculationEngine.parse(model.lengthText),
+              let width = CalculationEngine.parse(model.widthText),
+              let height = CalculationEngine.parse(model.heightText) else { return false }
+        return (0.05...30).contains(length) && (0.05...30).contains(width) && (0.02...10).contains(height)
+    }
+
+    /// Строка «что сделать сейчас» под шагами. Русский ключ.
+    private var instruction: String {
+        switch stage {
+        case .aim:
+            return "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет зелёным."
+        case .tap:
+            switch model.mode {
+            case .distance:
+                return model.points.isEmpty ? "Крестик зелёный — нажмите «Отметить точку»: это начало замера." : "Наведите на конец и нажмите «Отметить точку» ещё раз."
+            case .area:
+                return model.points.isEmpty ? "Наведите на угол пола и нажмите «Отметить угол». Обходите углы по кругу." : "Следующий угол — по кругу. Нужно минимум три угла."
+            case .preview:
+                return "Задайте размеры и нажмите «Поставить макет» — он встанет там, где крестик."
+            }
+        case .done:
+            switch model.mode {
+            case .distance: return "Длина готова. Ниже — что можно сделать с ней."
+            case .area: return "Площадь готова. Остались углы — отметьте их тоже, площадь обновится."
+            case .preview: return "Макет на месте. Обойдите его, сделайте снимок или поставьте заново."
+            }
+        }
+    }
+
+    private var primaryTitle: String {
+        switch model.mode {
+        case .distance: return "Отметить точку"
+        case .area: return "Отметить угол"
+        case .preview: return "Поставить макет"
+        }
+    }
+
+    /// Почему главная кнопка недоступна. Русский ключ; nil — доступна.
+    private var primaryReason: String? {
+        if model.mode == .preview && !previewSizesValid { return "Размеры: длина и ширина 0,05–30 м, высота 0,02–10 м." }
+        if !model.ready { return "Кнопка включится, когда крестик в центре станет зелёным." }
+        return nil
+    }
+
+    private var stepStrip: some View {
+        HStack(spacing: 4) {
+            stepChip(1, title: "Наведите", step: .aim)
+            stepArrow
+            stepChip(2, title: model.mode == .preview ? "Поставьте" : "Нажмите", step: .tap)
+            stepArrow
+            stepChip(3, title: "Готово", step: .done)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(String(format: "Шаг %lld из %lld".tr, stage.rawValue + 1, 3)))
+    }
+
+    private var stepArrow: some View {
+        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
+    }
+
+    private func stepChip(_ number: Int, title: String, step: Stage) -> some View {
+        let current = stage == step
+        let passed = stage.rawValue > step.rawValue
+        return HStack(spacing: 5) {
+            ZStack {
+                Circle().fill(current || passed ? Theme.accent : Theme.panelRaised)
+                if passed {
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.onAccent)
+                } else {
+                    Text(verbatim: String(number)).font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(current ? Theme.onAccent : Theme.muted)
+                }
+            }
+            .frame(width: 20, height: 20)
+            Text(title.tr).font(.footnote.weight(current ? .bold : .semibold))
+                .foregroundStyle(current ? Theme.ink : Theme.muted)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(Capsule().fill(current ? Theme.accentTint : Color.clear))
+    }
+
+    /// «Что дальше» после результата: 2 шага под режим.
+    private var nextSteps: [MaketNextStep] {
+        switch model.mode {
+        case .distance:
+            return [
+                MaketNextStep(symbol: "function", title: "В калькулятор",
+                              detail: "Плита, фундамент, кладка, забор — длина подставится сама.") { showLengthTransfer = true },
+                MaketNextStep(symbol: "ruler", title: "Новый замер",
+                              detail: "Уберём точки — отметьте следующую длину.") { model.reset() }
+            ]
+        case .area:
+            return [
+                MaketNextStep(symbol: "square.split.bottomrightquarter", title: "Сохранить как план",
+                              detail: "Комната появится в «Обмере»: дальше 3D, дизайн и смета.") { savePlan() },
+                MaketNextStep(symbol: "function", title: "В калькулятор",
+                              detail: "Плитка, стяжка, краска, штукатурка — площадь подставится сама.") { showTransfer = true }
+            ]
+        case .preview:
+            return [
+                MaketNextStep(symbol: "camera.viewfinder", title: "Сохранить снимок",
+                              detail: "Кадр с макетом — отправить заказчику или сохранить в «Фото».") { takeSnapshot() },
+                MaketNextStep(symbol: "arrow.counterclockwise", title: "Поставить заново",
+                              detail: "Уберём макет — наведите на другое место.") {
+                    model.restart()
+                    previewPlaced = false
+                }
+            ]
+        }
+    }
+
+    private func takeSnapshot() {
+        model.snapshot { image in snapshot = image.map { SnapshotShare(image: $0) } }
+    }
+
+    private func place() {
+        let placeable = model.ready && (model.mode != .preview || previewSizesValid)
+        model.addPoint()
+        if model.mode == .preview && placeable { previewPlaced = true }
+    }
+
     var controls: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
+            stepStrip
+            Text(instruction.tr)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             if model.mode == .preview {
-                HStack(spacing: 10) {
-                    Picker("Элемент", selection: $model.previewKind) {
-                        ForEach(ARPreviewKind.allCases) { kind in Label(kind.rawValue.tr, systemImage: kind.icon).tag(kind) }
+                // Что поставить — все варианты на виду, без скрытого списка.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ARPreviewKind.allCases) { kind in
+                            GlassChip(kind.rawValue, icon: kind.icon, selected: model.previewKind == kind) {
+                                model.previewKind = kind
+                                previewPlaced = false
+                            }
+                        }
                     }
-                    .pickerStyle(.menu).tint(Theme.accent)
-                    .padding(.horizontal, 6).frame(minHeight: 40).fieldSurface(14)
-                    Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: {
-                        Label("Готовый макет", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12).frame(minHeight: 40).background(Theme.accentTint, in: Capsule())
-                    }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 3)
                 }
                 HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }
+                Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: {
+                    Label("Типовые размеры", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text(readout)
                     .font(.system(size: 34, weight: .heavy)).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
-                Text(model.mode == .area ? "Одна горизонтальная поверхность. Углы по периметру." : "Наведите центр на поверхность и добавьте точку.")
-                    .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
-            PrimaryButton(title: model.mode == .preview ? "Разместить: \(model.previewKind.rawValue)" : "Добавить точку", icon: model.mode == .preview ? model.previewKind.icon : "plus") { model.addPoint() }
-                .disabled(!model.ready)
+            // Длина готова — новая отмечается через «Новый замер» в «Что дальше»; углы площади можно добавлять и после.
+            if !(model.mode == .distance && measured) {
+                PrimaryButton(title: primaryTitle, icon: model.mode == .preview ? model.previewKind.icon : "plus") { place() }
+                    .maketDisabled(primaryReason, dims: false)
+            }
+            if measured {
+                MaketNextSteps(nextSteps, prominent: model.mode != .area)
+            }
             HStack(spacing: 8) {
-                GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                    .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.5 : 1)
-                GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.restart() }
+                if model.mode != .preview {
+                    GlassChip(model.mode == .area ? "Отменить угол" : "Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
+                        .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.5 : 1)
+                }
+                GlassChip("Начать заново", icon: "arrow.counterclockwise") {
+                    model.restart()
+                    previewPlaced = false
+                }
                 Spacer(minLength: 0)
-                if model.mode == .preview {
-                    GlassChip("Сохранить снимок AR", icon: "camera.viewfinder") { model.snapshot { image in snapshot = image.map { SnapshotShare(image: $0) } } }
-                        .disabled(model.arView == nil)
-                }
             }
-            if model.mode == .area && model.points.count >= 3 && model.area > 0 {
-                HStack(spacing: 10) {
-                    Button { showTransfer = true } label: { SecondaryActionLabel(title: "В калькулятор", icon: "function") }
-                    Button { savePlan() } label: { SecondaryActionLabel(title: "Сохранить как план", icon: "square.split.bottomrightquarter") }
-                }
-                .buttonStyle(PremiumPressStyle())
+            if !measured {
+                Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.caption2).foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
             }
-            if model.mode == .distance && model.points.count == 2 {
-                Button { showLengthTransfer = true } label: { SecondaryActionLabel(title: "Использовать длину в калькуляторе", icon: "function") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.caption2).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
         }
         .padding(18)
         .glassCard(radius: 28)

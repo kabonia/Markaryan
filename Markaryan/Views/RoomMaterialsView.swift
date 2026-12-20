@@ -193,6 +193,9 @@ struct RoomMaterialsView: View {
                 }
                 if works.resolvedCeiling == .paint { Toggle("Покраска потолка", isOn: $works.paintCeiling) }
                 Toggle("Ламинат", isOn: $works.laminate).disabled(works.floorTiles)
+                if works.floorTiles {
+                    MaketDisabledReason("Ламинат выключен: на полу уже плитка.")
+                }
                 Toggle("Плинтус", isOn: $works.skirting)
             }
             card {
@@ -242,8 +245,10 @@ struct RoomMaterialsView: View {
                 Spacer(minLength: 8)
                 Text(value.map { String($0) } ?? autoText).fontWeight(.semibold).monospacedDigit()
                 if value != nil {
+                    // Подписанная кнопка: вернуть автоматический счёт.
                     Button { works[keyPath: path] = nil } label: {
-                        Image(systemName: "arrow.uturn.backward.circle").foregroundStyle(Theme.accent)
+                        Label("Авто", systemImage: "arrow.uturn.backward.circle").labelStyle(.titleAndIcon)
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(Text("Считать автоматически"))
@@ -512,7 +517,8 @@ struct RoomMaterialsView: View {
                 Label("Рендер этой комнаты ещё идёт — он появится в «Мои файлы».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
                 PrimaryButton(title: render == nil ? "Показать комнату с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
-                    .disabled(!(store.photorealAvailable || store.usesAIServer))
+                    .maketDisabled(store.photorealAvailable || store.usesAIServer
+                                   ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
                 LockedPriceNote(frames: 1)
             }
             if let renderError { Label(renderError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }

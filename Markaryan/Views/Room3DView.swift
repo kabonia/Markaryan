@@ -2304,12 +2304,17 @@ struct Room3DView: View {
             glassButton("arrow.counterclockwise", "Сброс", hint: "Сбросить вид") { rebuildScene(mode) }
             glassButton("camera", "Кадр", hint: "Отправить этот вид картинкой") { share() }
             // Модель комнаты для архитектора: USDZ (Blender, 3ds Max, AR), OBJ (SketchUp, ArchiCAD), STL.
+            // Варианты по разделам: «кому отправить» видно до выбора формата. Бесплатно.
             Menu {
-                Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
-                Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
-                Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
-                Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
-                Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                Section("Заказчику — без приложения") {
+                    Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                }
+                Section("Файл для программ · бесплатно") {
+                    Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
+                    Button { exportModel("glb") } label: { Label("GLB — Blender, Unity, Sketchfab, сайты", systemImage: "cube") }
+                    Button { exportModel("obj") } label: { Label("OBJ — SketchUp, ArchiCAD", systemImage: "shippingbox") }
+                    Button { exportModel("stl") } label: { Label("STL — 3D‑печать макета", systemImage: "printer") }
+                }
             } label: { SecondaryActionLabel(title: exporting ? "Готовим…" : "3D‑модель", icon: exporting ? "hourglass" : "square.and.arrow.up") }
             .disabled(exporting)
         }

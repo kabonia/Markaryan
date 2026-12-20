@@ -1240,11 +1240,16 @@ struct FurnitureEditorView: View {
     /// Панель под холстом (3D и план): выбранный предмет → проверка расстановки → одно главное действие → остальное.
     private func controls(_ plan: FloorPlan, walls: [WallSide]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !furniture.isEmpty {
+                // Подпись над чипами: это предметы комнаты, касание выбирает предмет.
+                Text("Предметы в комнате — коснитесь, чтобы выбрать").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
             itemChips
             if let selected, furniture.indices.contains(selected) {
                 selectedTools(selected, walls: walls)
             } else {
-                Text("Нажмите на предмет и перетащите его, два пальца — повернуть. У стены он встанет вплотную и ровно. Кнопка ⤢ — на весь экран.").font(.caption).foregroundStyle(Theme.muted)
+                MaketHint("Нажмите на предмет и перетащите его, два пальца — повернуть. У стены он встанет вплотную и ровно.",
+                          key: "furniture.drag", symbol: "hand.draw.fill")
             }
             // Ответ на перетаскивание — сразу под предметом, а не под кнопками.
             layoutStatus

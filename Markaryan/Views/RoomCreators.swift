@@ -637,7 +637,8 @@ struct DesignFinishPicker: View {
                     chips(FinishCatalog.ceilings, selected: ceiling) { ceiling = $0 }
                 }
                 PrimaryButton(title: "Применить отделку", icon: "checkmark.circle") { apply() }
-                    .disabled(wall == nil && floor == nil && ceiling == nil && wallPattern == nil && !paintChosen)
+                    .maketDisabled(wall == nil && floor == nil && ceiling == nil && wallPattern == nil && !paintChosen
+                                   ? "Выберите хотя бы что‑то одно: цвет или отделку стен, пол или потолок." : nil, dims: false)
             }
             .padding(20)
             .readableWidth()

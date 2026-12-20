@@ -288,7 +288,7 @@ struct MeasureHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MaketTopBar(title: "Обмер".tr, subtitle: String(format: "%@ · %@".tr, store.projectDisplayName, Units.area(area, digits: 0)),
-                            trailingSymbol: "plus", back: { dismiss() }) {
+                            trailingSymbol: "plus", trailingCaption: "Добавить", back: { dismiss() }) {
                     Button { start() } label: { Label("Снять комнату", systemImage: "viewfinder") }
                     Button { manual = true } label: { Label("По размерам", systemImage: "ruler") }
                     Button { photo = true } label: { Label("План по фото", systemImage: "doc.viewfinder") }
@@ -316,11 +316,11 @@ struct MeasureHubView: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    MeasureMethodCard(asset: "i3d_scan", symbol: "viewfinder", title: "Скан · 2 мин", price: "бесплатно",
-                                      recommended: RoomScanView.lidarAvailable, paid: false) { start() }
-                    MeasureMethodCard(asset: "i3d_tape", symbol: "ruler", title: "По размерам", price: "бесплатно",
-                                      recommended: false, paid: false) { manual = true }
-                    MeasureMethodCard(asset: "i3d_plan_image", symbol: "doc.viewfinder", title: "План по фото",
+                    MeasureMethodCard(asset: "i3d_scan", symbol: "viewfinder", title: "Скан · 2 мин", detail: "обойдите комнату с камерой",
+                                      price: "бесплатно", recommended: RoomScanView.lidarAvailable, paid: false) { start() }
+                    MeasureMethodCard(asset: "i3d_tape", symbol: "ruler", title: "По размерам", detail: "введите замеры рулетки",
+                                      price: "бесплатно", recommended: false, paid: false) { manual = true }
+                    MeasureMethodCard(asset: "i3d_plan_image", symbol: "doc.viewfinder", title: "План по фото", detail: "фото плана БТИ или застройщика",
                                       price: "ИИ · " + MaketPrice.label(MaketPrice.credits(.planPhoto)), recommended: false, paid: true) { photo = true }
                 }
                 .maketAppear(2)
@@ -346,8 +346,10 @@ struct MeasureHubView: View {
             HStack(spacing: 10) {
                 MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
                     .maketShine()
-                MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
-                    .disabled(plans.isEmpty)
+                // Пока нечего отправлять — кнопки нет (раньше была серой без объяснения).
+                if !plans.isEmpty {
+                    MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
+                }
                 NikaOrbButton()
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
@@ -399,6 +401,8 @@ struct MeasureMethodCard: View {
     let symbol: String
     /// Русский ключ.
     let title: String
+    /// Когда выбирать — одна короткая строка (русский ключ); nil — без неё.
+    var detail: String? = nil
     /// Уже переведено или русский ключ.
     let price: String
     let recommended: Bool
@@ -411,6 +415,11 @@ struct MeasureMethodCard: View {
                 MaketIcon(asset: asset, symbol: symbol, size: 64)
                     .frame(maxWidth: .infinity)
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                if let detail {
+                    Text(detail.tr).font(.caption2).foregroundStyle(Theme.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Text(price.tr).font(.caption.weight(paid ? .bold : .regular))
                     .foregroundStyle(paid ? Theme.assistant : Theme.muted).lineLimit(1)
             }
@@ -506,7 +515,8 @@ struct MaketManualRoomView: View {
     private var editor: some View {
         VStack(spacing: 12) {
             MaketTopBar(title: String(format: "%@ · по размерам".tr, name),
-                        subtitle: String(format: "шаг %lld из 3 · %@".tr, step.rawValue + 1, stepTitle.tr), back: { back() }) {
+                        subtitle: String(format: "шаг %lld из 3 · %@".tr, step.rawValue + 1, stepTitle.tr),
+                        trailingSymbol: "xmark", trailingCaption: "Отменить", trailingAction: { dismiss() }, back: { back() }) {
                 Button { step = .shape } label: { Label("Форма", systemImage: "square.on.square") }
                 Button(role: .destructive) { dismiss() } label: { Label("Отменить", systemImage: "xmark") }
             }
@@ -870,7 +880,8 @@ struct MeasureResultView: View {
             VStack(alignment: .leading, spacing: 14) {
                 MaketTopBar(title: plan.name.tr,
                             subtitle: method.title.tr + " · " + plan.createdAt.formatted(.dateTime.day().month().hour().minute()),
-                            trailingSymbol: "square.and.arrow.up", back: { dismiss() }) {
+                            trailingSymbol: "square.and.arrow.up", trailingCaption: "Отправить", trailingAction: { export = true },
+                            back: { dismiss() }) {
                     Button { export = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
                     Button { remeasure = true } label: { Label("Переснять", systemImage: "arrow.counterclockwise") }
                 }

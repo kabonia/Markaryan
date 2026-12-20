@@ -151,7 +151,7 @@ struct ApartmentView: View {
                     Button { confirmUngroup = true } label: { Label("Разделить на отдельные комнаты", systemImage: "square.split.2x2") }
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить квартиру", systemImage: "trash") }
-                } label: { Label("Ещё", systemImage: "ellipsis.circle") }
+                } label: { Label("Ещё", systemImage: "ellipsis.circle").labelStyle(.titleAndIcon) }
             }
         }
         .navigationDestination(item: $openRoom) { id in FloorPlanDetailView(planID: id) }
@@ -226,14 +226,18 @@ struct ApartmentView: View {
                 .overlay(alignment: .bottomLeading) { planHint }
                 .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
                 .shadow(color: Theme.cardShadow, radius: 12, y: 8)
-                PrimaryButton(title: "Открыть в редакторе", icon: "pencil") { proStudio = true }
+                // Одна кнопка в студию (раньше — ещё и карточка ниже с тем же действием).
+                VStack(spacing: 6) {
+                    PrimaryButton(title: "Открыть в студии", icon: "cube.transparent") { proStudio = true }
+                    Text("Вся квартира в 3D: мебель, стены, отделка, свет и замеры — правьте сразу во всех комнатах.")
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let next { nextRoomRow(next) }
                 Button { Haptics.tap(); walk = true } label: {
                     WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.")
                 }
                 .buttonStyle(PremiumCardPressStyle())
-                Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Вся квартира в 3D: мебель, стены, отделка, свет и замеры — правьте сразу во всех комнатах.") }
-                    .buttonStyle(PremiumCardPressStyle())
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     PlanStat(value: "\(CalculationEngine.format((layout.area * 10).rounded() / 10)) м²", title: "Площадь комнат")
                     PlanStat(value: "\(layout.rooms.count)", title: Self.roomsWord(layout.rooms.count).capitalized)
@@ -242,55 +246,75 @@ struct ApartmentView: View {
 
                 SectionHeader("Комнаты и площади").padding(.top, 4)
                 ForEach(layout.rooms) { room in
-                    Button { Haptics.tap(); openRoom = room.id } label: {
-                        HStack(spacing: 12) {
-                            Text("\(room.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Color.white)
-                                .frame(width: 36, height: 36)
-                                .background(IconPalette.cycle(room.number).gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .shadow(color: IconPalette.cycle(room.number).deep.opacity(0.3), radius: 6, y: 3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                let concepts = room.plan.proposals.count
-                                Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption)
-                                    .foregroundStyle(concepts == 0 ? Theme.accent : Theme.muted)
-                            }
-                            Spacer(minLength: 8)
-                            Text("\(CalculationEngine.format((room.area * 10).rounded() / 10)) м²").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .panelCard(18)
-                    }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .contextMenu {
-                        Button { AssistantBus.shared.openStudio(planID: room.id, mode: .plan) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
-                        Divider()
-                        // Этажи: двухуровневая квартира, дом, мансарда.
-                        ForEach(0...((levels.max() ?? 0) + 1), id: \.self) { target in
-                            if target != current {
-                                Button { move(room.id, to: target) } label: {
-                                    Label(target > (levels.max() ?? 0) ? String(format: "На новый этаж %lld".tr, target + 1) : String(format: "На этаж %lld".tr, target + 1),
-                                          systemImage: target > current ? "arrow.up.square" : "arrow.down.square")
+                    HStack(spacing: 6) {
+                        Button { Haptics.tap(); openRoom = room.id } label: {
+                            HStack(spacing: 12) {
+                                Text("\(room.number)").font(.subheadline.weight(.heavy)).foregroundStyle(Color.white)
+                                    .frame(width: 36, height: 36)
+                                    .background(IconPalette.cycle(room.number).gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .shadow(color: IconPalette.cycle(room.number).deep.opacity(0.3), radius: 6, y: 3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    let concepts = room.plan.proposals.count
+                                    Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption)
+                                        .foregroundStyle(concepts == 0 ? Theme.accent : Theme.muted)
                                 }
+                                Spacer(minLength: 8)
+                                Text("\(CalculationEngine.format((room.area * 10).rounded() / 10)) м²").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                             }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .panelCard(18)
                         }
+                        .buttonStyle(PremiumCardPressStyle())
+                        .contextMenu {
+                            Button { AssistantBus.shared.openStudio(planID: room.id, mode: .plan) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
+                            Divider()
+                            levelButtons(room.id, levels: levels, current: current)
+                        }
+                        // Перенос на другой этаж — видимой кнопкой «Этаж», не только долгим нажатием.
+                        Menu {
+                            Section("Перенести комнату") {
+                                levelButtons(room.id, levels: levels, current: current)
+                            }
+                        } label: {
+                            MaketToolLabel(symbol: "square.stack.3d.up", title: "Этаж", tone: .page)
+                        }
+                        .accessibilityLabel("Перенести комнату на другой этаж")
                     }
                 }
-                Text(multi ? "Удерживайте комнату, чтобы перенести её на другой этаж. Лестница — в «Мебели» комнаты." : "Двухуровневая квартира или дом: удерживайте комнату — «На новый этаж 2».")
+                Text(multi ? "Кнопка «Этаж» у комнаты — перенести её на другой этаж. Лестница — в «Мебели» комнаты." : "Двухуровневая квартира или дом: кнопка «Этаж» у комнаты — «На новый этаж 2».")
                     .font(.caption).foregroundStyle(Theme.muted)
 
-                SectionHeader("Чертежи квартиры").padding(.top, 8)
+                HStack(spacing: 6) {
+                    SectionHeader("Чертежи квартиры")
+                    MaketInfoButton("DXF", text: "Файл чертежа для AutoCAD, nanoCAD и других программ проектирования: его откроет проектировщик или мастер. PDF — для печати и просмотра.")
+                }
+                .padding(.top, 8)
                 Text("Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button { openDrawings(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
-                    Button { shareDXF(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "DXF", icon: "square.and.arrow.up") }
+                    Button { shareDXF(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "Файл DXF", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
                 InfoNote(text: "Комнаты сняты одним сканом и стоят на своих местах. Перегородки показаны по фактическому зазору между комнатами, наружные стены — условной толщины 150 мм.")
             }
             .padding(20)
+        }
+    }
+
+    /// Пункты «На этаж N» и «На новый этаж N» для комнаты: в меню «Этаж» и в долгом нажатии.
+    @ViewBuilder private func levelButtons(_ roomID: UUID, levels: [Int], current: Int) -> some View {
+        // Этажи: двухуровневая квартира, дом, мансарда.
+        ForEach(0...((levels.max() ?? 0) + 1), id: \.self) { target in
+            if target != current {
+                Button { move(roomID, to: target) } label: {
+                    Label(target > (levels.max() ?? 0) ? String(format: "На новый этаж %lld".tr, target + 1) : String(format: "На этаж %lld".tr, target + 1),
+                          systemImage: target > current ? "arrow.up.square" : "arrow.down.square")
+                }
+            }
         }
     }
 

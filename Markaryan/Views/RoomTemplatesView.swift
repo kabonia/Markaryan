@@ -16,7 +16,7 @@ struct RoomTemplatesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Готовая комната с мебелью и отделкой: откройте и меняйте под себя — размеры, предметы, материалы. Дальше 3D, прогулка и смета.")
+                Text("Готовая комната с мебелью и отделкой: откройте и меняйте под себя — размеры, предметы, материалы. Бесплатно. Дальше 3D, прогулка и смета.")
                     .captionStyle().fixedSize(horizontal: false, vertical: true)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -69,6 +69,14 @@ struct RoomTemplatesView: View {
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
                         .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 0.5))
                 }
+                Spacer(minLength: 4)
+                // Видно, что карточка — кнопка: касание создаёт свою комнату из образца.
+                HStack(spacing: 3) {
+                    Text("Открыть")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                }
+                .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                .lineLimit(1)
             }
         }
         .padding(10)

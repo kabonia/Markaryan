@@ -197,6 +197,16 @@ struct PhotoCountView: View {
     private var priceUnit: String {
         switch material { case .rebar: return "₽/т"; case .pipe: return "₽/м"; case .board, .timber: return "₽/м³"; case .other: return "₽/шт." }
     }
+    /// «ИИ определит сам» или «Выберу сам». Русские ключи.
+    private var detectChoices: [MaketChoice<Bool>] {
+        [
+            MaketChoice(id: true, symbol: "sparkles", title: "ИИ определит сам",
+                        detail: "Арматура, трубы, доски, брус или мелочь — ИИ поймёт по фото.", badge: "Советуем", palette: .violet),
+            MaketChoice(id: false, symbol: "list.bullet", title: "Выберу сам",
+                        detail: "Укажите материал — счёт точнее, когда на фото несколько видов.", palette: .blue)
+        ]
+    }
+
     private var countTitle: String {
         if !session.detectedName.isEmpty { return session.detectedName }
         let custom = session.customObject.trimmingCharacters(in: .whitespaces)
@@ -245,8 +255,11 @@ struct PhotoCountView: View {
                 }
                 qualityBanner
 
-                Toggle(isOn: $session.autoDetect.animation(.snappy)) { Label("ИИ сам определит, что на фото", systemImage: "sparkles") }
-                    .foregroundStyle(Theme.ink).tint(Theme.accent).padding(14).softCard(radius: 18)
+                // Что считать — два варианта с пояснением вместо голого переключателя.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Что считать").font(.headline).foregroundStyle(Theme.ink)
+                    MaketChoiceList(detectChoices, selection: $session.autoDetect.animation(.snappy))
+                }
                 if !session.autoDetect {
                     Picker("Материал", selection: $session.material) { ForEach(CountMaterial.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.segmented)
                     if session.material == .other {
@@ -390,12 +403,10 @@ struct PhotoCountView: View {
             HStack {
                 Text("Часть \((session.parts.firstIndex(where: { $0.id == part.id }) ?? 0) + 1) · \(part.points.count) шт.").font(.headline)
                 Spacer()
-                Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
-                    .disabled(part.history.isEmpty).accessibilityLabel("Отменить правку")
-                Button { session.retry(part.id, store: store) } label: { Image(systemName: "arrow.clockwise").padding(9).background(Theme.panelRaised, in: Circle()).tapArea(5) }
-                    .disabled(part.status == .counting).accessibilityLabel("Посчитать заново")
-                Button(role: .destructive) { withAnimation(.snappy) { session.remove(part.id) } } label: { Image(systemName: "trash").padding(9).background(Theme.panelRaised, in: Circle()) }
-                    .accessibilityLabel("Удалить часть")
+                // Подписанные кнопки вместо безымянных значков.
+                MaketToolButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !part.history.isEmpty, tone: .page) { session.undo() }
+                MaketToolButton(symbol: "arrow.clockwise", title: "Заново", enabled: part.status != .counting, tone: .page) { session.retry(part.id, store: store) }
+                MaketToolButton(symbol: "trash", title: "Удалить", tone: .page) { withAnimation(.snappy) { session.remove(part.id) } }
             }
             MarkedPhoto(image: part.image, points: part.points) { location in session.tap(at: location) }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

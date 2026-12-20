@@ -184,10 +184,11 @@ struct PhotoDesignView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Оба режима видны сразу — сегменты, как в макете.
-            MaketSegments(selection: $mode, items: [(PhotoDesignMode.redesign, "Новый дизайн", nil), (PhotoDesignMode.refine, "Доработать мой", nil)])
-                .frame(maxWidth: .infinity)
-            Text(mode.subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+            // Оба режима видны сразу — карточками: что даёт каждый и сколько стоит вариант, до нажатия.
+            VStack(alignment: .leading, spacing: 8) {
+                settingsLabel("Что сделать", icon: "wand.and.stars", palette: .violet)
+                MaketChoiceList(modeChoices, selection: $mode)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 settingsLabel("Что на фото", icon: "photo.fill", palette: .blue, highlight: room == nil)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -282,6 +283,27 @@ struct PhotoDesignView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    /// Два режима с пояснением и ценой одного варианта. Русские ключи.
+    private var modeChoices: [MaketChoice<PhotoDesignMode>] {
+        [
+            MaketChoice(id: PhotoDesignMode.redesign, symbol: "sparkles", title: "Новый дизайн",
+                        detail: "Новая отделка, мебель и свет в выбранном стиле. Стены, окна и ракурс останутся на месте.",
+                        badge: modePrice(.redesign), badgeKind: .assistant, palette: .violet),
+            MaketChoice(id: PhotoDesignMode.refine, symbol: "pencil.and.outline", title: "Доработать мой",
+                        detail: "Всё остаётся как есть — ИИ меняет только то, что вы напишете в примечании.",
+                        badge: modePrice(.refine), badgeKind: .assistant, palette: .blue)
+        ]
+    }
+
+    /// Цена одного варианта в режиме — та же, что на кнопке «Показать», если выбрать этот режим.
+    private func modePrice(_ value: PhotoDesignMode) -> String {
+        if packLeft > 0 { return "Из пакета".tr }
+        if let record, value == .redesign, let style, let made = record.style, made != style.id {
+            return MaketPrice.label(MaketPrice.credits(.photoDesignStyle))
+        }
+        return MaketPrice.label(MaketPrice.credits(.photoDesign))
+    }
+
     /// What is still to choose before the AI may start; nil — everything is chosen.
     private var missingChoice: String? {
         if room == nil { return "Выберите, что на фото" }
@@ -355,14 +377,24 @@ struct PhotoDesignView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader("Мои дизайны по фото")
                 ForEach(Array(library.enumerated()), id: \.element.id) { index, item in
-                    Button { open(item) } label: { PhotoDesignRow(record: item) }
-                        .buttonStyle(PremiumCardPressStyle())
-                        .appearStagger(index: index)
-                        .contextMenu {
-                            Button(role: .destructive) { confirmDelete = item } label: { Label("Удалить", systemImage: "trash") }
+                    // Рядом с карточкой — видимая кнопка «Удалить» (раньше — только долгим нажатием).
+                    HStack(spacing: 6) {
+                        Button { open(item) } label: { PhotoDesignRow(record: item) }
+                            .buttonStyle(PremiumCardPressStyle())
+                            .contextMenu {
+                                Button(role: .destructive) { confirmDelete = item } label: { Label("Удалить", systemImage: "trash") }
+                            }
+                        Button { Haptics.tap(); confirmDelete = item } label: {
+                            Image(systemName: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(PressScaleStyle(scale: 0.92))
+                        .accessibilityLabel("Удалить")
+                    }
+                    .appearStagger(index: index)
                 }
-                Text("Удерживайте карточку, чтобы удалить.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Касание — открыть дизайн и все его варианты.").font(.caption2).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -431,29 +463,25 @@ struct PhotoDesignView: View {
                 }
             }
             if let style { styleContents(style) }
-            // Главные действия, как в макете: «В смету» (размеры и материалы по этому фото → смета) и «Отправить».
-            HStack(spacing: 10) {
+            // «Что дальше»: смета по этому фото — главная карточка с ценой; ниже — сохранить, в проект, отправить.
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Что дальше").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
                 NavigationLink { PhotoRoomView(initialPhotos: [before]) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.subheadline.weight(.bold))
-                        Text("В смету").font(.headline).lineLimit(1)
-                    }
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 20)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Capsule().fill(Theme.accentGradient).shadow(color: Theme.accent.opacity(0.32), radius: 12, x: 0, y: 8))
-                    .contentShape(Capsule())
+                    MaketChoiceCardLabel(symbol: "list.bullet.rectangle.portrait", title: "Посчитать смету",
+                                         detail: "ИИ оценит размеры комнаты по этому фото и посчитает материалы и работы.",
+                                         badge: "Советуем", priceKind: "vision")
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.96))
-                MaketButton(title: "Отправить", icon: "square.and.arrow.up", primary: false) { share(after) }
-            }
-            Text("«В смету»: ИИ оценит размеры комнаты по этому фото и посчитает материалы и смету.").font(.caption).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button { saveToPhotos(after) } label: { SecondaryActionLabel(title: saved ? "В Фото ✓" : "В Фото", icon: "square.and.arrow.down") }
-                    .buttonStyle(PremiumPressStyle())
-                Button { addToProject(after) } label: { SecondaryActionLabel(title: addedToProject ? "В проекте" : "В проект", icon: addedToProject ? "checkmark" : "folder.badge.plus") }
-                    .buttonStyle(PremiumPressStyle())
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketActionGroup {
+                    MaketActionRow(symbol: addedToProject ? "checkmark" : "folder.badge.plus",
+                                   title: addedToProject ? "Добавлено в проект" : "Добавить в проект",
+                                   detail: "Картинка появится в фото объекта.", separator: true) { addToProject(after) }
+                    MaketActionRow(symbol: saved ? "checkmark" : "square.and.arrow.down",
+                                   title: saved ? "Сохранено в «Фото»" : "Сохранить в «Фото»",
+                                   detail: "В полном качестве, без водяного знака.", separator: true) { saveToPhotos(after) }
+                    MaketActionRow(symbol: "paperplane", title: "Отправить",
+                                   detail: "Заказчику или мастеру — в мессенджер или почту.") { share(after) }
+                }
             }
             Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.caption2).foregroundStyle(Theme.muted)
         }
