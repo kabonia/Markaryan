@@ -21,6 +21,8 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
     static let limit = 80
     /// Отдельный рендер, рендеры комнаты, картинки дома.
     private static let kinds = ["render:", "design:", "house:"]
+    /// Бесплатная перерисовка — ключ оплаченного кадра с этим хвостом.
+    static let redraw = ":r1"
 
     private(set) var entries: [Entry] = []
 
@@ -37,7 +39,7 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
         return key
     }
 
-    /// Кадр дошёл или сервер отказал (кредиты вернулись): следующий такой же — новый.
+    /// Кадр дошёл: следующий такой же — новый.
     mutating func done(_ key: String) { entries.removeAll { $0.key == key } }
 
     /// Место кадра в задаче — без случайной метки запуска («-9F2A1C»): «house:дом:2-9F2A1C» → «house:дом:2». У отдельных
@@ -80,12 +82,25 @@ final class FrameKeys: @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private var book: FrameKeyBook?
+    /// Кадры этого запуска, которые просили прежним ключом: новый → тот, с которым кадр оплачен.
+    private var paid: [String: String] = [:]
 
     init(url: URL? = nil) {
         self.url = url ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("frame-keys.json")
     }
 
-    func begin(_ key: String, mark: String, now: Date = Date()) -> String { edit { $0.begin(key, mark: mark, now: now) } }
+    func begin(_ key: String, mark: String, now: Date = Date()) -> String {
+        // Перерисовку сервер даёт от того ключа, с которым кадр оплачен; своей записи в книге у неё нет.
+        if key.hasSuffix(FrameKeyBook.redraw) {
+            let base = String(key.dropLast(FrameKeyBook.redraw.count))
+            lock.lock(); defer { lock.unlock() }
+            return (paid[base] ?? base) + FrameKeyBook.redraw
+        }
+        let used = edit { $0.begin(key, mark: mark, now: now) }
+        if used != key { lock.lock(); paid[key] = used; lock.unlock() }
+        return used
+    }
+
     func done(_ key: String?) { if let key { edit { $0.done(key) } } }
 
     private func edit<T>(_ change: (inout FrameKeyBook) -> T) -> T {

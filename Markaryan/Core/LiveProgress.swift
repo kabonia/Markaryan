@@ -139,6 +139,11 @@ final class LiveProgress {
     /// Результат открыли или плашку закрыли: карточка на экране блокировки и уведомление о нём больше не нужны.
     func forget(_ id: String) {
         TaskNotice.remove(task: id)
+        closeCard(id)
+    }
+
+    /// Только карточка: уведомление с тем же номером сейчас заменит новое, а убирает их система не сразу.
+    func closeCard(_ id: String) {
         for activity in Activity<ProcessActivityAttributes>.activities where activity.attributes.id == id {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }

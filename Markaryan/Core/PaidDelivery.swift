@@ -79,18 +79,25 @@ struct PaidAnswer {
 
     private static func show(_ ticket: PaidTicket, stage: String, address: ResultAddress) {
         let id = task(ticket)
+        let seen = TaskCenter.shared.ready(id, kind: kind(ticket), title: name(ticket), symbol: "sparkles", stage: stage.tr,
+                                           place: ticket.owner.plan.flatMap(roomName), address: address)
         // Карточка на экране блокировки осталась от прошлого запуска и всё ещё «идёт» — закончить и её.
-        if LiveProgress.shared.snapshot(id)?.finished == false { LiveProgress.shared.finish(id, stage: stage.tr) }
-        TaskCenter.shared.ready(id, kind: kind(ticket), title: name(ticket), symbol: "sparkles", stage: stage.tr,
-                                place: ticket.owner.plan.flatMap(roomName), address: address)
+        if !seen, LiveProgress.shared.snapshot(id)?.finished == false { LiveProgress.shared.finish(id, stage: stage.tr) }
     }
 
     /// Класть ответ некуда: не молчим — за него могли заплатить.
     private static func refuse(_ ticket: PaidTicket) -> ResultAddress? {
         vault.close(ticket.id)
+        forget(task(ticket))
         let lostRoom = ticket.owner.plan.map { ResultOpener.owner(ofPlan: $0) == nil } ?? false
         tell(ticket, title: "%@: не получилось", text: lostRoom ? "Комнату удалили, пока ИИ работал." : "ИИ прислал неполный ответ.", money: false)
         return nil
+    }
+
+    /// Ни «ИИ работает…» на плашке, ни карточки на экране блокировки: ждать больше нечего.
+    private static func forget(_ task: String) {
+        TaskCenter.shared.remove(task)
+        LiveProgress.shared.closeCard(task)
     }
 
     /// Номер на плашке, в уведомлении и в сообщениях об этом ответе: у дизайна комнаты — тот же, что у самой задачи.
@@ -148,14 +155,37 @@ struct PaidAnswer {
     static func recover(alive: Set<String>) {
         guard !recovered else { return }
         recovered = true
-        for ticket in vault.ready() where !ticket.told { deliver(ticket) }
-        for ticket in vault.lost(alive: alive).suffix(NoticeDeck.limit) { tellLost(ticket) }
-        LiveProgress.shared.closeInterrupted(except: Set(alive.compactMap { vault.ticket($0) }.map(task)))
+        let ready = vault.ready().filter { !$0.told }, lost = vault.lost(alive: alive), travelling = vault.travelling(alive)
+        ready.forEach { deliver($0) }
+        for ticket in lost {
+            forget(task(ticket))
+            tellLost(ticket)
+        }
+        for ticket in travelling { showRunning(ticket, stage: "ИИ работает…", since: ticket.sentAt) }
+        LiveProgress.shared.closeInterrupted(except: Set((ready + lost + travelling).map(task)))
+    }
+
+    /// Запрос прошлого запуска кончился без ответа. Приложение на виду — говорим сразу; нет — скажет `recover`, когда откроют.
+    static func missed(_ id: String) {
+        guard let ticket = vault.ticket(id) else { return }
+        forget(task(ticket))
+        if recovered { tellLost(ticket) }
     }
 
     private static func tellLost(_ ticket: PaidTicket) {
         vault.told(ticket.id)
-        tell(ticket, title: "%@: ответ не дошёл", text: "Приложение закрылось, пока ИИ работал.", money: ticket.canAskAgain())
+        guard let words = ticket.refusal else {
+            tell(ticket, title: "%@: ответ не дошёл", text: "Приложение закрылось, пока ИИ работал.", money: ticket.canAskAgain())
+            return
+        }
+        let failure = AppNotice.Failure(description: words, action: ticket.work?.title ?? "Ответ ИИ", explained: true, canRetry: true, task: task(ticket))
+        if let notice = AppNotice.make(failure, tr: { $0.tr }) { HelperCenter.shared.tell(notice, retry: { fetch(ticket) }) }
+    }
+
+    /// На плашке — «Дизайн комнаты · ИИ работает…»: открывать пока нечего, но видно, что запрос не пропал.
+    private static func showRunning(_ ticket: PaidTicket, stage: String, since: Date? = nil) {
+        TaskCenter.shared.start(task(ticket), kind: kind(ticket), title: name(ticket), symbol: "sparkles", stage: stage.tr,
+                                place: ticket.owner.plan.flatMap(roomName), startedAt: since, open: nil)
     }
 
     /// `money` — ответ ещё можно забрать без второй оплаты; нет — дорога в поддержку.
@@ -170,17 +200,18 @@ struct PaidAnswer {
     /// Забрать ответ прежним ключом: сервер помнит его полчаса и второй раз не списывает.
     private static func fetch(_ ticket: PaidTicket) {
         guard let base = AIServerConfig.baseURL, let body = vault.body(ticket.id) else { return }
-        TaskCenter.shared.start(task(ticket), kind: kind(ticket), title: name(ticket), symbol: "sparkles", stage: "Забираем ответ…".tr,
-                                place: ticket.owner.plan.flatMap(roomName), open: nil)
+        showRunning(ticket, stage: "Забираем ответ…")
         Task {
             do {
                 let json = try await ServerAIClient(base: base).owned(ticket.owner).again(ticket.path, body)
                 let raw = try JSONSerialization.data(withJSONObject: json)
                 guard let kept = vault.keep(ticket.id, answer: raw) else { throw ClaudeError.badResponse }
-                deliver(kept)
+                let address = deliver(kept)
+                TaskNotice.post(task: task(ticket), title: name(ticket), stage: nil, failed: address == nil, address: address)
             } catch {
-                TaskCenter.shared.dismiss(task(ticket))
+                TaskCenter.shared.remove(task(ticket))
                 HelperCenter.shared.failed(error, action: ticket.work?.title, task: task(ticket), retry: { fetch(ticket) })
+                TaskNotice.post(task: task(ticket), title: name(ticket), stage: nil, failed: true, address: home(ticket))
             }
         }
     }

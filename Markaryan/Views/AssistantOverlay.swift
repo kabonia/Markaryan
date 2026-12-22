@@ -205,6 +205,7 @@ final class AssistantOverlayHost: UIHostingController<AnyView> {
         if avoid != orbAvoid { orbAvoid = avoid }
         let home = HelperCenter.shared.store?.tab == 0
         if home != onHomeTab { onHomeTab = home }
+        TaskCenter.shared.dropSeen()
     }
 
     private static func differs(_ a: CGRect?, _ b: CGRect?) -> Bool {
@@ -305,7 +306,7 @@ final class AssistantOverlayHost: UIHostingController<AnyView> {
     }
 
     /// Рамка метки в окне, если она на верхнем экране и её видно (не спрятана и не прозрачна).
-    private static func visibleFrame(_ view: UIView, in top: UIViewController) -> CGRect? {
+    static func visibleFrame(_ view: UIView, in top: UIViewController) -> CGRect? {
         guard let window = view.window, !(window is AssistantPassthroughWindow),
               let topView = top.view, view.isDescendant(of: topView) else { return nil }
         var alpha: CGFloat = 1

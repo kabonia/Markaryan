@@ -440,8 +440,9 @@ private struct LockedVerifyPrep: Sendable {
         } catch {
             step(nil)
             perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
-            // Отказ сервера — кредиты вернулись, ключ не нужен; обрыв или «Остановить» — кадр мог быть уже оплачен.
-            if error is ClaudeError { FrameKeys.shared.done(baseKey) }
+            // Обрыв, «Остановить», отказ на перерисовке — кадр мог быть уже оплачен: ключ остаётся, повтор отдаст его бесплатно.
+            // Негодный ответ сервер отдал бы и второй раз — следующий кадр с новым ключом.
+            if case ClaudeError.badResponse = error { FrameKeys.shared.done(baseKey) }
             throw error
         }
         FrameKeys.shared.done(baseKey)

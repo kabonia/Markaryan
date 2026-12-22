@@ -93,20 +93,13 @@ try? FileManager.default.removeItem(at: folder)
 
 // MARK: Что уже на экране
 
-var presence = ResultPresence()
-let room = UUID(), sheet = UUID()
-check(!presence.shows(samples[0]) && !presence.shows(nil), "nothing on screen")
-presence.show(room, ResultAddress(.design, id: a.uuidString))
-check(presence.shows(ResultAddress(.design, id: a.uuidString, part: b.uuidString)), "the room shows any of its variants")
-check(!presence.shows(ResultAddress(.design, id: b.uuidString)), "another room")
-presence.show(sheet, samples[0])
-check(presence.shows(samples[0]) && !presence.shows(ResultAddress(.design, id: a.uuidString)), "only the top screen counts")
-presence.hide(sheet)
-check(presence.shows(ResultAddress(.design, id: a.uuidString)), "back to the room")
-presence.show(room, samples[2])
-check(presence.shows(samples[2]) && !presence.shows(ResultAddress(.design, id: a.uuidString, part: a.uuidString)), "a chosen variant is not another variant")
-presence.hide(room)
-check(!presence.shows(samples[2]), "left")
+let roomPage = ResultAddress(.design, id: a.uuidString)
+check(roomPage.covers(roomPage) && !roomPage.covers(nil), "itself")
+check(roomPage.covers(ResultAddress(.design, id: a.uuidString, part: b.uuidString, object: b)), "the room shows any of its variants")
+check(!roomPage.covers(ResultAddress(.design, id: b.uuidString)) && !roomPage.covers(ResultAddress(.render, id: a.uuidString)), "another room, another place")
+let variant = ResultAddress(.design, id: a.uuidString, part: b.uuidString)
+check(variant.covers(variant) && !variant.covers(ResultAddress(.design, id: a.uuidString, part: a.uuidString)) && !variant.covers(roomPage),
+      "a chosen variant is not another variant")
 
 print("ResultAddress: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures == 0 ? 0 : 1)

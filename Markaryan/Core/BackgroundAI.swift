@@ -148,11 +148,13 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let body = job.map { String(decoding: $0.data.prefix(400), as: UTF8.self) } ?? ""
         let isPoll = task.originalRequest?.url?.path.hasSuffix("/wait") == true
         let stillRunning = body.contains("\"status\":\"running\"")
-        let failedJob = body.contains("\"status\":\"failed\"")
+        let failedJob = isPoll && body.contains("\"status\":\"failed\"")
         if isPoll && (stillRunning || !ok) { return finish(job, task: task, error: error, http: http) }
         let success = ok && !failedJob
         if let ticket = label.ticket {
-            landed(ticket, answer: success ? job?.data : nil, refused: error == nil && !success, orphan: orphan)
+            let data = job?.data ?? Data(), status = http?.statusCode ?? 0
+            let refused = error == nil && !success && PaidAnswers.isRefusal(status: status, body: data)
+            landed(ticket, answer: success ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, orphan: orphan)
         } else if isPoll, orphan {
             // Смету по документам в открытом приложении объявит LiveProgress.finish; без него — отсюда, с тем же номером.
             let id = "smeta-" + (task.originalRequest?.url?.deletingLastPathComponent().lastPathComponent ?? "")
@@ -162,22 +164,34 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         finish(job, task: task, error: error, http: http)
     }
 
-    /// Чем кончился платный запрос: ответ — экрану или на своё место, обрыв — запомнить, отказ — забыть (кредиты вернулись).
-    /// Приложение свёрнуто — уведомление, которое ведёт к результату.
-    private func landed(_ ticket: String, answer: Data?, refused: Bool, orphan: Bool) {
+    /// Чем кончился платный запрос: ответ — экрану или на своё место; обрыв — запомнить; отказ (кредиты вернулись) экран
+    /// показал сам — забыть, а без экрана — запомнить слова сервера. Приложение свёрнуто — уведомление, которое ведёт к
+    /// результату.
+    private func landed(_ ticket: String, answer: Data?, refusal: String?, orphan: Bool) {
+        let vault = PaidAnswers.shared
         // Тот же ответ придёт и живому экрану — покажет и сообщит он.
-        guard let paid = PaidAnswers.shared.ticket(ticket), !(orphan && awaited(ticket)) else { return }
+        guard let paid = vault.ticket(ticket), !(orphan && awaited(ticket)) else { return }
         if let answer {
-            if orphan { PaidAnswers.shared.keep(ticket, answer: answer) } else { hand(ticket, answer) }
-        } else if refused { PaidAnswers.shared.close(ticket) } else { PaidAnswers.shared.lostLine(ticket) }
-        let deliver = answer != nil && orphan
+            if orphan { vault.keep(ticket, answer: answer) } else { hand(ticket, answer) }
+        } else if let refusal {
+            if orphan { vault.refused(ticket, words: refusal) } else { vault.close(ticket) }
+        } else {
+            vault.lostLine(ticket, told: !orphan)
+        }
         Task { @MainActor in
             let task = PaidDelivery.task(paid)
-            // Задача на плашке объявит о себе сама (LiveProgress.finish).
-            if !deliver, TaskCenter.shared.running.contains(where: { $0.id == task }) { return }
-            let address = deliver ? PaidAnswers.shared.ticket(ticket).flatMap(PaidDelivery.deliver) : PaidDelivery.home(paid)
-            TaskNotice.post(task: task, title: PaidDelivery.name(paid), stage: nil, failed: answer == nil || deliver && address == nil,
-                            address: address)
+            var address = PaidDelivery.home(paid), failed = answer == nil
+            if orphan {
+                // Ждать некому: ответ — на своё место, а не вышло — сказать, почему.
+                if failed { PaidDelivery.missed(ticket) } else {
+                    address = vault.ticket(ticket).flatMap(PaidDelivery.deliver)
+                    failed = address == nil
+                }
+            } else if TaskCenter.shared.running.contains(where: { $0.id == task }) {
+                // Задача на плашке объявит о себе сама (LiveProgress.finish).
+                return
+            }
+            TaskNotice.post(task: task, title: PaidDelivery.name(paid), stage: nil, failed: failed, address: address)
         }
     }
 

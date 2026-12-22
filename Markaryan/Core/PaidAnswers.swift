@@ -49,6 +49,8 @@ struct PaidTicket: Codable, Identifiable, Equatable, Sendable {
     var launch: String
     /// Человеку уже сказали: ответ ждёт или не дошёл. Второй раз не повторяем.
     var told = false
+    /// Сервер отказал, а экрана, чтобы это показать, уже не было: его слова, на языке приложения.
+    var refusal: String?
 
     var work: AIWait? { AIWait(path: path, tool: tool) }
 
@@ -70,9 +72,10 @@ struct PaidTicket: Codable, Identifiable, Equatable, Sendable {
         state = (try? c.decode(State.self, forKey: .state)) ?? .unclear
         launch = (try? c.decodeIfPresent(String.self, forKey: .launch)) ?? ""
         told = (try? c.decodeIfPresent(Bool.self, forKey: .told)) ?? false
+        refusal = (try? c.decodeIfPresent(String.self, forKey: .refusal)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, tool, owner, mark, sentAt, answeredAt, state, launch, told }
+    private enum CodingKeys: String, CodingKey { case id, path, tool, owner, mark, sentAt, answeredAt, state, launch, told, refusal }
 
     /// Сервер ещё помнит ответ по ключу: повтор с ним отдаст готовое без оплаты.
     func canAskAgain(now: Date = Date()) -> Bool { now.timeIntervalSince(sentAt) < PaidAnswers.repeatWindow }
@@ -169,8 +172,29 @@ final class PaidAnswers: @unchecked Sendable {
         }
     }
 
-    /// Связь оборвалась: был ли ответ, неизвестно — повтор пойдёт с тем же ключом.
-    func lostLine(_ id: String, now: Date = Date()) { edit(id, now: now) { if $0.state == .waiting { $0.state = .unclear } } }
+    /// Связь оборвалась: был ли ответ, неизвестно — повтор пойдёт с тем же ключом. `told` — запрос ждал экран, и об ошибке
+    /// он сказал сам: при следующем запуске не повторяем.
+    func lostLine(_ id: String, told: Bool = false, now: Date = Date()) {
+        edit(id, now: now) {
+            if $0.state == .waiting { $0.state = .unclear }
+            if told { $0.told = true }
+        }
+    }
+
+    /// Сервер отказал, а показать это некому: запрос остаётся на диске, чтобы сказать и дать повторить.
+    func refused(_ id: String, words: String, now: Date = Date()) {
+        edit(id, now: now) {
+            $0.state = .unclear
+            $0.refusal = words
+        }
+    }
+
+    /// Отказал сам сервер: ответа не будет, а кредиты он вернул. Ошибка на полпути (502, 504 без его слов) — не отказ:
+    /// ответ мог успеть, и повтор пойдёт с прежним ключом.
+    static func isRefusal(status: Int, body: Data) -> Bool {
+        if (400..<500).contains(status), status != 408 { return true }
+        return ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["error"] is String
+    }
 
     /// Человеку сказали, что ответ ждёт или не дошёл.
     func told(_ id: String, now: Date = Date()) { edit(id, now: now) { $0.told = true } }
@@ -228,7 +252,12 @@ final class PaidAnswers: @unchecked Sendable {
     /// Запросы прошлых запусков, которые так и не ответили и о которых ещё не сказали. `alive` — те, чью загрузку iOS ещё
     /// ведёт: их ждём.
     func lost(alive: Set<String>, now: Date = Date()) -> [PaidTicket] {
-        list(now: now) { ($0.state == .waiting || $0.state == .unclear) && $0.launch != launch && !$0.told && !alive.contains($0.id) }
+        list(now: now) { ($0.state == .unclear || $0.state == .waiting && !alive.contains($0.id)) && $0.launch != launch && !$0.told }
+    }
+
+    /// Запросы прошлых запусков, которые ещё в пути.
+    func travelling(_ alive: Set<String>, now: Date = Date()) -> [PaidTicket] {
+        list(now: now) { $0.state == .waiting && $0.launch != launch && alive.contains($0.id) }
     }
 
     private func list(now: Date, _ fits: (PaidTicket) -> Bool) -> [PaidTicket] {

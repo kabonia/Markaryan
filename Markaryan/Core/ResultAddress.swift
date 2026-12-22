@@ -86,6 +86,12 @@ struct ResultAddress: Codable, Hashable, Sendable {
         }
     }
 
+    /// Экран с этим адресом показывает и `other`: тот же результат; комната без варианта (`part` nil) — любой свой вариант.
+    func covers(_ other: ResultAddress?) -> Bool {
+        guard let other else { return false }
+        return self == other || (place == other.place && id == other.id && part == nil)
+    }
+
     // MARK: Из номера задачи
 
     /// Номер задачи (`LiveProgress.start`) → её результат. nil — по номеру не узнать: рендер студии ложится в «Мои файлы»,
@@ -262,27 +268,5 @@ struct ReadyShelf: Equatable, Sendable {
         guard let data = try? JSONEncoder().encode(items) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
-    }
-}
-
-// MARK: - Что уже на экране
-
-/// Какие результаты сейчас показаны (экран говорит сам: `.showsResult(адрес)`): готовое, которое человек и так видит,
-/// на плашку не выносим. Считается верхний экран: под ним результат закрыт.
-struct ResultPresence: Equatable, Sendable {
-    private struct Shown: Equatable, Sendable { let id: UUID; var address: ResultAddress }
-    private var stack: [Shown] = []
-
-    mutating func show(_ id: UUID, _ address: ResultAddress) {
-        if let index = stack.firstIndex(where: { $0.id == id }) { stack[index].address = address } else { stack.append(Shown(id: id, address: address)) }
-    }
-
-    mutating func hide(_ id: UUID) { stack.removeAll { $0.id == id } }
-
-    /// Виден ли результат. Комната без варианта (`part` nil) показывает любой свой вариант.
-    func shows(_ address: ResultAddress?) -> Bool {
-        guard let address, let top = stack.last?.address else { return false }
-        if top == address { return true }
-        return top.place == address.place && top.id == address.id && top.part == nil
     }
 }

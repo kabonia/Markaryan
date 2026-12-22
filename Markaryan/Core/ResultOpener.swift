@@ -331,19 +331,55 @@ private struct ResultTaskEditor: View {
 // MARK: - «Этот результат уже на экране»
 
 extension View {
-    /// Экран показывает этот результат сам: готовое не выносится на плашку, а уведомление о нём снимается.
-    /// Комната — `ResultAddress(.design, id: комната)`: ей засчитывается любой её вариант.
-    func showsResult(_ address: ResultAddress) -> some View { modifier(ResultShownModifier(address: address)) }
+    /// Экран показывает этот результат сам: готовое не выносится на плашку, а уведомление о нём снимается. Считается, только
+    /// пока экран правда виден: поверх открыли лист или студию — о готовом скажет плашка. Комната —
+    /// `ResultAddress(.design, id: комната)`: ей засчитывается любой её вариант. nil — показывать пока нечего.
+    func showsResult(_ address: ResultAddress?) -> some View {
+        background { ResultMark(address: address).accessibilityHidden(true) }
+    }
 }
 
-private struct ResultShownModifier: ViewModifier {
-    let address: ResultAddress
-    @State private var id = UUID()
+private struct ResultMark: UIViewRepresentable {
+    let address: ResultAddress?
 
-    func body(content: Content) -> some View {
-        content
-            .onAppear { TaskCenter.shared.appeared(id, address) }
-            .onChange(of: address) { _, address in TaskCenter.shared.appeared(id, address) }
-            .onDisappear { TaskCenter.shared.disappeared(id) }
+    func makeUIView(context: Context) -> ResultMarkView {
+        let view = ResultMarkView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: ResultMarkView, context: Context) { uiView.address = address }
+}
+
+/// Метка на экране с результатом (как у кнопок, над которыми встаёт шар Ники).
+final class ResultMarkView: UIView {
+    var address: ResultAddress?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { ShownResults.remove(self) } else { ShownResults.add(self) }
+    }
+}
+
+/// Какие результаты человек видит прямо сейчас.
+@MainActor enum ShownResults {
+    private struct Mark { weak var view: ResultMarkView? }
+    private static var marks: [Mark] = []
+
+    static func add(_ view: ResultMarkView) {
+        remove(view)
+        marks.append(Mark(view: view))
+    }
+
+    static func remove(_ view: ResultMarkView) { marks.removeAll { $0.view == nil || $0.view === view } }
+
+    static func shows(_ address: ResultAddress?) -> Bool {
+        guard address != nil, !marks.isEmpty, UIApplication.shared.applicationState == .active,
+              let top = AssistantOverlay.shared.appTopController() else { return false }
+        return marks.contains { mark in
+            guard let view = mark.view, view.address?.covers(address) == true else { return false }
+            return AssistantOrbRegistry.visibleFrame(view, in: top) != nil
+        }
     }
 }

@@ -108,7 +108,12 @@ extension UndoCenter {
     /// Обход дома на iPhone: ещё не отправленный — сначала вопрос. `changed` — перечитать список (после удаления и «Отменить»).
     func deleteHouseWalk(_ walk: HouseScanStore.Pending, changed: @escaping () -> Void) {
         let run: () -> Void = { [self] in
-            guard let files = UndoTrash.put(files: [walk.folder]) else { changed(); return }
+            guard let files = UndoTrash.put(files: [walk.folder]) else {
+                // Перенести не вышло (на диске нет места) — стираем сразу, без «Отменить».
+                try? FileManager.default.removeItem(at: walk.folder)
+                changed()
+                return
+            }
             changed()
             deleted(.houseWalk, files: [files]) { changed() }
         }
@@ -119,7 +124,11 @@ extension UndoCenter {
     /// 3D‑модель предмета или участка вместе с кадрами и связью с объектом.
     func deleteModel(_ item: PhotoScanItem, changed: @escaping () -> Void) {
         let key = item.id.uuidString
-        let files = UndoTrash.put(DeletionTarget(kind: .photoScan, key: key, title: item.title))
+        guard let files = UndoTrash.put(DeletionTarget(kind: .photoScan, key: key, title: item.title)) else {
+            PhotoScanStore.delete(item.id)
+            changed()
+            return
+        }
         let link = ObjectLinks.shared.take(.photoScan, id: key)
         changed()
         DataDeletionCenter.announce()
@@ -176,7 +185,11 @@ extension UndoCenter {
             changed()
             return
         }
-        guard let files = UndoTrash.put(target) else { changed(); return }
+        guard let files = UndoTrash.put(target) else {
+            DataDeletionCenter.delete(item, store: store)
+            changed()
+            return
+        }
         let link = target.kind == .photoScan ? ObjectLinks.shared.take(.photoScan, id: target.key) : nil
         changed()
         DataDeletionCenter.announce()

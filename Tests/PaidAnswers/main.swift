@@ -91,9 +91,36 @@ check(third.ticket("k7", now: t0) == nil && third.ticket("k6", now: t0)?.state =
 let other = third.open(path: path, body: body("k8", text: "Стиль: сканди"), owner: owner, now: t0.addingTimeInterval(300))
 check(other?.ticket == "k8", "other words are another request")
 third.lostLine("k6", now: t0)
+check(third.ticket("k6", now: t0)?.told == false, "nobody was told")
 let late = third.open(path: path, body: body("k9"), owner: owner, now: t0.addingTimeInterval(300 + PaidAnswers.repeatWindow + 60))
 check(late?.ticket == "k9", "the server has forgotten the key — a new one")
 check(third.open(path: "v1/ai/price-estimate", body: body("k6"), owner: owner, now: t0)?.ticket == "k6", "same key, other address — its own ticket")
+
+// Экран ждал и сказал об ошибке сам: при следующем запуске не повторяем, но ключ прежний — ответ мог быть готов.
+_ = third.open(path: path, body: body("e1", text: "экран сказал"), owner: owner, now: t0)
+third.lostLine("e1", told: true, now: t0)
+let shown = PaidAnswers(root: root, launch: "после ошибки")
+check(!shown.lost(alive: [], now: t0).contains { $0.id == "e1" }, "the screen has already said it")
+check(shown.open(path: path, body: body("e2", text: "экран сказал"), owner: owner, now: t0.addingTimeInterval(60))?.ticket == "e1", "and the old key still works")
+shown.close("e1", now: t0)
+
+// MARK: Отказ сервера
+
+let html = Data("<html>504 Gateway Time-out</html>".utf8), own = Data(#"{"error":"Движки заняты","refunded":true}"#.utf8)
+check(PaidAnswers.isRefusal(status: 402, body: Data()) && PaidAnswers.isRefusal(status: 429, body: html), "4xx is a refusal")
+check(PaidAnswers.isRefusal(status: 503, body: own), "the server said so itself")
+check(!PaidAnswers.isRefusal(status: 504, body: html) && !PaidAnswers.isRefusal(status: 502, body: Data()) && !PaidAnswers.isRefusal(status: 408, body: Data())
+      && !PaidAnswers.isRefusal(status: 0, body: Data()), "lost on the way — the answer may be ready")
+let refusedRoot = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)", isDirectory: true)
+_ = PaidAnswers(root: refusedRoot, launch: "1").open(path: path, body: body("r1"), owner: owner, now: t0)
+let woken = PaidAnswers(root: refusedRoot, launch: "2")
+check(woken.travelling(["r1"], now: t0).map(\.id) == ["r1"] && woken.travelling([], now: t0).isEmpty, "still on the way")
+woken.refused("r1", words: "Движки заняты. Кредиты не списаны.", now: t0)
+check(woken.travelling(["r1"], now: t0).isEmpty, "not any more")
+let next = PaidAnswers(root: refusedRoot, launch: "3").lost(alive: ["r1"], now: t0)
+check(next.map(\.id) == ["r1"] && next.first?.refusal == "Движки заняты. Кредиты не списаны.", "refused without a screen — its words wait for the next start")
+check(PaidAnswers(root: refusedRoot, launch: "4").body("r1")?["requestKey"] as? String == "r1", "and it can be asked again")
+try? FileManager.default.removeItem(at: refusedRoot)
 
 // MARK: Что без билета
 
@@ -130,6 +157,7 @@ put("new", #"{"id":"new","path":"v1/ai/json","state":"paused","sentAt":\#(t0.tim
 put("bad", "не билет")
 let sixth = PaidAnswers(root: root, launch: "7")
 check(sixth.ready(now: t0).map(\.id) == ["old"], "a ticket of an older version is read")
+check(sixth.ticket("old", now: t0)?.refusal == nil && sixth.ticket("old", now: t0)?.told == false, "what it did not know is empty")
 check(sixth.lost(alive: [], now: t0).map(\.id) == ["new"], "an unknown state is «unclear»")
 check(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bad").path), "garbage is swept away")
 
@@ -153,6 +181,8 @@ let before = FrameKeys(url: file)
 check(before.begin("render:A:11111111", mark: look, now: t0) == "render:A:11111111", "a new frame — its own key")
 let after = FrameKeys(url: file)
 check(after.begin("render:A:22222222", mark: look, now: t0.addingTimeInterval(600)) == "render:A:11111111", "killed on the way — the same frame, the old key")
+check(after.begin("render:A:22222222:r1", mark: "другая", now: t0) == "render:A:11111111:r1", "a free redraw follows the key that was paid")
+check(after.begin("render:B:1:r1", mark: look, now: t0) == "render:B:1:r1", "and its own key otherwise")
 check(after.begin("render:A:33333333", mark: FrameKeyBook.mark(words: ["room", "other"], pixels: [10, 200, 90]), now: t0) == "render:A:33333333", "another finish is another frame")
 after.done("render:A:11111111")
 check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(700)) == "render:A:44444444", "seen — one more variant is new")

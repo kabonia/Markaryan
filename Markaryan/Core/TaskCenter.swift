@@ -87,8 +87,6 @@ final class TaskCenter: ObservableObject {
     /// Готовое, которое ещё не открыли, — на диске.
     private var shelf = ReadyShelf()
     private static var shelfURL: URL { UserDataPaths.base.appendingPathComponent("ready-results.json") }
-    /// Результаты, которые экраны показывают сейчас сами.
-    private var presence = ResultPresence()
     /// Окно поверх приложения, с которого запустили задачу: остались на нём до конца — оно само покажет готовое.
     private var homes: [String: Home] = [:]
     private struct Home { weak var screen: UIViewController? }
@@ -133,7 +131,7 @@ final class TaskCenter: ObservableObject {
         // Запустили снова: прошлое готовое и прошлая ошибка этой задачи — уже не новость.
         unshelve(id)
         HelperCenter.shared.worked(id)
-        homes[id] = Self.showsOwnResult(id) ? AssistantOverlay.shared.appTopController().flatMap { $0.presentingViewController == nil ? nil : Home(screen: $0) } : nil
+        homes[id] = Self.showsOwnResult(id) ? Self.launchScreen().map { Home(screen: $0) } : nil
         put(item)
     }
 
@@ -276,13 +274,20 @@ final class TaskCenter: ObservableObject {
 
     // MARK: Готовое ждёт, пока его не откроют
 
-    /// Готово то, чего на плашке не было: ответ пришёл, пока приложение было закрыто.
-    func ready(_ id: String, kind: String, title: String, symbol: String, stage: String, place: String?, address: ResultAddress) {
+    /// Готово то, чего экран не ждал: ответ пришёл, пока приложение было закрыто. true — результат и так перед глазами.
+    @discardableResult
+    func ready(_ id: String, kind: String, title: String, symbol: String, stage: String, place: String?, address: ResultAddress) -> Bool {
         let result = ReadyResult(id: id, kind: kind, title: title, symbol: symbol, stage: stage, place: place, address: address, at: Date())
-        put(Self.item(result))
         HelperCenter.shared.worked(id)
+        if ShownResults.shows(address) {
+            dismiss(id)
+            LiveProgress.shared.forget(id)
+            return true
+        }
+        put(Self.item(result))
         shelf.put(result)
         shelf.save(Self.shelfURL)
+        return false
     }
 
     private static func item(_ ready: ReadyResult) -> Item {
@@ -335,19 +340,25 @@ final class TaskCenter: ObservableObject {
 
     // MARK: Результат уже на экране
 
-    /// Экран показал результат сам (`.showsResult`): его плашка и уведомление больше не нужны.
-    func appeared(_ screen: UUID, _ address: ResultAddress) {
-        presence.show(screen, address)
-        for item in items where item.finished && !item.failed && presence.shows(item.address) { dismiss(item.id) }
+    /// К результату пришли своей дорогой, а не с плашки (или закрыли то, что его закрывало): напоминать о нём больше не нужно.
+    /// Зовёт опрос экрана (AssistantOverlay), поэтому сначала — самая дешёвая проверка.
+    func dropSeen() {
+        for item in items where item.finished && !item.failed && ShownResults.shows(item.address) { dismiss(item.id) }
     }
 
-    func disappeared(_ screen: UUID) { presence.hide(screen) }
-
     private func isOnScreen(_ item: Item) -> Bool {
-        guard UIApplication.shared.applicationState == .active else { return false }
-        if presence.shows(item.address) { return true }
-        guard let screen = homes[item.id]?.screen else { return false }
+        if ShownResults.shows(item.address) { return true }
+        guard UIApplication.shared.applicationState == .active, let screen = homes[item.id]?.screen else { return false }
         return AssistantOverlay.shared.appTopController() === screen
+    }
+
+    /// Окно, с которого запустили. Лист с кнопкой «Начать» закроется — результат покажет экран под ним. nil — запустили с
+    /// вкладки: там экраны сменяются, и о готовом скажет плашка (или метка `.showsResult`).
+    private static func launchScreen() -> UIViewController? {
+        var screen = AssistantOverlay.shared.appTopController()
+        while let sheet = screen, sheet.modalPresentationStyle != .fullScreen, sheet.modalPresentationStyle != .overFullScreen,
+              let under = sheet.presentingViewController { screen = under }
+        return screen?.presentingViewController == nil ? nil : screen
     }
 
     /// Прогулка, дом и студия сами показывают готовое на том же экране, с которого запускали.
@@ -379,7 +390,8 @@ final class TaskCenter: ObservableObject {
         let kind = item?.kind ?? (section.isEmpty ? Self.section(address) : section)
         let opener = openers[id]
         if item?.finished == false {
-            if let opener { opener() } else { openKind?(kind) }
+            // Без своего экрана — туда, где это делают: в комнату, к сметам.
+            if let opener { opener() } else if let place = address.flatMap(ResultOpener.origin), ResultOpener.open(place) {} else { openKind?(kind) }
             return
         }
         // Прогулку и дом открывает их экран: он помнит, с чего запускали. Остальное — сразу результат.
@@ -437,7 +449,8 @@ final class TaskCenter: ObservableObject {
         if finished { LiveProgress.shared.forget(id) }
     }
 
-    private func remove(_ id: String) {
+    /// Только плашка: карточку и уведомление займёт следующее.
+    func remove(_ id: String) {
         withAnimation(.snappy) { items.removeAll { $0.id == id } }
         unshelve(id)
         homes[id] = nil
