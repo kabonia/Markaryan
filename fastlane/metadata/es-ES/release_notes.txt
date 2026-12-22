@@ -1,5 +1,8 @@
-• Vídeo del paseo: un vídeo fotorrealista en 4K de tu futura reforma; la cámara recorre las habitaciones como con estabilizador, con minimapa del plano.
-• Fotos 360° de habitaciones y de la calle: sitúate en cualquier punto y mira a tu alrededor.
+• Instalaciones: enchufes, iluminación, agua, desagüe, calefacción y ventilación sobre tu plano y en 3D, con cuadro eléctrico, comprobación según normas y lista de materiales.
+• Planos: plantas, alzados de paredes, secciones, fachadas y listados con marco y cajetín, en PDF, DXF e IFC.
+• Planes y saldo: si App Store no responde, aparece un botón para reintentar en lugar de una carga sin fin.
+• Vídeo del paseo: un vídeo fotorrealista de tu futura reforma; la cámara recorre las habitaciones como con estabilizador, con minimapa del plano. Se exporta en 4K desde el recorrido abierto.
+• Fotos 360° de habitaciones y de la calle: pasa de un punto a otro y mira a tu alrededor.
 • Recepción de obra en milímetros: cada comprobación muestra la desviación y la tolerancia, admite mediciones manuales y valora al contratista según el resultado.
 • Edita modelos 3D a mano: borra con un pincel lo que sobra, rellena agujeros, recorta la mesa o el suelo y quita restos.
 • Antes de la primera solicitud a la IA, la app pide tu consentimiento y muestra qué datos se envían y a dónde.

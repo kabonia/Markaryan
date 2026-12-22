@@ -1,32 +1,41 @@
-Mira tu remodelación antes de empezar. Escanea una habitación o toda la casa con tu iPhone, obtén un diseño de interiores con IA y un presupuesto preciso con precios locales, y recorre tu futura casa en 3D.
+Mira tu remodelación antes de empezar. Escanea una habitación o toda la casa, obtén un diseño de interiores con IA, una lista de cantidades y materiales, un esquema de instalaciones y planos, y recorre tu futura casa en 3D.
 
 DISEÑO Y 3D
-• Escaneo de habitaciones con LiDAR: un plano preciso en un minuto, con paredes, ventanas, puertas y superficies.
+• Escaneo de habitaciones con LiDAR (iPhone Pro, iPad Pro): un plano con medidas, con paredes, ventanas, puertas y superficies.
 • Diseño por foto: tu habitación con un nuevo estilo en un minuto, con tus materiales y muebles.
 • Prueba de acabados: toma una foto de tu habitación y prueba colores de pared, duela, laminado, loseta o microcemento, con luz y sombras reales.
-• Video del paseo: un video fotorrealista en 4K de tu futura remodelación; la cámara recorre las habitaciones como con estabilizador.
-• Fotos 360° de habitaciones y de la calle: párate en cualquier punto y mira a tu alrededor.
-• Recorrido 3D por tu casa con minimapa del plano: «Con diseño / Como está ahora», día y noche.
+• Video del paseo: un video fotorrealista de tu futura remodelación; la cámara recorre las habitaciones como con estabilizador. Se exporta en 4K desde el recorrido abierto.
+• Fotos 360° de habitaciones y de la calle: pasa de un punto a otro y mira a tu alrededor.
+• Recorrido 3D por tu casa con minimapa del plano: «Con diseño / Ahora», día y noche.
 • Fotos y video del recorrido en 4K para Reels, Stories, anuncios y tu contratista.
 
 PRESUPUESTOS HONESTOS
-• Presupuestos a partir de planos, memorias o Excel: cantidades, materiales con desperdicio y precios locales con enlaces.
-• Revisa el presupuesto de tu contratista: cada línea comparada con el mercado, con el sobrecoste y lo que falta.
+• Presupuestos a partir de planos, memorias o Excel: cantidades y materiales con desperdicio.
 • Calculadoras de materiales: concreto, azulejo, mampostería, cubierta, enlucido y más.
+• Ten en cuenta: la búsqueda de precios en internet cubre por ahora el mercado ruso y los precios se muestran en rublos.
+
+INSTALACIONES Y PLANOS
+• Esquema de instalaciones sobre tu plano: contactos, iluminación, datos, agua, drenaje, calefacción, ventilación y gas, en 2D y 3D.
+• Tablero eléctrico por circuitos, comprobación según normas, zonas donde no perforar y lista de materiales.
+• Juego de planos con un toque: plantas, alzados de paredes, secciones, fachadas, electricidad, agua, calefacción y listados, con marco y cajetín. Exporta a PDF, DXF e IFC.
+• Los esquemas y planos son orientativos y no sirven para tramitar permisos: comprueba las medidas en obra y deja la electricidad y el gas a profesionales autorizados.
 
 MIDE LO QUE SEA
-• Medición 3D de la casa: muros, techo, ventanas, superficies de techo y fachada, y el terreno alrededor.
-• Escaneo 3D por fotos: una copia 3D fotorrealista de cualquier cosa. Mide un montón o una excavación con un toque: metros cúbicos, toneladas y camiones; exporta a Unreal Engine y Blender.
+• Medición 3D de la casa (requiere LiDAR): muros, techo, ventanas, superficies de techo y fachada, y el terreno alrededor.
+• Escaneo 3D por fotos en iPhone Pro: una copia 3D fotorrealista de objetos y terreno. Mide un montón o una excavación con un toque: metros cúbicos, toneladas y camiones; exporta a Unreal Engine y Blender.
 • Cinta métrica AR y conteo de varillas, tubos y tablas por foto.
 
 CONTROLA TU OBRA
 • Presupuesto, estimación y gasto real en una pantalla: el sobrecoste se ve al instante.
 • Fotografía un ticket y el importe pasa a los gastos del proyecto.
-• Tareas, etapas, fotos de trabajos ocultos y acceso compartido para tu familia y tu contratista.
-• Inspección de la remodelación: el LiDAR mide la planitud de paredes y suelos, la IA detecta defectos y genera un informe PDF.
+• Tareas, etapas y gastos compartidos con tu familia y tu contratista. Las fotos de trabajos ocultos se quedan en tu teléfono.
+• Inspección de la remodelación: el LiDAR mide la planitud de paredes y pisos frente a tolerancias de referencia, la IA busca defectos y obtienes un informe PDF.
+
+NIKA, TU ASISTENTE
+• Pregunta por voz o texto: Nika responde sobre tu obra y abre la pantalla que necesitas. Varias respuestas gratis cada día.
 
 GRATIS Y JUSTO
-Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos y el recorrido 3D son gratis. Las funciones de IA usan créditos; si la IA falla, se devuelven. Tus presupuestos y escaneos solo los ves tú y las personas con quienes los compartes.
+Las calculadoras, el escaneo de habitaciones, la cinta métrica AR, el escaneo 3D por fotos, el recorrido 3D, los esquemas de instalaciones y los planos son gratis. Las funciones de IA y la medición 3D de la casa usan créditos, y ves el precio antes de tocar. Si la IA falla, los créditos se devuelven menos lo ya gastado en el procesamiento. Tus presupuestos y escaneos no se publican: solo los ven las personas a quienes das un enlace o acceso. Para las funciones de IA, los datos necesarios se envían a procesar con tu consentimiento.
 
 Soporte dentro de la app: Perfil → Soporte.
 

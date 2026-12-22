@@ -1,33 +1,42 @@
-See your remodel before it starts. Scan a room or a whole house with your iPhone, get an AI interior design and an accurate cost estimate with local prices — then walk through your future home in 3D.
+See your remodel before it starts. Scan a room or a whole house, get an AI interior design, a list of quantities and materials, a wiring and plumbing layout and drawings — then walk through your future home in 3D.
 
 DESIGN AND 3D
-• LiDAR room scan: an accurate floor plan in a minute — walls, windows, doors and areas.
+• LiDAR room scan (iPhone Pro, iPad Pro): a floor plan with dimensions — walls, windows, doors and areas.
 • Design from a photo: your room in a new style in a minute, with your own materials and furniture.
 • Finish try-on: photograph your room and try wall colors, hardwood, laminate, tile or microcement — with true-to-life light and shadows.
-• Walk video: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage.
-• 360° photos of rooms and the street: stand at any point and look around.
-• 3D walkthrough of your home with a floor-plan mini-map: switch between "With design" and "As it is now", day and evening.
+• Walk video: a photorealistic video of your future renovation — the camera glides through the rooms like gimbal footage. Export in 4K from the open walkthrough.
+• 360° photos of rooms and the street: move from point to point and look around.
+• 3D walkthrough of your home with a floor-plan mini-map: switch between "With design" and "Now", day and evening.
 • 4K photos and tour videos for Reels, Stories, listings and your contractor.
 
 HONEST ESTIMATES
-• Estimates from project documents: drawings, specs or Excel — quantities, materials with waste factors and local prices with links.
-• Check a contractor's quote: every line compared with the market — see the overpayment and what's missing.
+• Estimates from project documents: drawings, specs or Excel — quantities and materials with waste factors.
 • Material calculators: concrete, tile, masonry, roofing, plaster and more.
+• Please note: online price search currently covers the Russian market, and prices are shown in rubles.
+
+NETWORKS AND DRAWINGS
+• Utility layout on your floor plan: outlets, lighting, low voltage, water, sewer, heating, ventilation and gas — in 2D and 3D.
+• Electrical panel by circuit, code-based checks, no-drill zones and a materials list.
+• Drawing sets in one tap: plans, wall elevations, sections, facades, electrical, plumbing, heating and schedules, with a border and title block. Export to PDF, DXF and IFC.
+• Layouts and drawings are a guide for planning, not permit documents: verify dimensions on site and leave electrical and gas work to licensed professionals.
 
 MEASURE ANYTHING
-• 3D house measurement: walls, roof, windows, roof and siding areas, and the terrain around the house.
-• Photo 3D Scan: a photorealistic 3D copy of anything. Measure a pile or a pit in one tap — cubic yards, tons and truckloads; export to Unreal Engine and Blender.
+• 3D house measurement (LiDAR required): walls, roof, windows, roof and siding areas, and the terrain around the house.
+• Photo 3D Scan on iPhone Pro: a photorealistic 3D copy of objects and terrain. Measure a pile or a pit in one tap — cubic yards, tons and truckloads; export to Unreal Engine and Blender.
 • AR tape measure and photo counting of rebar, pipes and lumber.
 • Feet and inches or meters — your choice.
 
 STAY ON BUDGET
 • Budget, estimate and actual spending on one screen — overspending shows right away.
 • Snap a receipt and the total goes into your project's expenses.
-• Tasks, stages, photos of hidden work and shared access for your family and contractor.
-• Renovation inspection: LiDAR checks wall and floor flatness, AI finds defects — a ready PDF report.
+• Tasks, stages and expenses shared with your family and contractor. Photos of hidden work stay on your phone.
+• Renovation inspection: LiDAR measures wall and floor flatness against reference tolerances, AI looks for defects — a ready PDF report.
+
+NIKA, YOUR ASSISTANT
+• Ask by voice or text: Nika answers renovation questions and opens the right screen. Several free answers every day.
 
 FREE AND FAIR
-Calculators, room scan, AR tape measure, Photo 3D Scan and the 3D walkthrough are free. AI features use credits; if the AI fails, your credits are returned. Your estimates and scans are visible only to you and the people you share them with.
+Calculators, room scan, AR tape measure, Photo 3D Scan, the 3D walkthrough, utility layouts and drawings are free. AI features and 3D house measurement use credits, and you see the price before you tap. If the AI fails, credits are returned minus what was already spent on processing. Your estimates and scans are not published: only people you give a link or access to can see them. For AI features, the data needed is sent for processing with your consent.
 
 Support is right in the app: Profile → Support.
 

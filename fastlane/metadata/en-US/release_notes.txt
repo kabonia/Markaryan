@@ -1,5 +1,8 @@
-• Walk video: a photorealistic 4K video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map.
-• 360° photos of rooms and the street: stand at any point and look around.
+• Utility networks: outlets, lighting, water, sewer, heating and ventilation on your floor plan and in 3D, with an electrical panel, code-based checks and a materials list.
+• Drawings: plans, wall elevations, sections, facades and schedules with a border and title block — in PDF, DXF and IFC.
+• Plans and balance: if the App Store does not respond, you now see a Retry button instead of endless loading.
+• Walk video: a photorealistic video of your future renovation — the camera glides through the rooms like gimbal footage, with a floor-plan mini-map. Export in 4K from the open walkthrough.
+• 360° photos of rooms and the street: move from point to point and look around.
 • Inspection in millimeters: every check shows the deviation and the tolerance, supports manual measurements and rates the contractor by the results.
 • Edit 3D models by hand: erase anything unwanted with a brush, patch holes, trim off the table or ground, clear debris.
 • Before the first AI request, the app asks for your consent and shows what data is sent and where.
