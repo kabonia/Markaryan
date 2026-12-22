@@ -51,7 +51,7 @@ final class LaunchTourTests: XCTestCase {
         check("05-demo-exit", tree: true)
     }
 
-    /// Вкладки и «Объекты» → свой объект. Запуск — уже со знакомством (данные приложения остаются между тестами).
+    /// Вкладки и окно «Мои объекты». Запуск — уже со знакомством (данные приложения остаются между тестами).
     func test2Tabs() {
         startWarm("tabs")
 
@@ -59,11 +59,10 @@ final class LaunchTourTests: XCTestCase {
         ensureTabBar()
         timed("00-baseline-tap", until: { self.app.buttons["Работы"].firstMatch }) { _ = self.tap(["Дом"], step: "00-baseline") }
 
-        // Вкладки: заголовок вкладки вверху экрана.
-        for (name, heading) in [("Работы", "Работы"), ("Деньги", "Деньги"), ("Объекты", "Объекты"), ("Дом", "Добро пожаловать")] {
-            let homeHeadings = ["Мои объекты", "Мой объект"]
+        // Вкладки: шапка у всех одна, в ней название раздела (на «Доме» — приветствие).
+        for name in ["Дизайн", "Деньги", "Работы", "Дом"] {
             ensureTabBar()
-            let ok = timed("06-tab-\(name)", until: { self.heading(heading, orAnyOf: name == "Дом" ? homeHeadings : []) }) {
+            let ok = timed("06-tab-\(name)", until: { self.header(name) }) {
                 _ = self.tap([name], step: "06-tab-\(name)")
             }
             if ok {
@@ -74,19 +73,14 @@ final class LaunchTourTests: XCTestCase {
             }
         }
 
-        // «Объекты» → карточка текущего объекта → главная.
+        // Название объекта в шапке → «Мои объекты» → закрыть.
         ensureTabBar()
-        if tap(["Объекты"], step: "07-objects") {
-            sleep(2)
-            let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Мой объект")).firstMatch
-            // Главная открылась: заголовка «Объекты» больше нет, панель вкладок доступна (заголовок главной бывает
-            // прикрыт плавающей шапкой — для XCUITest он тогда «недоступен», хотя виден).
-            timed("07-objects-open-object", until: { self.heading("Объекты") == nil ? self.app.buttons["Работы"].firstMatch : nil }) {
-                if !self.tapAny(card, timeout: 4) { self.mark("07-objects-open-object", "MISS card «Мой объект»") }
-            }
-            check("07-objects-open-object", tree: true)
+        timed("07-objects-open", until: { self.heading("Мои объекты") }) {
+            if let title = self.header("Дом") { title.tap() } else { self.mark("07-objects-open", "MISS шапка") }
         }
-
+        check("07-objects-open", tree: true)
+        closeSheet()
+        check("07-objects-closed")
     }
 
     /// Профиль и поиск.
@@ -113,9 +107,10 @@ final class LaunchTourTests: XCTestCase {
         } else {
             mark("09-search-typed", "MISS keyboard")
         }
-        closeSheet()
-        // «Закрыть» поиска оставляет страницу «Поиск» в стеке главной — назад.
-        for _ in 0..<2 where heading("Поиск") != nil || app.staticTexts["Что умеет приложение"].exists { goBack() }
+        // «Отмена» убирает запрос; поиск — своя страница, уйти с него — коснуться вкладки.
+        _ = tap(["Отмена"], step: "09-search-cancel", timeout: 3)
+        ensureTabBar()
+        _ = tap(["Дом"], step: "09-search-leave")
         check("09-search-closed")
 
     }
@@ -123,12 +118,12 @@ final class LaunchTourTests: XCTestCase {
     /// Пример с главной и Ника с главной.
     func test4ExampleNika() {
         startWarm("example")
-        // Пример с главной: секция «Попробуйте на примере» внизу — прокрутить, пока «Открыть пример» не станет
-        // доступна для касания (касание только видимой кнопки: раньше касание по координатам попадало в шар Ники).
+        // Пример с главной: строка «Пример: Дом в соснах» внизу — прокрутить, пока она не станет доступна для касания
+        // (касание только видимой кнопки: касание по координатам попадало в шар Ники).
         ensureTabBar()
         _ = tap(["Дом"], step: "10-home")
         sleep(1)
-        let openDemo = app.buttons["Открыть пример"].firstMatch
+        let openDemo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Пример: Дом в соснах")).firstMatch
         for _ in 0..<8 where !(openDemo.exists && openDemo.isHittable && openDemo.frame.maxY < app.windows.firstMatch.frame.maxY - 150) {
             app.swipeUp(velocity: .slow); sleep(1)
         }
@@ -145,7 +140,7 @@ final class LaunchTourTests: XCTestCase {
                 sleep(2)
             }
         } else {
-            mark("10-object-open", "MISS «Открыть пример» не видна после прокрутки")
+            mark("10-object-open", "MISS «Пример: Дом в соснах» не видна после прокрутки")
             shot("10-object-open-MISS")
         }
         app.swipeDown(); app.swipeDown(); app.swipeDown()
@@ -240,6 +235,16 @@ final class LaunchTourTests: XCTestCase {
             if let top = all.first(where: { $0.frame.minY < 320 && $0.frame.minY >= 0 }) { return top }
         }
         return nil
+    }
+
+    /// Шапка вкладки — одна кнопка: подпись — имя объекта (или слова вкладки), значение — раздел; на «Доме» — приветствие.
+    private func header(_ section: String) -> XCUIElement? {
+        let wanted = section == "Дом" ? ["Добро пожаловать", "Доброе утро", "Добрый день", "Добрый вечер", "Доброй ночи"] : [section]
+        let all = app.buttons.matching(NSPredicate(format: "value != nil")).allElementsBoundByIndex
+        return all.first { button in
+            let value = button.value as? String ?? ""
+            return button.frame.minY < 200 && wanted.contains { value.hasPrefix($0) }
+        }
     }
 
     private func firstHittable(_ elements: [XCUIElement]) -> XCUIElement? {
