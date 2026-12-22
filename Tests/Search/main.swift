@@ -19,9 +19,14 @@ let first: [(String, AppSpot)] = [
     ("без лидара", .roomBySize), ("план по фото", .planPhoto), ("нарисовать", .drawRoom), ("ввести размеры", .roomBySize), ("сколько квадратов", .area),
     ("ровность стен", .level), ("дизайн по фото", .designPhoto), ("диван", .furniture), ("прогулка", .walk), ("360", .walk), ("3д студия", .studio),
     ("электрика", .networks), ("где сверлить", .networks), ("окно", .openings), ("dxf", .cad), ("график работ", .schedule), ("дефект", .remarks),
-    ("трещина", .remarks), ("отчёт мастера", .reports), ("прораб", .team), ("договор", .documents), ("отправить мастеру pdf", .send), ("экспорт", .send),
-    ("новый объект", .objects), ("архив", .objects), ("меня пригласили", .joinByCode), ("тёмная тема", .settings), ("пополнить", .credits),
-    ("оператор", .support), ("поддержка", .support), ("чек-лист", .acceptance), ("этапы ремонта", .repairPath), ("уровень", .level), ("удалить аккаунт", .privacy), ("навес", .metalEstimate), ("штрихкод", .barcode), ("леруа", .stores), ("паспорт", .passport),
+    ("трещина", .remarks), ("отчёт мастера", .reports), ("прораб", .team), ("договор", .contracts), ("договор подряда", .contracts), ("бумаги", .documents), ("отправить мастеру pdf", .send), ("экспорт", .send),
+    ("новый объект", .newObject), ("новая квартира", .newObject), ("архив", .archive), ("другая квартира", .objects), ("объект", .objects), ("вся квартира", .objectMap), ("квартира целиком", .objectMap), ("мои сканы", .allRooms),
+    ("снять чек", .scanReceipt), ("фото чека", .scanReceipt), ("рендеры", .pictures), ("скрытые работы", .files), ("договорённости", .diary),
+    ("сколько плитки", .roomMaterials), ("посчитать трубы", .countPhoto), ("3d копия", .item3D), ("раскрой", .metalEstimate), ("сверить с планом", .comparePlan), ("меня пригласили", .joinByCode), ("тёмная тема", .settings), ("пополнить", .credits),
+    ("оператор", .support), ("поддержка", .support), ("чек-лист", .acceptance), ("этапы ремонта", .repairPath), ("уровень", .bubbleLevel), ("пузырьковый уровень", .bubbleLevel), ("горизонт", .bubbleLevel),
+    ("кривые стены", .level), ("уровень пола", .level), ("где дешевле", .compareShops), ("сравнить магазины", .compareShops), ("сравнить цены", .comparePrices),
+    ("кто видит объект", .whoSees), ("закрыть доступ", .whoSees), ("ссылка мастеру", .team),
+    ("снять замечание", .newRemark()), ("пригласить жену", .invite), ("реквизиты", .requisites), ("сменить город", .city), ("голос ники", .nikaSettings), ("выключить ии", .aiConsent), ("удалить аккаунт", .privacy), ("навес", .metalEstimate), ("штрихкод", .barcode), ("леруа", .stores), ("паспорт", .passport),
 ]
 for (text, spot) in first {
     let result = search.functions(text)
@@ -71,8 +76,9 @@ check(matches("иван плитка", "Плитка в ванной", "Иван
 check(!matches("плитка кухня", "Плитка в ванной"), "нет одного из слов — не то")
 check(matches("зеленая", "Зелёная краска"), "без «ё»")
 check(matches("600х600", "Керамогранит 600х600") && matches("600x600", "Керамогранит 600х600"), "размер плитки: русская и латинская «х»")
-check(matches("", "что угодно"), "пустой запрос — всё")
-check(!matches("зал", "Залить стяжку") || SearchQuery("зал").terms.count == 1, "короткое слово — с начала")
+check(matches("", "что угодно") && matches("  ", "что угодно"), "пустой запрос — всё")
+check(!matches("…", "что угодно"), "одни знаки — ничего, а не всё подряд")
+check(matches("стяж", "Залить стяжку"), "пока печатают — по началу слова")
 
 func marked(_ text: String, _ title: String) -> [String] { SearchQuery(text).highlights(in: title).map { String(title[$0]) } }
 check(marked("смету мастера", "Проверить смету мастера") == ["смету", "мастера"], "подсветка слов: \(marked("смету мастера", "Проверить смету мастера"))")
@@ -86,7 +92,8 @@ check(Set(AppCatalog.all.map(\.id)).count == AppCatalog.all.count, "ключи �
 check(Set(AppCatalog.all.map(\.title)).count == AppCatalog.all.count, "имена не повторяются")
 for section in AppFunction.Section.allCases { check(AppCatalog.items(section).count >= 8, "раздел «\(section.title)» не пуст") }
 check(AppCatalog.items(.works).first?.spot == .schedule, "вкладки сами собой в «Всех функциях» не стоят")
-check(AppSpot.room(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, .design).name == "room-00000000-0000-0000-0000-000000000001-design", "имя места")
+let someRoom = UUID()
+check(AppSpot.room(someRoom, .design).name.hasPrefix("room-" + someRoom.uuidString), "имя места — вместе с комнатой")
 let strange = ["визуализ", "фотореал", "концепц", "двойник", "бригад", "экспорт", "выгруз", "тендер", "дефект", "ведомост", "lidar", "лидар", "кадр", "оплат", "расчёт", "ar‑"]
 for item in AppCatalog.all where item.spot != .myCalculations {
     let shown = (item.title + " " + item.note).lowercased()
@@ -109,6 +116,25 @@ if !ids.isEmpty {
     check(covered.subtracting(ids).isEmpty, "каталог ссылается на то, чего в витрине нет: \(covered.subtracting(ids).sorted())")
 }
 
+// Полки: ровно четыре разные функции из каталога; чего на этом iPhone нет — на полке не стоит.
+for kind in ProjectKind.allCases {
+    for pro in [true, false] {
+        let shelf = AppCatalog.measureShelf(kind, pro: pro)
+        check(Set(shelf).count == 4 && shelf.allSatisfy { AppCatalog.function($0) != nil }, "полка «Измерить», \(kind), \(pro)")
+        check(shelf.first == .scanRoom && (pro || !shelf.contains { $0 == .houseOutside || $0 == .item3D }), "без датчика — без скана дома и предмета")
+    }
+}
+check(AppCatalog.measureShelf(.house, pro: true).contains(.houseOutside), "у дома на полке — «Дом снаружи»")
+check(!AppCatalog.measureShelf(.apartment, pro: true).contains(.houseOutside), "у квартиры — нет")
+check(AppCatalog.objectShelf.count == 4 && AppCatalog.tools.count == 8, "полка объекта и две полки инструментов")
+// Человек узнаёт плитку по картинке: на одной полке ролики разные.
+let shelves = ProjectKind.allCases.flatMap { kind in [true, false].map { AppCatalog.measureShelf(kind, pro: $0) } } + [AppCatalog.objectShelf, AppCatalog.tools]
+for shelf in shelves {
+    let clips = shelf.compactMap { AppCatalog.function($0)?.clip }
+    check(Set(clips).count == shelf.count, "ролик на полке повторяется: \(clips)")
+}
+check(Set(AppCatalog.tools).count == 8 && (AppCatalog.tools + AppCatalog.objectShelf).allSatisfy { AppCatalog.function($0)?.clip != nil }, "у каждой плитки — ролик")
+
 // У каждого сюжета ролика «Как это работает» — своя функция.
 let howTo = (try? String(contentsOfFile: "Markaryan/Views/LiveClip.swift", encoding: .utf8)) ?? ""
 let scenes = howTo.components(separatedBy: "Step(title: ").count - 1
@@ -117,7 +143,7 @@ check(AppCatalog.howItWorks.allSatisfy { AppCatalog.function($0) != nil }, "сю
 
 // MARK: Примеры и другие языки
 
-for text in AppSearch.examples { check(!search.functions(text).items.isEmpty && !search.functions(text).similar, "пример «\(text)» находит") }
+for text in AppSearch.examples + ["договор", "рулетка"] { check(!search.functions(text).items.isEmpty && !search.functions(text).similar, "пример «\(text)» находит") }
 check(AppSearch.popular.allSatisfy { AppCatalog.function($0) != nil }, "частые дела есть в каталоге")
 
 let catalog = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.xcstrings"))) as! [String: Any]
@@ -134,10 +160,10 @@ for language in ["en", "es", "zh-Hans"] {
     check(missing.isEmpty, "нет перевода \(language): \(missing.prefix(5))")
 }
 let foreign: [(String, [(String, AppSpot)])] = [
-    ("en", [("remodel cost", .price), ("sign the report", .acceptance), ("drawings", .drawings), ("check a quote", .quoteCheck), ("scan a room", .scanRoom), ("tape measure", .ruler),
-            ("receipt", .receipts), ("new project", .objects), ("dark mode", .settings), ("wiring", .networks), ("barcode", .barcode)]),
-    ("es", [("cuanto cuesta", .price), ("firmar el acta", .acceptance), ("planos", .drawings), ("medir", .ruler), ("pagos", .payments), ("muebles", .furniture), ("electricidad", .networks)]),
-    ("zh-Hans", [("装修多少钱", .price), ("签验收单", .acceptance), ("图纸", .drawings), ("扫描房间", .scanRoom), ("付款", .payments), ("家具", .furniture), ("水电", .networks)]),
+    ("en", [("spirit level", .bubbleLevel), ("contract", .contracts), ("remodel cost", .price), ("sign the report", .acceptance), ("drawings", .drawings), ("check a quote", .quoteCheck), ("scan a room", .scanRoom), ("tape measure", .ruler),
+            ("receipt", .receipts), ("new project", .newObject), ("dark mode", .settings), ("wiring", .networks), ("barcode", .barcode)]),
+    ("es", [("nivel", .bubbleLevel), ("contrato", .contracts), ("cuanto cuesta", .price), ("firmar el acta", .acceptance), ("planos", .drawings), ("medir", .ruler), ("pagos", .payments), ("muebles", .furniture), ("electricidad", .networks)]),
+    ("zh-Hans", [("水平仪", .bubbleLevel), ("合同", .contracts), ("装修多少钱", .price), ("签验收单", .acceptance), ("图纸", .drawings), ("扫描房间", .scanRoom), ("付款", .payments), ("家具", .furniture), ("水电", .networks)]),
 ]
 for (language, queries) in foreign {
     let engine = AppSearch(language: language, translate: { translation($0, language) ?? $0 })

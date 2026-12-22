@@ -101,12 +101,6 @@ extension NextStep {
     @MainActor static func active(_ store: AppStore) -> Choice { choose(Facts.active(store)) }
 }
 
-extension SiteToday {
-    @MainActor static func active(_ store: AppStore) -> SiteToday? {
-        find(tasks: store.projectTasks, works: store.objectWorks, team: store.projectTeam)
-    }
-}
-
 extension AppSearch {
     /// Один на приложение: язык интерфейса до перезапуска не меняется.
     @MainActor static let shared: AppSearch = {
@@ -151,6 +145,9 @@ extension AppStore {
         leaveObject(id)
         MaketObjectArchive.shared.archive(id)
     }
+
+    /// В приложении один объект — пустой и без имени: в шапке вместо имени слова вкладки («С чего начнём?»).
+    var isFreshStart: Bool { objects.count <= 1 && (activeWorkspace?.isUnnamed ?? true) && isActiveObjectBlank }
 
     /// Открытый объект пуст — на «Доме» показываем «С чего начнём?».
     var isActiveObjectBlank: Bool {

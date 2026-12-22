@@ -126,8 +126,11 @@ struct SearchQuery {
 
     let terms: [Term]
     var isEmpty: Bool { terms.isEmpty }
+    /// Ничего не напечатано. Одни знаки («…», «-») — уже запрос, просто по нему ничего нет.
+    private let blank: Bool
 
     init(_ text: String) {
+        blank = text.allSatisfy(\.isWhitespace)
         let words = SearchText.words(text)
         let allWeak = words.allSatisfy { SearchText.weak.contains($0) }
         terms = words.enumerated().map { index, word in
@@ -215,7 +218,7 @@ struct SearchQuery {
 
     /// Каждое значимое слово запроса есть в одном из текстов. Пустой запрос — подходит всё.
     func matches(_ texts: [String]) -> Bool {
-        guard !terms.isEmpty else { return true }
+        guard !terms.isEmpty else { return blank }
         let words = texts.map { SearchCache.words($0) }
         return terms.allSatisfy { term in
             term.weak || words.contains { list in list.contains { Self.level(term, $0) > 0 } }

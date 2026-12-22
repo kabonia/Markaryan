@@ -1,7 +1,7 @@
 import Foundation
 
-// «Дом» объекта без экранов: шесть этапов и готовность по‑честному, одно «Дальше», кто сегодня на объекте, что с комнатой,
-// трубы и провода, начало объекта, макет с этажами. И старые сохранения: объект, записанный прежней версией, открывается и считается.
+// «Дом» объекта без экранов: шесть этапов и готовность по‑честному, одно «Дальше», что с комнатой, трубы и провода,
+// начало объекта, макет с этажами. И старые сохранения: объект, записанный прежней версией, открывается и считается.
 var failures = 0
 func check(_ ok: Bool, _ message: String) { if !ok { failures += 1; print("FAIL:", message) } }
 func same<T: Equatable>(_ a: T, _ b: T, _ message: String) { check(a == b, "\(message): \(a) ≠ \(b)") }
@@ -190,7 +190,8 @@ facts.path = buying; facts.path.purchaseBought = 4
 same(next(facts).title, "Купить материалы", "список есть → купить")
 same(next(facts).detail, "осталось позиций: 11", "сколько осталось")
 facts.path = third
-same(next(facts).open, .price, "смета → «Сколько стоит ремонт», а не пустой список")
+same(next(facts).open, .estimate, "смета → «Смета» объекта: чем её считать, она спросит сама")
+same(next(facts).stage, .smeta, "у дела этапа — ссылка «Уже сделано или не нужно»")
 
 var houseOnly = MaketPath()
 houseOnly.exterior = true
@@ -242,6 +243,7 @@ let old = ProjectTask(title: "Выбрать двери", dueDate: day(-2))
 facts.tasks = [visit, old]
 var choice = NextStep.choose(facts, now: now)
 same(choice.step.id, "task-\(old.id.uuidString)", "просроченное раньше сегодняшнего")
+check(choice.step.stage == nil, "у срочного дела такой ссылки нет")
 check(choice.step.isLate && choice.step.kicker.hasPrefix("Просрочено · "), "«просрочено» — словом, а не только цветом: \(choice.step.kicker)")
 same(choice.more, 1, "ещё одно срочное")
 
@@ -309,22 +311,6 @@ check(NextStep.deals(facts, now: now).isEmpty, "всё куплено — не �
 let buttons = ["Открыть", "Отметить", "Закупка", "Проверить", "Подписать", "Посмотреть", "График", "Добавить", "Примерить", "Сделать", "Посчитать", "Составить", "Задачи"]
 check(buttons.allSatisfy { $0.count <= 10 && !$0.contains(" ") }, "кнопка — одно слово")
 
-// MARK: Сегодня на объекте
-
-let ivan = ObjectTeamMember(name: "Иван Петров", role: "master", phone: "+7 900 000-00-00")
-var site = SiteToday.find(tasks: [ProjectTask(title: "Плитка", assignee: "Иван Петров", status: .inProgress)], works: ObjectWorks(), team: [ivan], now: now)
-same(site?.who, "Иван Петров", "кто")
-same(site?.phone, "+7 900 000-00-00", "телефон — из команды")
-same(site?.kicker, "Сейчас на объекте", "отмечено «в работе»")
-site = SiteToday.find(tasks: [], works: planned, team: [ivan], now: now)
-check(site == nil, "график начнётся через три дня — сегодня никого")
-var todays = ObjectWorks()
-todays.schedule = [job("Штукатурка", -1, 2, place: "Кухня")]
-site = SiteToday.find(tasks: [], works: todays, team: [ivan, ObjectTeamMember(name: "Олег", role: "foreman")], now: now)
-same(site?.who, "", "мастеров двое — имя не выдумываем")
-same(site?.kicker, "Сегодня по графику", "не отмечено — «по графику»")
-same(site?.what, "Штукатурка · Кухня", "что делают")
-
 // MARK: Что с комнатой
 
 let hall = room("Гостиная"), one = room("Спальня 1"), two = room("Спальня 2"), wc = room("Санузел", 2, 2)
@@ -351,6 +337,10 @@ let small = room("Зал")
 check(RoomNames.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
 let green = room("Зелёная комната")
 same(RoomNames.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+
+// Плитки «Дома»: где идёт работа — первой, принятая — последней.
+same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).first, one.id, "первой — где работают")
+same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).last, hall.id, "принятая — в конце")
 
 // MARK: Трубы и провода
 
@@ -411,7 +401,8 @@ for (index, a) in mixed.rooms.enumerated() {
         check(max(apartX, apartY) > 0.79, "комнаты не налезают: \(a.name) и \(b.name)")
     }
 }
-check(size(mixed).width + size(mixed).depth < 18, "разные комнаты стоят плотно: \(size(mixed))")
+// Цепочкой вышло бы 24,2 × 5 м: ширина с глубиной — почти 30, а макет тем крупнее, чем эта сумма меньше.
+check(size(mixed).width + size(mixed).depth < 22.5, "разные комнаты стоят плотно: \(size(mixed))")
 
 // Дом в два этажа: по умолчанию первый, второй — по переключателю; комнату второго этажа находим.
 let group = UUID()

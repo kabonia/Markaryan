@@ -3,7 +3,7 @@ import Foundation
 // MARK: - «Дальше»: одно ближайшее дело объекта
 // Одна карточка, одна кнопка. Порядок: просроченное → сегодняшнее и то, что ждёт именно вас (проверить, подписать) →
 // следующий этап ремонта. Кнопка открывает само дело — эту комнату, этот платёж, — а не «экран объекта», где его ещё
-// искать. Отсюда берут карточку «Дом», «Мои объекты» и «Макет объекта», чтобы везде стояло одно и то же.
+// искать. Отсюда берут карточку «Дом», «Мои объекты» и «Вся квартира», чтобы везде стояло одно и то же.
 // Чистый Foundation, проверяется тестами (Tests/HomePath). Живые данные приложения — в RepairPath+App.swift.
 
 struct NextStep: Equatable, Identifiable {
@@ -23,6 +23,8 @@ struct NextStep: Equatable, Identifiable {
     let symbol: String
     /// Ролик `shelf-<clip>`.
     let clip: String
+    /// Дело этапа — какого: под ним тихая ссылка «Уже сделано или не нужно» на сам этап. У срочного — nil.
+    var stage: MaketStage? = nil
 
     var isLate: Bool { kind == .overdue }
 
@@ -139,7 +141,7 @@ extension NextStep {
         }
         for item in facts.tasks where item.status != .done && !item.title.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let when = due(item.dueDate) else { continue }
-            // То, что уже делают, видно в «Сейчас на объекте»: сначала показываем ещё не начатое.
+            // То, что уже делают, видно в «Работах», «Сегодня на объекте»: сначала показываем ещё не начатое.
             add(task(item, kind: when.kind), rank: item.status == .inProgress ? 8 : 7, late: when.late)
         }
         jobs(facts.works.schedule, now: now, late: { due($0.end)?.late ?? 0 }, add: { add($0, rank: 9, late: $1) })
@@ -234,7 +236,7 @@ extension NextStep {
         }
         func step(_ title: String, _ detail: String, _ button: String, _ open: AppSpot) -> NextStep {
             NextStep(kind: .stage, id: "stage-\(stage)", title: title, detail: detail, button: button, open: open, due: nil,
-                     symbol: stage.symbol, clip: stage.clip)
+                     symbol: stage.symbol, clip: stage.clip, stage: stage)
         }
         switch stage {
         case .obmer:
@@ -248,7 +250,7 @@ extension NextStep {
             let title = facts.plans.count == 1 || name.isEmpty ? "Сделать дизайн".tr : String(format: "Сделать дизайн: %@".tr, name.tr)
             return step(title, "стиль, мебель и материалы по вашему плану".tr, "Сделать", .room(room.id, .design))
         case .smeta:
-            return step("Посчитать смету".tr, "работы и материалы по ценам вашего города".tr, "Посчитать", .price)
+            return step("Посчитать смету".tr, "работы и материалы по ценам вашего города".tr, "Посчитать", .estimate)
         case .zakupka:
             guard path.purchaseTotal > 0 else {
                 return step("Составить закупку".tr, "что купить — соберём из сметы".tr, "Составить", .shopping)
@@ -302,47 +304,5 @@ extension NextStep {
     private static func roomToAccept(_ facts: Facts) -> FloorPlan? {
         let accepted = Set(facts.works.acts.filter(\.acceptedByOwner).compactMap(\.roomID))
         return facts.plans.filter { !accepted.contains($0.id) }.min { $0.createdAt < $1.createdAt }
-    }
-}
-
-// MARK: - Сегодня на объекте
-
-/// Кто сегодня работает: задача «в работе» с исполнителем, иначе работа графика на сегодня. Никого — строки нет.
-struct SiteToday: Equatable {
-    /// Имя; пусто — по графику работа есть, а кто её делает, не записано.
-    let who: String
-    let what: String
-    let phone: String?
-    /// Отмечено «в работе», а не просто стоит в графике на сегодня.
-    let started: Bool
-    let open: AppSpot
-
-    /// Русский ключ.
-    var kicker: String { started ? "Сейчас на объекте" : "Сегодня по графику" }
-
-    static func find(tasks: [ProjectTask], works: ObjectWorks, team: [ObjectTeamMember], now: Date = Date()) -> SiteToday? {
-        let going = tasks.filter { $0.status == .inProgress && !$0.assignee.trimmingCharacters(in: .whitespaces).isEmpty }
-            .min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-        if let task = going {
-            return SiteToday(who: task.assignee, what: task.title, phone: phone(task, team: team), started: true, open: .task(task.id))
-        }
-        let today = works.schedule.filter { $0.kind == .work && $0.status != .done && $0.covers(now) }
-        guard let job = today.first(where: { $0.status == .inProgress }) ?? today.first else { return nil }
-        // Кто именно пришёл, график не знает: имя пишем, только когда мастер в команде один.
-        let crew = team.filter { ["master", "brigade", "foreman"].contains($0.role) }
-        let master = crew.count == 1 ? crew.first : nil
-        return SiteToday(who: master?.name ?? "", what: job.place.isEmpty ? job.title : job.title + " · " + job.place,
-                         phone: master?.phone.flatMap { $0.isEmpty ? nil : $0 }, started: job.status == .inProgress, open: .work(job.id))
-    }
-
-    /// Телефон исполнителя: из задачи, иначе из команды объекта по имени.
-    private static func phone(_ task: ProjectTask, team: [ObjectTeamMember]) -> String? {
-        if let phone = task.assigneePhone, !phone.isEmpty { return phone }
-        let name = task.assignee.lowercased()
-        let member = team.first { member in
-            let known = member.name.trimmingCharacters(in: .whitespaces).lowercased()
-            return !known.isEmpty && (known == name || name.contains(known))
-        }
-        return member?.phone.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
