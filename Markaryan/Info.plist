@@ -7,6 +7,9 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 	</dict>
+	<!-- Номер приложения в App Store — для ссылки в приглашениях (AppLink); пусто — без ссылки. -->
+	<key>AppStoreID</key>
+	<string></string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

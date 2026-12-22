@@ -358,26 +358,30 @@ struct SplashRuler: View, Animatable {
 /// Short branded splash. The price book is refreshed in the background, so a slow network never blocks the launch.
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("onboardingCompleted") private var onboardingCompleted = false
-    /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
+    @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
+    /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
     @State private var revealsLogo = false
     @State private var opensApp = false
+    /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
+    private var used: Bool {
+        !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
+    }
+    private func finishOnboarding() {
+        onboardingCompleted = true
+        onboardingVersion = Self.onboardingCurrent
+    }
+    /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
-            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
-                                                  set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
-                MaketOnboardingView {
-                    let firstTime = !onboardingCompleted
-                    onboardingCompleted = true
-                    onboardingVersion = Self.onboardingCurrent
-                    if firstTime { HelperCenter.shared.offerTour() }
-                }
-                .environmentObject(store)
+            .fullScreenCover(isPresented: Binding(get: { FirstRun.shows(done: onboardingCompleted, used: used) },
+                                                  set: { if !$0 { finishOnboarding() } })) {
+                MaketOnboardingView { finishOnboarding() }.environmentObject(store)
             }
+            .onAppear { if onboardingVersion < Self.onboardingCurrent, !FirstRun.shows(done: onboardingCompleted, used: used) { finishOnboarding() } }
     }
     var body: some View {
         ZStack {
