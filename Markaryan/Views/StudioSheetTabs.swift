@@ -970,7 +970,7 @@ private struct StudioPickView: View {
             }
             .padding(8)
             .frame(width: 168, alignment: .leading)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Self.cardBorder, lineWidth: 1))
         }
     }
@@ -1008,7 +1008,7 @@ private struct StudioPickView: View {
         }
         .frame(width: 104)
         .padding(6)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder private var menu: some View {
@@ -1496,7 +1496,7 @@ private struct StudioNewRoomCard: View {
             .buttonStyle(.pressScale)
         }
         .padding(14)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         .onAppear {
             if widthText.isEmpty { setPreset((3, 4)) }

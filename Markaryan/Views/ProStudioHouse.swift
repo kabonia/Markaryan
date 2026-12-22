@@ -38,9 +38,9 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     func title(exterior: Bool) -> String { self == .outside && !exterior ? "Целиком" : title }
     func icon(exterior: Bool) -> String { self == .outside && !exterior ? "cube" : icon }
 
-    /// Ракурсы в колонке: у дома — «Снаружи», «В разрезе», «Сверху»; у квартиры и помещения — «Целиком», «Внутри»,
-    /// «Сверху» (разреза с фасадами и участком у них нет).
-    static func presets(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .cutaway, .top] : [.outside, .inside, .top] }
+    /// Ракурсы в колонке: «Снаружи» («Целиком»), «Внутри», «Сверху»; у дома ещё «В разрезе» — по кнопке, сам он не
+    /// открывается (у квартиры и помещения нет фасадов и участка).
+    static func presets(exterior: Bool) -> [StudioHousePreset] { exterior ? [.outside, .inside, .cutaway, .top] : [.outside, .inside, .top] }
 }
 
 /// Узлы «Весь дом»: этажи (комнаты целиком + фасад этажа), участок; строятся один раз, правленый этаж — заново.
@@ -331,8 +331,10 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             let cut = preset == .cutaway && level == active
             for child in node.childNodes where child.name?.hasPrefix("hroom-") == true { child.isHidden = cut }
         }
-        // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри.
+        // Кровля (скаты, фронтоны, труба) — только «Снаружи»; в разрезе и сверху видно, что внутри. Трава до горизонта —
+        // только «В разрезе» (там небо с дымкой); в остальных ракурсах участок — как прежде, на светлом фоне студии.
         site?.childNodes.filter { $0.name == "roof" }.forEach { $0.isHidden = preset != .outside }
+        site?.childNode(withName: "meadow", recursively: false)?.isHidden = preset != .cutaway
         applyCut(active: active, cutaway: preset == .cutaway)
         if preset != .cutaway { clearTrees(in: nil) }
         setFurniture(furniture)
@@ -543,7 +545,7 @@ extension ProStudioController {
     func houseLevel(_ newLevel: Int) {
         guard levels.contains(newLevel) else { return }
         if newLevel != level { setLevel(newLevel) }
-        if wholeHouse, housePreset == .outside { setHousePreset(houseCutPreset) }
+        if wholeHouse, housePreset == .outside { setHousePreset(.inside) }
     }
 
     /// После смены этажа: правленый прежний этаж — заново, раскладка и кадр — под новый.
@@ -627,7 +629,7 @@ extension ProStudioController {
         let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
         guard let picked = houseStage.pick(hits) else { return false }
         Haptics.tap()
-        let preset: StudioHousePreset = housePreset == .outside ? houseCutPreset : housePreset
+        let preset: StudioHousePreset = housePreset == .outside ? .inside : housePreset
         if picked.level != level { setLevel(picked.level) }
         if preset != housePreset { showHouse(preset, animated: true) }
         if let room = picked.room, rooms.indices.contains(room) {
