@@ -1111,7 +1111,8 @@ extension SmetaProBackup {
         guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
         var book = projectWorkspaces[index].works ?? ObjectWorks()
         change(&book)
-        book.nameRooms(roomNames)
+        // Имя — как в плане, без перевода: у второго участника язык может быть другим, и каждая правка меняла бы все записи.
+        book.nameRooms(Dictionary(floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         book.tidy()
         let next: ObjectWorks? = book.isEmpty ? nil : book
         guard projectWorkspaces[index].works != next else { return }

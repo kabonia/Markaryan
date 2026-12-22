@@ -264,6 +264,8 @@ struct RoomAcceptance: Equatable {
     /// Для акта: сколько проверено и сколько из этого в порядке.
     var checked: Int
     var passed: Int
+    /// «Осмотрел сам, замечаний нет»: по списку уже не идём.
+    var looked = false
     /// Замечания места по номерам: открытые у мастера и исправленные, которые ждут хозяина.
     var open: [Remark]
     var toCheck: [Remark]
@@ -276,6 +278,8 @@ struct RoomAcceptance: Equatable {
     /// «9 проверок. Готово 6.»
     var pointsDone: Int { points.filter { $0.state != .empty }.count }
     var isChecked: Bool { checkedAt != nil }
+    /// Список пройден весь — или человек осмотрел сам.
+    var isListDone: Bool { looked || pointsDone >= points.count }
     /// Незакрытые: и у мастера, и ждущие проверки.
     var unresolved: [Remark] { (toCheck + open).sorted { $0.number < $1.number } }
     /// «Не принимать»: пока такое не исправлено, итог — «Не принято».
@@ -287,10 +291,13 @@ struct RoomAcceptance: Equatable {
         case notChecked
         /// Есть замечания «Не принимать» — переспросить перед подписью.
         case rejects(Int)
+        /// Список пройден не весь: «Продолжить проверку» или подписать так.
+        case unfinished(done: Int, total: Int)
     }
     var signQuestion: SignQuestion? {
         if !isChecked { return .notChecked }
-        return rejects.isEmpty ? nil : .rejects(rejects.count)
+        if !rejects.isEmpty { return .rejects(rejects.count) }
+        return isListDone ? nil : .unfinished(done: pointsDone, total: points.count)
     }
 
     /// Итог словами — то, что приложение подставляет в акт.
@@ -309,6 +316,21 @@ struct RoomAcceptance: Equatable {
         return "Принято без замечаний".tr
     }
 
+    /// Какое место открыть первым: ждёт нашей подписи или проверки исправленного → приёмка по графику сегодня → начали и
+    /// не закончили → ещё не проверяли → ждём мастера → уже принято. `planned` — `AcceptancePlace.id` приёмок на сегодня.
+    static func first(_ list: [RoomAcceptance], planned: Set<String> = []) -> AcceptancePlace? {
+        func rank(_ item: RoomAcceptance) -> Int {
+            switch item.state {
+            case .waitsOwner: return 0
+            case .waitsExecutor: return 4
+            case .accepted: return 5
+            case .notChecked: return planned.contains(item.place.id) ? 1 : 3
+            case .remarks, .clean: return item.toCheck.isEmpty ? (planned.contains(item.place.id) ? 1 : 2) : 0
+            }
+        }
+        return list.enumerated().min { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }?.element.place
+    }
+
     /// Где место на пути приёмки — одной строкой: список комнат, страница комнаты, карточка «2. Подпишите акт».
     func line(day: (Date) -> String = RoomAcceptance.day) -> String {
         switch state {
@@ -325,7 +347,8 @@ struct RoomAcceptance: Equatable {
 
     /// Что сейчас главное — жёлтая кнопка внизу приёмки.
     enum Action: Equatable {
-        case check
+        /// Начать или продолжить проверку по списку.
+        case check(done: Int, total: Int)
         /// Мастер исправил — проверить.
         case verify(Int)
         case sendRemarks(Int)
@@ -337,7 +360,8 @@ struct RoomAcceptance: Equatable {
         /// Уже переведено.
         var title: String {
             switch self {
-            case .check: return "Проверить по списку".tr
+            case .check(let done, let total):
+                return done == 0 ? "Начать проверку".tr : String(format: "Продолжить проверку · %lld из %lld".tr, done, total)
             case .verify(let count): return String(format: "Проверить исправленное: %lld".tr, count)
             case .sendRemarks(let count): return String(format: "Отправить мастеру: %lld".tr, count)
             case .sign: return "Подписать акт".tr
@@ -349,15 +373,16 @@ struct RoomAcceptance: Equatable {
 
     var action: Action {
         switch state {
-        case .notChecked: return .check
-        case .remarks:
-            if !toCheck.isEmpty { return .verify(toCheck.count) }
-            let unsent = open.filter(\.needsSending).count
-            return unsent > 0 ? .sendRemarks(unsent) : .sign
-        case .clean, .waitsOwner: return .sign
+        case .waitsOwner: return .sign
         case .waitsExecutor: return .askSign
         case .accepted: return .sendAct
+        case .notChecked, .remarks, .clean: break
         }
+        // Мастер ждёт нашей проверки — раньше списка; найденное отправляем, когда список пройден, одним сообщением.
+        if !toCheck.isEmpty { return .verify(toCheck.count) }
+        if !isListDone { return .check(done: pointsDone, total: points.count) }
+        let unsent = open.filter(\.needsSending).count
+        return unsent > 0 ? .sendRemarks(unsent) : .sign
     }
 
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
@@ -439,7 +464,7 @@ extension ObjectWorks {
         else { state = failed > 0 ? .remarks : .clean }
 
         return RoomAcceptance(place: place, state: state, points: points, checkedAt: checks.map(\.date).max(),
-                              checked: checked, passed: max(0, checked - failed),
+                              checked: checked, passed: max(0, checked - failed), looked: checks.contains { $0.kind == .look },
                               open: remarks.filter { !$0.isClosed && !$0.awaitsCheck }, toCheck: remarks.filter(\.awaitsCheck),
                               closed: remarks.filter(\.isClosed),
                               problems: checks.filter { $0.isOpen && $0.remarkID == nil }.map { RemarkDraft(check: $0).title }, act: act)
