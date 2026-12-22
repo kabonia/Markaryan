@@ -492,6 +492,20 @@ for not in ["отмени встречу в пятницу", "верни ков�
     check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
 }
 
+// MARK: «Говори мужским голосом» — без сервера
+
+for (phrase, wish) in [("говори мужским голосом", AssistantSpeech.VoiceWish.male), ("Включи женский голос, пожалуйста", .female), ("мужской голос", .male),
+                       ("Смени голос на мужской", .male), ("смени мужской голос на женский", .female), ("поменяй голос", .other),
+                       ("переключись на другой голос", .other), ("Speak in a male voice", .male), ("switch to a female voice", .female),
+                       ("change your voice", .other), ("habla con voz de hombre", .male), ("voz femenina, por favor", .female),
+                       ("换成男声", .male), ("用女声说话", .female), ("换个声音", .other)] {
+    check(AssistantSpeech.voiceWish(phrase) == wish, "voice wish: \(phrase)")
+}
+for other in ["запиши заметку голосом", "мужской голос в ролике", "не говори мужским голосом", "голос", "верни голос", "поставь мужской туалет",
+              "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声"] {
+    check(AssistantSpeech.voiceWish(other) == nil, "not voice wish: \(other)")
+}
+
 // После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
 for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",
             "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意", "好了，我同意", "я не против",

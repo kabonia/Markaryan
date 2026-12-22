@@ -302,6 +302,46 @@ enum AssistantSpeech {
         return words.contains(where: strong.contains) && words.allSatisfy { strong.contains($0) || soft.contains($0) }
     }
 
+    /// Какой голос просят у помощника.
+    enum VoiceWish: Equatable { case female, male, other }
+
+    /// «Говори мужским голосом», «включи женский голос», «смени голос» — вся фраза про голос помощника (а не «запиши голосом»
+    /// и не «мужской голос в ролике»). nil — фраза о другом.
+    static func voiceWish(_ text: String) -> VoiceWish? {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation }
+        if compact.count <= 12, !compact.contains("不") {
+            if compact.contains("男声") { return .male }
+            if compact.contains("女声") { return .female }
+            if ["换声音", "换个声音", "换一个声音"].contains(compact) { return .other }
+        }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard !words.isEmpty, words.count <= 8 else { return nil }
+        let voice: Set<String> = ["голос", "голосом", "голоса", "voice", "voz"]
+        let male: Set<String> = ["мужской", "мужским", "мужского", "male", "man", "masculina", "hombre"]
+        let female: Set<String> = ["женский", "женским", "женского", "female", "woman", "femenina", "mujer"]
+        let change: Set<String> = ["смени", "сменить", "смените", "поменяй", "поменять", "поменяйте", "измени", "изменить", "переключи",
+                                   "переключить", "переключись", "change", "switch", "cambia", "cambiar"]
+        let ask: Set<String> = ["говори", "говорите", "поговори", "отвечай", "отвечайте", "включи", "включить", "включите", "поставь",
+                                "поставить", "поставьте", "выбери", "верни", "вернуть", "сделай", "хочу", "можно", "давай", "use", "speak",
+                                "talk", "set", "want", "usa", "usar", "pon", "habla", "quiero"]
+        let soft: Set<String> = ["на", "с", "со", "мне", "ты", "теперь", "пожалуйста", "другой", "другим", "свой", "помощника", "помощнику",
+                                 "твой", "а", "и", "ну", "to", "a", "an", "the", "in", "with", "your", "please", "i", "s", "another", "different",
+                                 "now", "me", "la", "una", "un", "de", "con", "tu", "otra", "por", "favor"]
+        guard words.contains(where: voice.contains) else { return nil }
+        guard words.allSatisfy({ voice.contains($0) || male.contains($0) || female.contains($0) || change.contains($0) || ask.contains($0)
+            || soft.contains($0) }) else { return nil }
+        let wantsMale = words.contains(where: male.contains), wantsFemale = words.contains(where: female.contains)
+        // «Смени мужской голос на женский» — последний названный.
+        if wantsMale, wantsFemale {
+            guard let last = words.last(where: { male.contains($0) || female.contains($0) }) else { return nil }
+            return male.contains(last) ? .male : .female
+        }
+        if wantsMale { return .male }
+        if wantsFemale { return .female }
+        return words.contains(where: change.contains) ? .other : nil
+    }
+
     private static let interjections: Set<String> = [
         "а", "о", "э", "эм", "эээ", "ммм", "мм", "м", "угу", "ага", "ну", "ой", "ах", "ох", "эх", "хм", "да", "нет", "так", "вот",
         "uh", "um", "uhm", "hmm", "mm", "oh", "ah", "yeah", "yes", "no", "ok", "okay", "eh", "mhm",
