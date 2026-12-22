@@ -578,10 +578,7 @@ struct TenderDetailView: View {
         }
     }
 
-    private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] {
-        let key = "acceptance.\(center.object(of: t)?.uuidString ?? (store.inObject ? store.activeProjectID?.uuidString ?? "loose" : "loose"))"
-        return UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
-    }
+    private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] { store.acceptanceChecks(of: center.object(of: t)) }
 
     /// Пункты для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
     private func acceptanceSent(_ t: Tender) -> [AcceptanceItem] { AcceptanceMeasure.sendable(acceptanceChecks(t).compactMap(\.item)) }
