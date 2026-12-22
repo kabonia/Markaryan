@@ -45,7 +45,7 @@ enum AppGuide {
         "scanRoom": "scan", "roomByPhotos": "photoRoom", "houseOutside": "house", "houseFromRooms": "houseRooms", "wholeFlat": "apartment",
         "ruler": "ar", "designPhoto": "design", "tryFinish": "finish", "movie": "walk", "clientVideo": "reel", "item3D": "photoScan",
         "networks": "engineering", "price": "fullEstimate", "estimateDocs": "docs", "metalEstimate": "metal", "designPrice": "market",
-        "shopping": "purchase", "barcode": "purchase", "receipts": "receipt", "countPhoto": "count", "comparePlan": "lidarAcceptance",
+        "shopping": "purchase", "receipts": "receipt", "countPhoto": "count", "comparePlan": "lidarAcceptance",
         "checklists": "acceptance", "repairPath": "project", "nika": "helper",
     ]
 
@@ -71,7 +71,7 @@ enum AppGuide {
         (.money, "деньги, финансы, money, finances"),
         (.works, "работы, стройка, работы на объекте, works, jobs, construction"),
         (.search, "поиск, поиск по приложению, search"),
-        (.profile, "профиль, личный кабинет, кабинет профиля, profile, my profile"),
+        (.profile, "профиль, личный кабинет, кабинет профиля, реквизиты, имя и реквизиты, profile, my profile, business details"),
         (.objects, "мои объекты, объекты, проекты, все объекты, новый объект, добавить объект, новый проект, добавить проект, другой объект, другой проект, "
             + "сменить объект, сменить проект, выбрать объект, архив, архив объектов, my projects, projects, objects, sites, new project, new object, "
             + "new site, switch project, change project, archive"),
@@ -89,8 +89,7 @@ enum AppGuide {
             + "new room, another room, add another room", studioWord: true),
         p("scan", .home, "Скан комнаты", "Room scan", "Измерить", "камерой, 2 минуты, нужен iPhone Pro",
           "скан, сканирование, снять комнату, снять комнату камерой, обмер, обмер комнаты, обмер квартиры, scan, scan room"),
-        p("ar", .home, "Рулетка", "Tape measure", "Измерить", "длина и площадь камерой",
-          "ar рулетка, линейка, площадь, измерить площадь, tape, ruler, ar tape", studioWord: true),
+        p("ar", .home, "Рулетка", "Tape measure", "Измерить", "длина и площадь камерой", "ar рулетка, линейка, tape, ruler, ar tape", studioWord: true),
         p("planPhoto", .home, "План по фото", "Plan from photo", "Измерить", "с бумаги, картинки или PDF",
           "фото плана, план с фото, план по фотографии, план из pdf, план бти, загрузить план, загрузить фото плана, снять план, распознать план, "
             + "floor plan photo, photo of a plan, photo of the plan, upload a plan, upload a floor plan, floor plan from photo"),
@@ -175,8 +174,7 @@ enum AppGuide {
           "смета квартиры, смета объекта, смета ремонта, смета по комнатам, посчитать смету, посчитать смету ремонта, сделать смету, составить смету, "
             + "make an estimate, calculate the estimate, quote", studioWord: true),
         p("purchase", .money, "Закупка", "Procurement", "", "что купить и что уже куплено",
-          "список покупок, список закупки, покупки, что купить, что нужно купить, что осталось купить, штрихкод, сканер штрихкода, shopping list, shopping, "
-            + "purchases, what to buy, barcode"),
+          "список покупок, список закупки, покупки, что купить, что нужно купить, что осталось купить, shopping list, shopping, purchases, what to buy"),
         p("receipt", .money, "Чеки", "Receipts", "", "фото чека — и трата записана", "фото чека, снять чек, добавить чек, scan a receipt, add a receipt"),
         p("payments", .money, "Платежи", "Payments", "", "кому, сколько и когда",
           "оплаты, оплата, график платежей, следующий платеж, ближайший платеж, когда следующий платеж, когда платить, кому платить, payment schedule, next payment"),
@@ -242,7 +240,9 @@ enum AppGuide {
     private static let search: [Place] = [
         p("allFunctions", .search, "Все функции", "All features", "", "каталог с ценами и роликами",
           "функции, что умеет приложение, возможности приложения, каталог функций, список функций, features, all functions, what can the app do"),
+        p("area", .search, "Площадь", "Area", "Инструменты", "обвести пол или стену камерой", "измерить площадь, площадь камерой, measure area, measure the area", studioWord: true),
         p("level", .search, "Уровень", "Level", "Инструменты", "ровность пола и стен", "ровность, ровность пола, ровность стен, строительный уровень, spirit level", studioWord: true),
+        p("barcode", .search, "Штрихкод", "Barcode", "Инструменты", "отметить покупку в магазине", "сканер штрихкода, сканировать штрихкод, barcode scanner, scan a barcode"),
     ]
 
     private static let profile: [Place] = [
@@ -378,6 +378,8 @@ extension AppGuide {
     private static let forms: [String: String] = [
         "объекты": "многообъектов", "объектов": "многообъектов", "проекты": "многообъектов", "проектов": "многообъектов",
         "objects": "многообъектов", "projects": "многообъектов", "sites": "многообъектов",
+        // «Домой» — на главную, а «дом» в открытой студии — о самой студии.
+        "домой": "главная",
         "найди": "найти", "найдите": "найти", "поищи": "найти", "ищу": "найти", "подбери": "подобрать", "проверь": "проверить", "проверьте": "проверить",
         "сравни": "сравнить", "сравните": "сравнить", "сверь": "сверить", "сверка": "сверить", "добавь": "добавить", "создай": "добавить", "создать": "добавить",
         "заведи": "добавить", "завести": "добавить", "нарисуй": "нарисовать", "начерти": "нарисовать", "начертить": "нарисовать", "посчитай": "посчитать",
@@ -415,6 +417,12 @@ extension AppGuide {
         case money(String)
         /// Окно выбора города.
         case city
+        /// Рулетка сразу в режиме «Площадь».
+        case area
+        /// Разговор с Никой — поверх открытого экрана.
+        case nika
+        /// Место внутри другого: открываем то («Штрихкод» — в «Закупке»).
+        case inside(String)
         /// Своего входа снаружи нет — открываем вкладку, где место лежит.
         case tab(AssistantTab)
     }
@@ -423,44 +431,53 @@ extension AppGuide {
         switch id {
         case "photoRoom", "parcel", "houseRooms", "apartment", "project", "studio", "roomDesign", "design", "finish", "facade", "materials", "live360",
              "walk", "reel", "engineering", "receipt", "fullEstimate", "houseEstimate", "metal", "docs", "quoteCheck", "calculators", "count",
-             "roomMaterials", "market", "acceptance", "lidarAcceptance", "siri", "helper", "scan", "house", "ar", "photoScan":
+             "roomMaterials", "market", "acceptance", "lidarAcceptance", "siri", "scan", "house", "ar", "photoScan":
             return .feature(id)
-        // Съёмка панорамы — в «Скане предметов и участка».
-        case "panorama": return .feature("photoScan")
+        case "panorama": return .inside("photoScan")
+        case "barcode": return .inside("purchase")
+        case "area": return .area
+        case "helper": return .nika
         case "planPhoto": return .feature("maket.planPhoto")
         case "roomBySize": return .feature("maket.manual")
         case "example": return .feature("maket.demo")
-        case "allFunctions", "level": return .feature("maket.search")
         case "estimate", "payments", "spending": return .money(id)
         case "purchase": return .money("shopping")
         case "city": return .city
+        case "joinByCode": return .tab(.objects)
         default: return .tab(place(id)?.tab ?? .home)
+        }
+    }
+
+    /// Экран, в котором лежит место без своего входа: «Работы» у «Графика», «Закупка» у «Штрихкода». nil — откроется само место.
+    static func around(_ id: String) -> (ru: String, en: String)? {
+        switch door(id) {
+        case .tab(let tab): return name(tab)
+        case .inside(let other): return place(other).map { ($0.ru, $0.en) }
+        default: return nil
         }
     }
 
     /// «Открываю «Смету»»; своего входа нет — честно, куда попадём: «Открываю «Работы» — там «График»».
     static func title(_ id: String, english: Bool) -> String {
         guard let place = place(id) else { return english ? "Opening \(id)" : "Открываю «\(id)»" }
-        if case .tab(let tab) = door(id) {
-            let where_ = name(tab)
-            return english ? "Opening \(where_.en) — “\(place.en)” is there" : "Открываю «\(where_.ru)» — там «\(place.ru)»"
-        }
-        return english ? "Opening \(place.en)" : "Открываю «\(accusative(place.ru))»"
+        guard let around = around(id) else { return english ? "Opening \(place.en)" : "Открываю «\(accusative(place.ru))»" }
+        return english ? "Opening \(around.en) — “\(place.en)” is there" : "Открываю «\(accusative(around.ru))» — там «\(place.ru)»"
     }
 
-    /// Имя в винительном падеже: «Смету», «Готовую комнату», «3D‑студию». Имя‑фразу («По размерам», «Проверить смету мастера»)
-    /// не склоняем.
+    /// Имя в винительном падеже: «Смету», «Готовую комнату», «3D‑студию», «Кухню‑гостиную». Имя‑фразу («По размерам», «Проверить
+    /// смету мастера») не склоняем.
     static func accusative(_ name: String) -> String {
+        func bend(_ word: String) -> String {
+            if word.hasSuffix("ая") { return word.dropLast(2) + "ую" }
+            if word.hasSuffix("я") { return word.dropLast() + "ю" }
+            return word.hasSuffix("а") ? word.dropLast() + "у" : word
+        }
         var words = name.components(separatedBy: " ")
         guard let first = words.first, first.count > 3, !kept.contains(first) else { return name }
-        if first.hasSuffix("ая"), words.count > 1 {
-            words[0] = first.dropLast(2) + "ую"
-            if words[1].hasSuffix("а") { words[1] = words[1].dropLast() + "у" }
-        } else if first.hasSuffix("ия") {
-            words[0] = first.dropLast() + "ю"
-        } else if first.hasSuffix("а") {
-            words[0] = first.dropLast() + "у"
-        }
+        let hyphen: Character = first.contains("‑") ? "‑" : "-"
+        words[0] = first.split(separator: hyphen, omittingEmptySubsequences: false).map { bend(String($0)) }.joined(separator: String(hyphen))
+        // «Готовая комната»: у прилагательного меняется и его слово.
+        if first.hasSuffix("ая"), words.count > 1 { words[1] = bend(words[1]) }
         return words.joined(separator: " ")
     }
 
@@ -529,7 +546,12 @@ extension AppGuide {
         }
         switch door(id) {
         case .tab(let tab): open(tab, in: store)
+        case .inside(let other): return open(other, in: store)
         case .city: store.showRegionPicker = true
+        case .area:
+            store.arStartsWithArea = true
+            store.showAR = true
+        case .nika: AssistantBus.shared.listen()
         case .money(let section): MoneyHubSection(rawValue: section)?.open(in: store)
         case .feature(let feature): self.feature(feature, in: store)
         }

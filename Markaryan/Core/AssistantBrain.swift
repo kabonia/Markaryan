@@ -777,7 +777,7 @@ enum AssistantToolCatalog {
 
     // Описания короткие: сервер оставляет от описания инструмента 400 знаков, от аргумента — 240, а весь каталог вместе с
     // инструментами экрана — 14 000 (`AssistantLimits`): что не поместилось, Ника не увидит.
-    static let room = "string? — комната («спальня»); нет — текущая"
+    static let room = "string? — комната; нет — текущая"
     static let itemName = "string — предмет, как его назвал человек: «ковёр», «большой шкаф»"
     static let itemNameOptional = "string? — предмет; нет — выбранный"
     static let roomParts = "string? — dims (размеры), design (дизайн), estimate (смета), works (работы), photos (фото)"
@@ -810,7 +810,7 @@ enum AssistantToolCatalog {
             for name in list {
                 if tail.isEmpty, text.count + name.count + 2 <= AssistantLimits.toolDescription { text += " \(name);" } else { tail.append(name) }
             }
-            let place = "string — название" + (tail.isEmpty ? " из списка" : " из описания или: " + tail.joined(separator: "; "))
+            let place = "string — название" + (tail.isEmpty ? " из списка" : "; ещё есть: " + tail.joined(separator: "; "))
             return AssistantTool(group.tool, String(text.dropLast()), args: ["place": place])
         }
     }
@@ -828,14 +828,14 @@ enum AssistantToolCatalog {
                           args: ["project": "string? — комната; нет — текущая", "mode": "string? — plan (план), inside (3D внутри), outside (вид снаружи)"]),
             AssistantTool("global.scan", "Снять камерой",
                           args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка: длина и площадь), photo (3D‑копия предмета, кучи, двора)"]),
-            AssistantTool("global.calculator", "Открыть строительный калькулятор и подставить названные величины",
+            AssistantTool("global.calculator", "Открыть калькулятор и подставить названные величины",
                           args: ["kind": "string — \(calculators)",
                                  "area": "number? — площадь, м²", "length": "number? — длина, м",
                                  "width": "number? — ширина, м (у ленточного фундамента — мм)",
                                  "height": "number? — высота, м (у ленточного фундамента — мм)",
                                  "thickness": "number? — толщина, мм", "count": "int? — количество, шт.", "layers": "int? — число слоёв",
                                  "diameter": "number? — диаметр, мм", "perimeter": "number? — периметр, м", "angle": "number? — уклон кровли, градусы", "volume": "number? — объём, м³"]),
-            AssistantTool("global.openDemo", "Открыть бесплатный пример проекта «Дом в соснах»"),
+            AssistantTool("global.openDemo", "Открыть пример «Дом в соснах»"),
             AssistantTool("global.budget", "Задать бюджет ремонта", args: ["amount": "number — сумма, рубли"]),
             AssistantTool("global.spend", "Записать трату в бюджет объекта",
                           args: ["amount": "number — сумма, рубли", "item": "string? — на что: плитка, кровля, фундамент, доставка…"]),
@@ -843,14 +843,15 @@ enum AssistantToolCatalog {
             AssistantTool("global.note", "Записать в журнал объекта", args: ["text": "string — текст записи"]),
             AssistantTool("global.objectKind", "Запомнить тип объекта",
                           args: ["kind": "string — apartment (квартира), house (дом), premises (помещение)", "floor": "int? — этаж"]),
-            AssistantTool("global.contact", "Позвонить или написать человеку из команды объекта (звонок — после подтверждения на экране)",
+            AssistantTool("global.contact", "Показать, кому позвонить или написать из команды объекта: нажмёт человек сам",
                           args: ["role": "string? — foreman (прораб), designer (дизайнер), management (управляющая компания), supplier, store, brigade, master",
                                  "trade": "string? — electrician, plumber, tiler, painter, plasterer, drywall, floorer, carpenter, roofer, mason, concrete, windows, doors, heating, furniture, cleaning, facade, demolition",
                                  "message": "bool? — написать, а не позвонить"]),
-            AssistantTool("global.stores", "Найти строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
-            AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать живого оператора"]),
-            AssistantTool("global.tour", "Экскурсия по приложению: что где и как этим пользоваться"),
-            AssistantTool("global.cancel", "Остановить текущее действие помощника"),
+            AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
+            AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
+            AssistantTool("global.tour", "Экскурсия по приложению"),
+            // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
+            AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
     }
 
@@ -872,20 +873,20 @@ enum AssistantToolCatalog {
         AssistantTool("studio.undo", "Отменить последнее действие"),
         AssistantTool("studio.redo", "Вернуть отменённое"),
         AssistantTool("studio.measure", "Включить рулетку"),
-        AssistantTool("studio.render", "Сделать фотореалистичный рендер текущего вида"),
-        AssistantTool("studio.walk", "Начать прогулку по проекту"),
-        AssistantTool("studio.cineTour", "Снять видеоролик прогулки по проекту"),
+        AssistantTool("studio.render", "Сделать рендер текущего вида"),
+        AssistantTool("studio.walk", "Начать прогулку"),
+        AssistantTool("studio.cineTour", "Снять видеоролик прогулки"),
         AssistantTool("studio.removeItem", "Убрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.selectItem", "Выбрать предмет по названию", args: ["name": itemName, "room": room]),
         AssistantTool("studio.moveItem", "Сдвинуть предмет: в сторону, на расстояние или к чему‑то",
                       args: ["name": itemNameOptional,
                              "direction": "string? — left, right, forward, back, center (в середину комнаты), wall (спиной к стене)",
-                             "meters": "number? — на сколько, метры",
+                             "meters": "number? — на сколько, м",
                              "toward": "string? — к чему: окно, дверь, стена, угол или название другого предмета"]),
         AssistantTool("studio.rotateItem", "Повернуть предмет", args: ["name": itemNameOptional, "degrees": "number? — градусы, плюс — по часовой; нет — 90"]),
         AssistantTool("studio.resizeItem", "Задать новые размеры предмета (итоговые, а не «на сколько»)",
-                      args: ["name": itemNameOptional, "width": "number? — ширина, метры", "depth": "number? — глубина, метры",
-                             "height": "number? — высота, метры"]),
+                      args: ["name": itemNameOptional, "width": "number? — ширина, м", "depth": "number? — глубина, м",
+                             "height": "number? — высота, м"]),
         AssistantTool("studio.recolorItem", "Перекрасить предмет", args: ["name": itemNameOptional, "color": "string — цвет словом («серый», «тёмно‑синий») или #RRGGBB"]),
         AssistantTool("studio.replaceItem", "Заменить предмет другим из каталога",
                       args: ["name": itemName, "kind": "string — на что: «круглый стол», «угловой диван», «кресло»"]),
@@ -893,27 +894,27 @@ enum AssistantToolCatalog {
                       args: ["room": room, "axis": "string? — x, y, along (вдоль длинной стороны), across (поперёк); нет — поперёк длинной стороны",
                              "at": "number? — где: доля 0…1 по комнате; нет — посередине"]),
         AssistantTool("studio.removeWall", "Убрать стену или перегородку", args: ["room": room, "number": "int? — номер стены; нет — выбранная"]),
-        AssistantTool("studio.setWallLength", "Задать длину стены", args: ["room": room, "number": "int — номер стены", "meters": "number — длина, метры"]),
-        AssistantTool("studio.setCeilingHeight", "Задать высоту потолка", args: ["room": room, "meters": "number — высота, метры"]),
+        AssistantTool("studio.setWallLength", "Задать длину стены", args: ["room": room, "number": "int — номер стены", "meters": "number — длина, м"]),
+        AssistantTool("studio.setCeilingHeight", "Задать высоту потолка", args: ["room": room, "meters": "number — высота, м"]),
         AssistantTool("studio.addOpening", "Добавить дверь, окно, арку или проём",
                       args: ["kind": "string — door, window, arch, opening", "room": room, "wall": "int? — номер стены; нет — подходящая",
-                             "width": "number? — ширина, метры"]),
+                             "width": "number? — ширина, м"]),
         AssistantTool("studio.removeOpening", "Убрать дверь, окно, арку или проём",
                       args: ["kind": "string? — door, window, arch, opening", "room": room, "wall": "int? — номер стены"]),
         AssistantTool("studio.listItems", "Назвать, что стоит в комнате", args: ["room": room]),
-        AssistantTool("studio.listDetails", "Назвать детали помещения, которые нашёл скан: короба, балки, ниши, радиаторы…", args: ["room": room]),
-        AssistantTool("studio.open", "Открыть в студии: смету, «Вид и привязки» (настройки студии), вкладку листа, поделиться, ИИ‑дизайн, снимок, камеру",
+        AssistantTool("studio.listDetails", "Назвать, что нашёл скан: короба, балки, ниши, радиаторы…", args: ["room": room]),
+        AssistantTool("studio.open", "Открыть в студии: смету, «Вид и привязки» (настройки), лист, отправку, ИИ‑дизайн, снимок, камеру",
                       args: ["what": "string — estimate (смета), settings (вид и привязки), sheet-furniture (каталог), sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, share-plan (чертежи), fit, ai-design, draft, hd, 360, camera-eye, object-size"]),
         AssistantTool("studio.viewPref", "Вид и привязки: включить или выключить",
                       args: ["pref": "string — snapWalls (привязка к стенам), snapObjects (к предметам), snapGrid (к сетке), lockWalls (закрепить стены), hideFurniture (скрыть мебель), dimsInside (размеры внутри), dimsOutside (размеры снаружи)",
-                             "on": "bool — true — включить, false — выключить"]),
-        AssistantTool("studio.units", "Единицы размеров в студии", args: ["units": "string — cm (сантиметры), m (метры), mm (миллиметры)"]),
+                             "on": "bool — включить или выключить"]),
+        AssistantTool("studio.units", "Единицы размеров в студии", args: ["units": "string — cm, m, mm"]),
         AssistantTool("studio.mirrorItem", "Отразить предмет зеркально", args: ["name": itemNameOptional]),
         AssistantTool("studio.elevateItem", "Поднять или опустить предмет: высота над полом",
-                      args: ["name": itemNameOptional, "meters": "number — итоговая высота низа над полом, метры; 0 — на пол"]),
+                      args: ["name": itemNameOptional, "meters": "number — итоговая высота низа над полом, м; 0 — на пол"]),
         AssistantTool("studio.renameRoom", "Переименовать комнату", args: ["room": room, "name": "string — новое название: «Детская»"]),
-        AssistantTool("studio.addRoom", "Добавить прямоугольную комнату рядом с остальными",
-                      args: ["name": "string? — название", "width": "number? — ширина, метры", "depth": "number? — длина, метры"]),
+        AssistantTool("studio.addRoom", "Добавить комнату рядом с остальными",
+                      args: ["name": "string? — название", "width": "number? — ширина, м", "depth": "number? — длина, м"]),
         AssistantTool("studio.deleteRoom", "Удалить комнату (можно отменить)", args: ["room": room]),
         AssistantTool("studio.searchCatalog", "Найти мебель в каталоге студии", args: ["query": "string — что искать: «диван», «торшер»"]),
         AssistantTool("studio.aspect", "Формат кадра для снимка", args: ["aspect": "string — 4:3, 16:9, 9:16"]),

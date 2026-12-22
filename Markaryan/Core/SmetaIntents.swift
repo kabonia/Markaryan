@@ -494,7 +494,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
                 ? "Кредиты закончились. Пополнить можно в приложении: справа вверху «Кредиты».".tr
                 : refusal.message
         }
-        if case .noServer? = error as? AssistantClientError { return "Умный помощник сейчас недоступен. Попробуйте позже.".tr }
+        if case .noServer? = error as? AssistantClientError { return "ИИ временно недоступен. Попробуйте позже.".tr }
         return "Не получилось связаться с сервером. Проверьте интернет и попробуйте ещё раз.".tr
     }
 }

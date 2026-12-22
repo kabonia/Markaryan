@@ -94,7 +94,7 @@ one("приёмка по лидару", .openFeature("lidarAcceptance"), closed)
 one("сверить комнату с проектом", .openFeature("lidarAcceptance"), closed)
 one("сделай видео для клиента", .openFeature("reel"), closed)
 one("сделай ролик для клиента", .openFeature("reel"), closed)
-one("сканировать штрихкод", .openFeature("purchase"), closed)
+one("сканировать штрихкод", .openFeature("barcode"), closed)
 one("список покупок", .openFeature("purchase"), closed)
 one("сири и виджеты", .openFeature("siri"), closed)
 one("дизайн по фото", .openFeature("design"), closed)
@@ -155,6 +155,7 @@ one("измерь стену", .scan(.ar), closed)
 one("3D по фото предмета", .scan(.photo), closed)
 one("объем кучи песка", .scan(.photo), closed)
 one("скан предметов и участка", .scan(.photo), closed)
+check(plan("рулетка").steps.first?.title == "Открываю «Рулетку»" && plan("скан предмета").steps.first?.title == "Открываю «3D‑копию предмета»", "names are the same as on the tiles")
 one("отсканируй кучу песка", .scan(.photo), closed)
 one("отсканируй участок", .scan(.photo), closed)
 one("отсканируй двор", .scan(.photo), closed)
@@ -715,7 +716,7 @@ one("поверни влево на 45", studio(.rotateSelected(degrees: -45)), 
 one("разверни на сто восемьдесят градусов", studio(.rotateSelected(degrees: 180)), a1Open)
 one("поверни на 30 градусов против часовой стрелки", studio(.rotateSelected(degrees: -30)), a1Open)
 expect("поставь кровать в спальне и разверни её на 90", [studio(.add(kind: "bed", room: "Спальня", near: nil)), studio(.rotateSelected(degrees: 90))], a1Open)
-expect("поверни на 90", [.openStudio(project: nil, mode: .plan), studio(.rotateSelected(degrees: 90))], a1Closed)
+expect("поверни диван на 90", [.openStudio(project: nil, mode: .plan), studio(.rotateItem(name: "диван", degrees: 90))], a1Closed)
 expect("дублируй и поверни на 90", [studio(.duplicateSelected), studio(.rotateSelected(degrees: 90))], a1Open)
 
 // Отделка: материал + поверхность + комната
@@ -1076,7 +1077,10 @@ opens("drawRoom", ["нарисуй комнату", "нарисовать пла
 opens("outlineFloor", ["обведи пол камерой"])
 opens("readyRoom", ["готовая комната", "шаблоны комнат"])
 opens("scan", ["сними комнату", "скан", "обмер квартиры"])
-opens("ar", ["рулетка", "измерь площадь"])
+opens("ar", ["рулетка", "открой рулетку"])
+opens("area", ["измерь площадь", "площадь"])
+opens("barcode", ["штрихкод", "сканер штрихкода"])
+opens("purchase", ["найди товар по штрихкоду"])
 opens("house", ["дом снаружи"])
 opens("objectMap", ["макет", "макет объекта", "открой макет квартиры"])
 opens("project", ["путь ремонта", "этапы", "что делать дальше"])
@@ -1141,7 +1145,8 @@ expect("фото кухни", [.openRoom("Кухня", part: .photos)], flat)
 expect("замечания по кухне", [.openRoom("Кухня", part: .works)], flat)
 expect("покажи кухню в 3D", [.openStudio(project: "Кухня", mode: .inside)], flat)
 expect("открой кухню и поставь стол", [.openStudio(project: "Кухня", mode: .plan), studio(.add(kind: "table", room: nil, near: nil))], flat)
-check(plan("смета кухни", flat).steps.first?.title == "Открываю «Кухня»: смета", "room page title")
+check(plan("смета кухни", flat).steps.first?.title == "Открываю «Кухню»: смета" && plan("открой гостиную", flat).steps.first?.title == "Открываю «Гостиную»"
+      && plan("покажи спальню в 3D", flat).steps.first?.title == "Открываю «Спальню» (3D)", "room page title")
 // Комнат ещё нет: ввести размеры своей, а не дополнять пример «Дом в соснах»; есть — рядом с остальными, в студии.
 expect("добавь комнату 3 на 4", [.openFeature("roomBySize")], closed)
 expect("добавь комнату 3 на 4", [.openStudio(project: nil, mode: .plan), studio(.addRoom(name: nil, width: 3, depth: 4))], flat)
@@ -1164,17 +1169,19 @@ isAsk("close the estimate", english)
 expect("закрой каталог", [studio(.open("sheet-close"))], flatStudio)
 for phrase in ["закрой смету", "закрой студию"] { isAsk(phrase, flatStudio) }
 // Закрыть одно и открыть другое — открываем другое; «выйди на главную» — на «Дом».
-opens("estimate", ["закрой всё и открой смету", "закрой это и открой смету", "спасибо, открой смету", "вернись к смете"])
+opens("estimate", ["закрой всё и открой смету", "закрой это и открой смету", "спасибо, открой смету", "ладно, теперь открой смету", "вернись к смете"])
 opens("schedule", ["закрой смету и открой график работ"])
 opens("acceptance", ["хватит, открой приёмку"])
 tab(.money, ["закрой студию и открой деньги", "всё, открой деньги"], flatStudio)
 tab(.home, ["выйди на главную", "выйди из студии на главную"], flatStudio)
 
 // Экран под разговором не теряем: в открытой студии «дом» и «комнаты» её не закрывают, «в 3D» — вид, а не вкладка «Дом».
-for phrase in ["дом", "открой дом", "покажи дом", "открой комнату"] { isAsk(phrase, flatStudio) }
+for phrase in ["дом", "открой дом", "покажи дом", "открой комнату", "назад"] { isAsk(phrase, flatStudio) }
 expect("покажи дом в 3D", [studio(.mode(.inside))], flatStudio)
 expect("покажи дом в 3D", [.openStudio(project: nil, mode: .inside)], flat)
 expect("комнаты", [studio(.open("sheet-rooms"))], flatStudio)
+// Закрытую студию не открываем ради правки, которой нет, и предмета, который не выбран.
+for phrase in ["верни", "верни как было", "верни где я был", "развернись", "поверни на 90", "удали это", "дублируй"] { isAsk(phrase, flat) }
 // «Ника» — зовут, а не просят открыть; комната одна — открываем её.
 for phrase in ["Ника", "открой Нику"] { isAsk(phrase, flat) }
 expect("открой комнату", [.openTab(.home)], flat)

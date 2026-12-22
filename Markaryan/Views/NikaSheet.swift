@@ -287,7 +287,6 @@ private struct NikaRoundButton: View {
 
 private struct NikaHomeContent: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
-    @ObservedObject private var billing = BillingCenter.shared
 
     private struct Suggestion: Identifiable {
         let id: Int
@@ -297,15 +296,11 @@ private struct NikaHomeContent: View {
         var ai = false
     }
 
+    /// Вопросы — по тому, что в объекте есть, а новому человеку — с чего начать (`NikaFacts`).
     private var suggestions: [Suggestion] {
-        let price = billing.me?.prices["imageEdit"] ?? 4
-        let lighter = model.focusTitle.map { String(format: "%@ — посветлее".tr, $0) } ?? "Отделка посветлее".tr
-        return [
-            Suggestion(id: 0, icon: "calendar", text: "Что сегодня на объекте?".tr),
-            Suggestion(id: 1, icon: "truck.box", text: "Когда ближайшая доставка?".tr),
-            Suggestion(id: 2, icon: "banknote", text: "Сколько осталось заплатить?".tr),
-            Suggestion(id: 3, icon: "sparkles", text: lighter, note: String(format: "с ИИ · %lld кр.".tr, price), ai: true)
-        ]
+        AssistantKnowledge.questions(HelperCenter.shared.store, room: AssistantBus.shared.studioRoom).enumerated().map { index, question in
+            Suggestion(id: index, icon: question.symbol, text: question.title { $0.tr })
+        }
     }
 
     var body: some View {

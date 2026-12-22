@@ -348,9 +348,17 @@ extension NikaFacts {
     }
 
     /// Готовые вопросы для «Чем помочь?» — по тому, что у человека есть.
+    /// - Parameter room: название комнаты, если открыта её страница или студия на ней.
     static func questions(_ store: AppStore?, room: String? = nil) -> [ReadyQuestion] {
         guard let store else { return NikaFacts().questions() }
-        return NikaFacts(store: store).questions(room: room)
+        // Экран спрашивает при каждой перерисовке, а закупка читается с диска: одни и те же вопросы держим пять секунд.
+        let key = "\(store.activeProjectID?.uuidString ?? "")|\(room ?? "")"
+        if let ready, ready.key == key, abs(ready.at.timeIntervalSinceNow) < 5 { return ready.list }
+        let list = NikaFacts(store: store).questions(room: room)
+        ready = (key, Date(), list)
+        return list
     }
+
+    private static var ready: (key: String, at: Date, list: [ReadyQuestion])?
 }
 #endif

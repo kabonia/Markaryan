@@ -129,22 +129,25 @@ enum NikaCall {
 // MARK: - «Открыла приёмку»
 
 extension AppGuide {
-    /// Что сделала Ника — для плашки: «Открыла приёмку», «Открыл «Проверить смету мастера»», «Вот: Гостиная». nil — команда не об
-    /// экране: у трат, задач и правок студии свой итог.
+    /// «Открыла приёмку», «Открыл «Проверить смету мастера»» — имя места (русский ключ) словами.
+    static func opened(_ ru: String, male: Bool, tr: (String) -> String) -> String {
+        let shown = tr(ru)
+        guard shown == ru else { return tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: shown) }
+        let verb = male ? "Открыл" : "Открыла"
+        guard !isPhrase(ru) else { return "\(verb) «\(ru)»" }
+        let name = accusative(ru)
+        // «Siri», «3D», «Ника» — имена: остаются с большой буквы.
+        let keep = ru.hasPrefix("Siri") || ru.hasPrefix("3D") || ru == "Ника"
+        return "\(verb) " + (keep ? name : name.prefix(1).lowercased() + name.dropFirst())
+    }
+
+    /// Что сделала Ника — для плашки: «Открыла приёмку», «Вот: Гостиная»; у места без своего входа — то, что открылось на самом
+    /// деле: «Открыла работы». nil — команда не об экране: у трат, задач и правок студии свой итог.
     static func opened(_ command: AssistantCommand, male: Bool, tr: (String) -> String) -> String? {
-        func text(_ ru: String) -> String {
-            let shown = tr(ru)
-            guard shown == ru else { return tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: shown) }
-            let verb = male ? "Открыл" : "Открыла"
-            guard !isPhrase(ru) else { return "\(verb) «\(ru)»" }
-            let name = accusative(ru)
-            // «Siri», «3D», «Ника» — имена: остаются с большой буквы.
-            let keep = ru.hasPrefix("Siri") || ru.hasPrefix("3D") || ru == "Ника"
-            return "\(verb) " + (keep ? name : name.prefix(1).lowercased() + name.dropFirst())
-        }
+        func text(_ ru: String) -> String { opened(ru, male: male, tr: tr) }
         switch command {
         case .openTab(let tab): return text(name(tab).ru)
-        case .openFeature(let id): return place(id).map { text($0.ru) }
+        case .openFeature(let id): return place(id).map { text(around(id)?.ru ?? $0.ru) }
         case .openRoom(let room, _): return tr("Вот: %@").replacingOccurrences(of: "%@", with: AssistantVocabulary.roomTitle(room) ?? room)
         case .openStudio: return text("3D‑студия")
         case .openDemo: return tr("Вот: %@").replacingOccurrences(of: "%@", with: tr("Дом в соснах"))

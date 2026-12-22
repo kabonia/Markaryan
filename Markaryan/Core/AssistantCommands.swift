@@ -328,6 +328,9 @@ enum AssistantParser {
         }
         var commands = groups.flatMap { $0.result.commands }
         let confidence = groups.map { $0.result.confidence }.min() ?? 0.3
+        // «Верни», «развернись», «удали это» при закрытой студии: ни правок, ни выбранного предмета в ней нет — ради этого её не
+        // открываем, чтобы человек не потерял экран.
+        if !context.studioOpen, let first = commands.first, AssistantRules.needsOpenStudio(first) { return single(.ask(clean), 0.3) }
         commands = AssistantRules.finish(commands, context)
         let steps = commands.map { AssistantStep(command: $0, title: AssistantTitles.title($0, en: en, imperial: imperial)) }
         return AssistantPlan(said: clean, steps: steps, confidence: confidence)
@@ -358,6 +361,15 @@ extension AssistantRules {
     static let deleteDeterminers: Set<String> = ["the", "a", "an", "this", "that", "my", "our", "your", "его", "ее", "их", "этот", "эту", "это",
                                                  "этого", "этой", "мой", "мою", "моего", "моей", "наш", "нашу", "нашего", "нашей", "твой",
                                                  "твою", "твоего", "твоей", "той", "того"]
+
+    /// Команда о последней правке или о выбранном предмете: в закрытой студии нет ни того ни другого.
+    static func needsOpenStudio(_ command: AssistantCommand) -> Bool {
+        guard case .studio(let step) = command else { return false }
+        switch step {
+        case .undo, .redo, .deleteSelected, .duplicateSelected, .rotateSelected: return true
+        default: return false
+        }
+    }
 
     static func deletes(_ w: AssistantWords) -> Bool {
         if w.t.contains(where: { deleteWords.contains($0) || $0.hasPrefix("демонтир") }) { return true }
@@ -457,8 +469,8 @@ private enum AssistantText {
         "please", "can you", "could you", "would you", "i want to", "i'd like to", "i would like to", "let's", "lets",
         "hey", "ok", "okay", "pls", "i want", "for me", "ой", "вообще", "ка",
     ]
-    /// Частицы в начале фразы, которые ничего не меняют: «а покажи…», «и сколько…», «ой нет, отмена».
-    static let leading: Set<String> = ["а", "и", "ой", "вот", "ну", "ах", "so", "and", "oh", ","]
+    /// Слова в начале фразы, которые ничего не меняют: «а покажи…», «и сколько…», «ой нет, отмена», «спасибо, теперь открой смету».
+    static let leading: Set<String> = ["а", "и", "ой", "вот", "ну", "ах", "спасибо", "ладно", "хорошо", "отлично", "теперь", "тогда", "so", "and", "oh", "thanks", "now", ","]
 
     /// Частые ошибки распознавания речи и слитные написания.
     static let slips: [String: String] = [
@@ -1245,7 +1257,7 @@ private enum AssistantRules {
         // Слово было о студии («поделиться», «окна и двери»), но она его не поняла — тогда это место приложения. Кроме «дома» и
         // «комнат»: студия закрылась бы, и человек потерял бы своё место.
         if let place = place(w, ctx, studio: false), !(state.studioActive && place == .openTab(.home)) { return done(place, 0.9) }
-        if isBack(w) { return done(.openTab(.home), 0.9) }
+        if isBack(w), !state.studioActive { return done(.openTab(.home), 0.9) }
         if w.phrase("в приложении") || w.phrase("in the app"), w.has(["найд", "найт", "поищ", "где", "find", "search", "where"]) { return done(.openTab(.search), 0.85) }
         if let id = featureB(w) ?? listed(w) { return done(.openFeature(id), 0.85) }
         return nil
@@ -3244,13 +3256,13 @@ enum AssistantTitles {
         case .openFeature(let id): return AppGuide.title(id, english: en)
         case .openRoom(let name, let part):
             let base: String
-            if let forms = roomForms[name] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" } else { base = en ? "Opening “\(name)”" : "Открываю «\(name)»" }
+            if let forms = roomForms[name] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" } else { base = en ? "Opening “\(name)”" : "Открываю «\(AppGuide.accusative(name))»" }
             guard let part, let words = partNames[part] else { return base }
             return base + ": " + (en ? words.1 : words.0)
         case .openStudio(let project, let mode):
             var base: String
             if let project, let forms = roomForms[project] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" }
-            else if let project { base = en ? "Opening “\(project)”" : "Открываю «\(project)»" }
+            else if let project { base = en ? "Opening “\(project)”" : "Открываю «\(AppGuide.accusative(project))»" }
             else { base = en ? "Opening the 3D studio" : "Открываю 3D‑студию" }
             if let mode, project != nil || mode != .inside { base += en ? " (\(modeName(mode, en: en)))" : " (\(modeName(mode, en: en)))" }
             return base
@@ -3259,8 +3271,8 @@ enum AssistantTitles {
             switch scan {
             case .room: return en ? "Starting a room scan" : "Запускаю скан комнаты"
             case .house: return en ? "Starting the house exterior scan" : "Запускаю скан дома снаружи"
-            case .ar: return en ? "Opening the AR tape" : "Открываю AR‑рулетку"
-            case .photo: return en ? "Opening the object and yard scan" : "Открываю скан предметов и участка"
+            case .ar: return AppGuide.title("ar", english: en)
+            case .photo: return AppGuide.title("photoScan", english: en)
             }
         case .calculator(let kind, let values):
             let name = calcNames[kind] ?? (kind, kind)
