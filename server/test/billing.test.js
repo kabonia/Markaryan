@@ -193,15 +193,16 @@ test('App Store: only transactions signed by the Apple chain count; forged ones 
   const ec = (name) => sh(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', `${name}.key`]);
   ec('root'); ec('mid'); ec('leaf');
   sh(['req', '-new', '-x509', '-key', 'root.key', '-subj', '/CN=Root', '-days', '30', '-out', 'root.pem']);
-  fs.writeFileSync(path.join(dir, 'ca.ext'), 'basicConstraints=critical,CA:TRUE\n');
+  fs.writeFileSync(path.join(dir, 'ca.ext'), 'basicConstraints=critical,CA:TRUE\n1.2.840.113635.100.6.2.1=DER:05:00\n');
+  fs.writeFileSync(path.join(dir, 'leaf.ext'), 'basicConstraints=critical,CA:FALSE\n1.2.840.113635.100.6.11.1=DER:05:00\n');
   sh(['req', '-new', '-key', 'mid.key', '-subj', '/CN=Mid', '-out', 'mid.csr']);
   sh(['x509', '-req', '-in', 'mid.csr', '-CA', 'root.pem', '-CAkey', 'root.key', '-CAcreateserial', '-days', '30', '-extfile', 'ca.ext', '-out', 'mid.pem']);
   sh(['req', '-new', '-key', 'leaf.key', '-subj', '/CN=Leaf', '-out', 'leaf.csr']);
-  sh(['x509', '-req', '-in', 'leaf.csr', '-CA', 'mid.pem', '-CAkey', 'mid.key', '-CAcreateserial', '-days', '30', '-out', 'leaf.pem']);
+  sh(['x509', '-req', '-in', 'leaf.csr', '-CA', 'mid.pem', '-CAkey', 'mid.key', '-CAcreateserial', '-days', '30', '-extfile', 'leaf.ext', '-out', 'leaf.pem']);
   const der = (name) => new crypto.X509Certificate(fs.readFileSync(path.join(dir, `${name}.pem`))).raw.toString('base64');
   const root = new crypto.X509Certificate(fs.readFileSync(path.join(dir, 'root.pem')));
-  const sign = (payload, key = 'leaf') => {
-    const head = Buffer.from(JSON.stringify({ alg: 'ES256', x5c: [der('leaf'), der('mid'), der('root')] })).toString('base64url');
+  const sign = (payload, key = 'leaf', cert = 'leaf') => {
+    const head = Buffer.from(JSON.stringify({ alg: 'ES256', x5c: [der(cert), der('mid'), der('root')] })).toString('base64url');
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
     const sig = crypto.sign('sha256', Buffer.from(`${head}.${body}`), { key: fs.readFileSync(path.join(dir, `${key}.key`)), dsaEncoding: 'ieee-p1363' }).toString('base64url');
     return `${head}.${body}.${sig}`;
@@ -212,6 +213,9 @@ test('App Store: only transactions signed by the Apple chain count; forged ones 
   assert.equal(payload.transactionId, '2000001');
   assert.throws(() => payments.verifyAppleJWS(sign(tx)), /не от Apple/); // the real Apple root is required by default
   assert.throws(() => payments.verifyAppleJWS(sign(tx, 'mid'), { rootFingerprint: root.fingerprint256 }), /не сходится/);
+  // Лист той же цепочки, но выданный не для подписи покупок, — не подходит.
+  sh(['x509', '-req', '-in', 'leaf.csr', '-CA', 'mid.pem', '-CAkey', 'mid.key', '-CAcreateserial', '-days', '30', '-out', 'other.pem']);
+  assert.throws(() => payments.verifyAppleJWS(sign(tx, 'leaf', 'other'), { rootFingerprint: root.fingerprint256 }), /не от Apple/);
   billing.account(id, '7.7.7.7', { attested: true });
   assert.equal(payments.applyAppleTransaction(id, payload).status, 'ok');
   assert.equal(payments.applyAppleTransaction(id, payload).duplicate, true);
