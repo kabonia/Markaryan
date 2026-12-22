@@ -33757,7 +33757,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk video"
+            "value": "Video"
           }
         },
         "es": {
@@ -33769,7 +33769,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "漫游视频"
+            "value": "视频"
           }
         }
       }
@@ -171258,7 +171258,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show me"
+            "value": "Show"
           }
         },
         "es": {
@@ -171270,7 +171270,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始"
+            "value": "展示"
           }
         }
       }
@@ -315393,7 +315393,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Looks like a %@ — judging by the name"
+            "value": "Looks like: %@ (judging by the name)"
           }
         },
         "es": {
@@ -315416,7 +315416,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Looks like a %@: the camera saw %@"
+            "value": "Looks like: %@ (the camera saw: %@)"
           }
         },
         "es": {
@@ -315428,7 +315428,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "看起来是%@：相机看到了%@"
+            "value": "看起来是%@（相机看到：%@）"
           }
         }
       }
@@ -316970,6 +316970,420 @@
           "stringUnit": {
             "state": "translated",
             "value": "渲染图已完成——在“我的文件”中"
+          }
+        }
+      }
+    },
+    "1 вариант": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 option"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 variante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个方案"
+          }
+        }
+      }
+    },
+    "Дальше: снять фото до ремонта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: take “before” photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: fotos del «antes»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：拍装修前的照片"
+          }
+        }
+      }
+    },
+    "дальше: фото до ремонта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "next: “before” photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "siguiente: fotos del «antes»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：装修前照片"
+          }
+        }
+      }
+    },
+    "Электрика и трубы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiring and pipes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electricidad y tuberías"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电路和水管"
+          }
+        }
+      }
+    },
+    "Как снято, в 3D": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As scanned, in 3D"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tal como se escaneó, en 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描原样 3D"
+          }
+        }
+      }
+    },
+    "Презентация заказчику": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentation for the client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presentación para el cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给客户的演示文稿"
+          }
+        }
+      }
+    },
+    "Цена этого дизайна": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price of this design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio de este diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这套设计的价格"
+          }
+        }
+      }
+    },
+    "Мои рендеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mis renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的渲染图"
+          }
+        }
+      }
+    },
+    "Фасад дома": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House facade"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fachada de la casa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋外立面"
+          }
+        }
+      }
+    },
+    "Сфотографировать комнату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photograph the room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiar la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄房间"
+          }
+        }
+      }
+    },
+    "Другая комната": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他房间"
+          }
+        }
+      }
+    },
+    "Добавить образец": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a sample"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir una muestra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加样品"
+          }
+        }
+      }
+    },
+    "Новый вариант": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New option"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva variante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新方案"
+          }
+        }
+      }
+    },
+    "Размеры обновлены. Дизайн, фото и задачи на месте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurements updated. The design, photos and tasks are still here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas actualizadas. El diseño, las fotos y las tareas siguen aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸已更新。设计、照片和任务都还在。"
+          }
+        }
+      }
+    },
+    "Переснять комнату? Размеры станут новыми, а дизайн, фото и задачи останутся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan the room? The measurements will be new; the design, photos and tasks will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Volver a escanear la habitación? Las medidas serán nuevas; el diseño, las fotos y las tareas se quedan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新扫描房间？尺寸会更新，设计、照片和任务会保留。"
+          }
+        }
+      }
+    },
+    "Переедут размеры, дизайн и рендеры. Фото, задачи и замечания останутся в этом объекте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The measurements, design and renders will move. Photos, tasks and issues will stay in this project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se moverán las medidas, el diseño y los renders. Las fotos, las tareas y las observaciones se quedan en este proyecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸、设计和渲染图会一起移动。照片、任务和问题会留在此项目中。"
+          }
+        }
+      }
+    },
+    "Рендеров нет на этом iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The renders are not on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los renders no están en este iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图不在这部 iPhone 上"
+          }
+        }
+      }
+    },
+    "Отделить от остальных комнат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate from the other rooms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separar de las demás habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与其他房间分开"
           }
         }
       }
