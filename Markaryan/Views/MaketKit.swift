@@ -504,63 +504,6 @@ extension MaketStatus {
     }
 }
 
-/// Комнаты объекта в общих координатах: квартира со скана — как стоят на самом деле; отдельные комнаты — в ряд.
-struct MaketLayout {
-    struct Room: Identifiable {
-        let id: UUID
-        let name: String
-        let outline: [PlanPoint]
-        let label: PlanPoint
-        let height: Double
-    }
-
-    let rooms: [Room]
-
-    init(rooms: [Room]) { self.rooms = rooms }
-
-    init(plans: [FloorPlan]) {
-        var out: [Room] = []
-        var placed = Set<UUID>()
-        if let apartment = Apartment.group(plans).max(by: { $0.rooms.count < $1.rooms.count }), apartment.rooms.count > 1 {
-            let level = apartment.levels.first ?? 0
-            let layout = ApartmentLayout(apartment, level: level)
-            for room in layout.rooms where room.plan.outline.count >= 3 {
-                out.append(Room(id: room.id, name: room.name, outline: room.plan.outline, label: room.labelPoint,
-                                height: room.plan.ceilingHeight))
-                placed.insert(room.id)
-            }
-            // Другие этажи этого дома в ряд не выкладываем: макет — план одного этажа (первого), как на доске.
-            for room in apartment.rooms { placed.insert(room.id) }
-        }
-        // Остальные комнаты — в ряд справа, с зазором.
-        var cursor = out.flatMap(\.outline).map(\.x).max().map { $0 + 0.8 } ?? 0
-        for plan in plans.sorted(by: { $0.createdAt < $1.createdAt }) where !placed.contains(plan.id) {
-            let b = plan.bounds
-            guard b.maxX - b.minX > 0.3, b.maxY - b.minY > 0.3 else { continue }
-            let shift = PlanPoint(x: cursor - b.minX, y: -b.minY)
-            let outline = plan.outline.map { $0 + shift }
-            guard outline.count >= 3 else { continue }
-            let center = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2) + shift
-            out.append(Room(id: plan.id, name: plan.name, outline: outline, label: center, height: plan.ceilingHeight))
-            cursor += (b.maxX - b.minX) + 0.8
-        }
-        rooms = out
-    }
-
-    var isEmpty: Bool { rooms.isEmpty }
-
-    /// Площадь контура, м².
-    static func area(_ outline: [PlanPoint]) -> Double {
-        guard outline.count >= 3 else { return 0 }
-        var total = 0.0
-        for i in outline.indices {
-            let a = outline[i], b = outline[(i + 1) % outline.count]
-            total += a.x * b.y - b.x * a.y
-        }
-        return abs(total) / 2
-    }
-}
-
 /// Гипсовый макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
 /// Ярлыки комнат со статусом; касание комнаты выделяет её. Поворот — ведите пальцем по 3D.
 struct MaketModelView: View {
