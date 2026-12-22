@@ -58,6 +58,8 @@
 		C1FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */; };
 		C15E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */; };
 		C151ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift in Sources */ = {isa = PBXBuildFile; fileRef = C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */; };
+		C1C43A24B190A810F497EC91 /* Markaryan/Core/ShopPrices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C43A24B190A810F497EC91 /* Markaryan/Core/ShopPrices.swift */; };
+		C1D69F80E185A6492D7EA14E /* Markaryan/Core/ShopCompare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D69F80E185A6492D7EA14E /* Markaryan/Core/ShopCompare.swift */; };
 		C1B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */; };
 		C1BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */; };
 		C12ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */; };
@@ -553,6 +555,8 @@
 		C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/BarcodeScannerView.swift; sourceTree = "<group>"; };
 		C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ShoppingListView.swift; sourceTree = "<group>"; };
 		C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShoppingList.swift; sourceTree = "<group>"; };
+		C2C43A24B190A810F497EC91 /* Markaryan/Core/ShopPrices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShopPrices.swift; sourceTree = "<group>"; };
+		C2D69F80E185A6492D7EA14E /* Markaryan/Core/ShopCompare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ShopCompare.swift; sourceTree = "<group>"; };
 		C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AsBuiltActPDF.swift; sourceTree = "<group>"; };
 		C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AsBuiltCheckView.swift; sourceTree = "<group>"; };
 		C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AsBuiltCheck.swift; sourceTree = "<group>"; };
@@ -1376,6 +1380,8 @@
 				C2FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift */,
 				C25E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift */,
 				C251ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift */,
+				C2C43A24B190A810F497EC91 /* Markaryan/Core/ShopPrices.swift */,
+				C2D69F80E185A6492D7EA14E /* Markaryan/Core/ShopCompare.swift */,
 				C2B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift */,
 				C2BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift */,
 				C22ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift */,
@@ -1849,6 +1855,8 @@
 				C1FD1880B39668DEFC5BCDA4 /* Markaryan/Views/BarcodeScannerView.swift in Sources */,
 				C15E812F932058362E926E80 /* Markaryan/Views/ShoppingListView.swift in Sources */,
 				C151ADB9C79A2E9871FB0CD2 /* Markaryan/Core/ShoppingList.swift in Sources */,
+				C1C43A24B190A810F497EC91 /* Markaryan/Core/ShopPrices.swift in Sources */,
+				C1D69F80E185A6492D7EA14E /* Markaryan/Core/ShopCompare.swift in Sources */,
 				C1B4AA873D6ABFD8AE06E037 /* Markaryan/Views/AsBuiltActPDF.swift in Sources */,
 				C1BEC8AA287F53E603A2BA33 /* Markaryan/Views/AsBuiltCheckView.swift in Sources */,
 				C12ECF886D3EB16E2C419B9C /* Markaryan/Core/AsBuiltCheck.swift in Sources */,

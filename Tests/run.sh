@@ -95,7 +95,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
 # Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
 # платежи с удержанием и актами, бюджет и смета, статьи по типу объекта, слияние двух участников. ProjectBudgetItem и
@@ -104,8 +104,13 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanMoneyModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
 "$OUT/markaryan-money-tests"
+
+# «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ShopCompare.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+"$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"
