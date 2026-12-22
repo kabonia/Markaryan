@@ -317387,6 +317387,29 @@
           }
         }
       }
+    },
+    "Открыть стену": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开墙面"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

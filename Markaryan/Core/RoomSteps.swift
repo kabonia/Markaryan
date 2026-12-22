@@ -276,6 +276,8 @@ struct RoomButton: Equatable {
             let count = shots.isEmpty ? facts.shots : shots.count
             return RoomButton(action: .makeRenders(shots), title: title, price: .renders(count), count: count)
         }
+        // Рендеры уже делали, но файлы не здесь (они у соавтора) — ещё раз платить не зовём, но даём.
+        if renders.elsewhere { return (open, draw("Сделать рендеры: %lld")) }
         if !renders.hasPictures { return (draw("Сделать рендеры: %lld"), another) }
         if renders.outdated { return (open, draw("Обновить рендеры: %lld")) }
         if renders.isPartial { return (draw("Дорисовать недостающие: %lld", renders.missing), another) }

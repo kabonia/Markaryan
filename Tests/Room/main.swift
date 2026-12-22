@@ -165,7 +165,9 @@ same(RoomRenders(plan: reloaded).missing, [1, 2, 3], "Номера ракурс�
 same(RoomRenders(plan: living, proposal: loft), RoomRenders(), "Картинки другого варианта — по нему")
 // Запись о рендерах есть, а файлов на этом iPhone нет: их делал соавтор или их удалили в «Моих файлах».
 let four = rendered([shot(0), shot(1), shot(2), shot(3)], shots: 4)
-same(RoomRenders(plan: four, exists: { _, _ in false }), RoomRenders(), "Файлов нет — рендеров нет, а не «готово 4»")
+let away = RoomRenders(plan: four, exists: { _, _ in false })
+check(away.elsewhere && !away.hasPictures && away.ready == 0 && away.missing.isEmpty && !away.isComplete, "Файлов нет — рендеров нет, а не «готово 4»")
+check(!RoomRenders(plan: living, exists: { _, _ in false }).elsewhere && !RoomRenders(plan: four).elsewhere, "…а «рендеры не здесь» — только когда их и правда делали")
 let lost = RoomRenders(plan: four, exists: { $1.file != "2.jpg" })
 check(lost.ready == 3 && lost.absent == [2] && lost.missing == [2] && lost.isPartial, "Одного файла нет — дорисовать один")
 for (title, exact) in [("Entrance view · photoreal (gpt-image-2, proportions roughly match the scan)", false), ("Entrance view · exact 3D view", true),
@@ -187,6 +189,18 @@ paint.color = "#4E6A82"
 check(paint.colorTitle == "синий" && paint.colorWord == nil, "Код цвета — словом")
 paint.color = "тёплый белый"
 check(paint.colorTitle == nil && paint.colorWord == "тёплый белый", "Цвет словом — как прислали")
+
+// MARK: Тип комнаты
+
+var bedroom = room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), study = room("Комната 3", [(0, 0), (3, 0), (3, 3), (0, 3)])
+study.proposals = [warm, light]
+let nursery = study.retyped(.bedroom, among: [bedroom, study], at: day(8))
+check(nursery.name == "Спальня 2" && nursery.editedAt == day(8), "Тип выбрали — название свободное")
+check(nursery.proposals.allSatisfy { RoomKind.detect(plan: nursery, proposal: $0) == .bedroom } && nursery.proposals.map(\.id) == study.proposals.map(\.id), "Тип — у всех вариантов дизайна, порядок прежний")
+same(nursery.retyped(.bedroom, among: [nursery], at: day(9)).name, "Спальня 2", "Тип тот же — название не трогаем")
+same(nursery.retyped(.office, among: [bedroom, nursery]).name, "Кабинет", "Другой тип — другое название")
+bedroom.name = "Мамина"
+same(bedroom.retyped(.bedroom, among: [bedroom]).name, "Спальня", "По своему названию тип не узнать — называем по типу")
 
 // MARK: Правки сходятся, оплаченный дизайн остаётся
 
@@ -321,6 +335,8 @@ b.renders = RoomRenders(plan: rendered([shot(0), shot(1, exact: true)], shots: 3
 same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([1, 2]), title: "Дорисовать недостающие: %lld", price: .renders(2), count: 2), "Кадра нет совсем — заодно и неточный")
 b.renders = none
 check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b)?.action == .makeRenders([0, 1]), "Ни одного рендера не вышло — ещё раз, белой")
+b.renders = away
+check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b)?.action == .makeRenders([]), "Рендеры у соавтора — второй раз платить не зовём, но даём")
 b.renders = oldRenders
 check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b) == another, "Старые картинки: номеров ракурсов нет — готовое за деньги не перерисовываем")
 b.renders = RoomRenders(plan: rendered([shot(0), shot(1)], shots: 2))
@@ -610,7 +626,9 @@ check(mixed.id == object && !mixed.isGrouped && mixed.rooms.map(\.name) == ["К�
 same(wholeFlat(home, [kitchen, parlour, alone])?.rooms.count, 2, "Открыли именно квартиру — её комнаты")
 let divided = wholeFlat(home, [alone, small])!
 check(divided.id == object && divided.rooms.count == 2, "Квартиру разделили — остаются все комнаты объекта")
-check(!summary([alone, small]).rooms.isEmpty && summary([alone, small]).doors == 0, "Сводка считается и по комнатам, снятым по одной")
+func single(_ plan: FloorPlan) -> FloorPlan { var copy = plan; copy.id = UUID(); copy.apartmentID = nil; return copy }
+let apart = summary([single(kitchen), single(parlour)])
+check(apart.rooms.count == 2 && apart.doors == 2 && apart.windows == 3, "Комнаты сняты по одной — двери не общие: \(apart.doors)")
 
 let layout = flat([kitchen, parlour]).layout
 check(layout.rooms[0].fits(width: 60, height: 14, scale: 40) && !layout.rooms[0].fits(width: 140, height: 14, scale: 40), "Имя пишем, только если влезло целиком")

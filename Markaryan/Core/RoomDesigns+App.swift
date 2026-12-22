@@ -55,20 +55,24 @@ extension AppStore {
 
     /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
     /// `shots` — сколько ракурсов у комнаты (`RoomRenderJobs.shots`): от них цена рендеров.
-    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, deals: roomDeals(plan.id), estimated: hasEstimate) }
+    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts {
+        var facts = roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate)
+        facts.renders = roomRenders(plan)
+        facts.shots = shots
+        return facts
+    }
 
     /// Смета объекта посчитана — то же правило, что у этапа «Смета» на «Доме».
     private var hasEstimate: Bool { MaketPath.active(self).isDone(.smeta) }
 
-    private func roomFacts(_ plan: FloorPlan, shots: Int, deals: RoomDeals, estimated: Bool) -> RoomFacts {
+    /// Всё, от чего зависит следующий шаг. Рендеры на него не влияют, а их файлы ищут на диске — для плиток всех комнат не нужно.
+    private func roomFacts(_ plan: FloorPlan, deals: RoomDeals, estimated: Bool) -> RoomFacts {
         var facts = RoomFacts()
         let design = plan.chosenProposal
         facts.variants = plan.proposals.count
         facts.hasFurniture = design?.furniture.isEmpty == false
         facts.designing = RoomDesignJobs.shared.isRunning(plan.id)
         facts.rendering = design.map { RoomRenderJobs.shared.isRunning($0.id) } ?? false
-        facts.renders = roomRenders(plan)
-        facts.shots = shots
         facts.canRender = photorealAvailable || usesAIServer
         facts.hasEstimate = estimated
         facts.tasks = deals.tasks.count + deals.jobs.count
@@ -90,19 +94,19 @@ extension AppStore {
     }
 
     /// Следующий шаг комнаты — для страницы комнаты и плитки на «Доме».
-    func roomStep(_ plan: FloorPlan) -> RoomStep { RoomStep.next(roomFacts(plan)) }
+    func roomStep(_ plan: FloorPlan) -> RoomStep { RoomStep.next(roomFacts(plan, deals: roomDeals(plan.id), estimated: hasEstimate)) }
 
     /// Шаги всех комнат открытого объекта разом (плитки «Комнаты»).
     func roomSteps() -> [UUID: RoomStep] {
         let deals = dealsByRoom(), estimated = hasEstimate
-        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated))) },
+        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated))) },
                           uniquingKeysWith: { first, _ in first })
     }
 
     /// Сводка квартиры или дома: этажи, комнаты, что дальше.
     func apartmentSummary(_ apartment: Apartment) -> ApartmentSummary {
         let deals = dealsByRoom(), estimated = hasEstimate
-        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated) }
+        return ApartmentSummary(apartment) { roomFacts($0, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated) }
     }
 
     /// «Вся квартира» («Весь дом», «Всё помещение»): квартира по номеру, а без номера — все комнаты открытого объекта.
@@ -154,6 +158,12 @@ extension AppStore {
         updatePlanInAnyObject(plan)
         DataDeletionCenter.purge(design: removed, before: before, after: plan, projectName: objectName(activeProjectID))
         return true
+    }
+
+    /// «Тип комнаты» в «Переименовать» — то же, что в 3D‑студии: название и тип у всех вариантов дизайна.
+    func setRoomKind(_ kind: RoomKind, planID: FloorPlan.ID) {
+        guard let plan = planInAnyObject(planID) else { return }
+        updatePlanInAnyObject(plan.retyped(kind, among: floorPlans))
     }
 
     // MARK: Переснять

@@ -48,6 +48,32 @@ extension FloorPlan {
     }
 }
 
+// MARK: Тип комнаты
+
+extension FloorPlan {
+    /// «Тип комнаты»: от него нормы, материалы и черновые работы. Тип у вариантов дизайна главнее названия (`RoomKind.detect`),
+    /// поэтому меняются оба. Название — свободное среди комнат `rooms`: «Спальня», «Спальня 2». Тип уже такой — всё как было.
+    func retyped(_ kind: RoomKind, among rooms: [FloorPlan], at date: Date = Date()) -> FloorPlan {
+        guard RoomKind.keyword(name) != kind || RoomKind.detect(plan: self, proposal: chosenProposal) != kind else { return self }
+        let taken = Set(rooms.filter { $0.id != id }.map { $0.name.lowercased() })
+        var free = kind.purposeTitle, number = 2
+        while taken.contains(free.lowercased()) {
+            free = "\(kind.purposeTitle) \(number)"
+            number += 1
+        }
+        var out = self
+        out.name = free
+        out.proposals = proposals.map { proposal in
+            var retyped = proposal
+            retyped.roomKind = kind.rawValue
+            retyped.roomPurpose = kind.purposeTitle
+            return retyped
+        }
+        out.editedAt = date
+        return out
+    }
+}
+
 // MARK: Правки сходятся, оплаченный дизайн остаётся
 
 extension FloorPlan {
@@ -186,6 +212,8 @@ struct RoomRenders: Equatable {
     var missing: [Int] = []
     /// Комнату или мебель поправили после картинок: рисовать заново все.
     var outdated = false
+    /// Рендеры сделаны, но на этом iPhone их нет: они у соавтора объекта или их удалили в «Моих файлах».
+    var elsewhere = false
 
     /// Есть что показать.
     var hasPictures: Bool { ready + exact > 0 }
@@ -195,12 +223,12 @@ struct RoomRenders: Equatable {
 
     init() {}
 
-    /// `proposal` — другой вариант вместо выбранного. `exists` — лежит ли картинка на этом iPhone: запись о рендерах есть и у
-    /// соавтора объекта, а сами файлы — только там, где их делали; ещё их могли удалить в «Моих файлах».
+    /// `proposal` — другой вариант вместо выбранного. `exists` — лежит ли картинка на этом iPhone: запись о рендерах есть у
+    /// обоих соавторов, а сами файлы — только там, где их делали.
     init(plan: FloorPlan, proposal: DesignProposal? = nil, exists: (SavedPresentation, SavedPresentation.Picture) -> Bool = { _, _ in true }) {
         guard let proposal = proposal ?? plan.chosenProposal, let saved = proposal.presentation else { return }
         let pictures = saved.pictures.enumerated().filter { exists(saved, $0.element) }.map { (shot: $0.element.shot ?? $0.offset, exact: $0.element.isExact) }
-        guard !pictures.isEmpty else { return }
+        guard !pictures.isEmpty else { elsewhere = !saved.pictures.isEmpty; return }
         exact = pictures.filter(\.exact).count
         ready = pictures.count - exact
         planned = max(saved.shots ?? 0, saved.pictures.count)
