@@ -217,7 +217,7 @@ struct WorksTabView: View {
                 Spacer()
                 if let report = book.reports.first(where: { Calendar.current.isDate($0.date, inSameDayAs: day) }) {
                     Button("Отчёт за день") { open(.report(report.id)) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             if let member {
@@ -326,6 +326,7 @@ struct WorksTabView: View {
                 Button { Haptics.tap(); newTask = true } label: {
                     Label("Задача", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
+                .buttonStyle(.quiet)
             }
             if items.isEmpty {
                 Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь. Своё дело на объекте — кнопкой «Задача».").font(.subheadline).foregroundStyle(Theme.muted)

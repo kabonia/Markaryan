@@ -481,12 +481,14 @@ enum DefectFinder {
             for (i, d) in defects.enumerated() {
                 guard let x = d.x, let y = d.y else { continue }
                 let p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
-                let color: UIColor = d.severity == "критично" ? .systemRed : d.severity == "существенно" ? .systemOrange : .systemYellow
+                // Цифра читается на любом фото: критично — белая на красном, существенно — чёрная на жёлтом, мелочь — белая на графите.
+                let major = d.severity == "существенно"
+                let color: UIColor = d.severity == "критично" ? UIColor(Theme.Day.danger) : major ? Brand.markFill : Brand.markInk
                 color.setStroke(); color.withAlphaComponent(0.85).setFill()
                 let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = r / 5; circle.fill()
                 let text = "\(i + 1)" as NSString
-                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: UIColor.white]
+                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: major ? Brand.markInk : UIColor.white]
                 let s = text.size(withAttributes: attrs)
                 text.draw(at: CGPoint(x: p.x - s.width / 2, y: p.y - s.height / 2), withAttributes: attrs)
             }

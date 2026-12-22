@@ -1041,7 +1041,7 @@ struct ObjectShareCard: View {
             Button { joining = true } label: {
                 Label("Открыть объект по коду", systemImage: "key.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.muted) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()

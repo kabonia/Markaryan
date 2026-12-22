@@ -383,7 +383,7 @@ struct HouseTwinView: View {
                 HStack {
                     Label("Ведите пальцем по земле — предмет переедет", systemImage: "hand.point.up.left.fill").font(.footnote.weight(.semibold))
                     Spacer()
-                    Button("Готово") { scene.movingObject = nil }.font(.footnote.weight(.bold))
+                    Button("Готово") { scene.movingObject = nil }.font(.footnote.weight(.bold)).buttonStyle(.quiet)
                 }
                 .foregroundStyle(Theme.onAccent).padding(12).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 12, y: 6).padding(10)
@@ -486,7 +486,7 @@ struct HouseTwinView: View {
                 }
             }
             .tint(Theme.orange)
-            Button { withAnimation(.snappy) { tab = .energy } } label: { Text("Сколько они дадут и когда окупятся →").font(.footnote.weight(.semibold)) }
+            Button { withAnimation(.snappy) { tab = .energy } } label: { Text("Сколько они дадут и когда окупятся →").font(.footnote.weight(.semibold)) }.buttonStyle(.quiet)
         }
     }
 
@@ -623,7 +623,7 @@ struct HouseTwinView: View {
                 HStack {
                     Text("Люди в кадре спрятаны сами. Деревья дают тени — их видно на крыше и панелях.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Как было") { scene.resetObjects() }.font(.footnote.weight(.semibold))
+                    Button("Как было") { scene.resetObjects() }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             // Участок своими руками: деревья, дорожки, бассейн, беседка — двигаются пальцем по земле.
@@ -726,6 +726,7 @@ struct HouseTwinView: View {
                     } label: {
                         Label(String(format: "Вернуть убранные (%lld)".tr, removed.count), systemImage: "arrow.uturn.backward").font(.footnote.weight(.semibold))
                     }
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 6)
@@ -1457,6 +1458,7 @@ struct HouseTwinView: View {
         } label: {
             Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold))
         }
+        .buttonStyle(.quiet)
     }
 
     private var solarCard: some View {

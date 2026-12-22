@@ -1283,7 +1283,7 @@ struct PhotoModelView: View {
                     Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Text(heapFacts(h)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }
+                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }.buttonStyle(.quiet)
             } else if controller.heapMissed {
                 Text("Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.footnote).foregroundStyle(Theme.muted)
@@ -1395,7 +1395,7 @@ struct PhotoModelView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(PremiumPressStyle())
+                .buttonStyle(.quiet)
             }
             shareActions
             if let photos { qualityCard(photos) }
@@ -1441,6 +1441,7 @@ struct PhotoModelView: View {
                     Label(String(format: "Файл %@ готов — отправить ещё раз".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up")
                         .font(.footnote.weight(.semibold)).frame(minHeight: 44)
                 }
+                .buttonStyle(.quiet)
             }
             Text("Ссылка — просто посмотреть на телефоне, без приложения, 30 дней. Файл — для тех, у кого есть 3D‑программа. Размеры — в метрах.")
                 .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -1490,7 +1491,7 @@ struct PhotoModelView: View {
             }
             Spacer(minLength: 0)
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(.quiet)
     }
 
     /// Файл другого формата готов — сразу открываем окно отправки; ниже остаётся ссылка «отправить ещё раз».

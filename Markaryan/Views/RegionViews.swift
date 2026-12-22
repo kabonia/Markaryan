@@ -98,7 +98,7 @@ struct RegionPickerView: View {
                     Button("Открыть Настройки") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }

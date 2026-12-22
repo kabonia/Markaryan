@@ -585,7 +585,7 @@ enum MaketTileMath {
                             Text("из обмера".tr + " · " + MaketMeasureLog.method(plan).accuracy.tr).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Button("Сменить") { picking = true }.font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                        Button("Сменить") { picking = true }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
                     }
                     .padding(14)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

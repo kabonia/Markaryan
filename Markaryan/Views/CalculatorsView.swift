@@ -1221,7 +1221,7 @@ struct HouseEstimateView: View {
                             HStack(spacing: 8) {
                                 Text("ваша цена").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                                     .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accentTint, in: MaketPlate())
-                                Button("Сбросить к рыночной") { Haptics.tap(); resetPrice(line) }.font(.footnote.weight(.semibold)).tint(Theme.accent)
+                                Button("Сбросить к рыночной") { Haptics.tap(); resetPrice(line) }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                             }
                         } else if isMarketPriced { Text(marketNote(line)).font(.footnote.weight(.semibold)).foregroundStyle(line.hasMarketData && line.lowData != true ? Theme.success : Theme.muted) }
                     }
@@ -1535,7 +1535,7 @@ struct CalculatorView: View {
             Spacer(minLength: 4)
             if CalculationEngine.parse(values["labor"] ?? "") != guide.value {
                 Button("Подставить") { Haptics.tap(); update("labor", CalculationEngine.inputText(guide.value)) }
-                    .font(.footnote.weight(.semibold)).tint(Theme.accent)
+                    .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                     .accessibilityLabel(Text(String(format: "Подставить цену работы %@ ₽".tr, price)))
             }
         }
@@ -2077,7 +2077,7 @@ struct AIAssistantView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(error.tr, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger)
                             if let lastQuestion = messages.last(where: { $0.role == .client })?.text {
-                                Button("Повторить вопрос") { retry(lastQuestion) }.font(.footnote.weight(.semibold))
+                                Button("Повторить вопрос") { retry(lastQuestion) }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                             }
                         }
                     }

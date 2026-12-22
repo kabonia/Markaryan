@@ -3366,7 +3366,7 @@ struct ScanReviewView: View {
                         Label("Переснять", systemImage: "arrow.counterclockwise").font(.headline).foregroundStyle(Theme.accent)
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.pressScale)
+                    .buttonStyle(.quiet)
                 }
                 Spacer()
                 KickerLabel(model.title, icon: "viewfinder")

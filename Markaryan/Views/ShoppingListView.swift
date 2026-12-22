@@ -317,8 +317,7 @@ struct ShoppingListView: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
-                    .frame(minHeight: 44)
+                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 Button { cancelReminder() } label: {
                     Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         .frame(minHeight: 44)
@@ -741,7 +740,7 @@ struct ShoppingListView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let title = toast.actionTitle, let action = toast.action {
-                    Button(title) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).tint(Theme.accent)
+                    Button(title) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -1550,6 +1549,7 @@ private struct ShoppingWhereToBuySheet: View {
             Button(action: paste) {
                 Label("Вставить ссылку на товар", systemImage: "doc.on.clipboard").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
+            .buttonStyle(.quiet)
             if pasteFailed {
                 Text("В буфере обмена нет ссылки — скопируйте адрес товара на сайте магазина.").font(.footnote).foregroundStyle(Theme.muted)
             }
