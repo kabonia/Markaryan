@@ -55,6 +55,16 @@ enum DrawingsPDF {
         try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName, engineering: engineering) }.value
     }
 
+    /// Объект в несколько этажей: у каждого этажа свои планы.
+    static func renderAsync(levels apartment: Apartment, house: Bool, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            let settings = DrawingExportSettings.load()
+            let info = DrawingExport.info(object: [projectName, apartment.name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
+            let project = DrawingProject(apartment: apartment, house: house, info: info, engineering: engineering)
+            return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
+        }.value
+    }
+
     /// Комплект листов комнаты новым движком (`DrawingSet`): стандарт, стадия и штамп — из настроек выгрузки и профиля;
     /// инженерные сети — расчёт модели «Инженерных сетей» по комнатам объекта (`engineering`), иначе по самой комнате.
     static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil) throws -> URL {

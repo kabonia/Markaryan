@@ -24388,6 +24388,29 @@
         }
       }
     },
+    "Бюджет объекта мастеру не отправляем — выгрузите его через «Себе и другим».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project budget is not sent to contractors — export it via “Myself and others”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto de la obra no se envía al contratista: expórtelo con «Para mí y otros»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目预算不会发送给施工方——请通过“自己和其他人”导出。"
+          }
+        }
+      }
+    },
     "Бюджет объекта: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -36018,6 +36041,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "风管"
+          }
+        }
+      }
+    },
+    "Воздуховод Ø125": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duct Ø125"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conducto Ø125"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风管 Ø125"
           }
         }
       }
@@ -95339,6 +95385,29 @@
         }
       }
     },
+    "Комнат ещё нет — добавьте комнату, и схема посчитается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rooms yet — add a room and the layout will be calculated"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay habitaciones: añada una y se calculará el esquema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有房间——添加房间后即可计算方案"
+          }
+        }
+      }
+    },
     "Комнат на этаже: %lld, дверей совпало: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -105534,6 +105603,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "图纸页数"
+          }
+        }
+      }
+    },
+    "Листов нет — включите другой раздел": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sheets — turn on another section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay hojas: active otra sección"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有图纸——请启用其他部分"
           }
         }
       }
@@ -229979,6 +230071,29 @@
         }
       }
     },
+    "Схема‑ориентир по выбранным нормам. Электромонтаж — специалист с допуском, газ — только газовая служба.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference layout based on the selected code. Electrical work must be done by a licensed electrician; gas work only by the gas utility."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquema orientativo según la norma elegida. La instalación eléctrica debe hacerla un electricista autorizado; el gas, solo la compañía de gas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参考方案，依据所选规范。电气安装须由持证电工完成，燃气工程只能由燃气公司施工。"
+          }
+        }
+      }
+    },
     "Схема‑ориентир по нормам РФ. Электромонтаж — специалист с допуском, газ — только газовая служба.": {
       "extractionState": "manual",
       "localizations": {
@@ -237207,6 +237322,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管道穿过门洞：只能走地面找平层内或绕行。"
+          }
+        }
+      }
+    },
+    "Труба стальная Ø20": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steel pipe Ø20"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tubo de acero Ø20"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钢管 Ø20"
           }
         }
       }
@@ -285656,6 +285794,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "基层"
+          }
+        }
+      }
+    },
+    "основной свет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "main light"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "luz principal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主照明"
           }
         }
       }

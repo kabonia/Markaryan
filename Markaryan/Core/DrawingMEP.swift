@@ -743,7 +743,7 @@ extension DrawingComposer {
                 case "Кабель, марка, сечение": value = std.cable(g.cable)
                 case "Длина, м": value = g.length > 0 ? std.decimal(g.length * 1.15, 0) : ""
                 case "Руст, кВт": value = g.power > 0 ? std.decimal(g.power, 2) : ""
-                case "Iр, А": value = g.power > 0 ? std.decimal(g.power * 1000 / (g.voltage * 0.95), 1) : ""
+                case "Iр, А": value = g.power > 0 ? std.decimal(g.power * 1000 / (g.voltage * g.powerFactor), 1) : ""
                 case "Фаза": value = g.poles >= 2 ? "L1, L2" : phases[max(0, min(2, g.phase - 1))]
                 default: value = std.t("гр.") + "\(g.number). " + std.circuitTitle(g)
                 }

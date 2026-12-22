@@ -50,8 +50,7 @@ enum GLBExport {
 
     private static func save(_ data: Data, name: String) throws -> URL {
         let safe = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe.isEmpty ? "model" : safe).glb")
-        try? FileManager.default.removeItem(at: url)
+        let url = ExportFiles.url("\(safe.isEmpty ? "model" : safe).glb")
         try data.write(to: url, options: .atomic)
         return url
     }

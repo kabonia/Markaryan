@@ -2670,10 +2670,12 @@ extension ProStudioView {
 
     private func exportDrawings() {
         let layout = exportApartment, plan = exportPlans().first, title = studio.title
+        // Перенесённые точки и щит — как на экране «Инженерные сети» и в «Открыть чертежи».
+        let engineering = DrawingExport.engineering(store)
         shareFilesAsync("Готовим чертежи…") {
-            if let layout { return [try await DrawingsPDF.renderAsync(apartment: layout, name: title, projectName: title)] }
+            if let layout { return [try await DrawingsPDF.renderAsync(apartment: layout, name: title, projectName: title, engineering: engineering)] }
             guard let plan else { return [] }
-            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.first, projectName: title)]
+            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.first, projectName: title, engineering: engineering)]
         }
     }
 

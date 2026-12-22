@@ -170,6 +170,7 @@ struct DrawingPlanEngineering: DrawingEngineeringSource {
             g.phase = c.phase
             g.poles = c.poles
             g.voltage = c.voltage
+            g.powerFactor = plan.circuit(c.number)?.powerFactor ?? 0.95
             g.rcdNumber = c.rcdNumber
             g.leakage = c.leakage
             g.afci = c.afci

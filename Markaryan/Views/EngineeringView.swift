@@ -339,6 +339,7 @@ struct EngineeringScreen: View {
         let key = computeKey
         if let cached = EngineeringCache.shared.plan(key) {
             apply(cached)
+            computing = false
             return
         }
         computing = true
@@ -372,14 +373,23 @@ struct EngineeringScreen: View {
 
     private func resetEdit(_ id: String) {
         var next = saved
-        if id == "panel" { next.edits.panel = nil } else { next.edits.moved[id] = nil }
+        if id == "panel" { next.edits.resetPanel() } else { next.edits.reset(id) }
         persist(next)
         Haptics.selection()
     }
 
     private func move(_ id: String, to point: PlanPoint) {
         var next = saved
-        if id == "panel" { next.edits.panel = point } else { next.edits.moved[id] = point }
+        // Комната точки: у щита — та на открытом этаже, куда его перетащили.
+        if id == "panel" {
+            let rooms = (result?.rooms ?? []).filter { $0.level == level }
+            func gap(_ room: EngRoom) -> Double { MEPGeometry.project(point, on: room.outline).point.distance(to: point) }
+            guard let host = rooms.first(where: { $0.contains(point) }) ?? rooms.min(by: { gap($0) < gap($1) }) else { return }
+            next.edits.movePanel(to: point, in: host)
+        } else {
+            guard let device = result?.device(id), let room = result?.rooms.first(where: { $0.id == device.roomID }) else { return }
+            next.edits.move(id, to: point, in: room)
+        }
         persist(next)
         Haptics.success()
         flash("Точку перенесли — трассы и проверка пересчитаны".tr)
@@ -546,10 +556,15 @@ struct EngineeringScreen: View {
     private var tools: some View {
         VStack(spacing: 0) {
             tool("Вписать", "arrow.up.left.and.arrow.down.right", on: false) { withAnimation(.snappy) { viewport = EngViewport(turn: viewport.turn) } }
-            divider
-            tool("Сверлить", "nosign", on: noDrill) { noDrill.toggle(); if noDrill { flash("Красным — где нельзя сверлить: трассы ±10 см".tr) } }
-            divider
-            tool("Фото", "camera", on: photos) { photos.toggle(); if photos { flash("Нажмите стену — фото до штукатурки и трассы на ней".tr) } }
+            // Полосы «не сверлить» рисуются на плане, а фото стен есть только у своего объекта.
+            if !threeD {
+                divider
+                tool("Сверлить", "nosign", on: noDrill) { noDrill.toggle(); if noDrill { flash("Красным — где нельзя сверлить: трассы ±10 см".tr) } }
+            }
+            if !isDemo {
+                divider
+                tool("Фото", "camera", on: photos) { photos.toggle(); if photos { flash("Нажмите стену — фото до штукатурки и трассы на ней".tr) } }
+            }
             if !threeD {
                 divider
                 tool("Править", "hand.draw", on: editing) { editing.toggle(); if editing { flash("Перетащите розетку, выключатель, свет или щит".tr) } }
@@ -612,7 +627,7 @@ struct EngineeringScreen: View {
                 Text(String(format: "Схема по нормам %@".tr, (result?.standard ?? standard).short.tr)).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                 if let result {
                     let errors = result.errors.count, warnings = result.issues.filter { $0.severity == .warning }.count
-                    Text(errors + warnings == 0 ? "Замечаний нет — можно отдавать электрику".tr
+                    Text(result.isEmpty ? "Комнат ещё нет — добавьте комнату, и схема посчитается".tr : errors + warnings == 0 ? "Замечаний нет — можно отдавать электрику".tr
                          : String(format: "Ошибок: %lld · предупреждений: %lld".tr, errors, warnings))
                         .font(.footnote).foregroundStyle(errors > 0 ? Theme.danger : Theme.muted).lineLimit(2)
                 } else {
@@ -664,6 +679,8 @@ struct EngineeringScreen: View {
                     selection = .issue(issue.id)
                     level = issue.level
                     if !visible.contains(issue.layer) { visible.insert(issue.layer) }
+                    // Прежние масштаб и сдвиг увели бы место замечания за край.
+                    viewport = EngViewport(turn: viewport.turn)
                     viewport.room = issue.roomID
                     if sizeClass != .regular { expanded = false }
                 }
@@ -682,11 +699,12 @@ struct EngineeringScreen: View {
     // MARK: Закупка, смета, выгрузка
 
     private func addToShopping(_ plan: EngineeringPlan) {
+        guard !plan.isEmpty else { flash("Комнат ещё нет — добавьте комнату, и схема посчитается".tr); return }
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
         let io = ShoppingListStore()
         var list = io.load(projectKey) ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
         let lines = plan.spec.filter { $0.section != .gas }.map { line in
-            ShoppingSourceLine(name: line.title, quantity: line.quantity, unit: line.unit, reserveIncluded: true)
+            ShoppingSourceLine(name: line.name.tr + (line.variant.isEmpty ? "" : " " + line.variant), quantity: line.quantity, unit: line.unit, reserveIncluded: true)
         }
         _ = list.merge(lines, from: ShoppingImportSource(key: "engineering", title: "Инженерные сети".tr))
         try? io.save(list)
@@ -1055,7 +1073,8 @@ struct EngineeringCanvas: View {
         // Где нельзя сверлить: полоса ±10 см вдоль трасс по стенам и вокруг спусков.
         if noDrill && !threeD {
             let band = max(6, projection.scale * 0.2)
-            for run in runs where !run.inFloor {
+            // Все трассы этажа, а не только включённые слои: скрытая труба в стене всё равно есть.
+            for run in plan.runs(level: level) where !run.inFloor {
                 for (a, b) in zip(run.nodes, run.nodes.dropFirst()) {
                     let onCeiling = rooms.contains { a.z >= $0.ceiling - 1e-6 && $0.contains((a.plan + b.plan) * 0.5) }
                     if onCeiling { continue }

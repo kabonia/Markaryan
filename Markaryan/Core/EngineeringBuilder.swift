@@ -525,6 +525,10 @@ enum EngElectric {
     /// Место щита: правка человека, деталь «щит» на плане или у входной двери (допущение).
     static func panelSpot(rooms: [EngRoom], routers: [Int: EngRouter], edits: EngineeringEdits) -> (point: PlanPoint, room: EngRoom, assumed: Bool)? {
         guard let firstLevel = rooms.map(\.level).min() else { return nil }
+        // Щит переносили: его комната и место в ней; комнаты больше нет — место по умолчанию.
+        if let local = edits.panelLocal, let host = rooms.first(where: { $0.id == edits.panelRoom }) {
+            return (MEPGeometry.project(host.toObject(local), on: host.outline).point, host, false)
+        }
         if let custom = edits.panel {
             let host = rooms.first { $0.contains(custom) }
                 ?? rooms.min { MEPGeometry.project(custom, on: $0.outline).point.distance(to: custom) < MEPGeometry.project(custom, on: $1.outline).point.distance(to: custom) }

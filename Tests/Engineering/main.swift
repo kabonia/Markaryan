@@ -66,8 +66,9 @@ check(EngChecks.bathZone(pt(0.9, 0.4), height: 1.0, fixtures: []) == nil, "No ba
 
 check(EngElectric.ampacity(1.5) == 15 && EngElectric.ampacity(2.5) == 21 && EngElectric.ampacity(6) == 34, "Hidden copper cable currents (ПУЭ, табл. 1.3.4)")
 check(EngElectric.standard(43.5) == 50 && EngElectric.standard(30.4) == 32 && EngElectric.standard(21.7) == 25, "Standard breaker ratings")
-check(EngPanel.enclosure(for: 10) == 12 && EngPanel.enclosure(for: 11) == 18 && EngPanel.enclosure(for: 20) == 24 && EngPanel.enclosure(for: 21) == 36,
+check(EngPanel.enclosure(for: 9) == 12 && EngPanel.enclosure(for: 10) == 18 && EngPanel.enclosure(for: 19) == 24 && EngPanel.enclosure(for: 20) == 36,
       "Enclosure with 20 % reserve")
+check((1...70).allSatisfy { Double(EngPanel.enclosure(for: $0) - $0) >= Double(EngPanel.enclosure(for: $0)) * 0.2 - 1e-9 }, "At least 20 % of the enclosure is free")
 
 func circuit(_ number: Int, _ duty: EngCircuit.Duty, breaker: Int, section: Double, _ protection: EngCircuit.Protection) -> EngCircuit {
     EngCircuit(number: number, label: "группа", place: nil, floor: nil, part: nil, duty: duty, breaker: breaker, curve: "C", section: section,
@@ -279,6 +280,21 @@ var panelEdit = EngineeringEdits()
 panelEdit.panel = pt(2.2, 3.2)
 let movedPanel = Engineering.plan(EngineeringInput(plans: [hall, kitchen, bath], kind: .apartment, edits: panelEdit)).panel
 check(movedPanel?.assumed == false && abs((movedPanel?.position.y ?? 0) - 3.12) < 1e-6, "Panel moved by hand")
+// Новые правки — в координатах своей комнаты: комнату удалили — точка и щит остаются на своих местах в комнате.
+var localEdits = EngineeringEdits()
+localEdits.move(bathSocket.id, to: pt(5.2, 4.12), in: bathRoom)
+localEdits.movePanel(to: pt(2.2, 3.2), in: hallRoom)
+let whole = Engineering.plan(EngineeringInput(plans: [hall, kitchen, bath], kind: .apartment, edits: localEdits))
+let fewer = Engineering.plan(EngineeringInput(plans: [hall, bath], kind: .apartment, edits: localEdits))
+func inRoom(_ plan: EngineeringPlan, _ id: UUID, _ p: PlanPoint?) -> PlanPoint? { p.flatMap { q in plan.room(id)?.toLocal(q) } }
+if let a = inRoom(whole, bathRoom.id, whole.device(bathSocket.id)?.position), let b = inRoom(fewer, bathRoom.id, fewer.device(bathSocket.id)?.position) {
+    check(a.distance(to: b) < 1e-6, "Moved socket keeps its place in the room when another room is deleted")
+} else { check(false, "Moved socket is still there") }
+if let a = inRoom(whole, hallRoom.id, whole.panel?.position), let b = inRoom(fewer, hallRoom.id, fewer.panel?.position) {
+    check(a.distance(to: b) < 1e-6, "Moved panel keeps its place in the room")
+} else { check(false, "Moved panel is still there") }
+let coded = try JSONDecoder().decode(EngineeringEdits.self, from: JSONEncoder().encode(localEdits))
+check(coded == localEdits, "Edits survive saving")
 
 // MARK: Газ: плита на газу — без линии 32 А, вытяжка 90 м³/ч, розетки — от газа
 

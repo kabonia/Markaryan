@@ -85,7 +85,7 @@ enum Engineering {
         plan.devices.append(EngDevice(id: "panel", kind: .panel, roomID: spot.room.id, level: spot.room.level, position: spot.point,
                                       height: EngElectric.panelHeight, facing: EngWalls.side(at: spot.point, in: spot.room)?.inward,
                                       purpose: "квартирный щит", detail: String(format: "%ld модулей", panel.enclosure), movable: true, assumed: spot.assumed,
-                                      moved: input.edits.panel != nil))
+                                      moved: input.edits.panel != nil || input.edits.panelLocal != nil))
         if spot.assumed {
             plan.assumptions.append(EngAssumption(code: "panelAssumed", message: "Щит поставлен у входной двери — уточните, где он на самом деле.",
                                                   layer: .power, level: spot.room.level, at: spot.point))
@@ -162,9 +162,9 @@ enum Engineering {
 
     /// Ручные правки: точка на стене — на стену своей комнаты, свет на потолке — в пределах комнаты.
     static func apply(_ edits: EngineeringEdits, to devices: inout [EngDevice], rooms: [EngRoom]) {
-        guard !edits.moved.isEmpty else { return }
+        guard !edits.moved.isEmpty || !edits.local.isEmpty else { return }
         for k in devices.indices where devices[k].movable {
-            guard let target = edits.moved[devices[k].id], let room = rooms.first(where: { $0.id == devices[k].roomID }) else { continue }
+            guard let room = rooms.first(where: { $0.id == devices[k].roomID }), let target = edits.target(devices[k].id, in: room) else { continue }
             if devices[k].onCeiling {
                 guard room.contains(target) else { continue }
                 devices[k].position = target

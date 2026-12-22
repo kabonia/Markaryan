@@ -228,6 +228,9 @@ struct DrawingSetView: View {
         } else if progress.remaining {
             Label("Досчитываем остальные листы…", systemImage: "hourglass")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
+        } else if let files, files.sheets == 0 {
+            Label("Листов нет — включите другой раздел", systemImage: "exclamationmark.circle")
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
         } else if let files {
             Text(String(format: "Листов: %lld · листайте вбок или по миниатюрам снизу".tr, files.sheets))
                 .font(.caption).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
@@ -312,7 +315,7 @@ struct DrawingSetView: View {
         Button(action: { Haptics.tap(); action() }) {
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? Color.white : Theme.ink)
+                .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
                 .background { if selected { Capsule().fill(Theme.accent) } }
                 .glassPanel(in: Capsule(), chip: true)
@@ -332,7 +335,7 @@ struct DrawingSetView: View {
         } label: {
             Text("Выгрузить").font(.body.weight(.semibold))
         }
-        .disabled(files == nil || preparing != nil)
+        .disabled((files?.sheets ?? 0) == 0 || preparing != nil)
         .accessibilityLabel(Text("Выгрузить"))
     }
 
@@ -357,7 +360,7 @@ struct DrawingSetView: View {
 
     /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки приглушены, и сказано почему.
     private var exportPanel: some View {
-        let ready = files != nil && preparing == nil
+        let ready = (files?.sheets ?? 0) > 0 && preparing == nil
         return VStack(alignment: .leading, spacing: 8) {
             panelStatus
             VStack(spacing: 8) {
@@ -806,7 +809,10 @@ extension DrawingRequest {
         let engineering = DrawingExport.engineering(store)
         if let apartment = Apartment.group(plans).max(by: { $0.rooms.count < $1.rooms.count }), apartment.rooms.count > 1 {
             let name = apartment.name.tr
-            return DrawingRequest(source: .layout(ApartmentLayout(apartment), name), name: name, address: address, engineering: engineering)
+            // Несколько этажей — листы по этажам, а не все комнаты друг на друге.
+            let source: DrawingSource = apartment.levels.count > 1 ? .apartment(apartment, house: store.objectKind == .house)
+                : .layout(ApartmentLayout(apartment), name)
+            return DrawingRequest(source: source, name: name, address: address, engineering: engineering)
         }
         let recent = plans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) } ?? first
         let name = [store.projectDisplayName, recent.name].filter { !$0.isEmpty }.joined(separator: ". ")

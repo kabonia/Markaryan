@@ -85,7 +85,7 @@ struct EngRules {
             return Line(breaker: breaker, curve: "C", section: section, cable: EngElectric.cable(section), voltage: 230)
         case .iec:
             let (breaker, section): (Int, Double) = duty == .lighting ? (10, 1.5) : (duty == .hob ? (32, 6) : (16, 2.5))
-            return Line(breaker: breaker, curve: "C", section: section, cable: "Cu 3×" + EngRules.decimal(section) + " мм²", voltage: 230)
+            return Line(breaker: breaker, curve: "C", section: section, cable: "Cu 3×" + EngRules.decimal(section) + " mm²", voltage: 230)
         case .es:
             // REBT ITC‑BT‑25, табл. 1: C1 — 10 А, 1,5 мм²; C2, C5 — 16 А, 2,5 мм²; C3 — 25 А, 6 мм²; C4 — 20 А, 4 мм²;
             // C8 (отопление) и C9 (кондиционер) — 25 А, 6 мм².
@@ -96,7 +96,7 @@ struct EngRules {
             case .hob, .oven, .floorHeating, .airConditioner: pair = (25, 6)
             case .dishwasher, .washer, .boiler: pair = (20, 4)
             }
-            return Line(breaker: pair.breaker, curve: "C", section: pair.section, cable: "H07V‑K 3×" + EngRules.decimal(pair.section) + " мм²", voltage: 230)
+            return Line(breaker: pair.breaker, curve: "C", section: pair.section, cable: "H07V‑K 3×" + EngRules.decimal(pair.section) + " mm²", voltage: 230)
         case .us:
             // NEC 210.11(C) и 240.4(D): свет — 15 А (14 AWG), розетки, кухня, ванная, прачечная — 20 А (12 AWG);
             // 240 В: варочная — 40 А (8 AWG), духовка и водонагреватель — 30 А (10 AWG), кондиционер — 20 А (12 AWG).
@@ -117,7 +117,7 @@ struct EngRules {
             case .kitchen, .bathroom, .boiler, .airConditioner: pair = (20, 4)
             case .hob: pair = (32, 6)
             }
-            return Line(breaker: pair.breaker, curve: "C", section: pair.section, cable: "BV 3×" + EngRules.decimal(pair.section) + " мм²", voltage: 230)
+            return Line(breaker: pair.breaker, curve: "C", section: pair.section, cable: "BV 3×" + EngRules.decimal(pair.section) + " mm²", voltage: 230)
         }
     }
 
@@ -154,7 +154,7 @@ struct EngRules {
 
     /// США, NEC 210.12(A): AFCI на группах 120 В жилых комнат, кухни, коридоров и прачечной.
     func afci(_ duty: EngCircuit.Duty) -> Bool {
-        standard == .us && [.lighting, .sockets, .kitchen, .washer].contains(duty)
+        standard == .us && [.lighting, .sockets, .kitchen, .washer, .dishwasher].contains(duty)
     }
 
     /// Нужен ли GFCI (США) по назначению группы.
