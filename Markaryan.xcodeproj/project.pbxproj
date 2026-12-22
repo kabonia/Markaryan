@@ -17,6 +17,8 @@
 		C1B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */; };
 		C171FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */; };
 		C1DBA6AC7E99D7C3FF36BDDF /* Markaryan/Core/ObjectPurchase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DBA6AC7E99D7C3FF36BDDF /* Markaryan/Core/ObjectPurchase.swift */; };
+		C1CFFC16A1959750ACE00540 /* Markaryan/Core/MoneyLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CFFC16A1959750ACE00540 /* Markaryan/Core/MoneyLedger.swift */; };
+		C117B7B934F1B8CA52499C14 /* Markaryan/Core/MoneyLedger+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C217B7B934F1B8CA52499C14 /* Markaryan/Core/MoneyLedger+App.swift */; };
 		C19793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */; };
 		FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
@@ -512,6 +514,8 @@
 		C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaketMeasureCore.swift; sourceTree = "<group>"; };
 		C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectMoney.swift; sourceTree = "<group>"; };
 		C2DBA6AC7E99D7C3FF36BDDF /* Markaryan/Core/ObjectPurchase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectPurchase.swift; sourceTree = "<group>"; };
+		C2CFFC16A1959750ACE00540 /* Markaryan/Core/MoneyLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MoneyLedger.swift; sourceTree = "<group>"; };
+		C217B7B934F1B8CA52499C14 /* Markaryan/Core/MoneyLedger+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/MoneyLedger+App.swift"; sourceTree = "<group>"; };
 		C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectWorks.swift; sourceTree = "<group>"; };
 		CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveProgress.swift; sourceTree = "<group>"; };
 		D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ProcessLiveActivity.swift; sourceTree = "<group>"; };
@@ -1020,6 +1024,8 @@
 				C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */,
 				C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */,
 				C2DBA6AC7E99D7C3FF36BDDF /* Markaryan/Core/ObjectPurchase.swift */,
+				C2CFFC16A1959750ACE00540 /* Markaryan/Core/MoneyLedger.swift */,
+				C217B7B934F1B8CA52499C14 /* Markaryan/Core/MoneyLedger+App.swift */,
 				C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */,
 				CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */,
 				D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */,
@@ -1802,6 +1808,8 @@
 				C1B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift in Sources */,
 				C171FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift in Sources */,
 				C1DBA6AC7E99D7C3FF36BDDF /* Markaryan/Core/ObjectPurchase.swift in Sources */,
+				C1CFFC16A1959750ACE00540 /* Markaryan/Core/MoneyLedger.swift in Sources */,
+				C117B7B934F1B8CA52499C14 /* Markaryan/Core/MoneyLedger+App.swift in Sources */,
 				C19793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift in Sources */,
 				F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */,
 				62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */,

@@ -739,7 +739,7 @@ extension SmetaProBackup {
     /// Сменили тип: бюджет по умолчанию — только если в нём ещё нет ни одной суммы; веха «site» — по типу.
     private func applyKindDefaults(_ kind: ProjectKind) {
         guard inObject else { return }
-        if !budgetItems.isEmpty, !budgetItems.contains(where: { $0.planned > 0 || $0.actual > 0 }) {
+        if !budgetItems.isEmpty, objectMoney.isEmpty, !budgetItems.contains(where: { $0.planned > 0 || $0.actual > 0 }) {
             budgetItems = ProjectBudgetItem.defaults(for: kind)
         }
         if let index = milestones.firstIndex(where: { $0.id == "site" }) {
@@ -1108,11 +1108,20 @@ extension SmetaProBackup {
         scheduleStamps()
     }
 
-    // MARK: «Деньги» — чеки в объекте
+    // MARK: «Деньги» — список трат и чеки в объекте
 
     var objectMoney: ObjectMoney { activeWorkspace?.money ?? ObjectMoney() }
 
-    /// Изменить чеки открытого объекта (хранятся в объекте, уходят соавторам).
+    /// Статьи расходов, траты и чеки открытого объекта одним целым. Меняют их действиями `MoneyLedger` через `changeMoney`
+    /// (MoneyLedger+App.swift): сумма статьи и список трат сходятся всегда.
+    var ledger: MoneyLedger { MoneyLedger(items: budgetItems, money: objectMoney) }
+
+    func setLedger(_ next: MoneyLedger) {
+        if objectMoney != next.money { updateMoney { $0 = next.money } }
+        if budgetItems != next.items { budgetItems = next.items }
+    }
+
+    /// Изменить «Деньги» открытого объекта (хранятся в объекте, уходят соавторам).
     func updateMoney(_ change: (inout ObjectMoney) -> Void) {
         guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
         var book = projectWorkspaces[index].money ?? ObjectMoney()
@@ -1171,11 +1180,7 @@ extension SmetaProBackup {
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
-    func paymentPaid(_ stage: PaymentStage) -> Double? {
-        let id = ProjectWorkspace.paymentBudgetID(stage)
-        guard let item = budgetItems.first(where: { $0.id == id }), item.actual > 0 else { return nil }
-        return item.actual
-    }
+    func paymentPaid(_ stage: PaymentStage) -> Double? { ledger.paid(stage) }
 
     /// Удержанное до исправления замечаний по оплаченному этапу, ₽ (0 — всё заплачено). `full` — сумма этапа по договору.
     func paymentLeft(_ stage: PaymentStage, full: Double) -> Double {
@@ -1184,25 +1189,32 @@ extension SmetaProBackup {
         return left >= 1 ? left : 0
     }
 
-    /// Отметить оплату этапа: трата «Оплата по договору: <этап>» в «Статьях и тратах» (факт бюджета) — по ней этап
-    /// считается оплаченным. Повторная отметка меняет сумму.
+    /// Отметить, сколько всего оплачено по этапу: траты в статьях этапа (не выбраны — в своей «Оплата по договору: …») —
+    /// по ним этап считается оплаченным. Отданное удержание — отдельной тратой со своей датой, иначе — поправка суммы.
     func markPaymentPaid(_ stage: PaymentStage, amount: Double) {
-        let value = (max(0, amount) * 100).rounded() / 100
+        let value = SpendBook.rounded(max(0, amount))
         guard inObject, value > 0 else { return }
-        let id = ProjectWorkspace.paymentBudgetID(stage)
-        if let index = budgetItems.firstIndex(where: { $0.id == id }) {
-            if budgetItems[index].actual != value { budgetItems[index].actual = value }
-        } else {
-            budgetItems.append(ProjectBudgetItem(id: id, title: String(format: "Оплата по договору: %@".tr, stage.title.tr), actual: value))
+        let stages = paymentStages
+        let position = stages.firstIndex { $0.id == stage.id }
+        let current = position.map { stages[$0] } ?? stage
+        let amounts = PaymentStage.amounts(stages, total: paymentContractSum)
+        let left = position.map { $0 < amounts.count ? paymentLeft(current, full: amounts[$0]) : 0 } ?? 0
+        let paid = paymentPaid(current) ?? 0
+        let title = paymentTitle(current)
+        changeMoney { ledger in
+            if left > 0, abs(value - paid - left) < 1 {
+                ledger.pay(current, amount: value - paid, title: title)
+            } else {
+                ledger.setPaid(current, total: value, title: title)
+            }
         }
         syncPaymentReminders()
     }
 
-    /// Снять отметку оплаты этапа: его трата уходит из бюджета.
+    /// Снять отметку оплаты этапа: его траты уходят из статей, квитанция остаётся у этапа.
     func unmarkPaymentPaid(_ stage: PaymentStage) {
-        let id = ProjectWorkspace.paymentBudgetID(stage)
-        guard budgetItems.contains(where: { $0.id == id }) else { return }
-        budgetItems.removeAll { $0.id == id }
+        guard paymentPaid(stage) != nil else { return }
+        changeMoney { $0.unpay(stage) }
         syncPaymentReminders()
     }
 

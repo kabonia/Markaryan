@@ -283,10 +283,8 @@ struct ShoppingListView: View {
     /// Купленное — в факт бюджета объекта по статьям (как «Потратил 20 тысяч на плитку» у помощника).
     private func recordSpend(_ lines: [ShoppingSpendLine]) {
         let total = lines.reduce(0) { $0 + $1.amount }
-        if demo == nil {
-            for line in lines { VoiceAction.spend(line.amount, item: line.title).apply(store: store) }
-        }
-        list.markSpendRecorded(lines.flatMap(\.itemIDs))
+        if demo == nil, let draft = store.purchaseDraft(list, ids: lines.flatMap(\.itemIDs)) { store.recordPurchase(draft, list: $list) }
+        list.markSpendRecorded(lines.flatMap(\.itemIDs).filter { list.item($0)?.recordedCount == nil })
         Haptics.success()
         show(String(format: "В бюджет объекта: %@".tr, CalculationEngine.money(total)))
     }

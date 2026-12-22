@@ -7,76 +7,8 @@ import Foundation
 // Главной суммой статьи остаётся `actual`: её читают виджет, Siri, выгрузка и соавторы на старой версии. Всё, что в
 // `actual` не разложено по записям (внесено до появления списка или на старой версии), показывается строкой «Внесено
 // раньше одной суммой» — старые деньги не теряются и не задваиваются.
-// Только Foundation: проверяется на Linux (Tests/Money). Действия над объектом — ObjectPurchase+App.swift.
-
-/// Трата: сколько, когда, на что, кому и каким чеком подтверждена.
-struct SpendRecord: Codable, Identifiable, Equatable {
-    /// Откуда запись.
-    enum Source: String, Codable { case manual, receipt, shopping, payment, voice }
-
-    var id: UUID
-    /// Статья расходов (`ProjectBudgetItem.id`).
-    var itemID: String
-    /// Сумма, ₽; возврат — с минусом.
-    var amount: Double
-    var date: Date
-    /// На что: «плитка в ванную».
-    var what: String
-    /// Кому: магазин или мастер.
-    var payee: String
-    /// Чек этой траты (`ReceiptRecord.id`).
-    var receiptID: UUID?
-    /// Платёж по договору (`PaymentStage.id`), частью которого стала трата.
-    var stageID: UUID?
-    /// Одна покупка, разложенная по нескольким статьям: у её записей общий номер.
-    var groupID: UUID?
-    var source: Source
-    var createdAt: Date
-
-    init(id: UUID = UUID(), itemID: String, amount: Double, date: Date = Date(), what: String = "", payee: String = "",
-         receiptID: UUID? = nil, stageID: UUID? = nil, groupID: UUID? = nil, source: Source = .manual, createdAt: Date = Date()) {
-        self.id = id
-        self.itemID = itemID
-        self.amount = amount
-        self.date = date
-        self.what = what
-        self.payee = payee
-        self.receiptID = receiptID
-        self.stageID = stageID
-        self.groupID = groupID
-        self.source = source
-        self.createdAt = createdAt
-    }
-
-    /// Чек, записанный до появления списка трат: в статье он виден такой же строкой.
-    init(oldReceipt receipt: ReceiptRecord, itemID: String) {
-        self.init(id: receipt.id, itemID: itemID, amount: receipt.total, date: receipt.date ?? receipt.createdAt, payee: receipt.storeName,
-                  receiptID: receipt.id, source: .receipt, createdAt: receipt.createdAt)
-    }
-
-    // Поле за полем: новая версия добавит поля — старая прочитает то, что знает; одна испорченная трата не роняет список.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
-        itemID = (try? c.decode(String.self, forKey: .itemID)) ?? ""
-        amount = (try? c.decode(Double.self, forKey: .amount)) ?? 0
-        date = (try? c.decodeIfPresent(Date.self, forKey: .date)) ?? Date()
-        what = (try? c.decodeIfPresent(String.self, forKey: .what)) ?? ""
-        payee = (try? c.decodeIfPresent(String.self, forKey: .payee)) ?? ""
-        receiptID = (try? c.decodeIfPresent(UUID.self, forKey: .receiptID)) ?? nil
-        stageID = (try? c.decodeIfPresent(UUID.self, forKey: .stageID)) ?? nil
-        groupID = (try? c.decodeIfPresent(UUID.self, forKey: .groupID)) ?? nil
-        source = (try? c.decodeIfPresent(Source.self, forKey: .source)) ?? .manual
-        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? date
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id, itemID, amount, date, what, payee, receiptID, stageID, groupID, source, createdAt
-    }
-
-    /// Номер покупки: общий у разложенной по статьям, свой у одиночной записи.
-    var purchaseID: UUID { groupID ?? id }
-}
+// Здесь — счёт по списку, без изменений: строки статьи, деление по статьям, поиск той же покупки, статья для покупки,
+// слияние двух участников. Правки — MoneyLedger.swift. Только Foundation: проверяется на Linux (Tests/Money).
 
 /// Строка списка трат статьи.
 struct SpendLine: Identifiable, Equatable {
@@ -85,6 +17,8 @@ struct SpendLine: Identifiable, Equatable {
         case record
         /// Чек, записанный раньше: его сумма уже в статье, записи ещё нет.
         case oldReceipt
+        /// Платёж по договору, отмеченный в прежней версии: сумма есть, даты нет.
+        case oldPayment
         /// Внесено раньше одной суммой — без даты и «на что».
         case rest
     }
@@ -100,29 +34,55 @@ struct SpendPurchase: Identifiable, Equatable {
     let records: [SpendRecord]
 
     var total: Double { records.reduce(0) { $0 + $1.amount } }
-    var date: Date { records.map(\.date).max() ?? Date() }
+    var date: Date? { records.compactMap(\.date).max() }
     var what: String { records.first { !$0.what.isEmpty }?.what ?? "" }
+    var payee: String { records.first { !$0.payee.isEmpty }?.payee ?? "" }
+    var receiptID: UUID? { records.compactMap(\.receiptID).first }
+    var stageID: UUID? { records.compactMap(\.stageID).first }
 }
 
 /// Счёт по списку трат: строки статьи, остаток «одной суммой», деление по статьям, поиск той же покупки.
 enum SpendBook {
     /// Мельче полрубля — округление, а не деньги.
     static let noise = 0.5
+    /// Больше триллиона не бывает: лишние нули или чужой QR.
+    static let limit = 1e12
+    /// Статья оплаты по договору: «payment-<id этапа>» (`ProjectWorkspace.paymentBudgetID`).
+    static let paymentPrefix = "payment-"
+    /// У строки «внесено раньше» своей записи нет — номер постоянный, чтобы строка не менялась от показа к показу.
+    static let restID = UUID(uuidString: "00000000-0000-4000-8000-0000000000BB")!
 
     static func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }
 
     /// Траты статьи, новые первыми: записи, чеки прежних версий и в конце — внесённое раньше одной суммой.
     static func lines(itemID: String, actual: Double, money: ObjectMoney) -> [SpendLine] {
         let linked = Set(money.spends.compactMap(\.receiptID))
+        let old = money.receipts.filter { $0.budgetItemID == itemID && !linked.contains($0.id) }
+        let isPayment = itemID.hasPrefix(paymentPrefix)
         var out = money.spends.filter { $0.itemID == itemID }.map { SpendLine(id: $0.id.uuidString, origin: .record, record: $0) }
-        out += money.receipts.filter { $0.budgetItemID == itemID && !linked.contains($0.id) }
-            .map { SpendLine(id: $0.id.uuidString, origin: .oldReceipt, record: SpendRecord(oldReceipt: $0, itemID: itemID)) }
-        out.sort { a, b in a.record.date != b.record.date ? a.record.date > b.record.date : a.record.createdAt > b.record.createdAt }
+        // Квитанция к платежу сумму не прибавляла: её показывает сама строка платежа.
+        if !isPayment {
+            out += old.map { SpendLine(id: $0.id.uuidString, origin: .oldReceipt, record: SpendRecord(oldReceipt: $0, itemID: itemID)) }
+        }
+        out.sort { newer($0.record, $1.record) }
         let left = rounded(actual - out.reduce(0) { $0 + $1.record.amount })
         if abs(left) >= noise {
-            out.append(SpendLine(id: "rest-" + itemID, origin: .rest, record: SpendRecord(itemID: itemID, amount: left, date: .distantPast)))
+            var rest = SpendRecord(id: restID, itemID: itemID, amount: left, date: nil, createdAt: .distantPast)
+            if isPayment {
+                rest.source = .payment
+                rest.stageID = UUID(uuidString: String(itemID.dropFirst(paymentPrefix.count)))
+                rest.receiptID = old.first?.id
+                rest.date = old.first?.date
+            }
+            out.append(SpendLine(id: "rest-" + itemID, origin: isPayment ? .oldPayment : .rest, record: rest))
         }
         return out
+    }
+
+    /// Новые выше; без даты — в конце.
+    static func newer(_ a: SpendRecord, _ b: SpendRecord) -> Bool {
+        let x = a.date ?? .distantPast, y = b.date ?? .distantPast
+        return x != y ? x > y : a.createdAt > b.createdAt
     }
 
     /// Разделить сумму по весам целыми рублями; копейки и остаток — последней доле. Все веса нулевые — поровну.
@@ -131,7 +91,11 @@ enum SpendBook {
         let clean = weights.map { $0.isFinite && $0 > 0 ? $0 : 0 }
         let sum = clean.reduce(0, +)
         let shares = sum > 0 ? clean.map { $0 / sum } : clean.map { _ in 1 / Double(clean.count) }
-        var out = shares.map { (total * $0).rounded(.towardZero) }
+        var out = shares.map { share -> Double in
+            let part = total * share
+            // 6999,9999999 — это 7000: погрешность деления не отнимает рубль у доли.
+            return (part + (part < 0 ? -1e-6 : 1e-6)).rounded(.towardZero)
+        }
         guard let last = shares.lastIndex(where: { $0 > 0 }) else { return out }
         out[last] = rounded(total - out.enumerated().reduce(0) { $1.offset == last ? $0 : $0 + $1.element })
         return out
@@ -145,17 +109,34 @@ enum SpendBook {
             if groups[spend.purchaseID] == nil { order.append(spend.purchaseID) }
             groups[spend.purchaseID, default: []].append(spend)
         }
-        return order.map { SpendPurchase(id: $0, records: groups[$0] ?? []) }.sorted { $0.date > $1.date }
+        return order.map { SpendPurchase(id: $0, records: groups[$0] ?? []) }
+            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
-    /// Похоже, эту покупку уже записали без чека: рядом по дню и по сумме. Из списка покупок сумма плановая — расходится
-    /// сильнее; вписанная руками — почти точная. Чек к такой покупке прикладывают, а не прибавляют второй раз.
-    static func twin(total: Double, date: Date, in spends: [SpendRecord], calendar: Calendar = .current) -> SpendPurchase? {
+    /// Какую покупку ищем, чтобы не записать её дважды.
+    enum Twin {
+        /// Сняли чек: ищем уже записанную без чека (из списка закупки, руками, платёж) — чек приложим к ней.
+        case withoutReceipt
+        /// «Оплатил» в закупке: ищем уже записанную по чеку — список только отметим записанным.
+        case byReceipt
+    }
+
+    /// Похоже, эту покупку уже записали: рядом по дню и по сумме. Из списка закупки сумма плановая — расходится сильнее;
+    /// вписанная руками — почти точная.
+    static func twin(_ kind: Twin, total: Double, date: Date, in spends: [SpendRecord], calendar: Calendar = .current) -> SpendPurchase? {
         guard total > 0 else { return nil }
         let candidates = purchases(spends).filter { purchase in
-            guard purchase.total > 0, purchase.records.allSatisfy({ $0.receiptID == nil }) else { return false }
-            let days = abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: purchase.date), to: calendar.startOfDay(for: date)).day ?? 99)
-            let planned = purchase.records.contains { $0.source == .shopping }
+            guard purchase.total > 0, let day = purchase.date else { return false }
+            let planned: Bool
+            switch kind {
+            case .withoutReceipt:
+                guard purchase.records.allSatisfy({ $0.receiptID == nil }) else { return false }
+                planned = purchase.records.contains { $0.source == .shopping }
+            case .byReceipt:
+                guard purchase.records.allSatisfy({ $0.receiptID != nil && $0.source == .receipt }) else { return false }
+                planned = true
+            }
+            let days = abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: date)).day ?? 99)
             return days <= 3 && abs(purchase.total - total) <= max(20, total * (planned ? 0.35 : 0.03))
         }
         return candidates.min { abs($0.total - total) < abs($1.total - total) }
@@ -166,6 +147,19 @@ enum SpendBook {
         let clean = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         let shown = clean.prefix(limit).joined(separator: ", ")
         return clean.count > limit ? shown + " " + more(clean.count - limit) : shown
+    }
+}
+
+extension ObjectMoney {
+    /// Похоже, этот чек уже сняли: без QR‑кода номера нет — сверяем сумму, день и магазин.
+    func similarReceipt(total: Double, date: Date?, storeName: String, calendar: Calendar = .current) -> ReceiptRecord? {
+        guard let date, total != 0 else { return nil }
+        let shop = storeName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return receipts.first { receipt in
+            guard abs(receipt.total - total) < 1, let day = receipt.date, calendar.isDate(day, inSameDayAs: date) else { return false }
+            let other = receipt.storeName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return shop.isEmpty || other.isEmpty || shop == other
+        }
     }
 }
 
@@ -230,148 +224,342 @@ struct MoneyGauge: Equatable {
 /// Статья расходов для покупки — из статей этого объекта: у квартиры электрика идёт в «Электрику», у дома — в «Инженерию».
 /// Раньше покупка по электрике в квартире заводила новую «Инженерию», а в «Электрике» так и стояло «0 из …».
 enum PurchaseArticle {
+    /// Не поняли, на что потратили: честная статья вместо первой попавшейся («Демонтаж»).
+    static let other = "Прочие расходы"
+
     private enum Keys {
         static let delivery = ["доставк", "вывоз", "грузчик", "экскаватор", "манипулятор", "автокран", "разгрузк", "самосвал"]
         static let demolition = ["демонтаж", "снос", "слом"]
-        static let ventilation = ["вентиляц", "кондиционер", "сплит", "воздуховод", "вытяжк"]
+        static let ventilation = ["вентиляц", "вентилятор", "кондиционер", "сплит", "воздуховод", "вытяжк", "вытяжн"]
         static let furniture = ["мебел", "диван", "кроват", "шкаф", "=стол", "столешниц", "=стул", "стулья", "кухн", "холодильник", "духов",
                                 "стиральн", "посудомо", "телевизор", "матрас"]
         static let windows = ["=окно", "=окна", "оконн", "стеклопакет", "подоконн", "=отлив", "отливы", "москит", "откос"]
         static let doors = ["двер", "межкомнатн", "наличник"]
+        /// Мастера: «отдал 5000 сантехнику», «кровельщику».
+        static let plumber = ["сантех"]
+        static let roofer = ["кровел", "крыш"]
     }
 
-    /// Названия статей по смыслу покупки, по порядку предпочтения: квартира, помещение, дом.
-    static func candidates(for name: String, stage: ShoppingStage) -> [String] {
+    /// Названия статей по смыслу покупки, по порядку предпочтения: квартира, помещение, дом. nil — по словам не понять.
+    static func candidates(for name: String, stage known: ShoppingStage? = nil) -> [String]? {
         func has(_ keys: [String]) -> Bool { ShoppingClassifier.matches(name, keys) }
         if has(Keys.delivery) { return ["Доставка и вывоз мусора", "Доставка и техника"] }
         if has(Keys.demolition) { return ["Демонтаж", "Подготовка", "Черновые работы"] }
         if has(Keys.ventilation) { return ["Вентиляция и кондиционирование", "Мебель и техника", "Инженерия"] }
+        let stage: ShoppingStage
+        if let known {
+            stage = known
+        } else {
+            typealias K = ShoppingClassifier.Keys
+            let words = K.electrical + K.plumbing + K.tools + K.finish + K.rough + K.walls + K.foundation + K.roof + K.facade
+            guard has(words + Keys.furniture + Keys.windows + Keys.doors + Keys.plumber + Keys.roofer) else { return nil }
+            stage = has(Keys.plumber) ? .plumbing : ShoppingClassifier.stage(for: name)
+        }
         if stage == .electrical { return ["Электрика", "Электрика и слаботочка", "Инженерия"] }
         if stage == .plumbing { return ["Сантехника", "Инженерия"] }
         if has(Keys.windows) {
-            return ShoppingClassifier.matches(name, ShoppingClassifier.Keys.walls) ? ["Двери и окна", "Коробка", "Отделка"] : ["Двери и окна", "Отделка"]
+            return has(ShoppingClassifier.Keys.walls) ? ["Двери и окна", "Коробка", "Отделка"] : ["Двери и окна", "Отделка"]
         }
         if has(Keys.doors) { return ["Двери и окна", "Отделка"] }
-        if ShoppingClassifier.matches(name, ShoppingClassifier.Keys.walls) { return ["Коробка", "Черновые работы"] }
-        if ShoppingClassifier.matches(name, ShoppingClassifier.Keys.foundation) { return ["Фундамент", "Черновые работы"] }
-        if ShoppingClassifier.matches(name, ShoppingClassifier.Keys.roof) { return ["Кровля", "Черновые работы"] }
-        if ShoppingClassifier.matches(name, ShoppingClassifier.Keys.facade) { return ["Фасад", "Отделка"] }
+        if has(ShoppingClassifier.Keys.walls) { return ["Коробка", "Черновые работы"] }
+        if has(ShoppingClassifier.Keys.foundation) { return ["Фундамент", "Черновые работы"] }
+        if has(ShoppingClassifier.Keys.roof + Keys.roofer) { return ["Кровля", "Черновые работы"] }
+        if has(ShoppingClassifier.Keys.facade) { return ["Фасад", "Отделка"] }
         if has(Keys.furniture) { return ["Мебель и техника", "Вывеска и оборудование", "Отделка"] }
         if stage == .rough { return ["Черновые работы", "Отделка"] }
         return ["Отделка", "Черновые работы"]
     }
 
-    /// Название статьи для покупки. `titles` — статьи объекта по порядку; пусто — первая подходящая по смыслу.
-    static func title(for name: String, stage: ShoppingStage? = nil, in titles: [String]) -> String {
+    /// Название статьи для покупки или фразы. `titles` — статьи объекта, `spare` — выключенные из расчёта (берём, только
+    /// если среди обычных подходящей нет). Подходящей нет вовсе — первая по смыслу, её заведут; nil — по словам не понять.
+    static func title(for name: String, stage: ShoppingStage? = nil, in titles: [String], spare: [String] = []) -> String? {
         if let own = ownTitle(for: name, in: titles) { return own }
-        let wanted = candidates(for: name, stage: stage ?? ShoppingClassifier.stage(for: name))
-        let known = Dictionary(titles.map { (ShoppingClassifier.normalized($0), $0) }, uniquingKeysWith: { first, _ in first })
-        for title in wanted { if let found = known[ShoppingClassifier.normalized(title)] { return found } }
-        return wanted[0]
+        guard let wanted = candidates(for: name, stage: stage) else { return nil }
+        return pick(wanted, titles: titles, spare: spare) ?? wanted[0]
     }
 
+    /// Статью назвали словом из другого типа объекта («Коробка», «Доставка и техника» от голоса, а объект — квартира):
+    /// ближайшая по смыслу статья этого объекта. Похожей нет — как назвали.
+    static func resolve(_ title: String, in titles: [String], spare: [String] = []) -> String {
+        pick([title] + (alike[title] ?? []), titles: titles, spare: spare) ?? title
+    }
+
+    private static func pick(_ wanted: [String], titles: [String], spare: [String]) -> String? {
+        for list in [titles, spare] {
+            let known = Dictionary(list.map { (ShoppingClassifier.normalized($0), $0) }, uniquingKeysWith: { first, _ in first })
+            for title in wanted { if let found = known[ShoppingClassifier.normalized(title)] { return found } }
+        }
+        return nil
+    }
+
+    private static let alike: [String: [String]] = [
+        "Подготовка": ["Демонтаж"], "Демонтаж": ["Подготовка", "Черновые работы"],
+        "Фундамент": ["Черновые работы"], "Коробка": ["Черновые работы"], "Кровля": ["Черновые работы"], "Черновые работы": ["Отделка"],
+        "Фасад": ["Отделка"], "Двери и окна": ["Отделка"],
+        "Электрика": ["Электрика и слаботочка", "Инженерия"], "Электрика и слаботочка": ["Электрика", "Инженерия"], "Сантехника": ["Инженерия"],
+        "Вентиляция и кондиционирование": ["Инженерия", "Мебель и техника"],
+        "Мебель и техника": ["Вывеска и оборудование", "Отделка"], "Вывеска и оборудование": ["Мебель и техника"],
+        "Доставка и техника": ["Доставка и вывоз мусора"], "Доставка и вывоз мусора": ["Доставка и техника"]
+    ]
+
     /// Готовые статьи всех типов объекта (`ProjectKind.budgetTitles`): для них работают `candidates`, а не совпадение слов —
-    /// «коробка распаечная» не «Коробка» дома.
-    private static let builtIn: Set<String> = [
+    /// «коробка распаечная» не «Коробка» дома. Их названия переводятся, свои — показываются как есть.
+    static let builtIn: Set<String> = [
         "Подготовка", "Фундамент", "Коробка", "Кровля", "Инженерия", "Фасад", "Отделка", "Доставка и техника", "Демонтаж", "Черновые работы",
         "Электрика", "Сантехника", "Двери и окна", "Мебель и техника", "Доставка и вывоз мусора", "Электрика и слаботочка",
-        "Вентиляция и кондиционирование", "Вывеска и оборудование"
+        "Вентиляция и кондиционирование", "Вывеска и оборудование", other
     ]
 
     /// Своя статья названа словом из покупки: «Кухня» — «фасады для кухни», «Плитка» — «плитка в ванную». Слова короче
     /// четырёх букв и общие («работы», «материалы») не считаем.
     private static func ownTitle(for name: String, in titles: [String]) -> String? {
-        let common: Set<String> = ["работы", "работа", "материалы", "оплата", "договору", "смета", "смете", "прочее"]
+        let common: Set<String> = ["работы", "работа", "материалы", "оплата", "договору", "смета", "смете", "прочее", "подрядчик", "ремонт"]
         let words = ShoppingClassifier.normalized(name).split { !$0.isLetter && !$0.isNumber }.map(String.init)
         return titles.first { title in
             guard !builtIn.contains(title) else { return false }
-            let stems = ShoppingClassifier.normalized(title).split { !$0.isLetter && !$0.isNumber }.map(String.init)
-                .filter { $0.count >= 4 && !common.contains($0) }
-                .map { String($0.prefix(max(4, $0.count - ($0.count > 6 ? 2 : 1)))) }
-            return stems.contains { stem in words.contains { $0.hasPrefix(stem) } }
+            return stems(title).filter { !common.contains($0.word) }.contains { stem in words.contains { $0.hasPrefix(stem.stem) } }
         }
+    }
+
+    /// Основы слов названия: «Черновые работы» → «чернов», «работ».
+    private static func stems(_ title: String) -> [(word: String, stem: String)] {
+        ShoppingClassifier.normalized(title).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 4 }
+            .map { ($0, String($0.prefix(max(4, $0.count - ($0.count > 6 ? 2 : 1))))) }
+    }
+
+    /// За какие статьи этап оплаты — по словам договора: «после демонтажа, черновой электрики и сантехники» → «Демонтаж»,
+    /// «Черновые работы», «Электрика», «Сантехника». Только подсказка: человек подтверждает или меняет. Пусто — не понять.
+    static func titles(forStage text: String, in titles: [String]) -> [String] {
+        let words = ShoppingClassifier.normalized(text).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 4 }
+        let common: Set<String> = ["работы", "работ", "материалы", "оплата", "договору"]
+        var found = Set<String>()
+        for title in titles where stems(title).contains(where: { stem in
+            !common.contains(stem.word) && words.contains { $0.hasPrefix(stem.stem) }
+        }) { found.insert(title) }
+        for word in words where !common.contains(word) {
+            if let wanted = candidates(for: word), let title = pick(wanted, titles: titles, spare: []) { found.insert(title) }
+        }
+        return titles.filter { found.contains($0) }
+    }
+}
+
+// MARK: - Покупка из списка закупки
+
+/// Купленное в «Закупке», которого ещё нет в «Потрачено»: по статьям объекта, с плановой суммой. Дальше три пути — снять
+/// чек (точная сумма), записать по плану или не записывать; список в любом случае отмечает эти товары записанными.
+struct PurchaseDraft: Identifiable, Equatable {
+    struct Part: Equatable {
+        /// Название статьи этого объекта.
+        var article: String
+        var amount: Double
+        var names: [String]
+    }
+
+    var id = UUID()
+    var parts: [Part]
+    /// Товары списка, которые войдут в покупку.
+    var itemIDs: [UUID]
+    /// У скольких товаров нет цены: в сумму они не вошли, точную даст чек.
+    var unpriced = 0
+    /// Магазин, если все товары из одного.
+    var shop = ""
+
+    /// Сумма по ценам списка, целыми рублями.
+    var total: Double { parts.reduce(0) { $0 + $1.amount } }
+    var names: [String] { parts.flatMap(\.names) }
+}
+
+extension ShoppingList {
+    /// Купленное, но не записанное: `ids` — только эти товары («Оплатил»), nil — всё пропущенное. `article` подбирает статью
+    /// объекта (`MoneyLedger.article(for:stage:)`). nil — записывать нечего.
+    func purchase(_ ids: [UUID]? = nil, article: (ShoppingItem) -> String) -> PurchaseDraft? {
+        var draft = PurchaseDraft(parts: [], itemIDs: [])
+        var shops = Set<String>()
+        for item in items where item.unrecordedCount > 1e-9 && (ids?.contains(item.id) ?? true) {
+            let amount = item.unrecordedSpend.rounded()
+            let title = article(item)
+            draft.itemIDs.append(item.id)
+            if amount < 1 { draft.unpriced += 1 }
+            shops.insert((item.storeName ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            if let index = draft.parts.firstIndex(where: { $0.article == title }) {
+                draft.parts[index].amount += amount
+                draft.parts[index].names.append(item.name)
+            } else {
+                draft.parts.append(PurchaseDraft.Part(article: title, amount: amount, names: [item.name]))
+            }
+        }
+        if shops.count == 1 { draft.shop = shops.first ?? "" }
+        return draft.itemIDs.isEmpty ? nil : draft
     }
 }
 
 // MARK: - Совместный доступ: слияние трат и сумм статей
 
 /// Двое записали траты одновременно: раньше у статьи побеждала более поздняя сумма и чужая трата пропадала. Теперь списки
-/// складываются по записям, а сумма статьи считается заново: неразложенный остаток плюс все траты.
+/// складываются по записям, а сумма статьи считается заново: внесённое раньше одной суммой плюс все траты.
 struct SpendMerge {
-    var localSpends: [SpendRecord]
-    var remoteSpends: [SpendRecord]
-    /// Отметки «когда меняли» у каждой стороны и общие «надгробия» (`ProjectWorkspace.stamps`, `deletedIDs`).
-    var localStamps: [String: Date]
-    var remoteStamps: [String: Date]
-    var deleted: [String: Date]
-    /// Приставка ключа траты в отметках: «spend:».
-    var prefix: String
+    struct Side {
+        var items: [ProjectBudgetItem]
+        var money: ObjectMoney
+        /// «Когда меняли» и «надгробия» участника (`ProjectWorkspace.stamps`, `deletedIDs`).
+        var stamps: [String: Date]
+        var deleted: [String: Date]
 
-    private func key(_ spend: SpendRecord) -> String { prefix + spend.id.uuidString }
+        func item(_ id: String) -> ProjectBudgetItem? { items.first { $0.id == id } }
+
+        /// Участник видел эту трату и не удалял: отметка у него есть, даже если самого списка его версия не хранит.
+        func knows(_ spend: SpendRecord) -> Bool {
+            let key = SpendMerge.spendKey + spend.id.uuidString
+            guard let seen = stamps[key] else { return false }
+            return deleted[key].map { seen > $0 } ?? true
+        }
+    }
+
+    /// Ключи отметок. У статьи их три: `itemKey` — менялась вообще, `articleKey` — название, план или «в расчёте»,
+    /// `baseKey` — внесённое раньше одной суммой. Без двух последних трата одного затирала бы план, вписанный другим.
+    static let spendKey = "spend:", receiptKey = "receipt:", itemKey = "budget:", articleKey = "article:", baseKey = "base:"
+    static let bookKey = "moneyBook"
+
+    var local: Side
+    var remote: Side
+    /// Общие отметки и надгробия: у каждого ключа — более поздние.
+    var stamps: [String: Date]
+    var deleted: [String: Date]
+
+    /// Сумма статьи без её трат: внесённое раньше одной суммой и чеки прежних версий.
+    static func base(_ item: ProjectBudgetItem, spends: [SpendRecord]) -> Double {
+        SpendBook.rounded(item.actual - spends.reduce(0) { $1.itemID == item.id ? $0 + $1.amount : $0 })
+    }
+
+    /// Отметки после правки: что изменилось в статьях, тратах и чеках (зовёт `ProjectWorkspace.recordChanges`).
+    static func record(from old: MoneyLedger, to new: MoneyLedger, touch: (String) -> Void, bury: (String) -> Void) {
+        guard old != new else { return }
+        func list<T: Identifiable & Equatable>(_ prefix: String, _ before: [T], _ after: [T], _ key: (T) -> String) {
+            guard before != after else { return }
+            let was = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { _, last in last })
+            var seen = Set<String>()
+            for item in after {
+                let k = key(item)
+                seen.insert(k)
+                if was[k] != item { touch(prefix + k) }
+            }
+            for k in was.keys where !seen.contains(k) { bury(prefix + k) }
+        }
+        list(itemKey, old.items, new.items) { $0.id }
+        list(spendKey, old.money.spends, new.money.spends) { $0.id.uuidString }
+        list(receiptKey, old.money.receipts, new.money.receipts) { $0.id.uuidString }
+        for item in new.items {
+            guard let was = old.item(item.id) else { continue }
+            if was.title != item.title || was.planned != item.planned || was.included != item.included { touch(articleKey + item.id) }
+            if abs(base(was, spends: old.money.spends) - base(item, spends: new.money.spends)) >= 0.01 { touch(baseKey + item.id) }
+        }
+        if old.money != new.money { touch(bookKey) }
+    }
+
+    private func alive(_ key: String) -> Bool {
+        guard let buried = deleted[key] else { return true }
+        return (stamps[key] ?? .distantPast) > buried
+    }
+
+    /// Чья правка позже; nil — отметок нет или они одинаковые.
+    private func localIsNewer(_ key: String) -> Bool? {
+        let l = local.stamps[key], r = remote.stamps[key]
+        return l == r ? nil : (l ?? .distantPast) > (r ?? .distantPast)
+    }
 
     /// Объединённый список: у каждой записи — более поздняя правка, удалённое не возвращается.
-    func merged() -> [SpendRecord] {
+    func spends() -> [SpendRecord] {
         var mine: [UUID: SpendRecord] = [:]
-        for spend in localSpends { mine[spend.id] = spend }
+        for spend in local.money.spends { mine[spend.id] = spend }
         var seen = Set<UUID>()
         var out: [SpendRecord] = []
-        func alive(_ key: String) -> Bool {
-            guard let buried = deleted[key] else { return true }
-            return max(localStamps[key] ?? .distantPast, remoteStamps[key] ?? .distantPast) > buried
+        for spend in remote.money.spends {
+            let key = Self.spendKey + spend.id.uuidString
+            guard seen.insert(spend.id).inserted, alive(key) else { continue }
+            out.append(localIsNewer(key) == true ? mine[spend.id] ?? spend : spend)
         }
-        for spend in remoteSpends where seen.insert(spend.id).inserted && alive(key(spend)) {
-            let k = key(spend)
-            if let own = mine[spend.id], (localStamps[k] ?? .distantPast) > (remoteStamps[k] ?? .distantPast) { out.append(own) } else { out.append(spend) }
-        }
-        for spend in localSpends where seen.insert(spend.id).inserted && alive(key(spend)) { out.append(spend) }
+        for spend in local.money.spends where seen.insert(spend.id).inserted && alive(Self.spendKey + spend.id.uuidString) { out.append(spend) }
         return out
     }
 
-    /// Сумма статьи без её трат. `includes` — какие траты в эту сумму входили: соавтор на старой версии не хранит список,
-    /// но отметку траты видел — значит, сумма статьи у него уже с ней.
-    private func rest(_ actual: Double?, itemID: String, spends: [SpendRecord], others: [SpendRecord], stamps: [String: Date]) -> Double? {
-        guard let actual else { return nil }
-        let own = Set(spends.map(\.id))
-        let known = spends + others.filter { !own.contains($0.id) && stamps[key($0)] != nil }
-        return SpendBook.rounded(actual - known.filter { $0.itemID == itemID }.reduce(0) { $0 + $1.amount })
+    /// Внесённое раньше одной суммой у участника. Соавтор на старой версии списка трат не хранит, но отметку траты видел —
+    /// значит, сумма статьи у него уже с ней.
+    private func base(_ side: Side, other: Side, itemID: String) -> Double? {
+        guard let item = side.item(itemID) else { return nil }
+        let own = Set(side.money.spends.map(\.id))
+        let unlisted = other.money.spends.filter { !own.contains($0.id) && side.knows($0) }
+        return Self.base(item, spends: side.money.spends + unlisted)
     }
 
-    /// Факт статьи после слияния. `localIsNewer` — чья правка статьи позже; nil — отметок нет, берём большую (как раньше).
-    func actual(itemID: String, local: Double?, remote: Double?, localIsNewer: Bool?, merged: [SpendRecord]) -> Double {
-        let mine = rest(local, itemID: itemID, spends: localSpends, others: remoteSpends, stamps: localStamps)
-        let theirs = rest(remote, itemID: itemID, spends: remoteSpends, others: localSpends, stamps: remoteStamps)
-        let base: Double
-        switch (mine, theirs) {
-        case let (l?, r?): base = localIsNewer.map { $0 ? l : r } ?? max(l, r)
-        case let (l?, nil): base = l
-        case let (nil, r?): base = r
-        default: base = 0
+    private func base(_ itemID: String) -> Double {
+        switch (base(local, other: remote, itemID: itemID), base(remote, other: local, itemID: itemID)) {
+        case let (l?, r?):
+            guard let mine = localIsNewer(Self.baseKey + itemID) ?? localIsNewer(Self.itemKey + itemID) else { return max(l, r) }
+            return mine ? l : r
+        case let (l?, nil): return l
+        case let (nil, r?): return r
+        default: return 0
         }
-        return max(0, SpendBook.rounded(base + merged.filter { $0.itemID == itemID }.reduce(0) { $0 + $1.amount }))
+    }
+
+    /// Статьи после слияния списков (`items`) — с верными суммами, и «Деньги». Статья, которую один удалил, а другой в это
+    /// время записал в неё трату, возвращается с этой тратой (`revived` — их номера): деньги не пропадают.
+    func settled(_ items: [ProjectBudgetItem]) -> (items: [ProjectBudgetItem], money: ObjectMoney, revived: [String]) {
+        var spends = self.spends()
+        var out = items
+        var revived: [String] = []
+        for id in spends.map(\.itemID) where !out.contains(where: { $0.id == id }) {
+            // Кто удалил статью, зная о трате, — удалил и её (старая версия надгробий тратам не ставит).
+            let gone = Set(spends.filter { spend in
+                spend.itemID == id && [local, remote].contains { side in
+                    side.item(id) == nil && side.deleted[Self.itemKey + id] != nil && side.knows(spend)
+                }
+            }.map(\.id))
+            spends.removeAll { gone.contains($0.id) }
+            guard spends.contains(where: { $0.itemID == id }) else { continue }
+            var item = remote.item(id) ?? local.item(id) ?? ProjectBudgetItem(id: id, title: PurchaseArticle.other)
+            item.actual = 0
+            out.append(item)
+            revived.append(id)
+        }
+        for index in out.indices {
+            let id = out[index].id
+            if let l = local.item(id), let r = remote.item(id), let mine = localIsNewer(Self.articleKey + id) {
+                out[index] = mine ? l : r
+            }
+            let listed = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount : $0 }
+            out[index].actual = max(0, SpendBook.rounded((revived.contains(id) ? 0 : base(id)) + listed))
+        }
+        // Соавтор на старой версии не видит оплату, разложенную по статьям, и отметил платёж ещё раз — это те же деньги.
+        out.removeAll { item in
+            guard item.id.hasPrefix(SpendBook.paymentPrefix), !spends.contains(where: { $0.itemID == item.id }),
+                  let stage = UUID(uuidString: String(item.id.dropFirst(SpendBook.paymentPrefix.count))) else { return false }
+            let paid = spends.reduce(0) { $1.stageID == stage ? $0 + $1.amount : $0 }
+            return paid > 0 && abs(paid - item.actual) < 1
+        }
+        return (out, ObjectMoney(receipts: receipts(), spends: spends), revived)
     }
 
     /// Чеки двух участников. У каждого чека своя отметка; у записанных на старой версии её нет — для них, как раньше, решает
-    /// более поздняя правка всего списка (`book`): удалённый там чек не возвращается.
-    static func receipts(local: [ReceiptRecord], remote: [ReceiptRecord], localStamps: [String: Date], remoteStamps: [String: Date],
-                         deleted: [String: Date], prefix: String, book: String) -> [ReceiptRecord] {
-        func stamp(_ stamps: [String: Date], _ id: UUID) -> Date? { stamps[prefix + id.uuidString] }
-        let bookLocal = localStamps[book] ?? .distantPast, bookRemote = remoteStamps[book] ?? .distantPast
+    /// более поздняя правка всего списка (`bookKey`): удалённый там чек не возвращается.
+    func receipts() -> [ReceiptRecord] {
+        let bookLocal = local.stamps[Self.bookKey] ?? .distantPast, bookRemote = remote.stamps[Self.bookKey] ?? .distantPast
+        func stamp(_ side: Side, _ id: UUID) -> Date? { side.stamps[Self.receiptKey + id.uuidString] }
         func keep(_ id: UUID, winner: Bool) -> Bool {
-            let dates = [stamp(localStamps, id), stamp(remoteStamps, id)].compactMap { $0 }
-            if let buried = deleted[prefix + id.uuidString] { return (dates.max() ?? .distantPast) > buried }
-            return !dates.isEmpty || winner
+            let last = [stamp(local, id), stamp(remote, id)].compactMap { $0 }.max()
+            if let buried = deleted[Self.receiptKey + id.uuidString] { return (last ?? .distantPast) > buried }
+            return last != nil || winner
         }
         var mine: [UUID: ReceiptRecord] = [:]
-        for receipt in local { mine[receipt.id] = receipt }
-        let theirs = Set(remote.map(\.id))
+        for receipt in local.money.receipts { mine[receipt.id] = receipt }
         var seen = Set<UUID>()
         var out: [ReceiptRecord] = []
-        for receipt in remote where seen.insert(receipt.id).inserted {
+        for receipt in remote.money.receipts where seen.insert(receipt.id).inserted {
             guard keep(receipt.id, winner: mine[receipt.id] != nil || bookRemote >= bookLocal) else { continue }
-            let l = stamp(localStamps, receipt.id) ?? bookLocal, r = stamp(remoteStamps, receipt.id) ?? bookRemote
-            if let own = mine[receipt.id], l > r { out.append(own) } else { out.append(receipt) }
+            let l = stamp(local, receipt.id) ?? bookLocal, r = stamp(remote, receipt.id) ?? bookRemote
+            out.append(l > r ? mine[receipt.id] ?? receipt : receipt)
         }
-        for receipt in local where !theirs.contains(receipt.id) && seen.insert(receipt.id).inserted {
+        for receipt in local.money.receipts where seen.insert(receipt.id).inserted {
             if keep(receipt.id, winner: bookLocal >= bookRemote) { out.append(receipt) }
         }
         return out

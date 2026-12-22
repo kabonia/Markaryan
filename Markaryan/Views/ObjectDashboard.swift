@@ -756,14 +756,8 @@ enum VoiceAction: Equatable {
         if lower.contains("бюджет") || lower.contains("budget"), let value = SpokenNumber.parse(lower) { return .budget(value) }
         if ["потратил", "потратила", "оплатил", "оплатила", "заплатил", "заплатила", "купил", "купила", "spent", "paid"].contains(where: { lower.contains($0) }),
            let value = SpokenNumber.parse(lower) {
-            let keywords: [(String, [String])] = [("Отделка", ["плитк", "клей", "краск", "обо", "ламинат", "штукатур", "отделк", "шпакл"]),
-                                                  ("Кровля", ["кровл", "крыш", "черепиц"]), ("Фундамент", ["фундамент", "бетон", "арматур"]),
-                                                  ("Инженерия", ["электрик", "кабел", "труб", "сантех", "котел", "котёл"]), ("Фасад", ["фасад", "сайдинг"]),
-                                                  ("Коробка", ["кирпич", "газобетон", "блок", "брус"]), ("Доставка и техника", ["доставк", "техник", "кран", "экскаватор"])]
             let match = store.budgetItems.first { item in lower.contains(item.title.lowercased()) }?.title
-                ?? keywords.first { _, words in words.contains { lower.contains($0) } }?.0
-                ?? store.budgetItems.first?.title ?? "Отделка"
-            return .spend(value, item: match)
+            return .spend(value, item: match ?? store.spendArticle(for: clean))
         }
         for prefix in ["задача", "задачу", "надо", "нужно", "сделать", "напомни", "task"] where lower.hasPrefix(prefix) || lower.contains("добавь задачу") {
             var title = clean
@@ -779,9 +773,7 @@ enum VoiceAction: Equatable {
     @MainActor func apply(store: AppStore) -> UUID? {
         switch self {
         case .budget(let v): store.setBudgetLimit(v, for: store.activeProjectID)
-        case .spend(let v, let item):
-            if let i = store.budgetItems.firstIndex(where: { $0.title == item }) { store.budgetItems[i].actual += v.rounded() }
-            else { var b = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: item); b.actual = v.rounded(); store.budgetItems.append(b) }
+        case .spend(let v, let item): store.addSpend(v.rounded(), article: item, source: .voice)
         case .task(let t):
             let task = ProjectTask(title: t)
             store.projectTasks.insert(task, at: 0)

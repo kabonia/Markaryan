@@ -50,14 +50,6 @@ import SwiftUI
         return SiriBudget(project: workspace.displayName.tr, spent: workspace.budgetActual, planned: workspace.budgetPlanned,
                           limit: ObjectBudget.limit(id), lines: lines)
     }
-
-    /// Статья бюджета — как у голосовой команды в объекте (VoiceAction): «плитка» → «Отделка», «кровля» → «Кровля».
-    static func article(for item: String, store: AppStore) -> String {
-        var words = item
-        for word in ["бюджет", "budget"] { words = words.replacingOccurrences(of: word, with: " ", options: .caseInsensitive) }
-        if case .spend(_, let article)? = VoiceAction.parse("потратил 1 на " + words, store: store) { return article }
-        return store.budgetItems.first?.title ?? "Отделка"
-    }
 }
 
 // MARK: Объект — параметр для Siri и «Команд»
@@ -109,8 +101,9 @@ struct AddExpenseIntent: AppIntent {
         guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект записать?") }
         let sum = min(amount, 1_000_000_000).rounded()
         let expense = SmetaIntentStore.within(id, store: store) { () -> SiriExpense in
-            let article = SmetaIntentStore.article(for: what, store: store)
-            VoiceAction.spend(sum, item: article).apply(store: store)
+            // Трата — со словами «на что»: в «Потрачено» видно не только сумму.
+            let article = store.spendArticle(for: what)
+            store.addSpend(sum, what: what, article: article, source: .voice)
             // Как у чека: в журнале объекта видно, что это была за трата.
             store.addDiary(SiriReply.fill("Трата через Siri: %@ — %@ → «%@»".tr, [CalculationEngine.money(sum), what, article.tr]))
             return SiriExpense(amount: sum, item: what, article: article)
@@ -416,7 +409,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let action: VoiceAction
         switch command {
         case .budget(let value): action = .budget(value)
-        case .spend(let value, let item): action = .spend(value, item: item ?? store.budgetItems.first?.title ?? "Отделка")
+        case .spend(let value, let item): action = .spend(value, item: item.map { store.ledger.article(like: $0) } ?? PurchaseArticle.other)
         case .task(let text): action = .task(text)
         case .note(let text): action = .note(text)
         case .objectKind(let kind, let floor): action = .kind(ProjectKind(rawValue: kind) ?? .house, floor: floor)
