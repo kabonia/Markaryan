@@ -1,0 +1,382 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Стек вкладки (или окна)
+
+/// Стек одной вкладки: корень и цепочка страниц поверх него. У каждой вкладки свой объект: переход в «Деньгах»
+/// перерисовывает только «Деньги», а не RootView со всеми вкладками.
+@MainActor final class PlaceRail: ObservableObject {
+    /// Новый номер — NavigationStack строится заново, с начала (без анимации): так сбрасываем спрятанную вкладку и
+    /// выходим из любой глубины по ссылке. Убирает и экраны, открытые по‑старому (NavigationLink, флаги).
+    @Published private(set) var generation = 0
+    private(set) var root: PlacePage
+    /// Невидимый вид в корне (FloatingTabBarStackInset): через него видно UINavigationController стека. Только смотрим.
+    weak var probe: UIViewController?
+
+    init(_ place: AppPlace? = nil) { root = PlacePage(place) }
+
+    private var nav: UINavigationController? { probe?.navigationController }
+    /// Окно, в котором стек сейчас на экране; nil — вкладка спрятана или ещё не построена.
+    var hostWindow: UIWindow? { nav?.viewIfLoaded?.window }
+    /// Экранов в стеке — вместе с открытыми по‑старому.
+    var depth: Int { nav?.viewControllers.count ?? 1 }
+    /// Анимация перехода ещё идёт.
+    var moving: Bool { nav?.transitionCoordinator != nil }
+
+    func reset() {
+        probe = nil
+        root = PlacePage(root.place)
+        generation += 1
+    }
+
+    /// Второе касание вкладки: в начало. false — уже там.
+    func popToRoot() -> Bool {
+        if root.next != nil { root.next = nil; return true }
+        guard depth > 1 else { return false }
+        reset()
+        return true
+    }
+
+    /// Ещё одно касание: наверх.
+    func scrollToTop() {
+        func tall(_ view: UIView) -> UIScrollView? {
+            if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { return scroll }
+            for child in view.subviews { if let found = tall(child) { return found } }
+            return nil
+        }
+        guard let view = nav?.topViewController?.viewIfLoaded, let scroll = tall(view) else { return }
+        scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: true)
+    }
+}
+
+// MARK: - Навигатор: единственный способ открыть экран
+
+@MainActor final class AppNavigator: ObservableObject {
+    static let shared = AppNavigator()
+
+    /// Окно поверх вкладок — одно на приложение: «Мои объекты», «Добавить комнату», профиль, кредиты, отправка.
+    @Published var window: AppPlace?
+    private(set) var windowRail = PlaceRail()
+    /// Прогулка по своей комнате, квартире или примеру — во весь экран (RootView).
+    @Published var walk: HomeLiveWalk?
+    /// Пояснение перед примером: «Это пример» — вместо молчаливого показа чужого дома (RootView).
+    @Published var note: LauncherNote?
+    /// Последняя страница панели: она видна под окном профиля.
+    private(set) var last = AppTab.home
+    /// Узкий экран (iPhone, Slide Over): профиль — окно, а не страница.
+    private(set) var compact = true
+
+    private let rails = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, PlaceRail()) })
+    private var job: Task<Void, Never>?
+    private var holds: Set<UUID> = []
+    /// Просьба, пришедшая, пока экран был занят; `jump` — снаружи (ссылка, голос), а не касанием.
+    private var waiting: (place: AppPlace, jump: Bool)?
+    private var store: AppStore? { HelperCenter.shared.store }
+
+    /// Страница на экране.
+    var page: AppTab { AppTab.page(store?.tab ?? 0, last: last, compact: compact) }
+    func rail(_ tab: AppTab) -> PlaceRail { rails[tab, default: PlaceRail()] }
+    /// Открыт занятый экран: идёт скан, подпись, знакомство, форма с введённым.
+    var busy: Bool { !holds.isEmpty }
+
+    // MARK: Вкладки
+
+    /// Касание панели: другая вкладка — переключить; та же — в её начало; ещё раз — наверх.
+    func tap(_ tab: AppTab) {
+        endEditing()
+        Haptics.tap()
+        guard page == tab else { select(tab); return }
+        if !rail(tab).popToRoot() { rail(tab).scrollToTop() }
+    }
+
+    private func select(_ tab: AppTab) { if store?.tab != tab.rawValue { store?.tab = tab.rawValue } }
+
+    /// `store.tab` поставили по‑старому (RootView, onChange): «Объекты» и профиль на iPhone теперь окна.
+    func tabChanged(to raw: Int) {
+        if raw == AppTab.objectsLegacy {
+            select(.home); open(.objects)
+        } else if raw == AppTab.profile.rawValue, compact {
+            select(last); open(.profile)
+        } else if page != .profile {
+            last = page
+        }
+    }
+
+    /// iPad: из Slide Over во весь экран и обратно — профиль из окна становится страницей и наоборот.
+    func widthChanged(compact now: Bool) {
+        guard now != compact else { return }
+        compact = now
+        if now, store?.tab == AppTab.profile.rawValue { tabChanged(to: AppTab.profile.rawValue) }
+        if !now, window == .profile { window = nil; select(.profile) }
+    }
+
+    // MARK: Открыть
+
+    /// Касание на экране: место ложится поверх страницы, где человек, — «Назад» вернёт сюда же. Из окна — окно закрывается,
+    /// место ложится на страницу под ним; шаги самого окна (`stays`) и листа со своей цепочкой (`PlaceView`) идут внутри.
+    func open(_ wanted: AppPlace, from page: PlacePage? = nil) {
+        let place = resolve(wanted)
+        endEditing()
+        if place == .nika { AssistantBus.shared.listen(); return }
+        if step(place, from: page) || shown(place) { return }
+        let rail = rail(self.page)
+        if place.shape == .page, !covered {
+            // Сверху экран, открытый по‑старому, а просят страницу под ним: цепочка не изменится, касание вышло бы пустым.
+            if rail.depth > rail.root.count, rail.root.has(place) {
+                run { [self] in await land(place, on: self.page) }
+            } else {
+                rail.root.top.open(place)
+            }
+            return
+        }
+        run { [self] in
+            guard await closeWindows() else { waiting = (place, false); return }
+            await put(place)
+        }
+    }
+
+    /// Прыжок снаружи — ссылка, Siri, голос, уведомление, готовая комната: родная вкладка, её начало, поверх — место.
+    /// Можно дождаться: `await nav.go(.estimate).value` — экран уже открыт (следующий шаг голосовой команды).
+    @discardableResult func go(_ wanted: AppPlace) -> Task<Void, Never> {
+        let place = resolve(wanted)
+        endEditing()
+        return run { [self] in
+            if place == .nika { AssistantBus.shared.listen(); return }
+            if shown(place) { return }
+            guard await closeWindows() else { waiting = (place, true); return }
+            switch place.shape {
+            case .page, .tab: await land(place, on: place.home)
+            case .window, .cover:
+                // У «Снять замечание» есть своя вкладка: закрыли окно — видно, куда замечание легло.
+                if place.shape == .window, place.home != .home { select(place.home) }
+                await put(place)
+            }
+        }
+    }
+
+    /// Следующий шаг внутри окна, страницы профиля (iPad) или листа со своей цепочкой. false — это не шаг.
+    private func step(_ place: AppPlace, from page: PlacePage?) -> Bool {
+        let rail = rail(self.page)
+        if let page, page.start !== rail.root, page.start !== windowRail.root {
+            guard place.shape == .page || page.start.place.map(place.stays(in:)) == true else { return false }
+            page.open(place)
+            return true
+        }
+        if let window, place.stays(in: window) { windowRail.root.top.open(place); return true }
+        if window == nil, self.page == .profile, place.stays(in: .profile), !covered { rail.root.top.open(place); return true }
+        return false
+    }
+
+    /// Камера уже открыта, а её просят ещё раз (Siri, виджет): второй раз после закрытия не нужна.
+    private func shown(_ place: AppPlace) -> Bool {
+        switch place {
+        case .scanRoom: return store?.showRoomScan == true
+        case .houseOutside: return store?.showHouseScan == true
+        case .ruler, .area, .outlineFloor: return store?.showAR == true
+        default: return false
+        }
+    }
+
+    /// Вкладка с самого начала и поверх — место. Уже перед глазами — не мигаем.
+    private func land(_ place: AppPlace, on tab: AppTab) async {
+        let rail = rail(tab), top = rail.root.top
+        if page == tab, rail.depth == rail.root.count, top.place?.key == place.key { top.open(place); return }
+        if rail.root.next != nil || rail.depth > 1 { rail.reset() }
+        select(tab)
+        await settle { rail.hostWindow != nil && rail.depth == 1 }
+        guard place.shape == .page else { return }
+        rail.root.open(place)
+        await settle { rail.depth > 1 && !rail.moving }
+        // VoiceOver: экран сменился не касанием — читать с его начала.
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func put(_ place: AppPlace) async {
+        switch place.shape {
+        case .tab: select(place.home)
+        case .page: rail(page).root.top.open(place)
+        case .window:
+            if place == .profile, !compact { select(.profile); return }
+            windowRail = PlaceRail(place)
+            window = place
+            await settle { covered }
+        case .cover: if cover(place) { await settle { covered } }
+        }
+    }
+
+    // MARK: Во весь экран: камера, 3D, ход задачи
+
+    /// Прежними флагами: их обложки уже висят на RootView. Доступ к камере проверяем здесь — один раз на всё приложение.
+    /// false — вместо камеры открылась страница «Нужен доступ к камере».
+    private func cover(_ place: AppPlace) -> Bool {
+        switch place {
+        case .scanRoom, .outlineFloor, .ruler, .area:
+            guard !MaketCamera.gate else { rail(page).root.top.open(.cameraAccess); return false }
+            // Обычный iPhone (без датчика глубины) сканирует обводкой: углы пола по одному.
+            if place == .scanRoom, Self.scansHere { store?.showRoomScan = true; return true }
+            store?.arStartsWithArea = place != .ruler
+            store?.showAR = true
+        case .houseOutside: store?.showHouseScan = true
+        case .studioRoom(let id): studio(id)
+        case .studio: if let id = latestRoom { studio(id) } else { note = .demoStudio }
+        case .walkRoom(let id): stroll(id)
+        case .walk: if let id = latestRoom { stroll(id) } else { note = .demoWalk }
+        case .process(let id): return TaskCenter.shared.showDetail(id)
+        default: return false
+        }
+        return true
+    }
+
+    /// Скан датчиком глубины здесь возможен: iPhone Pro и камера не запрещена.
+    static var scansHere: Bool { RoomScanView.lidarAvailable && !MaketCamera.gate }
+
+    /// 3D‑студия на этой комнате; комната собрана в квартиру — вся квартира.
+    func studio(_ roomID: UUID, mode: AssistantStudioMode = .inside) {
+        if let home = apartment(of: roomID) {
+            AssistantBus.shared.openStudio(apartmentID: home.id, mode: mode)
+        } else {
+            AssistantBus.shared.openStudio(planID: roomID, mode: mode)
+        }
+    }
+
+    /// Прогулка по этой комнате; комната собрана в квартиру — по всей квартире.
+    private func stroll(_ roomID: UUID) {
+        guard let plan = store?.floorPlans.first(where: { $0.id == roomID }) else { return }
+        if let home = apartment(of: roomID) {
+            walk = HomeLiveWalk(apartment: home, plan: nil)
+        } else {
+            walk = HomeLiveWalk(apartment: DemoContent.apartment(), plan: plan)
+        }
+    }
+
+    /// «Смотреть пример» после пояснения (LauncherNoteSheet).
+    func watchDemo(_ kind: LauncherNote) {
+        note = nil
+        run { [self] in
+            guard await closeWindows() else { return }
+            if kind == .demoWalk {
+                walk = HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
+            } else {
+                AssistantBus.shared.openStudio(demo: true, mode: .inside)
+            }
+            await settle { covered }
+        }
+    }
+
+    private func apartment(of roomID: UUID) -> Apartment? {
+        guard let store, let id = store.floorPlans.first(where: { $0.id == roomID })?.apartmentID else { return nil }
+        return store.apartments.first { $0.id == id }
+    }
+
+    /// Комната, с которой работали последней.
+    var latestRoom: UUID? {
+        store?.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }?.id
+    }
+
+    // MARK: Прежние id и «последняя комната»
+
+    /// Объект — выбрать и на «Дом».
+    private func resolve(_ place: AppPlace) -> AppPlace {
+        if case .object(let id) = place {
+            if id != store?.activeProjectID, store?.projectWorkspaces.contains(where: { $0.id == id }) == true { store?.selectProject(id) }
+            return .tab(.home)
+        }
+        return named(place)
+    }
+
+    /// Прежний id или место «последней комнаты» — настоящим местом.
+    func named(_ place: AppPlace) -> AppPlace { place.resolved(room: latestRoom).ready }
+
+    // MARK: Закрыть то, что сверху
+
+    private var host: UIViewController? { rail(page).hostWindow?.rootViewController }
+    private var covered: Bool { host?.presentedViewController != nil }
+
+    /// Закрыть всё, что лежит поверх вкладок. false — открыт занятый экран (`holdsScreen`): не трогаем.
+    func closeWindows() async -> Bool {
+        guard holds.isEmpty else { return false }
+        guard covered, let host else { return true }
+        window = nil; walk = nil; note = nil
+        store?.showRoomScan = false; store?.showHouseScan = false; store?.showAR = false
+        store?.showRegionPicker = false; store?.arTransfer = nil
+        HelperCenter.shared.isOpen = false
+        AssistantBus.shared.studioRequest = nil
+        TaskCenter.shared.presented = nil; TaskCenter.shared.detailID = nil
+        for step in 0..<40 {
+            guard let shown = host.presentedViewController else { return true }
+            // Лист самого экрана (их больше двухсот): его флаг знает только экран — закрываем через UIKit.
+            if step == 6, !shown.isBeingDismissed { host.dismiss(animated: true) }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        return false
+    }
+
+    /// Экран занят или освободился (`holdsScreen`). Освободился — открываем то, о чём просили тем временем.
+    func hold(_ id: UUID, _ on: Bool) {
+        if on { holds.insert(id) } else { holds.remove(id) }
+        guard holds.isEmpty, let asked = waiting else { return }
+        waiting = nil
+        if asked.jump { go(asked.place) } else { open(asked.place) }
+    }
+
+    /// Сменили объект: спрятанные вкладки — с начала; на видимой закрываем только страницы вещей, которых в нём нет.
+    func objectChanged() {
+        for tab in AppTab.bar where tab != page { rail(tab).reset() }
+        rail(page).root.close { !exists($0) }
+    }
+
+    private func exists(_ place: AppPlace) -> Bool {
+        guard let store else { return true }
+        switch place {
+        case .room(let id, _), .wall(let id, _), .acceptRoom(let id): return store.floorPlans.contains { $0.id == id }
+        case .apartment(let id): return store.apartments.contains { $0.id == id }
+        case .payment(let id): return store.paymentStages.contains { $0.id == id }
+        case .remark(let id): return store.objectWorks.remarks.contains { $0.id == id }
+        case .act(let id): return store.objectWorks.acts.contains { $0.id == id }
+        case .report(let id): return store.objectWorks.reports.contains { $0.id == id }
+        case .work(let id): return store.objectWorks.schedule.contains { $0.id == id }
+        case .task(let id): return store.projectTasks.contains { $0.id == id }
+        case .crewLink(let id): return store.projectTeam.contains { $0.id == id }
+        default: return true
+        }
+    }
+
+    /// Дождаться, пока навигатор откроет всё, о чём просили: следом можно показать свой лист, он его не закроет.
+    func idle() async {
+        while true {
+            let now = job
+            await now?.value
+            if waiting == nil, job == now { return }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    // MARK: Мелочи
+
+    /// Клавиатура не переезжает на новый экран.
+    private func endEditing() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// По одному: «открой смету, потом профиль» не обгоняют друг друга.
+    @discardableResult private func run(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let before = job
+        let task = Task { await before?.value; await work() }
+        job = task
+        return task
+    }
+
+    private func settle(_ ready: () -> Bool) async {
+        for _ in 0..<40 where !ready() { try? await Task.sleep(for: .milliseconds(25)) }
+    }
+}
+
+private extension AppPlace {
+    /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.
+    var ready: AppPlace {
+        switch self {
+        case .bubbleLevel: return .ruler
+        default: return self
+        }
+    }
+}
