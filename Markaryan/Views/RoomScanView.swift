@@ -282,9 +282,9 @@ struct RoomScanView: View {
             }
             // Скан комнаты (модель USDZ, кадры для деталей) — несколько сотен МБ, не 1,5 ГБ как у обхода дома.
             ForEach(HouseScanPrecheck.issues(need: 500_000_000, purpose: "для скана комнаты"), id: \.self) { issue in
-                Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.Day.ink)
+                Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             if let error { errorLabel(error) }
         }
@@ -703,9 +703,9 @@ struct RoomScanView: View {
                     Text(title.tr).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                .font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.onAccent : .white)
                 .padding(.horizontal, 10).frame(minHeight: 32)
-                .background(on ? Theme.assistant.opacity(0.55) : Color.clear, in: MaketPlate())
+                .background(on ? Theme.fill : Color.clear, in: MaketPlate())
                 .glassSurface(in: MaketPlate(), tone: .dark)
                 .contentShape(MaketPlate())
             }
@@ -818,16 +818,16 @@ struct RoomScanView: View {
                 Text(title.tr).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                     .lineLimit(2).minimumScaleFactor(0.75)
                 if let caption {
-                    Text(caption.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.7)).multilineTextAlignment(.center)
+                    Text(caption.tr).font(.footnote).opacity(0.8).multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.75)
                 }
             }
-            .foregroundStyle(primary ? Theme.Day.accent : .white)
+            .foregroundStyle(primary ? Theme.onAccent : .white)
             .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
             .padding(.horizontal, 4)
             .background {
                 if primary {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fill)
                 } else {
                     Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: .dark, interactive: true)
                 }
@@ -3327,7 +3327,7 @@ struct ScanReviewView: View {
                 if let message = model.message {
                     Label(message, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .transition(.opacity)
                 }
             }
@@ -3572,9 +3572,9 @@ struct ScanReviewView: View {
                 .accessibilityHint(Text("Поправить размер или удалить"))
                 if column.needsCheck {
                     Button { model.confirm(column.id) } label: {
-                        Text("Верно").font(.footnote.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
+                        Text("Верно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: MaketPlate())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
@@ -3603,7 +3603,7 @@ struct ScanReviewView: View {
             Button(role: .destructive) { model.delete(column.id) } label: {
                 Label("Удалить", systemImage: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.pressScale)
         }
@@ -3752,8 +3752,8 @@ struct ScanReviewPlan: View {
     var onTap: (UUID) -> Void = { _ in }
 
     static let rawColor = Color(red: 0.95, green: 0.55, blue: 0.16)
-    private static let floor = Color(red: 0.925, green: 0.835, blue: 0.69)
-    private static let plank = Color(red: 0.85, green: 0.74, blue: 0.58)
+    private static let floor = Theme.Model.floor
+    private static let plank = Theme.Model.wallShade
 
     /// Вписывание плана в рисунок (метры → точки), общее для Canvas и кнопок колонн.
     struct Fit {
@@ -3839,25 +3839,25 @@ struct ScanReviewPlan: View {
                 context.stroke(path, with: .color(Theme.sky.opacity(0.75)), lineWidth: 3)
             case .door, .opening:
                 context.stroke(path, with: .color(Self.floor), lineWidth: 8)
-                context.stroke(path, with: .color(Theme.muted), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                context.stroke(path, with: .color(Theme.Day.muted), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             case .wall: break
             }
         }
         // Колонны и пилоны.
         for column in plan.columns {
             let path = fit.path(column.footprint)
-            context.fill(path, with: .color(Theme.ink))
+            context.fill(path, with: .color(Theme.Day.ink))
             if column.id == selected {
                 context.stroke(path, with: .color(Theme.fill), style: StrokeStyle(lineWidth: 6, lineJoin: .round))
                 context.stroke(path, with: .color(.white), lineWidth: 1.5)
             }
             let label = String(format: "%lld×%lld", Int((column.width * 100).rounded()), Int((column.depth * 100).rounded()))
-            context.draw(Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(Theme.ink),
+            context.draw(Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(Theme.Day.ink),
                          at: CGPoint(x: fit(column.center).x, y: path.boundingRect.maxY + 9))
         }
         // Детали помещения: короба, балки, ступени, трубы, точки света… — в настоящем размере.
         if !plan.features.isEmpty {
-            PlanFeatureMarks.draw(context, features: plan.features, walls: PlanWalls.numbered(plan), scale: fit.k, color: Theme.ink) { fit($0) }
+            PlanFeatureMarks.draw(context, features: plan.features, walls: PlanWalls.numbered(plan), scale: fit.k, color: Theme.Day.ink) { fit($0) }
         }
         // Номера и длины стен.
         for wall in PlanWalls.numbered(plan) {

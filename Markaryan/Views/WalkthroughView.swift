@@ -2011,10 +2011,10 @@ extension WalkthroughStage {
     }
 }
 
-// MARK: Мини‑карта в стиле синьки
+// MARK: Мини‑карта: белые линии на графите
 
 enum WalkMiniMap {
-    static let paper = UIColor(red: 0.07, green: 0.15, blue: 0.30, alpha: 0.92)
+    static let paper = UIColor(red: 0.090, green: 0.094, blue: 0.102, alpha: 0.92)
 
     /// Масштаб плана в прямоугольник с полями; y плана вниз — как на экране.
     static func transform(_ map: WalkMap, in rect: CGRect, margin: CGFloat, site: WalkSite? = nil) -> (scale: CGFloat, origin: CGPoint) {

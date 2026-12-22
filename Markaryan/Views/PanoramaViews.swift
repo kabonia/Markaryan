@@ -398,7 +398,7 @@ struct PanoramaCaptureView: View {
                 Text(model.instruction.tr)
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.onScene).padding(.horizontal, 12).padding(.vertical, 7).background(Theme.Day.danger, in: MaketPlate()) }
                 HStack(spacing: 10) {
                     Button {
                         Haptics.tap()

@@ -714,7 +714,7 @@ struct ARMeasureView: View {
             HStack(spacing: 8) {
                 if model.mode != .preview {
                     GlassChip(model.mode == .area ? "Отменить угол" : "Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                        .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.5 : 1)
+                        .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.65 : 1)
                 }
                 GlassChip("Начать заново", icon: "arrow.counterclockwise") {
                     model.restart()

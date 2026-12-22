@@ -831,7 +831,7 @@ private struct CaptureHint: ViewModifier {
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background {
                 if warning {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.danger.opacity(0.9))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.Day.danger)
                 } else {
                     Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }

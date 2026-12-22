@@ -550,8 +550,8 @@ struct HouseTwinView: View {
                 Text(title.tr).font(.cardTitle).foregroundStyle(.white)
                 Text(text.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 if let price {
-                    Text(price).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 9).padding(.vertical, 4).background(Color.white.opacity(0.92), in: MaketPlate()).padding(.top, 3)
+                    Text(price).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background(Theme.fill, in: MaketPlate()).padding(.top, 3)
                 }
             }
             Spacer(minLength: 0)
