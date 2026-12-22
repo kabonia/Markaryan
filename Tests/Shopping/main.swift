@@ -120,6 +120,18 @@ check(spend.count == 1 && spend[0].title == "Отделка", "трата по �
 near(spend[0].amount, 3300, "трата по факту 6 × 550")
 list.markSpendRecorded(spend[0].itemIDs, now: t0)
 check(list.unrecordedSpend().isEmpty, "записанное больше не предлагаем")
+do {
+    // «Отменить» возвращает отметки только этим товарам; «Не куплено» отдаёт номер покупки и сумму.
+    let purchase = UUID()
+    var marked = list
+    marked.markSpendRecorded(spend[0].itemIDs, purchase: purchase, now: t0)
+    let back = marked.unrecord(glue.id, now: t0)
+    check(back?.purchase == purchase && back?.amount == 3300 && marked.item(glue.id)!.purchaseID == nil, "вернуть товар: \(String(describing: back))")
+    near(marked.unrecordedSpend().first?.amount ?? 0, 3300, "снова не записан")
+    marked.restoreMarks([glue.id], from: list, now: t0)
+    check(marked.unrecordedSpend().isEmpty && marked.item(glue.id)!.recordedCount == 6, "отметки вернулись")
+    check(marked.unrecord(gloves.id, now: t0) == nil, "незаписанный товар")
+}
 list.toggleCart(gloves.id, now: t0)
 check(list.item(gloves.id)!.status == .inCart, "в корзину")
 near(list.totals().cart, 300, "в корзине 3 × 100")
@@ -178,6 +190,21 @@ try! store.save(list)
 let loaded = store.load("p1")
 check(loaded == list, "сохранили и прочли то же")
 check(store.progress("p1")?.total == 2, "прогресс из файла")
+check(store.progress("нет такого") == nil, "списка нет — прогресса нет")
+do {
+    // Прогресс берётся из памяти, пока файл тот же, и пересчитывается, когда список сохранили.
+    var changed = list
+    for item in changed.items { changed.setStatus(.bought, of: item.id, now: t0) }
+    let before = store.progress("p1")!
+    check(store.progress("p1") == before && !before.isDone, "тот же файл — то же число")
+    try! store.save(changed)
+    let after = store.progress("p1")!
+    check(after.isDone && after.left == 0 && after.text == "куплено 2 из 2", "всё куплено: \(after)")
+    changed.items = []
+    try! store.save(changed)
+    check(store.progress("p1") == nil, "пустой список — прогресса нет")
+    try! store.save(list)
+}
 check(ShoppingListStore.fileName(for: "../a b") == "list-___a_b.json", "безопасное имя файла: \(ShoppingListStore.fileName(for: "../a b"))")
 try! store.saveMemory(memory)
 check(store.loadMemory() == memory, "память штрихкодов сохраняется")
