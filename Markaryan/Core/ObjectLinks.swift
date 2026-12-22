@@ -56,6 +56,9 @@ import SwiftUI
             links.insert(Link(kind: kind.rawValue, itemID: id, object: object, title: title, subtitle: subtitle), at: 0)
         }
         save()
+        guard kind == .docEstimate else { return }
+        // Журнал удаления знает, чья теперь смета: прежний объект удалят — смета, которую из него переложили, останется.
+        if object != AppStore.looseWorkID { DataLedger.record(.docEstimate, key: id, project: object) } else { DataLedger.forget(.docEstimate, key: id) }
     }
 
     /// Подпись уже сохранённого (сумма сметы после выбора состава); место в списке и дата не меняются.
@@ -68,6 +71,8 @@ import SwiftUI
     func unlink(_ kind: Kind, id: String) {
         links.removeAll { $0.kind == kind.rawValue && $0.itemID == id }
         save()
+        // Смету убрали из объекта — она больше не его: сама в него не вернётся и вместе с ним не удалится.
+        if kind == .docEstimate { DataLedger.forget(.docEstimate, key: id) }
     }
 
     func items(in object: UUID, kind: Kind) -> [Link] { links.filter { $0.object == object && $0.kind == kind.rawValue } }
@@ -78,9 +83,11 @@ import SwiftUI
         save()
     }
 
-    /// Новый результат: если человек сейчас работает в объекте — сразу туда.
+    /// Новый результат: если человек сейчас работает в объекте — сразу туда. Смета — только в объект, для которого её считали:
+    /// открыли старую смету или дом, посчитанный из квартиры, — «Сметой» этого объекта они не становятся.
     func autoLink(_ kind: Kind, id: String, title: String, subtitle: String? = nil, store: AppStore) {
         guard store.inObject, let active = store.activeProjectID, object(of: kind, id: id) == nil else { return }
+        if kind == .docEstimate, DataLedger.project(of: .docEstimate, key: id) != active { return }
         link(kind, id: id, to: active, title: title, subtitle: subtitle)
     }
 }

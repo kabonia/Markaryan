@@ -121,7 +121,7 @@ struct DocEstimateResult: Codable, Hashable {
     var unpriced: Int? = nil
     /// Откуда цены: nil — рыночные предложения города (сервер); "guide" — ориентир по средним ценам (смета дизайна из студии).
     var priceSource: String? = nil
-    /// Смета дома, навеса и забора: сколько цен настоящие и когда их обновляли.
+    /// Смета дома, навеса и забора: чьи цены, сколько из них настоящие и когда их обновляли.
     var prices: PriceFacts? = nil
 
     /// Сервер присылает только у смет по размерам; любое поле может не прийти, а сама смета обязана открыться.
@@ -130,12 +130,15 @@ struct DocEstimateResult: Codable, Hashable {
         var updatedAt: String? = nil
         var real: Int? = nil
         var total: Int? = nil
+        /// Быстрый расчёт на телефоне: поправка работ на город (1 — Москва), с которой посчитано.
+        var labor: Double? = nil
 
-        init(city: String? = nil, updatedAt: String? = nil, real: Int? = nil, total: Int? = nil) {
+        init(city: String? = nil, updatedAt: String? = nil, real: Int? = nil, total: Int? = nil, labor: Double? = nil) {
             self.city = city
             self.updatedAt = updatedAt
             self.real = real
             self.total = total
+            self.labor = labor
         }
 
         init(from decoder: Decoder) throws {
@@ -144,6 +147,7 @@ struct DocEstimateResult: Codable, Hashable {
             updatedAt = try? c.decode(String.self, forKey: .updatedAt)
             real = try? c.decode(Int.self, forKey: .real)
             total = try? c.decode(Int.self, forKey: .total)
+            labor = try? c.decode(Double.self, forKey: .labor)
         }
     }
 }
@@ -589,24 +593,34 @@ final class DocEstimateCenter: ObservableObject {
         // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
+        // И из объекта: иначе в «Документах» осталась бы строка, за которой сметы нет.
+        ObjectLinks.shared.unlink(.docEstimate, id: id)
         persist()
     }
 
     /// Смета без документов (дом, навес, ангар, забор, быстрый расчёт ремонта): сервер её не хранит — сохраняем сами в «Мои сметы».
-    /// Те же ответы ещё раз — та же запись: цены и дата новые, выбор «что надо, что не надо» остаётся. `object` — в какой объект
-    /// её сразу положить; nil — только в «Мои сметы». Не записалась на диск — nil: «Сохранено» не писать.
+    /// Те же ответы ещё раз — та же запись: цены и дата новые, выбор «что надо, что не надо» и свои цены остаются. `key` — ответы, от
+    /// которых зависит сумма (`counted`); nil — все. `object` — в какой объект её сразу положить; nil — только в «Мои сметы».
+    /// Не записалась на диск — nil: «Сохранено» не писать.
     @discardableResult
-    func keep(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String, object: UUID? = nil) -> String? {
-        let id = kind.id(answers: answers, object: object)
+    func keep(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String, key: String? = nil, object: UUID? = nil) -> String? {
+        let id = kind.id(answers: key ?? answers, object: object)
+        let before = self.result(id)
         guard let data = try? JSONEncoder().encode(result),
               (try? data.write(to: Self.folder.appendingPathComponent("\(id).json"), options: .atomic)) != nil else { return nil }
+        // Комнат стало больше — номера строк другие: выбор человека идёт за своей строкой, а не остаётся на чужом номере. Правим
+        // модель, а не файл: если смета сейчас открыта, её запись вернула бы старые номера.
+        let edits = SmetaWorkspaceModel.shared(id: id)
+        if let before, edits.workspace.follow(from: before, to: result) { edits.flush() }
         // Сумма — с тем, что человек уже добавил и убрал в этой смете.
-        let total = result.chosen(Self.workspace(id)).result.totals.typical.total
+        let total = result.chosen(edits.workspace).result.totals.typical.total
         saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers), to: saved)
         persist()
         if let object {
-            DataLedger.record(.docEstimate, key: id, project: object)
             ObjectLinks.shared.link(.docEstimate, id: id, to: object, title: result.title, subtitle: CalculationEngine.money(total))
+        } else {
+            // Лежит в объекте, куда её положили руками, — сумма в его списке тоже новая.
+            ObjectLinks.shared.setSubtitle(.docEstimate, id: id, CalculationEngine.money(total))
         }
         return id
     }
@@ -698,8 +712,12 @@ final class DocEstimateCenter: ObservableObject {
     /// Смета пошла: в список «Считается», живой прогресс, уведомление в конце.
     @discardableResult
     private func begin(_ id: String, title: String, options: DocEstimateResult.Options) -> String {
-        // Документы этой сметы — под её номер: не посчитается — «Повторить» начнёт с них, а анкета снова пустая.
-        DocDraftStore.queue.async { DocDraftStore.launched(id, base: UserDataPaths.base) }
+        // Документы этой сметы — под её номер: не посчитается — «Повторить» начнёт с них, а анкета снова пустая. Это уже повтор —
+        // прежняя неудачная попытка из списка уходит: её документы теперь здесь, и «Повторить» у неё открыл бы пустую анкету.
+        DocDraftStore.queue.async {
+            guard let last = DocDraftStore.launched(id, base: UserDataPaths.base), last != DocDraftStore.new else { return }
+            Task { @MainActor in DocEstimateCenter.shared.replaced(last) }
+        }
         guard !running.contains(where: { $0.id == id }) else { follow(id); return id }
         running.insert(Running(id: id, title: title.isEmpty ? "Смета" : title, startedAt: Date(), taxMode: TaxMode.of(options).rawValue), at: 0)
         DataLedger.record(.docEstimate, key: id)
@@ -710,6 +728,15 @@ final class DocEstimateCenter: ObservableObject {
         BackgroundAI.askForNotificationsOnce()
         follow(id)
         return id
+    }
+
+    /// Неудачная попытка, документы которой ушли в новую смету. `folder` — имя папки её черновика.
+    private func replaced(_ folder: String) {
+        let gone = running.filter { $0.error != nil && DocDraftStore.name($0.id) == folder }
+        guard !gone.isEmpty else { return }
+        for job in gone { DataLedger.forget(.docEstimate, key: job.id) }
+        running.removeAll { job in gone.contains { $0.id == job.id } }
+        persist()
     }
 
     func follow(_ id: String) {
@@ -769,6 +796,10 @@ final class DocEstimateCenter: ObservableObject {
             let job = running.remove(at: index)
             saved = Saved.adding(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), to: saved)
             Self.dropDraft(status.id)
+            // Сразу в объекте, для которого её запускали: плитка «Смета» покажет её, даже если саму смету ещё не открывали.
+            if let object = DataLedger.project(of: .docEstimate, key: status.id), object != AppStore.looseWorkID, ObjectLinks.shared.object(of: .docEstimate, id: status.id) == nil {
+                ObjectLinks.shared.link(.docEstimate, id: status.id, to: object, title: job.title, subtitle: CalculationEngine.money(result.totals.typical.total))
+            }
             Haptics.success()
             LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {
@@ -1086,7 +1117,10 @@ enum DocEstimateExport {
                 } else if r.isGuidePrices {
                     footer = "Цены — ориентир на \(date): средние цены по крупным городам, уточняются после замера. Расчёт не является офертой и не заменяет проектно‑сметную документацию по ГрК РФ."
                 } else {
-                    footer = "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков г. \(r.city) на \(date) (ссылки — в приложении). Объёмы сняты с документов ИИ‑агентами: спорные листы перечитаны вторым, независимым агентом, ведомость сведена главным сметчиком. Смета не заменяет проектно‑сметную документацию по ГрК РФ."
+                    let volumes = r.prices?.total != nil
+                        ? "Объёмы посчитаны по размерам, которые вы указали."
+                        : "Объёмы снял с документов ИИ: спорные листы перечитал другой ИИ, общий список проверен ещё раз."
+                    footer = "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков\(city.isEmpty ? "" : " г. \(city)") на \(date) (ссылки — в приложении). \(volumes) Смета не заменяет проектно‑сметную документацию по ГрК РФ."
                 }
                 (footer as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 40), withAttributes: attrs(7, .regular, muted))
             }

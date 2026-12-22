@@ -101,7 +101,10 @@ struct ProjectDeletionPreview: Identifiable {
         f.live360Keys = keys.live360
         f.links = ObjectLinks.shared.links.filter { $0.object == workspace.id }
             .map { ProjectFootprint.Link(kind: $0.kind, id: $0.itemID, title: $0.title) }
-        f.ledger = DataLedger.entries(project: workspace.id)
+        // Смета сделана здесь, а потом её переложили в другой объект — она уже его, вместе с этим не удаляем.
+        f.ledger = DataLedger.entries(project: workspace.id).filter { entry in
+            entry.kind != .docEstimate || (ObjectLinks.shared.object(of: .docEstimate, id: entry.key) ?? workspace.id) == workspace.id
+        }
         f.tasks = workspace.tasks.count
         f.diary = workspace.diary.count
         f.budget = workspace.budgetItems.filter { $0.actual > 0 }.count
@@ -199,7 +202,9 @@ struct ProjectDeletionPreview: Identifiable {
     /// Оплачен ли элемент (подтверждение говорит, что он останется в «Оплаченных»).
     static func isPaid(_ item: DeletableItem) -> Bool {
         switch item {
-        case .plan, .walk, .live360, .photoDesign, .photoScan, .docEstimate, .houseScan: return true
+        case .plan, .walk, .live360, .photoDesign, .photoScan, .houseScan: return true
+        // Смета по размерам и быстрый расчёт бесплатные: их не хранят, а стирают — так и говорим.
+        case .docEstimate(let id, _): return UserDataKind.docEstimate.archiveKind(key: id) != nil
         case .myFile(let url): return UserDataKind.myFile.archiveKind(key: MyFileKey.from(url)) != nil
         case .panorama, .calculation: return false
         }
