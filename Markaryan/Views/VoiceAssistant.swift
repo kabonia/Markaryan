@@ -2153,9 +2153,9 @@ import os
                                 studioMode: bus.studioMode,
                                 currentRoom: bus.studioRoom,
                                 roomNames: bus.studioRooms.isEmpty ? plans : bus.studioRooms,
-                                projectNames: plans,
+                                projectNames: plans + (store?.objects.map(\.displayName) ?? []),
                                 english: !AppLanguage.isRussian,
-                                features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+                                features: AppGuide.names { $0.tr })
         context.imperial = Units.imperial
         return context
     }
@@ -2173,7 +2173,7 @@ import os
         store?.floorPlans.prefix(20).forEach { add($0.name) }
         add(AssistantMemory.shared.name)
         (HumanVoice.languageCode == "ru" ? Self.russianWords : Self.englishWords).forEach(add)
-        ShowcaseItem.all.forEach { add($0.name.tr) }
+        AppGuide.places.forEach { add($0.ru.tr) }
         return out
     }
 
@@ -2271,17 +2271,14 @@ import os
         case .openTab(let tab):
             guard let store else { return .failed("Не получилось открыть раздел".tr) }
             await clearModals()
-            switch tab {
-            case .home: store.tab = 0
-            case .estimate: MoneyHubSection.estimate.open(in: store)
-            case .design: store.tab = 2
-            case .project: store.tab = 3
-            case .profile: store.tab = 4
-            case .objects: store.tab = 5
-            }
+            AppGuide.open(tab, in: store)
             return .done(nil)
+        case .openRoom(let name, let part):
+            guard let store else { return .failed("Не получилось открыть раздел".tr) }
+            await clearModals()
+            return AppGuide.openRoom(name, part: part, in: store).map { .failed($0) } ?? .done(nil)
         case .openFeature(let id):
-            guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return .failed("Такой функции пока нет".tr) }
+            guard AppGuide.place(id) != nil else { return .failed("Такой функции пока нет".tr) }
             await openFeature(id)
             // Человек ушёл в функцию — разговор заканчивается, когда помощник договорит. Звонок остаётся панелью над
             // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
@@ -2388,12 +2385,10 @@ import os
         return .done(AssistantOutcome(title: action.title.tr, detail: nil, ok: true, undoable: undo != nil), undo: undo)
     }
 
-    /// Функция витрины: её открывает Главная через `HelperCenter.pendingFeature`.
+    /// Место приложения по id (`AppGuide`).
     private func openFeature(_ id: String) async {
         await clearModals()
-        store?.tab = 0
-        try? await Task.sleep(for: .milliseconds(350))
-        HelperCenter.shared.pendingFeature = id
+        if let store { AppGuide.open(id, in: store) }
     }
 
     /// Убрать то, что закроет переход: текстовый чат, листы помощника, профиль‑лист на iPhone и (если нужно) студию.
@@ -2879,134 +2874,6 @@ import os
         phase = .listening
     }
     #endif
-}
-
-// MARK: - Сводка проектов для помощника
-//
-// С каждой фразой помощник получает краткую сводку открытого объекта: на «сколько я уже потратил», «что у меня
-// по задачам», «какая площадь спальни» он отвечает по данным человека, с любого экрана. Без адреса, имён и телефонов.
-
-@MainActor enum AssistantKnowledge {
-    static func snapshot(_ store: AppStore) -> String {
-        var lines: [String] = []
-        let passport = store.passport
-        // «Что видит Ника» (Профиль → Помощник): выключенное в сводку не попадает.
-        let access = AssistantMemory.shared.access
-
-        var facts: [String] = []
-        if let kind = passport.kind { facts.append(kind.title.lowercased()) }
-        if let city = store.projectCityOrNil { facts.append("город \(city)") }
-        let area = passport.area.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !area.isEmpty { facts.append("площадь \(area)" + (area.allSatisfy { $0.isNumber || $0 == "." || $0 == "," } ? " м²" : "")) }
-        if let floor = passport.floor, passport.kind?.inBuilding == true { facts.append("этаж \(floor)") }
-        let stage = passport.stage.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !stage.isEmpty { facts.append("стадия «\(stage)»") }
-        lines.append("Открытый объект: «\(store.projectDisplayName)»" + (facts.isEmpty ? "" : " — " + facts.joined(separator: ", ")))
-        let others = store.projectWorkspaces.filter { $0.id != store.activeProjectID }.map { name($0.passport.name) }
-        if !others.isEmpty {
-            lines.append("Другие объекты: " + others.prefix(8).map { "«\($0)»" }.joined(separator: ", ") + (others.count > 8 ? " и ещё \(others.count - 8)" : ""))
-        }
-
-        // Бюджет: мой бюджет, план по статьям, потрачено; что вышло за план.
-        if access.money { budget(store, into: &lines) }
-
-        // Задачи: открытые со сроками (просроченные — отмечены), сколько сделано.
-        let open = store.projectTasks.filter { $0.status != .done }
-        let done = store.projectTasks.count - open.count
-        if !store.projectTasks.isEmpty {
-            lines.append("Задачи: открыто \(open.count), сделано \(done)")
-            let today = Calendar.current.startOfDay(for: Date())
-            let sorted = open.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-            for task in sorted.prefix(8) {
-                var notes = [task.status == .inProgress ? "в работе" : "к выполнению"]
-                if let due = task.dueDate {
-                    notes.append("срок \(due.formatted(.dateTime.day().month(.abbreviated)))")
-                    if due < today { notes.append("просрочена") }
-                }
-                lines.append("- \(clip(task.title, 80)) (\(notes.joined(separator: ", ")))")
-            }
-        }
-
-        // Этапы.
-        if !store.milestones.isEmpty {
-            let completed = store.milestones.filter(\.completed).count
-            var line = "Этапы: пройдено \(completed) из \(store.milestones.count)"
-            if let next = store.milestones.first(where: { !$0.completed }) { line += ", следующий — «\(next.title)»" }
-            lines.append(line)
-        }
-
-        // Планы и комнаты с площадями.
-        if !store.floorPlans.isEmpty {
-            let rooms = store.floorPlans.prefix(12).map { plan in
-                plan.area > 0.5 ? "\(name(plan.name)) \(plan.area.formatted(.number.precision(.fractionLength(0...1)))) м²" : name(plan.name)
-            }
-            lines.append("Планы и комнаты (\(store.floorPlans.count)): " + rooms.joined(separator: ", "))
-        }
-
-        // Последние расчёты.
-        let calculations = store.calculations.sorted { $0.date > $1.date }.prefix(5)
-        if !calculations.isEmpty {
-            lines.append("Последние расчёты: " + calculations.map { calc in
-                let object = calc.object.trimmingCharacters(in: .whitespacesAndNewlines)
-                return calc.kind.title + (object.isEmpty ? "" : " — \(clip(object, 40))") + " (\(calc.date.formatted(.dateTime.day().month(.abbreviated))))"
-            }.joined(separator: "; "))
-        }
-
-        // Фото объекта: сколько и подписи последних.
-        if access.photos, !store.projectPhotos.isEmpty {
-            let captions = store.projectPhotos.sorted { $0.createdAt > $1.createdAt }
-                .map { $0.caption.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(5)
-            lines.append("Фото объекта: \(store.projectPhotos.count)" + (captions.isEmpty ? "" : " — последние: " + captions.map { "«\(clip($0, 40))»" }.joined(separator: ", ")))
-        }
-
-        // Дневник: последняя запись.
-        if access.team, let entry = store.diary.max(by: { $0.date < $1.date }) {
-            lines.append("Последняя запись в дневнике (\(entry.date.formatted(.dateTime.day().month(.abbreviated)))): \(clip(entry.text, 160))")
-        }
-
-        // Команда — только роли (имена и телефоны остаются в приложении).
-        if access.team, !store.projectTeam.isEmpty {
-            var counts: [String: Int] = [:]
-            var order: [String] = []
-            for member in store.projectTeam {
-                let role = (ContactRole(rawValue: member.role)?.title ?? member.role).lowercased()
-                if counts[role] == nil { order.append(role) }
-                counts[role, default: 0] += 1
-            }
-            lines.append("Команда: " + order.map { counts[$0, default: 0] > 1 ? "\($0) ×\(counts[$0, default: 0])" : $0 }.joined(separator: ", "))
-        }
-        if let hidden = access.hiddenNote { lines.append(hidden) }
-        return AssistantLimits.clip(lines.joined(separator: "\n"), AssistantLimits.app)
-    }
-
-    private static func budget(_ store: AppStore, into lines: inout [String]) {
-        let money = CalculationEngine.money
-        let limit = store.budgetLimit(for: store.activeProjectID)
-        let planned = store.budgetPlanned
-        let actual = store.budgetActual
-        var budget: [String] = []
-        if limit > 0 { budget.append("мой бюджет \(money(limit))") }
-        if planned > 0 { budget.append("по плану \(money(planned))") }
-        budget.append("потрачено \(money(actual))")
-        if limit > 0 { budget.append(actual > limit ? "перерасход \(money(actual - limit))" : "осталось \(money(limit - actual))") }
-        lines.append("Бюджет: " + budget.joined(separator: ", "))
-        let items = store.budgetItems.filter { $0.included && ($0.planned > 0 || $0.actual > 0) }
-        for item in items.prefix(12) {
-            var line = "- \(item.title): план \(money(item.planned)), потрачено \(money(item.actual))"
-            if item.planned > 0, item.actual > item.planned { line += " (больше плана на \(money(item.actual - item.planned)))" }
-            lines.append(line)
-        }
-    }
-
-    private static func name(_ text: String) -> String {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clip(clean.isEmpty ? "Без названия" : clean, 40)
-    }
-
-    private static func clip(_ text: String, _ limit: Int) -> String {
-        let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        return flat.count > limit ? String(flat.prefix(limit - 1)) + "…" : flat
-    }
 }
 
 // MARK: - Замер: конец фразы → первый звук ответа

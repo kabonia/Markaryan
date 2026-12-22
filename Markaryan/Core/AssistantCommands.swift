@@ -4,9 +4,12 @@ import Foundation
 // Чистый Foundation (без SwiftUI/UIKit/Combine): разбор проверяется тестами на Linux (Tests/Assistant).
 // Выполняет план экран помощника (Views/VoiceAssistant.swift); студийные шаги идут в открытую студию через AssistantBus.
 
-/// Вкладка внизу экрана: home «Дом», estimate «Деньги», design «Студия», project «Работы» (объект, задачи, график),
-/// profile — профиль, objects «Объекты» (список объектов, новый объект, архив).
-enum AssistantTab: String, Equatable, Sendable { case home, estimate, design, project, profile, objects }
+/// Вкладка внизу экрана: home «Дом» (мой объект), design «Дизайн», money «Деньги», works «Работы», search «Поиск»;
+/// profile — окно профиля, objects — окно «Мои объекты» (список, новый объект, архив) по названию объекта вверху.
+enum AssistantTab: String, CaseIterable, Equatable, Sendable { case home, design, money, works, search, profile, objects }
+
+/// Вкладка страницы комнаты: размеры, дизайн, смета, работы, фото.
+enum AssistantRoomPart: String, CaseIterable, Equatable, Sendable { case dims, design, estimate, works, photos }
 
 /// Что отсканировать.
 enum AssistantScan: String, Equatable, Sendable { case room, house, ar, photo }
@@ -111,9 +114,11 @@ enum StudioCommand: Equatable, Sendable {
 /// Один шаг плана помощника.
 enum AssistantCommand: Equatable, Sendable {
     case openTab(AssistantTab)
-    /// Функция из витрины по ShowcaseItem.id: "scan", "photoRoom", "house", "ar", "photoScan", "parcel", "apartment", "design",
-    /// "roomDesign", "studio", "live360", "walk", "finish", "facade", "materials", "docs" и остальные id из ShowcaseItem.all.
+    /// Место приложения по id из карты (`AppGuide`): функция витрины ("design", "docs", "acceptance") или список и настройка,
+    /// которых в витрине нет ("schedule", "payments", "credits").
     case openFeature(String)
+    /// Страница комнаты по названию (или её основе: «гостин») — на нужной вкладке; назвали другой объект — открыть его.
+    case openRoom(String, part: AssistantRoomPart?)
     /// Открыть студию: project — часть названия проекта или комнаты, nil — текущий проект или демо «Дом в соснах».
     case openStudio(project: String?, mode: AssistantStudioMode?)
     case studio(StudioCommand)
@@ -249,6 +254,19 @@ enum AssistantParser {
         // «Позови оператора», «служба поддержки», «проведи экскурсию по приложению» — раньше связи, справки и вопросов.
         if let support = AssistantRules.support(all) { return single(support, 0.9) }
         if AssistantRules.isTour(all) { return single(.tour, 0.9) }
+        // «Закрой приёмку», «выйди из сметы» — закрыть, а не открыть: названное не открываем.
+        switch AssistantRules.closing(all, context) {
+        case .then(let rest)?:
+            var plan = parseSteps(rest, context: context)
+            plan.said = clean
+            return plan
+        case .command(let command)?: return single(command, 0.9)
+        case .ask?: return single(.ask(clean), 0.3)
+        case nil: break
+        }
+        // «Чеки», «открой график», «где мои файлы» — место приложения, названное целиком: раньше задач, заметок и вопросов
+        // («отчёт за день» — не свет в студии, «чек‑лист» — не чек, «проверить смету» — не задача).
+        if let place = AssistantRules.place(all, context, studio: context.studioOpen) { return single(place, 0.9) }
         // «Что в комнате?», «какие детали нашёл скан?» — это про студию, а не вопрос помощнику.
         if let listing = AssistantRules.listing(all, context) {
             let commands = AssistantRules.finish([listing], context)
@@ -1099,8 +1117,21 @@ private enum AssistantRules {
     /// Фразы‑вопросы, которые на самом деле — функции приложения.
     static func questionFeature(_ w: AssistantWords) -> String? {
         if w.all(["сколько", "стоит", "дизайн"]) || w.all(["how", "much", "design"]) { return "market" }
+        if asksRepairCost(w) { return "fullEstimate" }
         if w.all(["можно", "строит"]) && w.has(["участ", "земл", "дом"]) || w.all(["can", "build"]) && w.has(["plot", "land", "parcel"]) { return "parcel" }
         return nil
+    }
+
+    /// «Сколько стоит ремонт кухни 9 метров», «посчитай ремонт двушки», «kitchen renovation cost» — экран «Сколько стоит ремонт».
+    /// Речь только о ремонте жилья: «сколько стоит ремонт холодильника» — вопрос.
+    static func asksRepairCost(_ w: AssistantWords) -> Bool {
+        let price = ["сколько", "стоимост", "стоит", "стоить", "цен", "обойд", "посчита", "рассчита", "подсчита", "cost", "price", "much", "calculat"]
+        guard w.has(["ремонт", "renovat", "remodel"]), w.has(price) else { return false }
+        let about = price + ["ремонт", "будет", "примерн", "черн", "чистов", "космет", "капитальн", "под", "ключ", "квартир", "дом", "комнат", "кухн", "ванн", "сануз", "туалет",
+                             "спальн", "гостин", "детск", "коридор", "прихож", "однушк", "двушк", "трешк", "студи", "офис", "помещен", "метр", "м2", "м", "квадрат", "ft2",
+                             "renovat", "remodel", "apartment", "flat", "house", "home", "room", "kitchen", "bath", "bedroom", "living", "meter", "square", "does", "would", "will",
+                             "it", "full", "how"]
+        return w.t.allSatisfy { word in AppGuide.isService(word) || Double(word) != nil || about.contains { word.hasPrefix($0) } }
     }
 
     static func looksLikeQuestion(_ w: AssistantWords, raw: String) -> Bool { raw.contains("?") || isQuestion(w) }
@@ -1164,6 +1195,12 @@ private enum AssistantRules {
             return done(.studio(first), confidence, also: commands.dropFirst().map { AssistantCommand.studio($0) })
         }
         if isDemo(w) { return done(.openDemo, 0.9) }
+        if let place = place(w, ctx, studio: state.studioActive) { return done(place, 0.9) }
+        if !state.studioActive {
+            if let page = roomPage(w, ctx) { return done(page, 0.9) }
+            // «Добавь комнату 3 на 4», а комнат ещё нет: в студии открылся бы чужой пример — вводим размеры своей.
+            if ctx.roomNames.isEmpty, addRoom(w, ctx) != nil { return done(.openFeature("roomBySize"), 0.85) }
+        }
         // В открытой студии «панорама», «поделись планом», «дизайн комнаты» — про эту студию, а не функции витрины.
         if let early = studioEarly(w, state), let segment = studioDone(early, 0.9) { return segment }
         if let id = featureA(w) { return done(.openFeature(id), 0.9) }
@@ -1201,11 +1238,16 @@ private enum AssistantRules {
             }
             return done(.studio(studio.0), studio.1, verb: studio.2)
         }
-        if let open = studioOpen(w, ctx) { return done(open, 0.85) }
-        if w.has(["студи", "studio"]) { return done(.openFeature("studio"), 0.9) }
+        if let open = studioOpen(w, ctx, active: state.studioActive) { return done(open, 0.85) }
+        // Студия уже открыта — в ней и остаёмся.
+        if w.has(["студи", "studio"]) { return done(state.studioActive ? .openStudio(project: nil, mode: nil) : .openFeature("studio"), 0.9) }
         if let spokenMode = AssistantRules.mode(w) { return done(.studio(.mode(spokenMode)), w.t.count <= 4 ? 0.9 : 0.75) }
-        if let spokenTab = AssistantRules.tab(w) { return done(.openTab(spokenTab), 0.9) }
-        if let id = featureB(w) { return done(.openFeature(id), 0.85) }
+        // Слово было о студии («поделиться», «окна и двери»), но она его не поняла — тогда это место приложения. Кроме «дома» и
+        // «комнат»: студия закрылась бы, и человек потерял бы своё место.
+        if let place = place(w, ctx, studio: false), !(state.studioActive && place == .openTab(.home)) { return done(place, 0.9) }
+        if isBack(w) { return done(.openTab(.home), 0.9) }
+        if w.phrase("в приложении") || w.phrase("in the app"), w.has(["найд", "найт", "поищ", "где", "find", "search", "where"]) { return done(.openTab(.search), 0.85) }
+        if let id = featureB(w) ?? listed(w) { return done(.openFeature(id), 0.85) }
         return nil
     }
 
@@ -1217,33 +1259,117 @@ private enum AssistantRules {
     static let featuresA: [(String, [[String]])] = [
         ("houseRooms", [["собер", "дом"], ["собра", "дом"], ["дом", "из", "комнат"], ["объедин", "комнат"], ["сосканир", "комнат", "дом"],
                         ["house", "from", "rooms"], ["assemble", "house"], ["merge", "rooms"]]),
-        ("docs", [["чертеж"], ["смет", "документ"], ["смет", "pdf"], ["blueprint"], ["drawing"], ["estimate", "document"]]),
+        ("docs", [["смет", "чертеж"], ["загруз", "чертеж"], ["посчита", "чертеж"], ["смет", "документ"], ["смет", "pdf"], ["смет", "excel"], ["estimate", "blueprint"],
+                  ["estimate", "drawing"], ["upload", "drawing"], ["upload", "blueprint"], ["estimate", "document"]]),
+        ("send", [["отправ", "чертеж"], ["пошли", "чертеж"], ["скинь", "чертеж"], ["отправ", "файл"], ["скинь", "файл"], ["send", "drawing"], ["send", "file"]]),
+        ("drawings", [["чертеж"], ["разверт", "стен"], ["blueprint"], ["drawing"]]),
         ("houseEstimate", [["смет", "дом"], ["дом", "под", "ключ"], ["house", "estimate"], ["estimate", "house"], ["turnkey"]]),
         ("fullEstimate", [["типов", "смет"], ["смет", "площад"], ["примерн", "смет"], ["rough", "estimate"], ["estimate", "area"]]),
-        ("quoteCheck", [["провер", "смет"], ["смет", "подрядчик"], ["переплат"], ["check", "quote"], ["quote", "check"], ["contractor", "quote"]]),
+        ("quoteCheck", [["провер", "смет"], ["смет", "подрядчик"], ["смет", "бригад"], ["переплат"], ["check", "quote"], ["quote", "check"], ["contractor", "quote"]]),
+        ("comparePrices", [["сравн", "мастер"], ["сравн", "подрядчик"], ["сравн", "бригад"], ["тендер"], ["compare", "quote"], ["compare", "contractor"]]),
         ("metal", [["металл"], ["навес"], ["ангар"], ["каркас"], ["metal"], ["carport"], ["hangar"]]),
         ("market", [["цен", "дизайн"], ["стоимост", "дизайн"], ["price", "design"], ["design", "cost"]]),
         ("roomMaterials", [["материал", "комнат"], ["materials", "room"]]),
         ("count", [["счет", "фото"], ["посчита", "фото"], ["сосчита", "фото"], ["сколько", "пачк"], ["торц"], ["count", "photo"]]),
-        ("lidarAcceptance", [["приемк", "лидар"], ["приемк", "lidar"], ["приемк", "скан"], ["свер", "проект"], ["отклонен", "проект"], ["as", "built"], ["lidar", "acceptance"]]),
-        ("reel", [["видео", "клиент"], ["ролик", "клиент"], ["сделай", "ролик"], ["ролик", "рилс"], ["видео", "рилс"], ["reels"], ["client", "video"]]),
+        ("lidarAcceptance", [["приемк", "лидар"], ["приемк", "lidar"], ["приемк", "скан"], ["свер", "проект"], ["свер", "план"], ["сравн", "проект"], ["сравн", "план"],
+                             ["отклонен", "проект"], ["as", "built"], ["lidar", "acceptance"]]),
+        ("reel", [["видео", "клиент"], ["ролик", "клиент"], ["видео", "заказчик"], ["ролик", "заказчик"], ["сделай", "ролик"], ["ролик", "рилс"], ["видео", "рилс"], ["reels"],
+                  ["client", "video"]]),
         ("siri", [["сири"], ["siri"], ["виджет"], ["widget"], ["быстр", "команд"], ["shortcut"]]),
         ("purchase", [["закупк"], ["список", "покуп"], ["штрихкод"], ["штрих", "код"], ["barcode"], ["shopping"], ["purchas"]]),
+        // Раньше чеков: «чек‑лист приёмки».
+        ("acceptance", [["приемк"], ["прием", "ремонт"], ["принять", "ремонт"], ["принять", "работ"], ["подпи", "акт"], ["чек", "лист"], ["чеклист"], ["дефект"], ["ровност"],
+                        ["провер", "ремонт"], ["провер", "качеств"], ["acceptance"], ["inspection"], ["defect"], ["checklist"]]),
         ("receipt", [["чек"], ["receipt"]]),
-        ("acceptance", [["приемк"], ["прием", "ремонт"], ["принять", "ремонт"], ["дефект"], ["ровност"], ["acceptance"], ["inspection"], ["defect"]]),
         ("design", [["дизайн", "фото"], ["стил", "комнат"], ["нов", "стил"], ["редизайн"], ["design", "photo"], ["restyle"], ["redesign"]]),
-        ("roomDesign", [["дизайн", "скан"], ["дизайн", "проект"], ["design", "project"], ["design", "scan"]]),
+        ("roomDesign", [["дизайн", "скан"], ["дизайн", "проект"], ["сдела", "дизайн"], ["design", "project"], ["design", "scan"], ["make", "design"]]),
+        ("planPhoto", [["план", "фото"], ["план", "бти"], ["plan", "photo"]]),
         ("photoRoom", [["размер", "фото"], ["комнат", "по", "фото"], ["обмер", "фото"], ["нет", "iphone"], ["без", "лидар"], ["room", "photo"], ["measure", "photo"]]),
         ("apartment", [["квартир", "целик"], ["вс", "квартир"], ["план", "квартир"], ["whole", "apartment"], ["apartment", "plan"], ["all", "rooms"]]),
         ("facade", [["фасадиучасток"], ["фасад", "фото"], ["визуализ", "дом"], ["ландшафт"], ["facade", "photo"], ["landscap"], ["exterior", "render"]]),
         ("parcel", [["участ"], ["егрн"], ["кадастр"], ["parcel"], ["plot"], ["land", "registry"]]),
-        ("live360", [["360"], ["панорам"], ["живой", "рендер"], ["живого", "рендер"], ["panoram"], ["live", "render"]]),
+        ("panorama", [["панорам"], ["panoram"]]),
+        ("live360", [["360"], ["живой", "рендер"], ["живого", "рендер"], ["live", "render"]]),
         ("walk", [["кинопрогулк"], ["кинопрогул"], ["фильм", "квартир"], ["видеоролик", "прогул"], ["ролик", "прогул"], ["walk", "video"], ["cinematic", "walk"], ["movie", "walk"], ["film", "walk"]]),
         ("finish", [["примерк"], ["примерь"], ["примерит"], ["примерять"], ["обо", "фото"], ["краск", "фото"], ["отделк", "фото"], ["try", "finish"],
                     ["try", "paint"], ["try", "wallpaper"], ["try", "on"]]),
         ("materials", [["сво", "материал"], ["мои", "материал"], ["мой", "материал"], ["сво", "товар"], ["usdz"], ["glb"], ["my", "material"], ["own", "material"]]),
-        ("project", [["этап", "ремонт"], ["этапы"], ["stages"]]),
+        ("project", [["этап", "ремонт"], ["этапы"], ["путь", "ремонт"], ["stages"]]),
     ]
+
+    /// Списки и настройки, если назвали с уточнением: «покажи замечания ванной», «открой договор с плиточником». Только за
+    /// просьбой открыть: «убери уведомления», «задача про график» — не сюда.
+    static let lists: [(String, [String])] = [
+        ("payments", ["платеж", "payment"]), ("schedule", ["график", "schedule"]), ("remarks", ["замечани", "недодел", "недочет"]), ("reports", ["отчет", "report"]),
+        ("tasks", ["задач", "task"]), ("documents", ["документ", "договор", "document", "contract"]), ("diary", ["дневник", "журнал", "diary"]),
+        ("team", ["команд", "бригад", "team"]), ("passport", ["паспорт", "гаранти", "warrant"]), ("spending", ["трат", "расход", "expens"]),
+        ("credits", ["кредит", "баланс", "подписк", "тариф", "credit", "subscription"]), ("notifications", ["уведомлен", "notification"]),
+        ("variants", ["вариант"]), ("ideas", ["идеи", "идей", "ideas"]), ("pictures", ["картинк", "рендеры"]),
+    ]
+
+    static func listed(_ w: AssistantWords) -> String? {
+        guard w.has(showVerbs), w.t.count <= 7 else { return nil }
+        return lists.first { _, stems in w.has(stems) }?.0
+    }
+
+    enum Closing {
+        /// «Закрой смету и открой график»: первое закроется само, разобрать — второе.
+        case then(String)
+        case command(AssistantCommand)
+        /// Что именно закрыть, поймёт помощник.
+        case ask
+    }
+
+    /// Просьба закрыть: «закрой смету», «сверни», «закрыть». «Сколько листов, чтобы закрыть стену 20 метров» — расчёт.
+    static func closing(_ w: AssistantWords, _ ctx: AssistantContext) -> Closing? {
+        let verbs: Set<String> = ["закрой", "закройте", "закрывай", "закройся", "сверни", "сверните", "свернись", "сворачивайся", "выйди", "выйдите", "close", "exit", "dismiss",
+                                  "collapse"]
+        if verbs.contains(w.t.first ?? ""), let next = w.t.firstIndex(where: { word in ["откр", "покаж", "перейд", "запуст", "open", "show"].contains { word.hasPrefix($0) } }) {
+            return .then(w.t[next...].joined(separator: " "))
+        }
+        guard w.t.contains(where: verbs.contains) && w.t.count <= 5 || w.t.count <= 3 && ["закрыть", "свернуть", "выйти"].contains(w.t.first ?? "") else { return nil }
+        if w.has(["главн", "домой"]) || w.phrase("main screen") || w.phrase("home screen") { return .command(.openTab(.home)) }
+        // Листы открытой студии она закрывает сама.
+        return studioRequest(w, AssistantState(studioActive: ctx.studioOpen)) == "sheet-close" ? .command(.studio(.open("sheet-close"))) : .ask
+    }
+
+    /// Место приложения, названное целиком (`AppGuide.find`).
+    static func place(_ w: AssistantWords, _ ctx: AssistantContext, studio: Bool) -> AssistantCommand? {
+        guard let id = AppGuide.find(w.t, studio: studio) else { return nil }
+        // «Ника» — зовут её, а не просят открыть.
+        if id == "helper", !w.has(["помощ", "assistant"]) { return nil }
+        // «Покажи дом снаружи» — посмотреть свой макет, а не идти вокруг дома с камерой.
+        if id == "house", w.has(["покаж", "показ", "посмотр", "show", "see", "view"]) { return nil }
+        // Без комнаты и слоя — все сети сразу (а не те, что просили в прошлый раз).
+        if id == "engineering" { AssistantEngineering.pending = AssistantEngineering.Request(layer: nil, room: nil) }
+        let command = AppGuide.command(id)
+        // «Открой комнату», а она одна — сразу её страница.
+        if command == .openTab(.home), !ctx.studioOpen, ctx.roomNames.count == 1, w.word(["комнату", "комната", "room"]) { return .openRoom(ctx.roomNames[0], part: nil) }
+        return command
+    }
+
+    // MARK: Страница комнаты
+
+    static let roomParts: [(AssistantRoomPart, [String])] = [
+        (.design, ["дизайн", "вариант", "design"]), (.estimate, ["смет", "материал", "estimate", "material"]),
+        (.works, ["работ", "замечани", "приемк", "works", "issues"]), (.photos, ["фото", "картинк", "photo", "picture"]),
+        (.dims, ["размер", "план", "площад", "обмер", "dimension", "size", "plan"]),
+    ]
+
+    static func roomPart(_ w: AssistantWords) -> AssistantRoomPart? { roomParts.first { _, stems in w.has(stems) }?.0 }
+
+    /// «Гостиная», «смета кухни», «сделай дизайн спальни», «размеры ванной» — страница этой комнаты на нужной вкладке. Комната —
+    /// своя, и больше ничего не сказано: «дизайн кухни по фото», «смета кухни 9 метров» — другое.
+    static func roomPage(_ w: AssistantWords, _ ctx: AssistantContext) -> AssistantCommand? {
+        guard w.t.count <= 6, let name = AssistantRules.room(w, ctx, exclude: []), ctx.roomNames.contains(name) else { return nil }
+        let verbs: Set<String> = ["сделай", "сделать", "посчитай", "посчитать", "рассчитай", "рассчитать", "make", "calculate"]
+        let extra = w.t.filter { word in
+            if AppGuide.isService(word) || verbs.contains(word) || word.hasPrefix("комнат") || word == "room" { return false }
+            if roomParts.contains(where: { $0.1.contains { word.hasPrefix($0) } }) { return false }
+            return AssistantRules.room(AssistantWords([word]), ctx, exclude: []) != name
+        }
+        return extra.isEmpty ? .openRoom(name, part: roomPart(w)) : nil
+    }
 
     static func featureA(_ w: AssistantWords) -> String? {
         for (id, alternatives) in featuresA where alternatives.contains(where: { w.all($0) }) {
@@ -1718,46 +1844,36 @@ private enum AssistantRules {
         return w.t.contains(where: verbs.contains) && w.t.allSatisfy { verbs.contains($0) || pointers.contains($0) }
     }
 
-    /// «Открой студию», «открой проект Дача», «покажи гостиную в 3D».
-    static func studioOpen(_ w: AssistantWords, _ ctx: AssistantContext) -> AssistantCommand? {
-        let explicitMode = mode(AssistantWords(w.t.filter { !$0.hasPrefix("студи") }))
-        for name in ctx.projectNames {
+    /// «Открой гостиную», «открой проект Дача» — страница комнаты или другой объект; «покажи гостиную в 3D», «открой кухню в
+    /// студии» — студия на этой комнате. Студия уже открыта — остаёмся в ней.
+    static func studioOpen(_ w: AssistantWords, _ ctx: AssistantContext, active: Bool) -> AssistantCommand? {
+        let spokenMode = mode(AssistantWords(w.t.filter { !$0.hasPrefix("студи") }))
+        // «План гостиной» без студии — размеры на странице комнаты.
+        let toStudio = active || w.has(["студи", "studio", "редактор"]) || spokenMode == .inside || spokenMode == .outside
+        func open(_ name: String) -> AssistantCommand {
+            toStudio ? .openStudio(project: name, mode: spokenMode) : .openRoom(name, part: roomPart(w))
+        }
+        // Имя комнаты или объекта в длинной фразе без просьбы открыть («в квартире холодно») — ещё не просьба.
+        let asked = active || w.t.count <= 3 || w.has(openVerbs) || w.has(["студи", "studio"])
+        for name in ctx.projectNames where asked {
             let stems = AssistantText.tokens(AssistantText.normalize(name)).filter { $0.count >= 3 }.map(AssistantText.stem)
             let hit = w.t.contains { t in
                 guard t.count >= 3, !isNoiseForNames(t), !["проект", "проекта", "project", "студию", "студия", "studio"].contains(t) else { return false }
                 let s = AssistantText.stem(t)
                 return stems.contains { $0 == s || ($0.count >= 4 && s.count >= 4 && ($0.hasPrefix(s) || s.hasPrefix($0))) }
             }
-            if hit { return .openStudio(project: name, mode: explicitMode) }
+            if hit { return open(name) }
         }
         let opening = w.has(openVerbs) || w.has(["студи", "studio"])
         if opening, w.has(["студи", "studio"]) || w.has(["покажи", "show", "открой", "open", "перейди", "go"]),
            let spokenRoom = AssistantRules.room(w, ctx, exclude: []), !w.word(["здесь", "тут", "here"]) || w.has(["студи", "studio"]) {
-            return .openStudio(project: spokenRoom, mode: explicitMode)
+            return open(spokenRoom)
         }
         return nil
     }
 
-    static func tab(_ w: AssistantWords) -> AssistantTab? {
-        let ignorable: Set<String> = ["открой", "открыть", "покажи", "показать", "перейди", "перейти", "зайди", "зайти", "иди", "вкладку", "вкладка", "раздел",
-                                      "экран", "страницу", "страница", "на", "в", "во", "мой", "мою", "мои", "назад", "вернись", "вернуться", "обратно",
-                                      "open", "show", "go", "to", "the", "tab", "my", "back", "screen", "page", "me", "мне", "к", "домашний", "домашнюю"]
-        let rest = w.t.filter { !ignorable.contains($0) }
-        guard !rest.isEmpty, rest.count <= 2 else {
-            if rest.isEmpty, w.has(["назад", "back"]) { return .home }
-            return nil
-        }
-        let r = AssistantWords(rest)
-        if r.has(["главн", "домой", "home", "main", "start"]) { return .home }
-        // Вкладки «Деньги» и «Работы» — новые имена сметы и объекта.
-        if r.has(["смет", "estimate", "quote", "деньг", "money"]) { return .estimate }
-        if r.word(["дизайн", "дизайна", "design"]) { return .design }
-        // «Объекты», «мои объекты», «список объектов» — вкладка «Объекты»; «мой объект», «работы» — «Работы»: сам объект.
-        if r.word(["объекты", "объектов", "проекты", "проектов", "objects", "projects", "sites"]) { return .objects }
-        if r.has(["объект", "проект", "project", "site", "ремонт"]) || r.word(["работы", "works", "jobs"]) { return .project }
-        if r.has(["профил", "настройк", "profile", "settings", "account", "аккаунт"]) || r.phrase("личный кабинет") { return .profile }
-        return nil
-    }
+    /// «Вернись назад», «go back» — на «Дом».
+    static func isBack(_ w: AssistantWords) -> Bool { w.has(["назад", "back"]) && w.t.allSatisfy(AppGuide.isService) }
 
     // MARK: Итог: студия открывается до первого студийного шага, комнаты делятся между соседними шагами
 
@@ -1784,9 +1900,11 @@ private enum AssistantRules {
     static func finish(_ input: [AssistantCommand], _ ctx: AssistantContext) -> [AssistantCommand] {
         var commands = input
         let hasStudioStep = commands.contains { if case .studio = $0 { return true }; return false }
-        // «Открой 3D‑студию и поставь диван» — функция «студия» превращается в открытие студии.
-        if hasStudioStep, let i = commands.firstIndex(of: .openFeature("studio")) {
-            commands[i] = .openStudio(project: nil, mode: nil)
+        // «Открой 3D‑студию и поставь диван» — функция «студия» превращается в открытие студии; «открой спальню и поставь
+        // кровать» — студия на спальне, а не её страница.
+        if let step = commands.firstIndex(where: { if case .studio = $0 { return true }; return false }) {
+            if let i = commands.firstIndex(of: .openFeature("studio")) { commands[i] = .openStudio(project: nil, mode: nil) }
+            if step > 0, case .openRoom(let name, _) = commands[step - 1] { commands[step - 1] = .openStudio(project: name, mode: nil) }
         }
         // Комната общая для соседних «поставь»: «поставь диван и кресло в спальне».
         var i = commands.count - 1
@@ -1855,6 +1973,7 @@ extension AssistantRules {
     static func support(_ w: AssistantWords) -> AssistantCommand? {
         let human = w.has(["оператор", "operator"]) || w.phrase("живой человек") || w.phrase("живым человеком") || w.phrase("живого человека")
             || w.phrase("real person") || w.phrase("human agent") || w.phrase("talk to a human") || w.phrase("speak to a human")
+            || w.has(["человек"]) && w.has(["позов", "позва", "соедин", "поговор", "свяж", "связа", "переключ"])
         if human { return .support(operator: true) }
         let question: Set<String> = ["does", "do", "can", "is", "will", "поддерживает", "поддерживаете"]
         if w.has(["поддержк", "техподдерж", "саппорт"]) || w.word(["support"]) && !question.contains(w.t.first ?? "") {
@@ -1866,6 +1985,8 @@ extension AssistantRules {
     /// «Экскурсия по приложению», «проведи тур», «покажи приложение по шагам», «app tour».
     static func isTour(_ w: AssistantWords) -> Bool {
         guard w.word(["тур", "тура", "туром", "tour"]) || w.has(["экскурс"]) else { return false }
+        // «3D‑тур», «виртуальный тур», «video tour» — прогулка по своему дому.
+        if w.has(["3d", "360", "виртуальн", "видео", "virtual", "video"]) { return false }
         if w.has(["приложени", "программ", "интерфейс", "app"]) { return true }
         // «Экскурсия по квартире» — прогулка по проекту, а не по приложению.
         if w.has(["квартир", "дом", "комнат", "проект", "объект", "house", "apartment", "room", "home"]) { return false }
@@ -2858,15 +2979,15 @@ enum AssistantVocabulary {
     /// Поля калькулятора и их единицы (как в CalculationKind.fields): area — м², length — м, thickness — мм…
     static func calculatorFields(_ kind: String) -> [(key: String, unit: String)] { AssistantRules.calcFields[kind] ?? [] }
 
-    /// Известные функции витрины: id → название.
-    static func featureNames(english: Bool) -> [String: String] { AssistantTitles.featureNames.mapValues { english ? $0.1 : $0.0 } }
-
     /// Сумма или число словами: «20 тысяч», «1,5 млн», «двадцать пять».
     static func amount(_ text: String) -> Double? {
         AssistantText.quantities(AssistantText.tokens(AssistantText.normalize(text))).first?.value
     }
 
     static func stem(_ word: String) -> String { AssistantText.stem(word) }
+
+    /// Название комнаты в именительном падеже: «гостин», «гостиную» → «Гостиная».
+    static func roomTitle(_ text: String) -> String? { AssistantRules.roomTitle(words(text)) }
 
     /// Слова фразы, как их видит разбор: нижний регистр, «ё» → «е», числа словами → цифры.
     static func words(_ text: String) -> [String] { AssistantText.tokens(AssistantText.normalize(text)).filter { $0 != "," } }
@@ -3026,20 +3147,6 @@ enum AssistantVocabulary {
 // MARK: - Подписи шагов
 
 enum AssistantTitles {
-    static let featureNames: [String: (String, String)] = [
-        "scan": ("Скан комнаты", "Room scan"), "photoRoom": ("Размеры по фото", "Size from photos"), "house": ("Макет дома снаружи", "House exterior model"),
-        "ar": ("AR‑рулетка", "AR tape"), "photoScan": ("Скан предметов и участка", "Object and yard scan"), "parcel": ("Участок по ЕГРН", "Land plot check"),
-        "houseRooms": ("Дом из комнат", "House from rooms"),
-        "apartment": ("Квартира целиком", "Whole apartment"), "design": ("Дизайн по фото", "Design from photo"), "roomDesign": ("Дизайн по скану", "Design from scan"),
-        "studio": ("3D‑студия", "3D studio"), "live360": ("Фото 360°", "360° photo"), "walk": ("Видеоролик прогулки", "Walk video"),
-        "finish": ("Примерка отделки", "Try on finishes"), "facade": ("Фасад и участок", "Facade and plot"), "materials": ("Свои материалы", "My materials"),
-        "docs": ("Смета по документам", "Estimate from drawings"), "houseEstimate": ("Смета дома", "House estimate"), "fullEstimate": ("Типовая смета", "Estimate by area"),
-        "metal": ("Металлоконструкции", "Steel structures"), "market": ("Цены дизайн‑проекта", "Design prices"), "calculators": ("Калькуляторы", "Calculators"),
-        "roomMaterials": ("Материалы комнаты", "Room materials"), "count": ("Счёт по фото", "Count from photo"), "purchase": ("Закупка", "Shopping list"),
-        "project": ("Мой объект", "My site"), "receipt": ("Чек → в бюджет", "Receipt → budget"), "quoteCheck": ("Проверка сметы", "Quote check"),
-        "acceptance": ("Приёмка без приёмщика", "DIY acceptance"), "lidarAcceptance": ("Приёмка по LiDAR", "LiDAR acceptance"), "reel": ("Видео для клиента", "Client video"), "siri": ("Siri и виджеты", "Siri & widgets"), "helper": ("Помощник", "Assistant"),
-        "engineering": ("Инженерные сети", "Engineering networks"),
-    ]
     static let calcNames: [String: (String, String)] = [
         "slab": ("Фундаментная плита", "Slab foundation"), "strip": ("Ленточный фундамент", "Strip foundation"), "piles": ("Бетонные сваи", "Concrete piles"),
         "masonry": ("Кладка блоков", "Block masonry"), "screed": ("Стяжка пола", "Floor screed"), "plaster": ("Штукатурка", "Plaster"), "paint": ("Покраска", "Painting"),
@@ -3092,6 +3199,11 @@ enum AssistantTitles {
         "калькулятор": "calculators", "бюджет": "the budget", "голос": "the voice assistant", "дом": "houses",
     ]
 
+    /// Вкладки страницы комнаты — как продолжение «Открываю «Кухня»: …».
+    static let partNames: [AssistantRoomPart: (String, String)] = [
+        .dims: ("размеры", "dimensions"), .design: ("дизайн", "design"), .estimate: ("смета", "estimate"), .works: ("работы", "works"), .photos: ("фото", "photos"),
+    ]
+
     static func inRoom(_ room: String?, en: Bool) -> String {
         guard let room, !room.isEmpty else { return "" }
         if let forms = roomForms[room] { return en ? " in \(forms.2)" : " в \(forms.0)" }
@@ -3127,15 +3239,14 @@ enum AssistantTitles {
         let n = { (v: Double) in AssistantText.number(v, en: en) }
         switch c {
         case .openTab(let tab):
-            // Названия вкладок: «Дом», «Деньги», «Студия», «Работы» (смысл вкладок прежний: главная, смета, дизайн, проект).
-            let names: [AssistantTab: (String, String)] = [.home: ("«Дом»", "Home"), .estimate: ("«Деньги»", "Money"), .design: ("«Студию»", "Studio"),
-                                                          .project: ("«Работы»", "Jobs"), .profile: ("профиль", "Profile"),
-                                                          .objects: ("«Объекты»", "Objects")]
-            let name = names[tab] ?? ("", "")
-            return en ? "Opening \(name.1)" : "Открываю \(name.0)"
-        case .openFeature(let id):
-            let name = featureNames[id] ?? (id, id)
-            return en ? "Opening \(name.1)" : "Открываю «\(name.0)»"
+            let name = AppGuide.name(tab)
+            return en ? "Opening \(name.en)" : "Открываю «\(name.ru)»"
+        case .openFeature(let id): return AppGuide.title(id, english: en)
+        case .openRoom(let name, let part):
+            let base: String
+            if let forms = roomForms[name] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" } else { base = en ? "Opening “\(name)”" : "Открываю «\(name)»" }
+            guard let part, let words = partNames[part] else { return base }
+            return base + ": " + (en ? words.1 : words.0)
         case .openStudio(let project, let mode):
             var base: String
             if let project, let forms = roomForms[project] { base = en ? "Opening \(forms.2)" : "Открываю \(forms.1)" }

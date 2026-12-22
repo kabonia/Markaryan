@@ -192,8 +192,10 @@ struct AssistantResult: Codable, Hashable, Sendable {
 // MARK: - Речь, которую не нужно отправлять
 
 enum AssistantSpeech {
-    /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов.
-    static let capabilities = ["ignore", "results", "app"]
+    /// Что новое приложение умеет — сервер включает распознавание посторонней речи, второй круг и сводку проектов. `places` —
+    /// первой строкой сводки идёт, где что лежит в этой версии приложения (`AppGuide.layout`): описание вкладок у сервера — для
+    /// прежних версий.
+    static let capabilities = ["ignore", "results", "app", "places"]
     /// Голосовой режим (звонок): ответ — одно‑два коротких предложения. Шлётся только из звонка.
     static let brief = "brief"
     /// Всё, что приложение может прислать и понять в ответе.
@@ -773,23 +775,59 @@ enum AssistantToolCatalog {
         return head.hasPrefix("узнать") || head.hasPrefix("назвать")
     }
 
-    static let tabs = "string — home (Дом, главная), estimate (Деньги: сметы, траты, покупки, платежи), design (Студия: планы, дизайн, 3D), project (Работы: объект, задачи, график, дневник, команда), objects (Объекты: список объектов, новый объект, архив, переключить объект), profile (профиль)"
-    static let room = "string? — комната: часть названия («спальня», «гостиная»); нет — текущая"
-    static let itemName = "string — предмет, как его назвал человек: «ковёр», «диван», «большой шкаф»"
-    static let itemNameOptional = "string? — предмет, как его назвал человек; нет — выбранный"
+    // Описания короткие: сервер оставляет от описания инструмента 400 знаков, от аргумента — 240, а весь каталог вместе с
+    // инструментами экрана — 14 000 (`AssistantLimits`): что не поместилось, Ника не увидит.
+    static let room = "string? — комната («спальня»); нет — текущая"
+    static let itemName = "string — предмет, как его назвал человек: «ковёр», «большой шкаф»"
+    static let itemNameOptional = "string? — предмет; нет — выбранный"
+    static let roomParts = "string? — dims (размеры), design (дизайн), estimate (смета), works (работы), photos (фото)"
 
-    /// Общие инструменты — работают с любого экрана. Функции витрины — из `context.features` (пусто — известные по умолчанию).
+    /// Вкладки и «Мои объекты» — с именами, как на экране.
+    private static func tabs(_ names: [String: String]) -> String {
+        let notes: [AssistantTab: String] = [.home: ": мой объект, комнаты", .objects: ": переключить, новый, архив"]
+        return "string — " + AssistantTab.allCases.map { tab in
+            "\(tab.rawValue) (\(names[AppGuide.tabID(tab)] ?? AppGuide.name(tab).ru)\(notes[tab] ?? ""))"
+        }.joined(separator: ", ")
+    }
+
+    /// Места, у которых есть свой инструмент (скан, студия, пример, магазины, поддержка), в списках не повторяем.
+    static let ownTools: Set<String> = ["scan", "ar", "house", "photoScan", "example", "studio", "stores", "support", "helper"]
+
+    /// «Открыть в разделе «Деньги»: Смета; Закупка; …» — по инструменту на вкладку. Список делится между описанием и аргументом:
+    /// в одном поле он обрезался бы, и обрезанных мест Ника открыть не сможет.
+    private static func places(_ context: AssistantContext) -> [AssistantTool] {
+        let names = context.features
+        let groups: [(tool: String, tabs: [AssistantTab])] = [("global.openHome", [.home]), ("global.openDesign", [.design]), ("global.openMoney", [.money]),
+                                                              ("global.openWorks", [.works]), ("global.openMore", [.search, .profile])]
+        return groups.compactMap { group in
+            let list = AppGuide.places.filter { place in
+                group.tabs.contains(place.tab) && !ownTools.contains(place.id) && (names.isEmpty || names[place.id] != nil)
+            }.map { names[$0.id] ?? (context.english ? $0.en : $0.ru) }
+            guard !list.isEmpty else { return nil }
+            let titles = group.tabs.map { "«\(names[AppGuide.tabID($0)] ?? AppGuide.name($0).ru)»" }.joined(separator: ", ")
+            var text = "Открыть в разделе \(titles):"
+            var tail: [String] = []
+            for name in list {
+                if tail.isEmpty, text.count + name.count + 2 <= AssistantLimits.toolDescription { text += " \(name);" } else { tail.append(name) }
+            }
+            let place = "string — название" + (tail.isEmpty ? " из списка" : " из описания или: " + tail.joined(separator: "; "))
+            return AssistantTool(group.tool, String(text.dropLast()), args: ["place": place])
+        }
+    }
+
+    /// Общие инструменты — работают с любого экрана. Названия мест — из `context.features` (на языке приложения), пусто — из
+    /// карты приложения (`AppGuide`).
     static func global(context: AssistantContext) -> [AssistantTool] {
-        let names = context.features.isEmpty ? AssistantVocabulary.featureNames(english: context.english) : context.features
-        let features = names.keys.sorted().map { "\($0) — \(names[$0] ?? $0)" }.joined(separator: "; ")
         let calculators = AssistantVocabulary.calculatorKinds.joined(separator: ", ")
         return [
-            AssistantTool("global.openTab", "Открыть вкладку приложения", args: ["tab": tabs]),
-            AssistantTool("global.openFeature", "Открыть функцию приложения", args: ["id": "string — id функции: \(features)"]),
-            AssistantTool("global.openStudio", "Открыть 3D‑студию: проект или комнату, в нужном режиме",
-                          args: ["project": "string? — часть названия проекта или комнаты; нет — текущий проект",
-                                 "mode": "string? — plan (план), inside (3D внутри), outside (вид снаружи)"]),
-            AssistantTool("global.scan", "Запустить сканирование", args: ["kind": "string — room (комната LiDAR), house (макет дома снаружи: обход дома с лидаром, раньше «3D‑обмер дома»), ar (AR‑рулетка), photo (скан предметов и участка: 3D‑копия предмета, кучи или двора, раньше «Фото‑3D скан»)"]),
+            AssistantTool("global.openTab", "Открыть вкладку или окно «Мои объекты»", args: ["tab": tabs(context.features)]),
+        ] + places(context) + [
+            AssistantTool("global.openRoom", "Открыть страницу комнаты или другой объект по названию",
+                          args: ["room": "string — название комнаты или объекта", "part": roomParts]),
+            AssistantTool("global.openStudio", "Открыть 3D‑студию («Открыть в 3D»): мебель, стены, отделка",
+                          args: ["project": "string? — комната; нет — текущая", "mode": "string? — plan (план), inside (3D внутри), outside (вид снаружи)"]),
+            AssistantTool("global.scan", "Снять камерой",
+                          args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка: длина и площадь), photo (3D‑копия предмета, кучи, двора)"]),
             AssistantTool("global.calculator", "Открыть строительный калькулятор и подставить названные величины",
                           args: ["kind": "string — \(calculators)",
                                  "area": "number? — площадь, м²", "length": "number? — длина, м",
@@ -928,7 +966,7 @@ enum AssistantStepPlan {
     private static func upperFirst(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 }
 
-// MARK: - Что видит Ника и что она запоминает (Профиль → Помощник)
+// MARK: - Что видит Ника и что она запоминает (настройки «Голос Ники»)
 
 /// Какие разделы открытого объекта помощник получает в запросе. Выключенное не уходит ни в сводку, ни в описание экрана:
 /// помощник честно скажет, что не видит, и где это включить.
@@ -956,7 +994,7 @@ struct AssistantAccess: Equatable, Sendable {
         if !team { parts.append("команда и дневник") }
         guard !parts.isEmpty else { return nil }
         return "Человек скрыл от помощника: " + parts.joined(separator: "; ")
-            + ". Об этом не гадай: скажи, что не видишь, и что включить можно в Профиль → Помощник → «Что видит»."
+            + ". Об этом не гадай: скажи, что не видишь, и предложи открыть «Голос Ники» — там «Что видит», где это включается."
     }
 }
 
@@ -1195,8 +1233,14 @@ enum AssistantActionMapper {
     static func global(_ tool: String, _ a: Args, _ ctx: AssistantContext) -> AssistantCommand? {
         switch tool {
         case "opentab", "tab": return tab(a.string("tab", "name", "id")).map { AssistantCommand.openTab($0) }
-        case "openfeature", "feature":
-            return feature(a.string("id", "feature", "name"), ctx).map { AssistantCommand.openFeature($0) }
+        case "openfeature", "feature", "openplace", "openhome", "opendesign", "openmoney", "openworks", "openmore":
+            if let id = feature(a.string("place", "id", "feature", "name"), ctx) { return AppGuide.command(id) }
+            // Место не узнали, а раздел назван верно — открыть хотя бы его.
+            let tabs: [String: AssistantTab] = ["openhome": .home, "opendesign": .design, "openmoney": .money, "openworks": .works, "openmore": .profile]
+            return tabs[tool].map { AssistantCommand.openTab($0) }
+        case "openroom", "room":
+            guard let name = a.string("room", "name", "project") else { return nil }
+            return .openRoom(name, part: a.string("part", "tab").flatMap { roomPart($0) })
         case "openstudio", "studio":
             let project = a.string("project", "room", "name").flatMap { here($0) ? nil : $0 }
             return .openStudio(project: project, mode: mode(a.string("mode", "view")))
@@ -1240,32 +1284,36 @@ enum AssistantActionMapper {
         ["здесь", "тут", "текущая", "текущий", "текущую", "эта", "эту", "current", "here", "this"].contains(text.lowercased())
     }
 
+    /// Вкладка по имени — и по прежним: «estimate», «студия», «project».
     static func tab(_ text: String?) -> AssistantTab? {
         guard let text = text?.lowercased() else { return nil }
         if let tab = AssistantTab(rawValue: text) { return tab }
-        // «Объекты» — раньше «объект»: «объекты».hasPrefix("объект") тоже верно.
-        let map: [(String, AssistantTab)] = [("объекты", .objects), ("объектов", .objects), ("проекты", .objects), ("проектов", .objects),
-                                             ("objects", .objects), ("projects", .objects), ("sites", .objects),
-                                             ("глав", .home), ("дом", .home), ("смет", .estimate), ("деньг", .estimate), ("дизайн", .design),
-                                             ("студи", .design), ("объект", .project), ("проект", .project), ("работ", .project), ("профил", .profile),
-                                             ("настрой", .profile), ("main", .home), ("money", .estimate), ("studio", .design), ("jobs", .project),
-                                             ("works", .project), ("settings", .profile)]
+        // «Объекты» — раньше «объекта»: «объекты».hasPrefix("объект") тоже верно.
+        let map: [(String, AssistantTab)] = [("мои об", .objects), ("объекты", .objects), ("объектов", .objects), ("проекты", .objects), ("проектов", .objects),
+                                             ("objects", .objects), ("projects", .objects), ("sites", .objects), ("my projects", .objects),
+                                             ("глав", .home), ("дом", .home), ("объект", .home), ("проект", .home), ("main", .home), ("project", .home), ("site", .home),
+                                             ("смет", .money), ("деньг", .money), ("estimate", .money), ("дизайн", .design), ("студи", .design), ("studio", .design),
+                                             ("работ", .works), ("jobs", .works), ("поиск", .search), ("найти", .search), ("find", .search),
+                                             ("профил", .profile), ("настрой", .profile), ("settings", .profile)]
         return map.first { text.hasPrefix($0.0) }?.1
     }
 
-    /// id функции витрины: по id (без регистра) или по названию — русскому, английскому или из `context.features`.
+    static func roomPart(_ text: String) -> AssistantRoomPart? {
+        let key = text.lowercased()
+        if let part = AssistantRoomPart(rawValue: key) { return part }
+        return AssistantRoomPart.allCases.first { part in AssistantTitles.partNames[part].map { key.hasPrefix($0.0.prefix(4)) || key.hasPrefix($0.1.prefix(5)) } ?? false }
+    }
+
+    /// id места: по id (без регистра), по названию из `context.features` (язык приложения) или из карты — русскому, английскому, прежнему.
     static func feature(_ text: String?, _ ctx: AssistantContext) -> String? {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        var candidates: [(id: String, name: String)] = ctx.features.map { (id: $0.key, name: $0.value) }
-        candidates += AssistantVocabulary.featureNames(english: false).map { (id: $0.key, name: $0.value) }
-        candidates += AssistantVocabulary.featureNames(english: true).map { (id: $0.key, name: $0.value) }
-        candidates.sort { $0.id < $1.id }
-        if let hit = candidates.first(where: { $0.id == text }) ?? candidates.first(where: { $0.id.lowercased() == text.lowercased() }) { return hit.id }
-        func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
+        func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "‑", with: "-") }
         let wanted = plain(text)
-        if let hit = candidates.first(where: { plain($0.name) == wanted }) { return hit.id }
+        let shown = ctx.features.sorted { $0.key < $1.key }
+        if let hit = shown.first(where: { plain($0.value) == wanted }) { return hit.key }
+        if let place = AppGuide.place(named: text) { return place.id }
         guard wanted.count >= 4 else { return nil }
-        return candidates.first { plain($0.name).contains(wanted) }?.id
+        return shown.first { plain($0.value).contains(wanted) }?.key ?? AppGuide.places.first { plain($0.ru).contains(wanted) || plain($0.en).contains(wanted) }?.id
     }
 
     static func mode(_ text: String?) -> AssistantStudioMode? {
@@ -1550,6 +1598,9 @@ enum AssistantLimits {
     static let memoryFacts = 40
     static let memoryCharacters = 3000
     static let toolCount = 90
+    /// Длиннее сервер обрежет: описание инструмента и описание аргумента.
+    static let toolDescription = 400
+    static let toolArgument = 240
     static let toolCharacters = 14000
     static let details = 4000
     static let say = 700

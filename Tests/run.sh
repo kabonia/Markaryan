@@ -79,11 +79,11 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
 "$OUT/markaryan-assistant-tests"
 
 # Помощник 2.0: каталог инструментов → команды, терпимый разбор ответа сервера, память о человеке, речь кусками.
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
 "$OUT/markaryan-assistantbrain-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
@@ -129,7 +129,7 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swif
 # текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
 # убираем их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"

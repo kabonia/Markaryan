@@ -10,21 +10,13 @@ struct VoiceSkillGroup: Identifiable {
     let phrases: [String]
 
     static let all: [VoiceSkillGroup] = [
-        VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange,
-                        phrases: ["Убери ковёр в спальне", "Добавь стену в гостиной", "Сдвинь диван к окну", "Поверни кровать",
-                                  "Потолок 2,7 метра", "Добавь окно на третьей стене", "Пол — светлый дуб", "Отмени"]),
-        VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue,
-                        phrases: ["Начни скан комнаты", "Отсканируй дом", "Открой AR‑рулетку", "Сделай 3D по фото"]),
-        VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green,
-                        phrases: ["Посчитай плитку для ванной 4 м²", "Посчитай краску на 30 м²", "Сколько стоит ремонт кухни?", "Открой смету по чертежам"]),
-        VoiceSkillGroup(id: "house", title: "Дом и прогулка", symbol: "figure.walk", palette: .violet,
-                        phrases: ["Покажи Дом в соснах", "Покажи в 3D", "Прогулка по дому", "Свет на 18:00"]),
-        VoiceSkillGroup(id: "object", title: "Объект и бюджет", symbol: "chart.pie.fill", palette: .amber,
-                        phrases: ["Бюджет полтора миллиона", "Потратил 20 тысяч на плитку", "Добавь задачу позвонить плиточнику", "Запиши: привезли ламинат"]),
-        VoiceSkillGroup(id: "new", title: "Закупка, приёмка, видео", symbol: "sparkles", palette: .green,
-                        phrases: ["Список покупок", "Приёмка по лидару", "Сделай видео для клиента"]),
-        VoiceSkillGroup(id: "reach", title: "Связь и помощь", symbol: "phone.fill", palette: .teal,
-                        phrases: ["Позвони прорабу", "Найди магазин плитки рядом", "Покажи, как пользоваться", "Позови оператора"]),
+        VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange, phrases: NikaExamples.phrases("studio")),
+        VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue, phrases: NikaExamples.phrases("measure")),
+        VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green, phrases: NikaExamples.phrases("estimate")),
+        VoiceSkillGroup(id: "house", title: "Дом и прогулка", symbol: "figure.walk", palette: .violet, phrases: NikaExamples.phrases("house")),
+        VoiceSkillGroup(id: "object", title: "Объект и бюджет", symbol: "chart.pie.fill", palette: .amber, phrases: NikaExamples.phrases("object")),
+        VoiceSkillGroup(id: "new", title: "Закупка, приёмка, видео", symbol: "sparkles", palette: .green, phrases: NikaExamples.phrases("new")),
+        VoiceSkillGroup(id: "reach", title: "Связь и помощь", symbol: "phone.fill", palette: .teal, phrases: NikaExamples.phrases("reach")),
         VoiceSkillGroup(id: "me", title: "Разговор", symbol: "bubble.left.and.bubble.right.fill", palette: .pink,
                         phrases: ["Меня зовут Анна", "Давай на ты", "Говори мужским голосом", "Забудь, что я говорил про кухню", "Спасибо, всё"]),
     ]

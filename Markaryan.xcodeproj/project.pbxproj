@@ -261,6 +261,8 @@
 		C16B22DCB7C0FB10FC629A01 /* Markaryan/Core/AssistantMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26B22DCB7C0FB10FC629A01 /* Markaryan/Core/AssistantMemory.swift */; };
 		C121FFF10783D384558DB03A /* Markaryan/Core/HumanVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C221FFF10783D384558DB03A /* Markaryan/Core/HumanVoice.swift */; };
 		C199F9DA48F4719DFB363882 /* Markaryan/Views/AssistantScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C299F9DA48F4719DFB363882 /* Markaryan/Views/AssistantScreens.swift */; };
+		C113991BAE2568D5092BC690 /* Markaryan/Core/AppGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = C213991BAE2568D5092BC690 /* Markaryan/Core/AppGuide.swift */; };
+		C1D1DD6572959D510AB21CD1 /* Markaryan/Core/NikaFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D1DD6572959D510AB21CD1 /* Markaryan/Core/NikaFacts.swift */; };
 		C1CD983599FE28BBEAFE12F0 /* Markaryan/Core/AssistantBrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CD983599FE28BBEAFE12F0 /* Markaryan/Core/AssistantBrain.swift */; };
 		C1325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */; };
 		C17C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */; };
@@ -635,6 +637,8 @@
 		C26B22DCB7C0FB10FC629A01 /* Markaryan/Core/AssistantMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AssistantMemory.swift; sourceTree = "<group>"; };
 		C221FFF10783D384558DB03A /* Markaryan/Core/HumanVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HumanVoice.swift; sourceTree = "<group>"; };
 		C299F9DA48F4719DFB363882 /* Markaryan/Views/AssistantScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AssistantScreens.swift; sourceTree = "<group>"; };
+		C213991BAE2568D5092BC690 /* Markaryan/Core/AppGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppGuide.swift; sourceTree = "<group>"; };
+		C2D1DD6572959D510AB21CD1 /* Markaryan/Core/NikaFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaFacts.swift; sourceTree = "<group>"; };
 		C2CD983599FE28BBEAFE12F0 /* Markaryan/Core/AssistantBrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AssistantBrain.swift; sourceTree = "<group>"; };
 		C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFeatures.swift; sourceTree = "<group>"; };
 		C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ScanDetailsClient.swift; sourceTree = "<group>"; };
@@ -1089,6 +1093,8 @@
 				C26B22DCB7C0FB10FC629A01 /* Markaryan/Core/AssistantMemory.swift */,
 				C221FFF10783D384558DB03A /* Markaryan/Core/HumanVoice.swift */,
 				C299F9DA48F4719DFB363882 /* Markaryan/Views/AssistantScreens.swift */,
+				C213991BAE2568D5092BC690 /* Markaryan/Core/AppGuide.swift */,
+				C2D1DD6572959D510AB21CD1 /* Markaryan/Core/NikaFacts.swift */,
 				C2CD983599FE28BBEAFE12F0 /* Markaryan/Core/AssistantBrain.swift */,
 				C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */,
 				C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */,
@@ -1915,6 +1921,8 @@
 				C16B22DCB7C0FB10FC629A01 /* Markaryan/Core/AssistantMemory.swift in Sources */,
 				C121FFF10783D384558DB03A /* Markaryan/Core/HumanVoice.swift in Sources */,
 				C199F9DA48F4719DFB363882 /* Markaryan/Views/AssistantScreens.swift in Sources */,
+				C113991BAE2568D5092BC690 /* Markaryan/Core/AppGuide.swift in Sources */,
+				C1D1DD6572959D510AB21CD1 /* Markaryan/Core/NikaFacts.swift in Sources */,
 				C1CD983599FE28BBEAFE12F0 /* Markaryan/Core/AssistantBrain.swift in Sources */,
 				C1325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift in Sources */,
 				C17C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift in Sources */,
