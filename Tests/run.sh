@@ -74,6 +74,10 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Scan/Materials/main.swift -o "$OUT/markaryan-scan-materials-tests"
 "$OUT/markaryan-scan-materials-tests"
 
+# Места приложения: номера вкладок, чем открывается, шаги окон, прежние id, цепочка страниц и «Назад».
+swiftc -swift-version 5 -O "$CORE/AppPlaces.swift" Tests/AppPlaces/main.swift -o "$OUT/markaryan-places-tests"
+"$OUT/markaryan-places-tests"
+
 # Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
 swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
 "$OUT/markaryan-deeplinks-tests"
