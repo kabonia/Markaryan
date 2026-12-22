@@ -519,6 +519,7 @@ struct BillingView: View {
                 Button { UIPasteboard.general.string = billing.me?.code; copied = true; Haptics.success() } label: {
                     Label(copied ? "Скопировано" : "Копировать", systemImage: copied ? "checkmark" : "doc.on.doc").font(.subheadline.weight(.semibold))
                 }
+                .buttonStyle(.quiet)
             }
             .padding(14).fieldSurface(14)
             // Правило 3.1.1: в приложении автосписание оформленной вне App Store подписки можно только выключить.
@@ -567,7 +568,7 @@ struct BillingView: View {
             Label("Повторить", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .foregroundStyle(Theme.accent)
+        .buttonStyle(.quiet)
         .disabled(billing.offersState == .loading && billing.storeProducts.isEmpty) // уже грузится — не второй запрос
     }
 
@@ -618,7 +619,7 @@ struct BillingView: View {
                 Text("Восстановить покупки").font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
-            .foregroundStyle(Theme.accent)
+            .buttonStyle(.quiet)
             .disabled(billing.busy)
             // Итог покупки или восстановления — сразу под кнопками, а не внизу длинного экрана.
             if let message = billing.message {

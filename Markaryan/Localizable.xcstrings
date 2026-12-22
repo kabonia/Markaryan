@@ -321045,6 +321045,190 @@
         }
       }
     },
+    "Двигайте ползунок — всё ниже жёлтой плоскости уйдёт: стол, земля, подставка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the slider — everything below the yellow plane goes: table, ground, stand."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve el control: todo lo que quede bajo el plano amarillo se quitará (mesa, suelo, soporte)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动滑块——黄色平面以下的部分（桌子、地面、底座）都会被移除。"
+          }
+        }
+      }
+    },
+    "Наведите белое кольцо на жёлтую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the white ring at the yellow dot and hold still — the shot is taken automatically. “Done” turns on after a full circle around the horizon (12 shots)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunta el anillo blanco al punto amarillo y quédate quieto: la foto se toma sola. «Listo» se activa tras una vuelta completa al horizonte (12 fotos)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将白色圆环对准黄色圆点并保持不动——自动拍摄。沿水平方向拍完一圈（12 张）后“完成”可用。"
+          }
+        }
+      }
+    },
+    "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aim the white ring at the yellow dot and hold still — the ring fills and the shot is taken automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunta el anillo blanco al punto amarillo y quédate quieto: el anillo se llena y la foto se toma sola."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把白色圆环对准黄色圆点并保持不动——圆环填满后自动拍摄。"
+          }
+        }
+      }
+    },
+    "Идите к жёлтой метке у выхода — или нажмите «Провести».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk to the yellow marker by the exit — or tap “Take me there”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camine hasta la marca amarilla junto a la salida, o toque «Llévame»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "走向出口处的黄色标记，或点按“带我去”。"
+          }
+        }
+      }
+    },
+    "Фото 360°: ведите пальцем — осмотреться; джойстик или жёлтые кольца — перейти дальше. Вечер и вид «Сейчас» — только в 3D‑модели.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photo: drag to look around; use the joystick or yellow rings to move on. Evening and the “Now” view are only in the 3D model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto 360°: desliza el dedo para mirar alrededor; el joystick o los anillos amarillos te llevan más allá. La noche y la vista «Ahora» solo están en el modelo 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片：手指拖动环顾四周；用摇杆或黄色圆环前进。夜景和“当前”视图仅在 3D 模型中提供。"
+          }
+        }
+      }
+    },
+    "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Жёлтые кольца на полу — переходы между точками.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° photos saved: next time they open instantly and for free. Yellow rings on the floor move you between points."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos 360° guardadas: la próxima vez se abrirán al instante y gratis. Los anillos amarillos del suelo te llevan de un punto a otro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360° 照片已保存：下次立即免费打开。地面上的黄色圆环用于在拍摄点之间移动。"
+          }
+        }
+      }
+    },
+    "Карточка «Шаг N из 6» ведёт по маршруту: осмотреться → к входной двери → на улицу → терраса → фасад → двор. Жёлтая метка показывает цель, «Провести» — дойдёт за вас.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “Step N of 6” card guides you along the route: look around → front door → outside → terrace → facade → yard. The yellow marker shows the target, and “Take me there” walks for you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tarjeta «Paso N de 6» le guía por la ruta: mirar alrededor → puerta de entrada → exterior → terraza → fachada → patio. La marca amarilla señala el objetivo y «Llévame» camina por usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“第 N 步，共 6 步”卡片引导您走完路线：环顾四周 → 入户门 → 室外 → 露台 → 外立面 → 院子。黄色标记指示目标，“带我去”会替您走过去。"
+          }
+        }
+      }
+    },
+    "Плита %@ × %@ × %@ м. Жёлтая кромка и сетка — визуальный макет, не схема армирования.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slab %@ × %@ × %@ m. The yellow edge and mesh are a visual mock-up, not a reinforcement plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Losa %@ × %@ × %@ m. El borde amarillo y la malla son una maqueta visual, no un plano de armado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "板 %@ × %@ × %@ 米。黄色边缘和网格仅为可视化模型，不是配筋图。"
+          }
+        }
+      }
+    },
     "до начала работ": {
       "extractionState": "manual",
       "localizations": {

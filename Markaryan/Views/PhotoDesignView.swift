@@ -214,7 +214,7 @@ struct PhotoDesignView: View {
                                 VStack(spacing: 5) {
                                     Image(systemName: "circle.slash").font(.title2).frame(width: 86, height: 86)
                                         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(style == nil ? Theme.accent : .clear, lineWidth: 2))
+                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(style == nil ? Theme.accent : Theme.stroke, lineWidth: style == nil ? 2 : 1))
                                     Text("Как есть").font(.footnote.weight(.semibold))
                                 }
                                 .foregroundStyle(Theme.muted)
@@ -278,7 +278,7 @@ struct PhotoDesignView: View {
     /// Заголовок настройки: объёмная плитка и название; пока не выбрано — акцентом.
     private func settingsLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
         HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 30)
+            GradientIconTile(icon, palette: palette, size: 30, selected: highlight)
             Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
         }
         .accessibilityElement(children: .combine)

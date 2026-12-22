@@ -269,7 +269,7 @@ struct ShoppingListView: View {
                     Button { list.markSpendRecorded(lines.flatMap(\.itemIDs)) } label: {
                         Text("Не нужно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                             .padding(.horizontal, 16).frame(minHeight: 44)
-                            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
                 .buttonStyle(PremiumPressStyle())
@@ -303,8 +303,7 @@ struct ShoppingListView: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
-                    .frame(minHeight: 44)
+                Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 Button { cancelReminder() } label: {
                     Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         .frame(minHeight: 44)
@@ -729,7 +728,7 @@ struct ShoppingListView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let title = toast.actionTitle, let action = toast.action {
-                    Button(title) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).tint(Theme.accent)
+                    Button(title) { action(); self.toast = nil }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -908,7 +907,7 @@ private struct ShoppingItemRow: View {
                     Circle().strokeBorder(item.isBought ? Theme.success : (item.status == .inCart ? Theme.sky : Theme.faint), lineWidth: 2)
                     if item.isBought {
                         Circle().fill(Theme.success)
-                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onStatus)
                     } else if item.status == .inCart {
                         Image(systemName: "cart.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.sky)
                     }
@@ -1538,6 +1537,7 @@ private struct ShoppingWhereToBuySheet: View {
             Button(action: paste) {
                 Label("Вставить ссылку на товар", systemImage: "doc.on.clipboard").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
+            .buttonStyle(.quiet)
             if pasteFailed {
                 Text("В буфере обмена нет ссылки — скопируйте адрес товара на сайте магазина.").font(.footnote).foregroundStyle(Theme.muted)
             }

@@ -48,7 +48,7 @@ final class PanoramaCaptureModel: NSObject, ObservableObject, ARSessionDelegate 
     /// Что делать сейчас — одной фразой.
     var instruction: String {
         if phase == .paused { return "Пауза. Нажмите «Продолжить», когда будете готовы." }
-        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на золотую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров)." }
+        if rings[0] < Self.ringSizes[0] { return "Наведите белое кольцо на жёлтую точку и замрите — кадр снимется сам. «Готово» включится после круга по горизонту (12 кадров)." }
         if rings[1] < Self.ringSizes[1] || rings[2] < Self.ringSizes[2] { return "Горизонт готов! Снимите точки выше и ниже — или нажмите «Готово»." }
         return "Всё снято — нажмите «Готово»."
     }
@@ -340,7 +340,7 @@ struct PanoramaCaptureView: View {
                 Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
                 step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
                 step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
-                step("scope", "Наведите белое кольцо на золотую точку и замрите — кольцо заполнится, кадр снимется сам.")
+                step("scope", "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.")
                 step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
                 PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
             }
@@ -398,7 +398,7 @@ struct PanoramaCaptureView: View {
                 Text(model.instruction.tr)
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     .padding(12).glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failed = model.failed { Text(failed).font(.footnote).foregroundStyle(Theme.onScene).padding(.horizontal, 12).padding(.vertical, 7).background(Theme.Day.danger, in: MaketPlate()) }
                 HStack(spacing: 10) {
                     Button {
                         Haptics.tap()

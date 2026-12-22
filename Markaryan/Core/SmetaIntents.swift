@@ -872,7 +872,7 @@ struct SmetaSiriTipCard: View {
                     .buttonStyle(.pressScale)
                 Button { withAnimation(.snappy) { hidden = true } } label: {
                     Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 28, height: 28).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 28, height: 28).quietPlate()
                 }
                 .buttonStyle(.plain)
                 .padding(10)

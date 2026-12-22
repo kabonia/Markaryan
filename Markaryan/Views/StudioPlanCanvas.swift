@@ -938,7 +938,7 @@ private struct StudioOpeningsCard: View {
     private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: MaketPlate())
+                .frame(width: 34, height: 30).quietPlate()
                 .tapArea(7)
         }
         .buttonStyle(.plain)

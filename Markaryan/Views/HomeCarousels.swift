@@ -589,7 +589,7 @@ private struct ToolBeforeAfter: View {
                 Rectangle().fill(Color.white).frame(width: 2)
                     .shadow(color: .black.opacity(0.25), radius: 3)
                     .overlay {
-                        Image(systemName: "arrow.left.and.right").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Image(systemName: "arrow.left.and.right").font(.caption.weight(.heavy)).foregroundStyle(Theme.paperInk)
                             .frame(width: 30, height: 30).background(Color.white, in: MaketPlate())
                             .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
                     }

@@ -426,7 +426,7 @@ struct WowScanReveal: View {
             check.addLine(to: CGPoint(x: p.x - r * 0.1, y: p.y + r * 0.34))
             check.addLine(to: CGPoint(x: p.x + r * 0.45, y: p.y - r * 0.3))
             let tick = check.trimmedPath(from: 0, to: CGFloat(WowMath.local(t, start: begin + 0.05, duration: 0.12)))
-            context.stroke(tick, with: .color(.white), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            context.stroke(tick, with: .color(Theme.onAccent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
         }
     }
 }

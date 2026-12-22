@@ -57,7 +57,7 @@ struct MaketPlanDrawing: View {
             var wall = Path()
             wall.move(to: fit.point(polygon[index]))
             wall.addLine(to: fit.point(polygon[(index + 1) % polygon.count]))
-            let color: Color = index == highlight ? Theme.accent : Theme.ink
+            let color: Color = index == highlight ? Theme.fill : Theme.ink
             context.stroke(wall, with: .color(color), style: StrokeStyle(lineWidth: 7, lineCap: .square))
         }
         for opening in openings {
@@ -204,7 +204,7 @@ enum MaketMeasureText {
                     .font(.title2.weight(.medium))
                     .foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous), chip: true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityLabel(Text(key == "⌫" ? "Стереть" : key))

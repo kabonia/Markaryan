@@ -24,7 +24,7 @@ struct SketchNameChips: View {
                         Text(title).font(.footnote.weight(.semibold))
                             .foregroundStyle(current == title ? Theme.onAccent : Theme.ink)
                             .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(current == title ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .background { MaketChoicePlate(selected: current == title) }
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -60,7 +60,7 @@ private struct SketchAction: View {
             }
             .foregroundStyle(role == .destructive ? Theme.danger : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -574,7 +574,7 @@ struct SketchSettingsSheet: View {
                                         Text(thicknessTitle(t)).font(.footnote.weight(.semibold)).monospacedDigit()
                                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                                            .background { MaketChoicePlate(selected: on) }
                                     }
                                     .buttonStyle(PremiumPressStyle())
                                     .accessibilityAddTraits(on ? .isSelected : [])

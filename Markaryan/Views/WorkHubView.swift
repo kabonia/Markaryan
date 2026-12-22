@@ -396,7 +396,7 @@ private struct WorkTodaySection: View {
                     .onSubmit { addQuick() }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
-                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .fieldSurface(focused: quickFocused)
                 Button { addQuick() } label: {
                     Image(systemName: "plus")
                         .font(.headline.weight(.bold))
@@ -406,7 +406,7 @@ private struct WorkTodaySection: View {
                 }
                 .buttonStyle(.pressScale)
                 .disabled(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .opacity(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                .opacity(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.65 : 1)
                 .accessibilityLabel("Добавить задачу")
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -772,7 +772,7 @@ private struct WorkDiarySection: View {
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -795,7 +795,7 @@ private struct WorkDiarySection: View {
             TextField("Новая запись", text: $entry, axis: .vertical)
                 .lineLimit(1...4)
                 .padding(12)
-                .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .fieldSurface()
             Button {
                 store.addDiary(entry)
                 entry = ""

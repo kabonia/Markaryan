@@ -422,8 +422,7 @@ private struct HouseScanWalkView: View {
                     Spacer()
                     if item.state.status == "local" || item.state.status == "uploading" {
                         Button("Отправить") { Task { await upload(folder: item.folder, frames: item.state.frames) } }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: MaketPlate())
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                 }
                 .padding(14).softCard(radius: 20)
@@ -584,7 +583,7 @@ private struct HouseScanWalkView: View {
                     .disabled(saving)
                 if HouseScanRecorder.hasLiDAR {
                     Button("Без размера") { controlText = ""; Task { await sendScan() } }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 36)
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet).frame(maxWidth: .infinity)
                 }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.danger) }
             }

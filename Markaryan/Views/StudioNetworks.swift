@@ -226,7 +226,7 @@ struct StudioNetworksCard: View {
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 26, height: 26).quietPlate()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Скрыть сети"))
@@ -278,7 +278,7 @@ struct StudioNetworksCard: View {
             .padding(.horizontal, 9).frame(height: 28)
             .background(Theme.panel.opacity(on ? 1 : 0.45), in: MaketPlate())
             .overlay(MaketPlate().strokeBorder(on ? EngPalette.color(layer).opacity(0.55) : Theme.stroke, lineWidth: 1))
-            .opacity(on ? 1 : 0.6)
+            .opacity(on ? 1 : 0.7)
             .contentShape(MaketPlate())
         }
         .buttonStyle(.plain)

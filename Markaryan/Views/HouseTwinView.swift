@@ -267,7 +267,7 @@ struct HouseTwinView: View {
         .overlay {
             if let p = live360Progress {
                 VStack(spacing: 14) {
-                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).environment(\.colorScheme, .dark).frame(width: 220)
                     Text(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("iPhone снимает точные кадры дома из пяти точек по 3D‑модели, ИИ рисует каждый, iPhone сверяет геометрию — несколько минут. Можно свернуть: готовые точки сохранятся.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -279,7 +279,7 @@ struct HouseTwinView: View {
         .overlay {
             if let p = houseProgress {
                 VStack(spacing: 14) {
-                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: Double(p.done), total: Double(max(1, p.total))).environment(\.colorScheme, .dark).frame(width: 220)
                     Text(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("ИИ рисует три ракурса дома на закате — обычно 1–2 минуты. Можно свернуть: кадры сохранятся.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 30)
@@ -383,7 +383,7 @@ struct HouseTwinView: View {
                 HStack {
                     Label("Ведите пальцем по земле — предмет переедет", systemImage: "hand.point.up.left.fill").font(.footnote.weight(.semibold))
                     Spacer()
-                    Button("Готово") { scene.movingObject = nil }.font(.footnote.weight(.bold))
+                    Button("Готово") { scene.movingObject = nil }.font(.footnote.weight(.bold)).buttonStyle(.quiet)
                 }
                 .foregroundStyle(Theme.onAccent).padding(12).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 12, y: 6).padding(10)
@@ -486,7 +486,7 @@ struct HouseTwinView: View {
                 }
             }
             .tint(Theme.orange)
-            Button { withAnimation(.snappy) { tab = .energy } } label: { Text("Сколько они дадут и когда окупятся →").font(.footnote.weight(.semibold)) }
+            Button { withAnimation(.snappy) { tab = .energy } } label: { Text("Сколько они дадут и когда окупятся →").font(.footnote.weight(.semibold)) }.buttonStyle(.quiet)
         }
     }
 
@@ -550,8 +550,8 @@ struct HouseTwinView: View {
                 Text(title.tr).font(.cardTitle).foregroundStyle(.white)
                 Text(text.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 if let price {
-                    Text(price).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 9).padding(.vertical, 4).background(Color.white.opacity(0.92), in: MaketPlate()).padding(.top, 3)
+                    Text(price).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background(Theme.fill, in: MaketPlate()).padding(.top, 3)
                 }
             }
             Spacer(minLength: 0)
@@ -570,7 +570,7 @@ struct HouseTwinView: View {
                 ForEach(days, id: \.0) { item in
                     Button { day = date(month: item.1, day: item.2); updateSun() } label: {
                         Text(item.0.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 6).tapArea(8, .vertical)
-                            .background(sameDay(item.1, item.2) ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .background { MaketChoicePlate(selected: sameDay(item.1, item.2)) }
                             .foregroundStyle(sameDay(item.1, item.2) ? Theme.onAccent : Theme.ink)
                     }
                 }
@@ -623,7 +623,7 @@ struct HouseTwinView: View {
                 HStack {
                     Text("Люди в кадре спрятаны сами. Деревья дают тени — их видно на крыше и панелях.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Как было") { scene.resetObjects() }.font(.footnote.weight(.semibold))
+                    Button("Как было") { scene.resetObjects() }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             // Участок своими руками: деревья, дорожки, бассейн, беседка — двигаются пальцем по земле.
@@ -683,7 +683,7 @@ struct HouseTwinView: View {
             .accessibilityLabel("Передвинуть")
             Button { scene.removeUserObject(o.id); Haptics.tap() } label: {
                 Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate()).tapArea(4)
+                    .frame(width: 36, height: 36).quietPlate().tapArea(4)
             }
             .accessibilityLabel("Убрать")
         }
@@ -712,7 +712,7 @@ struct HouseTwinView: View {
                             onEdited()
                         } label: {
                             Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                                .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate()).tapArea(4)
+                                .frame(width: 36, height: 36).quietPlate().tapArea(4)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Убрать")
@@ -726,6 +726,7 @@ struct HouseTwinView: View {
                     } label: {
                         Label(String(format: "Вернуть убранные (%lld)".tr, removed.count), systemImage: "arrow.uturn.backward").font(.footnote.weight(.semibold))
                     }
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 6)
@@ -762,7 +763,7 @@ struct HouseTwinView: View {
             .accessibilityLabel("Передвинуть")
             Button { scene.setHidden(o.id, !st.hidden); Haptics.tap() } label: {
                 Image(systemName: st.hidden ? "eye.slash" : "eye").font(.subheadline.weight(.semibold)).foregroundStyle(st.hidden ? Theme.muted : Theme.orange)
-                    .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate()).tapArea(4)
+                    .frame(width: 36, height: 36).quietPlate().tapArea(4)
             }
             .accessibilityLabel(st.hidden ? "Показать" : "Убрать")
         }
@@ -1457,6 +1458,7 @@ struct HouseTwinView: View {
         } label: {
             Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold))
         }
+        .buttonStyle(.quiet)
     }
 
     private var solarCard: some View {
@@ -1581,7 +1583,7 @@ struct HouseTwinView: View {
                     Button { withAnimation(.snappy) { pick(option.0) }; Haptics.tap() } label: {
                         Text(option.1.tr).font(.subheadline.weight(selected == option.0 ? .semibold : .regular))
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(selected == option.0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .background { MaketChoicePlate(selected: selected == option.0) }
                             .foregroundStyle(selected == option.0 ? Theme.onAccent : Theme.ink)
                     }
                 }

@@ -80,7 +80,7 @@ final class PinesHeroLayerView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         clipsToBounds = true
-        backgroundColor = UIColor(red: 0.16, green: 0.22, blue: 0.18, alpha: 1)
+        backgroundColor = UIColor(Theme.Day.heroPanel)
         if let image = UIImage(named: "DemoPinesHero") {
             photo.contents = image.cgImage
             photo.contentsScale = image.scale
@@ -571,7 +571,7 @@ private struct ARScene: View {
                         .scaleEffect(shown ? 1 : 0.2).opacity(shown ? 1 : 0)
                         .position(pts[i])
                 }
-                Text("4,20 м").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
+                Text("4,20 м").font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentGradient, in: MaketPlate())
                     .position(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 16)
                     .opacity(ease(draw * 4 - 1))
@@ -758,7 +758,7 @@ struct HouseScanScene: View {
                     label("8,00 м").rotationEffect(.degrees(-90)).position(x: c.x + w / 2 + 16, y: c.y).opacity(ease((phase - 0.63) * 8))
                     HStack(spacing: 6) {
                         Image(systemName: "triangle").font(.caption2.weight(.bold))
-                        Text("конёк 6,00 м · 36,9°").font(.system(.caption2, design: .rounded, weight: .bold))
+                        Text("конёк 6,00 м · 36,9°").font(.system(.footnote, design: .rounded, weight: .bold))
                     }
                     .foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5)
                     .background(IconPalette.slate.gradient, in: MaketPlate())
@@ -777,7 +777,7 @@ struct HouseScanScene: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
+        Text(text.tr).font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accentGradient, in: MaketPlate())
     }
 }
@@ -892,7 +892,7 @@ struct PhotoCaptureScene: View {
     }
 
     private func pill(_ text: String, gold: Bool) -> some View {
-        Text(text.tr).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.onAccent : .white)
+        Text(text.tr).font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(gold ? Theme.onAccent : .white)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(gold ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.ink.opacity(0.78)), in: MaketPlate())
     }

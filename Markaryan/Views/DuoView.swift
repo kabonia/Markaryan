@@ -102,7 +102,7 @@ struct DuoSceneView: UIViewRepresentable {
         /// После жеста: предметы переставлены узлами — сцену собрать заново, чтобы всё вокруг них было верным.
         var needsRebuildAfterMove: Bool { !movedInPlace.isEmpty }
 
-        /// Выбранный предмет — оранжевая рамка на полу.
+        /// Выбранный предмет — жёлтая рамка на полу.
         func highlight() {
             marker.childNodes.forEach { $0.removeFromParentNode() }
             drawMeasure()
@@ -110,7 +110,7 @@ struct DuoSceneView: UIViewRepresentable {
             let item = parent.proposal.furniture[index]
             let plane = SCNPlane(width: CGFloat(item.width + 0.12), height: CGFloat(item.depth + 0.12))
             let material = SCNMaterial()
-            material.diffuse.contents = UIColor.systemOrange.withAlphaComponent(0.35)
+            material.diffuse.contents = UIColor(Theme.fill).withAlphaComponent(0.5)
             material.lightingModel = .constant
             material.isDoubleSided = true
             plane.firstMaterial = material
@@ -120,12 +120,12 @@ struct DuoSceneView: UIViewRepresentable {
             marker.addChildNode(node)
         }
 
-        /// Точки рулетки и отрезок между ними — оранжевые, видны сквозь мебель.
+        /// Точки рулетки и отрезок между ними — янтарные, видны сквозь мебель.
         private func drawMeasure() {
             let points = parent.measure
             guard !points.isEmpty else { return }
             let paint = SCNMaterial()
-            paint.diffuse.contents = UIColor.systemOrange
+            paint.diffuse.contents = UIColor(Theme.pick)
             paint.lightingModel = .constant
             paint.readsFromDepthBuffer = false
             for p in points {

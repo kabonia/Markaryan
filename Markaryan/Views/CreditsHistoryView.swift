@@ -52,7 +52,7 @@ struct CreditsHistoryView: View {
                         Text("Написать").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                     .padding(14)
-                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous), chip: true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             }
@@ -597,7 +597,7 @@ private struct PaidArchiveRow: View {
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(Theme.panelRaised, in: MaketPlate())
+                .quietPlate()
             }
             .accessibilityLabel(Text("Ещё"))
         }

@@ -262,7 +262,7 @@ struct StudioRenderCard: View {
                     Text("Закрыть").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 18)
                         .frame(minHeight: 52)
-                        .background(Theme.panelRaised, in: MaketPlate())
+                        .quietPlate()
                         .contentShape(MaketPlate())
                 }
                 .buttonStyle(.pressScale)
@@ -386,7 +386,7 @@ struct StudioRenderCard: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 52)
-            .background(on ? Theme.accent.opacity(0.08) : Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(on ? Theme.accentTint : Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: on ? 1.5 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -474,7 +474,7 @@ struct StudioRenderCard: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 30, height: 30)
-                    .background(Theme.panelRaised, in: MaketPlate())
+                    .quietPlate()
                     .tapArea(7)
             }
             .buttonStyle(.plain)
@@ -482,7 +482,7 @@ struct StudioRenderCard: View {
         }
     }
 
-    /// Три чипа 52 × 36 в серой дорожке; выбранный — белый.
+    /// Три чипа 52 × 36 в серой дорожке; выбранный — жёлтый.
     private var aspectChips: some View {
         HStack(spacing: 0) {
             ForEach(StudioRenderAspect.allCases) { option in
@@ -495,12 +495,11 @@ struct StudioRenderCard: View {
                     Text(option.title)
                         .font(.system(size: 13, weight: on ? .bold : .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(on ? Theme.ink : Theme.segmentLabel)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.segmentLabel)
                         .frame(width: 52, height: 36)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel)
-                                    .shadow(color: Theme.cardShadowTight, radius: 2, x: 0, y: 1)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fill)
                             }
                         }
                         .tapArea(4, .vertical)
@@ -526,7 +525,7 @@ struct StudioRenderCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Label((redrawPromised ? "Не понравится — перерисуем бесплатно" : "Цена всегда на кнопке, до запуска.").tr,
                   systemImage: redrawPromised ? "arrow.clockwise" : "info.circle")
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if hdShortfall != nil, let shownBalance {

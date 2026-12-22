@@ -346,7 +346,7 @@ struct SurfaceCaptureView: View {
             }
             HStack(spacing: 8) {
                 GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                    .disabled(model.allPoints.isEmpty).opacity(model.allPoints.isEmpty ? 0.5 : 1)
+                    .disabled(model.allPoints.isEmpty).opacity(model.allPoints.isEmpty ? 0.65 : 1)
                 GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.reset() }
                 Spacer(minLength: 0)
             }

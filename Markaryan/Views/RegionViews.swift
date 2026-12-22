@@ -94,7 +94,7 @@ struct RegionPickerView: View {
                     Button("Открыть Настройки") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }
@@ -120,7 +120,7 @@ struct RegionPickerView: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PremiumPressStyle())
