@@ -288,27 +288,6 @@ struct MWNote: View {
     }
 }
 
-/// Верх вкладок «Работы» и «Деньги»: общая шапка, касание названия объекта — выбор объекта.
-struct MWTabTitle: View {
-    @EnvironmentObject private var store: AppStore
-    let title: String
-    var onNewObject: (() -> Void)? = nil
-
-    var body: some View {
-        MaketTabHeader(title) {
-            ForEach(store.objects) { object in
-                Button { store.selectProject(object.id) } label: {
-                    Label(object.displayName, systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                }
-            }
-            if let onNewObject {
-                Divider()
-                Button { onNewObject() } label: { Label("Новый объект", systemImage: "plus") }
-            }
-        }
-    }
-}
-
 extension Date {
     /// «пн, 15 дек».
     var mwShort: String { formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }

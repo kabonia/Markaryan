@@ -92,6 +92,15 @@ struct MaketGlassFunction: Identifiable {
     let action: () -> Void
 }
 
+extension MaketGlassFunction {
+    /// Функция, которая открывает место: `.place(.estimate, "smeta", "Смета", note: "1,2 млн ₽", open: open)`;
+    /// `open` — `@Environment(\.openPlace)` экрана с полкой. Второй строкой — ролик без приставки `shelf-`.
+    @MainActor static func place(_ place: AppPlace, _ clip: String, _ title: String, note: String = "", badge: Int = 0,
+                                 open: OpenPlace) -> MaketGlassFunction {
+        MaketGlassFunction(id: clip, icon: clip, title: title, note: note, badge: badge) { open(place) }
+    }
+}
+
 /// Прежний тон полки. Полки больше не разноцветные — тон на вид не влияет.
 enum MaketShelfTone {
     case mint, peach, sky, sand, violet
@@ -103,8 +112,8 @@ enum MaketShelfTone {
 /// Полка: заголовок раздела со сводкой справа и карточка с функциями в ряд — ролик, название 15, подпись 13.
 struct MaketGlassShelf: View {
     let title: String
-    let status: String
-    let tone: MaketShelfTone
+    var status = ""
+    var tone = MaketShelfTone.mint
     let items: [MaketGlassFunction]
     var startIndex = 0
 
@@ -140,16 +149,28 @@ struct MaketGlassShelf: View {
 }
 
 /// Карточка с функциями без заголовка — для своих разделов («Смета · Закупка · Чеки · Платежи»). `columns` — сколько
-/// в ряд: 4 обычно, 3 — крупные плитки («Работы»). Ролики играют, пока карточка на экране. `price` — своя третья строка
-/// по id функции (цена словами) или nil.
+/// в ряд: 4 обычно, 3 — крупные плитки («Работы»); при крупном шрифте — по две. Имя целиком, до двух строк: ролики стоят
+/// по верхнему краю. Играют они, пока карточка на экране. `price` — своя третья строка по id функции (цена словами) или nil.
 struct MaketClipShelf: View {
     let items: [MaketGlassFunction]
     var columns = 4
     var price: (String) -> String? = { _ in nil }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Полка на экране: на iOS 18+ — по прокрутке, раньше — пока открыт экран.
     @State private var onScreen = false
+    /// Ширина карточки: от неё — размер надписи.
+    @State private var width: CGFloat = 353
+
+    /// При крупном шрифте четыре надписи в ряд не помещаются.
+    private var perRow: Int { typeSize > .xLarge ? 2 : max(columns, 1) }
+
+    /// Измерено на показе: полные имена по четыре в ряд помещаются при 15 на самом большом iPhone, 14 — на обычном, 13 — на узком.
+    private var titleSize: CGFloat {
+        if perRow < 4 { return 16 }
+        return width >= 390 ? 15 : (width >= 345 ? 14 : 13)
+    }
 
     /// Ролики играют на всех плитках полки, пока она на экране; ушла с экрана, «Уменьшение движения» или
     /// энергосбережение — плитки стоят на кадре с итогом, плееров нет.
@@ -158,7 +179,7 @@ struct MaketClipShelf: View {
     }
 
     var body: some View {
-        let grid = Array(repeating: GridItem(.flexible(), spacing: 9, alignment: .top), count: max(columns, 1))
+        let grid = Array(repeating: GridItem(.flexible(), spacing: 9, alignment: .top), count: perRow)
         LazyVGrid(columns: grid, spacing: 12) {
             ForEach(items) { item in
                 Button { Haptics.tap(); item.action() } label: { cell(item) }
@@ -170,6 +191,7 @@ struct MaketClipShelf: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 14)
+        .background(ScreenFrameReader { width = $0.width })
         .softCard()
         .modifier(MaketShelfVisibility(visible: $onScreen))
     }
@@ -177,19 +199,22 @@ struct MaketClipShelf: View {
     private func cell(_ item: MaketGlassFunction) -> some View {
         VStack(spacing: 0) {
             MaketShelfClipTile(name: item.icon, badge: item.badge, playing: playing)
-            Text(item.title.tr).maketFont(columns < 4 ? 16 : 15, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.top, 7)
-            if !item.note.isEmpty {
-                Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .padding(.top, 1)
+            VStack(spacing: 1) {
+                Text(item.title.tr).maketFont(titleSize, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
+                    .lineLimit(2).minimumScaleFactor(0.85)
+                if !item.note.isEmpty {
+                    Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                        .lineLimit(2).minimumScaleFactor(0.85)
+                }
+                if let cost = price(item.id) {
+                    Text(cost).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
-            if let cost = price(item.id) {
-                Text(cost).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.top, 1)
-            }
+            .multilineTextAlignment(.center)
+            .padding(.top, 7)
+            // Надпись может занять зазор между плитками: длинные имена остаются целыми.
+            .padding(.horizontal, -4)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())

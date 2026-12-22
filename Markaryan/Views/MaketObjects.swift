@@ -40,14 +40,12 @@ struct MaketObjectsView: View {
     @State private var naming = false
     @State private var newName = ""
     @State private var showPlanFromImage = false
-    @State private var showManualRoom = false
     @State private var showSketch = false
     @State private var showTeam = false
     @State private var showArchive = false
     @State private var showObject = false
     @State private var sharing = false
     @State private var joining = false
-    @State private var cameraBlocked = false
     @State private var archiving: ProjectWorkspace?
     @State private var deleting: ProjectWorkspace?
     @State private var renaming: ProjectWorkspace?
@@ -105,7 +103,6 @@ struct MaketObjectsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Объекты")
         .navigationDestination(isPresented: $showPlanFromImage) { PlanFromImageView() }
-        .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
         .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }
         .navigationDestination(isPresented: $showArchive) { MaketObjectArchiveView() }
@@ -114,7 +111,6 @@ struct MaketObjectsView: View {
         .sheet(isPresented: $sharing) { ExportSendSheet(planID: nil) }
         .sheet(isPresented: $joining) { MaketJoinByCodeSheet() }
         .deleteProjectSheet(item: $deleting)
-        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .alert("Новый объект", isPresented: $naming) {
             TextField("Например, дача", text: $newName)
             Button("Создать") { create() }
@@ -139,7 +135,7 @@ struct MaketObjectsView: View {
     // MARK: Шапка
 
     private var header: some View {
-        MaketTabHeader(String(format: "Ваши объекты · %lld".tr, store.objects.count - archived.count), title: "Объекты")
+        Text("Объекты").screenTitleStyle().accessibilityAddTraits(.isHeader)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -310,7 +306,7 @@ struct MaketObjectsView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             switch way {
-            case .scan: if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+            case .scan: AppNavigator.shared.open(.scanRoom)
             case .planPhoto: showPlanFromImage = true
             case .draw: showSketch = true
             case .blank, nil: break  // пустой объект уже открыт наверху вкладки — «Дальше» подскажет, с чего начать
