@@ -395,6 +395,9 @@ struct PhotoScanTile: View {
         }
     }
 
+    /// Есть снятые кадры, которые пропадут при закрытии.
+    var hasShots: Bool { (session?.numberOfShotsTaken ?? 0) > 0 || PhotoScanStore.photos(id) != nil }
+
     func cancel() {
         cancelling = true
         session?.cancel()
@@ -471,6 +474,8 @@ struct PhotoCaptureView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var model: PhotoCaptureModel
     @State private var confirmClose = false
+    /// Крестик во время съёмки, когда кадры уже есть.
+    @State private var confirmDiscard = false
     let onDone: (PhotoScanItem) -> Void
     /// Снимаем кучу или яму — в шапке своё название, а не «Предмет».
     private let heap: Bool
@@ -522,10 +527,17 @@ struct PhotoCaptureView: View {
                     .glassSurface(in: Capsule(), tone: isCapturing ? .dark : .light)
                 Spacer()
                 CircleGlassButton("xmark", label: "Закрыть", tone: isCapturing ? .dark : .light) {
-                    if case .processing = model.phase { confirmClose = true } else { model.cancel(); dismiss() }
+                    if case .processing = model.phase { confirmClose = true }
+                    // Снятые кадры крестик стёр бы без вопроса.
+                    else if !model.isRebuild, model.hasShots { confirmDiscard = true }
+                    else { model.cancel(); dismiss() }
                 }
             }
             .padding(.horizontal, 20).padding(.top, 6)
+        }
+        .confirmationDialog("Закрыть съёмку? Снятые кадры удалятся.", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Удалить и закрыть", role: .destructive) { model.cancel(); dismiss() }
+            Button("Продолжить", role: .cancel) {}
         }
         .confirmationDialog("Остановить сборку модели?", isPresented: $confirmClose, titleVisibility: .visible) {
             if model.isRebuild {

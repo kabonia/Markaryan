@@ -1193,7 +1193,7 @@ struct FloorPlanDetailView: View {
                 }.value
                 store.track("drawings_dxf")
                 shareFile = SharedFile(url: url)
-            } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+            } catch { self.error = String(format: "Не удалось сделать DXF: %@".tr, error.localizedDescription) }
         }
     }
 

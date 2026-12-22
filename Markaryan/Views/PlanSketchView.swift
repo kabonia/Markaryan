@@ -673,6 +673,8 @@ struct PlanSketchView: View {
         named.name = name.isEmpty ? "Моя квартира".tr : name
         let plans = Sketch.plans(named)
         guard !plans.isEmpty else { return }
+        // Нарисовано от руки — в «Обмере» комнаты ждут проверки рулеткой.
+        for plan in plans { MaketMeasureLog.set(.sketch, for: plan.id) }
         store.floorPlans.append(contentsOf: plans)
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")
         store.track(plans.count > 1 ? "sketch_apartment_created" : "sketch_room_created")

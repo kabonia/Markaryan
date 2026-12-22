@@ -18,7 +18,7 @@ struct ParcelView: View {
     static let uses = ["Для индивидуального жилищного строительства", "Для ведения личного подсобного хозяйства", "Ведение садоводства",
                        "Для сельскохозяйственного производства", "Другое"]
 
-    private var areaValue: Double? { Double(area.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }) }
+    private var areaValue: Double? { CalculationEngine.parse(area).flatMap { $0 > 0 ? $0 : nil } }
 
     var body: some View {
         NavigationStack {
@@ -77,8 +77,11 @@ struct ParcelView: View {
             if let parcel {
                 let findings = ParcelRules.check(parcel: parcel, buildings: [])
                 let problems = findings.filter { $0.level == .problem }.count
-                StatusTag(problems == 0 ? "Можно строить" : "Есть ограничения", kind: problems == 0 ? .success : .danger,
-                          icon: problems == 0 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                // Есть предупреждение — не обещаем «Можно строить».
+                let doubts = problems == 0 && findings.contains { $0.level == .warning }
+                StatusTag(problems > 0 ? "Есть ограничения" : (doubts ? "Проверьте" : "Можно строить"),
+                          kind: problems > 0 ? .danger : (doubts ? .warning : .success),
+                          icon: problems == 0 && !doubts ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
             }
         }
     }
@@ -109,15 +112,19 @@ struct ParcelView: View {
                 }
             }
             ForEach(ParcelRules.check(parcel: parcel, buildings: [])) { finding in FindingRow(finding: finding) }
-            Text("Отступы дома от границ и процент застройки посчитаются, когда снимете макет дома снаружи.")
-                .font(.caption).foregroundStyle(Theme.muted)
+            // Без границы участка отступы и застройку считать не по чему — не обещаем.
+            if !parcel.isEmpty {
+                Text("Отступы дома от границ и процент застройки посчитаются, когда снимете макет дома снаружи.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
         }
     }
 
     private func fill() {
         guard let parcel else { return }
         number = parcel.cadNumber == "без номера" ? "" : parcel.cadNumber
-        area = parcel.areaDocument.map { ParcelRules.format($0) } ?? ""
+        // Без разделителя тысяч: «1,200» прочиталось бы как 1,2 м².
+        area = parcel.areaDocument.map { $0 == $0.rounded() ? String(format: "%.0f", $0) : String(format: "%.1f", $0).replacingOccurrences(of: ".", with: ",") } ?? ""
         if let value = parcel.category, Self.categories.contains(value) { category = value }
         if let value = parcel.permittedUse, Self.uses.contains(value) { use = value }
     }

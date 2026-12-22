@@ -87,6 +87,7 @@ final class LidarScanModel: NSObject, ObservableObject, ARSessionDelegate {
         lastFrameTime = nil
         lastForward = nil
         lastPosition = nil
+        failure = nil
         phase = .scanning
     }
 

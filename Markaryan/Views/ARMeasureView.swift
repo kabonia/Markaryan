@@ -41,6 +41,8 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     @Published var lengthText = "3"
     @Published var widthText = "2"
     @Published var heightText = "0,2"
+    /// Камера перезапустилась после звонка или сворачивания: поставленного макета и точек больше нет.
+    @Published var restarts = 0
     var arView: ARView?
     private var readinessTimer: AnyCancellable?
     private var anchors: [AnchorEntity] = []
@@ -86,7 +88,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     }
     func stop() { readinessTimer?.cancel(); readinessTimer = nil; arView?.session.pause() }
     func restart() { reset(); if let arView { start(arView) } }
-    func apply(_ preset: ARBlueprintPreset) { previewKind = preset.kind; let values = preset.dimensions; lengthText = values.0; widthText = values.1; heightText = values.2; status = "Выбран макет: \(preset.title). Наведите центр на поверхность и разместите его." }
+    func apply(_ preset: ARBlueprintPreset) { previewKind = preset.kind; let values = preset.dimensions; lengthText = values.0; widthText = values.1; heightText = values.2; status = String(format: "Выбран макет: %@. Наведите центр на поверхность и разместите его.".tr, preset.title.tr) }
     func snapshot(_ completion: @escaping (UIImage?) -> Void) { arView?.snapshot(saveToHDR: false) { image in Task { @MainActor in completion(image) } } }
     func centerHit() -> SIMD3<Float>? {
         guard trackingNormal, let view = arView else { return nil }
@@ -112,10 +114,10 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     nonisolated func sessionWasInterrupted(_ session: ARSession) {
         Task { @MainActor in self.ready = false; self.trackingNormal = false; self.status = "AR приостановлен. После возврата начните новый замер." }
     }
-    nonisolated func sessionInterruptionEnded(_ session: ARSession) { Task { @MainActor in self.restart() } }
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) { Task { @MainActor in self.restart(); self.restarts += 1 } }
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor in self.status = "Камера недоступна: \(message). Нажмите «Сбросить»."; self.ready = false; self.trackingNormal = false }
+        Task { @MainActor in self.status = String(format: "Камера недоступна: %@. Нажмите «Начать заново».".tr, message); self.ready = false; self.trackingNormal = false }
     }
     func reset() {
         anchors.forEach { $0.removeFromParent() }; anchors.removeAll(); previewAnchor?.removeFromParent(); previewAnchor = nil; points.removeAll(); floorY = nil
@@ -137,7 +139,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         if mode == .area && wouldIntersect(hit) { status = "Контур пересекается. Добавляйте углы последовательно по периметру."; return }
         points.append(hit); redraw()
         Haptics.tap()
-        status = mode == .distance ? (points.count == 1 ? "Отметьте вторую точку" : "Расстояние измерено. Новый замер начнётся с первой точки") : "Точек: \(points.count). Обходите углы пола по порядку"
+        status = mode == .distance ? (points.count == 1 ? "Отметьте вторую точку" : "Расстояние измерено. Новый замер начнётся с первой точки") : String(format: "Точек: %lld. Обходите углы пола по порядку".tr, points.count)
     }
     func wouldIntersect(_ point: SIMD3<Float>) -> Bool { MeasurementGeometry.selfIntersects(points + [point]) }
     func redraw() {
@@ -177,14 +179,16 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         case .roof:
             addRoof(to: anchor, width: previewWidth, length: previewLength, height: previewHeight)
         case .window:
-            addWindow(to: anchor, width: previewWidth, height: previewHeight)
+            // У окна и двери «длина» — это ширина проёма, «ширина» — толщина.
+            addWindow(to: anchor, width: previewLength, height: previewHeight)
         case .door:
-            addDoor(to: anchor, width: previewWidth, height: previewHeight)
+            addDoor(to: anchor, width: previewLength, height: previewHeight)
         case .septic:
             addSeptic(to: anchor, diameter: previewWidth, height: previewHeight)
         }
         if previewKind != .slab {
-            finishPreview(anchor, description: "\(previewKind.rawValue): \(widthText) × \(lengthText) × \(heightText) м. Это визуальный макет, размеры перепроверьте на объекте.")
+            finishPreview(anchor, description: String(format: "%@: %@ × %@ × %@ м. Это визуальный макет, размеры перепроверьте на объекте.".tr,
+                                                                previewKind.rawValue.tr, widthText, lengthText, heightText))
             return
         }
 
@@ -236,7 +240,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         view.scene.addAnchor(anchor)
         previewAnchor = anchor
         Haptics.success()
-        status = "Плита \(widthText) × \(lengthText) × \(heightText) м. Оранжевая кромка и сетка — визуальный макет, не схема армирования."
+        status = String(format: "Плита %@ × %@ × %@ м. Оранжевая кромка и сетка — визуальный макет, не схема армирования.".tr, widthText, lengthText, heightText)
     }
 
     private func finishPreview(_ anchor: AnchorEntity, description: String) {
@@ -419,6 +423,8 @@ struct ARMeasureView: View {
                             previewPlaced = false
                         }
                     ScanCoachPill(text: model.status, icon: model.ready ? "scope" : "iphone.gen3.radiowaves.left.and.right", warning: false)
+                        // После прерывания макета на площадке нет — «Что дальше» не показываем.
+                        .onChange(of: model.restarts) { _, _ in previewPlaced = false }
                         .padding(.horizontal, 20)
                     Spacer()
                     controls
@@ -685,7 +691,7 @@ struct ARMeasureView: View {
                     .padding(.vertical, 3)
                 }
                 HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }
-                Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title) { model.apply(preset) } } } label: {
+                Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title.tr) { model.apply(preset) } } } label: {
                     Label("Типовые размеры", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: Capsule())
                         .contentShape(Capsule())
@@ -735,7 +741,8 @@ struct ARMeasureView: View {
         }
     }
     func savePlan() {
-        guard let plan = FloorPlanBuilder.fromContour(model.points, name: "Помещение \(store.floorPlans.count + 1)") else { return }
+        guard let plan = FloorPlanBuilder.fromContour(model.points, name: String(format: "Помещение %lld".tr, store.floorPlans.count + 1)) else { return }
+        MaketMeasureLog.set(.camera, for: plan.id)
         store.savePlan(plan)
         store.track("contour_plan_saved")
         Haptics.success()

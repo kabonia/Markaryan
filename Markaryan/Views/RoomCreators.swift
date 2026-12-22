@@ -436,7 +436,7 @@ struct PlanFromImageView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var plans: [FloorPlan] = []
-    @State private var name = "Моя квартира"
+    @State private var name = "Моя квартира".tr
     @State private var busy = false
     @State private var error: String?
 
@@ -462,6 +462,8 @@ struct PlanFromImageView: View {
                         SecondaryActionLabel(title: image == nil ? "Выбрать план из Фото" : "Другая картинка", icon: "photo.on.rectangle")
                     }
                     .buttonStyle(PremiumPressStyle())
+                    // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё.
+                    .disabled(busy).opacity(busy ? 0.5 : 1)
                     Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.caption).foregroundStyle(Theme.muted)
                 }
                 if image != nil && plans.isEmpty {
@@ -508,7 +510,12 @@ struct PlanFromImageView: View {
         .hidesFloatingTabBar()
         .onChange(of: pickerItem) { _, item in
             Task {
-                guard let item, let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else { return }
+                guard let item else { return }
+                guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else {
+                    error = "Не удалось открыть фото. Проверьте интернет (снимок может быть в iCloud) или выберите другое."
+                    return
+                }
+                guard !busy else { return }
                 image = picked
                 plans = []
                 error = nil
@@ -542,6 +549,7 @@ struct PlanFromImageView: View {
     private func create() {
         let apartment = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Моя квартира".tr : name
         let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
+        for room in rooms { MaketMeasureLog.set(.photo, for: room.id) }
         store.floorPlans.append(contentsOf: rooms)
         store.track("plan_from_image")
         Haptics.success()
