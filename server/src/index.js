@@ -782,7 +782,10 @@ async function handle(req, res) {
     return send(res, 200, objectSync.leave(installId, code));
   }
   // Аккаунт удалён в приложении: закрыть свои объекты и ссылки, выйти из чужих.
-  if (req.method === 'POST' && url.pathname === '/v1/objects/leave-all') return send(res, 200, { ...objectSync.leaveAll(installId), links: links.closeAll(installId) });
+  if (req.method === 'POST' && url.pathname === '/v1/objects/leave-all') {
+    const body = await readBody(req, 16_384);
+    return send(res, 200, { ...objectSync.leaveAll(installId, body?.codes), links: links.closeAll(installId) });
+  }
   if (url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
   // Тендеры заказчика.
   // Создать тендер и отправить приёмку в рейтинг — только подлинному приложению (App Attest): скриптом рейтинг не накрутить.

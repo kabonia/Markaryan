@@ -183,5 +183,15 @@ test('аккаунт удалён: свои объекты закрыты, из 
   assert.deepEqual(sync.leaveAll(OWNER), { closed: 1, left: 1 });
   assert.throws(() => sync.get(IVAN, mine), refused('closed'));
   assert.equal(sync.people(ANNA, other).people.length, 1);
+  assert.ok(!fs.readFileSync(path.join(config.dataDir, 'objects', `${other}.json`), 'utf8').includes(OWNER), 'в чужом объекте не остаётся ни номера, ни имени');
   assert.deepEqual(sync.leaveAll(OWNER), { closed: 0, left: 0 });
+  // Кто вошёл до указателя, в нём не записан: коды называет само приложение. Чужой и несуществующий код ничего не меняют.
+  const old = { code: 'ABCDEFGH', version: 3, workspace: { id: id(77) }, owner: ANNA, members: [ANNA, OWNER], updatedAt: '2026-10-01T00:00:00.000Z', updatedBy: OWNER };
+  fs.writeFileSync(path.join(config.dataDir, 'objects', 'ABCDEFGH.json'), JSON.stringify(old));
+  assert.deepEqual(sync.leaveAll(OWNER), { closed: 0, left: 0 });
+  assert.deepEqual(sync.leaveAll(OWNER, ['ABCDEFGH', 'ZZZZZZZZ', '../../x', 5, null]), { closed: 0, left: 1 });
+  assert.ok(!fs.readFileSync(path.join(config.dataDir, 'objects', 'ABCDEFGH.json'), 'utf8').includes(OWNER));
+  assert.equal(sync.people(ANNA, 'ABCDEFGH').people.length, 1);
+  assert.deepEqual(sync.leaveAll(STRANGER, ['ABCDEFGH']), { closed: 0, left: 0 });
+  assert.equal(sync.people(ANNA, 'ABCDEFGH').people.length, 1);
 });

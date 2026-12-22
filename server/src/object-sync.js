@@ -342,13 +342,25 @@ export function leave(installId, code) {
   return { ok: true };
 }
 
-/** Установка уходит совсем (удалили аккаунт): свои объекты закрыть, из чужих выйти. */
-export function leaveAll(installId) {
+/**
+ * Установка уходит совсем (удалили аккаунт): свои объекты закрыть, из чужих выйти и не оставить там ни имени, ни номера.
+ * `codes` — объекты, открытые на том телефоне: кто вошёл до того, как сервер стал вести указатель, в нём не записан.
+ */
+export function leaveAll(installId, codes = []) {
   const done = { closed: 0, left: 0 };
-  for (const [key, code] of Object.entries({ ...loadIndex() })) {
-    const own = key.startsWith(`${installId}:`);
-    if (!own && !key.startsWith(`~${installId}:`)) continue;
-    try { leave(installId, code); done[own ? 'closed' : 'left'] += 1; } catch { /* уже закрыт */ }
+  const known = Object.entries(loadIndex()).filter(([key]) => key.startsWith(`${installId}:`) || key.startsWith(`~${installId}:`)).map(([, code]) => code);
+  const told = (Array.isArray(codes) ? codes : []).filter(valid).slice(0, 200);
+  for (const code of new Set([...known, ...told])) {
+    try {
+      const { entry } = open(code);
+      if (entry.owner === installId) { leave(installId, code); done.closed += 1; continue; }
+      if (!entry.members.includes(installId)) continue;
+      dismiss(entry, installId, 'left');
+      delete entry.former[installId];
+      if (entry.updatedBy === installId) entry.updatedBy = null;
+      save(entry.code, entry);
+      done.left += 1;
+    } catch { /* уже закрыт */ }
   }
   return done;
 }

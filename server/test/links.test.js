@@ -260,7 +260,7 @@ test('сервер: путь целиком — код, имя, ссылка, о
   assert.deepEqual([unknown.status, unknown.code], [404, undefined]);
 
   // Аккаунт удалён: закрыто всё, что открывала эта установка.
-  const gone = await call(owner, 'POST', '/v1/objects/leave-all', {});
+  const gone = await call(owner, 'POST', '/v1/objects/leave-all', { codes: [code] });
   assert.deepEqual([gone.closed, gone.left, gone.links], [1, 0, 3]);
   assert.equal((await fetch(summary.url)).status, 410);
   assert.deepEqual([(await call(anna, 'GET', `/v1/objects/${code}`)).code], ['closed']);
