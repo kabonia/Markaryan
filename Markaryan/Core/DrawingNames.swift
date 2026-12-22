@@ -70,10 +70,11 @@ extension DrawingAudience {
     }
 
     /// Короткая подпись набора в имени файла: «Чертежи — Дом в соснах — электрику.pdf». Пусто — полный комплект.
+    /// Дизайн‑проект уходит и заказчику, и близкому: в имени — что внутри, а не кому.
     var fileSuffix: String {
         switch self {
         case .full: return ""
-        case .client: return "заказчику"
+        case .client: return "дизайн‑проект"
         case .foreman: return "мастеру"
         case .electrician: return "электрику"
         case .plumber: return "сантехнику"
@@ -83,5 +84,17 @@ extension DrawingAudience {
         case .permit: return "для согласования"
         case .cad: return "архитектору"
         }
+    }
+}
+
+/// В наборе нет ни одного листа: сантехнику нечего отдать, пока на плане нет сантехники. Пустой PDF не пишем — говорим,
+/// что сделать.
+struct DrawingEmptySet: LocalizedError, Equatable {
+    let audience: DrawingAudience
+
+    /// Уже переведено.
+    var errorDescription: String? {
+        ScreenText.tr(audience == .full ? "В наборе нет ни одного листа. Включите разделы или выберите другую комнату."
+                      : "Здесь нет листов для этого мастера. Выберите все комнаты или другого получателя.")
     }
 }

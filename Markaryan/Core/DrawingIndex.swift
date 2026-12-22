@@ -159,10 +159,11 @@ struct DrawingIndex: Equatable {
         return counts.keys.sorted { (counts[$0] ?? 0, $1) > (counts[$1] ?? 0, $0) }
     }
 
-    /// Подпись у «Печати»: на домашнем принтере А4 масштаб собьётся, и мерить по такой распечатке нельзя. Уже переведено.
+    /// Подпись у «Печати»: на домашнем принтере масштаб собьётся, и мерить по такой распечатке нельзя. Уже переведено.
     var printNote: String {
-        guard !papers.isEmpty else { return "" }
-        let list = ScreenText.list(papers)
-        return ScreenText.fill("Листы %1$@ — печатайте на %1$@: на А4 размеры не совпадут", list)
+        // Домашняя бумага: у листов США — Letter, у остальных — A4.
+        let home = papers.contains { $0.hasPrefix("ANSI") || $0.hasPrefix("ARCH") } ? "Letter" : "A4"
+        guard papers.contains(where: { $0 != home }) else { return "" }
+        return ScreenText.fill("Листы %1$@ — печатайте на %1$@: на %2$@ размеры не совпадут", ScreenText.list(papers), home)
     }
 }

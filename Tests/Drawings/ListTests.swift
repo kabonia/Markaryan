@@ -10,6 +10,7 @@ func listTests() {
     returnTests()
     audienceTests()
     paperTests()
+    emptyTests()
     choiceTests()
     settingsTests()
     modelTests()
@@ -45,6 +46,9 @@ private func modelTests() {
     let edge = [hall, kitchen, attic].map { piece($0).plan.bounds.maxX }.max()!
     near(piece(shed).plan.bounds.minX - edge, ModelLayout.gap, "a room of its own stands beside, not on top")
     check(pieces.allSatisfy { $0.plan.bounds.minX > -1e-6 && $0.plan.bounds.minY > -1e-6 }, "the model starts at the origin")
+    func shared(_ plan: FloorPlan) -> Int { piece(plan).walls?.faces.filter(\.shared).count ?? -1 }
+    check(shared(hall) == 1 && shared(kitchen) == 1, "one partition between two rooms, half from each: \(shared(hall)), \(shared(kitchen))")
+    check(shared(attic) == 0 && piece(shed).walls == nil, "the room below is not a neighbour, a room of its own keeps its walls")
     let upper = ModelLayout.pieces([attic])
     check(upper.count == 1 && upper[0].bottom == 0 && ModelLayout.pieces([]).isEmpty, "one storey alone stands on the ground")
 }
@@ -116,8 +120,18 @@ private func audienceTests() {
 private func paperTests() {
     let index = DrawingIndex(sheets, levels: house.levels.count)
     check(Set(index.papers) == Set(sheets.map(\.paper.name)) && index.papers.contains("A3"), "papers of the set: \(index.papers)")
-    check(index.printNote.hasPrefix("Листы ") && index.printNote.hasSuffix("на А4 размеры не совпадут"), "what paper to print on: \(index.printNote)")
+    check(index.printNote.hasPrefix("Листы ") && index.printNote.hasSuffix("на A4 размеры не совпадут"), "what paper to print on: \(index.printNote)")
+    let american = DrawingIndex(usSheets, levels: house.levels.count)
+    check(american.printNote.hasSuffix("на Letter размеры не совпадут"), "US sheets: the home paper is Letter: \(american.printNote)")
     check(DrawingIndex([], levels: 1).printNote.isEmpty, "nothing to print")
+}
+
+/// Пустой набор: спальня без сантехники — сантехнику нет ни одного листа, и это говорят словами.
+private func emptyTests() {
+    let bedroom = DrawingProject(room: plan("Спальня", 1), proposal: nil, info: DTitleInfo())
+    check(DrawingSet(std: ru, project: bedroom, audience: .plumber).sheets().isEmpty && !DrawingSet(std: ru, project: bedroom).sheets().isEmpty, "a bedroom has no sheets for the plumber")
+    check(DrawingEmptySet(audience: .plumber).localizedDescription == "Здесь нет листов для этого мастера. Выберите все комнаты или другого получателя."
+          && DrawingEmptySet(audience: .full).localizedDescription.contains("Включите разделы"), "what to do is written")
 }
 
 private func choiceTests() {
@@ -151,6 +165,7 @@ private func settingsTests() {
     defaults.removePersistentDomain(forName: suite)
 
     check(DrawingFileName.set(object: "Дом 5/2", audience: .electrician) == "Чертежи — Дом 5-2 — электрику", "file name says for whom: \(DrawingFileName.set(object: "Дом 5/2", audience: .electrician))")
+    check(DrawingFileName.set(object: "Дом", audience: .client) == "Чертежи — Дом — дизайн‑проект", "the design set names what is inside: it goes to the client and to the family")
     check(DrawingFileName.set(object: "Дом", audience: .full) == "Чертежи — Дом" && DrawingFileName.model(object: "") == "Модель — объект", "full set and a nameless object")
     let power = DrawingIndex(sheets, levels: 2).entries.first { $0.kind == "eom-power" }!
     check(DrawingFileName.sheet(power, object: "Дом: сосны") == "План розеток, 1 этаж — Дом- сосны", "one sheet: \(DrawingFileName.sheet(power, object: "Дом: сосны"))")

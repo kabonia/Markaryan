@@ -20,7 +20,7 @@ enum ObjectModelFile {
     static func scene(_ plans: [FloorPlan]) -> SCNScene {
         let scene = SCNScene()
         for (index, piece) in ModelLayout.pieces(plans).enumerated() {
-            let built = Room3DBuilder.scene(plan: piece.plan, proposal: piece.plan.proposals.last, mode: .top)
+            let built = Room3DBuilder.scene(plan: piece.plan, proposal: piece.plan.proposals.last, mode: .top, body: piece.walls)
             let group = SCNNode()
             group.name = "room-\(index)"
             group.position = SCNVector3(0, Float(piece.bottom), 0)

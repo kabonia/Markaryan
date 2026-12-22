@@ -83,7 +83,9 @@ enum DrawingExport {
     private static func object(_ project: DrawingProject) -> String { project.info.object.isEmpty ? project.name : project.info.object }
 
     /// PDF из готовых листов: «Чертежи — Дом в соснах — электрику.pdf»; `suffix` — для промежуточного файла (первый лист).
+    /// Листов нет — ошибка со словами, что сделать (`DrawingEmptySet`), а не пустой файл.
     static func pdf(_ sheets: [DSheet], project: DrawingProject, std: DrawingStandard, audience: DrawingAudience = .full, suffix: String = "") throws -> URL {
+        guard !sheets.isEmpty else { throw DrawingEmptySet(audience: audience) }
         let url = ExportFiles.url(DrawingFileName.set(object: object(project), audience: audience) + suffix + ".pdf")
         var writer = DrawingPDFWriter(standard: std)
         writer.title = object(project)
