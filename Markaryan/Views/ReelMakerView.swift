@@ -278,10 +278,12 @@ enum ReelSourceKind: String, Hashable { case project, demo }
         let walks = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PhotoTours", isDirectory: true)
         // Только прогулки этого объекта: кадры чужой квартиры в ролик клиенту не попадают.
-        let own = Set(DataDeletionCenter.derivedKeys(store.floorPlans).walks)
-        let mine = PhotoTourStore.saved().filter { walk in
-            own.contains(walk.key) || (store.activeProjectID != nil && DataLedger.project(of: .walk, key: walk.key) == store.activeProjectID)
-        }
+        // У старых прогулок (до журнала) хозяина нет — узнаём их по ключам своих комнат; считаем ключи, только если такие есть.
+        let saved = PhotoTourStore.saved().map { (walk: $0, owner: DataLedger.project(of: .walk, key: $0.key)) }
+        let own = saved.contains { $0.owner == nil } ? Set(DataDeletionCenter.derivedKeys(store.floorPlans).walks) : []
+        let mine = saved.filter { entry in
+            entry.owner.map { $0 == store.activeProjectID } ?? own.contains(entry.walk.key)
+        }.map(\.walk)
         for walk in mine.prefix(3) {
             let dir = walks.appendingPathComponent(walk.key, isDirectory: true)
             let picks = walk.frames <= 3 ? Array(0..<walk.frames) : [0, walk.frames / 2, walk.frames - 1]
