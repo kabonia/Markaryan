@@ -220,11 +220,32 @@ enum RoomColor {
 
 // MARK: Вкладка «Дизайн»
 
-/// Какая комната показана крупно на вкладке «Дизайн»: та, что смотрели в прошлый раз, а её уже нет — где работали последней.
+/// Полоска выбора на вкладке «Дизайн»: комнаты объекта и «Вся квартира».
 enum DesignTab {
-    static func room(saved: UUID?, plans: [FloorPlan]) -> FloorPlan? {
-        if let saved, let known = plans.first(where: { $0.id == saved }) { return known }
-        return plans.max { touched($0) < touched($1) }
+    enum Choice: Hashable {
+        case room(UUID)
+        /// Квартира или дом целиком — id из `FloorPlan.apartmentID`.
+        case whole(UUID)
+
+        /// Как запомнить выбор до следующего раза.
+        var key: String {
+            switch self {
+            case .room(let id): return "room:" + id.uuidString
+            case .whole(let id): return "whole:" + id.uuidString
+            }
+        }
+    }
+
+    /// Комнаты по порядку, в конце — квартиры целиком (если в них хотя бы две комнаты).
+    static func choices(_ plans: [FloorPlan]) -> [Choice] {
+        plans.map { .room($0.id) } + Apartment.group(plans).filter { $0.rooms.count > 1 }.map { .whole($0.id) }
+    }
+
+    /// Что показать крупно: то, что смотрели в прошлый раз, а его уже нет (или открыли другой объект) — комнату, где
+    /// работали последней. nil — комнат нет.
+    static func chosen(saved: String, plans: [FloorPlan]) -> Choice? {
+        if let known = choices(plans).first(where: { $0.key == saved }) { return known }
+        return plans.max { touched($0) < touched($1) }.map { .room($0.id) }
     }
 
     private static func touched(_ plan: FloorPlan) -> Date {

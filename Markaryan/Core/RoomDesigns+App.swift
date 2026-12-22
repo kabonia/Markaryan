@@ -42,7 +42,7 @@ extension AppStore {
     }
 
     /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
-    /// `shots` — сколько ракурсов у комнаты (`Room3DBuilder.interiorShots`, не больше четырёх): от них цена рендеров.
+    /// `shots` — сколько ракурсов у комнаты (`RoomRenderJobs.shots`): от них цена рендеров.
     func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, deals: roomDeals(plan.id)) }
 
     private func roomFacts(_ plan: FloorPlan, shots: Int, deals: RoomDeals) -> RoomFacts {
@@ -51,7 +51,7 @@ extension AppStore {
         facts.variants = plan.proposals.count
         facts.hasFurniture = design?.furniture.isEmpty == false
         facts.designing = RoomDesignJobs.shared.isRunning(plan.id)
-        facts.rendering = design.map { RoomDesignJobs.isRendering($0.id) } ?? false
+        facts.rendering = design.map { RoomRenderJobs.shared.isRunning($0.id) } ?? false
         facts.renders = RoomRenders(plan: plan)
         facts.shots = shots
         facts.canRender = photorealAvailable || usesAIServer
@@ -158,11 +158,6 @@ extension AppStore {
     func isRunning(_ planID: UUID) -> Bool { jobs[planID]?.isRunning == true }
     /// Ошибку прочитали или запускают снова.
     func clear(_ planID: UUID) { if !isRunning(planID) { jobs[planID] = nil } }
-
-    /// Рисуются картинки этого варианта (ход — на общей плашке задач).
-    static func isRendering(_ proposalID: UUID) -> Bool {
-        TaskCenter.shared.items.contains { !$0.finished && $0.id == "design-pres-" + proposalID.uuidString }
-    }
 
     /// Запустить. `image` — план с номерами стен для ИИ, `open` — как вернуться к комнате с плашки задач.
     /// false — эту комнату уже делают: второго запроса и второй оплаты нет.

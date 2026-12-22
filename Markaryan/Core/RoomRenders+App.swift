@@ -1,0 +1,242 @@
+import Foundation
+import UIKit
+
+// MARK: - Рендеры комнаты «в работе»
+// Раньше картинки рисовал сам экран: ушли — и хода не видно, вернулись — снова кнопка с ценой. Здесь рисует приложение, а
+// экран только показывает ход и готовое. Рисуем лишь те ракурсы, которых не хватает: готовые остаются, второй раз за них
+// не берём. Какие ракурсы готовы — `RoomRenders` (Tests/Room).
+
+@MainActor final class RoomRenderJobs: ObservableObject {
+    static let shared = RoomRenderJobs()
+
+    /// Больше ракурсов у комнаты не рисуем.
+    static let limit = 4
+
+    struct Job {
+        let planID: UUID
+        let startedAt: Date
+        /// Сколько ракурсов рисуем сейчас.
+        var total: Int
+        /// Готовые кадры — по мере выхода.
+        var photos: [UIImage] = []
+        /// Что делается — уже переведено.
+        var stage: String
+        /// Почему вышло не всё — уже переведено; nil — ещё идёт.
+        var failure: String?
+        var isRunning: Bool { failure == nil }
+    }
+
+    /// По вариантам дизайна. Вышло всё — записи нет: картинки уже в варианте.
+    @Published private(set) var jobs: [UUID: Job] = [:]
+
+    func job(_ proposalID: UUID) -> Job? { jobs[proposalID] }
+    func isRunning(_ proposalID: UUID) -> Bool { jobs[proposalID]?.isRunning == true || Self.onPlate(proposalID) }
+    /// Причину прочитали или запускают снова.
+    func clear(_ proposalID: UUID) { if jobs[proposalID]?.isRunning == false { jobs[proposalID] = nil } }
+
+    /// Тот же номер, что у прежних запусков: по нему «Остановить» на плашке находит кадры («pres-…»).
+    private static func task(_ proposalID: UUID) -> String { "design-pres-" + proposalID.uuidString }
+
+    /// Картинки варианта рисует ещё прежний экран.
+    private static func onPlate(_ proposalID: UUID) -> Bool {
+        TaskCenter.shared.items.contains { !$0.finished && $0.id == task(proposalID) }
+    }
+
+    /// Сколько ракурсов у комнаты с этим вариантом: от них цена.
+    static func shots(_ plan: FloorPlan, proposal: DesignProposal? = nil) -> Int {
+        guard let proposal = proposal ?? plan.chosenProposal, !proposal.furniture.isEmpty else { return 0 }
+        return min(limit, Room3DBuilder.interiorShots(plan: plan, proposal: proposal).count)
+    }
+
+    /// Нарисовать картинки варианта. `shots` — номера ракурсов, пусто — все заново; `samples` — свои образцы отделки;
+    /// `open` — как вернуться к комнате с плашки задач. false — их уже рисуют или варианта больше нет.
+    @discardableResult
+    func start(planID: UUID, proposalID: UUID, shots: [Int] = [], samples: [MaterialReference] = [], store: AppStore,
+               open: (@MainActor () -> Void)? = nil) -> Bool {
+        guard !isRunning(proposalID), let plan = store.planInAnyObject(planID),
+              let proposal = plan.proposals.first(where: { $0.id == proposalID }) else { return false }
+        jobs[proposalID] = Job(planID: planID, startedAt: Date(), total: shots.isEmpty ? Self.limit : shots.count, stage: "Готовим вид комнаты…".tr)
+        Task {
+            UIApplication.shared.isIdleTimerDisabled = true
+            let failure = await draw(proposal, plan: plan, wanted: shots, samples: samples, store: store, open: open)
+            jobs[proposalID]?.failure = failure
+            if failure == nil { jobs[proposalID] = nil }
+            UIApplication.shared.isIdleTimerDisabled = jobs.values.contains(where: \.isRunning)
+        }
+        return true
+    }
+
+    // MARK: Работа
+
+    private struct Shot {
+        let index: Int
+        /// Русский ключ: «Вид от входа».
+        let title: String
+        let sketch: SketchPasses
+    }
+
+    /// Чем кончился один ракурс.
+    private struct Outcome {
+        var image: UIImage?
+        /// Точный вид из 3D: ИИ нарисовал неточно.
+        var exact = false
+        var engine: String?
+        var error: Error?
+    }
+
+    /// Возвращает, почему вышло не всё; nil — всё хорошо (или человек сам остановил).
+    private func draw(_ original: DesignProposal, plan: FloorPlan, wanted: [Int], samples: [MaterialReference], store: AppStore,
+                      open: (@MainActor () -> Void)?) async -> String? {
+        let id = original.id, started = Date()
+        // Возможности сервера ещё не пришли (запуск без сети, первые секунды) — спросить сейчас.
+        await store.refreshAICapabilities(force: !store.photorealAvailable)
+        guard store.photorealAvailable else { return "Сервер ИИ недоступен — проверьте интернет.".tr }
+
+        // Точный вид из 3D — основа рендера: ИИ добавляет материалы и свет, а линии каждого ответа сверяет iPhone.
+        let proposal = original.placed(in: plan)
+        let all = Array(Room3DBuilder.interiorShots(plan: plan, proposal: proposal).prefix(Self.limit))
+        var shots: [Shot] = []
+        for index in wanted.isEmpty ? Array(all.indices) : wanted.filter(all.indices.contains) {
+            guard let sketch = await LockedShots.roomAsync(plan: plan, proposal: proposal, shot: all[index]), RenderQuality.isUsable(sketch.beauty) else { continue }
+            shots.append(Shot(index: index, title: all[index].title, sketch: sketch))
+        }
+        guard !shots.isEmpty else { return "Не удалось построить вид комнаты в 3D".tr }
+        // Согласие — до первого запроса к ИИ. «Не сейчас» — ничего не рисуем и не списываем.
+        guard await AIConsent.require(.photo) else { return nil }
+        jobs[id]?.total = shots.count
+
+        let task = Self.task(id)
+        LiveProgress.shared.start(task, kind: "render", title: "Рендеры комнаты".tr, symbol: "wand.and.stars", stage: "ИИ рисует фото комнаты…".tr,
+                                  steps: shots.map { $0.title.tr }, place: plan.name.tr, expected: 90, open: open,
+                                  retry: { [weak self] in _ = self?.start(planID: plan.id, proposalID: id, shots: wanted, samples: samples, store: store, open: open) })
+        let facts = await Self.facts(plan: plan, proposal: proposal, store: store)
+        let products = await samples.preparedForRender(store)
+        // Всё заново — прежний опорный кадр не нужен: он тянул бы ИИ к старым материалам. Дорисовываем — наоборот, берём
+        // движок и опору из готовых кадров: материалы и свет у всех ракурсов одни.
+        let kept = wanted.isEmpty ? [:] : Self.saved(original, store: store)
+        let job = RenderJobState.shared("design-" + id.uuidString)
+        job.reset()
+        if let sample = kept.filter({ !$0.value.exact }).min(by: { $0.key < $1.key })?.value.image {
+            job.restore(engine: store.imageEngines.first { $0.title == original.presentation?.engine }?.id, anchors: [.interior: sample])
+        }
+        job.begin(frames: shots.count)
+        // Своя метка у каждого запуска: новые кадры, а не прошлые из кэша сервера.
+        let run = String(UUID().uuidString.prefix(6))
+        let paint: (Shot) async -> Outcome = { shot in
+            await Self.paint(shot, style: LockedShots.style(proposal), facts: facts, products: products, key: "design:pres-\(id.uuidString):\(shot.index)-\(run)", job: job, store: store)
+        }
+
+        var outcomes: [Int: Outcome] = [:]
+        func report(_ index: Int, _ outcome: Outcome) {
+            outcomes[index] = outcome
+            if let image = outcome.image { jobs[id]?.photos.append(image) }
+            let done = outcomes.values.filter { $0.image != nil }.count, progress = Double(done) / Double(shots.count)
+            let stage = String(format: "Готово фото: %lld из %lld".tr, done, shots.count)
+            jobs[id]?.stage = stage
+            LiveProgress.shared.update(task, stage: stage, progress: progress, step: done,
+                                       remaining: LiveProgress.remaining(startedAt: started, progress: progress, fallback: 60))
+        }
+        // Первый кадр — один: он задаёт движок и опору. Остальные — разом, уже по нему.
+        var rest = shots
+        if job.anchor(.interior) == nil {
+            let first = rest.removeFirst()
+            report(first.index, await paint(first))
+        }
+        await withTaskGroup(of: (Int, Outcome).self) { group in
+            for shot in rest { group.addTask { (shot.index, await paint(shot)) } }
+            for await (index, outcome) in group { report(index, outcome) }
+        }
+
+        let errors = shots.compactMap { outcomes[$0.index]?.error }
+        guard outcomes.values.contains(where: { $0.image != nil }) else {
+            // Ни одного кадра: прежние картинки остаются как были. Остановил сам человек — это не ошибка.
+            if errors.allSatisfy({ ($0 as? RenderStop) == .cancelled || $0 is CancellationError }) {
+                LiveProgress.shared.cancel(task)
+                return nil
+            }
+            LiveProgress.shared.finish(task, stage: "Рендеры не получились".tr, failed: true)
+            if let error = errors.first(where: { ($0 as? ClaudeError)?.needsTopUp == true }) { HelperCenter.shared.failed(error) }
+            return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
+        }
+
+        // Новые кадры — на свои места, остальные ракурсы — какими были.
+        let pictures: [(index: Int, title: String, image: UIImage, exact: Bool)] = all.indices.compactMap { index in
+            if let outcome = outcomes[index], let image = outcome.image { return (index, all[index].title, image, outcome.exact) }
+            return kept[index].map { (index, all[index].title, $0.image, $0.exact) }
+        }
+        jobs[id]?.stage = "Собираем PDF…".tr
+        do {
+            let project = store.projectWorkspaces.first { $0.floorPlans.contains { $0.id == plan.id } }?.id ?? store.activeProjectID
+            let pdf = try await Self.pdf(plan: plan, proposal: proposal, pictures: pictures.map { (title: $0.title, image: $0.image, exact: $0.exact) },
+                                         projectName: store.objectName(project) ?? store.projectDisplayName)
+            try store.savePresentation(pdf: pdf, pictures: pictures.map { (title: $0.title, image: $0.image) },
+                                       engine: outcomes.values.compactMap(\.engine).first ?? original.presentation?.engine, proposalID: id, planID: plan.id,
+                                       marks: pictures.map { (shot: $0.index, exact: $0.exact) }, shots: all.count, startedAt: started)
+        } catch {
+            LiveProgress.shared.finish(task, stage: "Рендеры не получились".tr, failed: true)
+            return error.localizedDescription
+        }
+        store.track("design_presentation")
+        let missing = shots.count - outcomes.values.filter { $0.image != nil }.count
+        LiveProgress.shared.finish(task, stage: missing == 0 ? "Рендеры готовы".tr : String(format: "Готово фото: %lld из %lld".tr, shots.count - missing, shots.count),
+                                   action: "Смотреть".tr)
+        guard missing > 0 else { return nil }
+        if let error = errors.first(where: { ($0 as? ClaudeError)?.needsTopUp == true }) { HelperCenter.shared.failed(error) }
+        return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
+    }
+
+    /// Один ракурс через общий путь рендера: сверка линий на iPhone, повторы, точный вид из 3D вместо неточного.
+    private static func paint(_ shot: Shot, style: String?, facts: String, products: [MaterialReference], key: String, job: RenderJobState,
+                              store: AppStore) async -> Outcome {
+        var recipe = RenderRecipe(feature: .design, view: .interior, fov: shot.sketch.fov, aspect: "4:3")
+        recipe.light = .day
+        recipe.outside = .plain
+        recipe.style = style
+        do {
+            let result = try await LockedShots.render(shot.sketch, recipe: recipe, facts: facts, products: products, requestKey: key, library: .renders,
+                                                      useAnchor: true, job: job, store: store)
+            store.track(result.fallback ? "geometry_rejected" : (result.verified ? "photo_accepted" : "photo_accepted_soft"))
+            let engine = result.engine.map { id in store.imageEngines.first { $0.id == id }?.title ?? id }
+            return Outcome(image: result.image, exact: result.fallback, engine: result.fallback ? nil : engine)
+        } catch {
+            return Outcome(error: error)
+        }
+    }
+
+    /// Что стоит в комнате — словами для ИИ. Названия мебели по‑английски берём из словаря на iPhone, ИИ — если там чего‑то нет.
+    private static func facts(plan: FloorPlan, proposal: DesignProposal, store: AppStore) async -> String {
+        let scene = Room3DBuilder.facts(plan: plan, proposal: proposal)
+        var items = OfflineDesigner.englishNames(proposal.furniture)
+        if items.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil {
+            let names = proposal.furniture.filter { $0.model != "hiddenlight" }.map(\.name).joined(separator: ", ")
+            if !names.isEmpty { items = await store.englishPrompt(names) }
+        }
+        return items.isEmpty ? scene : scene + " Furniture in the room: \(items)."
+    }
+
+    /// Картинки прежнего запуска по ракурсам. Читаем целиком: папку перед записью новых очищают.
+    private static func saved(_ proposal: DesignProposal, store: AppStore) -> [Int: (image: UIImage, exact: Bool)] {
+        guard let saved = proposal.presentation else { return [:] }
+        var out: [Int: (image: UIImage, exact: Bool)] = [:]
+        for (place, picture) in saved.pictures.enumerated() {
+            guard let url = store.presentationFile(saved, picture.file), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
+            out[picture.shot ?? place] = (image, picture.isExact)
+        }
+        return out
+    }
+
+    // MARK: PDF
+
+    /// PDF варианта: планы, картинки (сколько есть), спецификация и бюджет. Без единой картинки тоже собирается —
+    /// «Отправить» → PDF до рендеров. `title` — русский ключ ракурса.
+    static func pdf(plan: FloorPlan, proposal original: DesignProposal, pictures: [(title: String, image: UIImage, exact: Bool)], projectName: String) async throws -> URL {
+        let proposal = original.placed(in: plan)
+        let content = DesignPresentationContent(projectName: projectName, plan: plan, proposal: proposal, roomKind: RoomKind.detect(plan: plan, proposal: proposal),
+                                                measuredPlan: DrawingsPDF.planPicture(plan: plan, proposal: nil, furniture: false),
+                                                planImage: proposal.furniture.isEmpty ? nil : DrawingsPDF.planPicture(plan: plan, proposal: proposal, furniture: true),
+                                                engineering: DrawingsPDF.engineeringPicture(plan: plan, proposal: proposal), topRender: nil, isoRender: nil,
+                                                interiorPhotos: pictures.map { (title: $0.exact ? String(format: "%@ · вид из 3D".tr, $0.title.tr) : $0.title.tr, image: $0.image) })
+        // Листы с фото 2K — вне главного потока: экран не замирает.
+        return try await Task.detached(priority: .userInitiated) { try DesignPresentationPDF.render(content) }.value
+    }
+}

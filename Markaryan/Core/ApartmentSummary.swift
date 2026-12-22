@@ -37,6 +37,17 @@ struct ApartmentSummary {
         case done
         /// Комнат нет.
         case empty
+
+        /// Надпись жёлтой кнопки страницы квартиры — русский ключ. У шага комнаты первое «%@» — её название, второе —
+        /// `RoomStep.short`: «Кухня» — пора принимать».
+        var button: String {
+            switch self {
+            case .room(let room): return room.step == .design ? "Дальше: дизайн для «%@»" : "«%@» — %@"
+            case .estimate: return RoomStep.estimate.button
+            case .done: return "Все комнаты приняты"
+            case .empty: return "Добавить комнату"
+            }
+        }
     }
 
     /// По этажам снизу вверх, внутри этажа — в порядке скана.

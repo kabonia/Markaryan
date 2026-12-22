@@ -1791,10 +1791,11 @@ extension SmetaProBackup {
 
     /// Keeps a finished presentation with its concept: opening the plan again shows it without paying for new renders.
     /// `marks` — номер ракурса и «точный вид из 3D вместо рендера» у каждой картинки, `shots` — сколько ракурсов заказали:
-    /// по ним видно, сколько вышло, и дорисовать можно только недостающие (`RoomRenders`).
+    /// по ним видно, сколько вышло, и дорисовать можно только недостающие (`RoomRenders`). `startedAt` — когда начали
+    /// рисовать: мебель поправили, пока картинки рисовались, — они уже устарели.
     @discardableResult
     func savePresentation(pdf: URL, pictures: [(title: String, image: UIImage)], engine: String?, proposalID: UUID, planID: UUID,
-                          marks: [(shot: Int, exact: Bool)] = [], shots: Int? = nil) throws -> SavedPresentation {
+                          marks: [(shot: Int, exact: Bool)] = [], shots: Int? = nil, startedAt: Date? = nil) throws -> SavedPresentation {
         let folderName = proposalID.uuidString
         let folder = try Self.presentationsFolder().appendingPathComponent(folderName, isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
@@ -1808,7 +1809,7 @@ extension SmetaProBackup {
             let mark = marks.indices.contains(index) ? marks[index] : nil
             saved.append(SavedPresentation.Picture(title: picture.title, file: name, shot: mark?.shot, exact: mark?.exact == true ? true : nil))
         }
-        let record = SavedPresentation(folder: folderName, pdf: pdf.lastPathComponent, pictures: saved, engine: engine, shots: shots)
+        let record = SavedPresentation(createdAt: startedAt ?? Date(), folder: folderName, pdf: pdf.lastPathComponent, pictures: saved, engine: engine, shots: shots)
         // Пока картинки рисовались, могли открыть другой объект: оплаченное ложится в свою комнату, где бы она ни была.
         if var plan = planInAnyObject(planID), let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) {
             plan.proposals[index].presentation = record

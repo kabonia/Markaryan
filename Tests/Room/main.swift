@@ -465,6 +465,10 @@ facts = [kitchen.id: done, parlour.id: done, attic.id: done]
 same(summary(designed).next, .done, "Все комнаты приняты")
 same(summary(designed).accepted, 3, "Принято — три")
 same(summary([]).next, .empty, "Пустая квартира")
+same(whole.next.button, "Дальше: дизайн для «%@»", "Кнопка квартиры: дизайн первой комнаты")
+same(summary(designed).next.button, "Все комнаты приняты", "…и когда всё принято")
+facts = [kitchen.id: ready, parlour.id: ready, attic.id: toCheck]
+same(summary(designed).next.button, "«%@» — %@", "Шаг работ — комната и что с ней")
 let layout = flat([kitchen, parlour]).layout
 check(layout.rooms[0].fits(width: 60, height: 14, scale: 40) && !layout.rooms[0].fits(width: 140, height: 14, scale: 40), "Имя пишем, только если влезло целиком")
 check(!layout.rooms[0].fits(width: 60, height: 14, scale: 0), "Нулевой масштаб — не пишем")
@@ -506,12 +510,16 @@ check(RoomKind.guess(room("Комната 1", [(0, 0), (3, 0), (3, 3), (0, 3)]))
 // MARK: Вкладка «Дизайн»: какая комната показана
 
 let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
-same(DesignTab.room(saved: earlier.id, plans: [earlier, later])?.id, earlier.id, "Та, что смотрели в прошлый раз")
-same(DesignTab.room(saved: UUID(), plans: [earlier, later])?.id, later.id, "Её нет — где работали последней")
+same(DesignTab.choices([earlier, later]), [.room(earlier.id), .room(later.id), .whole(home)], "Комнаты и квартира целиком")
+var separate = later
+separate.apartmentID = nil
+same(DesignTab.choices([earlier, separate]), [.room(earlier.id), .room(later.id)], "Одна комната — ещё не квартира")
+for choice in DesignTab.choices([earlier, later]) { same(DesignTab.chosen(saved: choice.key, plans: [earlier, later]), choice, "То, что смотрели в прошлый раз") }
+same(DesignTab.chosen(saved: "room:" + UUID().uuidString, plans: [earlier, later]), .room(later.id), "Её нет — где работали последней")
 var worked = earlier
 worked.proposals = [design("Поздний", "", made: 9)]
-same(DesignTab.room(saved: nil, plans: [worked, later])?.id, earlier.id, "Новый дизайн — тоже работа")
-check(DesignTab.room(saved: nil, plans: []) == nil, "Комнат нет")
+same(DesignTab.chosen(saved: "", plans: [worked, later]), .room(earlier.id), "Новый дизайн — тоже работа")
+check(DesignTab.chosen(saved: "", plans: []) == nil, "Комнат нет")
 
 // MARK: Старые задачи объекта и отметка правки (модели — из ProjectModels.swift, см. Tests/run.sh)
 
