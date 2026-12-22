@@ -15,6 +15,8 @@ struct SmetaWorkspace: Codable, Equatable {
     var stageDays: [String: Int] = [:]
     /// Поставки уже предложены из закупки (чтобы удалённые не возвращались).
     var deliveriesSeeded = false
+    /// Состав сметы: что в итоге, что опцией, что «не надо», и налоговый режим пересчёта (`EstimateScope`).
+    var scope = EstimateScope()
 
     var dayOverrides: [SmetaStage: Int] {
         Dictionary(uniqueKeysWithValues: stageDays.compactMap { key, value in SmetaStage(rawValue: key).map { ($0, value) } })
@@ -31,6 +33,7 @@ struct SmetaWorkspace: Codable, Equatable {
         deliveries = (try? c.decode([Delivery].self, forKey: .deliveries)) ?? []
         stageDays = (try? c.decode([String: Int].self, forKey: .stageDays)) ?? [:]
         deliveriesSeeded = (try? c.decode(Bool.self, forKey: .deliveriesSeeded)) ?? false
+        scope = (try? c.decode(EstimateScope.self, forKey: .scope)) ?? EstimateScope()
     }
 }
 

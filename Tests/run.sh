@@ -177,8 +177,22 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
-swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
+# Состав сметы: «в смете / опция / не надо», пересчёт итогов на устройстве, команда словами, книга Excel (.xlsx).
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" Tests/Scope/main.swift -o "$OUT/markaryan-scope-tests"
+"$OUT/markaryan-scope-tests"
+# То же на моделях приложения (DocEstimateResult). Эталон пишет код сервера (server/src/smeta.js): та же смета без части
+# позиций и в другом налоге — приложение должно прийти к тем же цифрам. Модели — из DocEstimate.swift без экранной части.
+if command -v node >/dev/null 2>&1; then
+  # NODE_ENV=test — сервер при загрузке не ходит в сеть за ценами моделей; DATA_DIR — его файлы не попадают в репозиторий.
+  NODE_ENV=test DATA_DIR="$OUT/markaryan-scope-server-data" node Tests/ScopeDoc/server-cases.mjs server/src/smeta.js "$OUT/markaryan-scope-server-cases.json"
+  { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; } > "$OUT/MarkaryanDocModels.swift"
+  swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/EstimateScope+Doc.swift" "$OUT/MarkaryanDocModels.swift" Tests/ScopeDoc/Stubs.swift Tests/ScopeDoc/main.swift -o "$OUT/markaryan-scopedoc-tests"
+  "$OUT/markaryan-scopedoc-tests" "$OUT/markaryan-scope-server-cases.json"
+else
+  echo "ScopeDoc tests skipped: нужен node (эталон считает код сервера)"
+fi
 # Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
