@@ -1,6 +1,6 @@
 import Foundation
 // Оплаченные файлы IFC и STEP: строка «готовится → готов», файл остаётся после правки плана и без сервера, старые
-// записи открываются, удаление объекта забирает его файлы (CADJobBook).
+// записи открываются, файлы удалённых объектов и комнат уходят в «Оплаченные» (CADJobBook).
 
 var passed = 0
 func check(_ condition: @autoclosure () -> Bool, _ name: String) {
@@ -88,6 +88,30 @@ book.started(CADJobRecord(id: "job-5", key: "ifc+step+csv:ccc", formats: ["ifc",
 check(book.row(.canopy, format: "ifc") == .offer, "An old job without a place is not guessed")
 book.started(CADJobRecord(id: "job-5", key: "ifc+step+csv:ccc", scope: .canopy, formats: ["ifc", "step", "csv"], title: "Навес"))
 if case .building(let canopy) = book.row(.canopy, format: "csv") { check(canopy.id == "job-5", "Opened on the same plan — the job found its place") } else { check(false, "Canopy row") }
+if case .building(let found) = book.row(.object(house), format: "step", key: "ifc+step+csv:ccc") { check(found.id == "job-5", "The same plan elsewhere — the paid job is shown, not a price") } else { check(false, "Row by the plan") }
+check(book.row(.object(house), format: "stl", key: "ifc+step+csv:ccc") == .offer, "A format that was not built is still offered")
+
+// MARK: Копия объекта и «без объекта»
+
+let copy = UUID(), loose = UUID()
+book.started(CADJobRecord(id: "job-1", key: "ifc:aaa", scope: .object(copy), object: copy, formats: ["ifc"]))
+check(book.records.first { $0.id == "job-1" }?.scope == .object(flat) && book.records.first { $0.id == "job-1" }?.object == flat, "A copy of the object does not take the file away")
+if case .ready(let shared, _, let changed) = book.row(.object(copy), format: "ifc", key: "ifc:aaa") { check(shared.id == "job-1" && !changed, "…but opens it") } else { check(false, "Row of the copy") }
+book.started(CADJobRecord(id: "job-6", key: "ifc:ddd", scope: .object(nil), formats: ["ifc"]))
+book.started(CADJobRecord(id: "job-6", key: "ifc:ddd", scope: .object(loose), object: loose, formats: ["ifc"]))
+check(book.records.first { $0.id == "job-6" }?.scope == .object(loose) && book.records.first { $0.id == "job-6" }?.object == loose, "Work without an object got one — the file goes along")
+book.remove("job-6")
+
+// MARK: Не поместилось
+
+book.started(CADJobRecord(id: "job-7", key: "ifc+step+csv:eee", scope: .canopy, formats: ["ifc", "csv"]))
+let model = downloaded("Навес.ifc", "model"), lost = base.appendingPathComponent("нет такого.csv")
+check(book.ready("job-7", files: [model, lost]) == [model, lost] && text(model) == "model", "One file did not move — the downloaded ones stay where they were")
+check(book.building.contains { $0.id == "job-7" }, "…and the job is asked about again")
+let whole = book.ready("job-7", files: [model, downloaded("Навес — раскрой.csv", "cut")])
+check(whole.count == 2 && text(whole[0]) == "model" && text(whole[1]) == "cut" && !FileManager.default.fileExists(atPath: model.path), "All moved — the temporary ones are gone")
+book.remove("job-7")
+check(!FileManager.default.fileExists(atPath: whole[0].path), "Removed with its files")
 
 // MARK: После перезапуска; испорченное; чужое имя
 
@@ -105,12 +129,66 @@ oldBook.started(CADJobRecord(id: "../../x", key: "k", scope: .object(nil), forma
 let safe = oldBook.ready("../../x", files: [downloaded("m.ifc")])
 check(safe.count == 1 && safe[0].standardizedFileURL.path.hasPrefix(oldFolder.standardizedFileURL.path + "/"), "A strange job id cannot leave the folder")
 
-// MARK: Удалили объект
+// MARK: Удалили объект: оплаченное — в «Оплаченные»
 
+var archive: [String: [String]] = [:]
+var names: [String: String?] = [:]
+/// «Оплаченные»: забирает файлы и говорит, что взял.
+func take(_ record: CADJobRecord, _ files: [URL]) -> Bool {
+    archive[record.id] = files.map(text)
+    names[record.id] = record.project
+    return true
+}
+let bath = UUID()
+book.started(CADJobRecord(id: "room-1", key: "ifc:room", scope: .room(kitchen), object: flat, formats: ["ifc"], title: "Кухня"))
+book.ready("room-1", files: [downloaded("Кухня.ifc", "kitchen")])
+book.started(CADJobRecord(id: "room-2", key: "ifc:bath", scope: .room(bath), object: flat, formats: ["ifc"], title: "Ванная"))
+book.ready("room-2", files: [downloaded("Ванная.ifc", "bath")])
+book.started(CADJobRecord(id: "late", key: "step:late", scope: .object(flat), object: flat, formats: ["step"], title: "Квартира на Лесной"))
+book.started(CADJobRecord(id: "bad", key: "step:bad", scope: .object(flat), object: flat, formats: ["step"]))
+book.failed("bad")
 let file1 = book.files(book.records.first { $0.id == "job-1" }!)[0]
-book.forget(object: flat)
-check(!book.records.contains { $0.object == flat } && !FileManager.default.fileExists(atPath: file1.path), "The object is deleted with its files")
-check(book.records.map(\.id) == ["job-5"], "Other jobs stay")
+// Ванную до удаления перенесли в другой объект.
+book.forget(object: flat, rooms: [kitchen], name: "Квартира на Лесной", keep: take)
+check(archive == ["job-1": ["v1"], "job-2": ["v2"], "room-1": ["kitchen"]], "Paid files of the object and its room go to the archive")
+check(names["job-1"] == "Квартира на Лесной", "…with the name of the object")
+check(!FileManager.default.fileExists(atPath: file1.path) && !book.records.contains { $0.object == flat && $0.scope == .object(flat) }, "Nothing of the object is left in the book")
+check(book.records.map(\.id).sorted() == ["job-5", "late", "room-2"], "A room moved to another object and other jobs stay")
+let late = book.records.first { $0.id == "late" }!
+check(late.orphan && late.scope == nil && late.object == nil && late.project == "Квартира на Лесной" && book.building.contains(late), "Still being built — the paid job is not forgotten")
+check(book.row(.object(flat), format: "step") == .offer, "…but has no row")
+check(CADJobBook(folder: folder).records.first { $0.id == "late" } == late, "…even after a restart")
+book.ready("late", files: [downloaded("Квартира на Лесной.step", "late")])
+book.settle { _, _ in false }
+check(book.records.contains { $0.id == "late" } && text(book.files(book.records.first { $0.id == "late" }!)[0]) == "late", "The archive did not take it — the file waits")
+book.settle(keep: take)
+check(archive["late"] == ["late"] && !book.records.contains { $0.id == "late" }, "Finished later — to the archive as well")
+
+book.forget(room: bath, name: "Дом", keep: take)
+check(archive["room-2"] == ["bath"] && book.records.map(\.id) == ["job-5"], "The room is deleted — its file goes there too")
+let before = changes
+book.forget(object: UUID(), rooms: [], keep: take)
+check(changes == before, "Nothing to forget — nothing changes")
+
+// Удалили, а тот же план открыли снова (объект вернули из копии): файл снова при деле.
+book.started(CADJobRecord(id: "back", key: "ifc:back", scope: .object(house), object: house, formats: ["ifc"]))
+book.forget(object: house, rooms: [], name: "Дача", keep: take)
+book.started(CADJobRecord(id: "back", key: "ifc:back", scope: .object(copy), object: copy, formats: ["ifc"]))
+let back = book.records.first { $0.id == "back" }!
+check(!back.orphan && back.scope == .object(copy) && back.object == copy && back.project == nil, "Opened again — it has a place again")
+book.remove("back")
+
+// MARK: Список ещё нельзя прочитать (телефон не разблокирован)
+
+let locked = base.appendingPathComponent("locked", isDirectory: true), closedList = locked.appendingPathComponent("book.json")
+try FileManager.default.createDirectory(at: closedList, withIntermediateDirectories: true)
+let waiting = CADJobBook(folder: locked)
+waiting.started(CADJobRecord(id: "new", key: "ifc:new", scope: .object(house), formats: ["ifc"]))
+check(waiting.records.map(\.id) == ["new"], "The list is unreadable — a new job is still remembered")
+try FileManager.default.removeItem(at: closedList)
+try Data(#"[{"id":"saved","key":"ifc:saved","scope":{"key":"object:loose"},"formats":["ifc"]}]"#.utf8).write(to: closedList)
+check(waiting.records.map(\.id) == ["new", "saved"], "Readable again — the earlier records are back")
+check(CADJobBook(folder: locked).records.map(\.id) == ["new", "saved"], "…and nothing was overwritten")
 NotificationCenter.default.removeObserver(token)
 
 print("CAD job tests: \(passed) passed")

@@ -12,6 +12,8 @@ struct CADScope: Codable, Hashable {
     static func object(_ id: UUID?) -> CADScope { CADScope(key: "object:" + (id?.uuidString ?? "loose")) }
     static func room(_ id: UUID) -> CADScope { CADScope(key: "room:" + id.uuidString) }
     static let canopy = CADScope(key: "canopy")
+
+    var isRoom: Bool { key.hasPrefix("room:") }
 }
 
 /// Одна оплаченная сборка.
@@ -33,6 +35,10 @@ struct CADJobRecord: Codable, Identifiable, Equatable {
     var cutting: Data? = nil
     /// Не собралось, кредиты вернулись: человек мог уйти, не дождавшись, — скажем ему в строке.
     var failed = false
+    /// Объект или комнату удалили, а файл ещё собирается. Он оплачен: заберём и отдадим в «Оплаченные».
+    var orphan = false
+    /// Как назывался удалённый объект — подпись в «Оплаченных».
+    var project: String? = nil
 
     init(id: String, key: String, scope: CADScope? = nil, object: UUID? = nil, formats: [String] = [], title: String = "", createdAt: Date = Date()) {
         self.id = id
@@ -57,6 +63,8 @@ struct CADJobRecord: Codable, Identifiable, Equatable {
         files = (try? c.decode([String].self, forKey: .files)) ?? []
         cutting = try? c.decode(Data.self, forKey: .cutting)
         failed = (try? c.decode(Bool.self, forKey: .failed)) ?? false
+        orphan = (try? c.decode(Bool.self, forKey: .orphan)) ?? false
+        project = try? c.decode(String.self, forKey: .project)
     }
 }
 
@@ -101,13 +109,35 @@ final class CADJobBook {
 
     let folder: URL
     /// Свежие первыми.
-    private(set) var records: [CADJobRecord] = []
+    private(set) var records: [CADJobRecord] {
+        get {
+            if unread { read() }
+            return stored
+        }
+        set { stored = newValue }
+    }
+    private var stored: [CADJobRecord] = []
+    /// Список на диске есть, а прочитать его пока нельзя (телефон включили и ещё не разблокировали): пробуем снова при
+    /// каждом обращении и новым не затираем — прежние записи пропали бы.
+    private var unread = false
 
     init(folder: URL) {
         self.folder = folder
-        guard let data = try? Data(contentsOf: list) else { return }
+        read()
+    }
+
+    private func read() {
+        guard let data = try? Data(contentsOf: list) else {
+            unread = FileManager.default.fileExists(atPath: list.path)
+            return
+        }
+        unread = false
         // Одна испорченная запись не уносит остальные.
-        records = ((try? JSONDecoder().decode([Lossy].self, from: data)) ?? []).compactMap(\.record)
+        let saved = ((try? JSONDecoder().decode([Lossy].self, from: data)) ?? []).compactMap(\.record)
+        let late = stored
+        stored += saved.filter { old in !late.contains { $0.id == old.id } }
+        // Записали, пока список не читался, — теперь есть куда.
+        if !late.isEmpty { write() }
     }
 
     private struct Lossy: Decodable {
@@ -119,9 +149,15 @@ final class CADJobBook {
     private func place(_ id: String) -> URL { folder.appendingPathComponent(Self.safe(id), isDirectory: true) }
 
     private func save() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(records) { try? data.write(to: list, options: .atomic) }
+        if unread { read() }
+        write()
         NotificationCenter.default.post(name: Self.changed, object: self)
+    }
+
+    private func write() {
+        guard !unread, let data = try? JSONEncoder().encode(stored) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: list, options: .atomic)
     }
 
     // MARK: Запись
@@ -136,8 +172,14 @@ final class CADJobBook {
             return save()
         }
         var same = records[index]
-        same.scope = record.scope ?? same.scope
-        same.object = record.object ?? same.object
+        // Место — первое известное: у копии объекта план тот же, и файл остаётся за тем, для кого собран (копия найдёт его
+        // по составу плана). «Без объекта» и удалённые переезжают туда, где план открыли снова.
+        if let scope = record.scope, same.scope == nil || same.scope == .object(nil) || same.scope == scope {
+            same.scope = scope
+            same.object = record.object ?? same.object
+            same.orphan = false
+            same.project = nil
+        }
         if same.key.isEmpty { same.key = record.key }
         if same.formats.isEmpty { same.formats = record.formats }
         if same.title.isEmpty { same.title = record.title }
@@ -159,10 +201,11 @@ final class CADJobBook {
             if file.standardizedFileURL != url.standardizedFileURL {
                 try? FileManager.default.removeItem(at: url)
                 do { try FileManager.default.copyItem(at: file, to: url) } catch { return files }
-                try? FileManager.default.removeItem(at: file)
             }
             kept.append(url)
         }
+        // Временные убираем, только когда на месте все: раскрой не поместился — модель навеса тоже ещё цела.
+        for (file, url) in zip(files, kept) where file.standardizedFileURL != url.standardizedFileURL { try? FileManager.default.removeItem(at: file) }
         records[index].files = kept.map(\.lastPathComponent)
         records[index].cutting = cutting ?? records[index].cutting
         save()
@@ -190,9 +233,42 @@ final class CADJobBook {
         save()
     }
 
-    /// Объект удалили — и его файлы тоже.
-    func forget(object: UUID) {
-        for record in records where record.object == object { remove(record.id) }
+    /// Объект удалили вместе с комнатами `rooms`. Файлы оплачены: отдаём их `keep` — в «Оплаченные», как рендеры и сметы;
+    /// true — взял. Что ещё собирается или не поместилось, остаётся в книге без места и уйдёт туда же позже (`settle`).
+    /// Комната, которую успели перенести в другой объект, жива — её файлы при ней.
+    func forget(object: UUID, rooms: [UUID], name: String? = nil, keep: (CADJobRecord, [URL]) -> Bool) {
+        let gone = Set(rooms.map(CADScope.room))
+        forget(where: { record in
+            guard let scope = record.scope, scope.isRoom else { return record.object == object || record.scope == .object(object) }
+            return gone.contains(scope)
+        }, name: name, keep: keep)
+    }
+
+    /// Удалили комнату: её файлы из строки «Для программ» больше не открыть — туда же.
+    func forget(room: UUID, name: String? = nil, keep: (CADJobRecord, [URL]) -> Bool) {
+        forget(where: { $0.scope == .room(room) }, name: name, keep: keep)
+    }
+
+    private func forget(where gone: (CADJobRecord) -> Bool, name: String?, keep: (CADJobRecord, [URL]) -> Bool) {
+        let own = Set(records.filter(gone).map(\.id))
+        guard !own.isEmpty else { return }
+        records.removeAll { own.contains($0.id) && $0.failed }
+        for index in records.indices where own.contains(records[index].id) {
+            records[index].scope = nil
+            records[index].object = nil
+            records[index].orphan = true
+            records[index].project = name
+        }
+        save()
+        settle(keep: keep)
+    }
+
+    /// Готовые файлы удалённых объектов и комнат — в «Оплаченные».
+    func settle(keep: (CADJobRecord, [URL]) -> Bool) {
+        for record in records where record.orphan {
+            let kept = files(record)
+            if !kept.isEmpty, keep(record, kept) { remove(record.id) }
+        }
     }
 
     // MARK: Поиск
@@ -209,10 +285,11 @@ final class CADJobBook {
     var building: [CADJobRecord] { records.filter { !$0.failed && files($0).isEmpty } }
 
     /// Строка «Для программ»: `key` — состав плана сейчас (nil — ещё не посчитан: про изменения молчим). Сборка по
-    /// нынешнему плану важнее прежней.
+    /// нынешнему плану важнее прежней, даже если её заказали с другого места (копия объекта, задача старше книги).
     func row(_ scope: CADScope, format: String, key: String? = nil) -> Row {
         let own = records.filter { $0.scope == scope && $0.formats.contains(format) }
-        guard let record = own.first(where: { $0.key == key }) ?? own.first else { return .offer }
+        let exact = key.flatMap { key in own.first { $0.key == key } ?? records.first { $0.key == key && !$0.failed && $0.formats.contains(format) } }
+        guard let record = exact ?? own.first else { return .offer }
         if record.failed { return .failed(record) }
         let kept = files(record)
         guard !kept.isEmpty else { return .building(record) }

@@ -33,15 +33,25 @@ final class CADJobRunner: ObservableObject {
     /// Уже оплачено и не провалилось: дальше только следим, нового списания нет.
     var hasPaidJob: Bool { job.map { !$0.failed } ?? false }
 
-    /// Собранный раньше файл («готов · открыть»): показать его как есть — без цены, без сети и без сверки с планом.
-    func open(_ record: CADJobRecord) {
+    /// Строка «готов · открыть» или «готовится»: оплаченный файл как есть — без цены и без сверки с планом, даже если комнату
+    /// с тех пор поправили. Готовый открывается без сети, за остальным следим. `payload` — план сейчас: по нему
+    /// «Повторить» после неудачи.
+    func open(_ record: CADJobRecord, payload: [String: Any]) {
         cancel()
         closed = false
         generation += 1
+        self.payload = payload
+        formats = record.formats
+        title = record.title
+        key = record.key
+        scope = record.scope
+        object = record.object
         quote = nil
         error = nil
         loading = false
-        show(record, book.files(record))
+        let kept = book.files(record)
+        show(record, kept)
+        if kept.isEmpty { follow() }
     }
 
     /// Новое описание (план или навес): показать уже оплаченную задачу или готовый файл, если они есть, и свежую цену.
@@ -142,9 +152,11 @@ final class CADJobRunner: ObservableObject {
         book.started(CADJobRecord(id: id, key: key, scope: scope, object: object, formats: formats, title: title))
     }
 
+    /// Файлов ещё нет — задача в очереди: экран покажет ход, а не «готово» без файла.
     private func show(_ record: CADJobRecord, _ kept: [URL]) {
         let cutting = record.cutting.flatMap { try? JSONDecoder().decode(CADExport.Cutting.self, from: $0) }
-        job = CADExport.Job(id: record.id, status: "ready", progress: 1, message: nil, queuePosition: nil, files: record.formats, cutting: cutting)
+        job = CADExport.Job(id: record.id, status: kept.isEmpty ? "queued" : "ready", progress: kept.isEmpty ? nil : 1, message: nil, queuePosition: nil,
+                            files: record.formats, cutting: cutting)
         files = kept
     }
 
@@ -261,26 +273,55 @@ enum CADJobCollector {
     }
 
     /// Оплатили и ушли, не дождавшись: при входе в «Отправить» и при запуске приложения забираем готовое сами — сервер
-    /// хранит файлы несколько дней. Нет сети — попробуем в другой раз.
+    /// хранит файлы несколько дней. Нет сети — попробуем в другой раз; уже идёт — второй раз то же не качаем.
     static func refresh(_ book: CADJobBook = .shared) async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        book.settle { archive($0, $1) }
         for record in book.building {
             guard !Task.isCancelled else { return }
             do {
                 let job = try await CADExport.status(record.id)
+                // Пока спрашивали, открытый лист мог забрать файл или увидеть неудачу сам.
+                guard book.building.contains(where: { $0.id == record.id }) else { continue }
                 if job.failed {
-                    CADExport.remember(nil, for: record.key)
-                    CADExport.forgetRequestKey(for: record.key)
-                    book.failed(record.id)
+                    if remembers(record) {
+                        CADExport.remember(nil, for: record.key)
+                        CADExport.forgetRequestKey(for: record.key)
+                    }
+                    if record.orphan { book.remove(record.id) } else { book.failed(record.id) }
                     await BillingCenter.shared.refresh()
                 } else if job.ready {
                     _ = try await collect(job, title: record.title, into: book)
+                    book.settle { archive($0, $1) }
                 }
             } catch CADExport.Failure.notFound {
-                CADExport.remember(nil, for: record.key)
+                if remembers(record) { CADExport.remember(nil, for: record.key) }
                 book.gone(record.id)
             } catch {
                 continue
             }
         }
+    }
+
+    private static var refreshing = false
+
+    /// Под этим планом помним именно эту задачу. Нет — там уже новая: её ключ запроса не трогаем, повтор после обрыва
+    /// связи по нему вернёт её же.
+    private static func remembers(_ record: CADJobRecord) -> Bool { CADExport.rememberedJob(record.key) == record.id }
+
+    /// Удаление объекта и комнаты (`DataDeletionCenter.purge`): оплаченные файлы — в «Оплаченные».
+    static func forget(object: UUID, rooms: [UUID], name: String?, in book: CADJobBook = .shared) {
+        book.forget(object: object, rooms: rooms, name: name) { archive($0, $1) }
+    }
+    static func forget(room: UUID, name: String?, in book: CADJobBook = .shared) { book.forget(room: room, name: name) { archive($0, $1) } }
+
+    /// Вид и ссылка — как у списания на сервере: из «На что ушли» файл открывается и после удаления. false — переехало не
+    /// всё: остальное ждёт в книге.
+    private static func archive(_ record: CADJobRecord, _ files: [URL]) -> Bool {
+        PaidArchive.keep(kind: record.formats.contains("csv") ? "cadTruss" : "cadExport", title: record.title, ref: record.id, files: files,
+                         projectName: record.project, createdAt: record.createdAt, move: true)
+        return !files.contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 }
