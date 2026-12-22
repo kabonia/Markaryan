@@ -313622,19 +313622,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From room photos"
+            "value": "From photos of the room"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por fotos de la habitación"
+            "value": "Con fotos de la habitación"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按房间照片"
+            "value": "用房间照片"
           }
         }
       }
@@ -313680,7 +313680,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "装修进程"
+            "value": "装修流程"
           }
         }
       }
@@ -313749,7 +313749,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已完成的图片"
+            "value": "已生成的图片"
           }
         }
       }
@@ -313772,7 +313772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "客户视频"
+            "value": "给客户的视频"
           }
         }
       }
@@ -313795,7 +313795,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "物品 3D 复制"
+            "value": "物体的 3D 模型"
           }
         }
       }
@@ -313818,7 +313818,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电路与管道"
+            "value": "电路和水管"
           }
         }
       }
@@ -313875,7 +313875,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renovation cost"
+            "value": "What the renovation costs"
           }
         },
         "es": {
@@ -313898,19 +313898,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Carport, hangar, fence"
+            "value": "Canopy, hangar, fence"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cobertizo, nave, valla"
+            "value": "Techado, nave, valla"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "雨棚、库房、围栏"
+            "value": "雨棚、机库、围栏"
           }
         }
       }
@@ -313933,7 +313933,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个设计的价格"
+            "value": "这套设计的价格"
           }
         }
       }
@@ -313944,7 +313944,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check a craftsman's estimate"
+            "value": "Check a tradesman's quote"
           }
         },
         "es": {
@@ -313956,7 +313956,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "核对师傅的报价"
+            "value": "核查师傅的报价"
           }
         }
       }
@@ -313967,7 +313967,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compare craftsmen's prices"
+            "value": "Compare tradesmen's prices"
           }
         },
         "es": {
@@ -313979,7 +313979,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "比较师傅的价格"
+            "value": "比较师傅的报价"
           }
         }
       }
@@ -314002,7 +314002,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按照片数件数"
+            "value": "按照片数数量"
           }
         }
       }
@@ -314059,7 +314059,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check against the plan"
+            "value": "Compare with the plan"
           }
         },
         "es": {
@@ -314071,7 +314071,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与平面图核对"
+            "value": "与平面图对照"
           }
         }
       }
@@ -314117,7 +314117,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "日记与照片"
+            "value": "日志和照片"
           }
         }
       }
@@ -314197,7 +314197,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All about the project"
+            "value": "About the project"
           }
         },
         "es": {
@@ -314272,7 +314272,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver cómo quedará"
+            "value": "Ver"
           }
         },
         "zh-Hans": {

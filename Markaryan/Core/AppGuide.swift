@@ -102,7 +102,7 @@ enum AppGuide {
           "нарисовать, нарисовать план, нарисовать план комнаты, нарисовать квартиру, нарисовать план квартиры, draw, draw a plan, draw a floor plan"),
         p("outlineFloor", .home, "Обвести пол камерой", "Trace the floor with the camera", "Добавить комнату", "подойдёт любой iPhone",
           "обвести пол, контур пола, trace the floor, outline the floor"),
-        p("photoRoom", .home, "По фото комнаты", "From room photos", "Добавить комнату", "размеры по нескольким снимкам",
+        p("photoRoom", .home, "По фото комнаты", "From photos of the room", "Добавить комнату", "размеры по нескольким снимкам",
           "размеры по фото, комната по фото, измерить по фото, room from photos, size from photos, measure from photos"),
         p("readyRoom", .home, "Готовая комната", "Room template", "Добавить комнату", "типовая, уже с мебелью",
           "готовые комнаты, шаблон комнаты, шаблоны комнат, типовая комната, типовая планировка, ready room, room templates"),
@@ -181,19 +181,19 @@ enum AppGuide {
         p("spending", .money, "На что ушло", "Where the money went", "", "сумма вверху: статьи, траты и остаток",
           "траты, расходы, потрачено, бюджет, остаток, перерасход, на что ушли деньги, куда ушли деньги, сколько потрачено, сколько я потратил, сколько ушло, "
             + "сколько осталось денег, spending, expenses, budget, where did the money go, how much have i spent, how much did i spend"),
-        p("fullEstimate", .money, "Сколько стоит ремонт", "Renovation cost", "Посчитать", "сумма от и до: моя комната или по площади",
+        p("fullEstimate", .money, "Сколько стоит ремонт", "What the renovation costs", "Посчитать", "сумма от и до: моя комната или по площади",
           "сколько будет стоить ремонт, сколько стоит ремонт квартиры, стоимость ремонта, цена ремонта, посчитать ремонт, посчитать стоимость ремонта, "
-            + "смета по площади, типовая смета, how much does a renovation cost, how much does renovation cost, renovation price, estimate by area"),
+            + "смета по площади, типовая смета, how much does a renovation cost, how much does renovation cost, renovation cost, renovation price, estimate by area"),
         p("houseEstimate", .money, "Смета дома", "Home construction estimate", "Сколько стоит ремонт", "построить дом: фундамент, стены, кровля",
           "сколько стоит дом, сколько стоит построить дом, стоимость дома, цена дома, построить дом, house estimate, house cost, cost of a house"),
-        p("metal", .money, "Навес, ангар, забор", "Carport, hangar, fence", "Сколько стоит ремонт", "по размерам",
+        p("metal", .money, "Навес, ангар, забор", "Canopy, hangar, fence", "Сколько стоит ремонт", "по размерам",
           "навес, ангар, металлоконструкции, carport, hangar, steel structures"),
         p("docs", .money, "Смета по документам", "Estimate from documents", "Сколько стоит ремонт", "чертежи, ТЗ или Excel",
           "смета по чертежам, смета из excel, смета из pdf, загрузить чертежи, посчитать по чертежам, estimate from drawings, upload drawings"),
-        p("quoteCheck", .money, "Проверить смету мастера", "Check a craftsman's estimate", "Посчитать", "где завышено и что забыли",
+        p("quoteCheck", .money, "Проверить смету мастера", "Check a tradesman's quote", "Посчитать", "где завышено и что забыли",
           "проверить смету, проверка сметы, проверить смету подрядчика, проверить смету бригады, смета мастера, check a quote, check the quote, "
             + "check an estimate, check the estimate"),
-        p("comparePrices", .money, "Сравнить цены мастеров", "Compare craftsmen's prices", "Посчитать", "запрос нескольким мастерам",
+        p("comparePrices", .money, "Сравнить цены мастеров", "Compare tradesmen's prices", "Посчитать", "запрос нескольким мастерам",
           "сравнить мастеров, сравнить цены, сравнить подрядчиков, сравнить бригады, тендер, тендеры, запросить цены, compare quotes, compare prices, "
             + "compare contractors, tender"),
         p("calculators", .money, "Калькуляторы", "Calculators", "Посчитать", "плитка, краска, бетон", "калькулятор, calculator"),
@@ -221,7 +221,7 @@ enum AppGuide {
           "приемка работ, приемка ремонта, приемка комнаты, принять работу, принять работы, принять ремонт, принять квартиру, проверить ремонт, "
             + "проверить работу, проверить качество, проверить ремонт по фото, найти дефекты, акт, акт приемки, подписать акт, подписать акт приемки, чек лист, "
             + "чек лист приемки, строительные нормы, acceptance, inspection, sign the act, checklist"),
-        p("lidarAcceptance", .works, "Сверить с планом", "Check against the plan", "Приёмка", "готовая комната против проекта — камерой",
+        p("lidarAcceptance", .works, "Сверить с планом", "Compare with the plan", "Приёмка", "готовая комната против проекта — камерой",
           "сравнить с планом, сравнить с проектом, сверка с планом, сверка с проектом, сверить с проектом, отклонения от проекта, compare with the plan, "
             + "compare with the design"),
         p("reports", .works, "Отчёты", "Reports", "", "что сделали за день", "отчет за день, отчет мастера, дневной отчет, фотоотчет, отчет за сегодня, daily report, report"),
