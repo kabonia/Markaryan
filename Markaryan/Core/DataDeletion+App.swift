@@ -94,7 +94,8 @@ struct ProjectDeletionPreview: Identifiable {
         var f = ProjectFootprint(id: workspace.id, name: name.isEmpty ? "Мой объект" : name)
         f.planIDs = plans.map(\.id)
         f.proposalIDs = plans.flatMap { $0.proposals.map(\.id) }
-        f.roomScanFiles = plans.compactMap(\.modelFilename) + plans.compactMap { $0.scan3D?.folder }
+        // И сканы после ремонта: они лежат внутри комнат, а не в списке комнат.
+        f.roomScanFiles = workspace.scannedPlans.compactMap(\.modelFilename) + workspace.scannedPlans.compactMap { $0.scan3D?.folder }
         f.photoFiles = workspace.projectPhotos.map(\.filename)
         let keys = derivedKeys(plans)
         f.walkKeys = keys.walks
