@@ -4152,7 +4152,7 @@ struct StudioLabelsOverlay: View {
                 if let label = labels.measure {
                     Text(label.text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.92), in: MaketPlate())
+                        .background(Theme.panel, in: MaketPlate())
                         .shadow(color: Theme.raisedShadow, radius: 8, y: 4)
                         .fixedSize()
                         .position(label.point)

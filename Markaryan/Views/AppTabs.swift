@@ -1402,8 +1402,8 @@ struct ObjectVisualizerHero: View {
                     .font(.footnote)
                     .foregroundStyle(Color.white.opacity(0.8))
                 HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text("Создать по фото или идее").font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperInk)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)

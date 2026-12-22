@@ -423,7 +423,7 @@ private struct MaketNewCardObject: View {
                     .padding(.vertical, 6)
                     .shadow(color: Theme.Model.shadow, radius: 3, x: 0, y: 3)
             } else {
-                Image(systemName: symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.Day.ink)
+                Image(systemName: symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.ink)
             }
         }
     }

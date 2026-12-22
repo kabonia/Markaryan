@@ -153,7 +153,7 @@ struct MaketNikaHint: View {
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                         Button { close(task) } label: {
-                            Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                                 .padding(.horizontal, 14).frame(height: 44)
                                 .background(Theme.track, in: MaketPlate())
                         }
@@ -299,7 +299,7 @@ struct MaketHome3DView: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .disabled(store.floorPlans.isEmpty)
-            .opacity(store.floorPlans.isEmpty ? 0.5 : 1)
+            .opacity(store.floorPlans.isEmpty ? 0.65 : 1)
             .accessibilityHint(Text(store.floorPlans.isEmpty ? "Сначала снимите хотя бы одну комнату" : "Прогулка по дому от первого лица"))
         }
     }

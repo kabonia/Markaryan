@@ -278,7 +278,7 @@ struct PhotoDesignView: View {
     /// Заголовок настройки: объёмная плитка и название; пока не выбрано — акцентом.
     private func settingsLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
         HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 30)
+            GradientIconTile(icon, palette: palette, size: 30, selected: highlight)
             Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
         }
         .accessibilityElement(children: .combine)

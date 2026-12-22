@@ -577,8 +577,7 @@ struct HelperChatContent: View {
     }
 
     private var chatBackground: some View {
-        LinearGradient(colors: [Theme.background, Theme.accentTint.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 
     /// Значок помощника поддержки (не шар: шар — голосовой помощник).

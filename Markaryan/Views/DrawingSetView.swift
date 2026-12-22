@@ -368,7 +368,7 @@ struct DrawingSetView: View {
                     MaketButton(title: "Выгрузить PDF", icon: "arrow.down.doc", fill: true) { share(.pdf) }
                     MaketButton(title: "Печать", icon: "printer", primary: false) { printSheets() }
                 }
-                moreFormats.opacity(ready ? 1 : 0.5)
+                moreFormats.opacity(ready ? 1 : 0.65)
             }
             .disabled(!ready)
         }
@@ -596,7 +596,7 @@ struct DrawingPDFView: UIViewRepresentable {
         thumbs.pdfView = pdf
         thumbs.layoutMode = .horizontal
         thumbs.thumbnailSize = CGSize(width: 64, height: 46)
-        thumbs.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.7)
+        thumbs.backgroundColor = UIColor(Theme.background)
         thumbs.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(pdf)
         container.addSubview(thumbs)

@@ -511,7 +511,7 @@ struct MaketPlanLibraryView: View {
                 Image(systemName: symbol).font(.title3.weight(.semibold))
                 Text(title).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(enabled ? tint : Theme.faint.opacity(0.6))
+            .foregroundStyle(enabled ? tint : Theme.faint)
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
         }

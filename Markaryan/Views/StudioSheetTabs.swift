@@ -782,7 +782,7 @@ private struct StudioStarButton: View {
         Button(action: toggle) {
             Image(systemName: on ? "star.fill" : "star")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(on ? IconPalette.amber.deep : Theme.muted)
+                .foregroundStyle(on ? Theme.pick : Theme.muted)
                 .frame(width: 28, height: 28)
                 .background(Theme.panel.opacity(0.94), in: MaketPlate())
                 .shadow(color: Theme.raisedShadowTight, radius: 2, x: 0, y: 1)
@@ -1888,7 +1888,7 @@ private struct StudioFurnitureTab: View {
             Label {
                 Text("Избранное")
             } icon: {
-                Image(systemName: "star.fill").foregroundStyle(IconPalette.amber.deep)
+                Image(systemName: "star.fill").foregroundStyle(Theme.pick)
             }
             .font(.system(size: 14, weight: .heavy))
             .foregroundStyle(Theme.ink)

@@ -268,7 +268,7 @@ struct ExportSendSheet: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
         .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
+        .opacity(disabled ? 0.65 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -296,7 +296,7 @@ struct ExportSendSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
+        .opacity(disabled ? 0.65 : 1)
     }
 
     private var recipients: some View {

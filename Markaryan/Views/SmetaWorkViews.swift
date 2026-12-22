@@ -319,7 +319,7 @@ struct DocDecoderView: View {
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text("Например: «Устройство стяжки ЦПС М150 t=50 мм по ПГС… материал заказчика… или аналог»")
-                                .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
+                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
                         }
                     }
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3, let d = scan {

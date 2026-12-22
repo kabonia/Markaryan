@@ -386,7 +386,7 @@ struct StudioRenderCard: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 52)
-            .background(on ? Theme.accent.opacity(0.08) : Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(on ? Theme.accentTint : Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: on ? 1.5 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -526,7 +526,7 @@ struct StudioRenderCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Label((redrawPromised ? "Не понравится — перерисуем бесплатно" : "Цена всегда на кнопке, до запуска.").tr,
                   systemImage: redrawPromised ? "arrow.clockwise" : "info.circle")
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if hdShortfall != nil, let shownBalance {

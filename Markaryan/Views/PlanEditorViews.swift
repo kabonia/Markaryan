@@ -448,7 +448,7 @@ struct FurnitureEditorView: View {
                 barTile("Отделка", icon: "paintbrush") { showFinishes = true }
                 barTile("Прогулка", icon: "figure.walk") { openWalk() }
                 barTile("Отменить", icon: "arrow.uturn.backward") { undo() }
-                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
+                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.65 : 1)
             }
             .padding(6)
             .glassCard(radius: 20)
@@ -1259,7 +1259,7 @@ struct FurnitureEditorView: View {
                 Button { openWalk() } label: { ToolTileLabel(title: "Прогулка", icon: "figure.walk") }
                 Button { undo() } label: { ToolTileLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .disabled(history.isEmpty)
-                    .opacity(history.isEmpty ? 0.45 : 1)
+                    .opacity(history.isEmpty ? 0.65 : 1)
             }
             .buttonStyle(PremiumPressStyle())
             Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline)

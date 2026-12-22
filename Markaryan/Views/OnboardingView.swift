@@ -900,7 +900,7 @@ private struct OnboardingDesignVisual: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: night > 0.5 ? "moon.stars.fill" : "sun.max.fill")
-                    .foregroundStyle(night > 0.5 ? Theme.sky : Color.orange)
+                    .foregroundStyle(night > 0.5 ? Theme.sky : Theme.warning)
                     .contentTransition(.symbolEffect(.replace))
                 Text("Свет").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)

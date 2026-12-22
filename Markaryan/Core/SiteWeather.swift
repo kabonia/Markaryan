@@ -147,7 +147,7 @@ struct SiteWeatherCard: View {
                     }
                     Spacer(minLength: 0)
                 }
-                Text(today.advice.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text(today.advice.tr).font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     ForEach(model.days.dropFirst()) { day in
                         VStack(spacing: 6) {

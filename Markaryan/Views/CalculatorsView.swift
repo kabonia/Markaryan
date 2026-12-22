@@ -1715,7 +1715,7 @@ struct CalculationResultPanel: View {
             if let first = result.lines.first {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        KickerLabel("Результат", icon: "sparkles", color: .white)
+                        KickerLabel("Результат", icon: "sparkles")
                         Spacer()
                         Text("обновляется сразу").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.75))
                     }

@@ -112,7 +112,7 @@ struct DesignRequestSheet: View {
     /// Заголовок блока листа: объёмная плитка и название.
     private func sectionLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
         HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 32)
+            GradientIconTile(icon, palette: palette, size: 32, selected: highlight)
             Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
                 .contentTransition(.opacity)
         }

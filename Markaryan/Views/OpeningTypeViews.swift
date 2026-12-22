@@ -792,11 +792,11 @@ private struct SashCell: View {
         ZStack(alignment: .bottom) {
             Rectangle().fill(sash == .fixed ? Color(red: 0.90, green: 0.95, blue: 0.99) : Color(red: 0.84, green: 0.92, blue: 0.98))
             SashSymbol(sash: sash, hingeLeft: hingeLeft)
-                .stroke(Theme.ink.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
+                .stroke(Theme.paperInk.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
                 .padding(8)
-            Rectangle().strokeBorder(Theme.ink.opacity(0.7), lineWidth: 2)
+            Rectangle().strokeBorder(Theme.paperInk.opacity(0.7), lineWidth: 2)
             if AppLanguage.isRussian {
-                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.paperInk)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.white.opacity(0.9), in: MaketPlate())
                     .padding(.bottom, 6)

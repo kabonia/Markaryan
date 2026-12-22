@@ -908,7 +908,7 @@ private struct ShoppingItemRow: View {
                     Circle().strokeBorder(item.isBought ? Theme.success : (item.status == .inCart ? Theme.sky : Theme.faint), lineWidth: 2)
                     if item.isBought {
                         Circle().fill(Theme.success)
-                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onStatus)
                     } else if item.status == .inCart {
                         Image(systemName: "cart.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.sky)
                     }

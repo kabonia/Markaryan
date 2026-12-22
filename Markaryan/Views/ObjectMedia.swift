@@ -211,7 +211,7 @@ struct ObjectMediaView: View {
             HStack(spacing: 6) {
                 if on { Image(systemName: "checkmark").font(.footnote.weight(.heavy)) }
                 Text(title.tr).font(.subheadline.weight(.bold))
-                Text(verbatim: "\(count)").font(.subheadline).opacity(0.6)
+                Text(verbatim: "\(count)").font(.subheadline).opacity(0.75)
             }
             .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 44)
@@ -319,7 +319,7 @@ struct ObjectMediaView: View {
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.97))
                     .disabled(noRooms)
-                    .opacity(noRooms ? 0.5 : 1)
+                    .opacity(noRooms ? 0.65 : 1)
                 }
             }
             Button { export = [.smeta, .act] } label: {
@@ -399,7 +399,7 @@ struct ObjectMediaView: View {
                     if !missing.isEmpty && !sides.isEmpty {
                         HStack(spacing: 12) {
                             Image(systemName: "camera").font(.headline).foregroundStyle(Theme.warning)
-                                .frame(width: 40, height: 40).background(Theme.warning.opacity(0.14), in: MaketPlate())
+                                .frame(width: 40, height: 40).background(Theme.panel, in: MaketPlate())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(String(format: "Снимите стены: %@".tr, missing.map(MaketWalls.letter).joined(separator: ", ")))
                                     .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -414,7 +414,7 @@ struct ObjectMediaView: View {
                             .buttonStyle(PressScaleStyle(scale: 0.95))
                         }
                         .padding(12)
-                        .background(Theme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     VStack(spacing: 0) {
                         ForEach(Array(sides.indices), id: \.self) { index in
