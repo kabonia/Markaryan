@@ -44,11 +44,21 @@ struct AssistantVoicePicker: View {
     @AppStorage(HumanVoice.voiceKey) private var gender = "female"
     @State private var playing = false
     @State private var serial = 0
+    /// Голос не прозвучал — почему и что делать (иначе нажали, а в ответ тишина).
+    @State private var failure: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            card("female", title: "Женский")
-            card("male", title: "Мужской")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                card("female", title: "Женский")
+                card("male", title: "Мужской")
+            }
+            if let failure {
+                Label { Text(verbatim: failure) } icon: { Image(systemName: "speaker.slash").accessibilityHidden(true) }
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onDisappear { if playing { voice.stop() } }
     }
@@ -101,9 +111,12 @@ struct AssistantVoicePicker: View {
         serial += 1
         let mine = serial
         playing = true
+        failure = nil
         Task {
             await HumanVoice.shared.preview()
-            if mine == serial { playing = false }
+            guard mine == serial else { return }
+            playing = false
+            if voice.unspoken { failure = voice.notice ?? "Не получилось проиграть голос. Проверьте связь и нажмите ещё раз".tr }
         }
     }
 }

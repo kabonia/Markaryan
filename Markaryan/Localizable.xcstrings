@@ -125906,6 +125906,28 @@
         }
       }
     },
+    "Не получилось проиграть голос. Проверьте связь и нажмите ещё раз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t play the voice. Check your connection and tap again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo reproducir la voz. Comprueba la conexión y toca otra vez"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法播放声音。请检查网络后再点一次"
+          }
+        }
+      }
+    },
     "Не получилось прочитать файл.": {
       "extractionState": "manual",
       "localizations": {
@@ -133962,6 +133984,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要：%@"
+          }
+        }
+      }
+    },
+    "Нужны кредиты — нажмите «Чат», чтобы пополнить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits needed — tap “Chat” to top up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan créditos: toca «Chat» para recargar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要积分——点“聊天”充值"
           }
         }
       }
@@ -144960,6 +145004,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "负责人：姓名或施工队"
+          }
+        }
+      }
+    },
+    "Ответы голосом выключены — ответ в чате": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice replies are off — the answer is in the chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas por voz están desactivadas: la respuesta está en el chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音回答已关闭——回答在聊天中"
           }
         }
       }
@@ -191108,6 +191174,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "此语言不支持语音识别。"
+          }
+        }
+      }
+    },
+    "Распознавание речи не отвечает. Можно написать — кнопка «Чат»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition isn’t responding. You can type — tap “Chat”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reconocimiento de voz no responde. Puedes escribir: toca «Chat»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别没有响应。可以打字——点“聊天”"
           }
         }
       }

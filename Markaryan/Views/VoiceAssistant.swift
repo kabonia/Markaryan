@@ -98,6 +98,8 @@ import os
     }
     /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
     @Published private(set) var callNote: String?
+    /// В звонке не хватило кредитов: «Чат» покажет кнопку «Пополнить баланс» (true — не хватило на платное, а не кончились).
+    private var callTopUp: Bool?
     /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
     @Published private(set) var latency: VoiceLatency?
 
@@ -203,6 +205,8 @@ import os
     private var awaitingReply = false
     /// Подряд быстрых сбоев распознавания (нет сети, диктовка выключена): пауза перед новым растёт, после пяти — объясняем.
     private var quickFailures = 0
+    /// В звонке под шаром строка «распознавание не отвечает» — до первого услышанного слова.
+    private var deaf = false
     /// «Секунду…» уже звучит — ответ дождётся конца короткой фразы.
     private var fillerSpeaking = false
     /// Перезапуски микрофона после смены наушников и маршрута звука — не больше трёх за 10 секунд.
@@ -329,6 +333,7 @@ import os
         voiceScreen = true
         callSuspended = false
         callNote = nil
+        callTopUp = nil
         ignoredInARow = 0
         needsTopUp = false
         if !bus.assistantOpen { bus.assistantOpen = true }
@@ -417,6 +422,8 @@ import os
         case .other: chooseVoice(HumanVoice.voiceSetting == "male" ? "female" : "male")
         }
         let words = (HumanVoice.voiceSetting == "male" ? "Готово, теперь говорю мужским голосом." : "Готово, теперь говорю женским голосом.").tr
+        // «Отмени» после этого — не про прежнее действие (трату, задачу).
+        outcome = nil
         remember(user: said, assistant: words)
         beginSpeaking()
         await voice.say(words, emotion: "good")
@@ -445,6 +452,12 @@ import os
         problem = nil
         needsSettings = false
         needsTopUp = false
+        // Из звонка, где не хватило кредитов: кнопка «Пополнить баланс» — здесь, в чате.
+        if voiceScreen, let shortfall = callTopUp {
+            needsTopUp = true
+            paidShortfall = shortfall
+        }
+        callTopUp = nil
         phase = .idle
         typing = true
         voiceScreen = false
@@ -598,6 +611,7 @@ import os
         memoryOffer = []
         callSuspended = false
         callNote = nil
+        callTopUp = nil
         dozing = false
         pendingLatency = nil
         recognizerCache = nil
@@ -643,9 +657,12 @@ import os
     private var inCall: Bool { panelOpen && voiceScreen && !typing && !sampleMode }
 
     /// Приложение ушло в фон или звук забрала система (звонок, Siri): звонок замирает и отпускает микрофон, обычный
-    /// разговор кончается, как раньше.
+    /// разговор кончается, как раньше. Переписка остаётся открытой: ответ на отправленный вопрос не теряется.
     private func interrupted() {
-        guard inCall else { endConversation(); return }
+        guard inCall else {
+            if panelOpen, !engineRunning, typing || phase == .idle { voice.stop() } else { endConversation() }
+            return
+        }
         suspendCall()
     }
 
@@ -804,6 +821,7 @@ import os
         if let text, !text.isEmpty {
             quickFailures = 0
             let full = carried.isEmpty ? text : carried + " " + text
+            if deaf { deaf = false; callNote = nil }
             if full != transcript {
                 transcript = full
                 lastChangeAt = Date()
@@ -828,7 +846,11 @@ import os
             return
         }
         quickFailures += 1
-        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с.
+        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с, — и пишем под шаром, почему тихо.
+        if voiceScreen, quickFailures == 5 {
+            deaf = true
+            callNote = "Распознавание речи не отвечает. Можно написать — кнопка «Чат»".tr
+        }
         guard quickFailures < 5 || voiceScreen else {
             quickFailures = 0
             let myTurn = turn
@@ -1431,7 +1453,9 @@ import os
             return
         }
         if let failure = results.first(where: { !$0.ok }) {
-            await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+            let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
+            appendAssistant(failed)
+            await voice.say(failed, emotion: "sorry")
             guard turn == myTurn else { return }
         } else if words.isEmpty {
             await voice.say("Готово.".tr, emotion: "good")
@@ -1512,7 +1536,9 @@ import os
                 return
             }
             if let failure = more.first(where: { !$0.ok }) {
-                await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+                let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
+                appendAssistant(failed)
+                await voice.say(failed, emotion: "sorry")
                 guard turn == myTurn else { return }
             }
             afterTurn(expectReply: expects, turn: myTurn)
@@ -1613,8 +1639,16 @@ import os
         lastSpokeAt = Date()
         phase = .idle
         guard !typing else { return }
+        noteTopUpInCall()
         stopAudio()
         scheduleCollapse(after: 20)
+    }
+
+    /// Кредитов не хватило в звонке: текста и кнопок там нет, а голос без кредитов может молчать — строка под шаром, куда нажать.
+    private func noteTopUpInCall() {
+        guard voiceScreen, needsTopUp else { return }
+        callTopUp = paidShortfall
+        callNote = "Нужны кредиты — нажмите «Чат», чтобы пополнить".tr
     }
 
     /// Только рендер в вопросе — на «нет» так и сказать.
@@ -1929,7 +1963,12 @@ import os
         }
         // Звонок: сразу снова слушает, что бы ни стояло в «Слушать дальше». Голос не прозвучал — ответ ждёт в чате.
         if voiceScreen {
-            if voice.silentReason != nil {
+            callTopUp = nil
+            deaf = false
+            if !HumanVoice.speaksAnswers {
+                // «Отвечать голосом» выключено: в звонке нет текста — иначе непонятно, почему тихо.
+                callNote = "Ответы голосом выключены — ответ в чате".tr
+            } else if voice.silentReason != nil {
                 callNote = "Голос не ответил — ответ в чате".tr
             } else {
                 // Без связи новые фразы не звучат (готовые — звучат): пусть будет видно, почему Ника промолчала.
@@ -2423,6 +2462,8 @@ import os
                 noConsentExplained = true
                 words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
             }
+            // И текстом: в чате ответ должен быть виден, даже если голос не прозвучал или выключен.
+            appendAssistant(words)
             await sayLocal(words, emotion: "sorry")
             afterTurn(expectReply: false, turn: myTurn)
             return
@@ -2435,8 +2476,10 @@ import os
                 guard turn == myTurn, panelOpen else { return }
                 if done.ends { endConversation(); return }
                 if let failure = done.failure {
+                    let words = String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure))
+                    appendAssistant(words)
                     beginSpeaking()
-                    await sayLocal(String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure)), emotion: "sorry")
+                    await sayLocal(words, emotion: "sorry")
                     afterTurn(expectReply: false, turn: myTurn)
                     return
                 }
@@ -2543,6 +2586,8 @@ import os
         problem = refusal.message
         needsTopUp = credits
         paidShortfall = false
+        // В звонке текста нет: слова останутся в беседе — их видно в «Чате».
+        if voiceScreen { appendAssistant(words) }
         beginSpeaking()
         Haptics.warning()
         await sayLocal(words, emotion: "sorry")
@@ -2552,6 +2597,8 @@ import os
         phase = .idle
         // Пишет — панель не сворачиваем посреди фразы.
         guard !typing else { return }
+        if voiceScreen, !credits, voice.silentReason != nil { callNote = "Голос не ответил — ответ в чате".tr }
+        noteTopUpInCall()
         stopAudio()
         scheduleCollapse(after: credits ? 20 : 12)
     }

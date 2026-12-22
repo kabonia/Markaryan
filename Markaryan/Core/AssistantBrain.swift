@@ -313,24 +313,27 @@ enum AssistantSpeech {
         if compact.count <= 12, !compact.contains("不") {
             if compact.contains("男声") { return .male }
             if compact.contains("女声") { return .female }
+            if compact.contains("声音"), compact.contains("男") != compact.contains("女") { return compact.contains("男") ? .male : .female }
             if ["换声音", "换个声音", "换一个声音"].contains(compact) { return .other }
         }
         let words = lower.split { !$0.isLetter }.map(String.init)
         guard !words.isEmpty, words.count <= 8 else { return nil }
         let voice: Set<String> = ["голос", "голосом", "голоса", "voice", "voz"]
-        let male: Set<String> = ["мужской", "мужским", "мужского", "male", "man", "masculina", "hombre"]
-        let female: Set<String> = ["женский", "женским", "женского", "female", "woman", "femenina", "mujer"]
+        let male: Set<String> = ["мужской", "мужским", "мужского", "male", "man", "masculina", "masculino", "hombre"]
+        let female: Set<String> = ["женский", "женским", "женского", "female", "woman", "femenina", "femenino", "mujer"]
         let change: Set<String> = ["смени", "сменить", "смените", "поменяй", "поменять", "поменяйте", "измени", "изменить", "переключи",
                                    "переключить", "переключись", "change", "switch", "cambia", "cambiar"]
+        // «Говори другим голосом», «хочу другой голос» — то же, что «смени голос».
+        let another: Set<String> = ["другой", "другим", "другого", "another", "different", "otra"]
         let ask: Set<String> = ["говори", "говорите", "поговори", "отвечай", "отвечайте", "включи", "включить", "включите", "поставь",
-                                "поставить", "поставьте", "выбери", "верни", "вернуть", "сделай", "хочу", "можно", "давай", "use", "speak",
+                                "поставить", "поставьте", "выбери", "верни", "вернуть", "сделай", "хочу", "можно", "можешь", "можете", "давай", "use", "speak",
                                 "talk", "set", "want", "usa", "usar", "pon", "habla", "quiero"]
-        let soft: Set<String> = ["на", "с", "со", "мне", "ты", "теперь", "пожалуйста", "другой", "другим", "свой", "помощника", "помощнику",
-                                 "твой", "а", "и", "ну", "to", "a", "an", "the", "in", "with", "your", "please", "i", "s", "another", "different",
-                                 "now", "me", "la", "una", "un", "de", "con", "tu", "otra", "por", "favor"]
+        let soft: Set<String> = ["на", "с", "со", "мне", "ты", "теперь", "пожалуйста", "свой", "помощника", "помощнику", "для",
+                                 "твой", "а", "и", "ну", "to", "a", "an", "the", "in", "with", "your", "please", "i", "s",
+                                 "now", "me", "la", "una", "un", "de", "con", "tu", "por", "favor"]
         guard words.contains(where: voice.contains) else { return nil }
         guard words.allSatisfy({ voice.contains($0) || male.contains($0) || female.contains($0) || change.contains($0) || ask.contains($0)
-            || soft.contains($0) }) else { return nil }
+            || another.contains($0) || soft.contains($0) }) else { return nil }
         let wantsMale = words.contains(where: male.contains), wantsFemale = words.contains(where: female.contains)
         // «Смени мужской голос на женский» — последний названный.
         if wantsMale, wantsFemale {
@@ -339,7 +342,7 @@ enum AssistantSpeech {
         }
         if wantsMale { return .male }
         if wantsFemale { return .female }
-        return words.contains(where: change.contains) ? .other : nil
+        return words.contains { change.contains($0) || another.contains($0) } ? .other : nil
     }
 
     private static let interjections: Set<String> = [

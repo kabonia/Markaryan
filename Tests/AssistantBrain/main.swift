@@ -498,7 +498,8 @@ for (phrase, wish) in [("говори мужским голосом", AssistantS
                        ("Смени голос на мужской", .male), ("смени мужской голос на женский", .female), ("поменяй голос", .other),
                        ("переключись на другой голос", .other), ("Speak in a male voice", .male), ("switch to a female voice", .female),
                        ("change your voice", .other), ("habla con voz de hombre", .male), ("voz femenina, por favor", .female),
-                       ("换成男声", .male), ("用女声说话", .female), ("换个声音", .other)] {
+                       ("говори другим голосом", .other), ("хочу другой голос", .other), ("Можешь мужским голосом?", .male), ("cambia la voz a femenino", .female),
+                       ("用男生的声音", .male), ("换成男声", .male), ("用女声说话", .female), ("换个声音", .other)] {
     check(AssistantSpeech.voiceWish(phrase) == wish, "voice wish: \(phrase)")
 }
 for other in ["запиши заметку голосом", "мужской голос в ролике", "не говори мужским голосом", "голос", "верни голос", "поставь мужской туалет",

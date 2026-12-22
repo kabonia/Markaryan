@@ -648,7 +648,7 @@ private struct NikaChatContent: View {
                         NikaUserBubble(text: pending, live: model.phase == .listening)
                     }
                     if model.phase == .thinking { NikaThinkingDots() }
-                    if turns.isEmpty, model.phase == .speaking, !voice.caption.isEmpty {
+                    if turns.isEmpty, model.phase == .speaking || model.noConsent && model.phase == .idle, !voice.caption.isEmpty {
                         // Без согласия реплики не копятся — ответ берём из озвучки.
                         NikaAnswer(text: voice.caption)
                     }
