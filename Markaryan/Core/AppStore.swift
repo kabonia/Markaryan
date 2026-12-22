@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import UIKit
 import CryptoKit
+import UserNotifications
 
 /// Резервная копия объекта — один файл «.smetapro» (JSON): объект целиком, его фото, сканы комнат и список покупок.
 /// Открывается на любом iPhone новым объектом (AppStore.importBackup); ничего существующего не перезаписывает.
@@ -540,6 +541,9 @@ extension SmetaProBackup {
         }
         DataDeletionCenter.purge(target, store: self)
         projectWorkspaces.removeAll { $0.id == id }
+        // Напоминания об оплате и доставке удалённого объекта больше не приходят.
+        PaymentReminders.sync(object: id, name: "", stages: [], amounts: [])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["shopping-" + ShoppingListStore.fileName(for: id.uuidString)])
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()
         syncReminders()
@@ -549,7 +553,7 @@ extension SmetaProBackup {
     func objectName(_ id: UUID?) -> String? {
         guard let id, id != Self.looseWorkID else { return nil }
         let name = projectWorkspaces.first { $0.id == id }?.passport.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
 
     /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
@@ -866,7 +870,7 @@ extension SmetaProBackup {
 
     var projectDisplayName: String {
         let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
     /// Город, который выбрал человек (регион цен); nil — не выбран. Для текста на экране: «Город не выбран» + «Выбрать».
     var projectCityOrNil: String? {
@@ -1138,8 +1142,19 @@ extension SmetaProBackup {
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
+        syncPaymentReminders()
+    }
+
+    /// Напоминания об оплате открытого объекта: только по этапам, которые ещё не оплачены.
+    func syncPaymentReminders() {
+        guard inObject, let activeProjectID else { return }
+        let stages = paymentStages.map { stage in
+            var next = stage
+            if paymentPaid(stage) != nil { next.remind = false }
+            return next
+        }
         PaymentReminders.sync(object: activeProjectID, name: projectDisplayName, stages: stages,
-                              amounts: PaymentStage.amounts(stages, total: nextSum ?? 0))
+                              amounts: PaymentStage.amounts(stages, total: paymentContractSum))
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
@@ -1160,6 +1175,7 @@ extension SmetaProBackup {
         } else {
             budgetItems.append(ProjectBudgetItem(id: id, title: String(format: "Оплата по договору: %@".tr, stage.title.tr), actual: value))
         }
+        syncPaymentReminders()
     }
 
     /// Снять отметку оплаты этапа: его трата уходит из бюджета.
@@ -1167,6 +1183,7 @@ extension SmetaProBackup {
         let id = ProjectWorkspace.paymentBudgetID(stage)
         guard budgetItems.contains(where: { $0.id == id }) else { return }
         budgetItems.removeAll { $0.id == id }
+        syncPaymentReminders()
     }
 
     /// Каждый запуск, пока есть что переносить: «Мой бюджет» и работы комнат из UserDefaults этого iPhone — в объекты.
@@ -2006,8 +2023,10 @@ enum StoreFiles {
     }
 
     static func read(_ key: String) -> Data? {
+        // Есть и в UserDefaults, и файлом — значит, последняя запись в файл не удалась (удачная стирает эту копию): новее она.
+        if let newer = UserDefaults.standard.data(forKey: key) { return newer }
         if let folder, let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".json")) { return data }
-        return UserDefaults.standard.data(forKey: key)
+        return nil
     }
 
     @discardableResult

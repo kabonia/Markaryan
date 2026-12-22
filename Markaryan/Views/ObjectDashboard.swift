@@ -532,7 +532,7 @@ struct ObjectVoiceCard: View {
     var body: some View {
         Button { Haptics.tap(); AssistantBus.shared.listen() } label: {
             HStack(spacing: 14) {
-                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 54, height: 54)
                     .background(Theme.accentGradient, in: Circle())
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))

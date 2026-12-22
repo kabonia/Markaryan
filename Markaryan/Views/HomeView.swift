@@ -1507,6 +1507,7 @@ struct ProjectBudgetTrackerView: View {
         }
     }
 
+    /// Целые рубли: разделители групп («12,500», «12.500» в английском и испанском) — не дробная часть; не больше 12 цифр.
     /// Whole rubles only: avoids the broken decimal-comma editing of the previous version.
     private func budgetField(_ title: String, id: String, keyPath: WritableKeyPath<ProjectBudgetItem, Double>) -> some View {
         TextField(title, text: Binding(
@@ -1516,7 +1517,7 @@ struct ProjectBudgetTrackerView: View {
             },
             set: { text in
                 guard let index = store.budgetItems.firstIndex(where: { $0.id == id }) else { return }
-                store.budgetItems[index][keyPath: keyPath] = Double((text.components(separatedBy: CharacterSet(charactersIn: ",.")).first ?? text).filter(\.isNumber)) ?? 0
+                store.budgetItems[index][keyPath: keyPath] = Double(String(text.filter { $0.isASCII && $0.isNumber }.prefix(12))) ?? 0
             }))
             .keyboardType(.numberPad)
             .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

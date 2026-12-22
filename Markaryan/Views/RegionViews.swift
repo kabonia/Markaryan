@@ -163,7 +163,7 @@ struct RegionPickerView: View {
             HStack(spacing: 12) {
                 Text(String(region.city.prefix(1)).uppercased())
                     .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(selected ? .white : Theme.inkSecondary)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
                     .frame(width: 34, height: 34)
                     .background(selected ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised),
                                 in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -199,7 +199,7 @@ struct RegionChip: View {
         Button { store.showRegionPicker = true } label: {
             HStack(spacing: 10) {
                 GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 30)
-                Text(store.userRegion.map { "Цены для: \($0.city)" } ?? "Выберите город для цен")
+                Text(store.userRegion.map { String(format: "Цены для: %@".tr, $0.city) } ?? "Выберите город для цен")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 if store.regionDetecting { ProgressView().controlSize(.small).tint(Theme.accent) }
@@ -224,16 +224,17 @@ struct PriceSourceNote: View {
         case "city", "region", "nearby", "national":
             let place: String
             switch book.coverage ?? "" {
-            case "region": place = "по региону \(book.city ?? "")"
-            case "nearby": place = "по ближайшему городу \(book.city ?? "")" + (book.distanceKm.map { " (\(Int($0)) км)" } ?? "")
-            case "national": place = "средние по России"
-            default: place = "для города \(book.city ?? "")"
+            case "region": place = String(format: "по региону %@".tr, book.city ?? "")
+            case "nearby": place = String(format: "по ближайшему городу %@".tr, book.city ?? "") + (book.distanceKm.map { " (" + String(format: "%lld км".tr, Int($0)) + ")" } ?? "")
+            case "national": place = "средние по России".tr
+            default: place = String(format: "для города %@".tr, book.city ?? "")
             }
-            return "Рыночные цены \(place) от \(date): \(book.marketLineCount) из \(book.lines.count) позиций. Медиана предложений магазинов, маркетплейсов и мастеров, завышенные, заниженные и фейковые объявления отсечены. Позиции без рыночных данных отмечены «ориентир»."
+            return String(format: "Рыночные цены %@ от %@. Позиций с рынком: %lld из %lld. Медиана предложений магазинов, маркетплейсов и мастеров, завышенные, заниженные и фейковые объявления отсечены. Позиции без рыночных данных отмечены «ориентир».".tr,
+                          place, date, book.marketLineCount, book.lines.count)
         case "import":
             return String(localized: "Цены из загруженного файла прайса от \(date).")
         default:
-            return "Рыночные цены для вашего города ещё не собраны. Смета посчитана по базовым ориентирам, это предварительная оценка."
+            return "Рыночные цены для вашего города ещё не собраны. Смета посчитана по базовым ориентирам, это предварительная оценка.".tr
         }
     }
 
@@ -264,7 +265,7 @@ struct PartnerOfferSection: View {
                 }.buttonStyle(PremiumPressStyle())
             } else if !partners.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("ПОДРЯДЧИКИ · \((store.userRegion?.city ?? "").uppercased())")
+                    Text(verbatim: "Подрядчики".tr.uppercased() + " · " + (store.userRegion?.city ?? "").uppercased())
                         .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.muted)
                     Text("Сравните рыночную оценку с ценой подрядчика: отправьте ему расчёт.")
                         .font(.caption).foregroundStyle(Theme.muted)

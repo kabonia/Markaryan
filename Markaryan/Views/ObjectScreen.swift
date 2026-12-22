@@ -32,7 +32,7 @@ struct MaketRouteScreen: View {
         switch route {
         case .tasks: ProjectTasksView()
         case .shopping: ShoppingListView()
-        case .team: ScrollView { ObjectTeamCard().padding(20) }.background { MeshBackground() }
+        case .team: ScrollView { VStack(spacing: 12) { ObjectTeamCard(); ObjectShareCard() }.padding(20) }.background { MeshBackground() }
         case .project: ProjectsTabView()
         case .media: ObjectMediaView()
         case .export: ExportSendSheet(planID: nil)

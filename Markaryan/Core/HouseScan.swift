@@ -1001,6 +1001,7 @@ struct HouseScanUploader {
         var rounds = 0
         while true {
             try await sendParts(remote, zip: zip, size: size, progress: progress)
+            guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
             do {
                 let final = try await call(request("v1/ai/house/scans/\(remote.id)/complete", method: "POST"), body: Data("{}".utf8))
                 state.status = final.status
@@ -1040,6 +1041,8 @@ struct HouseScanUploader {
         defer { try? handle.close() }
         var done = Set(remote.received)
         for part in 0..<remote.parts where !done.contains(part) {
+            // Согласие отозвали посреди загрузки — остальные кадры не уходят.
+            guard await AIConsent.shared.isGranted else { throw AIConsentDeclined() }
             try handle.seek(toOffset: UInt64(part * remote.partBytes))
             let chunk = try handle.read(upToCount: remote.partBytes) ?? Data()
             var put = request("v1/ai/house/scans/\(remote.id)/parts/\(part)", method: "PUT")

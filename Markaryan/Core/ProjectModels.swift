@@ -180,7 +180,7 @@ struct ProjectWorkspace: Codable, Identifiable {
     var displayName: String {
         let name = passport.name.trimmingCharacters(in: .whitespacesAndNewlines)
         // Имя по умолчанию хранится по‑русски — показываем на языке интерфейса.
-        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : name
+        return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
     var progress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
@@ -933,7 +933,31 @@ extension ProjectWorkspace {
             }
         case .full, .restore:
             out.diary = diary.map { DiaryEntry(date: $0.date, text: $0.text) }
-            out.projectPhotos = projectPhotos.compactMap(photo)
+            // У копии свои id комнат и фото: замечания, акты, отчёты и чеки ссылаются на них — переводим на новые.
+            func room(_ id: UUID?) -> UUID? { id.flatMap { planIDs[$0.uuidString] }.flatMap { UUID(uuidString: $0) } }
+            var photoIDs: [UUID: UUID] = [:]
+            out.projectPhotos = projectPhotos.compactMap { original in
+                guard var clone = photo(original) else { return nil }
+                photoIDs[original.id] = clone.id
+                clone.roomID = room(original.roomID)
+                clone.wall = clone.roomID == nil ? nil : original.wall
+                clone.hidden = original.hidden
+                return clone
+            }
+            if var book = works {
+                for index in book.remarks.indices {
+                    book.remarks[index].roomID = room(book.remarks[index].roomID)
+                    book.remarks[index].beforePhoto = book.remarks[index].beforePhoto.flatMap { photoIDs[$0] }
+                    book.remarks[index].afterPhoto = book.remarks[index].afterPhoto.flatMap { photoIDs[$0] }
+                }
+                for index in book.reports.indices { book.reports[index].photos = book.reports[index].photos.compactMap { photoIDs[$0] } }
+                for index in book.acts.indices { book.acts[index].roomID = room(book.acts[index].roomID) }
+                out.works = book
+            }
+            if var book = money {
+                for index in book.receipts.indices { book.receipts[index].photoID = book.receipts[index].photoID.flatMap { photoIDs[$0] } }
+                out.money = book
+            }
         }
         return out
     }

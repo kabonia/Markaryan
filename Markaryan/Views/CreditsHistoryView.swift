@@ -172,7 +172,15 @@ struct CreditsHistoryView: View {
             SectionHeader("Идёт сейчас")
             VStack(spacing: 10) {
                 ForEach(running) { item in
-                    RunningTaskRow(item: item) { tasks.open(item.id) }
+                    RunningTaskRow(item: item) {
+                        // На iPhone Профиль — лист: он закрывается, и только потом открывается экран задачи.
+                        guard UIDevice.current.userInterfaceIdiom == .phone, store.tab == 4 else { tasks.open(item.id); return }
+                        store.tab = 0
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(600))
+                            tasks.open(item.id)
+                        }
+                    }
                 }
             }
         }
@@ -182,7 +190,8 @@ struct CreditsHistoryView: View {
         let shown = billing.history.filter { filter.matches($0) }
         let actions = filter.showsAIActions ? aiLog.entries : []
         if shown.isEmpty && actions.isEmpty {
-            emptyState
+            // Под фильтр среди загруженного ничего нет, а на сервере есть ещё — догружаем: «пусто» может быть неправдой.
+            emptyState.task(id: billing.historyNext) { if billing.historyNext != nil { await billing.loadMoreHistory() } }
         } else {
             // Сервер отдал не всё — действия ИИ старше последней загруженной операции подождут её дня.
             let loadedUntil = billing.historyNext != nil ? billing.history.last?.date : nil

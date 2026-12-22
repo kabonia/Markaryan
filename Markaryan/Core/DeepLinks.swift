@@ -433,13 +433,17 @@ enum SiriText {
     func perform(_ link: DeepLink, store: AppStore) {
         // Поверх может быть открыт лист «Помощник поддержки» — убираем, чтобы новый экран не упёрся в чужой лист.
         if HelperCenter.shared.isOpen { HelperCenter.shared.isOpen = false }
+        // Профиль на iPhone — тоже лист: пока он открыт, скан и студия не покажутся. Закрываем и ждём чуть дольше.
+        let profileOpen = UIDevice.current.userInterfaceIdiom == .phone && store.tab == 4
+        if profileOpen { store.tab = 0 }
+        let wait = profileOpen ? 0.6 : 0.35
         store.track("deeplink_" + link.name)
         switch link {
         case .voice:
             // Только голос: помощник открывается поверх и сразу слушает.
-            later { AssistantBus.shared.listen() }
+            later(wait) { AssistantBus.shared.listen() }
         case .scan(let kind):
-            later {
+            later(wait) {
                 switch kind {
                 case .room: store.showRoomScan = true
                 case .house: store.showHouseScan = true
@@ -447,16 +451,15 @@ enum SiriText {
                 }
             }
         case .estimate:
-            // «Деньги» открываются на смете, а не на последнем разделе (ключ раздела — MoneyHubView).
-            UserDefaults.standard.set("estimate", forKey: "moneyHub.section")
-            store.tab = 1
+            // «Деньги» открываются на смете, а не на обзоре.
+            MoneyHubSection.estimate.open(in: store)
         case .design: store.tab = 2
         case .home: store.tab = 0
         case .project(let id):
             if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
             store.tab = 3
         case .demo:
-            later { AssistantBus.shared.openStudio(demo: true) }
+            later(wait) { AssistantBus.shared.openStudio(demo: true) }
         case .shopping:
             openFeature("purchase", store: store)
         case .feature(let id):

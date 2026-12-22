@@ -175,10 +175,16 @@ struct ProjectDeletionPreview: Identifiable {
         case .docEstimate(let id, _):
             DocEstimateCenter.shared.delete(id)
         case .houseScan(let id, let result):
-            archiveHouseScan(id: id, result: result, title: "Макет дома снаружи", projectName: nil)
-            for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
             DataLedger.hide(.houseScan, key: id)
             ObjectLinks.shared.unlink(.houseScan, id: id)
+            Task {
+                if await secureHouseScan(id: id, known: result, title: "Макет дома снаружи", projectName: nil) {
+                    for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
+                } else {
+                    DataLedger.unhide(.houseScan, key: id)
+                }
+                announce()
+            }
         case .calculation(let id):
             store.calculations.removeAll { $0.id == id }
             ObjectLinks.shared.unlink(.calculation, id: id.uuidString)
@@ -210,24 +216,37 @@ struct ProjectDeletionPreview: Identifiable {
     }
 
     /// Обмеры дома удалённого объекта: сразу скрыть из списков, затем забрать с сервера макет (размеры и 3D‑модель)
-    /// в «Оплаченные» и убрать скачанную модель с iPhone. Без сети — в архив уходит то, что уже скачано.
+    /// в «Оплаченные» и убрать скачанную модель с iPhone. Без сети и без скачанной модели обмер возвращается в списки:
+    /// оплаченное не пропадает.
     private static func archiveAndHideHouseScans(_ scans: [DeletionTarget], projectName: String) {
         guard !scans.isEmpty else { return }
         for scan in scans { DataLedger.hide(.houseScan, key: scan.key) }
         Task {
-            let uploader = HouseScanUploader()
             for scan in scans {
-                var result: HouseResult?
-                if let uploader, let remote = try? await uploader.status(scan.key) {
-                    result = remote.result
-                    if remote.hasModel { _ = try? await uploader.model(scan.key) }
+                if await secureHouseScan(id: scan.key, known: nil, title: scan.title, projectName: projectName) {
+                    for path in scan.paths { try? FileManager.default.removeItem(at: path) }
+                } else {
+                    DataLedger.unhide(.houseScan, key: scan.key)
                 }
-                archiveHouseScan(id: scan.key, result: result, title: scan.title, projectName: projectName)
-                for path in scan.paths { try? FileManager.default.removeItem(at: path) }
                 DataLedger.forget(.houseScan, key: scan.key)
             }
             announce()
         }
+    }
+
+    /// Забрать оплаченный обмер с сервера (размеры и 3D‑модель) в «Оплаченные». false — нет связи, а на iPhone модели нет:
+    /// удалять нельзя, иначе оплаченное пропало бы.
+    private static func secureHouseScan(id: String, known: HouseResult?, title: String, projectName: String?) async -> Bool {
+        var result = known
+        var complete = false
+        if let uploader = HouseScanUploader(), let remote = try? await uploader.status(id) {
+            result = remote.result ?? known
+            complete = !remote.hasModel
+            if remote.hasModel, (try? await uploader.model(id)) != nil { complete = true }
+        }
+        guard complete || !UserDataPaths.paidFiles(.houseScan, key: id).isEmpty else { return false }
+        archiveHouseScan(id: id, result: result, title: title, projectName: projectName)
+        return true
     }
 
     /// Экранам — перечитать (главная, «Недавние», «Мои файлы», «Оплаченные»).

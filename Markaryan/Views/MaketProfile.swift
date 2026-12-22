@@ -115,7 +115,7 @@ struct MaketProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
-                    Text(initials).font(.title2.weight(.bold)).foregroundStyle(.white)
+                    Text(initials).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 64, height: 64).background(Theme.accent, in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -162,21 +162,21 @@ struct MaketProfileView: View {
         let design = MaketPrice.credits(.photoDesign) ?? 0
         return HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("КРЕДИТЫ").font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(.white.opacity(0.85))
+                Text("КРЕДИТЫ").font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Theme.onAccent.opacity(0.85))
                 Group {
                     if let credits { MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" } } else { Text(verbatim: "—") }
                 }
-                .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
+                .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.onAccent)
                 if let credits, design > 0 {
-                    Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(.white.opacity(0.85))
+                    Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(Theme.onAccent.opacity(0.85))
                 } else {
-                    Text("нужны только для ИИ: дизайн, рендер, смета по файлам").font(.caption).foregroundStyle(.white.opacity(0.85))
+                    Text("нужны только для ИИ: дизайн, рендер, смета по файлам").font(.caption).foregroundStyle(Theme.onAccent.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
             NavigationLink { MaketCreditsView() } label: {
-                Text("Пополнить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                Text("Пополнить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperAccent)
                     .padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: Capsule())
             }
         }
@@ -287,7 +287,14 @@ struct MaketCreditsView: View {
                 .padding(12)
                 .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 header("Пополнить", "оплата через App Store")
-                if packs.isEmpty {
+                if packs.isEmpty, billing.offersState != .loading {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Пакеты не загрузились: нет связи или App Store не ответил.").font(.subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button { Task { await billing.retryOffers() } } label: { SecondaryActionLabel(title: "Повторить", icon: "arrow.clockwise") }
+                            .buttonStyle(PremiumPressStyle())
+                    }
+                } else if packs.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 112, radius: 18) }
                     }
@@ -629,7 +636,12 @@ struct MaketNotificationsView: View {
                         }
                         Spacer()
                         Toggle("", isOn: Binding(get: { states[kind] ?? NotifyPrefs.isOn(kind) },
-                                                 set: { value in states[kind] = value; NotifyPrefs.set(kind, value); Haptics.selection() }))
+                                                 set: { value in
+                                                     states[kind] = value
+                                                     NotifyPrefs.set(kind, value)
+                                                     if kind == .payments { if value { store.syncPaymentReminders() } else { PaymentReminders.cancelAll() } }
+                                                     Haptics.selection()
+                                                 }))
                             .labelsHidden().tint(Theme.accent)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
@@ -703,7 +715,8 @@ enum AccountData {
     static func wipeIfPending() {
         guard UserDefaults.standard.bool(forKey: wipeKey) else { return }
         let fm = FileManager.default
-        for folder in folders + [fm.urls(for: .cachesDirectory, in: .userDomainMask).first].compactMap({ $0 }) {
+        // И временная папка: там остаются выгрузки «Выгрузить всё», PDF и снимки.
+        for folder in folders + [fm.urls(for: .cachesDirectory, in: .userDomainMask).first, fm.temporaryDirectory].compactMap({ $0 }) {
             for item in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: item) }
         }
         for kind in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassKey] {

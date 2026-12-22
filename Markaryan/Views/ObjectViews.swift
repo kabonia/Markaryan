@@ -81,7 +81,7 @@ struct SaveToObjectButton: View {
     var body: some View {
         let current = links.object(of: kind, id: id)
         Button { picking = true } label: {
-            SecondaryActionLabel(title: store.objectName(current).map { "В объекте «\($0)»" } ?? "Сохранить в объект", icon: current == nil ? "folder.badge.plus" : "folder.fill")
+            SecondaryActionLabel(title: store.objectName(current).map { String(format: "В объекте «%@»".tr, $0) } ?? "Сохранить в объект", icon: current == nil ? "folder.badge.plus" : "folder.fill")
         }
         .buttonStyle(PremiumPressStyle())
         .sheet(isPresented: $picking) {
@@ -147,6 +147,7 @@ struct ObjectLinkedItems: View {
     @ObservedObject private var links = ObjectLinks.shared
     @State private var openedScan: HouseScanUploader.Remote?
     @State private var loadingScan = false
+    @State private var scanProblem: String?
 
     var body: some View {
         if let object = store.activeProjectID, store.inObject, links.count(in: object) > 0 {
@@ -160,6 +161,9 @@ struct ObjectLinkedItems: View {
                     }
                 }
             }
+            .alert("Обмер не открылся", isPresented: Binding(get: { scanProblem != nil }, set: { if !$0 { scanProblem = nil } })) {
+                Button("Понятно", role: .cancel) {}
+            } message: { Text(verbatim: scanProblem ?? "") }
             .sheet(item: $openedScan) { scan in
                 NavigationStack {
                     HouseResultView(scan: scan)
@@ -178,7 +182,7 @@ struct ObjectLinkedItems: View {
                     NavigationLink { SavedCalculationView(item: calc) } label: { label }
                 } else { label }
             case .houseScan:
-                Button { Task { await openScan(item.itemID) } } label: { label }
+                Button { Task { await openScan(item.itemID) } } label: { label.overlay(alignment: .trailing) { if loadingScan { ProgressView().padding(.trailing, 40) } } }
             case .docEstimate:
                 NavigationLink { DocEstimateResultLoader(id: item.itemID) } label: { label }
             case .picture:
@@ -198,8 +202,22 @@ struct ObjectLinkedItems: View {
     }
 
     private func openScan(_ id: String) async {
-        guard let uploader = HouseScanUploader(), let list = try? await uploader.list() else { return }
-        openedScan = list.first { $0.id == id && $0.result != nil }
+        guard !loadingScan else { return }
+        loadingScan = true
+        defer { loadingScan = false }
+        guard let uploader = HouseScanUploader(), let list = try? await uploader.list() else {
+            scanProblem = "Обмер хранится на сервере, а связи нет. Проверьте интернет и нажмите ещё раз.".tr
+            return
+        }
+        guard let scan = list.first(where: { $0.id == id }) else {
+            scanProblem = "Этого обмера на сервере больше нет. Убрать его из объекта — долгое нажатие.".tr
+            return
+        }
+        guard scan.result != nil else {
+            scanProblem = "Макет дома ещё не готов — откройте чуть позже.".tr
+            return
+        }
+        openedScan = scan
     }
 }
 
@@ -229,7 +247,7 @@ struct SavePictureToObjectButton: View {
 
     var body: some View {
         Button { picking = true } label: {
-            SecondaryActionLabel(title: savedTo.map { "Сохранено в «\($0)»" } ?? "Сохранить картинку в объект", icon: savedTo == nil ? "folder.badge.plus" : "checkmark")
+            SecondaryActionLabel(title: savedTo.map { String(format: "Сохранено в «%@»".tr, $0) } ?? "Сохранить картинку в объект", icon: savedTo == nil ? "folder.badge.plus" : "checkmark")
         }
         .buttonStyle(PremiumPressStyle())
         .sheet(isPresented: $picking) {

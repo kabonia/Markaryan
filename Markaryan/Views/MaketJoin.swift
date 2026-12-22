@@ -17,7 +17,7 @@ struct MaketJoinByCodeSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Открыть по коду").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                Text("Войдёте в чужой объект: увидите план, работы и фото и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его даёт хозяин в разделе «Доступ» на объекте.")
+                Text("Войдёте в чужой объект: увидите план, работы и фото и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его даёт хозяин: «Работы» → «Команда» → «Совместный доступ».")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -55,7 +55,7 @@ struct MaketJoinByCodeSheet: View {
                     .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Что вам будет видно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Роль задаёт хозяин: семья видит всё, прораб — работы, приёмку и фото, без бюджета.")
+                    Text("Комнаты, работы, смета и бюджет объекта. Правки одного видят все участники, фото остаются у каждого в телефоне.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }

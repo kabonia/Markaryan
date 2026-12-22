@@ -504,7 +504,7 @@ struct SupportTicketView: View {
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                 Button { Task { await send() } } label: {
                     if sending { ProgressView().frame(width: 40, height: 40) } else {
-                        Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(Color.white)
+                        Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .frame(width: 40, height: 40).background(Theme.accentGradient, in: Circle())
                     }
                 }
