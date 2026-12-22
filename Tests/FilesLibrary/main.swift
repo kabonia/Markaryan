@@ -128,7 +128,7 @@ input.design = { room, style in "Дизайн по фото · " + room + (style
 /// Отпечаток для теста: одинаковое содержимое (без «*» — следов повторного сжатия) — одинаковая картинка.
 var decoded: [String: Int] = [:]
 func mark(_ url: URL) -> PictureMark? {
-    decoded[url.lastPathComponent, default: 0] += 1
+    decoded[url.path, default: 0] += 1
     guard let data = try? Data(contentsOf: url), var word = String(data: data, encoding: .utf8) else { return nil }
     let noise = word.filter { $0 == "*" }.count
     word.removeAll { $0 == "*" }

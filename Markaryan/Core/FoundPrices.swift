@@ -31,6 +31,13 @@ struct PriceAsk: Codable, Hashable {
         }
     }
 
+    /// Позиция из тела запроса, который уже ушёл.
+    init?(request item: [String: Any]) {
+        guard let name = item["name"] as? String, !name.isEmpty else { return nil }
+        let quantity = item["quantity"] as? Double ?? (item["quantity"] as? NSNumber)?.doubleValue ?? 0
+        self.init(name: name, kind: item["kind"] as? String ?? "material", unit: item["unit"] as? String ?? "", quantity: quantity)
+    }
+
     /// Материалы расчёта: «Плитка: Мешки клея» — без названия калькулятора поиск не поймёт, о чём речь.
     static func calculator(_ kind: CalculationKind, _ result: CalculationResult) -> [PriceAsk] {
         result.purchasableLines(for: kind).map {
@@ -198,6 +205,12 @@ struct MaterialPriceRecord: SavedRecord, Hashable {
 
     init(calculator kind: CalculationKind, prices: FoundPrices) {
         self.init(id: Self.owner(calculator: kind), title: kind.title, calculator: kind.rawValue, prices: prices)
+    }
+
+    /// Новая запись по номеру хозяина: калькулятор узнаём, название комнаты знает сама комната.
+    init(owner id: UUID, city: String) {
+        let kind = CalculationKind.allCases.first { Self.owner(calculator: $0) == id }
+        self.init(id: id, title: kind?.title ?? "", calculator: kind?.rawValue, prices: FoundPrices(city: city))
     }
 
     /// Номер записи калькулятора: у одного вида — всегда один и тот же.

@@ -1829,16 +1829,9 @@ extension SmetaProBackup {
     /// Returns centres in 0…1 image coordinates; the user then corrects them by tapping.
     /// - Parameter object: what to count, or nil to let the AI recognise the material itself.
     /// `requestKey` — ключ этого счёта: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.
-    func countObjectsOnPhoto(_ image: UIImage, object: String?, requestKey: String? = nil) async throws -> (points: [CGPoint], note: String, kind: String, name: String) {
+    func countObjectsOnPhoto(_ image: UIImage, object: String?, requestKey: String? = nil) async throws -> CountAnswer {
         guard var claude = claudeClient else { throw ClaudeError.api("ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist.") }
         if var server = claude as? ServerAIClient { server.requestKey = requestKey; claude = server }
-        struct Result: Decodable {
-            struct Point: Decodable { let x: Double; let y: Double }
-            let points: [Lossy<Point>]
-            let note: String?
-            let kind: String?
-            let objectName: String?
-        }
         let target = object ?? "сначала сам определи, что изображено (арматура, трубы, доски, брус или другие предметы — гайки, болты, кирпичи, мешки и т.п.), и считай именно эти предметы"
         let system = """
         Ты точно считаешь предметы на фото. Что считать: \(target).
@@ -1856,13 +1849,10 @@ extension SmetaProBackup {
           "note":{"type":"string"}},"required":["kind","objectName","points","note"]}
         """#.utf8))) as? [String: Any] ?? [:]
         let data = try await claude.structured(system: system, turns: [ClaudeTurn(role: .user, text: "Посчитай торцы на фото и верни центр каждого.", image: image)], toolName: "count_result", toolDescription: "Центры всех найденных торцов", schema: schema, maxTokens: 16000)
-        let result = try JSONDecoder().decode(Result.self, from: data)
+        let answer = try JSONDecoder().decode(CountAnswer.self, from: data)
         track("photo_count")
         registerMeaningfulAction()
-        let points = result.points.compactMap(\.value)
-            .filter { (0...1000).contains($0.x) && (0...1000).contains($0.y) }
-            .map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
-        return (points, result.note ?? "", result.kind ?? "other", result.objectName ?? "")
+        return answer
     }
 
     // MARK: Analytics (anonymous)

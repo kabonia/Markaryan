@@ -83,6 +83,17 @@ extension SavedResults {
         UIImage(contentsOfFile: file(name, kind, id).path)
     }
 
+    /// Ответ, который ждать уже некому (`deliver`), — и номер вещи в «Моих файлах», чтобы её открыть. Комнату успели
+    /// удалить — цены её материалов сразу уходят в «Оплаченные».
+    @MainActor static func take(_ answer: Data, request ref: String, body: [String: Any], store: AppStore) -> String? {
+        guard let saved = deliver(answer, request: ref, body: body) else { return nil }
+        if saved.kind == .prices, let record = load(MaterialPriceRecord.self, saved.id), record.calculator == nil, store.planInAnyObject(saved.id) == nil {
+            remove(.prices, saved.id, title: saved.kind.title.tr)
+            return nil
+        }
+        return FileEntry.id(.savedResult, saved.kind.key(saved.id))
+    }
+
     /// Сигнал об изменениях этого вида: сохранили, удалили по одному или вместе с объектом.
     static func watch(_ kind: SavedResultKind, _ changed: @escaping @MainActor () -> Void) -> NSObjectProtocol {
         NotificationCenter.default.addObserver(forName: SavedResults.changed, object: nil, queue: .main) { note in
@@ -296,8 +307,7 @@ extension PriceAsk {
         search(plan.id, PriceAsk.room(groups), city: city, refresh: refresh) { [self] prices in
             let record = MaterialPriceRecord(id: plan.id, title: plan.name, prices: prices)
             keep(record)
-            let rooms = store.floorPlans + store.projectWorkspaces.flatMap(\.floorPlans)
-            guard !rooms.contains(where: { $0.id == plan.id }) else { return }
+            guard store.planInAnyObject(plan.id) == nil else { return }
             // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
             SavedResults.remove(.prices, plan.id, title: SavedResultKind.prices.title.tr + " · " + record.title)
             records[plan.id] = nil
@@ -409,13 +419,7 @@ extension PriceAsk {
             let data = try await client.structured(system: PhotoRoomReading.system, turns: turns, toolName: "room_size", toolDescription: "Размеры комнаты по фото",
                                                    schema: PhotoRoomReading.schema, maxTokens: 2000)
             let answer = try JSONDecoder().decode(PhotoRoomReading.self, from: data)
-            update(id) { record in
-                record.reading = answer
-                record.length = CalculationEngine.format((answer.length * 10).rounded() / 10)
-                record.width = CalculationEngine.format((answer.width * 10).rounded() / 10)
-                record.height = CalculationEngine.format((answer.height * 100).rounded() / 100)
-                if let room = answer.room, !room.isEmpty { record.name = room.prefix(1).uppercased() + room.dropFirst() }
-            }
+            update(id) { $0.fill(answer) }
             Haptics.success()
         } catch {
             failures[id] = SavedFailure(error)

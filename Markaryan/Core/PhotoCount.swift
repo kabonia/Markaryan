@@ -63,6 +63,33 @@ enum CountMarks {
     }
 }
 
+/// Ответ ИИ на один снимок. Точки приходят в тысячных долях снимка от левого верхнего угла.
+struct CountAnswer: Decodable {
+    var points: [CGPoint]
+    var note: String
+    /// CountMaterial.rawValue.
+    var kind: String
+    var name: String
+
+    private struct Point: Decodable { let x: Double; let y: Double }
+    private struct Soft: Decodable {
+        let point: Point?
+        init(from decoder: Decoder) throws { point = try? Point(from: decoder) }
+    }
+    private enum CodingKeys: String, CodingKey { case points, note, kind, objectName }
+
+    /// Одна кривая точка не стоит всего оплаченного счёта.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        points = try c.decode([Soft].self, forKey: .points).compactMap(\.point)
+            .filter { (0...1000).contains($0.x) && (0...1000).contains($0.y) }
+            .map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        kind = (try? c.decode(String.self, forKey: .kind)) ?? CountMaterial.other.rawValue
+        name = (try? c.decode(String.self, forKey: .objectName)) ?? ""
+    }
+}
+
 struct PhotoCountRecord: SavedRecord, Hashable {
     static let savedKind = SavedResultKind.count
 
@@ -176,6 +203,18 @@ struct PhotoCountRecord: SavedRecord, Hashable {
 
     /// Ключ платного счёта снимка: повтор с ним сервер отдаёт без второй оплаты.
     func requestKey(_ part: Part) -> String { [SavedResults.request(.count, id), part.id.uuidString, String(part.run)].joined(separator: ":") }
+
+    /// Дописать ответ на снимок; у первого — и что это за предметы.
+    mutating func apply(_ answer: CountAnswer, to part: UUID) {
+        guard let index = parts.firstIndex(where: { $0.id == part }) else { return }
+        parts[index].marks = CountMarks.pack(answer.points)
+        parts[index].counted = true
+        parts[index].note = answer.note
+        guard autoDetect, detectedName.isEmpty else { return }
+        material = (CountMaterial(rawValue: answer.kind) ?? .other).rawValue
+        detectedName = answer.name
+        if countMaterial == .other { customObject = answer.name }
+    }
 
     // MARK: Итог
 

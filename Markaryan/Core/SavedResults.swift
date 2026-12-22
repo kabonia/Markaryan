@@ -139,6 +139,52 @@ enum SavedResults {
     }
 }
 
+// MARK: - Ответ без экрана
+
+extension SavedResults {
+    /// Ответ пришёл, когда экрана уже не было (приложение закрывали): дописать его в запись — без нового запроса и второй
+    /// оплаты. `request` — ключ, с которым запрос ушёл; `body` — его тело: у поиска цен там позиции; `answer` — то, что
+    /// просил экран. nil — ключ не наш, записи уже нет или ответ не читается.
+    static func deliver(_ answer: Data, request ref: String, body: [String: Any] = [:]) -> (kind: SavedResultKind, id: UUID)? {
+        guard let target = owner(ofRequest: ref) else { return nil }
+        func read<Answer: Decodable>(_ type: Answer.Type) -> Answer? { try? decoder().decode(type, from: answer) }
+        /// Найденные цены вместе с тем, о чём спрашивали: строки ответа идут в порядке запроса.
+        func prices() -> (asks: [PriceAsk], found: MarketEstimate)? {
+            let asks = (body["items"] as? [[String: Any]] ?? []).compactMap(PriceAsk.init(request:))
+            guard !asks.isEmpty, let found = read(MarketEstimate.self) else { return nil }
+            return (asks, found)
+        }
+        let saved: Bool
+        switch target.kind {
+        case .quote:
+            guard var record = load(QuoteCheckRecord.self, target.id) else { return nil }
+            if ref == record.readKey {
+                guard let reading = read(QuoteReading.self), !reading.lines.isEmpty else { return nil }
+                record.reading = reading
+            } else {
+                guard let prices = prices() else { return nil }
+                record.merge(prices.asks, prices.found)
+            }
+            saved = save(record)
+        case .count:
+            guard var record = load(PhotoCountRecord.self, target.id), let answer = read(CountAnswer.self),
+                  let part = record.parts.first(where: { record.requestKey($0) == ref }) else { return nil }
+            record.apply(answer, to: part.id)
+            saved = save(record)
+        case .sizes:
+            guard var record = load(RoomSizesRecord.self, target.id), let answer = read(PhotoRoomReading.self) else { return nil }
+            record.fill(answer)
+            saved = save(record)
+        case .prices:
+            guard let prices = prices() else { return nil }
+            var record = load(MaterialPriceRecord.self, target.id) ?? MaterialPriceRecord(owner: target.id, city: prices.found.city)
+            record.prices.merge(prices.asks, prices.found.items, city: prices.found.city)
+            saved = save(record)
+        }
+        return saved ? target : nil
+    }
+}
+
 /// Сохранённый результат по его файлу — для «Оплаченных»: там известен только JSON.
 enum SavedResult {
     case quote(QuoteCheckRecord)
@@ -319,7 +365,16 @@ struct RoomSizesRecord: SavedRecord, Hashable {
     /// Ключ платного запроса: повтор после обрыва связи сервер отдаёт без второй оплаты.
     var requestKey: String { SavedResults.request(.sizes, id) }
 
-    /// Что посчитали: «Кухня · 4,2 × 3 м».
+    /// Ответ ИИ — в поля: дальше их правит человек.
+    mutating func fill(_ answer: PhotoRoomReading) {
+        reading = answer
+        length = CalculationEngine.format((answer.length * 10).rounded() / 10)
+        width = CalculationEngine.format((answer.width * 10).rounded() / 10)
+        height = CalculationEngine.format((answer.height * 100).rounded() / 100)
+        if let room = answer.room, !room.isEmpty { name = room.prefix(1).uppercased() + room.dropFirst() }
+    }
+
+    /// Что посчитали: «4,2 × 3 м».
     func headline(_ text: ResultText) -> String {
         guard !isDraft else { return text.tr("Размеры ещё не оценили") }
         return [length, width].joined(separator: " × ") + " " + text.tr("м")

@@ -292,6 +292,53 @@ check(RoomSizesRecord.all().map { $0.headline(text) } == ["4,2 × 3 м", "5 × 4
 SavedResults.erase(.sizes, measured.id)
 check(!SavedResults.exists(.sizes, measured.id) && DataLedger.project(of: .savedResult, key: SavedResultKind.sizes.key(measured.id)) == nil && PaidArchive.list().isEmpty, "a room was made of it — gone without the archive")
 
+// MARK: Ответ пришёл без экрана (приложение закрывали): ложится в свою запись, лишнего не создаёт
+
+func deliver(_ json: String, _ ref: String, _ body: String = "{}") -> UUID? {
+    let body = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any] ?? [:]
+    return SavedResults.deliver(Data(json.utf8), request: ref, body: body)?.id
+}
+do {
+    let mine = QuoteCheckRecord(createdAt: may, object: object, pages: ["0.jpg"])
+    SavedResults.save(mine)
+    let lines = #"{"contractor":"ИП Петров","lines":[{"name":"Плитка","kind":"work","unit":"м²","quantity":"10","price":"1 500 ₽"}],"possiblyMissing":[]}"#
+    check(deliver(#"{"lines":[]}"#, mine.readKey) == nil && deliver("сломано", mine.readKey) == nil && SavedResults.load(QuoteCheckRecord.self, mine.id)?.isDraft == true, "an empty or broken answer changes nothing")
+    check(deliver(lines, mine.readKey) == mine.id && SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome == .unchecked && SavedResults.isSaved(.quote, mine.id), "quote is read")
+    let ref = FoundPrices.requestKey(mine.readKey, city: "Сочи", asks: [ask("Плитка", "м²", 10)], after: nil)
+    let market = #"{"city":"Сочи","updatedAt":"","items":[{"name":"Плитка","kind":"work","typical":1000,"low":900,"high":1100}]}"#
+    check(deliver(market, ref) == nil, "prices without the list of items are not guessed")
+    check(deliver(market, ref, #"{"city":"Сочи","items":[{"name":"Плитка","kind":"work","amount":"","unit":"м²","quantity":10}]}"#) == mine.id
+          && SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome == .over(5_000), "prices come to the same check: \(String(describing: SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome))")
+    SavedResults.erase(.quote, mine.id)
+    check(deliver(lines, mine.readKey) == nil && !SavedResults.exists(.quote, mine.id), "a deleted check does not come back")
+
+    let shots = PhotoCountRecord(object: object, parts: [.init(photo: "a.jpg"), .init(photo: "b.jpg", run: 2)])
+    SavedResults.save(shots)
+    let points = #"{"points":[{"x":100,"y":200},{"x":"?","y":5},{"x":5000,"y":1},{"x":1000,"y":0}],"kind":"pipe","objectName":"Трубы 57","note":"уверенно"}"#
+    check(deliver(points, shots.requestKey(shots.parts[1])) == shots.id, "count delivered")
+    let after = SavedResults.load(PhotoCountRecord.self, shots.id)
+    check(after?.parts[1].marks == [0.1, 0.2, 1, 0] && after?.parts[0].counted == false && after?.waiting == 1 && after?.title(text) == "Трубы 57" && after?.countMaterial == .pipe && after?.parts[1].note == "уверенно",
+          "marks of its own photo, broken points are skipped: \(String(describing: after?.parts))")
+    check(deliver(points, SavedResults.request(.count, shots.id) + ":" + UUID().uuidString + ":0") == nil && deliver(#"{"kind":"pipe"}"#, shots.requestKey(shots.parts[0])) == nil, "another photo or no points — nothing")
+    SavedResults.erase(.count, shots.id)
+
+    let photo = RoomSizesRecord(object: object, photos: ["0.jpg"])
+    SavedResults.save(photo)
+    check(deliver(#"{"room":"спальня","length":4.23,"width":3,"height":2.714}"#, photo.requestKey) == photo.id, "sizes delivered")
+    let filled = SavedResults.load(RoomSizesRecord.self, photo.id)
+    check(filled?.name == "Спальня" && filled?.length == "4,2" && filled?.height == "2,71" && filled?.isDraft == false, "fields are filled as on the screen: \(String(describing: filled))")
+    SavedResults.erase(.sizes, photo.id)
+
+    let fresh = UUID(), goods = #"{"items":[{"name":"Краска","kind":"material","unit":"л","quantity":2}]}"#
+    let paint = #"{"city":"Сочи","updatedAt":"","items":[{"name":"Краска","kind":"material","typical":300}]}"#
+    check(deliver(paint, SavedResults.request(.prices, fresh) + ":1a", goods) == fresh && SavedResults.load(MaterialPriceRecord.self, fresh)?.prices.row(ask("Краска", "л", 3))?.total == 900, "first prices of a room")
+    let tiler = MaterialPriceRecord.owner(calculator: .paint)
+    check(deliver(paint, SavedResults.request(.prices, tiler) + ":1a", goods) == tiler && SavedResults.load(MaterialPriceRecord.self, tiler)?.calculator == "paint" && SavedResults.load(MaterialPriceRecord.self, tiler)?.title == CalculationKind.paint.title, "calculator is recognised by its number")
+    SavedResults.erase(.prices, fresh)
+    SavedResults.erase(.prices, tiler)
+    check(deliver(paint, "walk:1", goods) == nil && deliver(paint, UUID().uuidString, goods) == nil, "other requests are not ours")
+}
+
 // MARK: Удаление: оплаченное — в архив целиком, вместе со снимками; черновик — нет
 
 SavedResults.remove(.quote, checked.id, title: "Проверка сметы · ООО Ремонт")

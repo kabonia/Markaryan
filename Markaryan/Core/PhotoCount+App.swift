@@ -271,15 +271,9 @@ struct CountPart: Identifiable {
     }
 
     /// Ответ пришёл, а на экране уже другой счёт: оплаченное дописываем в запись на диске.
-    private static func deliver(_ result: (points: [CGPoint], note: String, kind: String, name: String), part id: UUID, record: UUID) {
-        guard var saved = SavedResults.load(PhotoCountRecord.self, record), let index = saved.parts.firstIndex(where: { $0.id == id }) else { return }
-        saved.parts[index].marks = CountMarks.pack(result.points)
-        saved.parts[index].counted = true
-        saved.parts[index].note = result.note
-        if saved.autoDetect, saved.detectedName.isEmpty {
-            saved.material = (CountMaterial(rawValue: result.kind) ?? .other).rawValue
-            saved.detectedName = result.name
-        }
+    private static func deliver(_ result: CountAnswer, part id: UUID, record: UUID) {
+        guard var saved = SavedResults.load(PhotoCountRecord.self, record), saved.parts.contains(where: { $0.id == id }) else { return }
+        saved.apply(result, to: id)
         SavedResults.save(saved)
     }
 
