@@ -134,7 +134,13 @@ struct MoneyUndo {
 
     /// Чек этой покупки уже записан из «Чеков» (сняли раньше, чем нажали «Оплатил»): спросить «Это та же покупка?».
     func savedReceipt(for draft: PurchaseDraft, date: Date = Date()) -> SpendPurchase? {
-        SpendBook.twin(.byReceipt, total: draft.total, date: date, in: objectMoney.spends)
+        SpendBook.twin(.byReceipt, total: draft.total, date: date, in: objectMoney.linkedSpends)
+    }
+
+    /// Одно ближайшее дело вкладки «Деньги» — жёлтая кнопка под «Потрачено».
+    var moneyNext: MoneyNext? {
+        let list = activeProjectID.flatMap { ShoppingListStore().current($0.uuidString) }
+        return MoneyNext.of(payment: nextPayment, unrecorded: list.flatMap { purchaseDraft($0) }, planned: budgetPlanned, list: list)
     }
 
     /// «Записать без чека»: по ценам списка или вписанной суммой (`total`). Список отмечен записанным; «Отменить» вернёт и его.
@@ -196,7 +202,7 @@ struct MoneyUndo {
 
     /// Покупка, к которой похоже относится чек: записана без него рядом по дню и сумме — приложить, а не прибавить ещё раз.
     func recordedPurchase(total: Double, date: Date?) -> SpendPurchase? {
-        SpendBook.twin(.withoutReceipt, total: total, date: date ?? Date(), in: objectMoney.spends)
+        SpendBook.twin(.withoutReceipt, total: total, date: date ?? Date(), in: objectMoney.linkedSpends)
     }
 
     /// Сохранить чек с фото и записать его сумму. Возвращает номер покупки (для списка закупки) и как всё вернуть
@@ -243,11 +249,24 @@ struct MoneyUndo {
     /// «Оплата по договору: Аванс» — подпись траты и название статьи, если обычные статьи не выбраны.
     func paymentTitle(_ stage: PaymentStage) -> String { String(format: "Оплата по договору: %@".tr, stage.title.tr) }
 
-    /// Отметить платёж с «Отменить». `amount` nil — сколько положено сейчас (без удержания или удержанный остаток).
-    func payPayment(_ line: PaymentLine, amount: Double? = nil) {
+    /// Отметить платёж с «Отменить». `amount` — сколько заплатили сейчас, nil — сколько положено (без удержания или удержанный
+    /// остаток). `items` — «За что платим»; nil — как выбрали раньше.
+    func payPayment(_ line: PaymentLine, amount: Double? = nil, items: [String]? = nil, date: Date = Date()) {
+        guard inObject else { return }
         let before = ledger
-        markPaymentPaid(line.stage, amount: amount ?? line.paid + line.now)
+        if let items { updatePayment(line.id) { $0.itemIDs = items } }
+        let stage = paymentStages.first { $0.id == line.id } ?? line.stage
+        let title = paymentTitle(stage)
+        withAnimation(.snappy) { _ = changeMoney { $0.pay(stage, amount: amount ?? line.now, title: title, date: date) } }
+        syncPaymentReminders()
         offerMoneyUndo("Оплата отмечена", MoneyUndo(object: activeProjectID, before: before, after: ledger))
+    }
+
+    /// «Изменить сумму» у оплаченного: сколько по этапу заплачено всего.
+    func correctPayment(_ line: PaymentLine, total: Double) {
+        let before = ledger
+        withAnimation(.snappy) { markPaymentPaid(line.stage, amount: total) }
+        offerMoneyUndo("Сумма изменена", MoneyUndo(object: activeProjectID, before: before, after: ledger))
     }
 
     /// Снять отметку с «Отменить».
@@ -414,6 +433,42 @@ extension MoneyGauge {
     var scheduleText: String? {
         guard let schedule, schedule > 0 else { return nil }
         return String(format: "К сегодняшнему дню по графику — %@".tr, CalculationEngine.money(schedule))
+    }
+}
+
+extension PaymentLine {
+    private static let weekdays = ["Платёж в воскресенье", "Платёж в понедельник", "Платёж во вторник", "Платёж в среду", "Платёж в четверг",
+                                   "Платёж в пятницу", "Платёж в субботу"]
+
+    /// «Платёж в пятницу», «Платёж просрочен», «Платёж 24 янв.».
+    var whenText: String {
+        switch when() {
+        case .noDate: return "Следующий платёж".tr
+        case .overdue: return "Платёж просрочен".tr
+        case .today: return "Платёж сегодня".tr
+        case .tomorrow: return "Платёж завтра".tr
+        case .weekday(let day): return Self.weekdays[max(0, day - 1) % 7].tr
+        case .later(let date): return String(format: "Платёж %@".tr, date.formatted(.dateTime.day().month(.abbreviated)))
+        }
+    }
+
+    /// «Олег, Аванс · 150 000 ₽».
+    var whoText: String {
+        [stage.payee, stage.title.tr].filter { !$0.isEmpty }.joined(separator: ", ") + (now > 0 ? " · " + CalculationEngine.money(now) : "")
+    }
+}
+
+extension MoneyNext {
+    /// Мелкая строка, крупная строка и кнопка карточки.
+    var texts: (caption: String, title: String, button: String) {
+        switch self {
+        case .payment(let line): return (line.whenText, line.whoText, "Открыть".tr)
+        case .recordPurchase(let draft):
+            return ("Куплено, но не записано".tr, AppStore.purchaseText(draft.names) + " · " + CalculationEngine.money(draft.total), "Записать".tr)
+        case .estimate: return ("Цены вашего города, материалы и работы".tr, "Посчитайте ремонт за 2 минуты".tr, "Посчитать бесплатно".tr)
+        case .buy(let stage, let count, let total):
+            return ("Пора купить".tr, stage.title.tr + " · " + String(format: "позиций: %lld".tr, count) + (total > 0 ? " · " + CalculationEngine.money(total) : ""), "Открыть".tr)
+        }
     }
 }
 

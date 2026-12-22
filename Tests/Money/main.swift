@@ -491,6 +491,16 @@ do {
     ledger.removeReceipt(receipt.id, keepSpend: false)
     check(total(ledger) == 0 && ledger.money.isEmpty, "чек убрали вместе с суммой")
     consistent(kept, "чек без записи")
+    same(kept.money.spends[0].source, .manual, "сумма осталась точной: цены списка закупки её не двигают")
+    // Чек убрали мимо правок денег (соавтор на прежней версии): трата — без чека, вернули чек — снова с ним.
+    kept = ledger
+    kept.save(receipt, to: .item(finish))
+    let gone = kept.money.receipts
+    kept.money.receipts = []
+    check(kept.lines(finish)[0].record.receiptID == nil && kept.lines(finish)[0].origin == .record && total(kept) == 2_000, "чека в «Чеках» нет — и у траты его нет")
+    check(SpendBook.twin(.withoutReceipt, total: 2_000, date: t0, in: kept.money.linkedSpends) != nil, "к такой трате можно приложить новый чек")
+    kept.money.receipts = gone
+    same(kept.lines(finish)[0].record.receiptID, receipt.id, "чек вернули — связь на месте")
 
     // Чек прежней версии.
     ledger.items[4].actual = 7_000
@@ -636,6 +646,47 @@ do {
     lines = ledger.payments(stages, contract: 1_000_000)
     check(!lines[1].isOpen, "отдали всё")
     check(PaymentLine.scheduled(ledger.payments([contractStage("Без даты", 100)], contract: 10), to: t0) == nil, "дат нет — графика нет")
+}
+
+// Когда платить — словами, и одно ближайшее дело «Денег».
+do {
+    func line(_ due: Date?) -> PaymentLine { PaymentLine(stage: contractStage("Плитка", 25, due: due), number: 1, full: 100_000, paid: 0) }
+    func when(_ due: Date?) -> PaymentLine.When { line(due).when(t0, calendar: utc) }
+    check(when(nil) == .noDate && when(t0 - day) == .overdue && when(t0) == .today && when(t0 + day) == .tomorrow, "просрочен, сегодня, завтра")
+    same(when(t0 + 5 * day), .weekday(utc.component(.weekday, from: t0 + 5 * day)), "на этой неделе — днём недели")
+    same(when(t0 + 7 * day), .later(t0 + 7 * day), "дальше — датой")
+    func next(_ due: Date?, draft: PurchaseDraft? = nil, planned: Double = 500_000, list: ShoppingList? = nil, payment: Bool = true) -> MoneyNext? {
+        MoneyNext.of(payment: payment ? line(due) : nil, unrecorded: draft, planned: planned, list: list, today: t0, calendar: utc)
+    }
+    let bought = PurchaseDraft(parts: [.init(article: "Отделка", amount: 900, names: ["Клей"])], itemIDs: [UUID()])
+    if case .payment? = next(t0 + 3 * day, draft: bought) {} else { check(false, "близкий платёж — первым") }
+    same(next(t0 + 40 * day, draft: bought), .recordPurchase(bought), "далёкий платёж подождёт — сначала записать покупку")
+    same(next(t0 + 40 * day, planned: 0), .estimate, "ремонт не посчитан")
+    if case .payment? = next(t0 + 40 * day) {} else { check(false, "потом — далёкий платёж") }
+    if case .payment? = next(nil) {} else { check(false, "и платёж без даты") }
+    let list = ShoppingList(projectKey: "p", title: "", items: [ShoppingItem(key: "k", name: "Штукатурка", unit: "шт", quantity: 3, stage: .rough, section: .dryMixes, plannedPrice: 500)])
+    same(next(nil, list: list, payment: false), .buy(.rough, count: 1, total: 1_500), "платить нечего — пора купить")
+    check(next(nil, payment: false) == nil, "дел нет — карточки нет")
+}
+
+// Подпись чека: магазин и что купили — и у трат по нему, если там не своё.
+do {
+    var ledger = apartment()
+    let finish = id(ledger, "Отделка")
+    let receipt = ReceiptRecord(photoID: nil, total: 3_000, date: t0)
+    ledger.save(receipt, to: .item(finish))
+    ledger.describe(receipt.id, storeName: " Леруа ", what: "затирка")
+    check(ledger.receipt(receipt.id)?.storeName == "Леруа" && ledger.money.spends[0].payee == "Леруа" && ledger.money.spends[0].what == "затирка", "подписали чек — подписана и трата")
+    ledger.money.spends[0].what = "затирка в ванную"
+    ledger.describe(receipt.id, storeName: "Леруа", what: "клей и затирка")
+    same(ledger.money.spends[0].what, "затирка в ванную", "своя подпись траты цела")
+    let stage = contractStage("Аванс", 30)
+    let paper = ReceiptRecord(photoID: nil, total: 90_000, date: t0)
+    ledger.save(paper, to: .payment(stage, title: "Оплата по договору: Аванс"))
+    let paid = ledger.payments(of: stage)[0]
+    ledger.describe(paper.id, storeName: "Банк", what: "квитанция")
+    same(ledger.payments(of: stage)[0], paid, "квитанция платёж не переименовала")
+    consistent(ledger, "подписи чеков")
 }
 
 // Акт — только тот, что привязали.

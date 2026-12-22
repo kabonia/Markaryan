@@ -56,10 +56,11 @@ enum SpendBook {
 
     /// Траты статьи, новые первыми: записи, чеки прежних версий и в конце — внесённое раньше одной суммой.
     static func lines(itemID: String, actual: Double, money: ObjectMoney) -> [SpendLine] {
-        let linked = Set(money.spends.compactMap(\.receiptID))
+        let spends = money.linkedSpends
+        let linked = Set(spends.compactMap(\.receiptID))
         let old = money.receipts.filter { $0.budgetItemID == itemID && !linked.contains($0.id) }
         let isPayment = itemID.hasPrefix(paymentPrefix)
-        var out = money.spends.filter { $0.itemID == itemID }.map { SpendLine(id: $0.id.uuidString, origin: .record, record: $0) }
+        var out = spends.filter { $0.itemID == itemID }.map { SpendLine(id: $0.id.uuidString, origin: .record, record: $0) }
         // Квитанция к платежу сумму не прибавляла: её показывает сама строка платежа.
         if !isPayment {
             out += old.map { SpendLine(id: $0.id.uuidString, origin: .oldReceipt, record: SpendRecord(oldReceipt: $0, itemID: itemID)) }
@@ -151,6 +152,18 @@ enum SpendBook {
 }
 
 extension ObjectMoney {
+    /// Записи, у которых чек — только если он есть в «Чеках»: чек могли убрать мимо правок денег (прежняя версия у соавтора),
+    /// и «чек» у траты ничего бы не открыл. Чек вернут — связь на месте.
+    var linkedSpends: [SpendRecord] {
+        let known = Set(receipts.map(\.id))
+        return spends.map { spend in
+            guard let id = spend.receiptID, !known.contains(id) else { return spend }
+            var out = spend
+            out.receiptID = nil
+            return out
+        }
+    }
+
     /// Похоже, этот чек уже сняли: без QR‑кода номера нет — сверяем сумму, день и магазин.
     func similarReceipt(total: Double, date: Date?, storeName: String, calendar: Calendar = .current) -> ReceiptRecord? {
         guard let date, total != 0 else { return nil }

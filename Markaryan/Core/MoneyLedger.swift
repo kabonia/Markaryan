@@ -29,7 +29,7 @@ struct MoneyLedger: Equatable {
 
     /// Покупка или платёж целиком: записи с одним номером.
     func purchase(_ id: UUID) -> SpendPurchase? {
-        let records = money.spends.filter { $0.purchaseID == id }
+        let records = money.linkedSpends.filter { $0.purchaseID == id }
         return records.isEmpty ? nil : SpendPurchase(id: id, records: records)
     }
 
@@ -360,11 +360,26 @@ struct MoneyLedger: Equatable {
         for record in linked {
             if keepSpend || record.stageID != nil, let at = money.spends.firstIndex(where: { $0.id == record.id }) {
                 money.spends[at].receiptID = nil
+                // Сумма осталась точной: цены в списке закупки её больше не двигают.
+                if record.stageID == nil { money.spends[at].source = .manual }
             } else {
                 remove(record.id)
             }
         }
         money.receipts.removeAll { $0.id == id }
+    }
+
+    /// Подписать чек: магазин и что купили. Подпись трат по нему меняется следом, если у них не своя.
+    mutating func describe(_ id: UUID, storeName: String, what: String) {
+        guard let at = money.receipts.firstIndex(where: { $0.id == id }) else { return }
+        let old = money.receipts[at]
+        let shop = storeName.trimmingCharacters(in: .whitespacesAndNewlines), text = what.trimmingCharacters(in: .whitespacesAndNewlines)
+        money.receipts[at].storeName = shop
+        money.receipts[at].what = text
+        for i in money.spends.indices where money.spends[i].receiptID == id && money.spends[i].stageID == nil {
+            if money.spends[i].payee.isEmpty || money.spends[i].payee == old.storeName { money.spends[i].payee = shop }
+            if money.spends[i].what.isEmpty || money.spends[i].what == old.what { money.spends[i].what = text }
+        }
     }
 
     /// Чек для списка «Чеки»: статья и сколько из него в «Потрачено» (0 — только хранится).
@@ -556,8 +571,31 @@ struct PaymentLine: Identifiable, Equatable {
     var isOpen: Bool { !isPaid || held > 0 }
 
     func isOverdue(_ today: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard isOpen, let due = stage.due else { return false }
-        return calendar.startOfDay(for: due) < calendar.startOfDay(for: today)
+        isOpen && (daysLeft(today, calendar: calendar) ?? 0) < 0
+    }
+
+    /// Сколько дней до оплаты; меньше нуля — просрочен, nil — даты нет.
+    func daysLeft(_ today: Date = Date(), calendar: Calendar = .current) -> Int? {
+        stage.due.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: $0)).day }
+    }
+
+    /// Когда платить — для слов «Платёж в пятницу».
+    enum When: Equatable {
+        case noDate, overdue, today, tomorrow
+        /// На этой неделе: день недели, 1 — воскресенье.
+        case weekday(Int)
+        case later(Date)
+    }
+
+    func when(_ today: Date = Date(), calendar: Calendar = .current) -> When {
+        guard let due = stage.due, let days = daysLeft(today, calendar: calendar) else { return .noDate }
+        switch days {
+        case ..<0: return .overdue
+        case 0: return .today
+        case 1: return .tomorrow
+        case 2...6: return .weekday(calendar.component(.weekday, from: due))
+        default: return .later(due)
+        }
     }
 
     /// Ближайшие сверху: по дате, без даты — по порядку договора.
@@ -576,6 +614,30 @@ struct PaymentLine: Identifiable, Equatable {
             return total + line.full - line.held
         }
         return sum > 0 ? sum : nil
+    }
+}
+
+// MARK: - Ближайшее дело «Денег»
+
+/// Одна жёлтая кнопка вкладки — что сделать с деньгами сейчас.
+enum MoneyNext: Equatable {
+    case payment(PaymentLine)
+    /// Куплено, но в «Потрачено» ещё нет.
+    case recordPurchase(PurchaseDraft)
+    /// Ремонт ещё не посчитан.
+    case estimate
+    /// Пора купить к этапу.
+    case buy(ShoppingStage, count: Int, total: Double)
+
+    /// Сначала просроченный и близкий платёж (две недели), потом незаписанные покупки и смета, дальше — всё остальное.
+    static func of(payment: PaymentLine?, unrecorded: PurchaseDraft?, planned: Double, list: ShoppingList?, today: Date = Date(),
+                   calendar: Calendar = .current) -> MoneyNext? {
+        if let payment, let days = payment.daysLeft(today, calendar: calendar), days <= 14 { return .payment(payment) }
+        if let unrecorded { return .recordPurchase(unrecorded) }
+        if planned <= 0 { return .estimate }
+        if let payment { return .payment(payment) }
+        guard let list, let stage = list.currentStage, let group = list.queue().first(where: { $0.id == "now" }) else { return nil }
+        return .buy(stage, count: group.items.count, total: group.planned)
     }
 }
 
