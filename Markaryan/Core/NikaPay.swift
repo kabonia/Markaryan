@@ -212,6 +212,8 @@ final class NikaPay {
     private let defaults: UserDefaults
     private let now: () -> Date
     private var waiters: [CheckedContinuation<Bool, Never>] = []
+    /// Ждут, пока с экрана уйдёт чужой вопрос.
+    private var turns: [CheckedContinuation<Void, Never>] = []
     private var declinedAt: Date?
 
     /// Согласие, которое помним (на день).
@@ -244,12 +246,16 @@ final class NikaPay {
     /// Спросить, если ещё не согласились на такую цену. true — можно тратить `question.price` за ответ до конца дня (вопрос с
     /// фото — только за него). `askAgain` — человек сам нажал «Продолжить»: спросить и сразу после «Не сейчас».
     func require(_ question: NikaPayQuestion, askAgain: Bool = false) async -> Bool {
+        // На экране вопрос о другом: у каждого снимка согласие своё, «да» на день его не заменяет. Дождаться и спросить своё.
+        while let shown = asking, shown.photo || question.photo {
+            await withCheckedContinuation { turns.append($0) }
+        }
         if !question.photo {
             if agreedCredits >= question.price { return true }
             if !askAgain, declinedRecently { return false }
         }
         guard let present else { return false }
-        return await withCheckedContinuation { continuation in
+        let yes = await withCheckedContinuation { continuation in
             waiters.append(continuation)
             // Один вопрос на все запросы, что ждут ответа.
             guard asking == nil else { return }
@@ -258,6 +264,7 @@ final class NikaPay {
             changed()
             present(question, prompt)
         }
+        return yes && (question.photo || agreedCredits >= question.price)
     }
 
     /// Ответ человека: «Продолжить» — до конца дня не спрашиваем; «Не сейчас» — ничего не списано. Вопрос с фото — ни то ни
@@ -300,6 +307,9 @@ final class NikaPay {
         waiters.removeAll()
         for waiter in waiting { waiter.resume(returning: yes) }
         close()
+        let next = turns
+        turns.removeAll()
+        for turn in next { turn.resume() }
     }
 
     private func changed() {

@@ -234,8 +234,32 @@ same(NikaPayText.footer(q(0)), "Бесплатные на сегодня зак�
     let kept = await second
     check(!kept && !pay.declinedRecently, "отказ от фото вопросам словами не мешает")
 
+    // Два снимка сразу — два вопроса: «да» одному другого не касается.
+    async let one = pay.require(photo)
+    async let two = pay.require(photo)
+    while shown.count < 5 { await Task.yield() }
+    for _ in 0..<20 { await Task.yield() }
+    same(shown.count, 5, "второй снимок ждёт своей очереди")
+    pay.answer(true, prompt: shown[4].1)
+    while shown.count < 6 { await Task.yield() }
+    pay.answer(false, prompt: shown[5].1)
+    let both = await [one, two]
+    check(both.filter { $0 }.count == 1 && pay.asking == nil, "согласие — у каждого снимка своё")
+
     clock = now.addingTimeInterval(86_400)
     same(pay.agreedCredits, 0, "завтра спросим снова")
+    // Вопрос словами, пока на экране вопрос о снимке: ждёт и спрашивает своё.
+    async let snapshot = pay.require(photo)
+    while shown.count < 7 { await Task.yield() }
+    async let words = pay.require(ask)
+    for _ in 0..<20 { await Task.yield() }
+    pay.answer(true, prompt: shown[6].1)
+    while shown.count < 8 { await Task.yield() }
+    check(shown[7].0 == ask && pay.agreedCredits == 0, "«да» снимку — не «да» на день")
+    pay.answer(false, prompt: shown[7].1)
+    let mixed = await [snapshot, words]
+    check(mixed == [true, false], "каждому — свой ответ")
+    pay.newConversation()
     pay.decline()
     check(pay.declinedRecently, "«нет» голосом")
     pay.newConversation()
