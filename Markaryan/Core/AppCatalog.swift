@@ -106,6 +106,9 @@ enum AppCatalog {
 
     private static let bySpot: [AppSpot: AppFunction] = Dictionary(all.map { ($0.spot, $0) }, uniquingKeysWith: { a, _ in a })
 
+    /// Сюжеты ролика «Как это работает» (`HowToClip.steps`) по порядку: что открывает кнопка «Попробовать: …» под ним.
+    static let howItWorks: [AppSpot] = [.scanRoom, .planPhoto, .drawRoom, .designPhoto, .studio, .walk, .houseOutside, .drawings]
+
     /// Порядок — как на полках вкладок: сначала частое.
     static let all: [AppFunction] = measure + design + money + works + more
 
@@ -169,9 +172,9 @@ enum AppCatalog {
         AppFunction(spot: .area, section: .measure, title: "Площадь", note: "обвести пол или стену камерой", clip: "photomeasure",
                     ru: "площадь комнаты, площадь пола, площадь стены, квадратура, квадратные метры, сколько квадратов, измерить площадь",
                     en: "room area, floor area, wall area, square metres, square feet", es: "superficie, metros cuadrados, área del suelo", zh: "房间面积, 平方米"),
-        AppFunction(spot: .level, section: .measure, title: "Уровень", note: "ровность пола и стен", clip: "shield",
+        AppFunction(spot: .level, section: .measure, title: "Уровень", note: "ровность стен: рейкой или камерой", clip: "shield",
                     ru: "ровность, ровность стен, ровность пола, кривые стены, неровный пол, перепад, завал, вертикаль, отклонение",
-                    en: "flatness, uneven floor, crooked walls, level the floor", es: "nivel, planitud, suelo irregular, paredes torcidas", zh: "平整度, 地面不平, 墙歪"),
+                    en: "level, flatness, uneven floor, crooked walls, level the floor", es: "nivel, planitud, suelo irregular, paredes torcidas", zh: "水平, 平整度, 地面不平, 墙歪"),
         AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "границы и можно ли строить", clip: "facadesite", showcase: "parcel",
                     ru: "участок по егрн, егрн, кадастр, кадастровый номер, выписка, земля, границы участка, снт, можно ли строить",
                     en: "land plot, parcel, land registry, cadastre, can i build", es: "parcela, catastro, terreno, límites", zh: "地块, 地籍, 土地边界"),
@@ -191,7 +194,7 @@ enum AppCatalog {
                     ru: "комната в новом стиле, переделать комнату, как будет после ремонта, до и после, дизайн кухни, дизайн ванной, дизайн спальни, редизайн, стиль",
                     en: "restyle, redesign, new style, before and after, kitchen design, bathroom design", es: "rediseño, nuevo estilo, antes y después, diseño de cocina", zh: "改造, 新风格, 前后对比, 厨房设计"),
         AppFunction(spot: .tryFinish, section: .design, title: "Примерить отделку", note: "стены, пол и потолок на фото", clip: "finish", showcase: "finish",
-                    ru: "примерка отделки, примерить обои, примерить плитку, примерить краску, цвет стен, покрасить стены, поменять пол, цвет пола",
+                    ru: "примерка отделки, примерить обои, примерить плитку, примерить краску, материал на стене, плитка на моей стене, цвет стен, покрасить стены, поменять пол, цвет пола",
                     en: "try paint, try wallpaper, wall colour, wall color, floor colour, change the floor", es: "probar pintura, probar papel, color de paredes, cambiar suelo", zh: "试颜色, 墙面颜色, 换地板, 壁纸"),
         AppFunction(spot: .facade, section: .design, title: "Фасад дома", note: "дом и участок после стройки", clip: "facade", showcase: "facade", price: "facade",
                     ru: "фасад, фасад и участок, отделка фасада, цвет фасада, цвет забора, ландшафт, дом снаружи дизайн, внешний вид дома",
@@ -240,7 +243,7 @@ enum AppCatalog {
                     ru: "окно, окна, дверь, двери, межкомнатные двери, входная дверь, пластиковые окна, подоконник, откосы окон, проёмы, замер окон",
                     en: "window, windows, door, doors, window sill, front door", es: "ventana, ventanas, puerta, puertas, alféizar", zh: "窗, 门, 窗台, 入户门"),
         AppFunction(spot: .cad, section: .design, title: "Для программ (CAD)", note: "DXF, IFC и 3D‑модель", clip: "send",
-                    ru: "cad, dxf, dwg, ifc, step, usdz, автокад, архикад, ревит, скетчап, блендер, файл для проектировщика, 3d файл",
+                    ru: "cad, dxf, dwg, ifc, step, usdz, автокад, архикад, ревит, скетчап, блендер, файл для проектировщика, 3d файл, раскрой, раскрой навеса, раскрой листов",
                     en: "cad, dxf, dwg, ifc, step, usdz, autocad, archicad, revit, sketchup, blender", es: "cad, dxf, dwg, ifc, step, autocad, archicad, revit, sketchup", zh: "cad, dxf, dwg, ifc, step, autocad, revit, sketchup"),
     ]
 
@@ -324,8 +327,8 @@ enum AppCatalog {
                     en: "remark, defect, defects, crack, scratch, snag list, what to fix, bad work", es: "defecto, defectos, grieta, arañazo, qué corregir, mal hecho", zh: "缺陷, 裂缝, 划痕, 需要整改, 返工"),
         AppFunction(spot: .acceptance, section: .works, title: "Приёмка", note: "проверьте работу и подпишите акт", clip: "shield",
                     showcase: "acceptance", price: "acceptance",
-                    ru: "приёмка работ, принять работу, принять ремонт, принять квартиру, проверить работу, проверить качество, подписать акт, акт, акт приёмки, акт выполненных работ, строительные нормы, сп, снип, чек лист приёмки",
-                    en: "acceptance, accept the work, check the work, sign the act, sign off, acceptance certificate, building standards", es: "aceptar la obra, revisar el trabajo, firmar el acta, acta de recepción, normas", zh: "验收工程, 检查质量, 签验收单, 验收单, 建筑规范"),
+                    ru: "приёмка работ, принять работу, принять ремонт, принять квартиру, проверить работу, проверить качество, подписать акт, акт, акт приёмки, акт выполненных работ, строительные нормы, сп, снип, чек лист, чек листы, чеклист, контроль, что проверить, перед стартом",
+                    en: "acceptance, accept the work, check the work, sign the act, sign off, acceptance certificate, building standards, checklist, what to check", es: "aceptar la obra, revisar el trabajo, firmar el acta, acta de recepción, normas, lista de control, qué comprobar", zh: "验收工程, 检查质量, 签验收单, 验收单, 建筑规范, 检查清单, 检查什么"),
         AppFunction(spot: .comparePlan, section: .works, title: "Сверить с планом", note: "где стены ушли от проекта", clip: "scan", showcase: "lidarAcceptance",
                     ru: "сверка, сравнить с планом, сравнить с проектом, отклонения от проекта, скан после ремонта, приёмка по скану",
                     en: "compare with the plan, as built, deviations, scan after renovation", es: "comparar con el plano, desviaciones, escaneo tras la reforma", zh: "与平面图对比, 偏差, 装修后扫描"),
@@ -344,11 +347,9 @@ enum AppCatalog {
         AppFunction(spot: .diary, section: .works, title: "Дневник и фото", note: "что решили, трубы и провода до отделки", clip: "photo",
                     ru: "дневник, журнал, журнал решений, заметка, заметки, фото работ, фото дневник, скрытые работы, фото до и после, договорённости",
                     en: "diary, journal, decisions, notes, progress photos, hidden works", es: "diario, notas, decisiones, fotos de obra, trabajos ocultos", zh: "日志, 笔记, 决定, 施工照片, 隐蔽工程"),
-        AppFunction(spot: .passport, section: .works, title: "Паспорт объекта", note: "адрес, площадь, гарантии и копия", clip: "passport",
+        AppFunction(spot: .passport, section: .works, title: "Паспорт объекта", note: "адрес, площадь, погода и копия", clip: "passport",
                     ru: "паспорт, данные объекта, адрес объекта, адрес, этаж, гарантия, гарантии, погода, отчёт по объекту, копия объекта, резервная копия объекта",
                     en: "project profile, address, floor, warranty, weather, object report, backup", es: "ficha, dirección, planta, garantía, tiempo, copia de seguridad", zh: "地址, 楼层, 保修, 天气, 项目报告, 备份"),
-        AppFunction(spot: .checklists, section: .works, title: "Чек‑листы контроля", note: "перед стартом, в работе и на приёмке", clip: "shield",
-                    ru: "чек лист, чек листы, чеклист, контроль, что проверить, перед стартом", en: "checklist, checklists, control, what to check", es: "lista de control, qué comprobar", zh: "检查清单, 检查什么"),
     ]
 
     // MARK: Ещё
@@ -361,22 +362,22 @@ enum AppCatalog {
         AppFunction(spot: .send, section: .more, title: "Отправить файлы", note: "мастеру, заказчику или себе", clip: "send",
                     ru: "отправить, отправить мастеру, поделиться, экспорт, выгрузить, выгрузка, скачать, распечатать, печать, ссылка мастеру, сохранить pdf, отправить смету",
                     en: "send, share, export, download, print, link for the contractor, save as pdf", es: "enviar, compartir, exportar, descargar, imprimir, enlace", zh: "发送, 分享, 导出, 下载, 打印, 链接"),
-        AppFunction(spot: .objects, section: .more, title: "Мои объекты", note: "переключить, назвать, в архив", clip: "house", showcase: "project",
+        AppFunction(spot: .objects, section: .more, title: "Мои объекты", note: "переключить, назвать, в архив", clip: "house",
                     ru: "объект, объекты, мой объект, проекты, новый объект, другая квартира, переключить объект, переименовать, архив, удалить объект, дублировать, дача, без объекта",
                     en: "projects, new project, switch project, rename, archive, delete project, duplicate, objects", es: "proyectos, nuevo proyecto, obras, nueva obra, cambiar, renombrar, archivo, eliminar proyecto", zh: "项目, 新项目, 切换, 重命名, 归档, 删除项目"),
         AppFunction(spot: .joinByCode, section: .more, title: "Открыть по коду", note: "если вас пригласили", clip: "team",
                     ru: "код, ввести код, код объекта, пригласили, меня пригласили, присоединиться, войти по коду, чужой объект", en: "code, enter code, invited, join", es: "código, introducir código, me han invitado, unirse", zh: "代码, 输入代码, 受邀, 加入"),
         AppFunction(spot: .objectMap, section: .more, title: "Макет объекта", note: "вся квартира на одном макете", clip: "apartment",
                     ru: "макет, макет квартиры, макет во весь экран, план 2d, вся квартира в 3d, комнаты на макете", en: "model, flat model, 2d plan, whole flat in 3d", es: "maqueta, maqueta del piso, plano 2d", zh: "模型, 户型模型, 二维平面"),
-        AppFunction(spot: .repairPath, section: .more, title: "Путь ремонта", note: "шесть этапов и где вы сейчас", clip: "roller",
+        AppFunction(spot: .repairPath, section: .more, title: "Путь ремонта", note: "шесть этапов и где вы сейчас", clip: "roller", showcase: "project",
                     ru: "этап, этапы, этапы ремонта, путь, порядок ремонта, что дальше, готовность, с чего начать ремонт, план ремонта",
                     en: "stages, renovation stages, what is next, progress, where to start", es: "etapas, etapas de la reforma, qué sigue, por dónde empezar", zh: "阶段, 装修阶段, 下一步, 从哪里开始"),
         AppFunction(spot: .nika, section: .more, title: "Ника", note: "спросить или попросить голосом", clip: "nika", showcase: "helper",
                     ru: "помощник, голосовой помощник, спросить, спросить нику, голос, поговорить, ии, искусственный интеллект, сказать голосом, микрофон",
                     en: "assistant, voice assistant, ask, voice, talk, ai", es: "asistente, asistente de voz, preguntar, voz, ia", zh: "助手, 语音助手, 提问, 语音"),
-        AppFunction(spot: .support, section: .more, title: "Поддержка", note: "отвечает человек", clip: "voice",
-                    ru: "оператор, написать оператору, написать нам, связаться, чат, не работает, ошибка, жалоба, вернуть деньги, возврат, живой человек, служба поддержки",
-                    en: "support, operator, contact us, chat, not working, error, refund, complaint", es: "soporte, operador, contactar, no funciona, error, reembolso", zh: "客服, 人工, 联系我们, 不工作, 错误, 退款"),
+        AppFunction(spot: .support, section: .more, title: "Написать нам", note: "отвечает человек", clip: "voice",
+                    ru: "поддержка, оператор, написать оператору, написать нам, связаться, чат, не работает, ошибка, жалоба, вернуть деньги, возврат, живой человек, служба поддержки",
+                    en: "support, operator, chat, not working, error, refund, complaint", es: "soporte, operador, contactar, no funciona, error, reembolso", zh: "客服, 人工, 联系我们, 不工作, 错误, 退款"),
         AppFunction(spot: .help, section: .more, title: "Помощь и видеоуроки", note: "как пользоваться", clip: "magic",
                     ru: "помощь, инструкция, инструкции, как пользоваться, видеоуроки, обучение, частые вопросы, вопрос, подсказки, как это работает",
                     en: "help, instructions, how to use, tutorials, faq, how it works", es: "ayuda, instrucciones, cómo usar, tutoriales, preguntas frecuentes", zh: "帮助, 说明, 如何使用, 教程, 常见问题"),

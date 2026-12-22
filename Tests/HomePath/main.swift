@@ -1,7 +1,7 @@
 import Foundation
 
 // «Дом» объекта без экранов: шесть этапов и готовность по‑честному, одно «Дальше», кто сегодня на объекте, что с комнатой,
-// трубы и провода, начало объекта. И старые сохранения: объект, записанный прежней версией, открывается и считается.
+// трубы и провода, начало объекта, макет с этажами. И старые сохранения: объект, записанный прежней версией, открывается и считается.
 var failures = 0
 func check(_ ok: Bool, _ message: String) { if !ok { failures += 1; print("FAIL:", message) } }
 func same<T: Equatable>(_ a: T, _ b: T, _ message: String) { check(a == b, "\(message): \(a) ≠ \(b)") }
@@ -157,6 +157,10 @@ acceptance = path([kitchen, bath], budget: budget, works: accepting)
 check(acceptance.current == nil && acceptance.readiness.ruler == 1, "все комнаты приняты → путь пройден")
 same(acceptance.readiness.title, "Все этапы пройдены", "готово")
 check(acceptance.readiness.finish == nil && acceptance.readiness.note(now: now) == nil, "у принятого объекта сроков нет")
+var whole = ObjectWorks()
+whole.acts = [RoomAcceptanceAct(roomID: nil, room: "Квартира")]
+whole.acts[0].ownerSignature = Data([1])
+check(path([kitchen, bath], works: whole).current == nil, "один акт на весь объект — принято всё")
 // Акт чужой (удалённой) комнаты не считается.
 same(path([kitchen], works: accepting).roomsAccepted, 1, "акт удалённой комнаты не в счёт")
 
@@ -208,6 +212,12 @@ same(next(facts).title, "Составить график работ", "ниче�
 facts.tasks = [ProjectTask(title: "Плитка", status: .done)]
 facts.path = path([kitchen], facts.tasks, done: ["contract"], budget: budget)
 same(next(facts).open, .acceptance, "все задачи сделаны → проверить")
+facts.tasks = [ProjectTask(title: "Старое", dueDate: day(-60)), ProjectTask(title: "Плинтус")]
+facts.path = path([kitchen], facts.tasks, done: ["contract"], budget: budget)
+same(next(facts).title, "Плинтус", "задача без срока — раньше давно забытой")
+facts.tasks.removeLast()
+facts.path = path([kitchen], facts.tasks, done: ["contract"], budget: budget)
+same(next(facts).open, .tasks, "остались только забытые — разобрать их списком, а не «всё сделано»")
 
 // Приёмка: сначала замечания, потом непринятая комната.
 facts = NextStep.Facts()
@@ -239,6 +249,7 @@ same(choice.more, 1, "ещё одно срочное")
 let forgotten = ProjectTask(title: "Забытое", dueDate: day(-40))
 facts.tasks = [forgotten]
 same(next(facts).kind, .stage, "забытая задача не держит карточку")
+same(next(facts).title, "Обои", "и на «Ремонте» — ближайшая работа, а не она")
 let bill = NextStep.Payment(id: UUID(), title: "Аванс", payee: "Иван", amount: 120_000, due: day(-40))
 facts.payments = [bill]
 same(next(facts).open, .payment(bill.id), "неоплаченный платёж — держит")
@@ -295,7 +306,7 @@ same(next(facts).open, .shopping, "напоминание о закупке")
 facts.path.purchaseBought = 3
 check(NextStep.deals(facts, now: now).isEmpty, "всё куплено — не напоминаем")
 // Подписи кнопок короткие: целиком видны на маленьком iPhone.
-let buttons = ["Открыть", "Отметить", "Закупка", "Проверить", "Подписать", "Посмотреть", "График", "Добавить", "Примерить", "Сделать", "Посчитать", "Составить"]
+let buttons = ["Открыть", "Отметить", "Закупка", "Проверить", "Подписать", "Посмотреть", "График", "Добавить", "Примерить", "Сделать", "Посчитать", "Составить", "Задачи"]
 check(buttons.allSatisfy { $0.count <= 10 && !$0.contains(" ") }, "кнопка — одно слово")
 
 // MARK: Сегодня на объекте
@@ -371,6 +382,79 @@ check(blank.isBlank, "пустые «Работы» — ещё пусто")
 blank.tasks = [ProjectTask(title: "Позвонить")]
 check(!blank.isBlank, "есть задача — уже не пусто")
 same(Set(ProjectKind.allCases.map(\.futureTitle)).count, ProjectKind.allCases.count, "у дома и помещения — свои слова")
+
+// MARK: Макет: где стоят комнаты
+
+func size(_ layout: MaketLayout) -> (width: Double, depth: Double) {
+    let all = layout.rooms.flatMap(\.outline)
+    return ((all.map(\.x).max() ?? 0) - (all.map(\.x).min() ?? 0), (all.map(\.y).max() ?? 0) - (all.map(\.y).min() ?? 0))
+}
+func box(_ room: MaketLayout.Room) -> (x: ClosedRange<Double>, y: ClosedRange<Double>) {
+    let xs = room.outline.map(\.x), ys = room.outline.map(\.y)
+    return (xs.min()!...xs.max()!, ys.min()!...ys.max()!)
+}
+func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.01 }
+
+check(MaketLayout(plans: []).isEmpty && MaketLayout(plans: []).levels.isEmpty, "комнат нет — макет пуст")
+let four = MaketLayout(plans: (1...4).map { room("Комната \($0)", 4, 4) })
+check(near(size(four).width, 8.8) && near(size(four).depth, 8.8), "четыре комнаты — 2×2, а не цепочка: \(size(four))")
+let nine = MaketLayout(plans: (1...9).map { room("Комната \($0)", 4, 4) })
+check(near(size(nine).width, 13.6) && near(size(nine).depth, 13.6), "девять — 3×3: \(size(nine))")
+let three = MaketLayout(plans: (1...3).map { room("Комната \($0)", 4, 4) })
+check(near(box(three.rooms[2]).x.lowerBound, 2.4), "неполный ряд — посередине: \(box(three.rooms[2]).x)")
+let mixed = MaketLayout(plans: [room("Гостиная", 6, 5), room("Санузел", 2, 1.6), room("Кухня", 4, 3), room("Спальня", 4, 4), room("Прихожая", 5, 1.5)])
+for (index, a) in mixed.rooms.enumerated() {
+    for b in mixed.rooms.dropFirst(index + 1) {
+        let one = box(a), two = box(b)
+        let apartX = max(one.x.lowerBound, two.x.lowerBound) - min(one.x.upperBound, two.x.upperBound)
+        let apartY = max(one.y.lowerBound, two.y.lowerBound) - min(one.y.upperBound, two.y.upperBound)
+        check(max(apartX, apartY) > 0.79, "комнаты не налезают: \(a.name) и \(b.name)")
+    }
+}
+check(size(mixed).width + size(mixed).depth < 18, "разные комнаты стоят плотно: \(size(mixed))")
+
+// Дом в два этажа: по умолчанию первый, второй — по переключателю; комнату второго этажа находим.
+let group = UUID()
+func placed(_ name: String, _ width: Double, _ depth: Double, x: Double, y: Double = 0, level: Int? = nil) -> FloorPlan {
+    var plan = room(name, width, depth)
+    plan.apartmentID = group
+    plan.apartmentName = "Дом"
+    plan.placement = PlanPlacement(x: x, y: y, rotation: 0)
+    plan.level = level
+    return plan
+}
+let ground = placed("Гостиная", 5, 4, x: 0), side = placed("Кухня", 3, 4, x: 5.1), attic = placed("Спальня", 5, 4, x: 0, level: 1)
+var shed = room("Баня", 3, 3)
+let twoFloors = [ground, side, attic, shed]
+let first = MaketLayout(plans: twoFloors)
+same(first.levels, [0, 1], "этажи дома")
+same(Set(first.rooms.map(\.name)), ["Гостиная", "Кухня", "Баня"], "первый этаж и то, что снято отдельно")
+let second = MaketLayout(plans: twoFloors, level: 1)
+same(second.rooms.map(\.name), ["Спальня"], "второй этаж")
+same(MaketLayout(plans: twoFloors, level: 7).level, 0, "такого этажа нет — первый")
+same(MaketLayout.level(of: attic.id, in: twoFloors), 1, "выбрали спальню — макет знает её этаж")
+same(MaketLayout.floorTitle(1), "2 этаж", "подпись переключателя")
+shed.level = 2
+same(MaketLayout(plans: [ground, side, shed]).rooms.count, 2, "комната другого этажа на этом не стоит")
+
+// Перегородка между комнатами и наружная стена; окна и двери — на своих местах макета.
+let living = first.rooms.first { $0.name == "Гостиная" }!
+let sides = living.outline.indices.map { (living.outline[$0], living.outline[($0 + 1) % living.outline.count]) }
+same(sides.filter { first.isShared($0.0, $0.1, of: living.id) }.count, 1, "у гостиной одна стена с кухней")
+for room in first.rooms + mixed.rooms {
+    check(PlanMath.contains(room.outline, room.label), "ярлык внутри комнаты: \(room.name)")
+    for opening in room.plan.segments where opening.kind != .wall {
+        let middle = (opening.start + opening.end) * 0.5
+        let gap = room.outline.indices.map { PlanMath.distance(middle, toSegment: room.outline[$0], room.outline[($0 + 1) % room.outline.count]) }.min() ?? 9
+        check(gap < 0.3, "проём стоит на стене макета: \(room.name)")
+    }
+}
+let corner = FloorPlanBuilder.manual(name: "Г", width: 6, depth: 6, cutWidth: 4, cutDepth: 4)!
+check(PlanMath.contains(MaketLayout(plans: [corner]).rooms[0].outline, MaketLayout(plans: [corner]).rooms[0].label), "у комнаты буквой «Г» ярлык внутри")
+var broken = room("Без контура")
+broken.segments = []; broken.floorPolygon = [PlanPoint(x: 0, y: 0), PlanPoint(x: 0.1, y: 0), PlanPoint(x: 0, y: 0.1)]
+check(MaketLayout(plans: [broken]).isEmpty, "осколок вместо комнаты не рисуем")
+same(MaketLayout.area([PlanPoint(x: 0, y: 0), PlanPoint(x: 4, y: 0), PlanPoint(x: 4, y: 3), PlanPoint(x: 0, y: 3)]), 12, "площадь контура")
 
 // MARK: Старые сохранения
 

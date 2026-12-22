@@ -21,7 +21,7 @@ let first: [(String, AppSpot)] = [
     ("электрика", .networks), ("где сверлить", .networks), ("окно", .openings), ("dxf", .cad), ("график работ", .schedule), ("дефект", .remarks),
     ("трещина", .remarks), ("отчёт мастера", .reports), ("прораб", .team), ("договор", .documents), ("отправить мастеру pdf", .send), ("экспорт", .send),
     ("новый объект", .objects), ("архив", .objects), ("меня пригласили", .joinByCode), ("тёмная тема", .settings), ("пополнить", .credits),
-    ("оператор", .support), ("удалить аккаунт", .privacy), ("навес", .metalEstimate), ("штрихкод", .barcode), ("леруа", .stores), ("паспорт", .passport),
+    ("оператор", .support), ("поддержка", .support), ("чек-лист", .acceptance), ("этапы ремонта", .repairPath), ("уровень", .level), ("удалить аккаунт", .privacy), ("навес", .metalEstimate), ("штрихкод", .barcode), ("леруа", .stores), ("паспорт", .passport),
 ]
 for (text, spot) in first {
     let result = search.functions(text)
@@ -109,6 +109,12 @@ if !ids.isEmpty {
     check(covered.subtracting(ids).isEmpty, "каталог ссылается на то, чего в витрине нет: \(covered.subtracting(ids).sorted())")
 }
 
+// У каждого сюжета ролика «Как это работает» — своя функция.
+let howTo = (try? String(contentsOfFile: "Markaryan/Views/LiveClip.swift", encoding: .utf8)) ?? ""
+let scenes = howTo.components(separatedBy: "Step(title: ").count - 1
+check(scenes <= 0 || scenes == AppCatalog.howItWorks.count, "сюжетов \(scenes), функций \(AppCatalog.howItWorks.count)")
+check(AppCatalog.howItWorks.allSatisfy { AppCatalog.function($0) != nil }, "сюжеты есть в каталоге")
+
 // MARK: Примеры и другие языки
 
 for text in AppSearch.examples { check(!search.functions(text).items.isEmpty && !search.functions(text).similar, "пример «\(text)» находит") }
@@ -146,12 +152,13 @@ for (language, queries) in foreign {
 
 // MARK: Не тормозит, пока печатают
 
-let started = Date()
+// Процессорное время, а не часы: соседние сборки на той же машине тест не роняют.
+let started = clock()
 let slow = AppSearch()
 var typed = ""
 for letter in "сколько стоит ремонт кухни под ключ" { typed.append(letter); _ = slow.functions(typed); _ = slow.calculators(typed) }
-let spent = Date().timeIntervalSince(started)
-check(spent < 3, "35 букв подряд: \(spent) с")
+let spent = Double(clock() - started) / 1_000_000
+check(spent < 5, "35 букв подряд: \(spent) с")
 
 print(failures == 0 ? "Search tests passed" : "Search: \(failures) problems")
 if failures > 0 { exit(1) }

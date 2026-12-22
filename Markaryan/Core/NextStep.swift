@@ -73,8 +73,10 @@ extension NextStep {
     /// Неоплаченный платёж не забываем — он только пропускает вперёд сегодняшнее.
     static let staleDays = 14
 
-    static func choose(_ facts: Facts, now: Date = Date()) -> Choice {
-        let urgent = deals(facts, now: now)
+    static func choose(_ facts: Facts, now: Date = Date()) -> Choice { choose(deals(facts, now: now), then: facts, now: now) }
+
+    /// Срочное уже собрано по порядку: первое — на карточку; ничего нет — следующий этап.
+    static func choose(_ urgent: [NextStep], then facts: Facts, now: Date = Date()) -> Choice {
         guard let first = urgent.first else { return Choice(step: stage(facts, now: now), more: 0) }
         return Choice(step: first, more: urgent.count - 1)
     }
@@ -264,21 +266,29 @@ extension NextStep {
         }
     }
 
-    /// «Ремонт» идёт, срочного нет: ближайшая работа или задача впереди; ничего не составлено — график; всё сделано — проверить.
+    /// «Ремонт» идёт, срочного нет: ближайшая работа или задача впереди; ничего не составлено — график; всё сделано —
+    /// проверить. Задача, забытая давно, вперёд не лезет и здесь: о таких — одной строкой в самом конце.
     private static func repair(_ facts: Facts, step: (String, String, String, AppSpot) -> NextStep, now: Date) -> NextStep {
-        let jobs = facts.works.schedule.filter { $0.status == .waiting && $0.start > now }.min { $0.start < $1.start }
+        let today = Calendar.current.startOfDay(for: now)
         let open = facts.tasks.filter { $0.status != .done }
-        let dated = open.filter { $0.dueDate != nil }.min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-        if let job = jobs, job.start <= (dated?.dueDate ?? .distantFuture) {
+        let undated = open.filter { $0.dueDate == nil }
+        var dated: (task: ProjectTask, due: Date)?
+        for task in open {
+            guard let due = task.dueDate, due >= today, due < dated?.due ?? .distantFuture else { continue }
+            dated = (task, due)
+        }
+        let coming = facts.works.schedule.filter { $0.status == .waiting && $0.start > now }.min { $0.start < $1.start }
+        if let job = coming, job.start <= dated?.due ?? .distantFuture {
             let title = job.place.isEmpty || job.kind == .event ? job.title : job.title + " · " + job.place
             return step(title, String(format: "по графику с %@".tr, day(job.start)), "График", .schedule)
         }
-        if let task = dated ?? open.first(where: { $0.status == .planned }) ?? open.first {
-            let when = task.dueDate.map { String(format: "срок %@".tr, day($0)) } ?? task.assignee
-            return step(task.title, when, "Открыть", .task(task.id))
+        if let dated { return step(dated.task.title, String(format: "срок %@".tr, day(dated.due)), "Открыть", .task(dated.task.id)) }
+        if let task = undated.first(where: { $0.status == .planned }) ?? undated.first {
+            return step(task.title, task.assignee, "Открыть", .task(task.id))
         }
         // Работы по графику идут и сами закончатся — показываем график, а не «всё сделано».
         if facts.path.works > 0 { return step("Отметить сделанное".tr, "в графике работ".tr, "График", .schedule) }
+        if !open.isEmpty { return step("Отметить сделанное".tr, String(format: "просроченных задач: %lld".tr, open.count), "Задачи", .tasks) }
         if facts.path.tasks > 0 { return step("Проверить и принять работу".tr, "все задачи сделаны".tr, "Проверить", .acceptance) }
         return step("Составить график работ".tr, "соберём из сметы или впишете сами".tr, "Составить", .schedule)
     }

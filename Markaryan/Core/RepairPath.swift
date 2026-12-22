@@ -101,8 +101,9 @@ struct MaketPath: Equatable {
     /// Список закупки объекта: всего позиций и куплено (0 — списка нет или он ещё не прочитан).
     var purchaseTotal = 0
     var purchaseBought = 0
-    /// Комнаты, где владелец подписал акт приёмки.
+    /// Комнаты, где владелец подписал акт приёмки; один акт на весь объект — приняты все.
     var roomsAccepted = 0
+    var wholeAccepted = false
     var marks: [MaketStage: Mark] = [:]
 
     init() {}
@@ -131,7 +132,9 @@ struct MaketPath: Equatable {
         worksShare = Self.share(jobs)
         worksEnd = jobs.filter { $0.status != .done }.map(\.end).max()
         let ids = Set(plans.map(\.id))
-        roomsAccepted = Set(book.acts.filter(\.acceptedByOwner).compactMap(\.roomID)).intersection(ids).count
+        let accepted = book.acts.filter(\.acceptedByOwner)
+        roomsAccepted = Set(accepted.compactMap(\.roomID)).intersection(ids).count
+        wholeAccepted = accepted.contains { $0.roomID == nil }
     }
 
     init(workspace: ProjectWorkspace) {
@@ -180,7 +183,7 @@ struct MaketPath: Equatable {
             if milestonesDone.contains("work") { return true }
             if works > 0 { return worksDone == works }
             return tasks > 0 && tasksDone == tasks && milestonesDone.contains("acceptance")
-        case .priemka: return milestonesDone.contains("acceptance") || (rooms > 0 && roomsAccepted >= rooms)
+        case .priemka: return milestonesDone.contains("acceptance") || wholeAccepted || (rooms > 0 && roomsAccepted >= rooms)
         }
     }
 
@@ -327,13 +330,12 @@ struct ObjectReadiness: Equatable {
         return Self.date(finish) < Calendar.current.startOfDay(for: now)
     }
 
-    /// «работы до 14 янв.», «последняя задача 28 дек.», прошло — «срок был 14 янв.».
+    /// «работы до 14 янв.», прошло — «срок был 14 янв.»; без графика — «последняя задача 28 дек.».
     func finishLine(now: Date = Date()) -> String? {
         guard let finish else { return nil }
         let day = Self.date(finish).formatted(.dateTime.day().month(.abbreviated))
-        if isLate(now: now) { return String(format: "срок был %@".tr, day) }
         switch finish {
-        case .works: return String(format: "работы до %@".tr, day)
+        case .works: return String(format: (isLate(now: now) ? "срок был %@" : "работы до %@").tr, day)
         case .lastTask: return String(format: "последняя задача %@".tr, day)
         }
     }

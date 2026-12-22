@@ -215,7 +215,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 { echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
 OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectWorks.swift $CORE/ObjectMoney.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
-HOME_FILES="$CORE/RepairPath.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/ObjectStart.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
+HOME_FILES="$CORE/RepairPath.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/ObjectStart.swift $CORE/MaketLayout.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
 "$OUT/markaryan-home-path-tests"
