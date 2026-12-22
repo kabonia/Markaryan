@@ -1347,8 +1347,8 @@ struct DocEstimateCompareView: View {
         var delta: Double { (new ?? 0) - (old ?? 0) }
     }
 
-    private var first: DocEstimateResult? { center.result(firstID) }
-    private var second: DocEstimateResult? { center.result(secondID) }
+    private var first: DocEstimateResult? { center.chosenResult(firstID) }
+    private var second: DocEstimateResult? { center.chosenResult(secondID) }
 
     private func rows(_ a: DocEstimateResult, _ b: DocEstimateResult) -> [Row] {
         var order: [String] = []
