@@ -839,9 +839,10 @@ struct WorkRateEditor: View {
         let material = CalculationEngine.parse(materialText).flatMap { $0 >= 0 ? $0 : nil }
         let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let item = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: labor, material: material, note: text.isEmpty ? nil : text)
-        // Перенос между «все объекты» и «этот объект»: старая цена в другом месте убирается.
-        if let existing, (store.objectPriceSettings.overrideMap[rate.id] != nil) != objectOnly {
-            store.setWorkPrice(WorkPriceOverride(code: existing.code, title: existing.title, unit: existing.unit, labor: nil, material: nil), objectOnly: !objectOnly)
+        // «Для всех объектов» вместо цены объекта: цена объекта убирается, иначе перекрывала бы новую. Наоборот — общая
+        // цена остаётся: ею считают другие объекты.
+        if let existing, !objectOnly, store.objectPriceSettings.overrideMap[rate.id] != nil {
+            store.setWorkPrice(WorkPriceOverride(code: existing.code, title: existing.title, unit: existing.unit, labor: nil, material: nil), objectOnly: true)
         }
         store.setWorkPrice(item, objectOnly: objectOnly)
         Haptics.success()
@@ -1530,6 +1531,10 @@ struct CalculatorView: View {
             }
         }
     }
+    /// Ошибка расчёта на языке приложения.
+    private static func message(_ error: Error) -> String {
+        (error as? CalculationFailure)?.text { $0.tr } ?? error.localizedDescription
+    }
     /// Работают в объекте — расчёт сразу виден в нём и в его закупке, а не после открытия в «Моих расчётах».
     private func linkToObject(_ item: SavedCalculation) {
         ObjectLinks.shared.autoLink(.calculation, id: item.id.uuidString, title: item.kind.title,
@@ -1577,7 +1582,7 @@ struct CalculatorView: View {
                 PrimaryButton(title: "Рассчитать", icon: "equal") {
                     focusedField = nil
                     do { result = try CalculationEngine.calculate(kind, values: values); error = nil; saved = false }
-                    catch { result = nil; self.error = error.localizedDescription; Haptics.warning() }
+                    catch { result = nil; self.error = Self.message(error); Haptics.warning() }
                 }
             }
             if let result {
@@ -1588,7 +1593,7 @@ struct CalculatorView: View {
                     }.disabled(saved)
                     HStack(spacing: 10) {
                         Button { exportPDF(result) } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
-                        ShareLink(item: snapshot.report) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
+                        ShareLink(item: snapshot.reportText { $0.tr }) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                     }
                     cityPricesCard(result)
                     if !ShoppingImport.calculation(kind: kind, result: result, values: values).isEmpty {
@@ -1653,7 +1658,7 @@ struct CalculatorView: View {
                     }
                     PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
                 }
-                ShareLink(item: (snapshot?.report ?? "") + "\n\nЦЕНЫ · \(cityPrices.city)\n" + cityPrices.items.map { "• \($0.name): \($0.hasPrice ? CalculationEngine.money($0.total) : "нет цены")\($0.sources?.first.map { " — " + $0.url } ?? "")" }.joined(separator: "\n") + "\nИтого: \(CalculationEngine.money(total))") {
+                ShareLink(item: (snapshot?.reportText { $0.tr } ?? "") + "\n\n" + String(format: "ЦЕНЫ · %@".tr, cityPrices.city) + "\n" + cityPrices.items.map { "• \($0.name): \($0.hasPrice ? CalculationEngine.money($0.total) : "нет цены".tr)\($0.sources?.first.map { " — " + $0.url } ?? "")" }.joined(separator: "\n") + "\n" + "Итого".tr + ": " + CalculationEngine.money(total)) {
                     SecondaryActionLabel(title: "Отправить расчёт с ценами", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())
@@ -1665,7 +1670,7 @@ struct CalculatorView: View {
                 SecondaryActionLabel(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle")
             }
             .buttonStyle(PremiumPressStyle()).disabled(pricing)
-            PaidNote(kind: "priceEstimate25")
+            PaidNote(kind: "priceEstimate25", items: min(20, result.purchasableLines(for: kind).count))
             if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
     }
@@ -1935,9 +1940,9 @@ struct SavedCalculationView: View {
                     }
                 }
             }.padding(18).softCard()
-            DisclosureGroup("Полный текст ведомости") { Text(item.report).font(.footnote).textSelection(.enabled).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }.tint(Theme.orange)
+            DisclosureGroup("Полный текст ведомости") { Text(item.reportText { $0.tr }).font(.footnote).textSelection(.enabled).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }.tint(Theme.orange)
             NavigationLink { CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: item.measurementNote) } label: { SecondaryActionLabel(title: "Пересчитать с новыми размерами", icon: "arrow.triangle.2.circlepath") }.buttonStyle(PremiumPressStyle())
-            ShareLink(item: item.report) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
+            ShareLink(item: item.reportText { $0.tr }) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
             SaveToObjectButton(kind: .calculation, id: item.id.uuidString, title: item.kind.title, subtitle: item.result.lines.first.map { "\($0.label): \($0.formatted)" })
         }.padding(20).readableWidth() }.screenBackground(mesh: false).navigationTitle(item.object).helperScreen(item.object).navigationBarTitleDisplayMode(.inline)
     }
@@ -2870,9 +2875,9 @@ extension CalculatorView {
                 return AssistantScreenText.done("Рассчитано".tr, detail: resultSummary(calculated))
             } catch {
                 result = nil
-                self.error = error.localizedDescription
+                self.error = Self.message(error)
                 Haptics.warning()
-                return AssistantScreenText.failed(error.localizedDescription.tr)
+                return AssistantScreenText.failed(Self.message(error))
             }
         case "calc.reset":
             resetToDefaults()

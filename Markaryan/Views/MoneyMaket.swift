@@ -26,7 +26,9 @@ enum PaymentReminders {
                 let calendar = Calendar.current
                 for (index, stage) in wanted {
                     guard let due = stage.due else { continue }
-                    let amount = index < amounts.count && amounts[index] > 0 ? " — " + CalculationEngine.money(amounts[index]) : ""
+                    // С удержанием к дате платят меньше: остаток — после исправления замечаний.
+                    let now = index < amounts.count ? amounts[index] - (amounts[index] * stage.hold / 100).rounded() : 0
+                    let amount = now > 0 ? " — " + CalculationEngine.money(now) : ""
                     let who = stage.payee.isEmpty ? "" : " · " + stage.payee
                     let ids = Self.ids(object: object, stage: stage.id)
                     let moments: [(String, Date?)] = [
@@ -268,9 +270,15 @@ struct MoneyMaketHeader: View {
     private var nextItems: [Next] {
         let stages = store.paymentStages
         let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
-        let open = stages.enumerated().filter { store.paymentPaid($0.element) == nil }
-            .sorted { ($0.element.due ?? .distantFuture) < ($1.element.due ?? .distantFuture) }
-            .map { Next.payment($0.element, $0.offset < amounts.count ? amounts[$0.offset] : 0) }
+        let open = stages.enumerated().compactMap { pair -> (stage: PaymentStage, amount: Double)? in
+            let full = pair.offset < amounts.count ? amounts[pair.offset] : 0
+            if store.paymentPaid(pair.element) == nil { return (stage: pair.element, amount: full) }
+            // Удержано до исправления замечаний — ещё не заплачено.
+            let left = store.paymentLeft(pair.element, full: full)
+            return left > 0 ? (stage: pair.element, amount: left) : nil
+        }
+            .sorted { ($0.stage.due ?? .distantFuture) < ($1.stage.due ?? .distantFuture) }
+            .map { Next.payment($0.stage, $0.amount) }
         var out = Array(open.prefix(3))
         if let list {
             let needed = list.items.filter { $0.status == .needed }
@@ -358,6 +366,7 @@ struct PaymentDetailView: View {
         let member = stage.payeeID.flatMap { id in store.projectTeam.first { $0.id == id } }
         let act = store.objectWorks.acts.first { $0.signedByBoth } ?? store.objectWorks.acts.first
         let paid = store.paymentPaid(stage)
+        let left = store.paymentLeft(stage, full: full)
         let phone = member?.phone.flatMap { $0.isEmpty ? nil : $0 }
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -387,11 +396,17 @@ struct PaymentDetailView: View {
                             MaketCountUp(value: now, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
-                        if held > 0 {
+                        if held > 0, paid == nil || left > 0 {
                             Text(paid == nil ? String(format: "из %@ за этап".tr, CalculationEngine.money(full))
-                                 : String(format: "ещё %@ — после исправления".tr, CalculationEngine.money(held)))
+                                 : String(format: "ещё %@ — после исправления".tr, CalculationEngine.money(paid == nil ? held : left)))
                                 .font(.subheadline).foregroundStyle(Theme.muted)
                         }
+                    }
+                    if left > 0 {
+                        Button { store.markPaymentPaid(stage, amount: full); success = true } label: {
+                            SecondaryActionLabel(title: String(format: "Остаток %@ оплачен".tr, CalculationEngine.money(left)), icon: "checkmark.circle")
+                        }
+                        .buttonStyle(PremiumPressStyle())
                     }
                 }
                 .padding(16).softCard(radius: 26)
@@ -413,7 +428,7 @@ struct PaymentDetailView: View {
                 Toggle(isOn: Binding(get: { stage.hold > 0 }, set: { on in update { $0.hold = on ? 10 : 0 } })) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Оставить 10 % до исправления").font(.headline).foregroundStyle(Theme.ink)
-                        Text(held > 0 ? String(format: "%@ — когда исправят замечания. Напомним сами.".tr, CalculationEngine.money(held))
+                        Text(held > 0 ? String(format: "%@ — когда исправят замечания. До этого сумма видна во «Впереди».".tr, CalculationEngine.money(held))
                              : "Если по акту остались замечания".tr)
                             .font(.subheadline).foregroundStyle(Theme.muted)
                     }

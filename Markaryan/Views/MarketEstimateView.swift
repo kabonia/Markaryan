@@ -363,7 +363,7 @@ struct MarketEstimateView: View {
                     Text("Найдём цены материалов и работ для этой комнаты в магазинах и у мастеров вашего города: обычную цену и вилку, со ссылками на источники. Обычно 15–40 секунд.")
                         .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     PrimaryButton(title: "Посчитать по рыночным ценам", icon: "magnifyingglass") { Task { await load() } }
-                    PaidNote(kind: "priceEstimate25")
+                    PaidNote(kind: "priceEstimate25", items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal).count)
                 }
             }
             .padding(20)
@@ -419,7 +419,7 @@ struct MarketEstimateView: View {
             }
             .disabled(loading)
             // Пересчёт — платный, как и первый расчёт: цена до нажатия.
-            PaidNote(kind: "priceEstimate25")
+            PaidNote(kind: "priceEstimate25", items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal).count)
             if loading { ProgressView().frame(maxWidth: .infinity) }
             if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
         }

@@ -452,19 +452,19 @@ struct PhotoCountView: View {
                     field("Длина, м", $length)
                 }
             }
-            field("Цена, \(priceUnit) (необязательно)", $price)
+            field(String(format: "Цена, %@ (необязательно)".tr, priceUnit.tr), $price)
         }
     }
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ИТОГО · \(countTitle.uppercased())").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Theme.muted)
-            row("Количество", "\(count) шт.")
-            if material != .other { row("Общая длина", "\(CalculationEngine.format((totalLength * 10).rounded() / 10)) м") }
+            row("Количество", "\(count) " + "шт.".tr)
+            if material != .other { row("Общая длина", "\(CalculationEngine.format((totalLength * 10).rounded() / 10)) " + "м".tr) }
             switch material {
-            case .rebar: row("Масса (теоретическая)", "\(CalculationEngine.format(massKg.rounded())) кг · \(CalculationEngine.format(massKg.rounded() / 1000)) т")
+            case .rebar: row("Масса (теоретическая)", "\(CalculationEngine.format(massKg.rounded())) " + "кг".tr + " · \(CalculationEngine.format(massKg.rounded() / 1000)) " + "т".tr)
             case .pipe, .other: EmptyView()
-            case .board, .timber: row("Объём", "\(CalculationEngine.format((volumeM3 * 1000).rounded() / 1000)) м³")
+            case .board, .timber: row("Объём", "\(CalculationEngine.format((volumeM3 * 1000).rounded() / 1000)) " + "м³".tr)
             }
             if let cost { Divider(); row("Стоимость по вашей цене", CalculationEngine.money(cost)) }
             Button { share() } label: { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
@@ -486,15 +486,17 @@ struct PhotoCountView: View {
     }
 
     private var reportText: String {
-        var lines = ["СЧЁТ ПО ФОТО · \(countTitle.uppercased())", "Количество: \(count) шт. (частей: \(session.parts.count))"]
-        if material != .other { lines.append("Длина: \(length) м, общая длина \(CalculationEngine.format((totalLength * 10).rounded() / 10)) м") }
+        func n(_ x: Double) -> String { CalculationEngine.format(x) }
+        var lines = [String(format: "СЧЁТ ПО ФОТО · %@".tr, countTitle.tr.uppercased()),
+                     String(format: "Количество: %lld шт. (частей: %lld)".tr, count, session.parts.count)]
+        if material != .other { lines.append(String(format: "Длина: %@ м, общая длина %@ м".tr, length, n((totalLength * 10).rounded() / 10))) }
         switch material {
-        case .rebar: lines.append("Диаметр \(diameter) мм, масса ≈ \(CalculationEngine.format(massKg.rounded())) кг")
+        case .rebar: lines.append(String(format: "Диаметр %@ мм, масса ≈ %@ кг".tr, diameter, n(massKg.rounded())))
         case .pipe, .other: break
-        case .board, .timber: lines.append("Сечение \(thickness)×\(width) мм, объём ≈ \(CalculationEngine.format((volumeM3 * 1000).rounded() / 1000)) м³")
+        case .board, .timber: lines.append(String(format: "Сечение %@×%@ мм, объём ≈ %@ м³".tr, thickness, width, n((volumeM3 * 1000).rounded() / 1000)))
         }
-        if let cost { lines.append("Стоимость: \(CalculationEngine.money(cost))") }
-        lines += ["Подсчёт по фото с проверкой вручную, ориентировочно.", "", Brand.shareFooter]
+        if let cost { lines.append(String(format: "Стоимость: %@".tr, CalculationEngine.money(cost))) }
+        lines += ["Подсчёт по фото с проверкой вручную, ориентировочно.".tr, "", Brand.shareFooter]
         return lines.joined(separator: "\n")
     }
 

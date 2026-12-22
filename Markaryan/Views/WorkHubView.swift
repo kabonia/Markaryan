@@ -184,7 +184,7 @@ struct HubPriceCaption: View {
             .font(.caption2.weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
             .accessibilityElement(children: .combine)
-        } else if let credits = billing.credits(for: kind) {
+        } else if let credits = kind == "priceEstimate25" ? billing.priceEstimateCredits(items: BillingCenter.priceItemsLimit) : billing.credits(for: kind) {
             HStack(spacing: 4) {
                 Text(prefix).foregroundStyle(Theme.muted)
                 CreditCoin(size: 12, shine: false)

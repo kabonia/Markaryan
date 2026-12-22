@@ -157,6 +157,7 @@ struct ShoppingListView: View {
         // Новый список — без общего запаса: расчёты комнат, калькуляторы и сметы уже считают с запасом (у старых списков — как было).
         var current = io.load(projectKey) ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
         current.title = store.projectDisplayName
+        current.dropMissingRooms(existing: Set(store.floorPlans.map(\.id)))
         // Посчитанное в объекте подтягивается само: повторное добавление того же источника не задваивает.
         var added = 0
         for payload in ShoppingImportPayload.project(store: store) {
@@ -184,6 +185,7 @@ struct ShoppingListView: View {
 
     private func refreshFromProject() {
         var report = ShoppingMergeReport()
+        report.removed += list.dropMissingRooms(existing: Set(store.floorPlans.map(\.id)))
         for payload in ShoppingImportPayload.project(store: store) {
             let r = list.merge(payload.lines, from: payload.source)
             report.added += r.added

@@ -456,7 +456,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         }
         if (input["labor"] ?? "").isEmpty, let code = calc.laborCode {
             let guide = store.workPrice(code)
-            if guide.value > 0 { input["labor"] = CalculationEngine.format(guide.value) }
+            if guide.value > 0 { input["labor"] = CalculationEngine.inputText(guide.value) }
         }
         do {
             let result = try CalculationEngine.calculate(calc, values: input)
@@ -475,7 +475,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             store.track("siri_calculator_\(calc.rawValue)")
             return AssistantResult(name: name, ok: true, text: parts.joined(separator: " "))
         } catch {
-            return AssistantResult(name: name, ok: false, text: error.localizedDescription)
+            return AssistantResult(name: name, ok: false, text: (error as? CalculationFailure)?.text { $0.tr } ?? error.localizedDescription)
         }
     }
 

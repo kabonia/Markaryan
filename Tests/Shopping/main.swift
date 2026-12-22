@@ -86,6 +86,19 @@ do {
     typed.merge([glue], from: source, now: t0)
     check(typed.items.count == 1 && typed.items[0].buyCount() == 2, "Typed 50 kg becomes 2 bags")
 }
+do {
+    // Копия объекта: вклад комнаты идёт под новым номером и не удваивается; комнаты нет — её материалы уходят.
+    let old = UUID(), new = UUID()
+    let glue = ShoppingSourceLine(name: "Плиточный клей", quantity: 50, unit: "кг", pack: "мешок 25 кг")
+    let tile = ShoppingSourceLine(name: "Плитка 600×600 мм — пол", quantity: 12, unit: "м²")
+    var copy = ShoppingList(projectKey: "p", title: "")
+    copy.merge([glue, tile], from: ShoppingImportSource(key: "room-" + old.uuidString, title: "Ванная"), now: t0)
+    copy.renameIDs([old.uuidString: new.uuidString])
+    let again = copy.merge([glue, tile], from: ShoppingImportSource(key: "room-" + new.uuidString, title: "Ванная"), automatic: true, now: t0)
+    check(again.added == 0 && copy.items.count == 2 && copy.items.allSatisfy { $0.contributions.count == 1 }, "Copied object does not double the list")
+    check(copy.dropMissingRooms(existing: [new]) == 0 && copy.items.count == 2, "Existing room stays")
+    check(copy.dropMissingRooms(existing: []) == 2 && copy.items.isEmpty && copy.sources.isEmpty, "Deleted room leaves the list")
+}
 list.addCustom(name: "Перчатки", unit: "пара", count: 2, price: 100, now: t0)
 let gloves = list.items.first { $0.name == "Перчатки" }!
 check(gloves.custom && gloves.stage == .tools, "перчатки — свои, инструмент: \(gloves.stage)")

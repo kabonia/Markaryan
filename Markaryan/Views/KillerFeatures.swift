@@ -337,6 +337,9 @@ struct ReceiptScanView: View {
         return value
     }
 
+    /// Чек возврата (в QR признак «2»): деньги вернули — сумма вычитается из потраченного.
+    private var isRefund: Bool { fiscal?.kind == 2 }
+
     private var stepIndex: Int {
         if photo == nil { return 0 }
         return reading == nil ? 1 : 2
@@ -432,7 +435,7 @@ struct ReceiptScanView: View {
             .pickerStyle(.menu)
             .disabled(added)
             if added {
-                Label("Добавлено в «\(category)» · \(store.projectDisplayName)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
+                Label(isRefund ? String(format: "Возврат учтён в «%@»".tr, category.tr) : String(format: "Добавлено в «%@» · %@".tr, category.tr, store.projectDisplayName), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
                 MaketNextSteps([
                     MaketNextStep(symbol: "checkmark", title: "Готово", detail: "трата уже видна в «Деньги» → «Потрачено»") { dismiss() },
                     MaketNextStep(symbol: "camera.fill", title: "Снять ещё чек", detail: "следующая покупка — так же быстро") { showCamera = true }
@@ -442,7 +445,11 @@ struct ReceiptScanView: View {
                                    detail: "сумма уйдёт из статьи, фото чека удалим", destructive: true, chevron: false) { undo() }
                 }
             } else {
-                PrimaryButton(title: "Добавить в «Потрачено»", icon: "plus.circle") { add(r) }
+                if isRefund {
+                    Label("Это чек возврата — сумма вычтется из статьи.", systemImage: "arrow.uturn.backward.circle").font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: isRefund ? "Вычесть из «Потрачено»" : "Добавить в «Потрачено»", icon: isRefund ? "minus.circle" : "plus.circle") { add(r) }
                     .disabled(amount == nil)
                     .maketDisabled(amount == nil ? "Впишите сумму с чека — тогда можно записать" : nil, dims: false)
             }
@@ -458,14 +465,18 @@ struct ReceiptScanView: View {
             Haptics.warning()
             return
         }
-        let sum = amount.rounded()
+        let sum = isRefund ? -amount.rounded() : amount.rounded()
         let itemID: String, created: Bool
+        /// На сколько изменилась статья (возврат не уводит её ниже нуля) — столько вернёт «Отменить».
+        var applied = max(sum, 0)
         if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
-            store.budgetItems[i].actual += sum
+            let before = store.budgetItems[i].actual
+            store.budgetItems[i].actual = max(0, before + sum)
+            applied = store.budgetItems[i].actual - before
             itemID = store.budgetItems[i].id; created = false
         } else {
             var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: category.isEmpty ? "Отделка" : category)
-            item.actual = sum
+            item.actual = applied
             store.budgetItems.append(item)
             itemID = item.id; created = true
         }
@@ -476,7 +487,7 @@ struct ReceiptScanView: View {
                                    fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", budgetItemID: itemID)
         store.updateMoney { $0.receipts.append(record) }
         lastReceipt = record.id
-        last = (itemID, sum, created, store.diary.first?.id)
+        last = (itemID, applied, created, store.diary.first?.id)
         added = true
         Haptics.success()
     }

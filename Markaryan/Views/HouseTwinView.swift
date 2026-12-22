@@ -1313,7 +1313,7 @@ struct HouseTwinView: View {
             if let prices { priceCard(prices) } else {
                 PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle") { Task { await findPrices() } }
                     .disabled(pricing)
-                PaidNote(kind: "priceEstimate25")
+                PaidNote(kind: "priceEstimate25", items: 25)
             }
             if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             let look = scene.look

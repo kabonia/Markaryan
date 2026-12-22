@@ -1149,6 +1149,13 @@ extension SmetaProBackup {
         return item.actual
     }
 
+    /// Удержанное до исправления замечаний по оплаченному этапу, ₽ (0 — всё заплачено). `full` — сумма этапа по договору.
+    func paymentLeft(_ stage: PaymentStage, full: Double) -> Double {
+        guard stage.hold > 0, let paid = paymentPaid(stage) else { return 0 }
+        let left = min(full - paid, (full * stage.hold / 100).rounded())
+        return left >= 1 ? left : 0
+    }
+
     /// Отметить оплату этапа: трата «Оплата по договору: <этап>» в «Статьях и тратах» (факт бюджета) — по ней этап
     /// считается оплаченным. Повторная отметка меняет сумму.
     func markPaymentPaid(_ stage: PaymentStage, amount: Double) {
@@ -1224,7 +1231,12 @@ extension SmetaProBackup {
     func duplicateObject(_ id: UUID, asTemplate: Bool) -> UUID? {
         guard id != Self.looseWorkID, let source = workspaceSnapshot(id) else { return nil }
         let name = String(format: "%@ — копия".tr, source.displayName)
-        let copy = source.copy(asTemplate ? .template : .full, name: name, plan: { clonedPlan($0) }, photo: { copiedPhoto($0) })
+        var rooms: [String: String] = [:]
+        let copy = source.copy(asTemplate ? .template : .full, name: name, plan: { original in
+            let clone = clonedPlan(original)
+            rooms[original.id.uuidString] = clone.id.uuidString
+            return clone
+        }, photo: { copiedPhoto($0) })
         let position = (projectWorkspaces.firstIndex { $0.id == id } ?? projectWorkspaces.count - 1) + 1
         projectWorkspaces.insert(copy, at: min(max(0, position), projectWorkspaces.count))
         mirrorRoomWorks(copy)
@@ -1232,6 +1244,7 @@ extension SmetaProBackup {
         if !asTemplate, var list = ShoppingListStore().load(id.uuidString) {
             list.projectKey = copy.id.uuidString
             list.title = copy.displayName
+            list.renameIDs(rooms)
             try? ShoppingListStore().save(list)
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
@@ -1345,9 +1358,11 @@ extension SmetaProBackup {
             HouseBuildBox(value: try SmetaProBackup.unpack(url, photoFolder: photoFolder, scanFolder: scanFolder))
         }.value.value
         let source = unpacked.workspace
+        var rooms: [String: String] = [:]
         var restored = source.copy(.restore, name: source.passport.name, plan: { plan in
             var copy = plan
             copy.id = UUID()
+            rooms[plan.id.uuidString] = copy.id.uuidString
             copy.proposals = plan.proposals.map { proposal in
                 var fresh = proposal
                 fresh.id = UUID()
@@ -1369,6 +1384,7 @@ extension SmetaProBackup {
         if let limit = restored.budgetLimit { ObjectBudget.setLimit(limit, for: restored.id) }
         if let shopping = unpacked.shopping, var list = try? JSONDecoder().decode(ShoppingList.self, from: shopping) {
             list.projectKey = restored.id.uuidString
+            list.renameIDs(rooms)
             try? ShoppingListStore().save(list)
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")

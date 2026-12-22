@@ -906,6 +906,30 @@ struct ShoppingList: Codable, Equatable, Sendable {
         dismissed = value(.dismissed, [String: Double]())
     }
 
+    /// Копия объекта: у комнат новые номера — вклады идут под ними, иначе комнаты копии прибавились бы к старым.
+    mutating func renameIDs(_ map: [String: String]) {
+        func renamed(_ text: String) -> String { map.reduce(text) { $0.replacingOccurrences(of: $1.key, with: $1.value) } }
+        func renamedKeys(_ values: [String: Double]) -> [String: Double] { Dictionary(values.map { (renamed($0.key), $0.value) }, uniquingKeysWith: +) }
+        for index in items.indices {
+            items[index].key = renamed(items[index].key)
+            items[index].contributions = renamedKeys(items[index].contributions)
+        }
+        sources = sources.map { ShoppingImportSource(key: renamed($0.key), title: $0.title) }
+        dismissed = renamedKeys(dismissed)
+    }
+
+    /// Комнаты больше нет — её материалы уходят; купленное и поправленное руками остаётся.
+    @discardableResult
+    mutating func dropMissingRooms(existing: Set<UUID>) -> Int {
+        var removed = 0
+        for source in sources where source.key.hasPrefix("room-") {
+            guard let id = UUID(uuidString: String(source.key.dropFirst(5))), !existing.contains(id) else { continue }
+            removed += merge([], from: source).removed
+            sources.removeAll { $0.key == source.key }
+        }
+        return removed
+    }
+
     private static func dismissKey(_ source: String, _ key: String) -> String { source + "|" + key }
     /// Запомнить, что позиции убрал человек.
     mutating func dismiss(_ removed: [ShoppingItem]) {

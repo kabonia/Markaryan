@@ -488,7 +488,7 @@ enum RoomMaterials {
                                       norm: "\(fmt(adhesive.rate)) кг/м², гребёнка \(adhesive.comb) мм"))
             let grout = groutRate(widthMM: tile.width * 1000, lengthMM: tile.length * 1000, thicknessMM: w.tileThicknessMM, jointMM: w.jointMM) * area
             tiled.append(MaterialLine(name: "Затирка — \(surface)", quantity: grout, unit: "кг", packs: packs(grout, per: 2), pack: "упаковка 2 кг",
-                                      norm: "шов \(fmt(w.jointMM, 0)) мм, плитка \(fmt(w.tileThicknessMM, 0)) мм"))
+                                      norm: "шов \(fmt(w.jointMM, w.jointMM == w.jointMM.rounded() ? 0 : 1)) мм, плитка \(fmt(w.tileThicknessMM, 0)) мм"))
         }
         if w.floorTiles {
             let tile = TileSize(width: w.floorTileWidthMM / 1000, length: w.floorTileLengthMM / 1000)
@@ -507,7 +507,7 @@ enum RoomMaterials {
             let primer = tiledArea * 0.15
             tiled.append(MaterialLine(name: "Грунт глубокого проникновения под плитку", quantity: primer, unit: "л", packs: packs(primer, per: 10),
                                       pack: "канистра 10 л", norm: "0,15 л/м², 1 слой"))
-            tiled.append(MaterialLine(name: "Крестики или клинья для шва", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "шов \(fmt(w.jointMM, 0)) мм"))
+            tiled.append(MaterialLine(name: "Крестики или клинья для шва", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "шов \(fmt(w.jointMM, w.jointMM == w.jointMM.rounded() ? 0 : 1)) мм"))
         }
         if !tiled.isEmpty { groups.append(MaterialGroup(title: "Плитка", lines: tiled)) }
 
@@ -724,13 +724,13 @@ enum RoomMaterials {
     }
 
     /// Текст для «Поделиться» и для поиска цен.
-    static func text(_ plan: FloorPlan, groups: [MaterialGroup]) -> String {
-        var lines = ["Материалы: \(plan.name) — пол \(fmt(plan.netFloorArea)) м², стены \(fmt(plan.netWallArea)) м², потолок \(fmt(plan.ceilingHeight, 2)) м"]
+    static func text(_ plan: FloorPlan, groups: [MaterialGroup], translate t: (String) -> String = { $0 }) -> String {
+        var lines = [String(format: t("Материалы: %@ — пол %@ м², стены %@ м², потолок %@ м"), t(plan.name), fmt(plan.netFloorArea), fmt(plan.netWallArea), fmt(plan.ceilingHeight, 2))]
         for group in groups {
-            lines.append("\n\(group.title.uppercased())")
+            lines.append("\n" + t(group.title).uppercased())
             for line in group.lines {
-                let packs = line.packs.map { " → \($0) × \(line.pack ?? "")" } ?? ""
-                lines.append("• \(line.name): \(fmt(line.quantity)) \(line.unit)\(packs)")
+                let packs = line.packs.map { " → \($0) × \(t(line.pack ?? ""))" } ?? ""
+                lines.append("• \(t(line.name)): \(fmt(line.quantity)) \(t(line.unit))\(packs)")
             }
         }
         return lines.joined(separator: "\n")

@@ -264,7 +264,14 @@ struct CalculationResult: Codable {
 }
 struct CalculationFailure: Error, LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    /// Название поля, если ошибка о нём: в тексте на его месте «%@» — так строку можно перевести.
+    var field: String? = nil
+    var errorDescription: String? { text { $0 } }
+    /// Текст на языке приложения: `translate` — перевод по каталогу.
+    func text(_ translate: (String) -> String) -> String {
+        guard let field else { return translate(message) }
+        return translate(message).replacingOccurrences(of: "%@", with: translate(field))
+    }
 }
 enum CalculationEngine {
     /// Язык чисел и валюта: по умолчанию русские («1 234,5», ₽); приложение при запуске ставит страну пользователя.
@@ -317,10 +324,10 @@ enum CalculationEngine {
             // Пустое необязательное поле — это ноль, а не ошибка.
             if field.allowsZero && raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { numbers[field.id] = 0; continue }
             guard let value = parse(raw), value >= 0, (field.allowsZero || value > 0), value <= 1_000_000_000 else {
-                throw CalculationFailure(message: "Проверьте поле «\(field.title)»: введите \(field.allowsZero ? "неотрицательное" : "положительное") число.")
+                throw CalculationFailure(message: field.allowsZero ? "Проверьте поле «%@»: введите неотрицательное число." : "Проверьте поле «%@»: введите положительное число.", field: field.title)
             }
             if ["count", "layers", "rails", "coats", "corners", "sockets", "switches", "lights"].contains(field.id) && value.rounded() != value {
-                throw CalculationFailure(message: "«\(field.title)» должно быть целым числом.")
+                throw CalculationFailure(message: "«%@» должно быть целым числом.", field: field.title)
             }
             numbers[field.id] = value
         }
@@ -556,19 +563,21 @@ struct SavedCalculation: Codable, Identifiable {
     let values: [String: String]
     let result: CalculationResult
     var measurementNote: String? = nil
-    var report: String {
-        var parts = ["СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ", object, kind.title, date.formatted(date: .numeric, time: .shortened), "", "ИСХОДНЫЕ ДАННЫЕ"]
+    var report: String { reportText { $0 } }
+    /// Текст для «Отправить» на языке приложения: `t` — перевод по каталогу.
+    func reportText(_ t: (String) -> String) -> String {
+        var parts = [t("СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ"), object, t(kind.title), date.formatted(date: .numeric, time: .shortened), "", t("ИСХОДНЫЕ ДАННЫЕ")]
         parts += kind.fields.compactMap { field in
             guard let value = values[field.id], !value.isEmpty else { return nil }
-            return "\(field.title): \(value) \(field.unit)"
+            return "\(t(field.title)): \(value) \(t(field.unit))"
         }
-        if let measurementNote { parts += ["", measurementNote] }
-        parts += ["", "РЕЗУЛЬТАТ"] + result.lines.map { "\($0.label): \($0.formatted)" }
-        if let cost = result.cost { parts.append("Материалы: \(CalculationEngine.money(cost))") }
-        if let labor = result.labor { parts.append("Работа: \(CalculationEngine.money(labor))") }
-        if result.labor != nil, let total = result.total { parts.append("Итого с работой: \(CalculationEngine.money(total))") }
+        if let measurementNote { parts += ["", t(measurementNote)] }
+        parts += ["", t("РЕЗУЛЬТАТ")] + result.lines.map { "\(t($0.label)): \(CalculationEngine.format($0.value)) \(t($0.unit))" }
+        if let cost = result.cost { parts.append(t("Материалы") + ": " + CalculationEngine.money(cost)) }
+        if let labor = result.labor { parts.append(t("Работа") + ": " + CalculationEngine.money(labor)) }
+        if result.labor != nil, let total = result.total { parts.append(t("Итого с работой") + ": " + CalculationEngine.money(total)) }
         let priced = result.labor == nil ? "Стоимость только материалов по введённой цене, без работ и доставки." : "Стоимость материалов и работ по введённым ценам, без доставки."
-        parts += ["", priced, kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СтройПлан 3D»"]
+        parts += ["", t(priced), t(kind.note), t("Оценка количества материалов, не проектный расчёт несущих конструкций."), "", "—", t("Посчитано в приложении «СтройПлан 3D»")]
         return parts.joined(separator: "\n")
     }
 }

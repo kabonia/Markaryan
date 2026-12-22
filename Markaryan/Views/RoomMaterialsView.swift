@@ -352,16 +352,16 @@ struct RoomMaterialsView: View {
                     ForEach(group.lines) { line in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(line.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(line.name.trNumbers).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Spacer(minLength: 10)
                                 Text("\(ParcelRules.format(line.quantity, digits: line.quantity < 10 ? 1 : 0)) \(line.unit.tr)")
                                     .font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
                                     .contentTransition(.numericText(value: line.quantity))
                             }
                             if let packs = line.packs, let pack = line.pack {
-                                Text("Купить: \(packs) × \(pack.tr)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                                Text("Купить: \(packs) × \(pack.trNumbers)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                             }
-                            Text(line.norm.tr).font(.caption2).foregroundStyle(Theme.muted)
+                            Text(line.norm.trNumbers).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         if line.id != group.lines.last?.id { Divider() }
                     }
@@ -388,7 +388,7 @@ struct RoomMaterialsView: View {
                 if estimate == nil {
                     PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle") { Task { await price() } }
                         .disabled(pricing)
-                    PaidNote(kind: "priceEstimate25")
+                    PaidNote(kind: "priceEstimate25", items: groups.reduce(0) { $0 + $1.lines.count })
                 }
                 if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
             }
@@ -466,15 +466,15 @@ struct RoomMaterialsView: View {
     // MARK: Отправить
 
     private var shareText: String {
-        var text = RoomMaterials.text(plan, groups: groups)
+        var text = RoomMaterials.text(plan, groups: groups) { $0.trNumbers }
         guard let estimate else { return text + "\n\n" + Brand.shareFooter }
         let total = estimate.items.reduce(0) { $0 + $1.total }
-        text += "\n\nЦЕНЫ · \(estimate.city.uppercased())"
+        text += "\n\n" + String(format: "ЦЕНЫ · %@".tr, estimate.city.uppercased())
         for row in estimate.items {
-            text += "\n• \(row.name): \(row.hasPrice ? CalculationEngine.money(row.total) : "нет цены")"
-            if let url = row.sources?.first?.url, !url.isEmpty { text += " — \(url)" } else if row.hasPrice { text += " (ориентир)" }
+            text += "\n• \(row.name.trNumbers): \(row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr)"
+            if let url = row.sources?.first?.url, !url.isEmpty { text += " — \(url)" } else if row.hasPrice { text += " (" + "ориентир".tr + ")" }
         }
-        text += "\nИТОГО материалы: \(CalculationEngine.money(total))\n\n" + Brand.shareFooter
+        text += "\n" + "ИТОГО материалы".tr + ": " + CalculationEngine.money(total) + "\n\n" + Brand.shareFooter
         return text
     }
 

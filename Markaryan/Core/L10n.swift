@@ -6,6 +6,23 @@ extension String {
     var tr: String { Bundle.main.localizedString(forKey: self, value: self, table: nil) }
 }
 
+extension String {
+    /// Перевод строки с числами внутри: «Плитка 600×600 мм — пол» ищется в каталоге как «Плитка {n}×{n} мм — пол», числа
+    /// возвращаются на места по порядку.
+    var trNumbers: String {
+        let exact = tr
+        guard exact == self, !AppLanguage.isRussian,
+              let numbers = try? NSRegularExpression(pattern: "[0-9]+(?:[.,\u{00A0}\u{202F}][0-9]+)*") else { return exact }
+        let whole = NSRange(startIndex..., in: self)
+        let found = numbers.matches(in: self, range: whole).compactMap { Range($0.range, in: self).map { String(self[$0]) } }
+        guard !found.isEmpty else { return exact }
+        let key = numbers.stringByReplacingMatches(in: self, range: whole, withTemplate: "{n}")
+        let pieces = key.tr.components(separatedBy: "{n}")
+        guard key.tr != key, pieces.count == found.count + 1 else { return exact }
+        return zip(pieces, found).map { $0 + $1 }.joined() + (pieces.last ?? "")
+    }
+}
+
 extension Substring {
     var tr: String { String(self).tr }
 }

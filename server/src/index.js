@@ -315,6 +315,8 @@ export function pricingTable() {
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
     priceEstimate25: pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(25)),
+    // «До N» по числу позиций: место в списке — сколько позиций (0…40, больше за запрос не ищем).
+    priceEstimateBy: Array.from({ length: 41 }, (_, n) => (n ? pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(n)) : 0)),
     // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
     // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
     smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
