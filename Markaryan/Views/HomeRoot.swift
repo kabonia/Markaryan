@@ -25,7 +25,7 @@ struct HomeRootView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .helperScreen("Главная")
+        .helperScreen("Дом")
         .refreshable { await store.refreshPriceBook(silent: true) }
         .task { await countScans() }
         .onAppear {
