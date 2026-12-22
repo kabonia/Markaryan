@@ -199,8 +199,8 @@ struct MaketCapabilitiesView: View {
         case .measure: measure = true
         case .design: openFeature("design")
         case .calculators: openFeature("calculators")
-        case .works: store.tab = 3
-        case .money: store.tab = 1
+        case .works: AppNavigator.shared.open(.tab(.works))
+        case .money: AppNavigator.shared.open(.tab(.money))
         case .export: export = true
         }
     }
@@ -433,22 +433,25 @@ private struct MaketNewCardObject: View {
 struct MaketMaterialEntry: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    /// Вкладкой «На моей стене» внутри «Примерить отделку»: своей шапки нет.
+    var embedded = false
     @State private var choice: MaketWallChoice?
 
     var body: some View {
         let plans = store.floorPlans.sorted { $0.createdAt < $1.createdAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) {
-                    Button { dismiss() } label: { Label("Закрыть", systemImage: "xmark") }
+                if embedded {
+                    if !plans.isEmpty { Text("Выберите стену — покажем на ней плитку, обои или краску.").captionStyle() }
+                } else {
+                    MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) {
+                        Button { dismiss() } label: { Label("Закрыть", systemImage: "xmark") }
+                    }
                 }
                 if plans.isEmpty {
-                    Text("Сначала измерьте комнату — скан, по размерам или план по фото.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
-                    NavigationLink { MeasureHubView() } label: {
-                        Text("Обмер").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accentGradient, in: MaketPlate())
-                    }
+                    MaketEmptyState(clip: "scan", title: "Сначала нужна комната", text: "Снимите её камерой, введите размеры или возьмите план по фото.",
+                                    button: "Добавить комнату", icon: "plus") { open(.addRoom) }
                 }
                 ForEach(plans) { plan in
                     VStack(alignment: .leading, spacing: 8) {
@@ -473,8 +476,10 @@ struct MaketMaterialEntry: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
         }
         .background { MeshBackground() }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesFloatingTabBar()
+        .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
+        .hidesFloatingTabBar(!embedded)
+        .navigationTitle("Примерить отделку")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $choice) { item in WallMaterialView(planID: item.planID, wall: item.wall) }
     }
 }

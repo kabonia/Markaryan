@@ -154,7 +154,7 @@ struct ApartmentView: View {
                 } label: { Label("Ещё", systemImage: "ellipsis.circle").labelStyle(.titleAndIcon) }
             }
         }
-        .navigationDestination(item: $openRoom) { id in FloorPlanDetailView(planID: id) }
+        .navigationDestination(item: $openRoom) { PlaceView(.room($0)) }
         .fullScreenCover(isPresented: $walk) {
             if let apartment {
                 let levels = apartment.levels

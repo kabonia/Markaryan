@@ -276,7 +276,6 @@ struct MeasureHubView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var manual = false
     @State private var photo = false
-    @State private var cameraBlocked = false
     @State private var opened: UUID?
     @State private var export = false
 
@@ -365,11 +364,10 @@ struct MeasureHubView: View {
         .navigationDestination(item: $opened) { id in MeasureResultView(planID: id) }
         .sheet(isPresented: $photo) { MaketPlanPhotoSheet() }
         .sheet(isPresented: $export) { ExportSendSheet(planID: nil) }
-        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { manual = true }, scan: { store.showRoomScan = true }))
     }
 
     private func start() {
-        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+        AppNavigator.shared.open(.scanRoom)
     }
 }
 

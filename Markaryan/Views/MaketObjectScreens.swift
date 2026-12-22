@@ -88,7 +88,7 @@ struct MaketObjectRendersView: View {
         .background { MeshBackground().ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Рендер объекта")
-        .navigationDestination(item: $room) { FloorPlanDetailView(planID: $0) }
+        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .sheet(item: $opened) { shot in MaketImageViewer(image: shot.image, title: shot.caption) }
         .task(id: store.activeProjectID) { await load() }
@@ -161,7 +161,7 @@ struct MaketObjectVariantsView: View {
         .background { MeshBackground().ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Варианты дизайна")
-        .navigationDestination(item: $room) { FloorPlanDetailView(planID: $0) }
+        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
     }
 

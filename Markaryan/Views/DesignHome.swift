@@ -64,8 +64,6 @@ struct FloorPlansView: View {
         }
         .navigationTitle("Студия").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
-        .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
     }
 
     /// Шапка вкладки: крупный заголовок и аватар профиля.

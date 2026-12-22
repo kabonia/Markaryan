@@ -135,7 +135,7 @@ struct StageScreenView: View {
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
         if store.floorPlans.isEmpty && stage != .obmer {
             MaketStateView(kind: .empty) {
-                if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
+                AppNavigator.shared.open(.scanRoom)
             } secondary: { route = .manualRoom }
         } else {
             switch stage {

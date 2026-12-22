@@ -272,7 +272,7 @@ struct MaketHome3DView: View {
                 .padding(.bottom, 12)
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(item: $room) { RoomScreenView(planID: $0) }
+            .navigationDestination(item: $room) { PlaceView(.room($0)) }
             .animation(.snappy, value: selected)
         }
     }
@@ -396,9 +396,7 @@ struct MaketHome3DView: View {
     /// Скан первой комнаты — тем же путём, что «Начать со скана» в знакомстве.
     private func scanRoom() {
         dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            if MaketCamera.gate { HelperCenter.shared.pendingFeature = "maket.camera" } else { store.showRoomScan = true }
-        }
+        AppNavigator.shared.open(.scanRoom)
     }
 
     /// «2 готовы · 2 в работе · 2 ждут».

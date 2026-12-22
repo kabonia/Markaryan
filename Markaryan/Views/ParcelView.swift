@@ -7,6 +7,8 @@ import CoreLocation
 struct ParcelView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppStore
+    /// Страницей (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Готово».
+    var embedded = false
     @State private var parcel: CadastralParcel?
     /// Объект, чей это участок.
     @State private var object: UUID?
@@ -24,7 +26,7 @@ struct ParcelView: View {
     private var areaValue: Double? { CalculationEngine.parse(area).flatMap { $0 > 0 ? $0 : nil } }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header.appearStagger(index: 0)
@@ -63,7 +65,7 @@ struct ParcelView: View {
             .navigationTitle("Участок")
             .featureIntro(.parcel)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } } }
             .onAppear(perform: fill)
         }
     }

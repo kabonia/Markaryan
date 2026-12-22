@@ -456,9 +456,21 @@ struct MaketOnboardingView: View {
         }
     }
 
-    enum Start: String { case scan, planPhoto, manual, design, demo }
+    enum Start: String {
+        case scan, planPhoto, manual, design, demo
 
-    /// Закрыть знакомство и открыть первое дело на главной (через `HelperCenter.pendingFeature`).
+        var place: AppPlace {
+            switch self {
+            case .scan: return .scanRoom
+            case .planPhoto: return .planPhoto
+            case .manual: return .roomBySize
+            case .design: return .designPhoto
+            case .demo: return .example
+            }
+        }
+    }
+
+    /// Закрыть знакомство и открыть первое дело: навигатор дождётся, пока оно уйдёт с экрана.
     private func finish(_ start: Start?) {
         if UserDefaults.standard.string(forKey: OnboardingGoal.key) == nil {
             UserDefaults.standard.set(OnboardingGoal.apartment.rawValue, forKey: OnboardingGoal.key)
@@ -467,17 +479,7 @@ struct MaketOnboardingView: View {
         Haptics.success()
         onFinish()
         guard let start else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            store.tab = 0
-            switch start {
-            case .scan:
-                if MaketCamera.gate { HelperCenter.shared.pendingFeature = "maket.camera" } else { store.showRoomScan = true }
-            case .planPhoto: HelperCenter.shared.pendingFeature = "maket.planPhoto"
-            case .manual: HelperCenter.shared.pendingFeature = "maket.manual"
-            case .design: HelperCenter.shared.pendingFeature = "design"
-            case .demo: HelperCenter.shared.pendingFeature = "maket.demo"
-            }
-        }
+        AppNavigator.shared.go(start.place)
     }
 }
 

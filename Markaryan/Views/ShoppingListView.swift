@@ -83,7 +83,12 @@ struct ShoppingListView: View {
 
     private let io = ShoppingListStore()
 
-    init(demo: ShoppingList? = nil, importing: ShoppingImportPayload? = nil) {
+    /// «Штрихкод» из поиска: список открывается сразу со сканером.
+    private let scansAtOnce: Bool
+    @State private var scannedAtOnce = false
+
+    init(demo: ShoppingList? = nil, importing: ShoppingImportPayload? = nil, scansAtOnce: Bool = false) {
+        self.scansAtOnce = scansAtOnce
         self.demo = demo
         self.incoming = importing
         if let demo { _list = State(initialValue: demo) }
@@ -141,6 +146,7 @@ struct ShoppingListView: View {
             Text("Траты, уже записанные в бюджет, останутся.")
         }
         .onAppear(perform: load)
+        .task { await openScanner() }
         .onChange(of: list) { _, newValue in save(newValue) }
         .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
     }
@@ -171,6 +177,14 @@ struct ShoppingListView: View {
             show(String(format: "Из сметы добавлено позиций: %lld".tr, added))
         }
         list = current
+    }
+
+    /// Камера — после перехода: обложка, вставшая раньше, сорвала бы анимацию страницы.
+    private func openScanner() async {
+        guard scansAtOnce, !scannedAtOnce else { return }
+        scannedAtOnce = true
+        try? await Task.sleep(for: .milliseconds(450))
+        scanning = true
     }
 
     private func save(_ value: ShoppingList) {
@@ -588,12 +602,10 @@ struct ShoppingListView: View {
                 MaketActionGroup {
                     MaketActionRow(symbol: "square.split.bottomrightquarter", title: "Из комнаты",
                                    detail: "«Материалы, цены и визуализация» → «В список покупок»", palette: .green,
-                                   separator: true) { store.tab = 2 }
+                                   separator: true) { AppNavigator.shared.open(.roomMaterials) }
                     MaketActionRow(symbol: "function", title: "Из сметы",
                                    detail: "калькулятор или смета дома → «Список покупок»", palette: .blue, separator: true) {
-                        // Список открыт из «Денег» — назад к смете; из других вкладок — «Деньги» на смете.
-                        UserDefaults.standard.set(MoneyHubSection.estimate.rawValue, forKey: MoneyHubView.pendingKey)
-                        if store.tab == 1 { dismiss() } else { store.tab = 1 }
+                        AppNavigator.shared.open(.estimate)
                     }
                     MaketActionRow(symbol: "barcode.viewfinder", title: "Сканировать штрихкод",
                                    detail: "в магазине — товар добавится или отметится сам", palette: .teal) { scanning = true }

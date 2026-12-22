@@ -75,7 +75,6 @@ struct AsBuiltCheckView: View {
     @State private var awaitingScan = false
     /// Скан, уже взятый как факт: его «открыть план» от RoomScanView гасим здесь.
     @State private var interceptID: FloorPlan.ID?
-    @State private var tabBeforeScan = 0
     @State private var actFile: AsBuiltActFile?
     @State private var makingAct = false
     @State private var actError = false
@@ -307,7 +306,6 @@ struct AsBuiltCheckView: View {
     private func startScan() {
         Haptics.tap()
         knownPlans = Set(store.floorPlans.map(\.id))
-        tabBeforeScan = store.tab
         awaitingScan = true
         scanning = true
     }
@@ -330,15 +328,8 @@ struct AsBuiltCheckView: View {
         }
     }
 
-    /// Не даём приложению увести на вкладку плана: сбрасываем запрос и возвращаем прежнюю вкладку.
-    private func swallowOpenRequest() {
-        store.planToOpen = nil
-        let tab = tabBeforeScan
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(60))
-            if store.tab != tab { store.tab = tab }
-        }
-    }
+    /// Комната — факт для этой проверки: просьбу её открыть снимаем, пока мост в RootView её не забрал.
+    private func swallowOpenRequest() { store.planToOpen = nil }
 
     private func adoptScan(_ plan: FloorPlan) {
         awaitingScan = false

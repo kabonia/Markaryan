@@ -1071,8 +1071,7 @@ struct MyFilesView: View {
                     MaketEmptyState(clip: "docs", title: "Пока пусто",
                                     text: "Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.",
                                     button: "Открыть Студию") {
-                        store.tab = 2
-                        dismiss()
+                        AppNavigator.shared.open(.tab(.design))
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in
