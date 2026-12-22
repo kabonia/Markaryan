@@ -7,6 +7,8 @@ let day: TimeInterval = 86400
 typealias T = BudgetActivityPlan.TaskInput
 check(BudgetActivityPlan.cap(planned: 100, limit: 0) == 100, "cap planned")
 check(BudgetActivityPlan.cap(planned: 100, limit: 250) == 250, "cap limit")
+check(BudgetActivityPlan.cap(planned: 300, limit: 250) == 250, "cap: own budget first, even when the estimate is higher")
+check(BudgetActivityPlan.cap(planned: -5, limit: 0) == 0, "cap neg")
 check(BudgetActivityPlan.share(spent: 50, cap: 0) == 0, "share no cap")
 check(BudgetActivityPlan.share(spent: 150, cap: 100) == 1.5, "share over")
 check(BudgetActivityPlan.share(spent: -5, cap: 100) == 0, "share neg")

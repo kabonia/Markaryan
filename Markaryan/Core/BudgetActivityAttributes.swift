@@ -71,8 +71,8 @@ enum BudgetActivityPlan {
         var nextDue: Date?
     }
 
-    /// С чем сравниваем траты — как на сводке объекта: больший из своего бюджета и сметы.
-    static func cap(planned: Double, limit: Double) -> Double { max(0, max(planned, limit)) }
+    /// С чем сравниваем траты — как на «Деньгах» и у Siri: свой бюджет, а пока его нет — смета (`MoneyGauge.cap`).
+    static func cap(planned: Double, limit: Double) -> Double { limit > 0 ? limit : max(0, planned) }
 
     /// Доля потраченного 0…1 для кольца; больше 1 — перерасход (не больше 9.99).
     static func share(spent: Double, cap: Double) -> Double {
