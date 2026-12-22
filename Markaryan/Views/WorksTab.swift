@@ -474,7 +474,7 @@ struct WorkScheduleMaketView: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 

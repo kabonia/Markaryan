@@ -447,7 +447,7 @@ struct PlanFeaturesList: View {
             Button(role: .destructive) { delete(f.id) } label: {
                 Label("Удалить", systemImage: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.pressScale)
         }

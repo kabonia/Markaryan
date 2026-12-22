@@ -48,6 +48,14 @@ def constant(name):
     return parse(value)
 
 
+def pair(name):
+    """Цвет, записанный сразу парой: adaptive(день, вечер)."""
+    m = re.search(r"static let " + name + r" = adaptive\((hex\([^)]*\)|UIColor\([^)]*\)), (hex\([^)]*\)|UIColor\([^)]*\))\)", SOURCE)
+    if not m:
+        raise SystemExit(f"в теме нет пары {name}")
+    return parse(m.group(1)), parse(m.group(2))
+
+
 def over(top, bottom):
     a = top[3]
     return tuple(top[i] * a + bottom[i] * (1 - a) for i in range(3)) + (1,)
@@ -82,6 +90,8 @@ for name, t in themes.items():
     t["outline"] = t["ink"] if day else (1, 1, 1, 0.40)
     t["paper"], t["paperInk"], t["paperMuted"] = white, constant("paperInk"), constant("paperMuted")
     t["goldLight"] = constant("goldLight")
+    for tint in ("successTint", "dangerTint", "warningTint", "skyTint", "track"):
+        t[tint] = pair(tint)[0 if day else 1]
 
 GROUNDS = ["background", "panel", "panelRaised"]
 PAIRS = []
@@ -92,6 +102,8 @@ PAIRS += [("accentDeep", "accentTint", 4.5), ("ink", "accentTint", 4.5), ("muted
           ("onAccent", "fill", 4.5),
           ("onHero", "heroPanel", 4.5), ("onHeroMuted", "heroPanel", 4.5), ("fill", "heroPanel", 4.5), ("sceneDanger", "heroPanel", 4.5),
           ("onBar", "bar", 4.5), ("fill", "bar", 4.5), ("onTag", "tag", 4.5), ("onScene", "photoTag", 4.5),
+          ("success", "successTint", 4.5), ("danger", "dangerTint", 4.5), ("warning", "warningTint", 4.5), ("sky", "skyTint", 4.5),
+          ("inkSecondary", "track", 4.5), ("ink", "track", 4.5),
           ("onStatus", "danger", 4.5), ("onStatus", "success", 4.5), ("onStatus", "sky", 4.5), ("onStatus", "warning", 4.5),
           ("outline", "background", 3), ("outline", "panel", 3),
           ("paperInk", "paper", 4.5), ("paperMuted", "paper", 4.5)]

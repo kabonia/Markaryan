@@ -1216,10 +1216,10 @@ extension StatusTag.Kind {
         switch self {
         case .accent, .assistant: return Theme.accentTint
         case .neutral: return Theme.panelRaised
-        case .success: return Theme.success.opacity(0.12)
-        case .warning: return Theme.fill.opacity(0.18)
-        case .danger: return Theme.danger.opacity(0.10)
-        case .info: return Theme.sky.opacity(0.12)
+        case .success: return Theme.successTint
+        case .warning: return Theme.warningTint
+        case .danger: return Theme.dangerTint
+        case .info: return Theme.skyTint
         }
     }
 }
@@ -1624,7 +1624,7 @@ struct BottomDockBar: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.45)
+        .opacity(item.isEnabled ? 1 : 0.65)
         .accessibilityAddTraits(item.isOn ? .isSelected : [])
     }
 }

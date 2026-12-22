@@ -221,7 +221,7 @@ struct EngNormRow: View {
                     .font(.footnote.weight(.heavy))
                     .foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background((norm.status == .norm ? Theme.accentTint : Theme.warning.opacity(0.14)), in: MaketPlate())
+                    .background((norm.status == .norm ? Theme.accentTint : Theme.warningTint), in: MaketPlate())
                 Text(verbatim: EngText.source(norm)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
             }
             Text(norm.rule.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)

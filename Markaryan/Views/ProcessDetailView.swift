@@ -476,7 +476,7 @@ private struct ProcessDetailPage: View {
                     Label("Остановить", systemImage: "stop.fill")
                         .font(.headline).foregroundStyle(Theme.danger)
                         .frame(maxWidth: .infinity).frame(minHeight: 50)
-                        .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
             }

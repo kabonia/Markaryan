@@ -649,7 +649,7 @@ struct MaketToolLabel: View {
     }
 
     private var ink: Color {
-        if !enabled { return Theme.faint.opacity(0.75) }
+        if !enabled { return Theme.faint }
         if active { return Theme.onAccent }
         return Theme.ink
     }
@@ -1129,6 +1129,7 @@ struct MaketInfoButton: View {
             MaketInfoCard(title: title, text: text)
                 .padding(18)
                 .frame(width: 340)
+                .presentationBackground(Theme.panel)
         }
     }
 }
@@ -1391,7 +1392,7 @@ private struct MaketDisabledModifier: ViewModifier {
         VStack(alignment: .leading, spacing: 8) {
             content
                 .disabled(reason != nil)
-                .opacity(reason != nil && dims ? 0.5 : 1)
+                .opacity(reason != nil && dims ? 0.65 : 1)
             if let reason {
                 MaketDisabledReason(reason, tone: tone)
             }
