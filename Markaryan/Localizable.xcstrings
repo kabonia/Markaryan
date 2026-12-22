@@ -232454,7 +232454,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conteo por foto"
+            "value": "Contar por foto"
           }
         },
         "zh-Hans": {
@@ -313628,7 +313628,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Precios de los materiales"
+            "value": "Precios de materiales"
           }
         },
         "zh-Hans": {

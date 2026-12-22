@@ -148,6 +148,11 @@ check(copied?.objects == [flat, house] && copied?.copies == [FileCopy(data: .obj
 check(find(.picture, "Крыльцо")?.data == .objectPicture && find(.picture, "Крыльцо")?.objects == [house], "a copy without the original stays")
 check(find(.picture, "Visualization")?.objects.isEmpty == true, "made before the ledger — nobody's")
 check(decoded.values.allSatisfy { $0 == 1 }, "a picture is decoded once")
+// Рядом по времени, но другая картинка (оригинал давно удалили) — не выдаём за рендер этой комнаты.
+put("RoomLooks/\(bath.uuidString).jpg", "another", at: t3 + 1)
+let strange = FilesLibrary.scan(input, mark: mark).first { $0.key == bath.uuidString }
+check(strange?.data == .roomLook && strange?.title == "Ванная", "a look without its original is its own picture")
+try? fm.removeItem(at: base.appendingPathComponent("RoomLooks/\(bath.uuidString).jpg"))
 let rough = FilesLibrary.scan(input)
 check(rough.filter { $0.kind == .picture }.count == all.filter { $0.kind == .picture }.count + 2, "without marks manual copies are separate, nothing is lost")
 
@@ -202,7 +207,7 @@ check(!exists("RoomLooks/\(kitchen.uuidString).jpg") && !exists("RoomLooks/\(kit
 FilesLibrary.delete(designs!, title: "Дизайн по фото")
 check(!exists("PhotoDesigns/\(design)") && !exists("MyFiles/" + v1) && !exists("MyFiles/" + v2) && PaidArchive.list().count == 3, "design goes with its variants")
 FilesLibrary.delete(find(.count, "Арматура")!, title: "Счёт по фото · Арматура")
-check(PhotoCountRecord.all().isEmpty && PaidArchive.list().contains { $0.kind == "vision" }, "count archived")
+check(PhotoCountRecord.all().isEmpty && PaidArchive.list().contains { $0.kind == "count" }, "count archived")
 let after = FilesLibrary.scan(input, mark: mark)
 check(!after.contains { [studioFile, lookFile, design, v1, v2].contains($0.key) }, "deleted things do not come back from other folders")
 

@@ -176,7 +176,7 @@ check(walkItem?.ref == "walk:w-a" && walkItem?.files.count == 6, "walk archived 
 check(walkItem.map { PaidArchive.files($0).count } == 6, "walk files on disk")
 check(archive.first { $0.kind == "smeta" }?.ref == "job-7", "smeta ref")
 check(archive.first { $0.kind == "live360" }?.files == ["0-pano.jpg"], "360 archived pano only")
-check(Set(archive.map(\.kind)) == ["walk", "live360", "imageEdit", "image", "finish", "photo3d", "smeta", "priceEstimate", "vision"], "kinds \(Set(archive.map(\.kind)))")
+check(Set(archive.map(\.kind)) == ["walk", "live360", "imageEdit", "image", "finish", "photo3d", "smeta", "market", "prices", "quote"], "kinds \(Set(archive.map(\.kind)))")
 // Строка истории «кадр прогулки 3» находит архив целой прогулки; 360° по точке — архив 360°.
 check(PaidArchive.find(kind: "walk", ref: "walk:w-a:3", near: Date(), window: 60)?.id == walkItem?.id, "frame ref → walk archive")
 check(PaidArchive.find(kind: "live360", ref: "live360:l-a:0:pano", near: Date(), window: 60)?.kind == "live360", "360 ref prefix")

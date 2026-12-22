@@ -91,6 +91,9 @@ struct FoundPrices: Codable, Hashable {
         return found.filter(\.row.hasPrice).map(\.at).min() ?? found.map(\.at).min()
     }
 
+    /// Когда искали в последний раз — место в списке «Мои файлы».
+    var touched: Date? { entries.values.map(\.lastTry).max() }
+
     // MARK: Ответ сервера
 
     /// Строки ответа идут в порядке запроса; пришло другое число — сверяем по названию. Другой город — прежние цены
@@ -142,7 +145,7 @@ struct FoundPrices: Codable, Hashable {
     /// или закрытия приложения сервер отдаёт без второй оплаты. Цены дописали — следующий поиск уже новый.
     /// `owner` — чьи цены (`SavedResults.request`).
     static func requestKey(_ owner: String, city: String, asks: [PriceAsk], after prices: FoundPrices?) -> String {
-        let last = prices?.entries.values.map(\.lastTry).max().map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
+        let last = prices?.touched.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
         let text = ([plain(city), String(last)] + asks.map(\.key)).joined(separator: "\n")
         var hash: UInt64 = 1469598103934665603
         for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }

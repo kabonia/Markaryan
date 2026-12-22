@@ -9,27 +9,6 @@ import Foundation
 // Кто что хранит: QuoteCheck.swift — проверка сметы, PhotoCount.swift — счёт, FoundPrices.swift — цены, здесь — размеры.
 // Всё сохранённое одним списком, вместе с рендерами и прогулками, — FilesLibrary.swift.
 
-enum SavedResultKind: String, Codable, CaseIterable, Sendable {
-    /// Проверка сметы мастера.
-    case quote
-    /// Счёт по фото.
-    case count
-    /// Размеры комнаты по фото — до «Создать комнату».
-    case sizes
-    /// Цены материалов комнаты; id — комната.
-    case prices
-
-    /// Русский ключ: одно имя на кнопке, в «Моих файлах», в «Оплаченных» и в истории кредитов.
-    var title: String {
-        switch self {
-        case .quote: return "Проверка сметы"
-        case .count: return "Счёт по фото"
-        case .sizes: return "Размеры по фото"
-        case .prices: return "Цены материалов"
-        }
-    }
-}
-
 /// Запись, которую хранит `SavedResults`: у каждой своя папка.
 protocol SavedRecord: Codable, Identifiable {
     static var savedKind: SavedResultKind { get }
@@ -43,15 +22,8 @@ protocol SavedRecord: Codable, Identifiable {
 enum SavedResults {
     /// Что‑то сохранено или удалено: спискам — перечитать. `object` — вид (`SavedResultKind.rawValue`); nil — любой.
     static let changed = Notification.Name("SavedResultsChanged")
-    /// Оплаченный результат.
-    static let resultFile = "result.json"
-    /// Черновик: ответа ещё нет, в «Оплаченные» не попадает.
+    /// Черновик: ответа ещё нет, в «Оплаченные» не попадает. Сам результат — `SavedResultKind.resultFile`.
     static let draftFile = "draft.json"
-
-    /// Ключ журнала и папки: «quote/<id>».
-    static func key(_ kind: SavedResultKind, _ id: UUID) -> String { kind.rawValue + "/" + id.uuidString }
-    static func kind(ofKey key: String) -> SavedResultKind? { SavedResultKind(rawValue: String(key.prefix { $0 != "/" })) }
-    static func id(ofKey key: String) -> UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
 
     /// Начало ключа платных запросов этой записи: «quote:<id>». Сервер пишет ключ в историю кредитов — по нему строка
     /// истории находит и саму запись (`owner(ofRequest:)`), и её архив (`PaidArchive.find`).
@@ -65,7 +37,7 @@ enum SavedResults {
     }
 
     static func folder(_ kind: SavedResultKind, _ id: UUID) -> URL {
-        UserDataPaths.base.appendingPathComponent("SavedResults/" + key(kind, id), isDirectory: true)
+        UserDataPaths.base.appendingPathComponent("SavedResults/" + kind.key(id), isDirectory: true)
     }
 
     // MARK: Запись и чтение
@@ -77,9 +49,9 @@ enum SavedResults {
         let kind = Record.savedKind, dir = folder(kind, record.id)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard let data = try? encoder().encode(record),
-              (try? data.write(to: dir.appendingPathComponent(record.isDraft ? draftFile : resultFile), options: .atomic)) != nil else { return false }
-        try? FileManager.default.removeItem(at: dir.appendingPathComponent(record.isDraft ? resultFile : draftFile))
-        let owner = key(kind, record.id)
+              (try? data.write(to: dir.appendingPathComponent(record.isDraft ? draftFile : SavedResultKind.resultFile), options: .atomic)) != nil else { return false }
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(record.isDraft ? SavedResultKind.resultFile : draftFile))
+        let owner = kind.key(record.id)
         if let object = record.object, DataLedger.project(of: .savedResult, key: owner) == nil {
             DataLedger.record(.savedResult, key: owner, project: object)
         }
@@ -89,7 +61,7 @@ enum SavedResults {
 
     /// Результат, а пока его нет — черновик.
     static func load<Record: SavedRecord>(_ type: Record.Type, _ id: UUID) -> Record? {
-        for name in [resultFile, draftFile] {
+        for name in [SavedResultKind.resultFile, draftFile] {
             guard let data = try? Data(contentsOf: folder(type.savedKind, id).appendingPathComponent(name)) else { continue }
             if let record = try? decoder().decode(type, from: data) { return record }
         }
@@ -98,7 +70,7 @@ enum SavedResults {
 
     /// Есть оплаченный результат.
     static func isSaved(_ kind: SavedResultKind, _ id: UUID) -> Bool {
-        FileManager.default.fileExists(atPath: folder(kind, id).appendingPathComponent(resultFile).path)
+        FileManager.default.fileExists(atPath: folder(kind, id).appendingPathComponent(SavedResultKind.resultFile).path)
     }
 
     /// Есть хоть что‑то — результат или черновик. Пока шёл ответ, запись могли удалить: такой ответ не дописывают.
@@ -133,7 +105,7 @@ enum SavedResults {
     /// переведённая подпись там.
     @discardableResult
     static func remove(_ kind: SavedResultKind, _ id: UUID, title: String) -> DeletionReport {
-        let report = DataDeletion.remove(.savedResult, key: key(kind, id), title: title)
+        let report = DataDeletion.remove(.savedResult, key: kind.key(id), title: title)
         announce(kind)
         DispatchQueue.main.async { NotificationCenter.default.post(name: DataDeletion.changed, object: nil) }
         return report
@@ -143,7 +115,7 @@ enum SavedResults {
     static func erase(_ kind: SavedResultKind, _ id: UUID) {
         guard FileManager.default.fileExists(atPath: folder(kind, id).path) else { return }
         try? FileManager.default.removeItem(at: folder(kind, id))
-        DataLedger.forget(.savedResult, key: key(kind, id))
+        DataLedger.forget(.savedResult, key: kind.key(id))
         announce(kind)
     }
 
@@ -167,19 +139,23 @@ enum SavedResults {
     }
 }
 
-/// Сохранённый результат по его файлу — для «Оплаченных» и строк истории: там известен только result.json.
+/// Сохранённый результат по его файлу — для «Оплаченных»: там известен только JSON.
 enum SavedResult {
     case quote(QuoteCheckRecord)
     case count(PhotoCountRecord)
     case sizes(RoomSizesRecord)
     case prices(RoomPriceRecord)
+    /// «Смета по рынку» дизайна.
+    case market(MarketEstimate)
 
     private struct Tag: Decodable { var kind: SavedResultKind }
 
     /// nil — это не сохранённый результат (смета по документам, чужой файл).
     static func read(_ data: Data) -> SavedResult? {
         let decoder = SavedResults.decoder()
-        guard let kind = try? decoder.decode(Tag.self, from: data).kind else { return nil }
+        guard let kind = try? decoder.decode(Tag.self, from: data).kind else {
+            return (try? decoder.decode(MarketEstimate.self, from: data)).map(SavedResult.market)
+        }
         switch kind {
         case .quote: return (try? decoder.decode(QuoteCheckRecord.self, from: data)).map(SavedResult.quote)
         case .count: return (try? decoder.decode(PhotoCountRecord.self, from: data)).map(SavedResult.count)
@@ -190,7 +166,7 @@ enum SavedResult {
 
     /// Результат из «Оплаченных»: снимки лежат в той же папке архива (`PaidArchive.files`).
     static func archived(_ item: PaidArchiveItem) -> SavedResult? {
-        PaidArchive.files(item).first { $0.lastPathComponent == SavedResults.resultFile }
+        PaidArchive.files(item).first { $0.pathExtension.lowercased() == "json" }
             .flatMap { try? Data(contentsOf: $0) }.flatMap(read)
     }
 }

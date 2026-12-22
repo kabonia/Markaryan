@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftUI
 import UIKit
 
@@ -48,6 +49,22 @@ extension FoundPrices {
     }
 }
 
+/// «Файл» рядом со «Снять» и «Из галереи»: PDF — страницами по 1 600 px, картинка — как есть. Пусто — не открылось.
+enum PageImages {
+    static func read(_ url: URL, limit: Int) -> [UIImage] {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let document = PDFDocument(url: url) else {
+            return (try? Data(contentsOf: url)).flatMap { UIImage(data: $0) }.map { [$0] } ?? []
+        }
+        return (0..<min(limit, document.pageCount)).compactMap { index in
+            guard let page = document.page(at: index) else { return nil }
+            let bounds = page.bounds(for: .mediaBox), scale = 1600 / max(bounds.width, bounds.height, 1)
+            return page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
+        }
+    }
+}
+
 extension SavedResults {
     /// Снимки — в папку записи, уменьшенные до 2 400 px (ИИ получает 1 568): «0.jpg», «1.jpg»… Не на главном потоке.
     static func keep(_ images: [UIImage], _ kind: SavedResultKind, _ id: UUID) async -> [String] {
@@ -92,6 +109,8 @@ extension SavedResults {
     @Published private(set) var records: [QuoteCheckRecord]
     @Published private(set) var stages: [UUID: Stage] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
+    /// Страницы пишутся на диск: второе касание кнопки не начнёт вторую платную проверку.
+    @Published private(set) var starting = false
     private var watcher: NSObjectProtocol?
 
     private init() {
@@ -117,10 +136,13 @@ extension SavedResults {
     }
 
     /// Новая проверка: страницы — на диск, и сразу номер записи; чтение и сверка идут дальше сами. `city` nil — город не
-    /// выбран: смету прочитаем, а поиск цен подождёт.
-    func start(_ pages: [UIImage], object: UUID?, city: String?, store: AppStore) async -> UUID {
+    /// выбран: смету прочитаем, а поиск цен подождёт. nil — проверка уже начинается или страниц нет.
+    func start(_ pages: [UIImage], object: UUID?, city: String?, store: AppStore) async -> UUID? {
+        guard !starting, !pages.isEmpty else { return nil }
+        starting = true
+        defer { starting = false }
         var record = QuoteCheckRecord(object: object)
-        record.pages = await SavedResults.keep(pages, .quote, record.id)
+        record.pages = await SavedResults.keep(Array(pages.prefix(QuoteReading.maxPages)), .quote, record.id)
         keep(record)
         if record.pages.isEmpty { failures[record.id] = .noSpaceForPhotos } else { resume(record.id, city: city, store: store) }
         return record.id
@@ -316,6 +338,8 @@ extension PriceAsk {
     @Published private(set) var records: [RoomSizesRecord]
     @Published private(set) var reading: Set<UUID> = []
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
+    /// Снимки пишутся на диск: второе касание кнопки не начнёт вторую платную оценку.
+    @Published private(set) var starting = false
     private var watcher: NSObjectProtocol?
 
     private init() {
@@ -331,10 +355,13 @@ extension PriceAsk {
 
     func record(_ id: UUID) -> RoomSizesRecord? { records.first { $0.id == id } }
 
-    /// Снимки — на диск, и сразу номер записи; оценка идёт дальше сама.
-    func start(_ photos: [UIImage], object: UUID?) async -> UUID {
+    /// Снимки (до 3) — на диск, и сразу номер записи; оценка идёт дальше сама. nil — уже начинается или снимков нет.
+    func start(_ photos: [UIImage], object: UUID?) async -> UUID? {
+        guard !starting, !photos.isEmpty else { return nil }
+        starting = true
+        defer { starting = false }
         var record = RoomSizesRecord(object: object)
-        record.photos = await SavedResults.keep(photos, .sizes, record.id)
+        record.photos = await SavedResults.keep(Array(photos.prefix(3)), .sizes, record.id)
         keep(record)
         if record.photos.isEmpty { failures[record.id] = .noSpaceForPhotos } else { read(record.id) }
         return record.id

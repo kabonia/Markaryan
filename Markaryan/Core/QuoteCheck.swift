@@ -78,6 +78,9 @@ struct QuoteReading: Codable, Hashable {
 
     // MARK: Запрос
 
+    /// Больше снимков за раз ИИ не читает.
+    static let maxPages = 4
+
     static let system = """
     Ты — опытный сметчик. На фото — смета или коммерческое предложение подрядчика (ремонт, стройка). Перепиши каждую строку:
     название работы или материала, вид (work/material), единицу (м², м, шт, м³, т, компл.), количество и цену за единицу в рублях.
@@ -367,9 +370,9 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
             guard !rows.isEmpty else { return }
             out += ["", tr(title)]
             for v in rows {
-                let unit = v.line.unit.isEmpty ? "" : "/" + v.line.unit
-                out.append("• " + v.line.name + ": " + text.money(v.line.price) + unit + ", "
-                           + String(format: tr("обычно %@"), text.money(v.marketUnit ?? 0)) + " (" + v.label(text) + ")")
+                let price: String = text.money(v.line.price) + (v.line.unit.isEmpty ? "" : "/" + v.line.unit)
+                let usual: String = String(format: tr("обычно %@"), text.money(v.marketUnit ?? 0))
+                out.append("• \(v.line.name): \(price), \(usual) (\(v.label(text)))")
                 if link, let url = v.market?.sources?.first(where: { !$0.url.isEmpty })?.url { out.append("  " + url) }
             }
         }

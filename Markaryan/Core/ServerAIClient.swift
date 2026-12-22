@@ -269,11 +269,11 @@ struct ServerAIClient: AIEngine {
     let base: URL
     /// The model the user picked for the design (OpenRouter id): the server tries it first. Nil — the server's order.
     var designModel: String? = nil
-    /// "helper": the server answers with its cheap, fast model (the in-app helper).
-    var tier: String? = nil
     /// Свой ключ платного разбора (`structured`): повтор с ним — и после закрытия приложения — сервер отдаёт без второй
     /// оплаты. nil — новый на каждый вызов.
     var requestKey: String? = nil
+    /// "helper": the server answers with its cheap, fast model (the in-app helper).
+    var tier: String? = nil
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -446,11 +446,12 @@ struct ServerAIClient: AIEngine {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
         // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
-        body["requestKey"] = requestKey ?? UUID().uuidString
+        body["requestKey"] = UUID().uuidString
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
         }
+        if let requestKey { body["requestKey"] = requestKey }
         do {
             return try answer(try await post("v1/ai/json", body))
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {

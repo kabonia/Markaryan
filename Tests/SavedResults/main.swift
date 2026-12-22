@@ -183,7 +183,7 @@ check(fit.missing.map(\.name) == ["Краска"] && fit.since == may && fit.cit
 check(fit.estimate.items.first?.name == "Клей (мешок 25 кг)" && fit.estimate.city == "Сочи", "shopping list finds the price by the same name")
 let none = RoomPriceFit(stored!.prices, items: [])
 check(none.rows.isEmpty && none.missing.isEmpty && none.since == nil, "no works — nothing to show")
-check(DataLedger.project(of: .savedResult, key: SavedResults.key(.prices, room)) == nil, "room prices follow the room, not the object")
+check(DataLedger.project(of: .savedResult, key: SavedResultKind.prices.key(room)) == nil, "room prices follow the room, not the object")
 
 // MARK: Счёт по фото: метки, правки, непосчитанные снимки, деньги и тонны
 
@@ -211,12 +211,12 @@ check(SavedResults.write(Data([1, 2, 3]), name: "a.jpg", .count, count.id) && Sa
 SavedResults.save(PhotoCountRecord(object: object))
 let counts = PhotoCountRecord.all()
 check(counts.count == 1 && counts[0] == count, "counts read back, empty ones are not listed")
-check(DataLedger.project(of: .savedResult, key: SavedResults.key(.count, count.id)) == object, "owner recorded")
+check(DataLedger.project(of: .savedResult, key: SavedResultKind.count.key(count.id)) == object, "owner recorded")
 count.parts[0].marks.removeLast(2)
 count.object = UUID()
 SavedResults.save(count)
 check(PhotoCountRecord.all()[0].total == 2, "edited marks saved")
-check(DataLedger.project(of: .savedResult, key: SavedResults.key(.count, count.id)) == object, "saving again keeps the owner")
+check(DataLedger.project(of: .savedResult, key: SavedResultKind.count.key(count.id)) == object, "saving again keeps the owner")
 // Посчитанный снимок убрали, остался непосчитанный: записи снова нечего архивировать, и прежний результат не всплывает.
 count.parts = [part]
 SavedResults.save(count)
@@ -242,7 +242,7 @@ check(QuoteCheckRecord.all()[1] == checked && QuoteCheckRecord.all()[1].prices =
 checked.prices = small.prices
 SavedResults.save(checked)
 check(QuoteCheckRecord.all()[1].prices == small.prices, "prices added to the same check")
-try? Data("сломано".utf8).write(to: SavedResults.folder(.quote, later.id).appendingPathComponent(SavedResults.resultFile))
+try? Data("сломано".utf8).write(to: SavedResults.folder(.quote, later.id).appendingPathComponent(SavedResultKind.resultFile))
 check(QuoteCheckRecord.all().map(\.id) == [checked.id], "a broken file does not hide the others")
 SavedResults.save(later)
 
@@ -272,17 +272,18 @@ SavedResults.save(measured)
 SavedResults.save(RoomSizesRecord(createdAt: may, object: object, reading: sizes, length: "5", width: "4"))
 check(RoomSizesRecord.all().map { $0.headline(text) } == ["4,2 × 3 м", "5 × 4 м"], "another room does not replace a paid answer: \(RoomSizesRecord.all().map { $0.headline(text) })")
 SavedResults.erase(.sizes, measured.id)
-check(!SavedResults.exists(.sizes, measured.id) && DataLedger.project(of: .savedResult, key: SavedResults.key(.sizes, measured.id)) == nil && PaidArchive.list().isEmpty, "a room was made of it — gone without the archive")
+check(!SavedResults.exists(.sizes, measured.id) && DataLedger.project(of: .savedResult, key: SavedResultKind.sizes.key(measured.id)) == nil && PaidArchive.list().isEmpty, "a room was made of it — gone without the archive")
 
 // MARK: Удаление: оплаченное — в архив целиком, вместе со снимками; черновик — нет
 
 SavedResults.remove(.quote, checked.id, title: "Проверка сметы · ООО Ремонт")
 let kept = PaidArchive.list()
-check(kept.count == 1 && kept[0].kind == "vision" && Set(kept[0].files) == ["0.jpg", "result.json"], "check archived with its page: \(kept.first?.files ?? [])")
+check(kept.count == 1 && kept[0].kind == "quote" && Set(kept[0].files) == ["0.jpg", "result.json"], "check archived with its page: \(kept.first?.files ?? [])")
 check(!SavedResults.exists(.quote, checked.id), "removed from the list")
 // Удалённая проверка открывается из истории кредитов: и по чтению, и по поиску цен.
 check(PaidArchive.find(kind: "vision", ref: checked.readKey, near: .distantPast, window: 1)?.id == kept[0].id
       && PaidArchive.find(kind: "priceEstimate", ref: checked.readKey + ":1a2b", near: .distantPast, window: 1)?.id == kept[0].id, "history finds the archived check")
+check(PaidArchive.find(kind: "vision", ref: "another receipt", near: kept[0].createdAt, window: 3600) == nil, "a receipt read the same minute is not mistaken for it")
 if case .quote(let restored)? = SavedResult.archived(kept[0]) { check(restored == checked, "archived check opens as it was") } else { check(false, "archived check is recognised") }
 check(SavedResult.read(Data(#"{"title":"Смета","total":1}"#.utf8)) == nil && SavedResult.read(Data(#"{"kind":"будущее"}"#.utf8)) == nil, "other files are not saved results")
 if case .prices(let archivedPrices)? = SavedResult.read(try! JSONEncoder().encode(stored!)) { check(archivedPrices.prices == roomPrices, "prices recognised") } else { check(false, "prices recognised") }
@@ -304,7 +305,8 @@ check(targets.allSatisfy { $0.paid && $0.kind.group(key: $0.key) == .estimates }
 let result = DataDeletion.execute(targets, projectName: "Дача")
 check(result.archived == targets.filter { !$0.key.isEmpty }.count - 1, "everything paid is archived, the empty count is not: \(result.archived) of \(targets.count)")
 check(QuoteCheckRecord.all().isEmpty && PhotoCountRecord.all().isEmpty && RoomSizesRecord.all().isEmpty && !SavedResults.exists(.prices, room), "nothing left in the lists")
-check(PaidArchive.list().contains { $0.kind == "priceEstimate" }, "room prices archived as prices")
+check(PaidArchive.list().contains { $0.kind == "prices" }, "room prices archived as prices")
+if case .market(let estimate)? = SavedResult.read(try! JSONEncoder().encode(answer([row("Плитка", 5)]))) { check(estimate.items.count == 1, "market estimate opens from the archive") } else { check(false, "market estimate recognised") }
 
 try? fm.removeItem(at: tmp)
 if failures == 0 { print("Saved results tests passed") } else { print("\(failures) saved results test(s) failed"); exit(1) }

@@ -58,8 +58,10 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .photoScan: return "photo3d"
         case .docEstimate: return "smeta"
         case .houseScan: return "houseScan"
-        case .savedResult: return SavedResults.kind(ofKey: key) == .prices ? "priceEstimate" : "vision"
-        case .marketEstimate: return "priceEstimate"
+        // Свои виды, а не общие «vision» и «priceEstimate»: строка истории находит их по ключу запроса (`archiveRef`), а
+        // по времени под «Разбор фото» подошёл бы и чужой чек.
+        case .savedResult: return key.split(separator: "/").first.map(String.init)
+        case .marketEstimate: return "market"
         case .roomScan, .projectPhoto, .panorama: return nil
         }
     }
@@ -106,6 +108,36 @@ enum MyFileKey {
     }
     /// Ключ по пути файла (…/MyFiles/<раздел>/<имя>).
     static func from(_ url: URL) -> String { make(section: url.deletingLastPathComponent().lastPathComponent, name: url.lastPathComponent) }
+}
+
+/// Готовое ИИ, которое хранит Core/SavedResults.swift: SavedResults/<вид>/<id>/. Ключ — «вид/id».
+enum SavedResultKind: String, Codable, CaseIterable, Sendable {
+    /// Проверка сметы мастера.
+    case quote
+    /// Счёт по фото.
+    case count
+    /// Размеры комнаты по фото — до «Создать комнату».
+    case sizes
+    /// Цены материалов комнаты; id — комната.
+    case prices
+
+    /// Русский ключ: одно имя на кнопке, в «Моих файлах», в «Оплаченных» и в истории кредитов.
+    var title: String {
+        switch self {
+        case .quote: return "Проверка сметы"
+        case .count: return "Счёт по фото"
+        case .sizes: return "Размеры по фото"
+        case .prices: return "Цены материалов"
+        }
+    }
+
+    /// Ключ журнала и папки: «quote/<id>».
+    func key(_ id: UUID) -> String { rawValue + "/" + id.uuidString }
+    /// Вид по ключу; nil — чужой ключ.
+    init?(key: String) { self.init(rawValue: String(key.prefix { $0 != "/" })) }
+
+    /// Оплаченный результат в папке записи; пока его нет, там черновик — снимки без ответа ИИ.
+    static let resultFile = "result.json"
 }
 
 /// Строки сводки удаления (лист подтверждения).
@@ -199,22 +231,23 @@ enum UserDataPaths {
     static func paidFiles(_ kind: UserDataKind, key: String) -> [URL] {
         guard kind.archiveKind(key: key) != nil else { return [] }
         let fm = FileManager.default
-        // Черновик без ответа ИИ — не оплаченный результат, а просто снимки.
-        if kind == .savedResult, !paths(kind, key: key).contains(where: { fm.fileExists(atPath: $0.appendingPathComponent(SavedResults.resultFile).path) }) {
-            return []
-        }
         var out: [URL] = []
         for path in paths(kind, key: key) {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: path.path, isDirectory: &isDir) else { continue }
             if isDir.boolValue {
-                let names = ((try? fm.contentsOfDirectory(atPath: path.path)) ?? []).sorted(by: natural)
-                out += names.filter { keepsFile(kind, name: $0) }.map { path.appendingPathComponent($0) }
+                out += kept(kind, names: (try? fm.contentsOfDirectory(atPath: path.path)) ?? []).map { path.appendingPathComponent($0) }
             } else if kind != .roomLook || !path.lastPathComponent.hasSuffix(".base.jpg") {
                 out.append(path)
             }
         }
         return out
+    }
+
+    /// Что из имён в папке — оплаченный результат, по порядку. Черновик без ответа ИИ — просто снимки: в архиве ему не место.
+    static func kept(_ kind: UserDataKind, names: [String]) -> [String] {
+        if kind == .savedResult, !names.contains(SavedResultKind.resultFile) { return [] }
+        return names.filter { keepsFile(kind, name: $0) }.sorted(by: natural)
     }
 
     /// Файл из папки — оплаченный результат (а не служебный: миниатюра, исходник, глубина, метаданные).
@@ -475,7 +508,7 @@ enum DataDeletion {
         let name = f.name
         for id in f.planIDs {
             add(.roomLook, id.uuidString, "Отделка · " + name)
-            let prices = SavedResults.key(.prices, id)
+            let prices = SavedResultKind.prices.key(id)
             add(.savedResult, prices, title(.savedResult, key: prices, name: name))
         }
         for id in f.proposalIDs {
@@ -504,7 +537,7 @@ enum DataDeletion {
     static func title(_ kind: UserDataKind, key: String = "", name: String) -> String {
         switch kind {
         case .savedResult:
-            return (SavedResults.kind(ofKey: key) ?? .prices).title + " · " + name
+            return (SavedResultKind(key: key) ?? .prices).title + " · " + name
         case .walk: return "Прогулка · " + name
         case .live360: return "Рендер 360° · " + name
         case .myFile: return "Файл · " + name

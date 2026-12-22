@@ -65,21 +65,25 @@ import UIKit
     func delete(_ entry: FileEntry) {
         entries.removeAll { $0.id == entry.id }
         FilesLibrary.delete(entry, title: Self.archiveTitle(entry), projectName: store?.objectName(entry.objects.first))
-        for (data, key) in [(entry.data, entry.key)] + entry.copies.map({ ($0.data, $0.key) }) {
-            switch data {
-            case .projectPhoto: store?.deleteProjectPhoto(file: key)
-            case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
-            case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
-            case .docEstimate: DocEstimateCenter.shared.delete(key)
-            default: break
-            }
-        }
+        forget(entry.data, entry.key)
+        for copy in entry.copies { forget(copy.data, copy.key) }
         DataDeletionCenter.announce()
+    }
+
+    /// Файлов уже нет — убрать записи о них.
+    private func forget(_ data: UserDataKind, _ key: String) {
+        switch data {
+        case .projectPhoto: store?.deleteProjectPhoto(file: key)
+        case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
+        case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
+        case .docEstimate: DocEstimateCenter.shared.delete(key)
+        default: break
+        }
     }
 
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
-        guard entry.data == .savedResult, let kind = SavedResults.kind(ofKey: entry.key), entry.title != kind.title.tr else { return entry.title }
+        guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }
 
@@ -140,6 +144,8 @@ import UIKit
 enum PictureMarks {
     private static let lock = NSLock()
     private static var known: [String: PictureMark]?
+    /// Спрашивали в этом запуске: удалённые картинки из кэша уходят.
+    private static var used: Set<String> = []
     private static var fresh = false
 
     private static var file: URL { UserDataPaths.caches.appendingPathComponent("PictureMarks.json") }
@@ -150,6 +156,7 @@ enum PictureMarks {
         lock.lock()
         if known == nil { known = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: PictureMark].self, from: $0) } ?? [:] }
         let saved = known?[key]
+        used.insert(key)
         lock.unlock()
         if let saved { return saved }
         guard let mark = read(url) else { return nil }
@@ -163,7 +170,8 @@ enum PictureMarks {
     static func save() {
         lock.lock()
         defer { lock.unlock() }
-        guard fresh, let known, let data = try? JSONEncoder().encode(known) else { return }
+        guard fresh, let marks = known?.filter({ used.contains($0.key) }), let data = try? JSONEncoder().encode(marks) else { return }
+        known = marks
         fresh = false
         try? data.write(to: file, options: .atomic)
     }

@@ -101,6 +101,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
 
     var id: String { data.rawValue + ":" + key }
     var shelf: FileShelf { kind.shelf }
+    /// Номер записи: проверка, счёт, размеры, дизайн, панорама, модель; у цен и рендера комнаты — комната. nil — ключ не номер.
+    var record: UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
     /// Кадры прогулок лежат внутри самих прогулок: отдельно — только на своей полке, одной строкой.
     var minor: Bool { kind == .frame }
 }
@@ -368,10 +370,16 @@ private struct Scanner {
 
     // MARK: Картинки: одна и та же — один раз
 
-    /// Рендер, сохранённый приложением ещё раз в те же секунды: ближайший по времени, если он ещё не занят.
-    private func twin(_ date: Date, taken: Set<String>) -> Int? {
-        pictures.indices.filter { pictures[$0].kind == .picture && !taken.contains(pictures[$0].id) && abs(pictures[$0].date.timeIntervalSince(date)) <= 60 }
-            .min { abs(pictures[$0].date.timeIntervalSince(date)) < abs(pictures[$1].date.timeIntervalSince(date)) }
+    /// Рендер, сохранённый приложением ещё раз в те же секунды: ближайший по времени из ещё не занятых. Есть отпечатки —
+    /// картинка должна и совпасть: оригинал могли удалить, а рядом по времени — другой рендер.
+    private mutating func twin(_ url: URL, _ date: Date, taken: Set<String>) -> Int? {
+        func gap(_ index: Int) -> TimeInterval { abs(pictures[index].date.timeIntervalSince(date)) }
+        let near = pictures.indices.filter { pictures[$0].kind == .picture && !taken.contains(pictures[$0].id) && gap($0) <= 60 }.sorted { gap($0) < gap($1) }
+        guard mark != nil, let own = fingerprint(url) else { return near.first }
+        return near.first { index in
+            guard let file = pictures[index].file, let distance = fingerprint(file)?.distance(to: own) else { return false }
+            return distance <= PictureMark.same
+        }
     }
 
     private struct DesignMeta: Decodable {
@@ -394,7 +402,7 @@ private struct Scanner {
                                   file: existing(dir.appendingPathComponent(last)), ai: true)
             for version in meta.versions {
                 let url = dir.appendingPathComponent(version)
-                guard existing(url) != nil, let index = twin(modified(url), taken: taken) else { continue }
+                guard existing(url) != nil, let index = twin(url, modified(url), taken: taken) else { continue }
                 taken.insert(pictures[index].id)
                 entry.copies.append(FileCopy(data: .myFile, key: pictures[index].key, files: [pictures[index].file].compactMap { $0 }))
             }
@@ -412,7 +420,7 @@ private struct Scanner {
                 let url = base.appendingPathComponent("RoomLooks/\(room.id.uuidString).jpg")
                 guard existing(url) != nil else { continue }
                 let files = UserDataPaths.paths(.roomLook, key: room.id.uuidString)
-                if let index = twin(modified(url), taken: taken) {
+                if let index = twin(url, modified(url), taken: taken) {
                     taken.insert(pictures[index].id)
                     pictures[index].room = room.id
                     pictures[index].title = room.name
@@ -434,11 +442,12 @@ private struct Scanner {
                 for proposal in room.proposals {
                     let folder = "StudioRenders/" + proposal.uuidString
                     for name in names(folder) where name.hasPrefix("render-") {
-                        guard let ms = Double(name.dropFirst(7).prefix { $0.isNumber }), let index = twin(Date(timeIntervalSince1970: ms / 1000), taken: taken) else { continue }
+                        let url = base.appendingPathComponent(folder + "/" + name)
+                        guard let ms = Double(name.dropFirst(7).prefix { $0.isNumber }), let index = twin(url, Date(timeIntervalSince1970: ms / 1000), taken: taken) else { continue }
                         taken.insert(pictures[index].id)
                         if pictures[index].room == nil { pictures[index].room = room.id }
                         if !pictures[index].objects.contains(object.id) { pictures[index].objects.append(object.id) }
-                        pictures[index].copies.append(FileCopy(data: .studioRender, key: proposal.uuidString, files: [base.appendingPathComponent(folder + "/" + name)]))
+                        pictures[index].copies.append(FileCopy(data: .studioRender, key: proposal.uuidString, files: [url]))
                     }
                 }
             }
@@ -547,26 +556,26 @@ private struct Scanner {
         let text = input.text
         func picture(_ name: String?, _ kind: SavedResultKind, _ id: UUID) -> URL? { name.flatMap { existing(SavedResults.file($0, kind, id)) } }
         for record in QuoteCheckRecord.all() {
-            let key = SavedResults.key(.quote, record.id)
+            let key = SavedResultKind.quote.key(record.id)
             out.append(FileEntry(kind: .quote, data: .savedResult, key: key, title: record.title(text), note: record.headline(text), date: record.createdAt,
                                  objects: objects(.savedResult, key, own: record.object), preview: picture(record.pages.first, .quote, record.id), ai: true))
         }
         for record in PhotoCountRecord.all() {
-            let key = SavedResults.key(.count, record.id)
+            let key = SavedResultKind.count.key(record.id)
             out.append(FileEntry(kind: .count, data: .savedResult, key: key, title: record.title(text), note: record.headline(text), date: record.editedAt,
                                  objects: objects(.savedResult, key, own: record.object), preview: picture(record.parts.first?.photo, .count, record.id), ai: true))
         }
         for record in RoomSizesRecord.all() {
-            let key = SavedResults.key(.sizes, record.id)
+            let key = SavedResultKind.sizes.key(record.id)
             out.append(FileEntry(kind: .sizes, data: .savedResult, key: key, title: record.name.isEmpty ? tr("Размеры по фото") : record.name,
                                  note: record.headline(text), date: record.createdAt, objects: objects(.savedResult, key, own: record.object),
                                  preview: picture(record.photos.first, .sizes, record.id), ai: true))
         }
         for object in input.objects {
             for room in object.rooms {
-                guard let record = SavedResults.load(RoomPriceRecord.self, room.id), let since = record.prices.since() else { continue }
-                out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResults.key(.prices, room.id), title: room.name,
-                                     note: tr("Цены материалов") + " · " + record.prices.city, date: since, objects: [object.id], room: room.id))
+                guard let record = SavedResults.load(RoomPriceRecord.self, room.id), let searched = record.prices.touched else { continue }
+                out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResultKind.prices.key(room.id), title: room.name,
+                                     note: tr("Цены материалов") + " · " + record.prices.city, date: searched, objects: [object.id], room: room.id))
             }
         }
     }

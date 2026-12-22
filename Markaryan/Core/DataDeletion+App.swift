@@ -145,7 +145,7 @@ struct ProjectDeletionPreview: Identifiable {
         }
         if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
         if let folder = plan.scan3D?.folder { targets.append(DeletionTarget(kind: .roomScan, key: folder, title: "3D‑модель · " + plan.name)) }
-        targets.append(DeletionTarget(kind: .savedResult, key: SavedResults.key(.prices, plan.id), title: "Цены материалов · " + plan.name))
+        targets.append(DeletionTarget(kind: .savedResult, key: SavedResultKind.prices.key(plan.id), title: "Цены материалов · " + plan.name))
         let keys = derivedKeys([plan])
         targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
         targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }

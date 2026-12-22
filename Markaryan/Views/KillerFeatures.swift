@@ -195,16 +195,8 @@ struct QuoteCheckView: View {
     }
 
     private func loadPDF(_ url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let document = PDFDocument(url: url) else { error = "Не получилось открыть PDF."; return }
-        var images: [UIImage] = []
-        for index in 0..<min(4, document.pageCount) {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            let scale = 1600 / max(bounds.width, bounds.height)
-            images.append(page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox))
-        }
+        let images = PageImages.read(url, limit: QuoteReading.maxPages)
+        guard !images.isEmpty else { error = "Не получилось открыть PDF."; return }
         pages = Array((pages + images).prefix(4))
     }
 
