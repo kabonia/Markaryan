@@ -297,6 +297,21 @@ check(parse("окна не надо").taxMode == nil, "про налоги не 
 r = parse("Включи сигнализацию в основную, и дай цены с НДС и без")
 check(numbersOf(keys(r, .included)) == ["5.1"] && r.taxMode == "vat_on_top" && r.unmatched.isEmpty, "позиции и налог в одной фразе")
 
+// Голос часто без запятых: позиции рядом с налогом не теряются.
+r = parse("убери окна и посчитай с НДС")
+check(numbersOf(keys(r, .excluded)) == ["4.1"] && r.taxMode == "vat_on_top" && r.unmatched.isEmpty, "позиции и налог без запятой")
+r = parse("без окон и без НДС")
+check(numbersOf(keys(r, .excluded)) == ["4.1"] && r.taxMode == "none", "«без окон и без НДС»")
+r = parse("двери в опции с НДС 22%")
+check(numbersOf(keys(r, .optional)) == ["4.2"] && r.taxMode == "vat_on_top" && r.unmatched.isEmpty, "опция и налог без запятой")
+r = parse("убери окна, двери с НДС")
+check(numbersOf(keys(r, .excluded)) == ["4.1", "4.2"] && r.taxMode == "vat_on_top", "перечисление и налог")
+r = parse("убери бассейн и посчитай с НДС")
+check(r.unmatched == ["бассейн"] && r.taxMode == "vat_on_top", "ненайденное рядом с налогом называется")
+check(["НДС не надо", "убери НДС", "не считай НДС", "НДС не нужен", "remove VAT"].allSatisfy { parse($0).taxMode == "none" }, "«НДС не надо» — без НДС")
+check(parse("включи НДС").taxMode == "vat_on_top" && parse("окна не надо НДС 5 процентов").taxMode == "usn5", "«включи НДС», ставка после позиций")
+check(parse("работаю по упрощенке 5%").unmatched.isEmpty && parse("нужна цена с НДС").unmatched.isEmpty, "слова вокруг налога — не позиции")
+
 // Применение команды к выбору.
 var chosen = EstimateScope()
 chosen = parse("окна не надо, сигнализацию в опции").applied(to: chosen)

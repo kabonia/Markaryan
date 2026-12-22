@@ -105,7 +105,9 @@ extension DocEstimateResult {
             ScopeTotals(works: t.works, materials: t.materials, machines: t.machines, delivery: t.delivery, contingency: t.contingency,
                         subtotal: t.subtotal, vat: t.vat, total: t.total)
         }
-        let rate = options?.vatPct ?? 22
+        // Ставка «НДС сверху» — из сметы, только если она так и посчитана: у УСН в `vatPct` лежит 5 или 7,
+        // и смена налога на «НДС 22 % сверху» считала бы 5 %.
+        let rate = self.tax == .vatOnTop ? (options?.vatPct ?? 22) : TaxMode.vatOnTop.rate
         var base = ScopeBase(typical: totals(self.totals.typical), low: totals(self.totals.low), high: totals(self.totals.high))
         base.materialsRetail = sections.reduce(ScopeAmount()) { $0 + ScopeAmount(low: $1.materials.low, typical: $1.materials.typical, high: $1.materials.high) }
         var tax = ScopeTax.mode(self.tax.rawValue, vatRate: rate) ?? .none
@@ -189,6 +191,7 @@ extension DocEstimateResult {
             var options = r.options ?? .init()
             options.taxMode = mode.rawValue
             options.vat = mode == .vatOnTop
+            options.vatPct = mode == .vatOnTop ? base.vatRate : (mode.rate > 0 ? mode.rate : TaxMode.vatOnTop.rate)
             r.options = options
         }
         if let unpriced {

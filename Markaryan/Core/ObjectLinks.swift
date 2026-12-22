@@ -58,6 +58,13 @@ import SwiftUI
         save()
     }
 
+    /// Подпись уже сохранённого (сумма сметы после выбора состава); место в списке и дата не меняются.
+    func setSubtitle(_ kind: Kind, id: String, _ subtitle: String) {
+        guard let index = links.firstIndex(where: { $0.kind == kind.rawValue && $0.itemID == id }), links[index].subtitle != subtitle else { return }
+        links[index].subtitle = subtitle
+        save()
+    }
+
     func unlink(_ kind: Kind, id: String) {
         links.removeAll { $0.kind == kind.rawValue && $0.itemID == id }
         save()

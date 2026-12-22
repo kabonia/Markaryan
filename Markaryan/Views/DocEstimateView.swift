@@ -597,7 +597,14 @@ struct DocEstimateResultView: View {
         let next = source.scoped(workspace.workspace.scope)
         guard next != scoped else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { scoped = next }
-        if let saveID { DocEstimateCenter.shared.setTotal(saveID, next.result.totals.typical.total) }
+        syncTotal(next.result.totals.typical.total)
+    }
+
+    /// Список смет и строка сметы в объекте показывают ту же сумму, что и этот экран.
+    private func syncTotal(_ total: Double) {
+        guard let saveID else { return }
+        DocEstimateCenter.shared.setTotal(saveID, total)
+        ObjectLinks.shared.setSubtitle(.docEstimate, id: saveID, CalculationEngine.money(total))
     }
 
     private func setScope(_ state: ScopeState, _ works: [DocWork]) {
@@ -669,6 +676,7 @@ struct DocEstimateResultView: View {
         .onChange(of: source) { _, _ in rescope() }
         .onAppear {
             rescope()
+            syncTotal(source.scoped(workspace.workspace.scope).result.totals.typical.total)
             guard !appeared else { return }
             if reduceMotion { appeared = true } else { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.15)) { appeared = true } }
         }

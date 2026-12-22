@@ -798,7 +798,18 @@ struct ProposalEdits: Equatable {
             r.options = options
         }
         r.unpriced = nil
+        r.assumptions = base.assumptions?.compactMap { Self.optionNote($0, factor: changesTax(of: base) ? nil : k) }
         return r
+    }
+
+    /// Строка примечаний об опции («что надо, что не надо»): её цена — с той же наценкой, что и КП. Сменили налог
+    /// только в КП — цена опции по нему не пересчитана, старую не печатаем (`factor` nil).
+    static func optionNote(_ note: String, factor: Double?) -> String? {
+        let all = note.hasPrefix("Все опции вместе добавят к итогу ")
+        guard all || note.hasPrefix("Опция ("), let range = note.range(of: "добав(?:ит|ят) к итогу .*$", options: .regularExpression) else { return note }
+        let digits = note[range].filter { ("0"..."9").contains($0) }
+        guard let factor, let amount = Double(digits) else { return all ? nil : note.replacingCharacters(in: range, with: "цена — отдельно, по запросу.") }
+        return note.replacingCharacters(in: range, with: (all ? "добавят" : "добавит") + " к итогу " + CalculationEngine.money(amount * factor) + ".")
     }
 }
 
@@ -1426,7 +1437,7 @@ private final class ProposalLayout {
         // Notes.
         // The estimator's assumptions, without the inner kitchen of the AI («агент», «ВОР», «чтение»): the client reads this.
         var notes = details.includeNotes ? (r.assumptions ?? []).filter { n in
-            !n.trimmed.isEmpty && n.range(of: "агент|ВОР|чтени", options: [.regularExpression, .caseInsensitive]) == nil
+            !n.trimmed.isEmpty && n.range(of: "(?<![а-яё])(?:агент|вор(?![а-яё]))|чтени", options: [.regularExpression, .caseInsensitive]) == nil
         } : []
         if anyEstimated { notes.append("* — цена экспертной оценки: конкретное предложение со ссылкой на дату расчёта не найдено.") }
         if unpricedCount > 0 { notes.append(unpricedNote) }

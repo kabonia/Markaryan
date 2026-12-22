@@ -65,6 +65,16 @@ enum ScopeCommand {
     private static let resetAll = "^(?:(?:сбрось|сбросить|сброс|reset)(?:\\s+(?:вс[её]|выбор|состав))?|(?:верни|вернуть|включи|оставь|посчитай)\\s+вс[её](?:\\s+(?:как\\s+было|обратно|назад|в\\s+смет[уе]))*|как\\s+было|вс[её]\\s+(?:надо|нужно|как\\s+было)|(?:include|keep)\\s+(?:everything|all))$"
     /// Фраза о налогах: дальше по ней выбираем режим, позиции в ней не ищем.
     private static let taxWords = word("ндс|vat|усн|упрощ[а-я]*|самозанят[а-я]*|нпд")
+    /// «НДС не надо», «убери НДС», «без окон и НДС» — без НДС, а не «сверху».
+    private static let taxOff = [
+        "^(?:\(negation)|\(exclusion))\\s+(?:ндс|vat)(?![a-zа-я0-9])",
+        "^\(exclusion)[^0-9]*\\sи\\s+(?:ндс|vat)$",
+        "(?<!(?:с|со|with) )(?<![a-zа-я0-9])(?:ндс|vat)\\s+(?:\(negation)|\(exclusion))$",
+    ].joined(separator: "|")
+    /// Слова о налоге целиком: «с НДС», «НДС 22 % сверху», «без НДС». Без них во фразе остаются позиции.
+    private static let taxPhrase = "(?:(?<![a-zа-я0-9])(?:с|со|без|плюс|по|with|without|no|plus)\\s+|\\+\\s*)?(?:(?<![0-9·])(?:5|7|22)\\s*(?:%|процент[а-я]*)\\s*)?" + word("ндс|vat|усн|упрощ[а-я]*|самозанят[а-я]*|нпд") + "(?:\\s*(?:сверху|on\\s+top|в\\s+том\\s+числе|внутри|включен[а-я]*|в\\s+цене|included|inclusive|не\\s+облага[а-я]*|(?:5|7|22)(?![0-9·])\\s*(?:%|процент[а-я]*)?|и\\s+без(?=\\s*$|\\s+(?:ндс|vat|налог))))*"
+    /// «Цена», «итог», «налоги» рядом с НДС — не позиции сметы.
+    private static let taxNoise = word("цен[аыуе]?|итог[а-я]*|сумм[аыуе]|налог[а-я]*|работа(?:ю|ем)|prices?|total|tax(?:es)?")
 
     /// Слова без смысла для поиска позиций.
     private static let stopWords: Set<String> = [
@@ -129,7 +139,7 @@ enum ScopeCommand {
             /// Действие без позиций («убери всё, что добавила проверка»): позиции могут идти следом.
             var bare: String? = nil
             for raw in sentence.components(separatedBy: ",") {
-                let clause = strip(raw)
+                var clause = strip(raw)
                 guard !clause.isEmpty else { continue }
                 if SmetaMatch.has(clause, resetAll) {
                     result.reset = true
@@ -139,12 +149,14 @@ enum ScopeCommand {
                 }
                 if SmetaMatch.has(clause, taxWords) {
                     if let mode = taxMode(in: clause) { result.taxMode = mode } else { result.unmatched.append(clause) }
-                    continue
+                    // «Убери окна и посчитай с НДС» без запятой: кроме налога, во фразе есть позиции — их не теряем.
+                    clause = strip(clause.replacingOccurrences(of: taxPhrase, with: " ", options: .regularExpression)
+                        .replacingOccurrences(of: taxNoise, with: " ", options: .regularExpression))
+                    let named = objects(in: withoutActions(clause))
+                    guard !named.isEmpty, self.action(in: clause) != nil || (last?.prefix == true && named.contains { !find($0, index).keys.isEmpty }) else { continue }
                 }
                 let action = self.action(in: clause)
-                var objectText = clause
-                for pattern in [negation, optional, exclusion, inclusion, only] { objectText = objectText.replacingOccurrences(of: pattern, with: " ", options: .regularExpression) }
-                let objects = self.objects(in: objectText)
+                let objects = self.objects(in: withoutActions(clause))
                 guard let action else {
                     // Действия нет: «убери окна, двери» — как у предыдущего; «окна, двери не надо» — ждём следующего.
                     if let last, last.prefix {
@@ -255,6 +267,7 @@ enum ScopeCommand {
     /// Налоговый режим по словам: «с НДС», «без НДС», «НДС в том числе», «упрощёнка 5 %», «самозанятый».
     static func taxMode(in clause: String) -> String? {
         if SmetaMatch.has(clause, "самозанят|" + word("нпд")) { return "npd" }
+        if SmetaMatch.has(clause, taxOff) { return "none" }
         if SmetaMatch.has(clause, "(?:усн|упрощ[а-я]*|ндс|vat)[^0-9]{0,16}5(?![0-9])|(?<![0-9])5\\s*%?\\s*(?:ндс|vat)") { return "usn5" }
         if SmetaMatch.has(clause, "(?:усн|упрощ[а-я]*|ндс|vat)[^0-9]{0,16}7(?![0-9])|(?<![0-9])7\\s*%?\\s*(?:ндс|vat)") { return "usn7" }
         if SmetaMatch.has(clause, "в том числе|внутри|включен|включая|в цене|included|inclusive") { return "vat_included" }
@@ -346,6 +359,11 @@ enum ScopeCommand {
     private static func strip(_ clause: String) -> String {
         clause.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: "^(?:(?:а|но|и|зато|еще|также|плюс|and|but|also)\\s+)+", with: "", options: .regularExpression)
+    }
+
+    /// Фраза без слов действия: остаются названия позиций.
+    private static func withoutActions(_ clause: String) -> String {
+        [negation, optional, exclusion, inclusion, only].reduce(clause) { $0.replacingOccurrences(of: $1, with: " ", options: .regularExpression) }
     }
 
     /// Позиции во фразе: «окна и кондиционеры» — две.
