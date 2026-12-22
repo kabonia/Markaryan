@@ -254,6 +254,22 @@ test('через сервер: вопрос и его голос — одно; �
     assert.equal((await me(OLD)).credits, 49);
   });
 
+  await t.test('другие функции: дороже цены с кнопки не списываем — отказ с настоящей ценой', async () => {
+    const before = [asked, (await me(OLD)).credits];
+    const image = 'A'.repeat(2_000);
+    const json = (maxCredits) => post(OLD, '/v1/ai/json', { name: 'design_proposal', schema: { type: 'object' }, messages: [{ role: 'user', text: 'кухня' }], requestKey: 'd1', ...(maxCredits === undefined ? {} : { maxCredits }) });
+    for (const [what, r] of [['дизайн', await json(1)], ['материал', await post(OLD, '/v1/ai/material-identify', { image, maxCredits: 0 })],
+      ['цены', await post(OLD, '/v1/ai/price-estimate', { city: 'Казань', items: [{ name: 'Плитка керамическая 60×60', unit: 'м²' }], maxCredits: 0 })],
+      ['вопрос с фото', await post(OLD, '/v1/ai/chat', { tier: 'helper', messages: [{ role: 'user', text: 'что это', image }], maxCredits: 0 })]]) {
+      assert.deepEqual([r.status, r.body.code, r.body.balance], [402, 'ask_pay', before[1]], what);
+      assert.ok(r.body.price > 0, what);
+    }
+    assert.deepEqual([asked, (await me(OLD)).credits], before, 'ни вызова, ни списания');
+    // Прежняя сборка (без поля) или согласие на эту цену — как раньше.
+    assert.notEqual((await json(undefined)).body.code, 'ask_pay');
+    assert.notEqual((await json(500)).body.code, 'ask_pay');
+  });
+
   await t.test('кредитов нет — 402 с ценой и остатком', async () => {
     for (let i = 0; i < 2; i += 1) await ask(POOR, { maxCredits: 0 });
     const r = await ask(POOR, { maxCredits: 0 });

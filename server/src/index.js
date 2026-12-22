@@ -964,7 +964,7 @@ async function handle(req, res) {
     const helper = body.tier === 'helper';
     const messages = cleanMessages(body.messages, helper ? { maxChars: 16_000, maxImages: 1 } : { maxChars: 32_000, maxImages: 3 });
     // Помощник: приложение сказало, на сколько кредитов за ответ человек согласился (billing.askBefore), голос — внутри.
-    const consent = helper ? { maxCredits: body.maxCredits, voice: Boolean } : {};
+    const consent = { maxCredits: body.maxCredits, ...(helper ? { voice: Boolean } : {}) };
     const kind = messages.some((m) => m.image) ? 'vision' : 'chat';
     const billingKind = kind === 'vision' ? 'vision' : helper ? 'helper' : 'chat';
     const params = {
@@ -1014,7 +1014,7 @@ async function handle(req, res) {
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
     // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
     const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(request) }, { items });
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(request)));
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, () => estimate.priceEstimate(request)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -1030,7 +1030,7 @@ async function handle(req, res) {
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
     const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const result = await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, feature: billing.TOOL_FEATURES[name] }, () => ai.json({
+    const result = await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
       maxTokens, model, meta, ...(effort ? { effort } : {}),
     }));
@@ -1096,13 +1096,13 @@ async function handle(req, res) {
     const input = scanDetails.normalize(body);
     const built = scanDetails.prompt(input);
     const units = sized(req, 'vision', { ...answering(undefined), ...textSize(built.system, built.messages, JSON.stringify(built.schema).length), maxTokens: scanDetails.MAX_TOKENS });
-    return send(res, 200, await paidCall({ kind: 'scanDetails', billingKind: 'vision', installId, ip, units, attested, ref: body.requestKey, feature: 'scanDetails' }, () => scanDetails.analyze(input, built)));
+    return send(res, 200, await paidCall({ kind: 'scanDetails', billingKind: 'vision', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: 'scanDetails' }, () => scanDetails.analyze(input, built)));
   }
 
   if (url.pathname === '/v1/ai/material-identify') {
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const units = sized(req, 'material', { model: 'anthropic/claude-sonnet-5.5', price: modelPrice('anthropic/claude-sonnet-5.5'), chars: 2_500 + String(body.text || '').slice(0, 4000).length, images: 1, maxTokens: 3_000 });
-    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested, ref: body.requestKey }, () => materials.identify(body)));
+    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, () => materials.identify(body)));
   }
 
   // «Дом снаружи», этап 0: крыша по 3–5 фото (тип, детали, уклон, конёк, метки достоверности).
@@ -1173,7 +1173,7 @@ async function handle(req, res) {
       const receipt = {};
       const { image, engine } = free
         ? await redrawCall(installId, units, draw)
-        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, receipt }, draw);
+        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, receipt }, draw);
       // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
       // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
       return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
@@ -1204,7 +1204,7 @@ async function handle(req, res) {
     const prompt = String(body.prompt || '').slice(0, 3000);
     const first = preferredEngines(body.prefer)[0];
     const units = sized(req, 'image', { model: first?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
-    const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey }, async () => {
+    const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, async () => {
       // The photoreal engines draw best (the one picked in the app first); Kandinsky or Alice AI ART when none is set up or all fail.
       const engines = preferredEngines(body.prefer);
       if (engines.length > 0) {
