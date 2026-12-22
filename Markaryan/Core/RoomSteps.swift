@@ -13,6 +13,8 @@ struct RoomFacts: Equatable {
     // Дизайн
     /// Сколько вариантов.
     var variants = 0
+    /// Человек отметил у этапа «Дизайн»: уже сделан или не нужен — сами его не предлагаем.
+    var skipsDesign = false
     /// В выбранном варианте есть мебель — можно рисовать картинки.
     var hasFurniture = false
     /// ИИ делает дизайн прямо сейчас: платную кнопку не показываем — второй раз не заплатят.
@@ -25,7 +27,8 @@ struct RoomFacts: Equatable {
     /// Картинки можно сделать (сервер ИИ доступен).
     var canRender = true
     // Смета
-    var estimate: FloorPlan.EstimateState = .missing
+    /// Смета объекта уже посчитана. Комнаты складываются в неё сами, поэтому у комнаты своей отметки нет.
+    var hasEstimate = false
     // Работы
     /// Дела комнаты: её задачи и работы графика.
     var tasks = 0
@@ -51,9 +54,8 @@ enum RoomStep: Equatable {
     /// ИИ делает дизайн — подождать.
     case waitDesign
     case design
+    /// Посчитать смету объекта: комната в ней — одна из строк.
     case estimate
-    /// Комнату или вариант поменяли после расчёта.
-    case recount
     case addWork
     /// Работы записаны, но не начаты.
     case startWork
@@ -73,12 +75,8 @@ enum RoomStep: Equatable {
     static func next(_ f: RoomFacts) -> RoomStep {
         guard f.worksStarted else {
             if f.designing { return .waitDesign }
-            if f.variants == 0 { return .design }
-            switch f.estimate {
-            case .missing: return .estimate
-            case .outdated: return .recount
-            case .ready: break
-            }
+            if f.variants == 0, !f.skipsDesign { return .design }
+            if !f.hasEstimate { return .estimate }
             if f.tasks == 0 { return .addWork }
             // Снимок «до ремонта» потом не сделать — он раньше начала работ.
             return f.photos == 0 ? .photo(before: true) : .startWork
@@ -113,7 +111,7 @@ enum RoomStep: Equatable {
     var tab: Tab {
         switch self {
         case .waitDesign, .design: return .design
-        case .estimate, .recount: return .estimate
+        case .estimate: return .estimate
         case .photo: return .photos
         case .addWork, .startWork, .checkRemarks, .sendRemarks, .openRemarks, .accept, .signAct, .accepted: return .works
         }
@@ -125,10 +123,9 @@ enum RoomStep: Equatable {
         case .waitDesign: return "Делаем дизайн…"
         case .design: return "Дальше: сделать дизайн"
         case .estimate: return "Дальше: посчитать смету"
-        case .recount: return "Дальше: пересчитать смету"
         case .addWork: return "Дальше: добавить работы"
         case .startWork: return "Дальше: начать работы"
-        case .photo(let before): return before ? "Дальше: снять комнату до ремонта" : "Дальше: снять фото работ"
+        case .photo(let before): return before ? "Дальше: снять фото до ремонта" : "Дальше: снять фото работ"
         case .checkRemarks: return "Дальше: проверить исправленное"
         case .sendRemarks: return "Дальше: отправить замечания мастеру"
         case .openRemarks: return "Посмотреть замечания"
@@ -144,10 +141,9 @@ enum RoomStep: Equatable {
         case .waitDesign: return "делаем дизайн"
         case .design: return "дальше: дизайн"
         case .estimate: return "дальше: смета"
-        case .recount: return "смета устарела"
         case .addWork: return "дальше: работы"
         case .startWork: return "работы не начаты"
-        case .photo(let before): return before ? "снимите «до ремонта»" : "идут работы"
+        case .photo(let before): return before ? "дальше: фото до ремонта" : "идут работы"
         case .checkRemarks: return "проверьте исправленное"
         case .sendRemarks: return "есть замечания"
         case .openRemarks: return "мастер исправляет"
@@ -168,7 +164,7 @@ enum RoomStep: Equatable {
         case .accept: return 2
         case .sendRemarks: return 3
         case .design: return 4
-        case .estimate, .recount: return 5
+        case .estimate: return 5
         case .addWork: return 6
         case .startWork: return 7
         case .photo: return 8
@@ -179,9 +175,10 @@ enum RoomStep: Equatable {
     }
 }
 
-// MARK: Жёлтая кнопка вкладки
+// MARK: Кнопки вкладки
 
-/// Одна жёлтая кнопка внизу страницы комнаты: на «Размерах» — следующий шаг, на остальных вкладках — главное дело вкладки.
+/// Кнопки внизу страницы комнаты. Жёлтая одна (`on`): на «Размерах» — следующий шаг, на остальных вкладках — главное дело
+/// вкладки. Второе дело (`second`) — белая; платное повторение («ещё вариант», «обновить рендеры») — всегда белая.
 struct RoomButton: Equatable {
     enum Action: Equatable {
         /// Выбор стиля → новый дизайн.
@@ -190,13 +187,18 @@ struct RoomButton: Equatable {
         case wait
         /// Нарисовать картинки: эти ракурсы (пусто — все).
         case makeRenders([Int])
-        case addToEstimate
+        /// Комната в 3D‑студии.
+        case open3D
+        /// «Смета» объекта: посчитать её.
+        case openEstimate
         /// «Сколько купить»: материалы комнаты.
         case materials
         case addWork
         /// Список работ комнаты: отметить, что начали.
         case startWork
         case photo
+        /// Добавить снимки из галереи.
+        case gallery
         case checkRemarks
         case sendRemarks
         case openRemarks
@@ -224,15 +226,19 @@ struct RoomButton: Equatable {
     static func on(_ tab: RoomStep.Tab, _ facts: RoomFacts) -> RoomButton {
         switch tab {
         case .dims: return next(facts)
-        case .design: return design(facts)
-        case .estimate:
-            switch facts.estimate {
-            case .missing: return RoomButton(action: .addToEstimate, title: "Добавить в общую смету")
-            case .outdated: return RoomButton(action: .addToEstimate, title: "Пересчитать общую смету")
-            case .ready: return RoomButton(action: .materials, title: "Сколько купить")
-            }
+        case .design: return design(facts).first
+        case .estimate: return RoomButton(action: .materials, title: "Сколько купить")
         case .works: return works(facts)
         case .photos: return RoomButton(action: .photo, title: "Снять фото")
+        }
+    }
+
+    /// Белая кнопка рядом с жёлтой; nil — второго дела на вкладке нет.
+    static func second(_ tab: RoomStep.Tab, _ facts: RoomFacts) -> RoomButton? {
+        switch tab {
+        case .design: return design(facts).second
+        case .photos: return RoomButton(action: .gallery, title: "Из галереи")
+        case .dims, .estimate, .works: return nil
         }
     }
 
@@ -242,7 +248,7 @@ struct RoomButton: Equatable {
         switch step {
         case .waitDesign: action = .wait
         case .design: action = .makeDesign
-        case .estimate, .recount: action = .addToEstimate
+        case .estimate: action = .openEstimate
         case .addWork: action = .addWork
         case .startWork: action = .startWork
         case .photo: action = .photo
@@ -256,24 +262,27 @@ struct RoomButton: Equatable {
         return RoomButton(action: action, title: step.button, price: step.isPaid ? .design : nil)
     }
 
-    /// Дизайн: нет вариантов — сделать; есть, но без картинок — нарисовать; часть не вышла — дорисовать; всё готово — ещё вариант.
-    private static func design(_ facts: RoomFacts) -> RoomButton {
-        if facts.designing { return RoomButton(action: .wait, title: "Делаем дизайн…") }
-        if facts.variants == 0 { return RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design) }
-        if facts.rendering { return RoomButton(action: .wait, title: "Делаем рендеры…") }
+    /// Дизайн: нет вариантов — сделать; есть, но без рендеров — нарисовать; каких‑то нет — дорисовать. Рендеры есть или
+    /// сделать их нельзя — открыть в 3D, а переделать за кредиты — белой.
+    private static func design(_ facts: RoomFacts) -> (first: RoomButton, second: RoomButton?) {
+        if facts.designing { return (RoomButton(action: .wait, title: "Делаем дизайн…"), nil) }
+        if facts.variants == 0 { return (RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), nil) }
+        if facts.rendering { return (RoomButton(action: .wait, title: "Делаем рендеры…"), nil) }
+        let open = RoomButton(action: .open3D, title: "Открыть в 3D")
         let another = RoomButton(action: .makeDesign, title: "Сделать новый вариант", price: .design)
-        guard facts.canRender, facts.hasFurniture, facts.shots > 0 else { return another }
+        guard facts.canRender, facts.hasFurniture, facts.shots > 0 else { return (open, another) }
         let renders = facts.renders
-        func all(_ title: String) -> RoomButton {
-            RoomButton(action: .makeRenders([]), title: title, price: .renders(facts.shots), count: facts.shots)
+        func draw(_ title: String, _ shots: [Int] = []) -> RoomButton {
+            let count = shots.isEmpty ? facts.shots : shots.count
+            return RoomButton(action: .makeRenders(shots), title: title, price: .renders(count), count: count)
         }
-        if renders.hasPictures && renders.outdated { return all("Обновить рендеры: %lld") }
-        if renders.isPartial {
-            return RoomButton(action: .makeRenders(renders.missing), title: "Дорисовать недостающие: %lld", price: .renders(renders.missing.count),
-                              count: renders.missing.count)
-        }
-        if renders.ready == 0 { return all(renders.exact > 0 ? "Сделать ещё раз: %lld" : "Сделать рендеры: %lld") }
-        return another
+        if !renders.hasPictures { return (draw("Сделать рендеры: %lld"), another) }
+        if renders.outdated { return (open, draw("Обновить рендеры: %lld")) }
+        if renders.isPartial { return (draw("Дорисовать недостающие: %lld", renders.missing), another) }
+        // Вместо рендера стоит точный вид из 3D: ИИ нарисовал неточно, кредиты за кадр вернулись. Попробовать ещё можно, но
+        // это не «следующий шаг»: иначе жёлтая кнопка просила бы одно и то же без конца.
+        if renders.ready == 0 || !renders.missing.isEmpty { return (open, draw("Сделать ещё раз: %lld", renders.missing)) }
+        return (open, another)
     }
 
     /// Работы: сначала то, что ждёт человека (как в следующем шаге), иначе — проверка; проверять ещё нечего — добавить работу.
@@ -356,6 +365,11 @@ enum RoomTasks {
     static func rooms(text: String, link: UUID?, in rooms: Rooms) -> Set<UUID> {
         if let link, rooms.contains(link) { return [link] }
         return rooms.named(in: text)
+    }
+
+    /// Про эту ли комнату дело.
+    static func belongs(text: String, link: UUID?, to room: UUID, in rooms: Rooms) -> Bool {
+        Self.rooms(text: text, link: link, in: rooms).contains(room)
     }
 
     static func fold(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "ё", with: "е") }

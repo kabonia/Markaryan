@@ -79,7 +79,7 @@ var fresh = living
 fresh.proposals.append(design("Новый", "Эко", made: 4))
 same(fresh.chosenProposal?.title, "Новый", "Новый вариант выбран сразу")
 
-// Комната, сохранённая прежней версией: ни отметки сметы, ни номеров ракурсов.
+// Комната, сохранённая прежней версией: номеров ракурсов ещё нет.
 let oldRoom = #"""
 {"id":"11111111-2222-3333-4444-555555555555","name":"Кухня","createdAt":700000000,"source":"lidar","ceilingHeight":2.65,
  "segments":[{"id":"21111111-2222-3333-4444-555555555555","kind":"wall","start":{"x":0,"y":0},"end":{"x":3,"y":0},"height":2.65},
@@ -93,7 +93,6 @@ let oldRoom = #"""
 """#
 var old = try JSONDecoder().decode(FloorPlan.self, from: Data(oldRoom.utf8))
 same(old.chosenProposal?.title, "Кухня в дереве", "Старые данные: выбран последний вариант")
-same(old.estimateState, .missing, "Старые данные: сметы комнаты ещё нет")
 same(old.designVariants.map(\.number), [2, 1], "Старые данные: варианты с номерами, новые первыми")
 same(old.designVariants.map(\.caption), ["Кухня в дереве", "Белая кухня"], "Стиль одинаковый — различаем по названию")
 _ = old.chooseProposal(old.proposals[0].id)
@@ -149,9 +148,10 @@ func rendered(_ pictures: [SavedPresentation.Picture], shots: Int?, made: Double
 }
 same(RoomRenders(plan: living), RoomRenders(), "Картинок нет")
 let half = RoomRenders(plan: rendered([shot(0), shot(2)], shots: 4))
-check(half.ready == 2 && half.planned == 4 && half.missing == [1, 3] && half.isPartial && !half.isComplete, "Готово 2 из 4: дорисовать второй и четвёртый")
+check(half.ready == 2 && half.planned == 4 && half.absent == [1, 3] && half.missing == [1, 3] && half.isPartial && !half.isComplete, "Готово 2 из 4: дорисовать второй и четвёртый")
 let distorted = RoomRenders(plan: rendered([shot(0), shot(1, exact: true), shot(2), shot(3)], shots: 4))
-check(distorted.ready == 3 && distorted.exact == 1 && distorted.missing == [1] && distorted.isPartial, "Неточный кадр — вид из 3D, его можно дорисовать")
+check(distorted.ready == 3 && distorted.exact == 1 && distorted.missing == [1] && distorted.absent.isEmpty && !distorted.isPartial && !distorted.isComplete,
+      "Неточный кадр — вид из 3D: место занято, но рендера нет")
 let none = RoomRenders(plan: rendered([shot(0, exact: true), shot(1, exact: true)], shots: 2))
 check(none.ready == 0 && none.exact == 2 && none.hasPictures && !none.isPartial && !none.isComplete, "Не вышло ни одного рендера")
 check(RoomRenders(plan: rendered([shot(0), shot(1)], shots: 2)).isComplete, "Все картинки готовы")
@@ -163,6 +163,11 @@ check(!RoomRenders(plan: movedSofa).outdated, "Правка до картино�
 let reloaded = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(rendered([shot(0), shot(1, exact: true)], shots: 4)))
 same(RoomRenders(plan: reloaded).missing, [1, 2, 3], "Номера ракурсов переживают сохранение")
 same(RoomRenders(plan: living, proposal: loft), RoomRenders(), "Картинки другого варианта — по нему")
+// Запись о рендерах есть, а файлов на этом iPhone нет: их делал соавтор или их удалили в «Моих файлах».
+let four = rendered([shot(0), shot(1), shot(2), shot(3)], shots: 4)
+same(RoomRenders(plan: four, exists: { _, _ in false }), RoomRenders(), "Файлов нет — рендеров нет, а не «готово 4»")
+let lost = RoomRenders(plan: four, exists: { $1.file != "2.jpg" })
+check(lost.ready == 3 && lost.absent == [2] && lost.missing == [2] && lost.isPartial, "Одного файла нет — дорисовать один")
 for (title, exact) in [("Entrance view · photoreal (gpt-image-2, proportions roughly match the scan)", false), ("Entrance view · exact 3D view", true),
                        ("Vista · fotorrealista (x)", false), ("Vista · vista 3D exacta", true), ("入口视角 · 照片级真实感（x）", false), ("入口视角 · 精确 3D 画面", true),
                        ("Вид от входа · точный 3D‑кадр", true), ("Вид от входа", false)] {
@@ -183,27 +188,49 @@ check(paint.colorTitle == "синий" && paint.colorWord == nil, "Код цве
 paint.color = "тёплый белый"
 check(paint.colorTitle == nil && paint.colorWord == "тёплый белый", "Цвет словом — как прислали")
 
-// MARK: Комната в смете объекта
+// MARK: Правки сходятся, оплаченный дизайн остаётся
 
-var counted = living
-counted.markEstimated(at: day(5))
-same(counted.estimateState, .ready, "Комната в смете")
-same(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(counted)).estimateState, .ready, "Отметка сметы переживает сохранение")
-same(counted.choosing(loft.id).estimateState, .outdated, "Выбрали другой вариант — смета устарела")
-same(counted.choosing(loft.id).choosing(warm.id).estimateState, .ready, "Вернули прежний — снова верна")
-var widened = counted
-widened.editedAt = day(6)
-same(widened.estimateState, .outdated, "Поправили размеры — смета устарела")
-var refurnished = counted
-refurnished.proposals[2].editedAt = day(6)
-same(refurnished.estimateState, .outdated, "Поменяли мебель — смета устарела")
-var bare = room("Кладовая", [(0, 0), (2, 0), (2, 2), (0, 2)])
-bare.markEstimated(at: day(1))
-same(bare.estimateState, .ready, "Смета без дизайна — тоже смета")
-bare.proposals = [warm]
-same(bare.estimateState, .outdated, "Появился дизайн — пересчитать")
-let broken = String(decoding: try JSONEncoder().encode(counted), as: UTF8.self).replacingOccurrences(of: #""estimateMark":{"#, with: #""estimateMark":{"bad":1,"at":"вчера","#)
-check((try? JSONDecoder().decode(FloorPlan.self, from: Data(broken.utf8)))?.proposals.count == 3, "Испорченная отметка не теряет комнату")
+func saved(_ made: Double, _ folder: String = "f") -> SavedPresentation { SavedPresentation(createdAt: day(made), folder: folder, pdf: "a.pdf", pictures: [shot(0)], engine: nil, shots: 1) }
+// Студию открыли, когда было два варианта; пока двигали диван, ИИ положил третий, а к первому дорисовались рендеры.
+var base = living
+base.proposals = [warm, light]
+var copy = base
+copy.proposals[1].furniture[0].x = 3.1
+copy.name = "Зал"
+var stored = base
+stored.proposals[0].presentation = saved(7)
+stored.proposals.append(loft)
+let settled = copy.keepingArrived(in: stored, arrived: [loft.id])
+same(settled.proposals.map(\.id), [warm.id, light.id, loft.id], "Пришедший вариант не пропал и выбран")
+same(settled.proposals[1].furniture[0].x, 3.1, "Правка из студии на месте")
+same(settled.name, "Зал", "…и правка самой комнаты")
+same(settled.proposals[0].presentation?.createdAt, day(7), "Рендеры, дорисованные за это время, остались")
+same(copy.keepingArrived(in: stored, arrived: []).proposals.map(\.id), [warm.id, light.id], "Вариант, который убрал сам редактор («Отменить»), не возвращается")
+var renewed = copy
+renewed.proposals[0].presentation = saved(9)
+same(renewed.keepingArrived(in: stored, arrived: []).proposals[0].presentation?.createdAt, day(9), "Рендеры новее в копии — берём их")
+// Вариант выбрали в хранилище, а в копии порядок прежний: правка мебели не отменяет выбор.
+same(copy.keepingArrived(in: base.choosing(warm.id), arrived: []).chosenProposal?.id, warm.id, "Правка мебели не отменяет выбранный вариант")
+var made = copy
+made.proposals.append(loft)
+same(made.keepingArrived(in: base.choosing(warm.id), arrived: []).proposals.map(\.id), [light.id, warm.id, loft.id], "Новый вариант студии — последний, он и выбран")
+same(base.keepingArrived(in: base, arrived: []).proposals.map(\.id), base.proposals.map(\.id), "Ничего не пришло — всё как было")
+
+// Комнату правили на двух телефонах: победила более поздняя правка, но вариант, которого она не знала, остаётся.
+func joined(_ winner: [DesignProposal], _ other: [DesignProposal], mine: [DesignProposal] = [], buried: Set<UUID> = []) -> FloorPlan {
+    var a = living, b = living, c = living
+    a.proposals = winner; b.proposals = other; c.proposals = mine
+    return a.joining(b, mine: c) { !buried.contains($0) }
+}
+same(joined([warm, light], [warm, loft]).proposals.map(\.id), [warm.id, loft.id, light.id], "Чужой вариант остался, выбран — тот, что у победителя")
+same(joined([], [warm, loft]).chosenProposal?.id, loft.id, "У победителя вариантов не было — выбран последний из пришедших")
+same(joined([warm, light, loft], [warm], buried: [light.id]).proposals.map(\.id), [warm.id, loft.id], "Удалённый вариант из комнаты победителя уходит")
+same(joined([warm], [warm, light], buried: [light.id]).proposals.map(\.id), [warm.id], "…и из другой комнаты не возвращается")
+var mineWarm = warm, theirWarm = warm
+mineWarm.presentation = saved(4, "мои"); theirWarm.presentation = saved(6, "чужие")
+same(joined([theirWarm], [mineWarm], mine: [mineWarm]).proposals[0].presentation?.folder, "мои", "Запись о рендерах — своя: файлы лежат в этом iPhone")
+same(joined([warm], [mineWarm], mine: [mineWarm]).proposals[0].presentation?.folder, "мои", "Победитель о рендерах не знал — они остались")
+same(joined([theirWarm], [warm], mine: [warm]).proposals[0].presentation?.folder, "чужие", "Своих нет — запись соавтора не теряем")
 
 // MARK: Следующий шаг комнаты
 
@@ -213,9 +240,7 @@ f.designing = true
 same(RoomStep.next(f), .waitDesign, "Дизайн делается — ждём, платить не просим")
 f.designing = false; f.variants = 1; f.hasFurniture = true
 same(RoomStep.next(f), .estimate, "Дизайн есть — смета")
-f.estimate = .outdated
-same(RoomStep.next(f), .recount, "Поменяли вариант — пересчитать")
-f.estimate = .ready
+f.hasEstimate = true
 same(RoomStep.next(f), .addWork, "Смета есть — работы")
 f.tasks = 3
 same(RoomStep.next(f), .photo(before: true), "Работы записаны — сначала снимок «до ремонта»")
@@ -249,11 +274,18 @@ planned.variants = 1
 same(RoomStep.next(planned), .estimate, "…потом смета")
 planned.tasksStarted = 1
 same(RoomStep.next(planned), .photo(before: false), "Начали — дальше ведут работы")
+var bareRoom = RoomFacts()
+bareRoom.skipsDesign = true
+same(RoomStep.next(bareRoom), .estimate, "Дизайн отметили ненужным — не предлагаем")
+bareRoom.hasEstimate = true
+same(RoomStep.next(bareRoom), .addWork, "…и дальше обычным путём")
+bareRoom.designing = true
+same(RoomStep.next(bareRoom), .waitDesign, "Всё‑таки делаем дизайн — ждём")
 var onlyRemarks = RoomFacts()
 onlyRemarks.remarks = 1
 same(RoomStep.next(onlyRemarks), .accept, "Замечания приняты, задач нет — подписываем приёмку")
 
-let allSteps: [RoomStep] = [.waitDesign, .design, .estimate, .recount, .addWork, .startWork, .photo(before: true), .photo(before: false), .checkRemarks(1), .sendRemarks(1), .openRemarks(1),
+let allSteps: [RoomStep] = [.waitDesign, .design, .estimate, .addWork, .startWork, .photo(before: true), .photo(before: false), .checkRemarks(1), .sendRemarks(1), .openRemarks(1),
                             .accept, .signAct, .accepted]
 same(Set(allSteps.map(\.button)).count, allSteps.count, "У каждого шага своя надпись")
 same(Set(allSteps.map(\.short)).count, allSteps.count, "…и своя короткая строка")
@@ -261,37 +293,45 @@ check(allSteps.filter(\.isPaid) == [.design], "Кредитов стоит то�
 check(allSteps.allSatisfy { $0.tab != .dims }, "Каждый шаг живёт на своей вкладке, а не на «Размерах»")
 same(RoomStep.Tab.allCases.map(\.title), ["Размеры", "Дизайн", "Смета", "Работы", "Фото"], "Вкладки — как в показе")
 
-// MARK: Жёлтая кнопка вкладки
+// MARK: Кнопки вкладки
 
 var b = RoomFacts()
 same(RoomButton.on(.dims, b), RoomButton(action: .makeDesign, title: "Дальше: сделать дизайн", price: .design), "«Размеры»: дальше — дизайн, с ценой")
 same(RoomButton.on(.design, b), RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), "«Дизайн» без вариантов")
-same(RoomButton.on(.estimate, b).action, .addToEstimate, "«Смета»: в общую смету")
+check(RoomButton.second(.design, b) == nil, "…второй кнопки нет")
+same(RoomButton.on(.estimate, b), RoomButton(action: .materials, title: "Сколько купить"), "«Смета»: сколько купить — в общую смету комната попадает сама")
 same(RoomButton.on(.works, b).action, .addWork, "«Работы» пустые — добавить работу")
-same(RoomButton.on(.photos, b).action, .photo, "«Фото» — снять")
+check(RoomButton.on(.photos, b).action == .photo && RoomButton.second(.photos, b)?.action == .gallery, "«Фото» — снять или взять из галереи")
 b.designing = true
 check(RoomButton.on(.dims, b).action == .wait && RoomButton.on(.design, b).action == .wait, "Пока дизайн делается, платной кнопки нет нигде")
-check(RoomStep.Tab.allCases.allSatisfy { RoomButton.on($0, b).price == nil }, "…ни на одной вкладке")
+check(RoomStep.Tab.allCases.allSatisfy { RoomButton.on($0, b).price == nil && RoomButton.second($0, b)?.price == nil }, "…ни на одной вкладке")
 b.designing = false; b.variants = 1; b.hasFurniture = true; b.shots = 3
+let another = RoomButton(action: .makeDesign, title: "Сделать новый вариант", price: .design), open3D = RoomButton(action: .open3D, title: "Открыть в 3D")
+same(RoomButton.on(.dims, b).action, .openEstimate, "Дизайн есть — «Смета» объекта")
 same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([]), title: "Сделать рендеры: %lld", price: .renders(3), count: 3), "Дизайн есть — рендеры, цена за все ракурсы")
+same(RoomButton.second(.design, b), another, "Ещё вариант — белой")
 b.rendering = true
-same(RoomButton.on(.design, b).action, .wait, "Рендеры рисуются — ждём")
+check(RoomButton.on(.design, b).action == .wait && RoomButton.second(.design, b) == nil, "Рендеры рисуются — ждём")
 b.rendering = false; b.renders = half
 same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([1, 3]), title: "Дорисовать недостающие: %lld", price: .renders(2), count: 2), "Вышла часть — платим только за недостающие")
+b.renders = distorted
+same(RoomButton.on(.design, b), open3D, "Кадр вышел неточным — дальше всё равно 3D")
+same(RoomButton.second(.design, b), RoomButton(action: .makeRenders([1]), title: "Сделать ещё раз: %lld", price: .renders(1), count: 1), "…а переделать один кадр — белой")
+b.renders = RoomRenders(plan: rendered([shot(0), shot(1, exact: true)], shots: 3))
+same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([1, 2]), title: "Дорисовать недостающие: %lld", price: .renders(2), count: 2), "Кадра нет совсем — заодно и неточный")
 b.renders = none
-same(RoomButton.on(.design, b).title, "Сделать ещё раз: %lld", "Ни одного рендера — ещё раз")
+check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b)?.action == .makeRenders([0, 1]), "Ни одного рендера не вышло — ещё раз, белой")
+b.renders = oldRenders
+check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b) == another, "Старые картинки: номеров ракурсов нет — готовое за деньги не перерисовываем")
 b.renders = RoomRenders(plan: rendered([shot(0), shot(1)], shots: 2))
-same(RoomButton.on(.design, b), RoomButton(action: .makeDesign, title: "Сделать новый вариант", price: .design), "Всё готово — новый вариант")
+check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b) == another, "Всё готово — открыть в 3D, новый вариант — белой")
 b.renders.outdated = true
-same(RoomButton.on(.design, b).title, "Обновить рендеры: %lld", "Мебель поменяли — обновить")
+same(RoomButton.on(.design, b), open3D, "Мебель поменяли — открыть в 3D")
+same(RoomButton.second(.design, b), RoomButton(action: .makeRenders([]), title: "Обновить рендеры: %lld", price: .renders(3), count: 3), "…обновить рендеры — белой: за них уже платили")
 b.canRender = false
-same(RoomButton.on(.design, b).action, .makeDesign, "Рендеры недоступны — не предлагаем")
+check(RoomButton.on(.design, b) == open3D && RoomButton.second(.design, b) == another, "Рендеры недоступны — не предлагаем")
 b.canRender = true; b.hasFurniture = false
-same(RoomButton.on(.design, b).action, .makeDesign, "Без мебели рисовать нечего")
-b.estimate = .ready
-same(RoomButton.on(.estimate, b).action, .materials, "Комната в смете — сколько купить")
-b.estimate = .outdated
-same(RoomButton.on(.estimate, b).title, "Пересчитать общую смету", "Смета устарела")
+same(RoomButton.on(.design, b), open3D, "Без мебели рисовать нечего")
 b.tasks = 1
 same(RoomButton.on(.works, b).action, .addWork, "Работы записаны, но не начаты — проверять нечего")
 b.tasksStarted = 1
@@ -304,7 +344,7 @@ b.remarksToCheck = 0; b.remarksOpen = 0; b.act = .partly
 same(RoomButton.on(.works, b).action, .signAct, "Акт ждёт подписи")
 b.act = .signed; b.tasksDone = 1; b.tasksStarted = 1
 same(RoomButton.on(.works, b).action, .openAct, "Комната принята")
-for step in RoomStep.Tab.allCases { check(!RoomButton.on(step, b).title.isEmpty, "Надпись есть всегда") }
+for tab in RoomStep.Tab.allCases { check(!RoomButton.on(tab, b).title.isEmpty, "Надпись есть всегда") }
 
 // MARK: Задачи комнаты
 
@@ -329,6 +369,8 @@ same(about("Проводка", link: bed2), [bed2], "Привязка работ
 same(about("Плитка в ванной", link: UUID()), [bathID], "Комнату удалили — снова по словам")
 same(about("Проводка"), [], "Задача объекта — ни в одной комнате")
 same(about(""), [], "Пустая задача")
+check(RoomTasks.belongs(text: "Плитка в ванной", link: nil, to: bathID, in: rooms) && !RoomTasks.belongs(text: "Плитка в ванной", link: nil, to: kitchenID, in: rooms), "Про эту ли комнату дело")
+check(RoomTasks.belongs(text: "Плитка в ванной", link: kitchenID, to: kitchenID, in: rooms), "…привязка важнее слов")
 func only(_ names: [String], _ text: String) -> [String] {
     let list = names.map { (id: UUID(), name: $0) }
     let found = RoomTasks.rooms(text: text, link: nil, in: RoomTasks.Rooms(list))
@@ -380,6 +422,23 @@ let backwards = RoomWalls.list(room("К", [(0, 4.2), (4.4, 4.2), (4.4, 0), (0, 0
 same(backwards.map(\.mark), [.blank, .blank, .window, .door], "Обход в другую сторону — проёмы на своих стенах")
 same(backwards[2].outward, p(0, -1), "…и наружу верно")
 near(backwards[2].openings[0].from, 4.4 - 2.6, "Отсчёт — от начала этой стены")
+
+// Стоим в комнате лицом к стене: левый угол — левый, в какую бы сторону ни обходили контур.
+for (name, list) in [("по часовой", walls), ("против", backwards)] {
+    let north = list.first { $0.outward == p(0, -1) }!, west = list.first { $0.outward == p(-1, 0) }!
+    check(north.left == p(0, 0) && north.right == p(4.4, 0), "Верхняя стена, обход \(name): слева — левый угол")
+    check(west.left == p(0, 4.2) && west.right == p(0, 0), "Левая стена, обход \(name): слева — дальний от зрителя карты угол")
+    near(north.fromLeft(north.openings[0]).from, 1.4, "Окно от левого угла, обход \(name)"); near(north.fromLeft(north.openings[0]).to, 2.6, "…до правого края")
+    near(west.fromLeft(west.openings[0]).from, 1.2, "Дверь от левого угла, обход \(name)")
+}
+
+// Комнату пересняли: номера стен у фото переезжают за стенами.
+same(RoomWalls.renumbering(from: measured, to: measured), [0: 0, 1: 1, 2: 2, 3: 3], "Стены те же — номера те же")
+let niche = room("Гостиная", [(0, 0), (1.5, 0), (1.5, -0.5), (2.9, -0.5), (2.9, 0), (4.4, 0), (4.4, 4.2), (0, 4.2)])
+let renumbered = RoomWalls.renumbering(from: measured, to: niche)
+check(renumbered[1] == 5 && renumbered[2] == 6 && renumbered[3] == 7, "В стене А нашлась ниша — остальные номера сдвинулись: \(renumbered)")
+same(renumbered[0], 2, "…сама стена А — там, где ниша")
+same(RoomWalls.renumbering(from: measured, to: room("Коридор", [(0, 0), (4.4, 0), (4.4, 1), (0, 1)]))[2], nil, "Стену перенесли на три метра — прежнего номера нет")
 
 // Окно у самого угла: раньше попадало на обе стены.
 let cornerWindow = segment(.window, 0.05, 0, 0.35, 0, height: 1.2)
@@ -458,6 +517,13 @@ near(halves[0].corners[1].at.y, 1, "…первый кусок до двери")
 near(halves[0].corners.map(\.z).max()!, RoomMaket.lift(RoomMaket.low), "Перегородка по пояс")
 same(studio.filter { $0.kind == .column }.count, 2, "У колонны видны два бока")
 check(studio.filter(\.isWall).map(\.index).max()! == 3, "Перегородка — не стена контура: её номер стену не подменяет")
+// Макет собирают один раз, а за пальцем только поворачивают: грани те же, что у собранного заново.
+for plan in [measured, withDesign, horseshoe, parted, scanned] {
+    let scene = RoomMaketScene(plan)
+    for turn in [0, 0.3, 1.7, .pi, 4.4] { same(scene.faces(turn: turn), RoomMaket.faces(plan, turn: turn), "Собранный один раз макет — тот же: \(plan.name), \(turn)") }
+}
+let lowered = RoomMaketScene(measured).faces(turn: 0, low: [0])
+check(lowered.filter { $0.kind == .wall }.map(\.index) == [3] && lowered.contains { $0.kind == .rim && $0.index == 0 }, "За стеной другая комната — рисуем её кромкой")
 horseshoe.floorPolygon = []; horseshoe.segments = []
 check(RoomMaket.faces(horseshoe, turn: 0).first?.kind == .floor, "Без контура — по габаритам, не падает")
 
@@ -531,6 +597,21 @@ same(whole.next.button, "Дальше: дизайн для «%@»", "Кнопк�
 same(summary(designed).next.button, "Все комнаты приняты", "…и когда всё принято")
 facts = [kitchen.id: ready, parlour.id: ready, attic.id: toCheck]
 same(summary(designed).next.button, "«%@» — %@", "Шаг работ — комната и что с ней")
+// «Вся квартира»: по номеру, а без номера — весь объект, и комнаты, снятые по одной.
+let object = UUID()
+func wholeFlat(_ id: UUID?, _ plans: [FloorPlan]) -> Apartment? { Apartment.whole(id, plans: plans, object: object, name: "Вся квартира") }
+check(wholeFlat(nil, []) == nil, "Комнат нет — страницы нет")
+let one = wholeFlat(nil, [kitchen, parlour, attic])!
+check(one.id == home && one.isGrouped && one.rooms.count == 3, "Одна квартира на все комнаты — она и есть, с её названием")
+var alone = room("Кладовая", [(0, 0), (2, 0), (2, 2), (0, 2)])
+alone.createdAt = day(5)
+let mixed = wholeFlat(nil, [kitchen, parlour, alone])!
+check(mixed.id == object && !mixed.isGrouped && mixed.rooms.map(\.name) == ["Кухня", "Гостиная", "Кладовая"], "Есть комната отдельно — показываем все вместе")
+same(wholeFlat(home, [kitchen, parlour, alone])?.rooms.count, 2, "Открыли именно квартиру — её комнаты")
+let divided = wholeFlat(home, [alone, small])!
+check(divided.id == object && divided.rooms.count == 2, "Квартиру разделили — остаются все комнаты объекта")
+check(!summary([alone, small]).rooms.isEmpty && summary([alone, small]).doors == 0, "Сводка считается и по комнатам, снятым по одной")
+
 let layout = flat([kitchen, parlour]).layout
 check(layout.rooms[0].fits(width: 60, height: 14, scale: 40) && !layout.rooms[0].fits(width: 140, height: 14, scale: 40), "Имя пишем, только если влезло целиком")
 check(!layout.rooms[0].fits(width: 60, height: 14, scale: 0), "Нулевой масштаб — не пишем")
@@ -575,7 +656,6 @@ var kept = measured
 kept.apartmentID = home; kept.level = 1; kept.placement = PlanPlacement(x: 5, y: 0, rotation: 0)
 kept.segments[kept.segments.firstIndex { $0.id == window.id }!].window = WindowSpec(profile: .aluminiumWarm)
 kept.proposals = [warm]; kept.modelFilename = "old.usdz"
-kept.markEstimated(at: day(1))
 kept.features = [PlanFeature(kind: .socket, wall: 1, center: p(3.6, 0.02), opening: window.id), PlanFeature(kind: .beam, source: .lidar)]
 // Та же комната, но камера начала с другой стены: повёрнута, сдвинута, обход и первый угол другие, размеры чуть точнее.
 var again = room("Комната 2", [(0, 0), (4.46, 0), (4.46, 4.14), (0, 4.14)], openings: [segment(.window, 1.45, 0, 2.65, 0, height: 1.5), segment(.door, 0, 2.95, 0, 2.15, height: 2.05)],
@@ -583,7 +663,8 @@ var again = room("Комната 2", [(0, 0), (4.46, 0), (4.46, 4.14), (0, 4.14)
 again.floorPolygon = [again.floorPolygon[2], again.floorPolygon[1], again.floorPolygon[0], again.floorPolygon[3]]
 again.modelFilename = "new.usdz"; again.ceilingHeight = 2.72
 again.features = [PlanFeature(kind: .cornice, source: .lidar)]
-let retaken = kept.retaken(with: again, at: day(3))
+let link = RoomRetake(again, over: kept)
+let retaken = link.applied(to: kept, at: day(3))
 check(retaken.id == kept.id && retaken.name == "Гостиная" && retaken.apartmentID == home && retaken.level == 1 && retaken.placement == kept.placement, "Комната та же: имя, квартира, этаж, место")
 check(retaken.proposals.map(\.id) == [warm.id] && retaken.modelFilename == "new.usdz" && retaken.source == .lidar, "Дизайн прежний, модель новая")
 near(retaken.ceilingHeight, 2.72, "Высота — новая")
@@ -594,21 +675,58 @@ check(newWalls[0].outward.distance(to: p(0, -1)) < 1e-6, "Стена А — та
 near(retaken.objects[0].center.y, 1.03, "Предметы скана повернулись вместе с ней", 0.01)
 let twin2 = retaken.segments.first { $0.kind == .window }!
 check(twin2.id == window.id && twin2.window?.profile == .aluminiumWarm, "Окно — то же самое: номер и выбранный тип на месте")
-same(retaken.features.map(\.kind), [.cornice, .socket], "Детали скана — новые, добавленные руками — остались")
-same(retaken.features[1].wall, PlanWalls.numbered(retaken).min { PlanMath.distance(p(3.6, 0.02), toSegment: $0.start, $0.end) < PlanMath.distance(p(3.6, 0.02), toSegment: $1.start, $1.end) }?.number, "Розетка — у своей стены")
-same(retaken.estimateState, .outdated, "Смету пересчитать")
-same(kept.retaken(with: kept, at: day(3)).floorPolygon, kept.floorPolygon, "Та же съёмка — тот же контур")
-let bigger = kept.retaken(with: room("Г", [(0, 0), (4.4, 0), (4.4, 2), (3, 2), (3, 4.2), (0, 4.2)]), at: day(3))
+same(retaken.features.map(\.kind), [.socket, .cornice], "Детали скана — новые, добавленные руками — остались")
+same(retaken.features[0].wall, PlanWalls.numbered(retaken).min { PlanMath.distance(p(3.6, 0.02), toSegment: $0.start, $0.end) < PlanMath.distance(p(3.6, 0.02), toSegment: $1.start, $1.end) }?.number, "Розетка — у своей стены")
+same(RoomWalls.renumbering(from: kept, to: retaken), [0: 0, 1: 1, 2: 2, 3: 3], "Фото остаются у своих стен")
+func retake(_ scan: FloorPlan, over old: FloorPlan) -> FloorPlan { RoomRetake(scan, over: old).applied(to: old, at: day(3)) }
+same(retake(kept, over: kept).floorPolygon, kept.floorPolygon, "Та же съёмка — тот же контур")
+let bigger = retake(room("Г", [(0, 0), (4.4, 0), (4.4, 2), (3, 2), (3, 4.2), (0, 4.2)]), over: kept)
 check(bigger.floorPolygon.count == 6 && bigger.floorPolygon[0].distance(to: p(0, 0)) < 0.01, "Углов прибавилось — первый угол прежний")
+var confirmed = kept
+confirmed.features = [PlanFeature(kind: .beam, center: p(2, 2), source: .photo, confirmed: true), PlanFeature(kind: .beam, center: p(1, 3), source: .photo)]
+same(retake(again, over: confirmed).features.map(\.kind), [.beam, .cornice], "Деталь, которую человек подтвердил, остаётся; догадка прежней съёмки — нет")
+
+// Камера дописывает съёмку ещё несколько минут: детали и 3D‑модель ложатся в комнату, а не пропадают.
+var waiting = again
+waiting.scan3D = RoomScan3D(folder: "scan-new")
+var running = RoomRetake(waiting, over: kept)
+var current = running.applied(to: kept, at: day(3))
+same(current.scan3D?.folder, "scan-new", "Ссылка на 3D‑модель — новая")
+same(running.room, kept.id, "Помним, какой комнатой стала съёмка")
+current.name = "Зал"
+var late = running.scan
+late.features.append(PlanFeature(kind: .lightSwitch, wall: 1, center: late.segments[0].start, source: .photo))
+current = running.absorb(late, into: current)
+check(current.name == "Зал" && current.features.contains { $0.kind == .lightSwitch } && current.features.contains { $0.kind == .socket }, "Найденный выключатель лёг в комнату, правка имени на месте")
+let found = current.features.first { $0.kind == .lightSwitch }!.center!
+check(current.bounds.minX - 0.1 <= found.x && found.x <= current.bounds.maxX + 0.1 && current.bounds.minY - 0.1 <= found.y && found.y <= current.bounds.maxY + 0.1,
+      "…и стоит в координатах комнаты, а не съёмки: \(found)")
+late = running.scan
+late.scan3D?.seen = 0.8; late.scan3D?.items = 5
+current = running.absorb(late, into: current)
+check(current.scan3D?.folder == "scan-new" && current.scan3D?.seen == 0.8 && current.scan3D?.items == 5, "3D‑модель собралась — видна в комнате")
+same(current.features.filter { $0.kind == .lightSwitch }.count, 1, "Выключатель не удвоился")
+late = running.scan
+late.scan3D = nil
+same(running.absorb(late, into: current).scan3D, nil, "Модель не собралась — ссылки на пустую папку нет")
+// Квадратная комната без окон и дверей: стену начала не узнать, но номера стен у деталей — свои.
+let square = room("Кладовая", [(0, 0), (2, 0), (2, 2), (0, 2)])
+var shifted = square.moved(turn: 0, shift: p(5, 5))
+shifted.features = [PlanFeature(kind: .lightSwitch, wall: 1, center: p(6, 5), source: .photo)]
+let plain = retake(shifted, over: square)
+same(plain.features[0].wall, PlanWalls.numbered(plain).min { PlanMath.distance(plain.features[0].center!, toSegment: $0.start, $0.end) < PlanMath.distance(plain.features[0].center!, toSegment: $1.start, $1.end) }?.number,
+     "Выключатель новой съёмки — у своей стены")
+
 same(FloorPlan.starting([p(0, 0), p(1, 0)], like: kept.floorPolygon).count, 2, "Не контур — не трогаем")
 
 // MARK: Вкладка «Дизайн»: какая комната показана
 
 let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
-same(DesignTab.choices([earlier, later]), [.room(earlier.id), .room(later.id), .whole(home)], "Комнаты и квартира целиком")
+same(DesignTab.choices([earlier, later]), [.room(earlier.id), .room(later.id), .whole], "Комнаты, последней — вся квартира")
 var separate = later
 separate.apartmentID = nil
-same(DesignTab.choices([earlier, separate]), [.room(earlier.id), .room(later.id)], "Одна комната — ещё не квартира")
+same(DesignTab.choices([earlier, separate]).last, .whole, "Комнаты сняты по одной — квартира всё равно есть")
+same(DesignTab.choices([earlier]), [.room(earlier.id)], "Одна комната — ещё не квартира")
 for choice in DesignTab.choices([earlier, later]) { same(DesignTab.chosen(saved: choice.key, plans: [earlier, later]), choice, "То, что смотрели в прошлый раз") }
 same(DesignTab.chosen(saved: "room:" + UUID().uuidString, plans: [earlier, later]), .room(later.id), "Её нет — где работали последней")
 var worked = earlier
@@ -628,6 +746,8 @@ let odd = try JSONDecoder().decode(ProjectTask.self, from: Data(strange.utf8))
 check(odd.roomID == nil && odd.title == "Плитка в ванной", "Непонятная комната не теряет задачу")
 check(!PlanChange.differs(living, living), "Комнату не трогали — соавторам отправлять нечего")
 check(PlanChange.differs(living, living.choosing(loft.id)), "Выбор варианта уходит соавторам")
-check(PlanChange.differs(living, counted), "Отметка сметы уходит соавторам")
+var detailed = living
+detailed.features = [PlanFeature(kind: .socket)]
+check(PlanChange.differs(living, detailed), "Найденные детали уходят соавторам")
 
 print("Room tests passed: \(passed)")

@@ -4,6 +4,20 @@ import Foundation
 // Этажи, площади, сколько комнат с дизайном, окна и двери (общая дверь — одна) и что дальше: шаг берём у комнат той же
 // функцией, что и на странице комнаты (`RoomStep.next`). Чистый Foundation (Tests/Room).
 
+extension Apartment {
+    /// Что показывает «Вся квартира». С номером — эта квартира; без него или когда её уже разделили — весь объект: одна
+    /// квартира на все комнаты — она и есть, иначе все комнаты вместе, и снятые по одной. nil — комнат нет.
+    static func whole(_ id: UUID?, plans: [FloorPlan], object: UUID, name: String) -> Apartment? {
+        let groups = group(plans)
+        if let id, let one = groups.first(where: { $0.id == id }) { return one }
+        if let only = groups.first, only.rooms.count == plans.count { return only }
+        return plans.isEmpty ? nil : Apartment(id: object, name: name, rooms: plans)
+    }
+
+    /// Комнаты одного скана — квартира со своим названием: её можно переименовать и разделить. Нет — просто все комнаты объекта.
+    var isGrouped: Bool { !rooms.isEmpty && rooms.allSatisfy { $0.apartmentID == id } }
+}
+
 struct ApartmentSummary {
     struct Room: Identifiable, Equatable {
         let id: UUID
@@ -31,7 +45,7 @@ struct ApartmentSummary {
     enum Next: Equatable {
         /// Шаг одной комнаты: «Дальше: дизайн для «Кухни»».
         case room(Room)
-        /// Дизайн есть везде — смета сразу на всю квартиру.
+        /// Дизайн есть везде — «Смета» объекта: она складывается из комнат сама.
         case estimate
         /// Все комнаты приняты.
         case done
@@ -80,13 +94,12 @@ struct ApartmentSummary {
     }
 
     /// Одно «дальше» на квартиру: самый срочный шаг из комнат (поровну — раньше в списке); когда дизайн есть у всех,
-    /// а смету ещё не считали, — смета на всю квартиру разом.
+    /// а смету ещё не считали, — «Смета».
     var next: Next {
         guard !rooms.isEmpty else { return .empty }
         let waiting = rooms.filter { $0.step != .accepted }
         guard let room = waiting.min(by: { $0.step.urgency < $1.step.urgency }) else { return .done }
-        if room.step == .estimate || room.step == .recount { return .estimate }
-        return .room(room)
+        return room.step == .estimate ? .estimate : .room(room)
     }
 }
 

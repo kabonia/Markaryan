@@ -55,19 +55,22 @@ extension AppStore {
 
     /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
     /// `shots` — сколько ракурсов у комнаты (`RoomRenderJobs.shots`): от них цена рендеров.
-    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, deals: roomDeals(plan.id)) }
+    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, deals: roomDeals(plan.id), estimated: hasEstimate) }
 
-    private func roomFacts(_ plan: FloorPlan, shots: Int, deals: RoomDeals) -> RoomFacts {
+    /// Смета объекта посчитана — то же правило, что у этапа «Смета» на «Доме».
+    private var hasEstimate: Bool { MaketPath.active(self).isDone(.smeta) }
+
+    private func roomFacts(_ plan: FloorPlan, shots: Int, deals: RoomDeals, estimated: Bool) -> RoomFacts {
         var facts = RoomFacts()
         let design = plan.chosenProposal
         facts.variants = plan.proposals.count
         facts.hasFurniture = design?.furniture.isEmpty == false
         facts.designing = RoomDesignJobs.shared.isRunning(plan.id)
         facts.rendering = design.map { RoomRenderJobs.shared.isRunning($0.id) } ?? false
-        facts.renders = RoomRenders(plan: plan)
+        facts.renders = roomRenders(plan)
         facts.shots = shots
         facts.canRender = photorealAvailable || usesAIServer
-        facts.estimate = estimateState(plan)
+        facts.hasEstimate = estimated
         facts.tasks = deals.tasks.count + deals.jobs.count
         facts.tasksStarted = deals.tasks.filter { $0.status != .planned }.count + deals.jobs.filter { $0.status != .waiting }.count
         facts.tasksDone = deals.tasks.filter { $0.status == .done }.count + deals.jobs.filter { $0.status == .done }.count
@@ -81,12 +84,9 @@ extension AppStore {
         return facts
     }
 
-    /// Смету объекта перенесли ещё прежней версией — отметок у комнат нет ни у одной, но план в бюджете уже есть:
-    /// заново считать не просим.
-    private func estimateState(_ plan: FloorPlan) -> FloorPlan.EstimateState {
-        let state = plan.estimateState
-        guard state == .missing, budgetPlanned > 0, !floorPlans.contains(where: { $0.estimateMark != nil }) else { return state }
-        return .ready
+    /// Какие рендеры варианта готовы (без `proposal` — выбранного): считаем только картинки, которые лежат на этом iPhone.
+    func roomRenders(_ plan: FloorPlan, proposal: DesignProposal? = nil) -> RoomRenders {
+        RoomRenders(plan: plan, proposal: proposal) { self.presentationFile($0, $1.file) != nil }
     }
 
     /// Следующий шаг комнаты — для страницы комнаты и плитки на «Доме».
@@ -94,14 +94,26 @@ extension AppStore {
 
     /// Шаги всех комнат открытого объекта разом (плитки «Комнаты»).
     func roomSteps() -> [UUID: RoomStep] {
-        let deals = dealsByRoom()
-        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals()))) }, uniquingKeysWith: { first, _ in first })
+        let deals = dealsByRoom(), estimated = hasEstimate
+        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated))) },
+                          uniquingKeysWith: { first, _ in first })
     }
 
     /// Сводка квартиры или дома: этажи, комнаты, что дальше.
     func apartmentSummary(_ apartment: Apartment) -> ApartmentSummary {
-        let deals = dealsByRoom()
-        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals()) }
+        let deals = dealsByRoom(), estimated = hasEstimate
+        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals(), estimated: estimated) }
+    }
+
+    /// «Вся квартира» («Весь дом», «Всё помещение»): квартира по номеру, а без номера — все комнаты открытого объекта.
+    func wholeApartment(_ id: UUID? = nil) -> Apartment? {
+        Apartment.whole(id, plans: floorPlans, object: activeProjectID ?? Self.looseWorkID, name: objectKind.wholeTitle.tr)
+    }
+
+    /// Сборка 3D‑модели комнаты, 0…1: после «Переснять» она идёт под номером новой съёмки. nil — не собирается.
+    func modelProgress(_ planID: FloorPlan.ID) -> Double? {
+        let running = RoomScan3DJobs.shared.progress
+        return running[planID] ?? retakes.first { $0.value.room == planID && running[$0.key] != nil }.flatMap { running[$0.key] }
     }
 
     // MARK: Картинки
@@ -122,7 +134,8 @@ extension AppStore {
 
     // MARK: Варианты дизайна
 
-    /// Выбрать вариант дизайна комнаты: с этого момента его берут прогулка, 360°, ролик, студия, чертежи и смета.
+    /// Выбрать вариант дизайна комнаты: с этого момента его берут прогулка, 360°, ролик, студия, чертежи и смета. Из студии —
+    /// тоже отсюда: `savePlan` порядок вариантов не меняет.
     @discardableResult
     func chooseDesign(_ proposalID: UUID, planID: FloorPlan.ID) -> Bool {
         guard var plan = planInAnyObject(planID), plan.chooseProposal(proposalID) else { return false }
@@ -146,16 +159,27 @@ extension AppStore {
     // MARK: Переснять
 
     /// «Переснять»: съёмка `scan`, которую камера сохранила новой комнатой, даёт размеры комнате `room`; второй комнаты не
-    /// остаётся, фото новой съёмки переходят к прежней, её старая 3D‑модель удаляется. false — одной из комнат уже нет.
+    /// остаётся, фото новой съёмки переходят к прежней, её старая 3D‑модель удаляется. Модель и детали новой съёмки, которые
+    /// ещё готовятся, лягут в комнату сами (`retakes`). false — одной из комнат уже нет.
     @discardableResult
     func retakeRoom(_ room: FloorPlan.ID, with scan: FloorPlan.ID) -> Bool {
         guard room != scan, let before = floorPlans.first(where: { $0.id == room }), let fresh = floorPlans.first(where: { $0.id == scan }) else { return false }
-        let after = before.retaken(with: fresh)
+        let link = RoomRetake(fresh, over: before)
+        let after = link.applied(to: before)
+        // Пересняли второй раз: дописывать прежнюю съёмку больше некуда.
+        retakes = retakes.filter { $0.value.room != room }
+        retakes[scan] = link
         floorPlans = floorPlans.compactMap { $0.id == scan ? nil : ($0.id == room ? after : $0) }
-        if projectPhotos.contains(where: { $0.roomID == scan }) {
+        let walls = RoomWalls.renumbering(from: before, to: after)
+        if projectPhotos.contains(where: { $0.roomID == scan || ($0.roomID == room && $0.wall != nil) }) {
             projectPhotos = projectPhotos.map { photo in
                 var kept = photo
-                if photo.roomID == scan { kept.roomID = room }
+                if photo.roomID == scan {
+                    kept.roomID = room
+                    kept.wall = nil
+                } else if photo.roomID == room {
+                    kept.wall = photo.wall.flatMap { walls[$0] }
+                }
                 return kept
             }
         }
@@ -163,16 +187,13 @@ extension AppStore {
         DataDeletionCenter.purgeScan(of: before, keeping: after, projectName: objectName(activeProjectID))
         return true
     }
+}
 
-    // MARK: Смета комнаты
-
-    /// «Добавить в общую смету»: комната — к тем, что уже в смете объекта; суммы статей пересчитываются по всем сразу.
-    /// `design` — дизайн, по которому считать комнату (без дизайна — обычная отделка). Возвращает число статей.
-    @discardableResult
-    func addRoomToEstimate(_ planID: UUID, design: (FloorPlan) -> DesignProposal? = { $0.chosenProposal?.placed(in: $0) }) -> Int {
-        let rooms = floorPlans.filter { $0.id == planID || $0.estimateMark != nil }.map { (plan: $0, proposal: design($0)) }
-        guard rooms.contains(where: { $0.plan.id == planID }) else { return 0 }
-        return applyStudioEstimateToBudget(StudioEstimate.make(rooms, options: studioEstimateOptions()))
+/// «1 вариант», «2 варианта», «5 вариантов» — на языке приложения.
+enum DesignText {
+    static func variants(_ count: Int) -> String {
+        if AppLanguage.isRussian { return "\(count) " + ShoppingText.plural(count, "вариант", "варианта", "вариантов") }
+        return count == 1 ? "1 вариант".tr : String(format: "%lld вариантов".tr, count)
     }
 }
 
@@ -223,7 +244,6 @@ extension AppStore {
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
         guard !isRunning(plan.id) else { return false }
         jobs[plan.id] = Job(request: request, startedAt: Date(), failure: nil)
-        let project = store.activeProjectID
         let task = "roomdesign-" + plan.id.uuidString
         LiveProgress.shared.start(task, kind: "render", title: "Дизайн комнаты".tr, symbol: "wand.and.stars", stage: "ИИ подбирает мебель и отделку…".tr,
                                   place: plan.name.tr, expected: Self.expected, open: open,
@@ -234,7 +254,7 @@ extension AppStore {
                 let result = try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
                                                             wishes: request.wishes, allowOffline: request.correction == nil)
                 jobs[plan.id] = nil
-                guard store.addDesign(result, planID: plan.id, project: project) else {
+                guard store.addDesign(result, planID: plan.id) else {
                     LiveProgress.shared.finish(task, stage: "Комнату удалили — дизайн не применён".tr, failed: true)
                     return
                 }
