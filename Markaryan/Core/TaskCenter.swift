@@ -1,8 +1,10 @@
 import SwiftUI
 
 // MARK: - Задачи, которые идут, пока пользуетесь приложением: прогулка по рендеру, живой рендер 360°, кадры дома, рендеры,
-// смета по документам. Экран задачи можно свернуть — плашка поверх приложения показывает ход, «Открыть» возвращает к
-// результату. Ход пишет LiveProgress (тот же, что в Dynamic Island), поэтому функции менять почти не нужно.
+// смета по документам. Экран задачи можно свернуть — плашка поверх приложения показывает ход, «Открыть» ведёт к самому
+// результату (адрес — Core/ResultAddress.swift, открывает Core/ResultOpener.swift). Готовое ждёт на плашке, пока его не
+// открыли или не закрыли, — и после перезапуска приложения. Результат уже на экране (`.showsResult(адрес)`) — плашки нет.
+// Ход пишет LiveProgress (тот же, что в Dynamic Island), поэтому функции менять почти не нужно.
 
 @MainActor
 final class TaskCenter: ObservableObject {
@@ -36,6 +38,8 @@ final class TaskCenter: ObservableObject {
         var place: String?
         /// Последние смены этапа со временем — журнал на экране «Что сейчас происходит» (не больше `logLimit`).
         var log: [LogEntry] = []
+        /// Куда ведёт «Открыть»: эта смета, эта картинка. nil — пока не известно (рендер студии узнаёт свой файл в конце).
+        var address: ResultAddress?
     }
 
     /// Запись журнала процесса: когда и что началось.
@@ -52,8 +56,11 @@ final class TaskCenter: ObservableObject {
     enum Screen: Identifiable {
         case walk(map: WalkMap, bodies: [WallBody]?, title: String)
         case house(twin: HouseTwin, look: TwinLook)
+        /// Результат по адресу: смета, картинка, презентация, платёж (`ResultScreen`).
+        case result(ResultAddress)
         var id: String {
             switch self {
+            case .result(let address): return address.url.absoluteString
             case .walk(let map, _, let title): return "walk-\(title)-\(map.rooms.count)"
             case .house(let twin, _): return "house-\(twin.size)-\(twin.eave)"
             }
@@ -76,6 +83,26 @@ final class TaskCenter: ObservableObject {
     private var batches: [String: RenderBatch] = [:]
     /// Задан приложением: открыть вкладку по виду задачи (смета → «Смета», рендеры → «Дизайн»).
     var openKind: (@MainActor (String) -> Void)?
+    /// Готовое, которое ещё не открыли, — на диске.
+    private var shelf = ReadyShelf()
+    private static var shelfURL: URL { UserDataPaths.base.appendingPathComponent("ready-results.json") }
+    /// Результаты, которые экраны показывают сейчас сами.
+    private var presence = ResultPresence()
+    /// Окно поверх приложения, с которого запустили задачу: остались на нём до конца — оно само покажет готовое.
+    private var homes: [String: Home] = [:]
+    private struct Home { weak var screen: UIViewController? }
+    private var deletions: NSObjectProtocol?
+    /// Задачи этого запуска: остановили и убрали — её запоздалый финал плашку не возвращает.
+    private var started: Set<String> = []
+
+    private init() {
+        guard !ScreenshotMode.active else { return }
+        shelf = ReadyShelf.load(Self.shelfURL)
+        items = shelf.items.map(Self.item)
+        deletions = NotificationCenter.default.addObserver(forName: DataDeletion.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshReady() }
+        }
+    }
 
     var running: [Item] { items.filter { !$0.finished } }
 
@@ -86,6 +113,7 @@ final class TaskCenter: ObservableObject {
                steps: [String] = [], place: String? = nil, startedAt: Date? = nil,
                open: (@MainActor () -> Void)?, stop: (@MainActor () -> Void)? = nil, retry: (@MainActor () -> Void)? = nil) {
         if let open { openers[id] = open }
+        started.insert(id)
         PerfTrack.taskStarted(id)
         stoppers[id] = stop
         retriers[id] = retry
@@ -99,9 +127,18 @@ final class TaskCenter: ObservableObject {
         item.place = place.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         if let startedAt { item.startedAt = startedAt }
         item.log = [LogEntry(time: Date(), text: stage)]
+        item.address = .of(task: id)
         orphans[id] = nil
+        // Запустили снова: прошлое готовое и прошлая ошибка этой задачи — уже не новость.
+        unshelve(id)
+        HelperCenter.shared.worked(id)
+        homes[id] = Self.showsOwnResult(id) ? AssistantOverlay.shared.appTopController().flatMap { $0.presentingViewController == nil ? nil : Home(screen: $0) } : nil
+        put(item)
+    }
+
+    private func put(_ item: Item) {
         withAnimation(.snappy) {
-            if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
+            if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
         }
     }
 
@@ -191,30 +228,130 @@ final class TaskCenter: ObservableObject {
         return text
     }
 
-    func finish(_ id: String, stage: String, failed: Bool, action: String?) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+    /// true — результат уже перед глазами: ни плашка, ни уведомление не нужны.
+    @discardableResult
+    func finish(_ id: String, stage: String, failed: Bool, action: String?) -> Bool {
+        // Приложение перезапускали, пока задача шла: о ней знает только карточка Dynamic Island.
+        if !started.contains(id), !items.contains(where: { $0.id == id }), let known = LiveProgress.shared.snapshot(id) { items.append(known) }
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
+        if items[index].address == nil { items[index].address = .of(task: id) }
         withAnimation(.snappy) {
             items[index].stage = stage
             items[index].finished = true
             items[index].failed = failed
             if !failed { items[index].progress = 1 }
-            items[index].action = action
+            // Кнопка называет то, что откроется: «Открыть смету», «Смотреть ролик».
+            items[index].action = failed ? action : items[index].address?.title.tr ?? action
             items[index].retryable = failed && retriers[id] != nil
             items[index].detail = nil
             if !failed, !items[index].steps.isEmpty { items[index].step = items[index].steps.count - 1 }
             Self.note(&items[index], stage)
             items[index].updatedAt = Date()
         }
-        let started = items[index].startedAt
         batches[id] = nil
         failed ? Haptics.warning() : Haptics.success()
-        // Готовое висит 15 минут, если его не открыли и не закрыли.
+        guard !failed else {
+            forgetFailure(id, startedAt: items[index].startedAt)
+            return false
+        }
+        HelperCenter.shared.online()
+        if isOnScreen(items[index]) {
+            dismiss(id)
+            return true
+        }
+        shelve(items[index])
+        return false
+    }
+
+    /// Не вышло — плашка живёт 15 минут: причина и «Повторить» есть и в сообщении, а оно само не исчезает.
+    private func forgetFailure(_ id: String, startedAt: Date) {
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 15 * 60 * 1_000_000_000)
+            try? await Task.sleep(for: .seconds(15 * 60))
             // Тот же номер мог достаться новому запуску — его плашку не трогаем.
-            guard let self, let item = self.items.first(where: { $0.id == id }), item.finished, item.startedAt == started else { return }
+            guard let self, let item = self.items.first(where: { $0.id == id }), item.failed, item.startedAt == startedAt else { return }
             self.dismiss(id)
         }
+    }
+
+    // MARK: Готовое ждёт, пока его не откроют
+
+    /// Готово то, чего на плашке не было: ответ пришёл, пока приложение было закрыто.
+    func ready(_ id: String, kind: String, title: String, symbol: String, stage: String, place: String?, address: ResultAddress) {
+        let result = ReadyResult(id: id, kind: kind, title: title, symbol: symbol, stage: stage, place: place, address: address, at: Date())
+        put(Self.item(result))
+        HelperCenter.shared.worked(id)
+        shelf.put(result)
+        shelf.save(Self.shelfURL)
+    }
+
+    private static func item(_ ready: ReadyResult) -> Item {
+        var item = Item(id: ready.id, kind: ready.kind, title: ready.title, symbol: ready.symbol, stage: ready.stage)
+        item.progress = 1
+        item.finished = true
+        item.place = ready.place
+        item.address = ready.address
+        item.action = ready.address?.title.tr
+        item.startedAt = ready.at
+        item.updatedAt = ready.at
+        item.log = [LogEntry(time: ready.at, text: ready.stage)]
+        return item
+    }
+
+    private func shelve(_ item: Item) {
+        shelf.put(ReadyResult(id: item.id, kind: item.kind, title: item.title, symbol: item.symbol, stage: item.stage, place: item.place,
+                              address: item.address, at: item.updatedAt))
+        shelf.save(Self.shelfURL)
+    }
+
+    private func unshelve(_ id: String) { if shelf.remove(id) { shelf.save(Self.shelfURL) } }
+
+    /// Картинка легла в «Мои файлы» — «Смотреть» ведёт к ней (конвейер рендера узнаёт файл позже самой задачи).
+    /// `job` — ключ задачи рендера (`RenderJobKey`).
+    func attach(_ address: ResultAddress, job: String) {
+        guard let index = items.lastIndex(where: { RenderJobKey.matches(taskID: $0.id, job: job) }), items[index].address == nil else { return }
+        items[index].address = address
+        guard items[index].finished, !items[index].failed else { return }
+        items[index].action = address.title.tr
+        if shelf.setAddress(items[index].id, address) { shelf.save(Self.shelfURL) }
+    }
+
+    /// Готовое удалили — плашка о нём не нужна. Прогулку и дом после перезапуска открыть нечем — честно ведём в раздел.
+    func refreshReady() {
+        for item in items where item.finished && !item.failed && openers[item.id] == nil {
+            guard let address = item.address, address.place != .section, !ResultOpener.exists(address) else { continue }
+            if (address.place == .walk || address.place == .house) && UserDataPaths.exists(.live360, key: address.id ?? "") {
+                let section = ResultAddress(.section, id: item.kind)
+                if let index = items.firstIndex(where: { $0.id == item.id }) {
+                    items[index].address = section
+                    items[index].action = section.title.tr
+                }
+                if shelf.setAddress(item.id, section) { shelf.save(Self.shelfURL) }
+            } else {
+                dismiss(item.id)
+            }
+        }
+    }
+
+    // MARK: Результат уже на экране
+
+    /// Экран показал результат сам (`.showsResult`): его плашка и уведомление больше не нужны.
+    func appeared(_ screen: UUID, _ address: ResultAddress) {
+        presence.show(screen, address)
+        for item in items where item.finished && !item.failed && presence.shows(item.address) { dismiss(item.id) }
+    }
+
+    func disappeared(_ screen: UUID) { presence.hide(screen) }
+
+    private func isOnScreen(_ item: Item) -> Bool {
+        guard UIApplication.shared.applicationState == .active else { return false }
+        if presence.shows(item.address) { return true }
+        guard let screen = homes[item.id]?.screen else { return false }
+        return AssistantOverlay.shared.appTopController() === screen
+    }
+
+    /// Прогулка, дом и студия сами показывают готовое на том же экране, с которого запускали.
+    private static func showsOwnResult(_ id: String) -> Bool {
+        ["walk-", "live360-", "street360-", "house360-", "housephotos-", "render-studio"].contains { id.hasPrefix($0) }
     }
 
     /// «Остановить»: запросы задачи в пути отменяются сразу, готовое остаётся (повтор продолжит с того же места).
@@ -227,19 +364,82 @@ final class TaskCenter: ObservableObject {
     /// «Повторить»: задача запускается снова — готовое не рисуется второй раз (ключ задачи), продолжается с того же места.
     func retry(_ id: String) {
         let again = retriers[id]
-        dismiss(id)
+        // Карточку на экране блокировки не закрываем: её займёт новый запуск.
+        remove(id)
         again?()
     }
 
-    /// «Открыть»: экран, откуда задачу запустили (или вкладка по виду); готовая задача с плашки уходит.
-    func open(_ id: String) {
-        let item = items.first { $0.id == id }
-        if let opener = openers[id] { opener() } else if let kind = item?.kind { openKind?(kind) }
-        if item?.finished == true { dismiss(id) }
+    /// «Открыть»: идёт — экран, откуда запустили; готово — сам результат; не вышло — туда, где можно повторить.
+    /// Плашка уходит, когда результат показан.
+    /// `section` — вид задачи, если о ней ничего не известно (карточка Dynamic Island после перезапуска).
+    func open(_ id: String, section: String = "") {
+        let item = item(id)
+        let address = item?.address ?? .of(task: id)
+        let kind = item?.kind ?? (section.isEmpty ? Self.section(address) : section)
+        let opener = openers[id]
+        if item?.finished == false {
+            if let opener { opener() } else { openKind?(kind) }
+            return
+        }
+        // Прогулку и дом открывает их экран: он помнит, с чего запускали. Остальное — сразу результат.
+        let own = address.map { $0.place == .walk || $0.place == .house } ?? true
+        // Самого результата уже нет или его не вышло — туда, где его делали: в комнату, к сметам.
+        let targets = (item?.failed == true ? [] : [address]) + [address.flatMap(ResultOpener.origin)]
+        if let opener, own || item?.failed == true {
+            opener()
+        } else if targets.compactMap({ $0 }).contains(where: ResultOpener.open) {
+        } else if let opener {
+            opener()
+        } else {
+            openKind?(kind)
+        }
+        dismiss(id)
     }
 
+    /// Показать результат по адресу: касание уведомления, ссылка.
+    func show(_ address: ResultAddress) {
+        if address.place == .process {
+            open(address.id ?? "")
+        } else if let item = items.first(where: { $0.finished && !$0.failed && $0.address == address }) {
+            open(item.id)
+        } else if !ResultOpener.open(address) {
+            openKind?(Self.section(address))
+        }
+    }
+
+    /// Раздел, где искать, если самого результата нет.
+    private static func section(_ address: ResultAddress?) -> String {
+        guard let address else { return "" }
+        return [.estimate, .payment, .shopping].contains(address.place) ? "smeta" : "render"
+    }
+
+    /// Карточка процесса в Dynamic Island и на экране блокировки (smetapro://process/<вид>?id=<номер>): готовое — сразу
+    /// результат, идущее — вкладка функции и «Что сейчас происходит»; `open` — кнопка в конце. Старая ссылка без номера — вкладка.
+    func openProcess(kind: String, id: String?, open: Bool) {
+        guard let id, !id.isEmpty else { openKind?(kind); return }
+        if open || (item(id) ?? LiveProgress.shared.snapshot(id))?.finished == true {
+            self.open(id, section: kind)
+            return
+        }
+        openKind?(kind)
+        // Чуть позже: вкладка успевает смениться, а лист профиля (если был открыт) — закрыться.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            showDetail(id)
+        }
+    }
+
+    /// Убрать с плашки: открыли, закрыли крестиком, увидели. Карточка на экране блокировки и уведомление уходят вместе с ней.
     func dismiss(_ id: String) {
+        let finished = item(id)?.finished ?? true
+        remove(id)
+        if finished { LiveProgress.shared.forget(id) }
+    }
+
+    private func remove(_ id: String) {
         withAnimation(.snappy) { items.removeAll { $0.id == id } }
+        unshelve(id)
+        homes[id] = nil
         openers[id] = nil
         stoppers[id] = nil
         retriers[id] = nil

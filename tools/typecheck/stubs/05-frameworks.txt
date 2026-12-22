@@ -49,7 +49,7 @@ class UNNotificationSettings: NSObject { var authorizationStatus: UNAuthorizatio
 enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }
 struct UNAuthorizationOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let alert: UNAuthorizationOptions; static let sound: UNAuthorizationOptions; static let badge: UNAuthorizationOptions }
 class UNNotificationContent: NSObject { var title: String { get }; var body: String { get }; var userInfo: [AnyHashable: Any] { get } }
-class UNMutableNotificationContent: UNNotificationContent { override var title: String; var subtitle: String; override var body: String; var sound: UNNotificationSound?; override var userInfo: [AnyHashable: Any]; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
+class UNMutableNotificationContent: UNNotificationContent { override var title: String { get set }; var subtitle: String; override var body: String { get set }; var sound: UNNotificationSound?; override var userInfo: [AnyHashable: Any] { get set }; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
 class UNNotificationSound: NSObject { class var `default`: UNNotificationSound { get } }
 class UNNotificationTrigger: NSObject { }
 class UNCalendarNotificationTrigger: UNNotificationTrigger { init(dateMatching: DateComponents, repeats: Bool) }

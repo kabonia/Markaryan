@@ -35,26 +35,11 @@ import AVFoundation
         UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.accent)
         UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.ink).withAlphaComponent(0.18)
     }
-    /// Карточка процесса: вкладка функции и «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце
-    /// (&open=1) — сразу к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — только вкладка.
+    /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
-        switch url.lastPathComponent {
-        case "smeta": MoneyHubSection.estimate.open(in: store)
-        case "walk", "render": store.tab = 2
-        default: break
-        }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard let id = query.first(where: { $0.name == "id" })?.value, !id.isEmpty else { return }
-        let tasks = TaskCenter.shared
-        if query.contains(where: { $0.name == "open" && $0.value == "1" }), tasks.items.contains(where: { $0.id == id }) {
-            tasks.open(id)
-            return
-        }
-        // Чуть позже: вкладка успевает смениться, а лист профиля (если был открыт) — закрыться.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            tasks.showDetail(id)
-        }
+        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
+                                      open: query.contains { $0.name == "open" && $0.value == "1" })
     }
 
     var body: some Scene {
@@ -775,8 +760,14 @@ private struct TaskPresentations: ViewModifier {
             .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
                 ProcessDetailView(startID: tasks.detailID)
             }
+            // Готовое прошлого запуска: удалённое — с плашки, остальное ждёт.
+            .task {
+                try? await Task.sleep(for: .seconds(1.5))
+                tasks.refreshReady()
+            }
             .fullScreenCover(item: $tasks.presented) { screen in
                 switch screen {
+                case .result(let address): ResultScreen(address: address)
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
                 case .house(let twin, let look):
                     NavigationStack {

@@ -46,6 +46,16 @@ extension AppStore {
         }
     }
 
+    /// Задача команды. Напоминание о ней снимает и возвращает сам список задач.
+    func deleteTask(_ id: UUID) {
+        guard let object = activeProjectID, let index = projectTasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = projectTasks.remove(at: index)
+        UndoCenter.shared.deleted("Задача удалена".tr) { [self] in
+            guard activeProjectID == object else { return }
+            projectTasks.putBack(task, at: index)
+        }
+    }
+
     // MARK: «Деньги» открытого объекта
 
     /// Чек уходит из списка; потраченное в бюджете и фото чека остаются.

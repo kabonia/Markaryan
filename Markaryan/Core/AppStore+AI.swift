@@ -325,7 +325,9 @@ extension AppStore {
     }
 
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
-        guard let claude = designEngine else { throw ClaudeError.noKey }
+        guard let picked = designEngine else { throw ClaudeError.noKey }
+        // Чья это комната: приложение закроют раньше ответа — вариант всё равно ляжет к ней (PaidDelivery).
+        let claude: any AIEngine = (picked as? ServerAIClient)?.owned(PaidOwner(object: activeProjectID, plan: plan.id, note: purpose)) ?? picked
         func ask(_ text: String) async throws -> DesignProposal {
             let answer = try await claude.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
             var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)

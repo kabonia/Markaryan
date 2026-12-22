@@ -308,6 +308,9 @@ private struct LockedVerifyPrep: Sendable {
     /// Нарисовать кадр по эскизу с проверкой геометрии. Сам ведёт этапы кадра на плашке задачи (по ключу запроса)
     /// и сам повторяет при обрыве связи (`RenderRetry`) — оборачивать вызов в `RenderRetry.run` не нужно.
     static func render(_ request: LockedRenderRequest, job: RenderJobState, store: AppStore, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
+        var request = request
+        // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
+        if let key = request.requestKey { request.requestKey = FrameKeys.shared.begin(key, mark: frameMark(request)) }
         let sketch = request.sketch
         let baseKey = request.requestKey
         let jobID = baseKey.flatMap { RenderJobKey.job(requestKey: $0) }
@@ -438,8 +441,11 @@ private struct LockedVerifyPrep: Sendable {
         } catch {
             step(nil)
             perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
+            // Отказ сервера — кредиты вернулись, ключ не нужен; обрыв или «Остановить» — кадр мог быть уже оплачен.
+            if error is ClaudeError { FrameKeys.shared.done(baseKey) }
             throw error
         }
+        FrameKeys.shared.done(baseKey)
 
         let chosen = accepted ?? best.flatMap { $0.verdict.soft ? $0 : nil }
         guard let chosen else {
@@ -469,13 +475,26 @@ private struct LockedVerifyPrep: Sendable {
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
             let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
-            Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
+            let task = request.requestKey.flatMap(RenderJobKey.job(requestKey:))
+            Task.detached(priority: .utility) {
+                guard let file = MyFiles.add(image, to: library, title: title), let task else { return }
+                // «Смотреть» на плашке готового — к этой картинке.
+                await TaskCenter.shared.attach(ResultAddress(.file, id: MyFileKey.from(file)), job: task)
+            }
         }
         step(.done)
         perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
                                   engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
                                   seconds: Date().timeIntervalSince(started))
+    }
+
+    /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза.
+    private static func frameMark(_ request: LockedRenderRequest) -> String {
+        let recipe = (try? JSONSerialization.data(withJSONObject: request.recipe.json, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let pixels = RenderSketch.rgba(request.sketch.beauty, width: 12, height: 9) ?? []
+        let goods = request.products.map { $0.title + " " + $0.english }
+        return FrameKeyBook.mark(words: [recipe, request.facts, String(request.seedOffset)] + goods, pixels: pixels)
     }
 
     private static func isStop(_ error: Error) -> Bool {

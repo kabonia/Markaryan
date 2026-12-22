@@ -5,6 +5,8 @@ import UserNotifications
 /// Long AI jobs (renders, design concepts) run in a background URLSession: iOS keeps the transfer going
 /// while the app is minimised or even unloaded, wakes the app when the server answers and the app posts
 /// a notification «готово» or «не получилось». Short helper answers do not need this.
+/// Оплаченный ответ при этом не теряется: он записан «билетом» (Core/PaidAnswers.swift), и если ждать его уже некому,
+/// ложится на своё место сам (Core/PaidDelivery.swift).
 final class BackgroundAI: NSObject, URLSessionDataDelegate {
     static let shared = BackgroundAI()
     static let identifier = "smetapro.background-ai"
@@ -18,6 +20,23 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         var continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
         /// The request body on disk (background uploads need a file); deleted when the transfer ends.
         var file: URL?
+        /// Билет оплаченного ответа; nil — бесплатный запрос или опрос.
+        var ticket: String?
+    }
+
+    /// Подпись загрузки: переживает перезапуск приложения. Прежние сборки писали в неё одно название.
+    private struct Label: Codable {
+        var title: String
+        var ticket: String?
+
+        init(title: String, ticket: String?) { self.title = title; self.ticket = ticket }
+
+        init(_ text: String?) {
+            if let data = text?.data(using: .utf8), let label = try? JSONDecoder().decode(Label.self, from: data) { self = label }
+            else { self.init(title: text ?? "Задача ИИ", ticket: nil) }
+        }
+
+        var text: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? title }
     }
     private var jobs: [Int: Job] = [:]
     private let lock = NSLock()
@@ -51,25 +70,68 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     }
 
     /// Sends the request through the background session; `title` names the job in the notification.
-    func send(_ request: URLRequest, title: String) async throws -> (Data, HTTPURLResponse) {
+    /// `owner` — чья это работа (комната, объект): её ответ ляжет туда, даже если приложение закроют.
+    func send(_ request: URLRequest, title: String, owner: PaidOwner? = nil) async throws -> (Data, HTTPURLResponse) {
         Self.askForNotificationsOnce()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ai-\(UUID().uuidString).json")
-        try (request.httpBody ?? Data()).write(to: file)
+        let paid = Self.ticket(for: request, owner: owner)
+        // Этот же запрос уже оплачен, а его ответ ещё не показывали (приложение закрывали): отдать сразу.
+        if let paid, let answer = paid.answer, let url = request.url,
+           let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+            hand(paid.ticket, answer)
+            return (answer, ok)
+        }
+        let file: URL
+        if let paid { file = paid.file } else {
+            file = FileManager.default.temporaryDirectory.appendingPathComponent("ai-\(UUID().uuidString).json")
+            try (request.httpBody ?? Data()).write(to: file)
+        }
         var upload = request
         upload.httpBody = nil
         return try await withCheckedThrowingContinuation { continuation in
             let task = session.uploadTask(with: upload, fromFile: file)
             // The description outlives a relaunch: the notification can still name the job.
-            task.taskDescription = title
-            lock.lock(); jobs[task.taskIdentifier] = Job(title: title, continuation: continuation, file: file); lock.unlock()
+            task.taskDescription = Label(title: title, ticket: paid?.ticket).text
+            lock.lock()
+            jobs[task.taskIdentifier] = Job(title: title, continuation: continuation, file: paid == nil ? file : nil, ticket: paid?.ticket)
+            lock.unlock()
             task.resume()
         }
+    }
+
+    private static func ticket(for request: URLRequest, owner: PaidOwner?) -> PaidAnswers.Sending? {
+        guard let body = request.httpBody, let path = request.url?.path else { return nil }
+        var owner = owner ?? PaidOwner()
+        if owner.object == nil { owner.object = DataLedger.currentProject }
+        return PaidAnswers.shared.open(path: path.hasPrefix("/") ? String(path.dropFirst()) : path, body: body, owner: owner)
+    }
+
+    /// Ответ отдан экрану: через несколько секунд, когда экран его сохранит, наша копия не нужна.
+    private func hand(_ ticket: String, _ answer: Data) {
+        PaidAnswers.shared.hand(ticket, answer: answer)
+        Task.detached {
+            try? await Task.sleep(for: .seconds(5))
+            if !self.awaited(ticket) { PaidAnswers.shared.settled(ticket) }
+        }
+    }
+
+    /// Этот же ответ ждёт ещё один экран: тот же запрос ушёл второй раз, пока первый был в пути, — билет и тело общие.
+    private func awaited(_ ticket: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return jobs.values.contains { $0.ticket == ticket && $0.continuation != nil }
+    }
+
+    /// Запросы, которые iOS ещё везёт с прошлого запуска.
+    func aliveTickets(_ done: @escaping @Sendable (Set<String>) -> Void) {
+        session.getAllTasks { tasks in done(Set(tasks.compactMap { Label($0.taskDescription).ticket })) }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.lock()
         // After a relaunch the waiting screen is gone, but the answer is still read — to tell «готово» from «не получилось».
-        if jobs[dataTask.taskIdentifier] == nil { jobs[dataTask.taskIdentifier] = Job(title: dataTask.taskDescription ?? "Задача ИИ") }
+        if jobs[dataTask.taskIdentifier] == nil {
+            let label = Label(dataTask.taskDescription)
+            jobs[dataTask.taskIdentifier] = Job(title: label.title, ticket: label.ticket)
+        }
         jobs[dataTask.taskIdentifier]?.data.append(data)
         lock.unlock()
     }
@@ -79,7 +141,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let http = task.response as? HTTPURLResponse
         let ok = error == nil && http.map { (200...299).contains($0.statusCode) } == true
         if let file = job?.file { try? FileManager.default.removeItem(at: file) }
-        let title = job?.title ?? task.taskDescription ?? "Задача ИИ"
+        let label = Label(task.taskDescription)
         // Nobody waits for the answer (the app was unloaded during the job): the screen cannot show it by itself.
         let orphan = job?.continuation == nil
         // Long polls of a running job («смета по документам»): only the real end is worth a notification.
@@ -89,17 +151,34 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let failedJob = body.contains("\"status\":\"failed\"")
         if isPoll && (stillRunning || !ok) { return finish(job, task: task, error: error, http: http) }
         let success = ok && !failedJob
-        Task { @MainActor in
-            // Only when the person is not looking at the app: in the foreground the screen shows the result itself.
-            if UIApplication.shared.applicationState != .active {
-                let body: String
-                if !success { body = "Откройте приложение — помощник подскажет, что делать." }
-                else if orphan { body = "Приложение было закрыто во время работы. Откройте тот же экран — если результата нет, запустите ещё раз." }
-                else { body = "Откройте приложение, чтобы посмотреть результат." }
-                Self.notify(title: String(format: (success ? "%@: готово" : "%@: не получилось").tr, title.tr), body: body.tr)
-            }
+        if let ticket = label.ticket {
+            landed(ticket, answer: success ? job?.data : nil, refused: error == nil && !success, orphan: orphan)
+        } else if isPoll, orphan {
+            // Смету по документам в открытом приложении объявит LiveProgress.finish; без него — отсюда, с тем же номером.
+            let id = "smeta-" + (task.originalRequest?.url?.deletingLastPathComponent().lastPathComponent ?? "")
+            let address = success ? ResultAddress.of(task: id) : ResultAddress(.process, id: id)
+            Task { @MainActor in TaskNotice.post(task: id, title: AIWait.smeta.title.tr, stage: nil, failed: !success, address: address) }
         }
         finish(job, task: task, error: error, http: http)
+    }
+
+    /// Чем кончился платный запрос: ответ — экрану или на своё место, обрыв — запомнить, отказ — забыть (кредиты вернулись).
+    /// Приложение свёрнуто — уведомление, которое ведёт к результату.
+    private func landed(_ ticket: String, answer: Data?, refused: Bool, orphan: Bool) {
+        // Тот же ответ придёт и живому экрану — покажет и сообщит он.
+        guard let paid = PaidAnswers.shared.ticket(ticket), !(orphan && awaited(ticket)) else { return }
+        if let answer {
+            if orphan { PaidAnswers.shared.keep(ticket, answer: answer) } else { hand(ticket, answer) }
+        } else if refused { PaidAnswers.shared.close(ticket) } else { PaidAnswers.shared.lostLine(ticket) }
+        let deliver = answer != nil && orphan
+        Task { @MainActor in
+            let task = PaidDelivery.task(paid)
+            // Задача на плашке объявит о себе сама (LiveProgress.finish).
+            if !deliver, TaskCenter.shared.running.contains(where: { $0.id == task }) { return }
+            let address = deliver ? PaidAnswers.shared.ticket(ticket).flatMap(PaidDelivery.deliver) : PaidDelivery.home(paid)
+            TaskNotice.post(task: task, title: PaidDelivery.name(paid), stage: nil, failed: answer == nil || deliver && address == nil,
+                            address: address)
+        }
     }
 
     private func finish(_ job: Job?, task: URLSessionTask, error: Error?, http: HTTPURLResponse?) {
@@ -110,7 +189,12 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        DispatchQueue.main.async { self.systemCompletion?(); self.systemCompletion = nil }
+        Task { @MainActor in
+            // Экран или PaidDelivery дописывают результат на диск — после этого iOS снова усыпит приложение.
+            await PaidDelivery.settle()
+            self.systemCompletion?()
+            self.systemCompletion = nil
+        }
     }
 
     // MARK: Notifications
@@ -122,12 +206,37 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    static func notify(title: String, body: String) {
+    /// Уведомление без задачи на плашке — макет дома с сервера; ведёт в «Мои макеты дома». У задач — `TaskNotice`.
+    static func notify(title: String, body: String, result: ResultAddress = ResultAddress(.houseScans)) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        content.userInfo = [ResultAddress.notificationKey: result.url.absoluteString]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+}
+
+/// Уведомление о готовой (или не вышедшей) работе — одно на задачу, и ведёт к самому результату. Только когда на приложение
+/// не смотрят: открытое показывает готовое на плашке.
+@MainActor enum TaskNotice {
+    /// `stage` — чем кончилось («Рендер готов · за 42 с»), уже переведено; nil — общими словами. `quiet` — без звука: о том же
+    /// только что сказала карточка процесса на экране блокировки, а это останется в списке уведомлений.
+    static func post(task id: String, title: String, stage: String?, failed: Bool, address: ResultAddress?, quiet: Bool = false) {
+        guard UIApplication.shared.applicationState != .active else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title)
+        let advice = (failed ? "Откройте — там причина и что можно сделать." : "Нажмите, чтобы открыть результат.").tr
+        content.body = [stage, advice].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+        content.sound = quiet ? nil : .default
+        if quiet { content.interruptionLevel = .passive }
+        if let address { content.userInfo = [ResultAddress.notificationKey: address.url.absoluteString] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ResultAddress.readyID(id), content: content, trigger: nil))
+    }
+
+    /// Результат открыли или увидели в приложении — уведомление о нём больше не нужно.
+    static func remove(task id: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [ResultAddress.readyID(id)])
     }
 }
 
@@ -140,6 +249,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BackgroundAI.shared.reconnect()
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
+        // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            BackgroundAI.shared.aliveTickets { alive in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2))
+                    PaidDelivery.recover(alive: alive)
+                }
+            }
+        }
         // Оформление «День»/«Вечер» (Views/AppChrome.swift): новые окна сразу в выбранной теме.
         MainActor.assumeIsolated { UIWindow.appearance().overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle }
         // Откуда сборка (Xcode / TestFlight / App Store) — точно по StoreKit, один раз за запуск; до ответа — по признакам сборки.
@@ -168,6 +286,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
+    }
+
+    /// Касание уведомления — прямо к результату, платежу или задаче (Core/ResultAddress.swift), а не просто открыть приложение.
+    /// Приложение только запускается — ссылка дождётся главного экрана.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let request = response.notification.request
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let address = ResultAddress.notification(id: request.identifier, link: request.content.userInfo[ResultAddress.notificationKey] as? String) {
+            Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
+        }
+        completionHandler()
     }
 }
 

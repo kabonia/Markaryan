@@ -13,6 +13,7 @@ import SwiftUI
 // smetapro://shopping             — закупка: все материалы одним списком
 // smetapro://feature/<id>         — любая функция витрины по ShowcaseItem.id
 // smetapro://home, smetapro://design — вкладки
+// smetapro://result/<место>?id=…  — готовый результат, платёж или задача (уведомления): адреса — ResultAddress.swift.
 // smetapro://process/<вид>        — карточка процесса (Live Activity): её разбирает MarkaryanApp, здесь — nil.
 //
 // Разбор ссылок и ответы Siri — чистый Foundation: проверяются тестами на Linux (Tests/DeepLinks).
@@ -30,6 +31,7 @@ enum DeepLink: Hashable, Sendable {
     case feature(String)
     case home
     case design
+    case result(ResultAddress)
 
     static let scheme = "smetapro"
 
@@ -72,6 +74,9 @@ enum DeepLink: Hashable, Sendable {
             self = .home
         case "design":
             self = .design
+        case ResultAddress.host:
+            guard let address = ResultAddress(url: url) else { return nil }
+            self = .result(address)
         default:
             return nil
         }
@@ -97,6 +102,7 @@ enum DeepLink: Hashable, Sendable {
             c.path = "/" + id
         case .home: c.host = "home"
         case .design: c.host = "design"
+        case .result(let address): return address.url
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -113,6 +119,7 @@ enum DeepLink: Hashable, Sendable {
         case .feature(let id): return "feature_" + id
         case .home: return "home"
         case .design: return "design"
+        case .result(let address): return "result_" + address.place.rawValue
         }
     }
 
@@ -464,6 +471,8 @@ enum SiriText {
             openFeature("purchase", store: store)
         case .feature(let id):
             openFeature(id, store: store)
+        case .result(let address):
+            later(wait) { TaskCenter.shared.show(address) }
         }
     }
 

@@ -421,6 +421,9 @@ struct HelperMessage: Identifiable {
         retries = retries.filter { id, _ in next.items.contains { $0.id == id } }
     }
 
+    /// Сообщение, которое собрали сами (ответ не дошёл), а не из ошибки. Тексты уже переведены.
+    func tell(_ notice: AppNotice, retry: (@MainActor () -> Void)? = nil) { show(notice, retry: retry) }
+
     private func show(_ notice: AppNotice, retry: (@MainActor () -> Void)?) {
         var shown = notice
         change { shown = $0.show(notice) }

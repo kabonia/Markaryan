@@ -1,0 +1,179 @@
+import Foundation
+
+// Оплаченный ответ ИИ: переживает перезапуск, отдаётся один раз, обрыв связи не ведёт ко второй оплате, «ещё вариант» —
+// новый запрос. Перезапуск приложения здесь — новый PaidAnswers на той же папке.
+var failures = 0, passed = 0
+func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failures += 1; print("FAIL:", m) } }
+
+let root = FileManager.default.temporaryDirectory.appendingPathComponent("paid-\(UUID().uuidString)", isDirectory: true)
+let t0 = Date(timeIntervalSince1970: 1_797_900_000)
+let flat = UUID(), room = UUID()
+let owner = PaidOwner(object: flat, plan: room, note: "Кухня")
+let photo = Data("снимок".utf8)
+
+func body(_ key: String, text: String = "Стиль: лофт", tool: String = "design_proposal", extra: [String: Any] = [:]) -> Data {
+    var json: [String: Any] = ["name": tool, "system": "правила", "requestKey": key,
+                               "messages": [["role": "user", "text": text, "image": photo.base64EncodedString()]]]
+    for (k, v) in extra { json[k] = v }
+    return try! JSONSerialization.data(withJSONObject: json)
+}
+func sentKey(_ sending: PaidAnswers.Sending) -> String? {
+    ((try? JSONSerialization.jsonObject(with: Data(contentsOf: sending.file))) as? [String: Any])?["requestKey"] as? String
+}
+let path = "v1/ai/json"
+
+// MARK: Обычный ход: ответ дождались — следа не осталось
+
+let first = PaidAnswers(root: root, launch: "1")
+let a = first.open(path: path, body: body("k1"), owner: owner, now: t0)
+check(a?.ticket == "k1" && a?.answer == nil && a.flatMap(sentKey) == "k1", "a request goes out with its own key")
+let ticket = first.ticket("k1", now: t0)
+check(ticket?.state == .waiting && ticket?.owner == owner && ticket?.tool == "design_proposal" && ticket?.work == .roomDesign, "the ticket knows what it is")
+check(first.images("k1") == [photo], "the picture of the request is kept")
+first.close("k1", now: t0)
+check(first.ticket("k1", now: t0) == nil && !FileManager.default.fileExists(atPath: a!.file.path), "handed over — nothing is left")
+// «Ещё вариант»: те же слова после показанного ответа — новый запрос со своим ключом.
+let more = first.open(path: path, body: body("k2"), owner: owner, now: t0.addingTimeInterval(60))
+check(more?.ticket == "k2" && more?.answer == nil && more.flatMap(sentKey) == "k2", "another variant is a new purchase")
+first.close("k2", now: t0)
+
+// MARK: Приложение закрыли — ответ пришёл — открыли снова
+
+_ = first.open(path: path, body: body("k3"), owner: owner, now: t0)
+let second = PaidAnswers(root: root, launch: "2")
+check(second.lost(alive: ["k3"], now: t0).isEmpty, "iOS still carries it — wait")
+let answer = Data(#"{"json":{"title":"Лофт"},"model":"m"}"#.utf8)
+check(second.keep("k3", answer: answer, now: t0.addingTimeInterval(90))?.state == .answered, "the answer is kept")
+check(second.lost(alive: [], now: t0).isEmpty, "answered is not lost")
+let third = PaidAnswers(root: root, launch: "3")
+check(third.ready(now: t0).map(\.id) == ["k3"] && third.answer("k3") == answer, "it survives a restart")
+check(third.ready(tool: "design_proposal", object: flat, now: t0).count == 1 && third.ready(tool: "receipt", now: t0).isEmpty
+      && third.ready(object: UUID(), now: t0).isEmpty, "a screen asks only for its own")
+let again = third.open(path: path, body: body("k4"), owner: owner, now: t0.addingTimeInterval(7200))
+check(again?.answer == answer && again?.ticket == "k3", "the same request gets the kept answer at once, even hours later")
+third.hand("k3", answer: answer, now: t0)
+check(third.ready(now: t0).isEmpty, "handed over by this start — it is not waiting any more")
+third.settled("k3", now: t0)
+check(third.ticket("k3", now: t0) == nil, "and this start cleans it up")
+check(third.open(path: path, body: body("k5"), owner: owner, now: t0)?.answer == nil, "and only once")
+third.close("k5", now: t0)
+
+// MARK: Ответ отдали экрану, а сохранить он мог не успеть
+
+_ = third.open(path: path, body: body("h1"), owner: owner, now: t0)
+third.hand("h1", answer: answer, now: t0)
+check(third.ready(now: t0).isEmpty, "the screen has it — nobody else shows it")
+check(third.open(path: path, body: body("h2"), owner: owner, now: t0)?.answer == nil, "«one more variant» right away is a new request")
+third.close("h2", now: t0)
+check(PaidAnswers(root: root, launch: "killed").ready(now: t0).map(\.id) == ["h1"], "killed before the screen saved it — shown at the next start")
+third.settled("другой", now: t0)
+check(third.ticket("h1", now: t0) != nil, "not yet")
+third.settled("h1", now: t0)
+check(third.ticket("h1", now: t0) == nil, "saved — nothing is left")
+_ = third.open(path: path, body: body("h3"), owner: owner, now: t0)
+third.hand("h3", answer: answer, now: t0)
+_ = third.keep("h3", answer: answer, now: t0)
+third.settled(now: t0)
+check(third.ready(now: t0).map(\.id) == ["h3"], "kept for later is not swept with the handed ones")
+check(third.ticket("h3", now: t0)?.told == false, "not told yet")
+third.told("h3", now: t0)
+check(PaidAnswers(root: root, launch: "x").ticket("h3", now: t0)?.told == true, "told once — remembered")
+third.close("h3", now: t0)
+
+// MARK: Обрыв связи: тот же запрос — прежний ключ, другой — свой
+
+_ = third.open(path: path, body: body("k6"), owner: owner, now: t0)
+third.lostLine("k6", now: t0)
+check(third.ticket("k6", now: t0)?.state == .unclear, "nobody knows whether it was answered")
+let retry = third.open(path: path, body: body("k7", extra: ["maxCredits": 7]), owner: owner, now: t0.addingTimeInterval(300))
+check(retry?.ticket == "k6" && retry.flatMap(sentKey) == "k6", "a retry asks with the old key — no second charge")
+check(third.ticket("k7", now: t0) == nil && third.ticket("k6", now: t0)?.state == .waiting, "one ticket, waiting again")
+let other = third.open(path: path, body: body("k8", text: "Стиль: сканди"), owner: owner, now: t0.addingTimeInterval(300))
+check(other?.ticket == "k8", "other words are another request")
+third.lostLine("k6", now: t0)
+let late = third.open(path: path, body: body("k9"), owner: owner, now: t0.addingTimeInterval(300 + PaidAnswers.repeatWindow + 60))
+check(late?.ticket == "k9", "the server has forgotten the key — a new one")
+check(third.open(path: "v1/ai/price-estimate", body: body("k6"), owner: owner, now: t0)?.ticket == "k6", "same key, other address — its own ticket")
+
+// MARK: Что без билета
+
+check(third.open(path: path, body: Data(#"{"name":"quote"}"#.utf8), owner: owner, now: t0) == nil, "no key — nothing to keep")
+check(third.open(path: path, body: Data(), owner: owner, now: t0) == nil, "no body")
+check(third.keep("нет", answer: answer, now: t0) == nil, "an unknown answer")
+third.lostLine("нет", now: t0)
+
+// MARK: Пропавшие и просроченные
+
+let fourth = PaidAnswers(root: root, launch: "4")
+let lost = fourth.lost(alive: ["k8"], now: t0.addingTimeInterval(600))
+check(Set(lost.map(\.id)) == ["k6", "k9"], "asked before the restart and never answered (\(lost.map(\.id)))")
+check(lost.first { $0.id == "k6" }?.canAskAgain(now: t0.addingTimeInterval(900)) == true, "still can be fetched")
+check(lost.first { $0.id == "k6" }?.canAskAgain(now: t0.addingTimeInterval(86_400)) == false, "too late to fetch")
+fourth.told("k9", now: t0)
+check(fourth.lost(alive: ["k8"], now: t0.addingTimeInterval(600)).map(\.id) == ["k6"], "said once — not again")
+_ = fourth.keep("k8", answer: answer, now: t0)
+let fifth = PaidAnswers(root: root, launch: "5")
+check(fifth.lost(alive: [], now: t0.addingTimeInterval(4 * 86_400)).isEmpty, "after three days a silent request is dropped")
+check(fifth.ready(now: t0.addingTimeInterval(4 * 86_400)).map(\.id) == ["k8"], "but a paid answer still waits")
+check(PaidAnswers(root: root, launch: "6").ready(now: t0.addingTimeInterval(40 * 86_400)).isEmpty, "a month later it goes")
+
+// MARK: Билеты прежней и будущей версии, мусор
+
+func put(_ folder: String, _ text: String) {
+    let dir = root.appendingPathComponent(folder, isDirectory: true)
+    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try! Data(text.utf8).write(to: dir.appendingPathComponent("ticket.json"))
+}
+try? FileManager.default.removeItem(at: root)
+put("old", #"{"id":"old","path":"v1/ai/json","state":"answered","sentAt":\#(t0.timeIntervalSinceReferenceDate)}"#)
+put("new", #"{"id":"new","path":"v1/ai/json","state":"paused","sentAt":\#(t0.timeIntervalSinceReferenceDate),"extra":[1]}"#)
+put("bad", "не билет")
+let sixth = PaidAnswers(root: root, launch: "7")
+check(sixth.ready(now: t0).map(\.id) == ["old"], "a ticket of an older version is read")
+check(sixth.lost(alive: [], now: t0).map(\.id) == ["new"], "an unknown state is «unclear»")
+check(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bad").path), "garbage is swept away")
+
+// Не больше предела: уходят самые старые.
+for i in 0..<(PaidAnswers.limit + 5) {
+    _ = sixth.open(path: path, body: body("m\(i)", text: "запрос \(i)"), owner: owner, now: t0.addingTimeInterval(Double(i + 1)))
+}
+let seventh = PaidAnswers(root: root, launch: "8").lost(alive: [], now: t0.addingTimeInterval(100))
+check(seventh.count <= PaidAnswers.limit && seventh.last?.id == "m\(PaidAnswers.limit + 4)", "not more than the limit (\(seventh.count))")
+
+// Метка: порядок ключей и ключ запроса не важны, содержание важно.
+check(PaidAnswers.mark(["a": 1, "b": "x", "requestKey": "1"]) == PaidAnswers.mark(["b": "x", "a": 1, "requestKey": "2", "maxCredits": 3]), "same content")
+check(PaidAnswers.mark(["a": 1]) != PaidAnswers.mark(["a": 2]), "other content")
+try? FileManager.default.removeItem(at: root)
+
+// MARK: Кадры рендера: прежний ключ, пока кадр не дошёл
+
+let file = root.appendingPathComponent("frame-keys.json")
+let look = FrameKeyBook.mark(words: ["room", "facts"], pixels: [10, 200, 90])
+let before = FrameKeys(url: file)
+check(before.begin("render:A:11111111", mark: look, now: t0) == "render:A:11111111", "a new frame — its own key")
+let after = FrameKeys(url: file)
+check(after.begin("render:A:22222222", mark: look, now: t0.addingTimeInterval(600)) == "render:A:11111111", "killed on the way — the same frame, the old key")
+check(after.begin("render:A:33333333", mark: FrameKeyBook.mark(words: ["room", "other"], pixels: [10, 200, 90]), now: t0) == "render:A:33333333", "another finish is another frame")
+after.done("render:A:11111111")
+check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(700)) == "render:A:44444444", "seen — one more variant is new")
+check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(710)) == "render:A:44444444", "«Retry» keeps its key")
+check(after.begin("render:A:55555555", mark: look, now: t0.addingTimeInterval(700 + FrameKeyBook.window + 60)) == "render:A:55555555", "the server has forgotten it")
+after.done(nil)
+// Кадры прогулки с одинаковыми словами — разные места.
+var book = FrameKeyBook()
+_ = book.begin("walk:home:k3-AAAAAA", mark: look, now: t0)
+check(book.begin("walk:home:k4-AAAAAA", mark: look, now: t0) == "walk:home:k4-AAAAAA", "another point of the walk")
+check(book.begin("walk:home:k3-BBBBBB", mark: look, now: t0) == "walk:home:k3-AAAAAA", "the same point after a restart")
+check(book.begin("walk:other:k3-BBBBBB", mark: look, now: t0) == "walk:other:k3-BBBBBB", "another walk")
+check(FrameKeyBook.place("house:h:0-9F2A1C") == "house:h:0" && FrameKeyBook.place("render:x:9F2A1C00") == "render" && FrameKeyBook.place("a") == "a"
+      && FrameKeyBook.place("live360:k:p1:pano") == "live360:k:p1:pano", "places")
+for i in 0..<100 { _ = book.begin("walk:w:\(i)-X", mark: look, now: t0) }
+check(book.entries.count == FrameKeyBook.limit, "not more than the limit")
+check(FrameKeyBook.mark(words: ["a", "b"], pixels: []) != FrameKeyBook.mark(words: ["ab"], pixels: []), "word borders matter")
+check(FrameKeyBook.mark(words: [], pixels: [100, 101]) == FrameKeyBook.mark(words: [], pixels: [101, 100]), "a ripple is not another picture")
+try? Data("мусор".utf8).write(to: file)
+check(FrameKeyBook.load(file).entries.isEmpty, "a broken file is an empty book")
+try? FileManager.default.removeItem(at: root)
+
+print("PaidAnswers: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
+exit(failures == 0 ? 0 : 1)

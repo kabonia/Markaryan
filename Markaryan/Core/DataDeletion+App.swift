@@ -112,7 +112,17 @@ struct ProjectDeletionPreview: Identifiable {
     /// Ключи прогулок и 360° по комнатам: каждая комната, каждая квартира (и её этажи), весь объект — как их строит прогулка.
     /// Нужны для данных, сделанных до журнала; новые находятся по журналу.
     static func derivedKeys(_ plans: [FloorPlan]) -> (walks: [String], live360: [String]) {
-        guard !plans.isEmpty else { return ([], []) }
+        var walks: [String] = [], live: [String] = []
+        for layout in layouts(plans) {
+            walks.append(PhotoTourStore.key(WalkMap(layout: layout)))
+            live.append(Live360Store.key(rooms: layout.rooms.map(\.plan)))
+        }
+        return (walks, live)
+    }
+
+    /// Раскладки, по которым могли снимать прогулку: каждая комната, квартира и её этажи, весь объект.
+    static func layouts(_ plans: [FloorPlan]) -> [ApartmentLayout] {
+        guard !plans.isEmpty else { return [] }
         var layouts: [ApartmentLayout] = plans.map { Apartment(id: $0.id, name: $0.name, rooms: [$0]).layout }
         for apartment in Apartment.group(plans) {
             layouts.append(apartment.layout)
@@ -124,12 +134,7 @@ struct ProjectDeletionPreview: Identifiable {
             }
         }
         if plans.count > 1 { layouts.append(Apartment(id: UUID(), name: "", rooms: plans).layout) }
-        var walks: [String] = [], live: [String] = []
-        for layout in layouts where !layout.rooms.isEmpty {
-            walks.append(PhotoTourStore.key(WalkMap(layout: layout)))
-            live.append(Live360Store.key(rooms: layout.rooms.map(\.plan)))
-        }
-        return (walks, live)
+        return layouts.filter { !$0.rooms.isEmpty }
     }
 
     // MARK: Комната

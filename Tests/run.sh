@@ -71,7 +71,7 @@ swiftc -swift-version 5 -O $PLAN_FILES Tests/Scan/Materials/main.swift -o "$OUT/
 "$OUT/markaryan-scan-materials-tests"
 
 # Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
-swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
 "$OUT/markaryan-deeplinks-tests"
 
 # Ролик для клиента: сценарий, тайминги, субтитры и голос за кадром.
@@ -167,8 +167,19 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift
 swiftc -swift-version 5 -O "$CORE/AppNotice.swift" "$CORE/AppToast.swift" Tests/Notices/main.swift -o "$OUT/markaryan-notices-tests"
 "$OUT/markaryan-notices-tests"
 
+# Адрес результата: из номера задачи и уведомления, ссылка туда и обратно, полка готового переживает перезапуск.
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" Tests/ResultAddress/main.swift -o "$OUT/markaryan-result-address-tests"
+"$OUT/markaryan-result-address-tests"
+
+# Оплаченный ответ ИИ не теряется: приложение закрыли, связь оборвалась, повтор — без второй оплаты; слова ожидания ИИ.
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" "$CORE/PaidAnswers.swift" "$CORE/FrameKeys.swift" Tests/PaidAnswers/main.swift -o "$OUT/markaryan-paid-answers-tests"
+"$OUT/markaryan-paid-answers-tests"
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT/markaryan-ai-wait-tests"
+"$OUT/markaryan-ai-wait-tests"
+
 # Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
 swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
+"$OUT/markaryan-orb-placement-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

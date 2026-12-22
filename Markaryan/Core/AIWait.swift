@@ -1,0 +1,168 @@
+import Foundation
+
+// MARK: - Пока ИИ работает: сколько ждать, можно ли уйти, где будет результат
+//
+// Одни слова на всё приложение: карточка ожидания, уведомление и «Что сейчас происходит» берут их отсюда. Раньше про одно
+// и то же писали по‑разному («не сворачивайте» — а оно доделается и так), а у восьми запусков не говорили ничего.
+//   AIWait.roomDesign.text(tr: { $0.tr }).lines → «Обычно 1–2 минуты.» · «Можно уйти с экрана — результат появится
+//   в комнате.» · «Приложение можно свернуть — пришлём уведомление.»
+// Имена работ — те же, что у цен (AIWork): `AIWait(rawValue: work.rawValue)`. Новая функция ИИ — новая строка здесь.
+// Только Foundation (Tests/AIWait).
+
+enum AIWait: String, CaseIterable, Sendable {
+    // Дизайн
+    case photoDesign, facade, roomDesign, render, photo360, house360, walkVideo
+    // Обмер
+    case planPhoto, roomSize, houseOutside, scanDetails
+    // Деньги
+    case smeta, quoteCheck, materialPrices, receipt, photoCount
+    // Работы и материалы
+    case defects, ownMaterial, picture
+    // Свои у ожидания: в ценах это тоже «Рендер»
+    case renderEdit, roomLook, presentation, housePhotos
+
+    /// Где человек найдёт результат, если уйдёт с экрана.
+    enum Place: Sendable {
+        case room, files, money, designs, walk, house
+        /// Результат есть, только пока открыт этот экран.
+        case here
+    }
+
+    /// Что готово — для уведомления «%@: готово» (русский ключ).
+    var title: String {
+        switch self {
+        case .photoDesign: return "Дизайн по фото"
+        case .facade: return "Фасад дома"
+        case .roomDesign: return "Дизайн комнаты"
+        case .render: return "Рендер"
+        case .renderEdit: return "Правка рендера"
+        case .roomLook: return "Комната с отделкой"
+        case .presentation: return "Дизайн‑презентация"
+        case .photo360: return "Фото 360°"
+        case .house360: return "Дом в 360°"
+        case .housePhotos: return "Картинки дома"
+        case .walkVideo: return "Видеоролик прогулки"
+        case .planPhoto: return "План по фото"
+        case .roomSize: return "Размеры по фото"
+        case .houseOutside: return "Макет дома снаружи"
+        case .scanDetails: return "Детали комнаты по скану"
+        case .smeta: return "Смета по документам"
+        case .quoteCheck: return "Проверка сметы"
+        case .materialPrices: return "Цены материалов"
+        case .receipt: return "Чек"
+        case .photoCount: return "Счёт по фото"
+        case .defects: return "Замечания по фото"
+        case .ownMaterial: return "Свой материал"
+        case .picture: return "Картинка по описанию"
+        }
+    }
+
+    /// Сколько обычно длится, русский ключ. У прогулки и 360° время зависит от числа комнат — его считает экран (`expected`).
+    private var usual: String {
+        switch self {
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return "Обычно до минуты."
+        case .planPhoto, .materialPrices: return "Обычно до минуты, иногда две."
+        case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return "Обычно 1–2 минуты."
+        case .houseOutside: return "Обычно 1–3 минуты."
+        case .photo360, .house360, .walkVideo: return "Обычно несколько минут."
+        case .smeta: return "Обычно 5–15 минут."
+        }
+    }
+
+    var place: Place {
+        switch self {
+        case .roomDesign, .render, .renderEdit, .roomLook, .presentation, .planPhoto, .scanDetails: return .room
+        case .quoteCheck, .photoCount, .roomSize, .materialPrices, .picture: return .files
+        case .photoDesign, .facade: return .designs
+        case .smeta: return .money
+        case .walkVideo, .photo360: return .walk
+        case .house360, .housePhotos, .houseOutside: return .house
+        case .receipt, .defects, .ownMaterial: return .here
+        }
+    }
+
+    /// Считает сервер, а ответ заберёт сам iPhone: приложение можно свернуть. Картинки рисуются кадр за кадром — им оно нужно.
+    var worksInBackground: Bool {
+        switch self {
+        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside: return true
+        default: return false
+        }
+    }
+
+    /// Кнопка, которая убирает экран задачи: само приложение при этом сворачивать нельзя — и слово «Свернуть» путало.
+    static let hideScreen = "Спрятать этот экран"
+
+    // MARK: Слова
+
+    typealias Translate = (String) -> String
+
+    struct Text: Equatable, Sendable {
+        /// «Обычно 1–2 минуты.»
+        var time: String
+        /// «Можно уйти с экрана — результат появится в комнате.»
+        var leave: String
+        /// «Приложение можно свернуть — пришлём уведомление.»
+        var app: String
+        var lines: [String] { [time, leave, app] }
+        /// Одной строкой — для озвучивания экрана.
+        var spoken: String { lines.joined(separator: " ") }
+    }
+
+    /// `expected` — сколько секунд займёт именно эта задача, если экран знает (RenderSpeed, `LiveProgress.start(expected:)`).
+    func text(expected: TimeInterval? = nil, tr: Translate = { $0 }) -> Text {
+        Text(time: expected.flatMap { Self.time($0, tr: tr) } ?? tr(usual), leave: tr(leave), app: tr(app))
+    }
+
+    private var leave: String {
+        switch place {
+        case .room: return "Можно уйти с экрана — результат появится в комнате."
+        case .files: return "Можно уйти с экрана — результат появится в «Моих файлах»."
+        case .money: return "Можно уйти с экрана — смета появится в «Деньгах»."
+        case .designs: return "Можно уйти с экрана — картинка появится в «Дизайне по фото»."
+        case .walk: return "Экран можно спрятать — готовое останется в этой прогулке."
+        case .house: return "Экран можно спрятать — готовое останется у этого дома."
+        case .here: return "Побудьте на этом экране — результат появится здесь."
+        }
+    }
+
+    private var app: String {
+        worksInBackground ? "Приложение можно свернуть — пришлём уведомление."
+            : "Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь."
+    }
+
+    /// «Около 12 минут.» — по расчёту экрана; меньше полутора минут — «Около минуты.».
+    static func time(_ seconds: TimeInterval, tr: Translate = { $0 }) -> String? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        let minutes = Int((seconds / 60).rounded())
+        guard seconds >= 90, minutes >= 2 else { return tr(seconds < 45 ? "Обычно до минуты." : "Около минуты.") }
+        return String(format: tr("Около %lld мин."), minutes)
+    }
+
+    // MARK: Узнать работу
+
+    /// По запросу к серверу: адрес и инструмент (`name` в теле `/v1/ai/json`).
+    init?(path: String, tool: String?) {
+        switch tool {
+        case "design_proposal": self = .roomDesign
+        case "floor_plan": self = .planPhoto
+        case "room_size": self = .roomSize
+        case "quote": self = .quoteCheck
+        case "receipt": self = .receipt
+        case "count_result": self = .photoCount
+        case "defects": self = .defects
+        default:
+            guard path.hasSuffix("/price-estimate") else { return nil }
+            self = .materialPrices
+        }
+    }
+
+    /// По номеру задачи на плашке (`LiveProgress.start`).
+    init?(task id: String) {
+        let kinds: [(prefix: String, work: AIWait)] = [
+            ("smeta-", .smeta), ("roomdesign-", .roomDesign), ("render-materials-", .roomLook), ("render-", .render), ("design-pres-", .presentation), ("walk-", .walkVideo),
+            ("live360-", .photo360), ("street360-", .photo360), ("house360-", .house360), ("housephotos-", .housePhotos),
+        ]
+        guard let found = kinds.first(where: { id.hasPrefix($0.prefix) }) else { return nil }
+        self = found.work
+    }
+}
