@@ -259,7 +259,7 @@ private struct WowFlyingThumb: View {
             .font(.system(size: size * 0.42, weight: .regular))
             .foregroundStyle(Theme.inkSecondary)
             .frame(width: size, height: size)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.fill, lineWidth: 1.5))
             .shadow(color: Theme.raisedShadow, radius: 14, y: 10)
     }

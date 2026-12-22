@@ -352,24 +352,28 @@ struct MaketTag: View {
     let title: String
     var kind: Kind = .dark
     var icon: String? = nil
-    /// Крупная — 15 pt, на главной картинке; обычная — 13 pt.
+    /// Крупная — 15 pt и выше, на главной картинке; обычная — 13 pt.
     var large = false
+    /// Цена: 15 pt, но плашка не выше обычной — важное читается и в строке, и на плитке.
+    var price = false
 
-    init(_ title: String, kind: Kind = .dark, icon: String? = nil, large: Bool = false) {
+    init(_ title: String, kind: Kind = .dark, icon: String? = nil, large: Bool = false, price: Bool = false) {
         self.title = title
         self.kind = kind
         self.icon = icon
         self.large = large
+        self.price = price
     }
 
     var body: some View {
+        let font: Font = large || price ? .subheadline : .footnote
         HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(large ? .footnote.weight(.bold) : .caption.weight(.bold)) }
-            Text(title.tr).font((large ? Font.subheadline : Font.footnote).weight(.heavy)).lineLimit(1)
+            if let icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
+            Text(title.tr).font(font.weight(.heavy)).lineLimit(1)
         }
         .foregroundStyle(ink)
         .padding(.horizontal, large ? 12 : 8)
-        .frame(minHeight: large ? 34 : 26)
+        .frame(minHeight: large ? 34 : (price ? 28 : 26))
         .background(fill, in: MaketPlate(limit: large ? 10 : Theme.Radius.tag))
         .fixedSize()
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -403,7 +407,7 @@ struct MaketPriceTag: View {
 
     var body: some View {
         let paid = (credits ?? 0) > 0
-        MaketTag(MaketPriceTag.words(credits), kind: paid ? .action : .dark, large: large)
+        MaketTag(MaketPriceTag.words(credits), kind: paid ? .action : .dark, large: large, price: true)
     }
 
     /// «бесплатно», «1 кредит», «4 кредита» — переведено; для строк и подписей кнопок («Сделать · 4 кредита»).

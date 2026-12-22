@@ -322,7 +322,7 @@ struct CatalogPriceChip: View {
     let label: CatalogPriceLabel
 
     var body: some View {
-        MaketTag(label.text, kind: kind, icon: label.style == .pack ? "shippingbox.fill" : nil)
+        MaketTag(label.text, kind: kind, icon: label.style == .pack ? "shippingbox.fill" : nil, price: true)
             .fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label.spoken)

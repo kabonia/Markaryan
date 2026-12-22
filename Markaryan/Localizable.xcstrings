@@ -315087,6 +315087,144 @@
           }
         }
       }
+    },
+    "Сначала найдите поверхность: крестик в центре должен стать жёлтым.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a surface first: the crosshair in the center should turn yellow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero encuentra una superficie: la cruz del centro debe ponerse amarilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先找到平面：中心的十字准星应变为黄色。"
+          }
+        }
+      }
+    },
+    "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет жёлтым.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the crosshair in the center of the screen at a well-lit floor or wall and move the iPhone slowly — the crosshair will turn yellow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunta la cruz del centro de la pantalla a un piso o muro bien iluminado y mueve el iPhone despacio: la cruz se pondrá amarilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将屏幕中心的十字对准光线充足的地面或墙面，缓慢移动 iPhone——十字会变黄。"
+          }
+        }
+      }
+    },
+    "Крестик жёлтый — нажмите «Отметить точку»: это начало замера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the crosshair is yellow, tap “Mark point”: this is the start of the measurement."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando la cruz esté amarilla, toca «Marcar punto»: es el inicio de la medición."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "十字变黄后，点按“标记点”：这是测量起点。"
+          }
+        }
+      }
+    },
+    "Кнопка включится, когда крестик в центре станет жёлтым.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The button turns on when the crosshair in the center turns yellow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El botón se activa cuando la cruz del centro se pone amarilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中心十字变黄后按钮即可使用。"
+          }
+        }
+      }
+    },
+    "Сначала найдите поверхность: прицел должен стать жёлтым.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the surface first: the reticle should turn yellow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero encuentra la superficie: la mira debe ponerse amarilla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先找到表面：准星应变为黄色。"
+          }
+        }
+      }
+    },
+    "Жёлтый шар над вкладками — голосовой помощник. Нажмите, затем напишите или скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The yellow orb above the tabs is the voice assistant. Tap it, then type or say what to do: “put the sofa by the window”, “count tiles for the bathroom”. You can drag the orb to the other edge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La esfera amarilla sobre las pestañas es el asistente de voz. Tócala y luego escribe o di qué hacer: «pon el sofá junto a la ventana», «calcula los azulejos del baño». Puedes arrastrar la esfera al otro borde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签栏上方的黄色圆球就是语音助手。点一下，然后输入或说出要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。圆球可以拖到另一侧。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

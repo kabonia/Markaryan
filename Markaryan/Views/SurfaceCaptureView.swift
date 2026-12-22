@@ -99,7 +99,7 @@ enum SurfaceCaptureOutcome: Equatable {
 
     func addPoint() {
         guard let step else { return }
-        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать зелёным."; return }
+        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать жёлтым."; return }
         if allPoints.contains(where: { ($0 - hit).length < 0.02 }) { status = "Точки слишком близко: выберите другую точку."; return }
         marks[step.role, default: []].append(hit)
         placeMarker(hit)

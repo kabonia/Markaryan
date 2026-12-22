@@ -127,7 +127,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         let retained = Array(points.dropLast()); reset(); points = retained; floorY = points.first?.y; redraw()
     }
     func addPoint() {
-        guard var hit = centerHit() else { status = "Сначала найдите поверхность: крестик в центре должен стать зелёным."; return }
+        guard var hit = centerHit() else { status = "Сначала найдите поверхность: крестик в центре должен стать жёлтым."; return }
         if mode == .preview { placePreview(at: hit); return }
         if mode == .distance && points.count == 2 { reset() }
         guard points.count < 12 else { status = "До 12 точек в одном контуре."; return }
@@ -554,11 +554,11 @@ struct ARMeasureView: View {
     private var instruction: String {
         switch stage {
         case .aim:
-            return "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет зелёным."
+            return "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет жёлтым."
         case .tap:
             switch model.mode {
             case .distance:
-                return model.points.isEmpty ? "Крестик зелёный — нажмите «Отметить точку»: это начало замера." : "Наведите на конец и нажмите «Отметить точку» ещё раз."
+                return model.points.isEmpty ? "Крестик жёлтый — нажмите «Отметить точку»: это начало замера." : "Наведите на конец и нажмите «Отметить точку» ещё раз."
             case .area:
                 return model.points.isEmpty ? "Наведите на угол пола и нажмите «Отметить угол». Обходите углы по кругу." : "Следующий угол — по кругу. Нужно минимум три угла."
             case .preview:
@@ -584,7 +584,7 @@ struct ARMeasureView: View {
     /// Почему главная кнопка недоступна. Русский ключ; nil — доступна.
     private var primaryReason: String? {
         if model.mode == .preview && !previewSizesValid { return "Размеры: длина и ширина 0,05–30 м, высота 0,02–10 м." }
-        if !model.ready { return "Кнопка включится, когда крестик в центре станет зелёным." }
+        if !model.ready { return "Кнопка включится, когда крестик в центре станет жёлтым." }
         return nil
     }
 
