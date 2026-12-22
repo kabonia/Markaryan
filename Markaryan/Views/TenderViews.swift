@@ -71,11 +71,18 @@ struct TenderStartButton: View {
 struct TendersListView: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var center = TenderCenter.shared
+    /// Список не загрузился: «Тендеров пока нет» было бы неправдой.
+    @State private var failed = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if failed {
+                    Label("Тендеры не загрузились: нет связи с сервером. Потяните экран вниз, чтобы повторить.", systemImage: "wifi.slash")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
+                }
                 if center.tenders.isEmpty {
-                    emptyState
+                    if !failed { emptyState }
                 } else {
                     Text("Тендер собирает цены подрядчиков по вашей точной смете: каждый вписывает цену за единицу по строкам, приложение сравнивает и подсказывает, кто честнее.")
                         .font(.footnote).foregroundStyle(Theme.muted)
@@ -86,7 +93,8 @@ struct TendersListView: View {
                             GradientIconTile(t.winner != nil ? "checkmark.seal.fill" : "person.3.sequence.fill", palette: t.winner != nil ? .green : .violet, size: 44)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(t.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Text(t.winner != nil ? "Подрядчик выбран: \(t.winnerBid?.name ?? "")" : "Предложений: \(t.bids.count)" + (t.bids.map(\.total).min().map { " · от \(CalculationEngine.money($0))" } ?? ""))
+                                Text(verbatim: t.winner != nil ? String(format: "Подрядчик выбран: %@".tr, t.winnerBid?.name ?? "")
+                                     : String(format: "Предложений: %lld".tr, t.bids.count) + (t.bids.map(\.total).min().map { " · " + String(format: "от %@".tr, CalculationEngine.money($0)) } ?? ""))
                                     .font(.caption).foregroundStyle(Theme.muted)
                             }
                             Spacer()
@@ -107,8 +115,8 @@ struct TendersListView: View {
         }
         .screenBackground(mesh: false)
         .navigationTitle("Тендеры подрядчиков").navigationBarTitleDisplayMode(.inline)
-        .refreshable { await center.refresh() }
-        .task { await center.refresh() }
+        .refreshable { failed = !(await center.refresh()) }
+        .task { failed = !(await center.refresh()) }
     }
 
     /// Пусто: что такое тендер и одна главная кнопка — к смете, из которой он собирается.
@@ -348,7 +356,7 @@ struct TenderDetailView: View {
             if t.winner == nil, let url = URL(string: t.url) {
                 ShareLink(item: url, message: Text("Здравствуйте! Прошу посчитать работы по точной смете (объёмы по 3D‑скану): впишите цену за единицу по строкам — это 5 минут.")) {
                     Label("Отправить ссылку подрядчикам", systemImage: "paperplane.fill").font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity).padding(14).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity).padding(14).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.Day.accent)
                 }
             }
         }
@@ -368,9 +376,7 @@ struct TenderDetailView: View {
     }
 
     private func bidCard(_ b: TenderBid, in t: Tender) -> some View {
-        let best = t.bids.map(\.total).min() ?? b.total
         let isWinner = t.winner == b.id
-        let vsMarket = t.marketTotal.map { (b.total / max(1, $0) - 1) * 100 }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -381,14 +387,14 @@ struct TenderDetailView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(CalculationEngine.money(b.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
-                    if b.total == best && t.bids.count > 1 { Text("дешевле всех").font(.caption2.weight(.bold)).foregroundStyle(Theme.success) }
+                    if t.bestBid?.id == b.id { Text("дешевле всех").font(.caption2.weight(.bold)).foregroundStyle(Theme.success) }
                 }
             }
             HStack(spacing: 6) {
-                if let v = vsMarket { chip(v > 15 ? "рынок +\(Int(v)) %" : v < -25 ? "ниже рынка на \(Int(-v)) %" : "в рынке", v > 15 ? Theme.danger : v < -25 ? Theme.gold : Theme.success) }
-                if b.missing > 0 { chip("без цены: \(b.missing)", Theme.gold) }
-                if let d = b.days { chip("\(d) дн.", Theme.sky) }
-                if let w = b.warrantyMonths { chip("гарантия \(w) мес.", Theme.sky) }
+                if let v = t.percentToMarket(b) { chip(v > 15 ? String(format: "рынок +%lld %%".tr, v) : v < -25 ? String(format: "ниже рынка на %lld %%".tr, -v) : "в рынке", v > 15 ? Theme.danger : v < -25 ? Theme.gold : Theme.success) }
+                if b.missing > 0 { chip(String(format: "без цены: %lld".tr, b.missing), Theme.gold) }
+                if let d = b.days { chip(String(format: "%lld дн.".tr, d), Theme.sky) }
+                if let w = b.warrantyMonths { chip(String(format: "гарантия %lld мес.".tr, w), Theme.sky) }
             }
             ratingLine(b.rating)
             if let c = b.comment, !c.isEmpty { Text("«\(c)»").font(.footnote).foregroundStyle(Theme.ink) }
@@ -435,7 +441,7 @@ struct TenderDetailView: View {
     private func ratingLine(_ r: TenderRating?) -> some View {
         Group {
             if let r, let share = r.share {
-                Label("По замерам: \(Int((share * 100).rounded())) % проверок в норме · \(r.objects) объект(ов)", systemImage: "ruler.fill")
+                Label(String(format: "По замерам: %lld %% проверок в норме · объектов: %lld".tr, Int((share * 100).rounded()), r.objects), systemImage: "ruler.fill")
                     .foregroundStyle(share >= 0.9 ? Theme.success : share >= 0.7 ? Theme.gold : Theme.danger)
             } else {
                 Label("Новый подрядчик — рейтинга по замерам пока нет", systemImage: "sparkle").foregroundStyle(Theme.muted)
@@ -499,8 +505,18 @@ struct TenderDetailView: View {
             Text("ПОСЛЕ РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
             Text(String(format: "Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «%@». Рейтинг по замерам не накрутить отзывами.".tr, winner.name))
                 .font(.footnote).foregroundStyle(Theme.muted)
-            NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
+            if let object = center.object(of: t), object != store.activeProjectID, let name = store.objectName(object) {
+                // Проверки считаются в объекте тендера: приёмка другого объекта сюда не попадёт.
+                Text(String(format: "Тендер — по объекту «%@», а открыт другой. Проверки приёмки считаются в объекте тендера.".tr, name))
+                    .font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Button { Haptics.tap(); store.selectProject(object) } label: {
+                    SecondaryActionLabel(title: String(format: "Открыть объект «%@»".tr, name), icon: "building.2")
+                }
                 .buttonStyle(PremiumPressStyle())
+            } else {
+                NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
+                    .buttonStyle(PremiumPressStyle())
+            }
             if let opens, reviewLocked {
                 Label {
                     Text(String(format: "Итог можно отправить с %@: сервер принимает приёмку не сразу после выбора подрядчика, а когда работы сделаны.".tr,
@@ -591,11 +607,20 @@ struct TenderDetailView: View {
     private func choose(_ b: TenderBid, _ t: Tender) async {
         confirm = nil
         guard await center.choose(t, bid: b) else { return }
+        // Сумма и подрядчик — в объект, из которого запущен тендер, даже если сейчас открыт другой.
+        if let object = center.object(of: t), object != store.activeProjectID, store.objectName(object) != nil {
+            SmetaIntentStore.within(object, store: store) { record(b, t) }
+        } else {
+            record(b, t)
+        }
+        Haptics.success()
+    }
+
+    private func record(_ b: TenderBid, _ t: Tender) {
         let id = "tender-\(t.id)"
         if let i = store.budgetItems.firstIndex(where: { $0.id == id }) { store.budgetItems[i].planned = b.total }
-        else { var item = ProjectBudgetItem(id: id, title: "Подрядчик: \(b.name)"); item.planned = b.total; store.budgetItems.append(item) }
+        else { var item = ProjectBudgetItem(id: id, title: String(format: "Подрядчик: %@".tr, b.name)); item.planned = b.total; store.budgetItems.append(item) }
         addToTeam(b, t)
-        Haptics.success()
     }
 
     /// Выбранный подрядчик — в команду объекта, если тендер запущен из этого объекта и его там ещё нет.
