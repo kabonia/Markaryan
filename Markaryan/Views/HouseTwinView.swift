@@ -1295,15 +1295,15 @@ struct HouseTwinView: View {
                 card(section.tr.uppercased()) {
                     ForEach(lines.filter { $0.section == section }) { line in
                         if line.unit.isEmpty {
-                            Label(line.note.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.gold)
+                            Label(line.note { $0.tr }, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.gold)
                         } else {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(line.name.tr).font(.subheadline.weight(.semibold))
+                                    Text(line.name { $0.tr }).font(.subheadline.weight(.semibold))
                                     Spacer(minLength: 8)
                                     Text("\(HouseTakeoff.fmt(line.quantity, line.quantity < 20 ? 1 : 0)) \(line.unit.tr)").font(.subheadline.weight(.bold).monospacedDigit())
                                 }
-                                Text(line.note.tr).font(.caption2).foregroundStyle(Theme.muted)
+                                Text(line.note { $0.tr }).font(.caption2).foregroundStyle(Theme.muted)
                             }
                             if line.id != lines.filter({ $0.section == section }).last?.id { Divider() }
                         }

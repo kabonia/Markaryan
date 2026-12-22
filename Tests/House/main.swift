@@ -114,4 +114,25 @@ check(bareDecoded.id == bareOpening.id, "opening id survives JSON round trip")
 let otherOpening = HouseResult.Opening(kind: "window", width: 0.9, height: 1.4, sill: 0.9, area: 1.26, frames: 2, source: "photo", center: nil)
 check(otherOpening.id != bareOpening.id, "different openings without center get different ids")
 
+// Ведомость на других языках: у каждого названия и пояснения (в том числе с длинами) есть перевод, значения на месте.
+if let data = try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/Localizable.xcstrings")),
+   let strings = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["strings"] as? [String: Any] {
+    var hipped = [HouseTwin]()
+    for type in ["gable", "hip"] { if let twin = HouseTwin.from(house(rect, type: type)) { hipped.append(twin) } }
+    for lang in ["en", "es", "zh-Hans"] {
+        func t(_ key: String) -> String {
+            let row = ((strings[key] as? [String: Any])?["localizations"] as? [String: Any])?[lang] as? [String: Any]
+            return (row?["stringUnit"] as? [String: Any])?["value"] as? String ?? key
+        }
+        for twin in hipped + [tg] { for covering in TwinCovering.allCases { for facade in TwinFacade.allCases {
+            for line in HouseTakeoff.lines(twin, covering: covering, facade: facade, parcelPerimeter: 100) {
+                for text in [line.name(t), line.note(t), t(line.unit)] {
+                    check(text.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) == nil && !text.contains("%@"), "\(lang): не переведено «\(text)»")
+                }
+            }
+        } } }
+        if lang == "en" { check(lines.contains { $0.note(t).hasPrefix("ridge ") && $0.note(t).hasSuffix(" m") }, "ridge length translated") }
+    }
+} else { check(false, "Localizable.xcstrings не прочитан") }
+
 print("House twin tests passed: \(passed)")
