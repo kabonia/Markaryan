@@ -145,7 +145,7 @@ struct SupportView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             topic("rublesign.circle", "Списались кредиты") { history = true }
             topic("viewfinder", "Не работает скан") { compose(topic: "broken", feature: "Скан комнаты") }
-            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Оплата и баланс") }
+            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Кредиты") }
             topic("person.2", "Доступ бригады") { ask = "Как дать доступ бригаде?".tr }
         }
     }
