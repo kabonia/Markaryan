@@ -144,7 +144,7 @@ enum SavedResult {
     case quote(QuoteCheckRecord)
     case count(PhotoCountRecord)
     case sizes(RoomSizesRecord)
-    case prices(RoomPriceRecord)
+    case prices(MaterialPriceRecord)
     /// «Смета по рынку» дизайна.
     case market(MarketEstimate)
 
@@ -160,7 +160,7 @@ enum SavedResult {
         case .quote: return (try? decoder.decode(QuoteCheckRecord.self, from: data)).map(SavedResult.quote)
         case .count: return (try? decoder.decode(PhotoCountRecord.self, from: data)).map(SavedResult.count)
         case .sizes: return (try? decoder.decode(RoomSizesRecord.self, from: data)).map(SavedResult.sizes)
-        case .prices: return (try? decoder.decode(RoomPriceRecord.self, from: data)).map(SavedResult.prices)
+        case .prices: return (try? decoder.decode(MaterialPriceRecord.self, from: data)).map(SavedResult.prices)
         }
     }
 

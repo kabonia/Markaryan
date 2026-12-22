@@ -77,12 +77,14 @@ import UIKit
         case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
         case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
         case .docEstimate: DocEstimateCenter.shared.delete(key)
+        case .presentation: if let proposal = UUID(uuidString: key) { store?.forgetPresentation(proposal) }
         default: break
         }
     }
 
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
+        if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
         guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Всё снятое и оплаченное одним списком: фото объекта, рендеры, дизайны по фото, прогулки и ролики, панорамы,
-// 3D‑модели, проверки сметы, счёт по фото, цены материалов, сметы по документам. По нему живёт один экран: из объекта —
+// 3D‑модели, презентации, проверки сметы, счёт по фото, цены материалов, сметы по документам. По нему живёт один экран: из объекта —
 // «Фото и файлы», из профиля — «Мои файлы», из «Дизайна» — «Готовые картинки» (полка «Картинки»).
 //
 // Сами файлы остаются в своих папках (UserDataPaths). Здесь — кто чей (журнал DataLedger, связи, комнаты), что показать
@@ -57,8 +57,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         /// Фото с камеры и скрытые работы.
         case photo, hidden
-        /// Рендер, дизайн по фото (все его варианты — одной плиткой), «Фото 4K».
-        case picture, design, snapshot
+        /// Рендер, дизайн по фото (все его варианты — одной плиткой), презентация комнаты (PDF с рендерами), «Фото 4K».
+        case picture, design, presentation, snapshot
         /// Прогулка (кадры и ролик), видео, отдельный кадр прогулки.
         case walk, video, frame
         case panorama, model
@@ -68,7 +68,7 @@ struct FileEntry: Identifiable, Hashable, Sendable {
             switch self {
             case .photo: return .photos
             case .hidden: return .hidden
-            case .picture, .design, .snapshot: return .pictures
+            case .picture, .design, .presentation, .snapshot: return .pictures
             case .walk, .video, .frame: return .walks
             case .panorama: return .panoramas
             case .model: return .models
@@ -99,7 +99,9 @@ struct FileEntry: Identifiable, Hashable, Sendable {
     var photo: UUID?
     var copies: [FileCopy] = []
 
-    var id: String { data.rawValue + ":" + key }
+    var id: String { Self.id(data, key) }
+    /// Номер вещи: «myFile:renders/…», «savedResult:quote/<id>» — его знает и тот, кто только что её сохранил.
+    static func id(_ data: UserDataKind, _ key: String) -> String { data.rawValue + ":" + key }
     var shelf: FileShelf { kind.shelf }
     /// Номер записи: проверка, счёт, размеры, дизайн, панорама, модель; у цен и рендера комнаты — комната. nil — ключ не номер.
     var record: UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
@@ -246,6 +248,17 @@ enum FilesLibrary {
         return groups.keys.sorted(by: >).map { ($0, sorted(groups[$0] ?? [])) }
     }
 
+    /// По комнатам — в порядке `order`; последними те, чья комната неизвестна. Внутри — свежие первыми.
+    static func rooms(_ entries: [FileEntry], order: [UUID]) -> [(room: UUID?, entries: [FileEntry])] {
+        let groups = Dictionary(grouping: entries) { entry in entry.room.flatMap { order.contains($0) ? $0 : nil } }
+        return (order.map(Optional.some) + [nil]).compactMap { room in groups[room].map { (room, sorted($0)) } }
+    }
+
+    /// Вещь по номеру — своему или своей копии: «Сохранено · Открыть» ведёт к плитке, в которую копия сошлась.
+    static func find(_ entries: [FileEntry], _ id: String) -> FileEntry? {
+        entries.first { $0.id == id } ?? entries.first { entry in entry.copies.contains { FileEntry.id($0.data, $0.key) == id } }
+    }
+
     static func sorted(_ entries: [FileEntry]) -> [FileEntry] {
         entries.sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id }
     }
@@ -296,6 +309,7 @@ private struct Scanner {
         designs()
         roomLooks()
         studioRenders()
+        presentations()
         manualCopies()
         walks()
         panoramas()
@@ -422,9 +436,7 @@ private struct Scanner {
                 let files = UserDataPaths.paths(.roomLook, key: room.id.uuidString)
                 if let index = twin(url, modified(url), taken: taken) {
                     taken.insert(pictures[index].id)
-                    pictures[index].room = room.id
-                    pictures[index].title = room.name
-                    if !pictures[index].objects.contains(object.id) { pictures[index].objects.append(object.id) }
+                    place(index, room, object.id)
                     pictures[index].copies.append(FileCopy(data: .roomLook, key: room.id.uuidString, files: files))
                 } else {
                     pictures.append(FileEntry(kind: .picture, data: .roomLook, key: room.id.uuidString, title: room.name, date: modified(url),
@@ -445,10 +457,37 @@ private struct Scanner {
                         let url = base.appendingPathComponent(folder + "/" + name)
                         guard let ms = Double(name.dropFirst(7).prefix { $0.isNumber }), let index = twin(url, Date(timeIntervalSince1970: ms / 1000), taken: taken) else { continue }
                         taken.insert(pictures[index].id)
-                        if pictures[index].room == nil { pictures[index].room = room.id }
-                        if !pictures[index].objects.contains(object.id) { pictures[index].objects.append(object.id) }
+                        place(index, room, object.id)
                         pictures[index].copies.append(FileCopy(data: .studioRender, key: proposal.uuidString, files: [url]))
                     }
+                }
+            }
+        }
+    }
+
+    /// Узнали, какой комнаты рендер: безымянный называется по ней.
+    private mutating func place(_ index: Int, _ room: FilesInput.Room, _ object: UUID) {
+        if pictures[index].room == nil { pictures[index].room = room.id }
+        if pictures[index].title == tr("Рендер") { pictures[index].title = room.name }
+        if !pictures[index].objects.contains(object) { pictures[index].objects.append(object) }
+    }
+
+    /// Презентация комнаты — PDF и его рендеры — одной плиткой. Те же рендеры лежат в «Моих файлах» поштучно: по картинкам
+    /// презентации узнаём, какой они комнаты. Удалили рендер — презентация остаётся как есть, и наоборот.
+    private mutating func presentations() {
+        for object in input.objects {
+            for room in object.rooms {
+                for proposal in room.proposals {
+                    let folder = "MarkaryanPresentations/" + proposal.uuidString
+                    let files = names(folder).sorted(by: UserDataPaths.natural).map { base.appendingPathComponent(folder + "/" + $0) }
+                    let shots = files.filter { $0.pathExtension.lowercased() == "jpg" }
+                    for shot in shots {
+                        if let index = original(of: shot, near: modified(shot)) { place(index, room, object.id) }
+                    }
+                    guard let pdf = files.first(where: { $0.pathExtension.lowercased() == "pdf" }) else { continue }
+                    out.append(FileEntry(kind: .presentation, data: .presentation, key: proposal.uuidString, title: room.name,
+                                         note: tr("Презентация") + " · PDF", date: modified(pdf), objects: [object.id], room: room.id,
+                                         preview: shots.first, file: pdf, ai: !shots.isEmpty))
                 }
             }
         }
@@ -478,11 +517,13 @@ private struct Scanner {
         pictures[index].copies.append(FileCopy(data: copy.data, key: copy.key, files: [file]))
     }
 
-    /// Самая похожая картинка среди оригиналов — у дизайна смотрим все варианты.
-    private mutating func original(of file: URL) -> Int? {
+    /// Самая похожая картинка среди оригиналов — у дизайна смотрим все варианты. `near` — когда копию сделали: известно —
+    /// ищем только среди появившихся за час до неё.
+    private mutating func original(of file: URL, near date: Date? = nil) -> Int? {
         guard mark != nil, let own = fingerprint(file) else { return nil }
         var best: (index: Int, distance: Double)?
         for index in pictures.indices {
+            if let date, abs(pictures[index].date.timeIntervalSince(date)) > 3600 { continue }
             var files: [URL] = pictures[index].kind == .design ? pictures[index].copies.flatMap(\.files) : []
             if let main = pictures[index].file { files.append(main) }
             for candidate in files {
@@ -573,10 +614,16 @@ private struct Scanner {
         }
         for object in input.objects {
             for room in object.rooms {
-                guard let record = SavedResults.load(RoomPriceRecord.self, room.id), let searched = record.prices.touched else { continue }
+                guard let record = SavedResults.load(MaterialPriceRecord.self, room.id), let searched = record.prices.touched else { continue }
                 out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResultKind.prices.key(room.id), title: room.name,
                                      note: tr("Цены материалов") + " · " + record.prices.city, date: searched, objects: [object.id], room: room.id))
             }
+        }
+        // Цены калькулятора — ничьи: одни на все его расчёты.
+        for record in SavedResults.list(MaterialPriceRecord.self) where record.calculator != nil {
+            guard let searched = record.prices.touched else { continue }
+            out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResultKind.prices.key(record.id), title: tr(record.title),
+                                 note: tr("Цены материалов") + " · " + record.prices.city, date: searched))
         }
     }
 

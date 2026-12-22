@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Найденные за кредиты цены города: живут дольше экрана и не покупаются дважды. Цена — за единицу: количество
 // поменялось — сумма пересчитывается сама и бесплатно, искать нужно только новые позиции. Ими пользуются проверка сметы
-// мастера (QuoteCheck.swift) и материалы комнаты; подойдут любому списку «название, единица, количество».
+// мастера (QuoteCheck.swift), материалы комнаты и калькуляторы; подойдут любому списку «название, единица, количество».
 // Строка рынка MarketEstimateRow описана у сметы (Views/MarketEstimateView.swift). Только Foundation (Tests/SavedResults).
 
 /// Позиция, цену которой ищем: название и единица — ровно как уходят на сервер.
@@ -28,6 +28,13 @@ struct PriceAsk: Codable, Hashable {
             self.init(name: "\(name) (\(pack))", kind: "material", unit: "шт", quantity: Double(packs))
         } else {
             self.init(name: name, kind: "material", unit: unit, quantity: quantity)
+        }
+    }
+
+    /// Материалы расчёта: «Плитка: Мешки клея» — без названия калькулятора поиск не поймёт, о чём речь.
+    static func calculator(_ kind: CalculationKind, _ result: CalculationResult) -> [PriceAsk] {
+        result.purchasableLines(for: kind).map {
+            PriceAsk(name: "\(kind.title): \($0.label)", kind: "material", unit: $0.unit, quantity: ($0.value * 10).rounded() / 10)
         }
     }
 }
@@ -146,10 +153,12 @@ struct FoundPrices: Codable, Hashable {
     /// `owner` — чьи цены (`SavedResults.request`).
     static func requestKey(_ owner: String, city: String, asks: [PriceAsk], after prices: FoundPrices?) -> String {
         let last = prices?.touched.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
-        let text = ([plain(city), String(last)] + asks.map(\.key)).joined(separator: "\n")
-        var hash: UInt64 = 1469598103934665603
-        for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
-        return owner + ":" + String(hash, radix: 36)
+        return owner + ":" + String(hash(([plain(city), String(last)] + asks.map(\.key)).joined(separator: "\n")), radix: 36)
+    }
+
+    /// Одинаков на всех запусках приложения — в отличие от `hashValue`.
+    fileprivate static func hash(_ text: String) -> UInt64 {
+        text.utf8.reduce(1469598103934665603) { ($0 ^ UInt64($1)) &* 1099511628211 }
     }
 
     private static func none(_ item: PriceAsk) -> MarketEstimateRow {
@@ -165,38 +174,54 @@ struct FoundPrices: Codable, Hashable {
     }
 }
 
-// MARK: - Цены материалов комнаты
+// MARK: - Цены материалов: комнаты или калькулятора
 
-/// Живут вместе с комнатой: набор работ можно менять, купленные цены остаются.
-struct RoomPriceRecord: SavedRecord, Hashable {
+/// У комнаты живут вместе с ней: набор работ можно менять, купленные цены остаются. У калькулятора — одни на все его
+/// расчёты: другие размеры дают другую сумму, а платить снова не нужно.
+struct MaterialPriceRecord: SavedRecord, Hashable {
     static let savedKind = SavedResultKind.prices
     var kind = SavedResultKind.prices
-    /// Комната.
+    /// Комната; у калькулятора — `owner(calculator:)`.
     var id: UUID
-    var room: String
+    /// Название комнаты или калькулятора (русский ключ).
+    var title: String
+    /// Вид калькулятора (`CalculationKind`); nil — комната.
+    var calculator: String?
     var prices: FoundPrices
 
-    init(id: UUID, room: String, prices: FoundPrices) {
+    init(id: UUID, title: String, calculator: String? = nil, prices: FoundPrices) {
         self.id = id
-        self.room = room
+        self.title = title
+        self.calculator = calculator
         self.prices = prices
+    }
+
+    init(calculator kind: CalculationKind, prices: FoundPrices) {
+        self.init(id: Self.owner(calculator: kind), title: kind.title, calculator: kind.rawValue, prices: prices)
+    }
+
+    /// Номер записи калькулятора: у одного вида — всегда один и тот же.
+    static func owner(calculator kind: CalculationKind) -> UUID {
+        let digits = String(String(FoundPrices.hash(kind.rawValue), radix: 16).suffix(12))
+        let tail = String(repeating: "0", count: 12 - digits.count) + digits
+        return UUID(uuidString: "CA1C0000-0000-4000-8000-" + tail) ?? UUID()
     }
 
     /// Хозяина у цен нет: они переезжают в другой объект и удаляются вместе с комнатой.
     var object: UUID? { nil }
     var isDraft: Bool { false }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, room, prices }
+    private enum CodingKeys: String, CodingKey { case kind, id, title, calculator, prices }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(id: try c.decode(UUID.self, forKey: .id), room: (try? c.decode(String.self, forKey: .room)) ?? "",
-                  prices: try c.decode(FoundPrices.self, forKey: .prices))
+        self.init(id: try c.decode(UUID.self, forKey: .id), title: (try? c.decode(String.self, forKey: .title)) ?? "",
+                  calculator: try? c.decode(String.self, forKey: .calculator), prices: try c.decode(FoundPrices.self, forKey: .prices))
     }
 }
 
 /// Нынешний список материалов против купленных цен.
-struct RoomPriceFit {
+struct MaterialPriceFit {
     /// Строки с ценами (или с пометкой «не нашли») — по нынешним количествам.
     let rows: [MarketEstimateRow]
     /// Новые материалы: их цен ещё не искали.

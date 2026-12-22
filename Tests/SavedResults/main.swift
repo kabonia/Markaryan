@@ -174,14 +174,32 @@ let room = UUID(), object = UUID()
 let before = [ask("Клей (мешок 25 кг)", "шт", 4), ask("Затирка", "кг", 3)]
 var roomPrices = FoundPrices(city: "Сочи")
 roomPrices.merge(before, [row("Клей", 500, low: 400, high: 700), row("Затирка", 200)], city: "Сочи", at: may)
-check(SavedResults.save(RoomPriceRecord(id: room, room: "Кухня", prices: roomPrices)), "prices saved")
-let stored = SavedResults.load(RoomPriceRecord.self, room)
-check(stored?.prices == roomPrices && stored?.room == "Кухня", "prices read back")
-let fit = RoomPriceFit(stored!.prices, items: [ask("Клей (мешок 25 кг)", "шт", 6), ask("Краска", "л", 10), ask("Лишнее", "шт", 0)])
+check(SavedResults.save(MaterialPriceRecord(id: room, title: "Кухня", prices: roomPrices)), "prices saved")
+let stored = SavedResults.load(MaterialPriceRecord.self, room)
+check(stored?.prices == roomPrices && stored?.title == "Кухня" && stored?.calculator == nil, "prices read back")
+let fit = MaterialPriceFit(stored!.prices, items: [ask("Клей (мешок 25 кг)", "шт", 6), ask("Краска", "л", 10), ask("Лишнее", "шт", 0)])
 check(fit.rows.count == 1 && near(fit.total, 3000) && near(fit.low, 2400) && near(fit.high, 4200), "new quantity, no new payment: \(fit.total)")
 check(fit.missing.map(\.name) == ["Краска"] && fit.since == may && fit.city == "Сочи" && fit.notFound == 0, "only the new material is asked, zero quantity is not")
 check(fit.estimate.items.first?.name == "Клей (мешок 25 кг)" && fit.estimate.city == "Сочи", "shopping list finds the price by the same name")
-let none = RoomPriceFit(stored!.prices, items: [])
+// Калькулятор: одни цены на все его расчёты — другие размеры пересчитываются без новой оплаты.
+func tiles(_ area: String) -> CalculationResult {
+    var values = Dictionary(CalculationKind.tiles.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
+    values["area"] = area
+    return try! CalculationEngine.calculate(.tiles, values: values)
+}
+let fourM = PriceAsk.calculator(.tiles, tiles("4")), fortyM = PriceAsk.calculator(.tiles, tiles("40"))
+check(!fourM.isEmpty && fourM.map(\.key) == fortyM.map(\.key) && fourM.map(\.quantity) != fortyM.map(\.quantity) && fourM.allSatisfy { $0.name.hasPrefix(CalculationKind.tiles.title + ": ") },
+      "same materials, other amounts: \(fourM) / \(fortyM)")
+var tilePrices = FoundPrices(city: "Сочи")
+tilePrices.merge(fourM, fourM.map { MarketEstimateRow(name: $0.name, kind: "material", typical: 100) }, city: "Сочи")
+let tileFit = MaterialPriceFit(tilePrices, items: fortyM)
+check(tileFit.missing.isEmpty && tileFit.total == fortyM.reduce(0) { $0 + $1.quantity * 100 }, "bigger room — recounted, nothing to buy")
+let calculatorRecord = MaterialPriceRecord(calculator: .tiles, prices: tilePrices)
+check(SavedResults.save(calculatorRecord) && SavedResults.load(MaterialPriceRecord.self, MaterialPriceRecord.owner(calculator: .tiles)) == calculatorRecord, "calculator prices saved")
+check(Set(CalculationKind.allCases.map(MaterialPriceRecord.owner)).count == CalculationKind.allCases.count
+      && MaterialPriceRecord.owner(calculator: .tiles).uuidString.hasPrefix("CA1C0000-0000-4000-8000-"), "every calculator has its own place")
+SavedResults.erase(.prices, calculatorRecord.id)
+let none = MaterialPriceFit(stored!.prices, items: [])
 check(none.rows.isEmpty && none.missing.isEmpty && none.since == nil, "no works — nothing to show")
 check(DataLedger.project(of: .savedResult, key: SavedResultKind.prices.key(room)) == nil, "room prices follow the room, not the object")
 
@@ -255,7 +273,7 @@ check(decode(QuoteCheckRecord.self, #"{"id":"\#(id)"}"#)?.outcome == .unread && 
 let oldCount = decode(PhotoCountRecord.self, #"{"kind":"count","id":"\#(id)","createdAt":800000000,"material":"pipe","parts":[{"photo":"a.jpg","marks":[0.1,0.2]}],"sizes":{"length":"3"}}"#)
 check(oldCount?.total == 1 && oldCount?.waiting == 0 && oldCount?.sizes == .init(length: "3") && oldCount?.countMaterial == .pipe && oldCount?.editedAt == oldCount?.createdAt, "old count opens")
 check(decode(PhotoCountRecord.self, #"{"id":"\#(id)","material":"новое","parts":[]}"#)?.countMaterial == .other, "unknown material")
-check(decode(RoomPriceRecord.self, #"{"kind":"prices","id":"\#(id)","prices":{"city":"Сочи","entries":{}}}"#)?.prices.city == "Сочи", "old prices open")
+check(decode(MaterialPriceRecord.self, #"{"kind":"prices","id":"\#(id)","prices":{"city":"Сочи","entries":{}}}"#)?.prices.city == "Сочи", "old prices open")
 check(decode(RoomSizesRecord.self, #"{"id":"\#(id)","length":"4,2","новое поле":1}"#)?.length == "4,2", "old sizes open")
 
 // MARK: Размеры по фото

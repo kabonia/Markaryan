@@ -2,7 +2,7 @@ import PDFKit
 import SwiftUI
 import UIKit
 
-// MARK: - Платные разборы, которые живут дольше экрана: проверка сметы мастера, цены материалов комнаты, размеры по фото.
+// MARK: - Платные разборы, которые живут дольше экрана: проверка сметы мастера, цены материалов, размеры по фото.
 // Экран только показывает и нажимает: снимки и каждый ответ ложатся на диск здесь, поэтому «Назад», звонок или закрытие
 // приложения ничего не стоят. Правила и формат — SavedResults, QuoteCheck, FoundPrices; счёт по фото — PhotoCount+App.
 
@@ -249,7 +249,7 @@ extension SavedResults {
     }
 }
 
-// MARK: - Цены материалов комнаты
+// MARK: - Цены материалов: комнаты и калькуляторов
 
 extension PriceAsk {
     /// Список материалов комнаты — позициями для поиска цен.
@@ -258,12 +258,13 @@ extension PriceAsk {
     }
 }
 
-/// Купленные цены комнат. Экран: `fit(plan, groups)` — что показать; `fit.missing` — сколько новых материалов докупить.
-@MainActor final class RoomPrices: ObservableObject {
-    static let shared = RoomPrices()
+/// Купленные цены. Экран: `fit(…)` — что показать при нынешних материалах; `fit.missing` — сколько новых докупить;
+/// `searching[id]`, `failures[id]` — что идёт и что не вышло. Номер: комната или `MaterialPriceRecord.owner(calculator:)`.
+@MainActor final class MaterialPrices: ObservableObject {
+    static let shared = MaterialPrices()
 
-    @Published private(set) var records: [UUID: RoomPriceRecord] = [:]
-    /// Ищем сейчас: комната → сколько позиций.
+    @Published private(set) var records: [UUID: MaterialPriceRecord] = [:]
+    /// Ищем сейчас: чьи цены → сколько позиций.
     @Published private(set) var searching: [UUID: Int] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     private var watcher: NSObjectProtocol?
@@ -275,22 +276,45 @@ extension PriceAsk {
 
     /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
     private func reload() {
-        var saved = Dictionary(SavedResults.list(RoomPriceRecord.self).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var saved = Dictionary(SavedResults.list(MaterialPriceRecord.self).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (id, record) in records where failures[id] == .noSpace { saved[id] = record }
         records = saved
     }
 
-    /// Нынешние материалы против купленных цен; nil — цен ещё не искали.
-    func fit(_ plan: UUID, _ groups: [MaterialGroup]) -> RoomPriceFit? {
-        records[plan].map { RoomPriceFit($0.prices, items: PriceAsk.room(groups)) }
+    /// Нынешние материалы комнаты против купленных цен; nil — цен ещё не искали.
+    func fit(_ plan: UUID, _ groups: [MaterialGroup]) -> MaterialPriceFit? { fit(plan, PriceAsk.room(groups)) }
+
+    /// То же у калькулятора — при любых его размерах.
+    func fit(_ kind: CalculationKind, _ result: CalculationResult) -> MaterialPriceFit? {
+        fit(MaterialPriceRecord.owner(calculator: kind), PriceAsk.calculator(kind, result))
     }
 
-    /// Найти цены новых материалов, а `refresh` — обновить самые старые. До 40 позиций за раз; экран можно закрыть.
+    private func fit(_ id: UUID, _ items: [PriceAsk]) -> MaterialPriceFit? { records[id].map { MaterialPriceFit($0.prices, items: items) } }
+
+    /// Найти цены новых материалов комнаты, а `refresh` — обновить самые старые. До 40 позиций за раз; экран можно закрыть.
     func search(_ plan: FloorPlan, _ groups: [MaterialGroup], city: String?, refresh: Bool = false, store: AppStore) {
-        let id = plan.id
+        search(plan.id, PriceAsk.room(groups), city: city, refresh: refresh) { [self] prices in
+            let record = MaterialPriceRecord(id: plan.id, title: plan.name, prices: prices)
+            keep(record)
+            let rooms = store.floorPlans + store.projectWorkspaces.flatMap(\.floorPlans)
+            guard !rooms.contains(where: { $0.id == plan.id }) else { return }
+            // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
+            SavedResults.remove(.prices, plan.id, title: SavedResultKind.prices.title.tr + " · " + record.title)
+            records[plan.id] = nil
+        }
+    }
+
+    /// Найти цены материалов расчёта: то, что уже купили для этого калькулятора, второй раз не ищем.
+    func search(_ kind: CalculationKind, _ result: CalculationResult, city: String?, refresh: Bool = false) {
+        search(MaterialPriceRecord.owner(calculator: kind), PriceAsk.calculator(kind, result), city: city, refresh: refresh) { [self] prices in
+            keep(MaterialPriceRecord(calculator: kind, prices: prices))
+        }
+    }
+
+    private func search(_ id: UUID, _ items: [PriceAsk], city: String?, refresh: Bool, save: @escaping (FoundPrices) -> Void) {
         guard searching[id] == nil else { return }
         guard let city, !city.isEmpty else { failures[id] = .noCity; return }
-        let batch = Self.batch(PriceAsk.room(groups), known: records[id]?.prices, city: city, refresh: refresh)
+        let batch = Self.batch(items, known: records[id]?.prices, city: city, refresh: refresh)
         guard !batch.isEmpty else { return }
         if failures[id] != .noSpace { failures[id] = nil }
         searching[id] = batch.count
@@ -300,7 +324,7 @@ extension PriceAsk {
                 let found = try await FoundPrices.search(batch, city: city, requestKey: key)
                 var prices = records[id]?.prices ?? FoundPrices(city: found.city)
                 prices.merge(batch, found.items, city: found.city)
-                keep(RoomPriceRecord(id: id, room: plan.name, prices: prices), store: store)
+                save(prices)
                 Haptics.success()
             } catch {
                 failures[id] = SavedFailure(error)
@@ -317,14 +341,8 @@ extension PriceAsk {
         return refresh ? known.oldest(in: items) : Array(known.missing(in: items).prefix(FoundPrices.batch))
     }
 
-    private func keep(_ record: RoomPriceRecord, store: AppStore) {
+    private func keep(_ record: MaterialPriceRecord) {
         failures[record.id] = SavedResults.save(record) ? nil : .noSpace
-        let rooms = store.floorPlans + store.projectWorkspaces.flatMap(\.floorPlans)
-        guard rooms.contains(where: { $0.id == record.id }) else {
-            // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
-            SavedResults.remove(.prices, record.id, title: SavedResultKind.prices.title.tr + " · " + record.room)
-            return
-        }
         records[record.id] = record
     }
 }

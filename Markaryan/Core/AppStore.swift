@@ -1816,6 +1816,15 @@ extension SmetaProBackup {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// Файлы презентации удалили из «Моих файлов» — вариант дизайна о ней больше не помнит.
+    func forgetPresentation(_ proposal: UUID) {
+        let plans = floorPlans + projectWorkspaces.filter { $0.id != activeProjectID }.flatMap(\.floorPlans)
+        guard var plan = plans.first(where: { $0.proposals.contains { $0.id == proposal } }),
+              let index = plan.proposals.firstIndex(where: { $0.id == proposal }) else { return }
+        plan.proposals[index].presentation = nil
+        updatePlanInAnyObject(plan)
+    }
+
     /// Counts bar/board/pipe ends on a photo with Claude vision.
     /// Returns centres in 0…1 image coordinates; the user then corrects them by tapping.
     /// - Parameter object: what to count, or nil to let the AI recognise the material itself.

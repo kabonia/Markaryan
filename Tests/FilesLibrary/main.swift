@@ -46,7 +46,7 @@ check(MyFileName.saved("2026-12-22 18-30-05 Кухня AB12.jpg") == stamp.date(
 // MARK: Два объекта, их вещи
 
 let flat = UUID(), house = UUID(), gone = UUID()
-let kitchen = UUID(), bath = UUID(), proposal = UUID()
+let kitchen = UUID(), bath = UUID(), proposal = UUID(), second = UUID()
 let t0 = now, t1 = now + 1_000, t2 = now + 2_000, t3 = now + 3_000, t4 = now + 4_000
 
 // Рендер комнаты с отделкой: «Мои файлы» + картинка комнаты, секунда в секунду.
@@ -57,6 +57,12 @@ put("RoomLooks/\(kitchen.uuidString).base.jpg", "3d", at: t0 + 2)
 let studioFile = myFile("renders", "Квартира на Лесной", "studio", at: t1, owner: flat)
 put("StudioRenders/\(proposal.uuidString)/render-\(String(format: "%013lld", Int64((t1.timeIntervalSince1970 + 1) * 1000)))-fov0600.jpg", "studio*", at: t1 + 1)
 put("StudioRenders/\(proposal.uuidString)/render-0000000000001.jpg", "other")
+// Презентация комнаты: PDF и две картинки, первая есть и в «Моих файлах»; у другой комнаты — недоделанная папка без PDF.
+let shownFile = myFile("renders", "Визуализация", "shown", at: t1 + 200, owner: flat)
+for (name, content) in [("picture-1.jpg", "shown*"), ("picture-2.jpg", "exact 3d"), ("Ванная.pdf", "pdf")] {
+    put("MarkaryanPresentations/\(second.uuidString)/" + name, content, at: t1 + 500)
+}
+put("MarkaryanPresentations/\(proposal.uuidString)/picture-1.jpg", "half")
 // Дизайн по фото: два варианта, каждый есть и в «Моих файлах».
 let design = UUID().uuidString
 let v1 = myFile("renders", "Визуализация", "v1", at: t2, owner: flat), v2 = myFile("renders", "Визуализация", "v2", at: t2 + 100, owner: flat)
@@ -99,12 +105,14 @@ let count = PhotoCountRecord(createdAt: t4 + 20, editedAt: t4 + 20, object: flat
 SavedResults.write(Data([1]), name: "a.jpg", .count, count.id); SavedResults.save(count)
 var prices = FoundPrices(city: "Сочи")
 prices.merge([PriceAsk(name: "Клей", kind: "material", unit: "шт", quantity: 1)], [MarketEstimateRow(name: "Клей", kind: "material", typical: 5)], city: "Сочи", at: t1)
-SavedResults.save(RoomPriceRecord(id: bath, room: "Ванная", prices: prices))
+SavedResults.save(MaterialPriceRecord(id: bath, title: "Ванная", prices: prices))
+SavedResults.save(MaterialPriceRecord(calculator: .tiles, prices: prices))
+SavedResults.save(MaterialPriceRecord(id: UUID(), title: "Комнаты уже нет", prices: prices))
 put("MarkaryanProjectPhotos/p1.jpg"); put("MarkaryanProjectPhotos/p2.jpg"); put("MarkaryanProjectPhotos/p3.jpg", "studio*")
 
 var input = FilesInput(text: text)
 input.objects = [
-    .init(id: flat, name: "Квартира", rooms: [.init(id: kitchen, name: "Кухня", proposals: [proposal]), .init(id: bath, name: "Ванная")], photos: [
+    .init(id: flat, name: "Квартира", rooms: [.init(id: kitchen, name: "Кухня", proposals: [proposal]), .init(id: bath, name: "Ванная", proposals: [second])], photos: [
         .init(id: UUID(), file: "p1.jpg", caption: "", date: t0, room: bath),
         .init(id: UUID(), file: "p2.jpg", caption: "Трассы за раковиной", date: t0, room: bath, hidden: true),
         .init(id: UUID(), file: "p3.jpg", caption: "Рендер HD · Квартира", date: t4, ai: true),
@@ -140,6 +148,11 @@ let look = all.first { $0.key == lookFile }
 check(look?.title == "Кухня" && look?.room == kitchen && look?.copies.map(\.data) == [.roomLook], "render of a room is known by its room: \(look?.title ?? "nil")")
 let studio = all.first { $0.key == studioFile }
 check(studio?.room == kitchen && Set(studio?.copies.map(\.data) ?? []) == [.studioRender, .projectPhoto], "studio render, its copy in the room and in the object — one picture")
+let shown = all.first { $0.key == shownFile }, booklet = all.first { $0.kind == .presentation }
+check(shown?.room == bath && shown?.title == "Ванная" && shown?.copies.isEmpty == true, "a render of the presentation belongs to its room")
+check(booklet?.key == second.uuidString && booklet?.title == "Ванная" && booklet?.note == "Презентация · PDF" && booklet?.file?.lastPathComponent == "Ванная.pdf"
+      && booklet?.preview?.lastPathComponent == "picture-1.jpg" && booklet?.objects == [flat] && booklet?.record == second, "presentation is one tile")
+check(all.filter { $0.kind == .presentation }.count == 1, "no PDF — not a presentation")
 let designs = all.first { $0.kind == .design }
 check(designs?.title == "Дизайн по фото · kitchen, loft" && designs?.note == "вариантов: 2" && designs?.file?.lastPathComponent == "v2.jpg" && designs?.preview?.lastPathComponent == "thumb.jpg", "design by photo is one tile")
 check(Set(designs?.copies.map(\.key) ?? []) == [v1, v2] && !all.contains { $0.key == v1 }, "its variants are not repeated")
@@ -167,6 +180,7 @@ check(find(.panorama, "Панорама")?.objects.isEmpty == true && all.filter
 check(find(.model, "Шкаф")?.objects == [flat, house] && all.filter { $0.kind == .model }.count == 1, "model by the ledger and by the link; no model — not listed")
 check(find(.quote, "ООО Ремонт")?.note == "Цены ещё не сверяли" && find(.quote, "ООО Ремонт")?.preview?.lastPathComponent == "0.jpg", "quote check")
 check(find(.count, "Арматура")?.note == "1 шт." && find(.prices, "Ванная")?.note == "Цены материалов · Сочи" && find(.prices, "Ванная")?.objects == [flat], "count and room prices")
+check(find(.prices, "Плитка")?.objects.isEmpty == true && find(.prices, "Плитка")?.record == MaterialPriceRecord.owner(calculator: .tiles) && all.filter { $0.kind == .prices }.count == 2, "calculator prices are nobody's")
 check(find(.estimate, "Смета по чертежам")?.objects == [flat], "estimate by its link")
 check(find(.photo, "Фото")?.note == "Ванная" && find(.hidden, "Трассы за раковиной")?.room == bath && find(.photo, "Файл потерян")?.file == nil, "object photos")
 check(!all.contains { $0.title.contains("DS_Store") }, "system files are skipped")
@@ -179,7 +193,7 @@ check(Set(titles(theirs)) == ["Фасад", "Крыльцо", "Кухня для
 check(FilesLibrary.list(all, scope: .all).count == all.count - 1, "everything, but the frame")
 check(FilesLibrary.list(all, scope: .object(flat), shelf: .walks).filter(\.minor).count == 1, "frames are on their own shelf")
 let counts = FilesLibrary.counts(all, scope: .object(flat))
-check(counts[.pictures] == 5 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 3, "shelf counts: \(counts)")
+check(counts[.pictures] == 7 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 3, "shelf counts: \(counts)")
 check(FilesLibrary.counts(all, scope: .object(UUID())).isEmpty, "an empty object has no shelves")
 check(Set(titles(FilesLibrary.list(all, scope: .object(flat), room: bath))) == ["Фото", "Трассы за раковиной", "Ванная"], "one room")
 check(titles(FilesLibrary.list(all, scope: .all, search: "ремонт ооо")) == ["ООО Ремонт"] && FilesLibrary.list(all, scope: .all, search: "ничего такого").isEmpty, "search by words")
@@ -188,6 +202,11 @@ var calendar = Calendar(identifier: .gregorian)
 calendar.timeZone = TimeZone(identifier: "UTC")!
 let days = FilesLibrary.days(mine, calendar: calendar)
 check(days.map(\.day) == days.map(\.day).sorted(by: >) && days.reduce(0) { $0 + $1.entries.count } == mine.count, "by days, nothing lost")
+let rooms = FilesLibrary.rooms(FilesLibrary.list(all, scope: .object(flat), shelf: .pictures), order: [bath, kitchen, UUID()])
+check(rooms.map(\.room) == [bath, kitchen, nil] && rooms[0].entries.map(\.kind) == [.presentation, .picture] && rooms[1].entries.count == 2 && rooms.reduce(0) { $0 + $1.entries.count } == 7,
+      "pictures by rooms, in the order of the object: \(rooms.map { titles($0.entries) })")
+check(FilesLibrary.find(all, FileEntry.id(.myFile, studioFile))?.id == studio?.id && FilesLibrary.find(all, FileEntry.id(.myFile, v1))?.id == designs?.id
+      && FilesLibrary.find(all, "myFile:renders/нет.jpg") == nil, "a saved file is found by its number, a copy leads to its tile")
 check(FilesLibrary.adopt(all, walks: ["w-old": house, "w1": house], live360: [:]).filter { $0.objects == [house] && $0.kind == .walk }.map(\.key) == ["w-old"], "old walks find their object by the room key")
 check(FileEntry.Kind.allCases.allSatisfy { !$0.shelf.title.isEmpty && !$0.shelf.symbol.isEmpty }, "every kind has a shelf")
 
@@ -206,6 +225,8 @@ FilesLibrary.delete(look!, title: "Кухня")
 check(!exists("RoomLooks/\(kitchen.uuidString).jpg") && !exists("RoomLooks/\(kitchen.uuidString).base.jpg"), "room look goes with its base")
 FilesLibrary.delete(designs!, title: "Дизайн по фото")
 check(!exists("PhotoDesigns/\(design)") && !exists("MyFiles/" + v1) && !exists("MyFiles/" + v2) && PaidArchive.list().count == 3, "design goes with its variants")
+FilesLibrary.delete(booklet!, title: "Презентация · Ванная")
+check(!exists("MarkaryanPresentations/\(second.uuidString)") && exists("MyFiles/" + shownFile) && PaidArchive.list().first { $0.kind == "image" }?.files.count == 3, "presentation goes with its PDF, the render stays")
 FilesLibrary.delete(find(.count, "Арматура")!, title: "Счёт по фото · Арматура")
 check(PhotoCountRecord.all().isEmpty && PaidArchive.list().contains { $0.kind == "count" }, "count archived")
 let after = FilesLibrary.scan(input, mark: mark)
