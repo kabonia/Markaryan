@@ -40,9 +40,10 @@ struct MaketLayout {
     init(plans: [FloorPlan], level wanted: Int? = nil) {
         let real = plans.filter { Self.isDrawable($0) }
         let main = Apartment.group(real).filter { $0.rooms.count > 1 }.max { $0.rooms.count < $1.rooms.count }
-        levels = Set(real.map { $0.level ?? 0 }).sorted()
-        let first = main?.levels.first ?? levels.first ?? 0
-        let shown = wanted.flatMap { levels.contains($0) ? $0 : nil } ?? first
+        let floors = Set(real.map { $0.level ?? 0 }).sorted()
+        let first = main?.levels.first ?? floors.first ?? 0
+        let shown = floors.contains(wanted ?? first) ? wanted ?? first : first
+        levels = floors
         level = shown
 
         // Квартира или дом одним куском: этажи стоят друг над другом, поэтому при переключении макет не прыгает.
