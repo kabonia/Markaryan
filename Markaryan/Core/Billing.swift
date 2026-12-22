@@ -671,7 +671,7 @@ struct BillingView: View {
                             .scaleEffect(selected ? 1 : 0.3).opacity(selected ? 1 : 0)
                     }
                     .frame(width: 24, height: 24)
-                    Text(priceText(product)).font(.subheadline.weight(.bold)).monospacedDigit()
+                    Text(StorePrice.shown(product)).font(.subheadline.weight(.bold)).monospacedDigit()
                         .foregroundStyle(selected ? Theme.accent : Theme.ink)
                         .multilineTextAlignment(.trailing)
                 }
@@ -695,27 +695,10 @@ struct BillingView: View {
         product.subscription?.introductoryOffer.map { $0.paymentMode == .freeTrial } ?? false
     }
 
-    /// «7 дней», «месяц», «год» — длина периода подписки или пробного периода.
-    static func period(_ period: Product.SubscriptionPeriod) -> String {
-        switch period.unit {
-        case .day: return period.value == 7 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value)
-        case .week: return period.value == 1 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value * 7)
-        case .month: return period.value == 1 ? "месяц".tr : String(format: "%lld мес.".tr, period.value)
-        case .year: return period.value == 1 ? "год".tr : String(format: "%lld г.".tr, period.value)
-        default: return ""
-        }
-    }
-
-    /// Цена подписки — с периодом: «$12.99 / месяц»; у покупок — просто цена.
-    private func priceText(_ product: Product) -> String {
-        guard let subscription = product.subscription else { return product.displayPrice }
-        return "\(product.displayPrice) / \(Self.period(subscription.subscriptionPeriod))"
-    }
-
     /// «7 дней бесплатно, затем $12.99 / месяц» — пока человек не брал пробный период.
     private func trialLine(_ product: Product) -> String? {
         guard billing.trialEligible, Self.hasFreeTrial(product), let offer = product.subscription?.introductoryOffer else { return nil }
-        return String(format: "%@ бесплатно, затем %@".tr, Self.period(offer.period), priceText(product))
+        return String(format: "%@ бесплатно, затем %@".tr, StorePrice.period(offer.period), StorePrice.shown(product))
     }
 
     /// Что входит в пробный период — честно и под списком подписок.
@@ -781,8 +764,25 @@ struct BillingView: View {
 
 extension StorePrice {
     init(_ product: Product) {
-        self.init(id: product.id, name: product.displayName, note: product.description, price: product.price, shown: product.displayPrice,
+        self.init(id: product.id, name: product.displayName, note: product.description, price: product.price, shown: Self.shown(product),
                   style: product.priceFormatStyle, subscription: product.subscription != nil)
+    }
+
+    /// Цена, как на кнопке: у подписки — сразу с периодом («$12.99 / месяц»), у покупок — просто цена.
+    static func shown(_ product: Product) -> String {
+        guard let subscription = product.subscription else { return product.displayPrice }
+        return "\(product.displayPrice) / \(period(subscription.subscriptionPeriod))"
+    }
+
+    /// «7 дней», «месяц», «год» — длина периода подписки или пробного периода.
+    static func period(_ period: Product.SubscriptionPeriod) -> String {
+        switch period.unit {
+        case .day: return period.value == 7 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value)
+        case .week: return period.value == 1 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value * 7)
+        case .month: return period.value == 1 ? "месяц".tr : String(format: "%lld мес.".tr, period.value)
+        case .year: return period.value == 1 ? "год".tr : String(format: "%lld г.".tr, period.value)
+        default: return ""
+        }
     }
 }
 
