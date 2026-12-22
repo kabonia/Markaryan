@@ -467,14 +467,16 @@ struct NewProjectSheet: View {
     @State private var floor = 0
     /// Последний выбранный тип объекта — предвыбран в следующий раз.
     @AppStorage("newObject.kind") private var lastKind = ""
+    /// Шагом «Моих объектов» (AppWindow): стек и «Назад» уже есть, закрывает окно тот, кто открыл.
+    var embedded = false
     let onCreate: (String, String, ProjectKind?, Int?) -> Void
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             MaketForm {
-                Section("Новый объект") {
+                Section {
                     TextField("Например: Квартира на Ленина", text: $name)
-                    TextField("Адрес или район", text: $address)
+                    TextField("Адрес или район — по желанию", text: $address)
                 }
                 ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
                 Section {
@@ -485,25 +487,29 @@ struct NewProjectSheet: View {
                     }
                 }
             }
-            .navigationTitle("Добавить объект").helperScreen("Добавить объект")
+            .maketPinned { PrimaryButton(title: "Создать объект", icon: "plus") { create() } }
+            .navigationTitle("Новый объект").helperScreen("Новый объект")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Добавить") {
-                        if let kind { lastKind = kind.rawValue }
-                        onCreate(name, address, kind, floor > 0 && kind?.hasExterior != true ? floor : nil)
-                        Haptics.success()
-                        dismiss()
-                    }
-                }
+                if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
             }
+            // Название или адрес уже введены — ссылка или голос окно не закроют.
+            .holdsScreen(!name.isEmpty || !address.isEmpty)
         }
         .presentationDetents([.large])
         .presentationCornerRadius(Theme.Radius.sheet)
+    }
+
+    private func create() {
+        if let kind { lastKind = kind.rawValue }
+        let storey = floor > 0 && kind?.hasExterior != true ? floor : nil
+        Haptics.success()
+        if !embedded { dismiss() }
+        // Форма больше не «занята»: окно закрывает тот, кто её открыл.
+        let form = (name, address, kind)
+        name = ""; address = ""
+        DispatchQueue.main.async { onCreate(form.0, form.1, form.2, storey) }
     }
 }
 
