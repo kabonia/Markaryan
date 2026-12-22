@@ -981,8 +981,9 @@ async function handle(req, res) {
     return send(res, 200, await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey }, () => assistant.ask(input, built)));
   }
 
-  // Озвучка ответов помощника: звук (mp3) или JSON‑ошибка (приложение тогда говорит голосом iPhone). Кредиты не
-  // списываются; новая фраза тратит дневной лимит озвучки, фраза из кэша — нет. Расход пишется в data/costs.log.
+  // Озвучка ответов помощника: звук (mp3) или JSON‑ошибка (приложение тогда отвечает текстом: голоса iPhone в нём нет).
+  // Новая фраза — из общей бесплатной квоты помощника, дальше кредит; бесплатные фразы (квота дня, оплата выключена)
+  // ещё и в дневном лимите озвучки LIMIT_TTS. Фраза из кэша — бесплатно. Расход пишется в data/costs.log.
   if (url.pathname === '/v1/ai/tts') {
     const input = tts.normalize(body);
     const hit = tts.cachedVoice(input);

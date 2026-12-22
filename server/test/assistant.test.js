@@ -85,19 +85,24 @@ test('подсказка: живая речь, женский и мужской 
   assert.deepEqual(schema.properties.emotion.enum, ['neutral', 'good', 'sorry', 'excited']);
 });
 
-test('подсказка: заметки студии — только когда есть инструменты студии, без выдуманных цен', () => {
-  const studio = assistant.systemPrompt(assistant.normalize({ text: 'открой настройки', tools: TOOLS, persona: { voice: 'female', name: 'Аня' } }));
+test('подсказка: заметки студии — только когда студия на экране, без выдуманных цен', () => {
+  const inStudio = { id: 'studio', title: 'Студия' };
+  const studio = assistant.systemPrompt(assistant.normalize({ text: 'открой настройки', tools: TOOLS, screen: inStudio, persona: { voice: 'female', name: 'Аня' } }));
   assert.match(studio, /В СТУДИИ/);
   assert.match(studio, /what = settings, а не профиль/);
   assert.match(studio, /ты цену не называй/);
   assert.match(studio, /say — «Открываю видеоролик прогулки», а не «снимаю»/);
   assert.match(studio, /studio\.elevateItem/);
   assert.match(studio, /сама не предлагай/);
-  const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Миша' } }));
+  const male = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: TOOLS, screen: inStudio, persona: { voice: 'male', name: 'Миша' } }));
   assert.match(male, /сам не предлагай/);
   assert.doesNotMatch(male, /Убрала|задала вопрос|сама не предлагай/);
   const plain = assistant.systemPrompt(assistant.normalize({ text: 'x', tools: [TOOLS[0], TOOLS[4]], persona: { voice: 'female', name: 'Аня' } }));
   assert.doesNotMatch(plain, /В СТУДИИ/);
+  // Инструменты студии приложение шлёт с любого экрана: на главной «открой смету» не должно уводить в студию.
+  const home = assistant.systemPrompt(assistant.normalize({ text: 'открой смету', tools: TOOLS, screen: { id: 'home', title: 'Дом' }, persona: { voice: 'female', name: 'Аня' } }));
+  assert.doesNotMatch(home, /В СТУДИИ/);
+  assert.match(home, /studio\.removeItem/, 'сами инструменты студии остаются');
 });
 
 test('ответ: только присланные инструменты и описанные аргументы, типы, фраза без разметки', () => {
@@ -324,18 +329,47 @@ test('название приложения: как у человека на э�
   assert.equal(head(a), head(b));
 });
 
-test('звонок (brief): короткие ответы — после точки кэша, старому приложению ничего не меняется', () => {
+test('звонок (brief) из старых сборок принимается, но ответы не режет: обычная короткая речь, как у первой Ники', () => {
   const base = { text: 'как выбрать ламинат', tools: TOOLS };
   const call = assistant.normalize({ ...base, capabilities: ['ignore', 'results', 'app', 'brief'] });
   const chat = assistant.normalize({ ...base, capabilities: ['ignore', 'results', 'app'] });
   assert.deepEqual(call.capabilities, ['ignore', 'results', 'app', 'brief']);
   const a = assistant.prompt(call);
   const b = assistant.prompt(chat);
-  assert.match(a.system, /ЗВОНОК/);
-  assert.doesNotMatch(b.system, /ЗВОНОК/);
-  assert.equal(a.system.slice(0, a.cachePrefix), b.system.slice(0, b.cachePrefix), 'постоянная часть та же');
+  assert.doesNotMatch(a.system, /ЗВОНОК|двадцати пяти слов/);
+  assert.equal(a.system, b.system, 'подсказка та же, что без brief');
   assert.deepEqual(assistant.normalizeReply({ say: 'Берите тридцать третий класс.', actions: [] }, call).capabilities,
     ['ignore', 'results', 'app', 'brief']);
+});
+
+test('ответы короткие, как у первой Ники: одно‑три предложения, без «предложи функцию» и «предложи продолжить»', () => {
+  const system = assistant.systemPrompt(assistant.normalize({ text: 'как класть плитку', tools: TOOLS, capabilities: ['ignore', 'results', 'app'] }));
+  assert.match(system, /обычно одно‑три предложения/);
+  assert.match(system, /коротко и по делу, как опытный мастер/);
+  assert.doesNotMatch(system, /два‑четыре предложения|предложи продолжить|Есть подходящая функция приложения — предложи её/);
+  assert.match(system, /не чаще одного раза за разговор и никогда после мелких действий/);
+  // Раскладка как на iPhone: «Объекты» есть, вкладки «Студия» внизу нет (студия — кнопка «3D»).
+  assert.match(system, /Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты»/);
+  assert.match(system, /3D‑студия — кнопка «3D» на главной/);
+  assert.doesNotMatch(system, /четыре вкладки: «Дом», «Студия»/);
+  const schema = assistant.schema(TOOLS, ['ignore', 'results', 'app']);
+  assert.match(schema.properties.say.description, /обычно 1–3 коротких предложения/);
+});
+
+test('посторонняя речь — после точки кэша и только явно чужой разговор: команда, ответ, имя — к Нике, обрывок — переспросить', () => {
+  const head = (p) => p.system.slice(0, p.cachePrefix);
+  const persona = { voice: 'female', name: 'Ника' };
+  const voice = assistant.prompt(assistant.normalize({ text: 'x', tools: TOOLS, persona, capabilities: ['ignore', 'results', 'app'] }));
+  const answer = assistant.prompt(assistant.normalize({ text: 'да', tools: TOOLS, persona, capabilities: ['results', 'app'] }));
+  assert.equal(head(voice), head(answer), 'с ignore и без — одна постоянная часть (кэш не промахивается)');
+  const tail = voice.system.slice(voice.cachePrefix);
+  assert.match(tail, /ПОСТОРОННЯЯ РЕЧЬ/);
+  assert.match(tail, /Только тогда addressed = false/);
+  assert.match(tail, /Всегда к тебе \(addressed = true\): просьба или вопрос о приложении/);
+  assert.match(tail, /«Не расслышала, повторите\?»/);
+  assert.doesNotMatch(answer.system, /ПОСТОРОННЯЯ РЕЧЬ/);
+  const male = assistant.prompt(assistant.normalize({ text: 'x', tools: TOOLS, persona: { voice: 'male', name: 'Макс' }, capabilities: ['ignore'] }));
+  assert.match(male.system, /«Не расслышал, повторите\?»/);
 });
 
 test('кэшируемая часть подсказки одинакова для разных имён и экранов, род и язык — свои', () => {
