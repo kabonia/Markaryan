@@ -1,8 +1,34 @@
 # Маршруты снимков (Views/ScreenshotRoutes.swift), по одному в строке; «@8» — сколько секунд ждать.
+# Самопроверка переходов: на снимке — «ГОТОВО · не прошло 0».
+nav-selftest@40
+# Каркас на пустом объекте: вкладки, окна, путь и паспорт.
 splash@1
 maket-home
-maket-home-shelves
+maket-design
+maket-money
+maket-works
+search
+objects-sheet
+add-room
+price-question
+repair-path
+passport
+# Он же — на заполненном примере «Квартира на Лесной».
+maket-a2-home
+maket-a2-design
+maket-a2-money
+maket-a2-works
+maket-a2-search
+maket-a2-objects
+maket-a2-add-room
+maket-a2-room
+maket-a2-flat
+maket-a2-path
+maket-a2-price
+maket-a2-passport
+# Остальные экраны.
 acceptance
+acceptance-check
 apartment-estimate
 ar-measure
 asbuilt
@@ -47,16 +73,10 @@ lidar-intro
 lidar-scan
 maket-a2-3d
 maket-a2-docs
-maket-a2-home
-maket-a2-money
-maket-a2-objects
 maket-a2-renders
-maket-a2-search
 maket-a2-variants
 maket-measure
-maket-money
 maket-object
-maket-objects
 maket-onboarding-7
 maket-payments
 maket-profile
@@ -64,7 +84,6 @@ maket-smeta
 maket-team
 maket-voice
 maket-voice-home
-maket-works
 manualroom
 market-estimate
 myfiles
@@ -89,7 +108,6 @@ room3d@8
 scan-guide
 scan-guide-help
 scan-review
-search
 shopping
 studio-2d@9
 studio-2d-networks@9
