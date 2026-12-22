@@ -51,6 +51,8 @@ struct QuoteCheckView: View {
     @State private var error: String?
     @State private var reading: QuoteReading?
     @State private var verdicts: [QuoteVerdict] = []
+    /// Прочитанная смета этих страниц: сверка с рынком может не удаться отдельно.
+    @State private var kept: (pages: [UIImage], reading: QuoteReading)?
     @State private var city = ""
 
     private var quoteTotal: Double { reading?.total ?? verdicts.reduce(0) { $0 + $1.line.total } }
@@ -257,10 +259,17 @@ struct QuoteCheckView: View {
         Ничего не выдумывай: нечитаемую строку пропусти. Ответ — на языке пользователя.
         """
         do {
-            var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
-            turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
-            let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
-            let parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
+            // Чтение оплачено, а сверка цен не удалась — «повторить» сверяет уже прочитанное и второй раз за чтение не платит.
+            let parsed: QuoteReading
+            if let kept, kept.pages == pages {
+                parsed = kept.reading
+            } else {
+                var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
+                turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
+                let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
+                parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
+                if !parsed.lines.isEmpty { kept = (pages, parsed) }
+            }
             guard !parsed.lines.isEmpty else { error = "Не нашли строк сметы на фото — снимите ровнее и ближе."; return }
             let count = parsed.lines.count
             stage = AppLanguage.isRussian
@@ -434,6 +443,12 @@ struct ReceiptScanView: View {
 
     private func add(_ r: ReceiptReading) {
         guard let amount, !added else { return }
+        // Тот же чек второй раз (ФН, ФД и ФП совпали) — сумма в бюджете не удваивается.
+        if let fiscal, !fiscal.fd.isEmpty, store.objectMoney.receipts.contains(where: { $0.fn == fiscal.fn && $0.fd == fiscal.fd && $0.fp == fiscal.fp }) {
+            error = "Этот чек уже записан в объект."
+            Haptics.warning()
+            return
+        }
         let sum = amount.rounded()
         let itemID: String, created: Bool
         if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {

@@ -748,7 +748,7 @@ struct BillingView: View {
                         GradientIconTile(item.icon, palette: .orange, size: 30)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                         Spacer()
-                        PackTag(count: packs[item.key] ?? 0)
+                        PackTag(count: packs[BillingView.packKey(item.key)] ?? 0)
                     }
                 }
                 Text("Пока в пакете есть единицы, функции не тратят кредиты. Если ИИ не справился — единица возвращается.").font(.caption).foregroundStyle(Theme.muted)

@@ -406,7 +406,11 @@ struct RoomMaterialsView: View {
             return MarketEstimateRequestItem(name: line.name, kind: "material", unit: line.unit, quantity: (line.quantity * 10).rounded() / 10)
         }
         do {
-            estimate = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items.prefix(40)))
+            let asked = works
+            let found = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items.prefix(40)))
+            // Пока искали, набор работ поменяли — цены не для этих материалов.
+            guard works == asked else { priceError = "Размеры изменились, пока искали цены. Нажмите ещё раз."; return }
+            estimate = found
             Haptics.success()
         } catch {
             priceError = error.localizedDescription

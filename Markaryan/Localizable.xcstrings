@@ -189488,6 +189488,29 @@
         }
       }
     },
+    "Размеры изменились, пока искали цены. Нажмите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sizes changed while we were looking up prices. Tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las medidas cambiaron mientras buscábamos precios. Pulse otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查询价格时尺寸已更改，请再点一次。"
+          }
+        }
+      }
+    },
     "Размеры как у вашей мебели — 3D, рендер и смета возьмут их.": {
       "extractionState": "manual",
       "localizations": {
@@ -218629,6 +218652,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存。之后会自动保存"
+          }
+        }
+      }
+    },
+    "Сохранено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardados: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存：%lld"
           }
         }
       }
@@ -265071,6 +265117,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此类型应用到所有窗户"
+          }
+        }
+      }
+    },
+    "Этот чек уже записан в объект.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This receipt is already saved in the project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este recibo ya está guardado en el proyecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该小票已记入项目。"
           }
         }
       }

@@ -30,7 +30,7 @@ struct SurfaceShapeEntry: View {
                 SurfaceCaptureView(kind: .vault) { outcome in
                     guard case .shape(let result) = outcome else { return }
                     for id in ["span", "rise", "length"] {
-                        if let value = result.values[id] { write(id, CalculationEngine.format((value * 100).rounded() / 100)) }
+                        if let value = result.values[id] { write(id, CalculationEngine.inputText((value * 100).rounded() / 100)) }
                     }
                 }
             }
@@ -88,7 +88,7 @@ struct SurfaceShapeSheet: View {
     /// Начальное значение поля в единицах человека: в футах — пересчёт метров с одним знаком.
     private func initialText(_ param: SurfaceParam) -> String {
         guard imperial, isLength(param), let meters = CalculationEngine.parse(param.initial) else { return param.initial }
-        return CalculationEngine.format((meters / Self.foot * 10).rounded() / 10)
+        return CalculationEngine.inputText((meters / Self.foot * 10).rounded() / 10)
     }
     /// Число из поля в метрах (или как есть — для градусов и штук).
     private func number(_ param: SurfaceParam) -> Double? {
@@ -186,7 +186,7 @@ struct SurfaceShapeSheet: View {
             for param in result.kind.params {
                 guard let meters = result.values[param.id] else { continue }
                 let value = isLength(param) && imperial ? meters / Self.foot : meters
-                filled[param.id] = CalculationEngine.format((value * 100).rounded() / 100)
+                filled[param.id] = CalculationEngine.inputText((value * 100).rounded() / 100)
             }
             texts = filled
             if result.kind == .polygon { pointsText = SurfaceCapture.pointsText(result.points, feet: imperial) }
@@ -201,7 +201,7 @@ struct SurfaceShapeSheet: View {
                 row("Площадь самой поверхности", Units.area(meshArea, digits: 2))
                 Text("Настоящая поверхность внутри обведённого контура. Измените размеры выше — посчитаем по форме.").font(.caption).foregroundStyle(Theme.muted)
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
-                    onUse(CalculationEngine.format((meshArea * 100).rounded() / 100))
+                    onUse(CalculationEngine.inputText((meshArea * 100).rounded() / 100))
                 }
             }
         } else {
@@ -234,7 +234,7 @@ struct SurfaceShapeSheet: View {
                 }
                 PrimaryButton(title: "Подставить площадь", icon: "arrow.down.to.line") {
                     let value = useProjection && kind.isCurved ? m.projection : m.area
-                    onUse(CalculationEngine.format((value * 100).rounded() / 100))
+                    onUse(CalculationEngine.inputText((value * 100).rounded() / 100))
                 }
             }
         }

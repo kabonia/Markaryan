@@ -508,7 +508,7 @@ private struct ProposalNumberField: View {
     init(placeholder: String, value: Binding<Double?>) {
         self.placeholder = placeholder
         _value = value
-        _text = State(initialValue: value.wrappedValue.map { CalculationEngine.format($0) } ?? "")
+        _text = State(initialValue: value.wrappedValue.map { CalculationEngine.inputText($0) } ?? "")
     }
 
     var body: some View {

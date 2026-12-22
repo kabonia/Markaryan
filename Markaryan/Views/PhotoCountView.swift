@@ -83,10 +83,12 @@ struct CountPart: Identifiable {
 
     func retry(_ id: UUID, store: AppStore) {
         guard let index = parts.firstIndex(where: { $0.id == id }) else { return }
+        // Прежние метки (и поправленные руками) — до нового ответа: без связи оплаченный счёт не пропадёт.
+        let kept = parts[index]
         parts[index].status = .counting
         parts[index].points = []
         parts[index].history = []
-        count(id, store: store)
+        count(id, store: store, kept: kept)
     }
 
     func remove(_ id: UUID) {
@@ -107,7 +109,7 @@ struct CountPart: Identifiable {
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
-    private func count(_ id: UUID, store: AppStore) {
+    private func count(_ id: UUID, store: AppStore, kept: CountPart? = nil) {
         guard let image = parts.first(where: { $0.id == id })?.image else { return }
         let object = aiObject
         Task {
@@ -126,7 +128,16 @@ struct CountPart: Identifiable {
                 }
                 Haptics.success()
             } catch {
-                if let index = parts.firstIndex(where: { $0.id == id }) { parts[index].status = .failed(error.localizedDescription) }
+                if let index = parts.firstIndex(where: { $0.id == id }) {
+                    if let kept, !kept.points.isEmpty {
+                        parts[index].points = kept.points
+                        parts[index].history = kept.history
+                        parts[index].note = error.localizedDescription
+                        parts[index].status = .done
+                    } else {
+                        parts[index].status = .failed(error.localizedDescription)
+                    }
+                }
                 Haptics.warning()
             }
         }

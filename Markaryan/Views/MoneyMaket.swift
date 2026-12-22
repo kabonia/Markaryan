@@ -520,8 +520,14 @@ struct PaymentDetailView: View {
 struct PaymentWhenSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State var stage: PaymentStage
-    @State private var hasDate = true
+    @State private var stage: PaymentStage
+    @State private var hasDate: Bool
+
+    /// Даты у этапа нет — она не появляется сама, когда выбирают только «Кому».
+    init(stage: PaymentStage) {
+        _stage = State(initialValue: stage)
+        _hasDate = State(initialValue: stage.due != nil)
+    }
 
     var body: some View {
         NavigationStack {

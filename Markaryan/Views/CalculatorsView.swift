@@ -113,7 +113,7 @@ struct CalculatorsContent: View {
                 CompactEstimateCard(icon: "house.and.flag.fill", title: "Полная смета объекта", caption: "Дом, навес, ангар, забор — с техникой и доставкой", palette: .green)
             }
             NavigationLink { CalculationHistoryView() } label: {
-                CompactEstimateCard(icon: "clock.arrow.circlepath", title: "Мои расчёты", caption: store.calculations.isEmpty ? "Пока пусто" : "Сохранено: \(store.calculations.count)", palette: .amber)
+                CompactEstimateCard(icon: "clock.arrow.circlepath", title: "Мои расчёты", caption: store.calculations.isEmpty ? "Пока пусто" : String(format: "Сохранено: %lld".tr, store.calculations.count), palette: .amber)
             }
             NavigationLink { PhotoCountView() } label: {
                 CompactEstimateCard(icon: "camera.viewfinder", title: "Счёт по фото", caption: "Арматура, трубы, доски", palette: .pink, priceKind: "vision")
@@ -771,8 +771,8 @@ struct WorkRateEditor: View {
         let own = objectPrice ?? WorkPriceOverrides.all[rate.id]
         existing = own
         objectOnly = objectPrice != nil
-        laborText = own?.labor.map { CalculationEngine.format($0) } ?? ""
-        materialText = own?.material.map { CalculationEngine.format($0) } ?? ""
+        laborText = own?.labor.map { CalculationEngine.inputText($0) } ?? ""
+        materialText = own?.material.map { CalculationEngine.inputText($0) } ?? ""
         note = own?.note ?? ""
     }
 
@@ -1412,8 +1412,8 @@ struct HouseLinePriceSheet: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                materialText = existing?.material.map { CalculationEngine.format($0) } ?? ""
-                laborText = existing?.labor.map { CalculationEngine.format($0) } ?? ""
+                materialText = existing?.material.map { CalculationEngine.inputText($0) } ?? ""
+                laborText = existing?.labor.map { CalculationEngine.inputText($0) } ?? ""
                 focused = true
             }
         }
@@ -1522,11 +1522,16 @@ struct CalculatorView: View {
             Text(text).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if CalculationEngine.parse(values["labor"] ?? "") != guide.value {
-                Button("Подставить") { Haptics.tap(); update("labor", price) }
+                Button("Подставить") { Haptics.tap(); update("labor", CalculationEngine.inputText(guide.value)) }
                     .font(.caption.weight(.semibold)).tint(Theme.accent)
                     .accessibilityLabel(Text(String(format: "Подставить цену работы %@ ₽".tr, price)))
             }
         }
+    }
+    /// Работают в объекте — расчёт сразу виден в нём и в его закупке, а не после открытия в «Моих расчётах».
+    private func linkToObject(_ item: SavedCalculation) {
+        ObjectLinks.shared.autoLink(.calculation, id: item.id.uuidString, title: item.kind.title,
+                                    subtitle: item.result.lines.first.map { "\($0.label): \($0.formatted)" }, store: store)
     }
     private func update(_ id: String, _ text: String) {
         values[id] = text
@@ -1577,7 +1582,7 @@ struct CalculatorView: View {
                 CalculationResultPanel(result: result)
                 if let snapshot {
                     PrimaryButton(title: saved ? "Сохранено в «Мои расчёты»" : "Сохранить расчёт", icon: saved ? "checkmark" : "bookmark") {
-                        if !saved { store.addCalculation(snapshot); store.rememberInputs(values, for: kind); saved = true; Haptics.success() }
+                        if !saved { store.addCalculation(snapshot); linkToObject(snapshot); store.rememberInputs(values, for: kind); saved = true; Haptics.success() }
                     }.disabled(saved)
                     HStack(spacing: 10) {
                         Button { exportPDF(result) } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
@@ -1624,7 +1629,7 @@ struct CalculatorView: View {
                 // «Цена работы» — из прайса работ (ваша цена, рынок города или ориентир × регион), если её ещё не вводили.
                 if initialValues["labor"] == nil, store.lastInputs[kind.rawValue]?["labor"] == nil,
                    (values["labor"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty, let guide = laborGuide {
-                    values["labor"] = CalculationEngine.format(guide.value)
+                    values["labor"] = CalculationEngine.inputText(guide.value)
                     result = try? CalculationEngine.calculate(kind, values: values)
                 }
                 store.track("calculator_\(kind.rawValue)")
@@ -1670,7 +1675,11 @@ struct CalculatorView: View {
             .map { MarketEstimateRequestItem(name: "\(kind.title): \($0.label)", kind: "material", unit: $0.unit, quantity: ($0.value * 10).rounded() / 10) }
         guard !items.isEmpty else { priceError = "В этом расчёте нет материалов для поиска цен."; return }
         do {
-            cityPrices = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items.prefix(20)))
+            let asked = values
+            let found = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items.prefix(20)))
+            // Пока искали, размеры поменяли — цены не для этого расчёта.
+            guard values == asked else { priceError = "Размеры изменились, пока искали цены. Нажмите ещё раз."; return }
+            cityPrices = found
             Haptics.success()
         } catch {
             priceError = error.localizedDescription
@@ -1680,7 +1689,8 @@ struct CalculatorView: View {
     private func resetToDefaults() {
         values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
         result = try? CalculationEngine.calculate(kind, values: values)
-        error = nil; saved = false
+        // Найденные цены — для прежних размеров.
+        error = nil; saved = false; cityPrices = nil
     }
     private func exportPDF(_ result: CalculationResult) {
         do { exportFile = SharedFile(url: try EstimatePDFRenderer.render(printableDocument(for: result))); store.registerMeaningfulAction(); store.track("pdf_calculation") }
@@ -1734,7 +1744,7 @@ struct CalculationResultPanel: View {
                         VStack(alignment: .leading, spacing: 8) {
                             GradientIconTile(Self.symbol(for: line.unit), palette: IconPalette.cycle(index), size: 36)
                             Text(line.label.tr).font(.captionMedium).foregroundStyle(Theme.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            Text(line.formatted).font(.metric).foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+                            Text(verbatim: CalculationEngine.format(line.value) + " " + line.unit.tr).font(.metric).foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
                                 .contentTransition(.numericText(value: line.value))
                         }
                         .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
@@ -1751,7 +1761,7 @@ struct CalculationResultPanel: View {
                 Text("По вашей цене. Без работ, доставки и сопутствующих материалов.").font(.caption).foregroundStyle(Theme.muted)
             }
             DisclosureGroup(isExpanded: $formulaOpen) {
-                Text(result.formula).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
+                Text(result.formula.tr).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 Label("Как рассчитано", systemImage: "function").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
@@ -1911,7 +1921,7 @@ struct SavedCalculationView: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(item.result.lines) { line in
-                    HStack { Text(line.label.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(line.formatted).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
+                    HStack { Text(line.label.tr).font(.subheadline).foregroundStyle(Theme.muted); Spacer(); Text(verbatim: CalculationEngine.format(line.value) + " " + line.unit.tr).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink) }
                 }
                 if let cost = item.result.cost { Divider(); HStack { Text("Материалы").font(.headline).foregroundStyle(Theme.ink); Spacer(); Text(CalculationEngine.money(cost)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink) } }
                 if let labor = item.result.labor {
@@ -2843,7 +2853,7 @@ extension CalculatorView {
             guard let value = action.number("value"), value.isFinite, value >= 0 else {
                 return AssistantScreenText.failed(String(format: "Какое значение для «%@»?".tr, field.title.tr))
             }
-            let text = CalculationEngine.format(value)
+            let text = CalculationEngine.inputText(value)
             update(field.id, text)
             let calculated = try? CalculationEngine.calculate(kind, values: values)
             return AssistantScreenText.done(field.title.tr + ": " + text + " " + field.unit.tr, detail: resultSummary(calculated))
@@ -2868,6 +2878,7 @@ extension CalculatorView {
             guard let snapshot else { return AssistantScreenText.failed("Сначала рассчитайте".tr) }
             if !saved {
                 store.addCalculation(snapshot)
+                linkToObject(snapshot)
                 store.rememberInputs(values, for: kind)
                 saved = true
                 Haptics.success()
@@ -2917,7 +2928,7 @@ extension HouseEstimateView {
         case "estimate.set":
             let field = (action.string("field") ?? "").lowercased()
             guard let value = action.number("value"), value.isFinite, value >= 0 else { return AssistantScreenText.failed("Какое значение?".tr) }
-            let text = CalculationEngine.format(value)
+            let text = CalculationEngine.inputText(value)
             if field.contains("area") || field.contains("площад") {
                 area = text
                 return AssistantScreenText.done(String(format: "Площадь: %@ м²".tr, text))

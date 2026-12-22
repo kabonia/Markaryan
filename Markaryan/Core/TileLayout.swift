@@ -52,7 +52,7 @@ struct TileLayout {
     var whole: Int { pieces.filter(\.whole).count }
     var cut: Int { pieces.count - whole }
     var narrowestCut: Double? { pieces.filter { !$0.whole }.map(\.narrowest).min() }
-    var toBuy: Int { Int((Double(pieces.count) * (1 + reserve)).rounded(.up)) }
+    var toBuy: Int { Int((Double(pieces.count) * (1 + reserve) - 1e-9).rounded(.up)) }
     var buyArea: Double { Double(toBuy) * tile.width * tile.length }
 
     /// Is this floor tiled: tile, porcelain, stone or concrete in the finish, a bathroom without a finish.
