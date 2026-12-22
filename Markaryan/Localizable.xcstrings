@@ -306181,6 +306181,604 @@
           }
         }
       }
+    },
+    "Окна и двери — на своих местах из скана: %lld окон, %lld дверей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows and doors are where the scan found them — windows: %lld, doors: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventanas y puertas en su sitio según el escaneo — ventanas: %lld, puertas: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "门窗按扫描位置放置：窗 %lld 个，门 %lld 个。"
+          }
+        }
+      }
+    },
+    "%lld панелей по 430 Вт · %@ кВт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld panels, 430 W each · %@ kW"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld paneles de 430 W · %@ kW"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 块 430 W 光伏板 · %@ kW"
+          }
+        }
+      }
+    },
+    "%@ · солнце %@, %lld° над горизонтом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · sun in the %@, %lld° above the horizon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · sol al %@, %lld° sobre el horizonte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 太阳在%@，高出地平线 %lld°"
+          }
+        }
+      }
+    },
+    "%@ · солнце за горизонтом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · sun below the horizon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · sol bajo el horizonte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 太阳在地平线以下"
+          }
+        }
+      }
+    },
+    "Восход %@ · закат %@ · световой день %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunrise %@ · sunset %@ · daylight %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amanecer %@ · atardecer %@ · horas de luz %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日出 %@ · 日落 %@ · 白昼 %@"
+          }
+        }
+      }
+    },
+    "%@ × %@ × %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ × %@ × %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ × %@ × %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ × %@ × %@ 米"
+          }
+        }
+      }
+    },
+    "%@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 米"
+          }
+        }
+      }
+    },
+    "%lld + мансарда": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld + attic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld + buhardilla"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld + 阁楼"
+          }
+        }
+      }
+    },
+    "%lld ч %lld мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分钟"
+          }
+        }
+      }
+    },
+    "Забор по границе участка (%@ м)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fence along the lot line (%@ m)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valla en el límite del terreno (%@ m)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿地块边界的围栏（%@ 米）"
+          }
+        }
+      }
+    },
+    "Кровля и фасад · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roof and siding · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techo y fachada · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屋面与外墙 · %@"
+          }
+        }
+      }
+    },
+    "Дом %@ м² по макету дома: кровля «%@» %@ м², уклон %@°; фасад «%@» %@ м².": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House, %@ m² per the 3D model: roofing “%@” %@ m², pitch %@°; facade “%@” %@ m²."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa de %@ m² según el modelo 3D: techo «%@» %@ m², pendiente %@°; fachada «%@» %@ m²."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋 %@ m²（按3D模型）：屋面“%@”%@ m²，坡度 %@°；外墙“%@”%@ m²。"
+          }
+        }
+      }
+    },
+    "Ведомость материалов · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material list · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de materiales · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料清单 · %@"
+          }
+        }
+      }
+    },
+    "Утеплитель фасада: %lld мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall insulation: %lld mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aislamiento de fachada: %lld mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外墙保温：%lld 毫米"
+          }
+        }
+      }
+    },
+    "Утеплитель чердака: %lld мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attic insulation: %lld mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aislamiento del ático: %lld mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阁楼保温：%lld 毫米"
+          }
+        }
+      }
+    },
+    "≈ %@ кВт·ч тепла · %@ кВт·ч на м² · класс %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ kWh of heat · %@ kWh per m² · class %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ kWh de calor · %@ kWh por m² · clase %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ kWh 热量 · 每平方米 %@ kWh · %@ 级"
+          }
+        }
+      }
+    },
+    "R = %@ при норме %@ м²·°C/Вт · %@ м²": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = %@, required %@ m²·°C/W · %@ m²"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = %@, exigido %@ m²·°C/W · %@ m²"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R = %@，标准 %@ m²·°C/W · %@ m²"
+          }
+        }
+      }
+    },
+    "по широте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by latitude"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por latitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按纬度"
+          }
+        }
+      }
+    },
+    "Градусо‑сутки %lld (СП 131.13330, %@). Расчёт ориентировочный — по наружным размерам из макета дома.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heating degree days: %lld (SP 131.13330, %@). This is an estimate based on the outside dimensions of the 3D model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grados día de calefacción: %lld (SP 131.13330, %@). Cálculo aproximado según las medidas exteriores del modelo 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采暖度日数：%lld（SP 131.13330，%@）。根据3D模型外部尺寸的估算。"
+          }
+        }
+      }
+    },
+    "экономия %@ в год · стоит ≈ %@ · окупится за %@ лет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saves %@ a year · costs ≈ %@ · payback in years: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ahorra %@ al año · cuesta ≈ %@ · se amortiza en %@ años"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每年节省 %@ · 费用 ≈ %@ · 回本 %@ 年"
+          }
+        }
+      }
+    },
+    "%lld панелей · %@ кВт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld panels · %@ kW"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld paneles · %@ kW"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 块光伏板 · %@ kW"
+          }
+        }
+      }
+    },
+    "≈ %@ кВт·ч в год · экономия ≈ %@ в год": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ kWh a year · saves ≈ %@ a year"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ kWh al año · ahorro ≈ %@ al año"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 每年 %@ kWh · 每年节省 ≈ %@"
+          }
+        }
+      }
+    },
+    "Станция ≈ %@ · окупится за %@ лет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System ≈ %@ · payback in years: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalación ≈ %@ · se amortiza en %@ años"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电站 ≈ %@ · 回本 %@ 年"
+          }
+        }
+      }
+    },
+    "Скат: %@, %lld°": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roof plane: %@, %lld°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faldón: %@, %lld°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "坡面：%@，%lld°"
+          }
+        }
+      }
+    },
+    "%lld шт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pcs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld uds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 块"
+          }
+        }
+      }
+    },
+    "Цвет %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色 %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

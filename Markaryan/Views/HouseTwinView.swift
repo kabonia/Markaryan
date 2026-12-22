@@ -583,7 +583,7 @@ struct HouseTwinView: View {
             }
             let s = scene.sun
             Text(s.elevation > 0
-                 ? "\(timeText) · солнце \(TwinMath.compass(s.azimuth)), \(Int(s.elevation.rounded()))° над горизонтом"
+                 ? "\(timeText) · солнце \(TwinMath.compass(s.azimuth).tr), \(Int(s.elevation.rounded()))° над горизонтом"
                  : "\(timeText) · солнце за горизонтом")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
@@ -746,7 +746,8 @@ struct HouseTwinView: View {
                     HStack(spacing: 3) { Text(info.1.tr).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }
                         .foregroundStyle(st.hidden ? Theme.muted : Theme.ink)
                 }
-                Text("\(HouseTakeoff.fmt(o.length, 1)) × \(HouseTakeoff.fmt(o.width, 1)) × \(HouseTakeoff.fmt(o.height, 1)) м" + (st.dx != 0 || st.dz != 0 ? " · передвинут" : ""))
+                Text(String(format: "%@ × %@ × %@ м".tr, HouseTakeoff.fmt(o.length, 1), HouseTakeoff.fmt(o.width, 1), HouseTakeoff.fmt(o.height, 1))
+                     + (st.dx != 0 || st.dz != 0 ? " · передвинут".tr : ""))
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
             Spacer()
@@ -767,10 +768,13 @@ struct HouseTwinView: View {
 
     private var dimensionsCard: some View {
         card("МОДЕЛЬ") {
-            grid([("Пятно застройки", "\(HouseTakeoff.fmt(twin.footprintArea, 1)) м²"), ("Периметр", "\(HouseTakeoff.fmt(twin.perimeter, 1)) м"),
-                  ("Карниз", "\(HouseTakeoff.fmt(twin.eave, 2)) м"), ("Конёк", "\(HouseTakeoff.fmt(twin.ridge, 2)) м"),
-                  ("Уклон", "\(HouseTakeoff.fmt(twin.pitchDeg, 1))°"), ("Кровля", "\(HouseTakeoff.fmt(twin.roofArea, 1)) м²"),
-                  ("Фасады без проёмов", "\(HouseTakeoff.fmt(twin.wallNet, 1)) м²"), ("Этажей", twin.attic ? "\(twin.floors) + мансарда" : "\(twin.floors)")])
+            let area = { (value: Double) in String(format: "%@ м²".tr, HouseTakeoff.fmt(value, 1)) }
+            let length = { (value: Double, digits: Int) in String(format: "%@ м".tr, HouseTakeoff.fmt(value, digits)) }
+            grid([("Пятно застройки", area(twin.footprintArea)), ("Периметр", length(twin.perimeter, 1)),
+                  ("Карниз", length(twin.eave, 2)), ("Конёк", length(twin.ridge, 2)),
+                  ("Уклон", "\(HouseTakeoff.fmt(twin.pitchDeg, 1))°"), ("Кровля", area(twin.roofArea)),
+                  ("Фасады без проёмов", area(twin.wallNet)),
+                  ("Этажей", twin.attic ? String(format: "%lld + мансарда".tr, twin.floors) : "\(twin.floors)")])
         }
     }
 
@@ -780,7 +784,7 @@ struct HouseTwinView: View {
     }
     private func dayLength(_ a: Date, _ b: Date) -> String {
         let minutes = Int(b.timeIntervalSince(a) / 60)
-        return "\(minutes / 60) ч \(minutes % 60) мин"
+        return String(format: "%lld ч %lld мин".tr, minutes / 60, minutes % 60)
     }
     private func date(month: Int, day d: Int) -> Date {
         var c = Calendar.current.dateComponents([.year], from: Date()); c.month = month; c.day = d
@@ -1312,11 +1316,14 @@ struct HouseTwinView: View {
                 PaidNote(kind: "priceEstimate25")
             }
             if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-            TenderStartButton(title: "Кровля и фасад · \(store.projectDisplayName)",
-                              about: "Дом \(HouseTakeoff.fmt(twin.footprintArea, 0)) м² по макету дома: кровля «\(scene.look.covering.title)» \(HouseTakeoff.fmt(twin.roofArea, 0)) м², уклон \(HouseTakeoff.fmt(twin.pitchDeg, 0))°; фасад «\(scene.look.facade.title)» \(HouseTakeoff.fmt(twin.wallNet, 0)) м².") {
+            let look = scene.look
+            TenderStartButton(title: String(format: "Кровля и фасад · %@".tr, store.projectDisplayName),
+                              about: String(format: "Дом %@ м² по макету дома: кровля «%@» %@ м², уклон %@°; фасад «%@» %@ м².".tr,
+                                            HouseTakeoff.fmt(twin.footprintArea, 0), look.covering.title.tr, HouseTakeoff.fmt(twin.roofArea, 0),
+                                            HouseTakeoff.fmt(twin.pitchDeg, 0), look.facade.title.tr, HouseTakeoff.fmt(twin.wallNet, 0))) {
                 HouseTakeoff.works(twin, covering: scene.look.covering, facade: scene.look.facade).map { TenderLineDraft(name: $0.name, unit: $0.unit, quantity: $0.quantity) }
             }
-            ShareLink(item: HouseTakeoff.text(lines, title: "Ведомость материалов · \(store.projectDisplayName)") + priceText) {
+            ShareLink(item: HouseTakeoff.text(lines, title: String(format: "Ведомость материалов · %@".tr, store.projectDisplayName)) { $0.tr } + priceText) {
                 SecondaryActionLabel(title: prices == nil ? "Отправить ведомость мастеру" : "Отправить ведомость с ценами", icon: "square.and.arrow.up")
             }
             .buttonStyle(PremiumPressStyle())
@@ -1327,13 +1334,16 @@ struct HouseTwinView: View {
     private var priceText: String {
         guard let prices else { return "\n\n" + Brand.shareFooter }
         let total = prices.items.reduce(0) { $0 + $1.total }
-        return "\n\nЦЕНЫ · \(prices.city)\n" + prices.items.map { "• \($0.name): \($0.hasPrice ? CalculationEngine.money($0.total) : "нет цены")\($0.sources?.first.map { " — " + $0.url } ?? "")" }.joined(separator: "\n")
-            + "\nИтого: \(CalculationEngine.money(total))\n\n" + Brand.shareFooter
+        let rows = prices.items.map { item in
+            "• " + item.name.tr + ": " + (item.hasPrice ? CalculationEngine.money(item.total) : "нет цены".tr) + (item.sources?.first.map { " — " + $0.url } ?? "")
+        }
+        return "\n\n" + String(format: "ЦЕНЫ · %@".tr, prices.city) + "\n" + rows.joined(separator: "\n")
+            + "\n" + String(format: "Итого: %@".tr, CalculationEngine.money(total)) + "\n\n" + Brand.shareFooter
     }
 
     private func priceCard(_ estimate: MarketEstimate) -> some View {
         let total = estimate.items.reduce(0) { $0 + $1.total }
-        return card("ЦЕНЫ · \(estimate.city.uppercased())") {
+        return card(String(format: "ЦЕНЫ · %@".tr, estimate.city.uppercased())) {
             Text(CalculationEngine.money(total)).font(.system(.title2, design: .default, weight: .bold)).monospacedDigit()
             VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
             ForEach(estimate.items) { row in
@@ -1394,7 +1404,7 @@ struct HouseTwinView: View {
                 HStack { Text("Вентиляция и щели").font(.footnote.weight(.semibold)); Spacer(); Text("\(Int(report.ventilationKWh / total * 100)) %").font(.footnote.monospacedDigit()) }
                 // Формулы и нормы — по кнопке: сначала человек видит деньги и доли, цифры теплотехники — кому нужно.
                 if heatDetails {
-                    Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте" : energy.city)). Расчёт ориентировочный — по наружным размерам из макета дома.")
+                    Text("Градусо‑сутки \(Int(report.gsop)) (СП 131.13330, \(energy.city.isEmpty ? "по широте".tr : energy.city)). Расчёт ориентировочный — по наружным размерам из макета дома.")
                         .font(.caption2).foregroundStyle(Theme.muted)
                 } else {
                     Text("Расчёт ориентировочный — по наружным размерам из макета дома.")
@@ -1457,9 +1467,9 @@ struct HouseTwinView: View {
             }
             ForEach(plan.facets) { f in
                 HStack {
-                    Text("Скат: \(f.facet.direction), \(Int(f.facet.pitchDeg.rounded()))°").font(.caption)
+                    Text("Скат: \(f.facet.direction.tr), \(Int(f.facet.pitchDeg.rounded()))°").font(.caption)
                     Spacer()
-                    Text(f.suitable ? "\(f.panels) шт" : (f.reason ?? "").tr).font(.caption.weight(.semibold)).foregroundStyle(f.suitable ? Theme.ink : Theme.muted)
+                    Text(f.suitable ? String(format: "%lld шт".tr, f.panels) : (f.reason ?? "").tr).font(.caption.weight(.semibold)).foregroundStyle(f.suitable ? Theme.ink : Theme.muted)
                 }
             }
             if pvgis.isEmpty {

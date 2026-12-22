@@ -824,12 +824,13 @@ enum HouseTakeoff {
         return out
     }
 
-    static func text(_ lines: [TakeoffLine], title: String) -> String {
+    /// Ведомость текстом (отправить мастеру); `t` — перевод названий и пояснений на язык интерфейса.
+    static func text(_ lines: [TakeoffLine], title: String, _ t: (String) -> String = { $0 }) -> String {
         var out = [title.uppercased()]
         var section = ""
         for l in lines {
-            if l.section != section { section = l.section; out.append("\n" + section.uppercased()) }
-            out.append(l.unit.isEmpty ? "• \(l.note)" : "• \(l.name): \(fmt(l.quantity, l.quantity < 20 ? 1 : 0)) \(l.unit) — \(l.note)")
+            if l.section != section { section = l.section; out.append("\n" + t(section).uppercased()) }
+            out.append(l.unit.isEmpty ? "• \(t(l.note))" : "• \(t(l.name)): \(fmt(l.quantity, l.quantity < 20 ? 1 : 0)) \(t(l.unit)) — \(t(l.note))")
         }
         return out.joined(separator: "\n")
     }
