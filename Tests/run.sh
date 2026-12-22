@@ -104,7 +104,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/Furn
 # «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
 # сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
 "$OUT/markaryan-repair-quote-tests"
 # Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"

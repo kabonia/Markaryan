@@ -291,6 +291,31 @@ struct RepairQuote: Equatable {
     /// Виды работ по ходу ремонта: обычная цена каждого — для «Что вошло».
     var groups: [(group: String, total: Double)] { estimate.byGroup() }
 
+    /// Сумма комнаты в строке «Гостиная ≈ 320 тыс. ₽» — та же цифра, что в расчёте этой комнаты. Щит, коллектор, подъём и вывоз
+    /// мусора — на всю квартиру, отдельной строкой (`StudioEstimate.objectRoomID`).
+    struct RoomSum: Identifiable, Equatable {
+        var id: UUID
+        /// Название комнаты; у общей строки — «Весь объект» (ключ).
+        var name: String
+        var total: Double
+        var isShared: Bool { id == StudioEstimate.objectRoomID }
+    }
+
+    /// Комнаты по порядку, общая строка — последней.
+    var roomSums: [RoomSum] {
+        var order: [UUID] = [], names: [UUID: String] = [:], works: [UUID: Double] = [:], materials: [UUID: Double] = [:]
+        for line in estimate.lines {
+            if names[line.roomID] == nil { order.append(line.roomID); names[line.roomID] = line.room }
+            works[line.roomID, default: 0] += line.labor
+            materials[line.roomID, default: 0] += line.material
+        }
+        let sums = order.map { id -> RoomSum in
+            let work = works[id] ?? 0, material = materials[id] ?? 0, step = MoneyRange.step(for: work + material)
+            return RoomSum(id: id, name: names[id] ?? "", total: MoneyRange(exact: work).rounded(to: step).typical + MoneyRange(exact: material).rounded(to: step).typical)
+        }
+        return sums.filter { !$0.isShared } + sums.filter(\.isShared)
+    }
+
     /// Название сохранённой сметы: «Ремонт 54 м², обычный» · «Гостиная: ремонт 18 м², обычный» (уже переведено).
     func title(room: String? = nil) -> String {
         let size = CalculationEngine.format((area * 10).rounded() / 10), kind = PriceText.tr(tier.title).lowercased()

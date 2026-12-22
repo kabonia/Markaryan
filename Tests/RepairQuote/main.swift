@@ -107,6 +107,8 @@ for (room, single) in zip(flatRooms, singles) {
           "\(room.plan.name): щит и вывоз — на всю квартиру, а не на комнату")
 }
 check(!flat.missing.contains(.shared) && !flat.missing.contains(.logistics) && flat.isTurnkey, "в квартире общее посчитано")
+check(flat.roomSums.map(\.id) == flatRooms.map(\.plan.id) + [StudioEstimate.objectRoomID] && flat.roomSums.last?.isShared == true, "строки комнат по порядку, общая — последней: \(flat.roomSums.map(\.name))")
+for (row, single) in zip(flat.roomSums, singles) { check(near(row.total, single.total.typical, 0.01), "\(row.name): в строке та же цифра, что в расчёте комнаты: \(row.total) и \(single.total.typical)") }
 check(near(flat.area, 5 * 4 + 2 * 2 + 4 * 3, 0.01) && near(flat.perM2, flat.total.typical / flat.area, 0.01), "площадь и цена за метр")
 check(flat.plainRooms == 2 && flat.rooms == 3 && flat.finishText == "где есть дизайн — по нему, остальное — обычная отделка", "часть комнат без дизайна: \(flat.finishText)")
 
@@ -308,6 +310,44 @@ empty.total = 0
 check(SmetaEntry.pick([empty], links: [], object: nil, hasRooms: true) == .rooms, "смета без суммы — не смета")
 check(byArea.title() == "Ремонт 54 м², обычный" && singles[0].title(room: "Гостиная") == "Гостиная: ремонт 20 м², обычный", "название в «Моих сметах»: \(byArea.title()), \(singles[0].title(room: "Гостиная"))")
 check(byArea.isGuessed && !flat.isGuessed, "по площади — без замера")
+
+// MARK: Калькуляторы: что спросить, пример, размеры из обмера
+
+for kind in CalculationKind.allCases {
+    let ids = Set(kind.fields.map(\.id)), extra = kind.refineFields.subtracting(["reserve", "consumption", "package"])
+    check(extra.isSubset(of: ids), "\(kind): под «Уточнить» только свои поля: \(extra.subtracting(ids))")
+    check(!kind.sizeFields.isEmpty && kind.sizeFields.count <= 4, "\(kind): на виду от одного до четырёх размеров: \(kind.sizeFields.map(\.id))")
+    let sample = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
+    check(kind.isExample(sample) && kind.isExample([:]) && kind.exampleSize != nil, "\(kind): пока размеры не свои — это пример")
+    var priced = sample
+    priced["price"] = "500"; priced["reserve"] = "0"
+    check(kind.isExample(priced), "\(kind): цена и запас — ещё не свои размеры")
+    priced[kind.sizeFields[0].id] = "77"
+    check(!kind.isExample(priced), "\(kind): свой размер — уже расчёт")
+}
+guard var hallway = FloorPlanBuilder.manual(name: "Кухня", width: 4, depth: 3) else { fatalError("кухня") }
+let walls = (4.0 + 3) * 2 * 2.7, holesArea = 0.8 * 2.1 + 1.2 * 1.5
+func number(_ kind: CalculationKind, _ field: String) -> Double { kind.values(from: hallway)?[field].flatMap(CalculationEngine.parse) ?? -1 }
+check(near(number(.tiles, "area"), 12, 0.01) && near(number(.laminate, "perimeter"), 14, 0.01) && near(number(.laminate, "doors"), 0.8, 0.01), "пол и плинтус из обмера")
+check(near(number(.paint, "area") - number(.paint, "openings"), walls - holesArea, 0.02) && near(number(.primer, "area"), walls - holesArea, 0.02), "стены без окон и дверей")
+check(CalculationKind.tiles.surfaces.count == 2 && CalculationKind.laminate.surfaces.isEmpty, "плитку кладут на пол и на стены")
+check(near(CalculationKind.tiles.values(from: hallway, surface: .walls)?["area"].flatMap(CalculationEngine.parse) ?? -1, walls - holesArea, 0.02), "плитка на стенах — без окон и дверей")
+check(near(number(.wallpaper, "height"), 2.7, 0.01) && near(number(.wallpaper, "openings"), 2, 0.01), "обои: высота и ширина проёмов")
+check(number(.slopes, "count") == 1 && near(number(.slopes, "width"), 1.2, 0.01) && number(.electricPoints, "sockets") >= 1, "окна и розетки")
+check([CalculationKind.slab, .roof, .fence, .piles].allSatisfy { $0.values(from: hallway) == nil }, "фундамент и забор — не про комнату")
+for kind in CalculationKind.allCases {
+    guard let measured = kind.values(from: hallway) else { continue }
+    var values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
+    check(Set(measured.keys).isSubset(of: Set(values.keys)), "\(kind): из обмера — только его поля")
+    values.merge(measured) { _, new in new }
+    check((try? CalculationEngine.calculate(kind, values: values)) != nil && !kind.isExample(values), "\(kind): с размерами комнаты считается: \(measured)")
+}
+hallway.segments.removeAll { $0.kind == .window }
+check(CalculationKind.slopes.values(from: hallway) == nil, "окон нет — откосы не предлагаем")
+CalculationEngine.locale = Locale(identifier: "en_US")
+hallway.segments = hallway.segments.map { var wall = $0; wall.height = 2.7; return wall }
+check(CalculationKind.paint.values(from: hallway)?["area"] == "37.8", "английский: число читается обратно: \(CalculationKind.paint.values(from: hallway) ?? [:])")
+CalculationEngine.locale = Locale(identifier: "ru_RU")
 
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")
