@@ -230,7 +230,7 @@ struct ObjectHeroEmptyCard: View {
                 Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 74)
-            .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())

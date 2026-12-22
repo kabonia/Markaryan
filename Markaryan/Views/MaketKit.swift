@@ -77,9 +77,9 @@ enum MaketStatus: Equatable {
     /// Подложка ярлыка.
     var plate: Color {
         switch self {
-        case .done: return Theme.success.opacity(0.12)
-        case .progress: return Theme.fill.opacity(0.18)
-        case .problem: return Theme.danger.opacity(0.10)
+        case .done: return Theme.successTint
+        case .progress: return Theme.warningTint
+        case .problem: return Theme.dangerTint
         case .idle: return Theme.panelRaised
         case .ai: return Theme.accentTint
         }
@@ -862,7 +862,7 @@ struct MaketModelView: View {
             Circle().fill(status.fill).frame(width: 10, height: 10)
                 .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
         }
-        .opacity(dimmed ? 0.45 : 1)
+        .opacity(dimmed ? 0.62 : 1)
         .fixedSize()
         .position(x: point.x, y: point.y - (compactChips ? 22 : 30))
         .onTapGesture {

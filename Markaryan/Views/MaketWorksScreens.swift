@@ -16,7 +16,7 @@ struct WorkItemDetailView: View {
     private var item: WorkItem? { store.objectWorks.schedule.first { $0.id == itemID } }
 
     var body: some View {
-        if let item { content(item) } else { Text("Работа удалена").foregroundStyle(Theme.muted) }
+        if let item { content(item) } else { MaketEmptyState(symbol: "trash", title: "Работа удалена", page: true) }
     }
 
     private func content(_ item: WorkItem) -> some View {

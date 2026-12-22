@@ -139,7 +139,7 @@ struct ExportSendSheet: View {
             Spacer()
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44).background(Theme.panelRaised, in: MaketPlate())
+                    .frame(width: 44, height: 44).glassPanel(in: MaketPlate(), chip: true)
             }
             .accessibilityLabel(Text("Закрыть"))
         }
@@ -276,7 +276,7 @@ struct ExportSendSheet: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
         .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
+        .opacity(disabled ? 0.65 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -304,7 +304,7 @@ struct ExportSendSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
+        .opacity(disabled ? 0.65 : 1)
     }
 
     private var recipients: some View {

@@ -2011,10 +2011,10 @@ extension WalkthroughStage {
     }
 }
 
-// MARK: Мини‑карта в стиле синьки
+// MARK: Мини‑карта: белые линии на графите
 
 enum WalkMiniMap {
-    static let paper = UIColor(red: 0.07, green: 0.15, blue: 0.30, alpha: 0.92)
+    static let paper = UIColor(red: 0.090, green: 0.094, blue: 0.102, alpha: 0.92)
 
     /// Масштаб плана в прямоугольник с полями; y плана вниз — как на экране.
     static func transform(_ map: WalkMap, in rect: CGRect, margin: CGFloat, site: WalkSite? = nil) -> (scale: CGFloat, origin: CGPoint) {
@@ -2699,7 +2699,7 @@ struct WalkthroughView: View {
                 CineWalkProgressOverlay(progress: progress, stage: status.title, onCancel: { cancelCine() })
             } else {
                 VStack(spacing: 14) {
-                    ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
                     Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
                     if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.75)) }
                     Text("ИИ рисует кадры по вашей 3D‑модели и проверяет каждый. Можно свернуть — кадры дорисуются сами, ход будет виден внизу экрана.")
@@ -3484,7 +3484,7 @@ struct WalkthroughView: View {
 
     private func exportOverlay(_ progress: Double) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
+            ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
             Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
             Text("Камера идёт по маршруту авто‑прогулки. Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(Theme.onScene.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)

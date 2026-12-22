@@ -568,7 +568,7 @@ struct NikaVoiceOrb: View {
                 }
                 .frame(width: size, height: size)
                 .clipShape(Circle())
-                .shadow(color: Color(nikaHex: 0x3C5AFF, opacity: 0.35), radius: 20, x: 0, y: 10)
+                .shadow(color: NikaOrbPalette.deep.opacity(0.35), radius: 20, x: 0, y: 10)
                 .scaleEffect(breath)
             }
             .frame(width: size, height: size)

@@ -536,7 +536,7 @@ struct LidarScanView: View {
             if let failure = model.failure {
                 Text(failure).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.danger.opacity(0.85), in: MaketPlate())
+                    .background(Theme.Day.danger, in: MaketPlate())
             }
             HStack(spacing: 8) {
                 ScanPercentChip(title: "Стены", value: model.walls, icon: "square.grid.3x3.fill")

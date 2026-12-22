@@ -583,7 +583,7 @@ struct ObjectScreenView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// Команда: кто на объекте — имя, роль, заметка; «Работы» — вкладка работ.
@@ -694,7 +694,7 @@ struct ObjectScreenView: View {
                 Spacer(minLength: 4)
                 Button { withAnimation(.snappy) { selected = nil } } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 40, height: 40).quietPlate()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Закрыть"))
@@ -824,7 +824,7 @@ struct MaketAfterSheet: View {
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 40, height: 40).glassPanel(in: MaketPlate(), chip: true)
                 }
                 .accessibilityLabel(Text("Закрыть"))
             }

@@ -1327,7 +1327,7 @@ struct FinishRow: View {
         if !finish.isEmpty {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: finish.color) ?? Theme.panelRaised).frame(width: 40, height: 40)
-                    .overlay(Image(systemName: icon).font(.footnote).foregroundStyle(.white.opacity(0.85)))
+                    .overlay(Image(systemName: icon).font(.footnote).foregroundStyle(Theme.onScene).padding(5).background(Theme.darkGlass, in: MaketPlate(limit: 7)))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.stroke))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(title): \(finish.material)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)

@@ -29,7 +29,7 @@ import simd
             case .look: return "Крутите одним пальцем, приближайте двумя. Выберите инструмент внизу."
             case .erase: return "Ведите пальцем по лишнему — оно исчезнет. Чтобы повернуть модель, нажмите «Смотреть»."
             case .patch: return "Проведите по краю дыры — она затянется, с цветом краёв."
-            case .cut: return "Двигайте ползунок — всё ниже зелёной плоскости уйдёт: стол, земля, подставка."
+            case .cut: return "Двигайте ползунок — всё ниже жёлтой плоскости уйдёт: стол, земля, подставка."
             }
         }
     }
@@ -59,7 +59,7 @@ import simd
             let span = CGFloat(max(0.05, mesh.size))
             let plane = SCNPlane(width: span * 1.4, height: span * 1.4)
             let material = SCNMaterial()
-            material.diffuse.contents = UIColor.systemGreen.withAlphaComponent(0.28)
+            material.diffuse.contents = UIColor(Theme.fill).withAlphaComponent(0.40)
             material.isDoubleSided = true
             material.lightingModel = .constant
             material.writesToDepthBuffer = false
@@ -355,10 +355,10 @@ struct MeshEditorView: View {
                         .buttonStyle(.pressScale)
                 }
             case .cut:
-                Slider(value: $cut, in: 0...0.6).tint(Theme.success).accessibilityLabel("Высота среза")
+                Slider(value: $cut, in: 0...0.6).tint(Theme.fill).accessibilityLabel("Высота среза")
                 Button { model.applyCut(cut); cut = 0 } label: { chip("Срезать всё ниже плоскости", icon: "scissors") }
                     .buttonStyle(.pressScale)
-                    .disabled(cut <= 0).opacity(cut <= 0 ? 0.5 : 1)
+                    .disabled(cut <= 0).opacity(cut <= 0 ? 0.65 : 1)
             case .look:
                 EmptyView()
             }
@@ -382,7 +382,7 @@ struct MeshEditorView: View {
                     .buttonStyle(.pressScale)
                 Button { model.undo() } label: { chip("Отменить", icon: "arrow.uturn.backward") }
                     .buttonStyle(.pressScale)
-                    .disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.5)
+                    .disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.65)
             }
         }
         .padding(16)
@@ -395,7 +395,7 @@ struct MeshEditorView: View {
         Label(text.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func save() {

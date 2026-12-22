@@ -663,7 +663,7 @@ private struct NikaHintCard: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(NikaInk.text3)
                     .frame(width: 20, height: 20)
-                    .background(NikaInk.panel2, in: MaketPlate())
+                    .quietPlate()
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }

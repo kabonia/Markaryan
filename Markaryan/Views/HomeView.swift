@@ -346,7 +346,7 @@ struct HomeView: View {
                         Text("2 этажа · 19 комнат · 432 м² · смета 31,4 млн ₽").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "cube.fill").font(.headline).foregroundStyle(Theme.ink)
+                    Image(systemName: "cube.fill").font(.headline).foregroundStyle(Theme.paperInk)
                         .frame(width: 46, height: 46).background(.white, in: MaketPlate())
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
@@ -771,7 +771,7 @@ struct HomeToolRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted.opacity(0.55))
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -954,7 +954,7 @@ struct HomeProjectCard: View {
                     Text("Бюджет \(CalculationEngine.money(planned))").font(.footnote).foregroundStyle(.white.opacity(0.75))
                     Spacer()
                     Text("потрачено \(CalculationEngine.money(actual))").font(.footnote.weight(actual > planned ? .bold : .regular))
-                        .foregroundStyle(actual > planned ? Color(red: 1, green: 0.78, blue: 0.78) : .white.opacity(0.75))
+                        .foregroundStyle(actual > planned ? Theme.sceneDanger : .white.opacity(0.75))
                 }
             }
         }
@@ -1421,7 +1421,7 @@ struct ProjectBudgetTrackerView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text("План"); Spacer(); Text(CalculationEngine.money(store.budgetPlanned)).monospacedDigit() }
                     HStack { Text("Потрачено"); Spacer(); Text(CalculationEngine.money(store.budgetActual)).monospacedDigit().foregroundStyle(Theme.orange) }
-                    if store.budgetPlanned > 0 { ProgressView(value: min(store.budgetActual, store.budgetPlanned), total: store.budgetPlanned).tint(remaining < 0 ? Theme.danger : Theme.orange) }
+                    if store.budgetPlanned > 0 { MaketRuler(progress: store.budgetActual / store.budgetPlanned, over: remaining < 0, height: 14) }
                     HStack {
                         Text(remaining < 0 ? "Перерасход" : "Остаток").fontWeight(.semibold)
                         Spacer()

@@ -49,7 +49,7 @@ struct FloorPlanCanvas: View {
             }
             // AI zones
             if let proposal {
-                let zoneColors: [Color] = [.orange, .blue, .green, .purple, .pink, .teal]
+                let zoneColors = [IconPalette.orange, .blue, .green, .violet, .pink, .teal].map(\.deep)
                 for (index, zone) in proposal.zones.enumerated() {
                     let rect = CGRect(origin: pt(zone.x - zone.width / 2, zone.y - zone.depth / 2), size: CGSize(width: CGFloat(zone.width) * scale, height: CGFloat(zone.depth) * scale))
                     let color = zoneColors[index % zoneColors.count]
@@ -192,7 +192,7 @@ enum FurnitureStyle {
         case "mirror", "towel", "accessory": return Color(red: 0.78, green: 0.80, blue: 0.82)
         case "pendant", "sconce", "floorlamp", "hiddenlight", "light": return Color(red: 0.95, green: 0.82, blue: 0.45)
         case "sofa": return Color(red: 0.55, green: 0.66, blue: 0.62)
-        case "bed": return Color(red: 0.72, green: 0.66, blue: 0.80)
+        case "bed": return Color(red: 0.76, green: 0.74, blue: 0.70)
         case "table", "desk": return Color(red: 0.80, green: 0.66, blue: 0.48)
         case "chair": return Color(red: 0.86, green: 0.76, blue: 0.62)
         case "storage": return Color(red: 0.70, green: 0.62, blue: 0.55)

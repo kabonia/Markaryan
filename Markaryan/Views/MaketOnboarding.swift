@@ -194,7 +194,7 @@ struct MaketOnboardingView: View {
                                 Text(item.title.tr).font(.subheadline.weight(.semibold))
                                     .foregroundStyle(item == stage ? Theme.onSelectedChip : Theme.ink)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(item == stage ? Theme.selectedChip : Theme.panelRaised, in: MaketPlate())
+                                    .background { MaketChoicePlate(selected: item == stage) }
                             }
                             .buttonStyle(.plain)
                         }
@@ -239,7 +239,7 @@ struct MaketOnboardingView: View {
                             Text(Self.floors[index].name.tr).font(.footnote.weight(.semibold))
                                 .foregroundStyle(index == floor ? Theme.onSelectedChip : Theme.ink)
                                 .padding(.horizontal, 10).padding(.vertical, 7)
-                                .background(index == floor ? Theme.selectedChip : Theme.panelRaised, in: MaketPlate())
+                                .background { MaketChoicePlate(selected: index == floor) }
                         }
                         .buttonStyle(.plain)
                     }

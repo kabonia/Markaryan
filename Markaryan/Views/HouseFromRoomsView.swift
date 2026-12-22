@@ -1027,7 +1027,7 @@ private struct HouseAssemblyCanvas: View {
             var line = Path()
             line.move(to: fit.view(span.0))
             line.addLine(to: fit.view(span.1))
-            context.stroke(line, with: .color(Theme.fill), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            context.stroke(line, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 4, lineCap: .round))
         }
         for point in model.report.doorPoints {
             let c = fit.view(point)
@@ -1151,7 +1151,7 @@ private struct HouseRoomsFacadeStep: View {
             Text((model.progress.scanID == scan.id ? "Совмещён" : "Совместить").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
         }
         .padding(12)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var roomsCard: some View {

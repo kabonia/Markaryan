@@ -197,7 +197,7 @@ struct RenderWalkView: View {
         .overlay {
             if let exporting {
                 VStack(spacing: 14) {
-                    ProgressView(value: exporting).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: exporting).environment(\.colorScheme, .dark).frame(width: 220)
                     Text("Снимаем видео прогулки…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
                     Button { Haptics.tap(); exportTask?.cancel() } label: {
                         Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
@@ -521,7 +521,7 @@ struct PhotoTourScreen: View {
             }
             if let exporting {
                 VStack(spacing: 14) {
-                    ProgressView(value: exporting).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: exporting).environment(\.colorScheme, .dark).frame(width: 220)
                     Text("Снимаем видео…".tr + " \(Int(exporting * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
                     Text("Снимает сам iPhone — бесплатно. Не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                         .multilineTextAlignment(.center).padding(.horizontal, 30)

@@ -1041,7 +1041,7 @@ extension ProStudioView {
             Text(brushText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.brush = false } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate())
+                    .frame(width: 26, height: 26).quietPlate()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
@@ -1058,7 +1058,7 @@ extension ProStudioView {
             Text(measureCapsuleText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.tool = .select } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate())
+                    .frame(width: 26, height: 26).quietPlate()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
@@ -1382,7 +1382,7 @@ extension ProStudioView {
                     StudioTabRow(items: tabItems, selected: selectedTabID) { selectTab($0) }
                     Button { Haptics.tap(); collapseSheet() } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 32, height: 32).background(Theme.panelRaised, in: MaketPlate())
+                            .frame(width: 32, height: 32).quietPlate()
                             .tapArea(6)
                     }
                     .buttonStyle(.plain)
@@ -3794,7 +3794,6 @@ extension ProStudioView {
 
     private func chip(_ title: String, icon: String? = nil, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
         let ink: Color = on ? Theme.onAccent : (danger ? Theme.danger : Theme.ink)
-        let back: AnyShapeStyle = on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised)
         return Button { Haptics.tap(); action() } label: {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
@@ -3803,7 +3802,7 @@ extension ProStudioView {
             .foregroundStyle(ink)
             .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
             .frame(maxWidth: fill ? .infinity : nil)
-            .background(back, in: MaketPlate())
+            .background { MaketChoicePlate(selected: on) }
         }
         .buttonStyle(.plain)
     }
@@ -3831,7 +3830,7 @@ extension ProStudioView {
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 70, height: 66)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -4152,7 +4151,7 @@ struct StudioLabelsOverlay: View {
                 if let label = labels.measure {
                     Text(label.text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.92), in: MaketPlate())
+                        .background(Theme.panel, in: MaketPlate())
                         .shadow(color: Theme.raisedShadow, radius: 8, y: 4)
                         .fixedSize()
                         .position(label.point)

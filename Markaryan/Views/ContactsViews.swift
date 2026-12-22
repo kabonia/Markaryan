@@ -536,7 +536,6 @@ struct CallRecapSheet: View {
             }
         }
         .tint(Theme.accent)
-        .preferredColorScheme(.light)
     }
 
     private func skip() {

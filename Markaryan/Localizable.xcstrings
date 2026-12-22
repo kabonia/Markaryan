@@ -315226,6 +315226,29 @@
         }
       }
     },
+    "Двигайте ползунок — всё ниже жёлтой плоскости уйдёт: стол, земля, подставка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the slider — everything below the yellow plane goes: table, ground, stand."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve el control: todo lo que quede bajo el plano amarillo se quitará (mesa, suelo, soporte)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动滑块——黄色平面以下的部分（桌子、地面、底座）都会被移除。"
+          }
+        }
+      }
+    },
     "камерой, 2 минуты": {
       "extractionState": "manual",
       "localizations": {

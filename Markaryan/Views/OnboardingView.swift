@@ -384,7 +384,7 @@ struct OnboardingView: View {
                     }
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Theme.panelRaised, in: MaketPlate())
+                    .quietPlate()
                 }
                 .disabled(store.regionDetecting)
             }
@@ -900,7 +900,7 @@ private struct OnboardingDesignVisual: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: night > 0.5 ? "moon.stars.fill" : "sun.max.fill")
-                    .foregroundStyle(night > 0.5 ? Theme.sky : Color.orange)
+                    .foregroundStyle(night > 0.5 ? Theme.sky : Theme.warning)
                     .contentTransition(.symbolEffect(.replace))
                 Text("Свет").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
@@ -964,7 +964,7 @@ private struct OnboardingPlanSketch: View {
     }
 }
 
-/// Финал: изумрудный круг наполняется, рисуется белая галочка, вокруг — салют из цветных искр.
+/// Финал: жёлтый круг наполняется, рисуется чёрная галочка, вокруг — салют из цветных искр.
 struct OnboardingSuccessBurst: View {
     let reduceMotion: Bool
     @State private var start = Date()
@@ -988,7 +988,7 @@ struct OnboardingSuccessBurst: View {
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)
                     var path = Path(); path.move(to: a); path.addLine(to: b); path.addLine(to: e)
-                    ctx.stroke(path.trimmedPath(from: 0, to: check), with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path.trimmedPath(from: 0, to: check), with: .color(Theme.onAccent), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                 }
                 // Салют: искры летят из круга и гаснут.
                 let burst = t - 0.8

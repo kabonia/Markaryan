@@ -341,7 +341,7 @@ struct RemarkDetailView: View {
         if let remark {
             content(remark)
         } else {
-            Text("Замечание удалено").foregroundStyle(Theme.muted)
+            MaketEmptyState(symbol: "trash", title: "Замечание удалено", page: true)
         }
     }
 
@@ -569,7 +569,7 @@ struct DailyReportView: View {
     private var report: DailyReport? { store.objectWorks.reports.first { $0.id == reportID } }
 
     var body: some View {
-        if let report { content(report) } else { Text("Отчёт удалён").foregroundStyle(Theme.muted) }
+        if let report { content(report) } else { MaketEmptyState(symbol: "trash", title: "Отчёт удалён", page: true) }
     }
 
     private func content(_ report: DailyReport) -> some View {
@@ -941,7 +941,7 @@ struct AcceptanceActView: View {
     }
 
     var body: some View {
-        if let act { content(act) } else { Text("Акт удалён").foregroundStyle(Theme.muted) }
+        if let act { content(act) } else { MaketEmptyState(symbol: "trash", title: "Акт удалён", page: true) }
     }
 
     private func content(_ act: RoomAcceptanceAct) -> some View {

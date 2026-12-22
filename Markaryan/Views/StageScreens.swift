@@ -709,8 +709,8 @@ struct MaketCameraView: View {
         HStack(spacing: 14) {
             Text(verbatim: "\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
                 .frame(width: 30, height: 30).background(Theme.panelRaised, in: MaketPlate())
-            Image(systemName: symbol).font(.headline).foregroundStyle(Color.white)
-                .frame(width: 40, height: 40).background(Theme.faint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.ink)
+                .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(title).font(.headline).foregroundStyle(Theme.ink)
             Spacer()
             if toggle {

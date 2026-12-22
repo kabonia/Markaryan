@@ -36,9 +36,9 @@ struct DocEstimateHubView: View {
                             Text("Начать").font(.subheadline.weight(.bold))
                             Image(systemName: "arrow.right").font(.footnote.weight(.bold))
                         }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.white, in: MaketPlate())
+                        .background(Theme.fill, in: MaketPlate())
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,7 +256,7 @@ struct DocEstimateNewView: View {
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text("Например: дом 10×12 из газобетона D500 300 мм, лента 400×1200 B25, перекрытие монолит 200 мм, кровля металлочерепица… Или просто список наименований с объёмами.")
-                                .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
+                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
                         }
                     }
 

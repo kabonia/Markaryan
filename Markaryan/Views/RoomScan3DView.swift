@@ -330,7 +330,7 @@ enum RoomScan3DScene {
     private func highlight() {
         for item in model.items {
             guard let material = root.childNode(withName: "item-\(item.id)", recursively: false)?.geometry?.firstMaterial else { continue }
-            material.multiply.contents = item.id == picked ? UIColor(red: 0.62, green: 1, blue: 0.82, alpha: 1) : UIColor.white
+            material.multiply.contents = item.id == picked ? UIColor(red: 1, green: 0.86, blue: 0.42, alpha: 1) : UIColor.white
         }
     }
 

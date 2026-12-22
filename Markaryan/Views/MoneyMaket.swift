@@ -113,7 +113,7 @@ struct PaymentDetailView: View {
     private var stage: PaymentStage? { store.paymentStages.first { $0.id == stageID } }
 
     var body: some View {
-        if let stage { content(stage) } else { Text("Этап удалён").foregroundStyle(Theme.muted) }
+        if let stage { content(stage) } else { MaketEmptyState(symbol: "trash", title: "Этап удалён", page: true) }
     }
 
     private func content(_ stage: PaymentStage) -> some View {

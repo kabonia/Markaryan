@@ -61,7 +61,7 @@ struct VoiceSkillsView: View {
         HStack(spacing: 16) {
             VoiceOrb(size: 72)
                 .frame(width: 84, height: 84)
-                .background(Circle().fill(Color.white.opacity(0.9)).frame(width: 84, height: 84))
+                .background(Circle().fill(Color.white.opacity(0.10)).frame(width: 84, height: 84))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Скажите — и всё сделаю")
                     .font(.title3.weight(.heavy))

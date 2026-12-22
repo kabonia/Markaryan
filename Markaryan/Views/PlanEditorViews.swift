@@ -449,7 +449,7 @@ struct FurnitureEditorView: View {
                 barTile("Отделка", icon: "paintbrush") { showFinishes = true }
                 barTile("Прогулка", icon: "figure.walk") { openWalk() }
                 barTile("Отменить", icon: "arrow.uturn.backward") { undo() }
-                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
+                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.65 : 1)
             }
             .padding(6)
             .glassCard(radius: 20)
@@ -553,7 +553,7 @@ struct FurnitureEditorView: View {
             }
         }
         .padding(.horizontal, 26).padding(.vertical, 22)
-        .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.glassShadow, radius: 18, y: 10)
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.18))
@@ -613,6 +613,7 @@ struct FurnitureEditorView: View {
             }
             .padding(20)
         }
+        .screenBackground()
         .navigationTitle("По фото").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { found = nil } } }
     }
@@ -914,7 +915,7 @@ struct FurnitureEditorView: View {
                         ForEach(["Убрать предмет", "Другой диван", "Кресло", "Растение", "Торшер", "Ковёр", "Картина", "Шкаф"], id: \.self) { option in
                             Button { editText = option.tr } label: {
                                 Text(option.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.panelRaised, in: MaketPlate())
+                                    .padding(.horizontal, 12).padding(.vertical, 8).quietPlate()
                             }
                             .buttonStyle(.plain)
                         }
@@ -942,6 +943,7 @@ struct FurnitureEditorView: View {
             }
             .padding(20)
         }
+        .screenBackground()
         .navigationTitle("Изменить на рендере").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { renderEdit = false } } }
     }
@@ -1166,7 +1168,7 @@ struct FurnitureEditorView: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : Theme.stroke, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -1180,7 +1182,7 @@ struct FurnitureEditorView: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : Theme.stroke, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -1260,7 +1262,7 @@ struct FurnitureEditorView: View {
                 Button { openWalk() } label: { ToolTileLabel(title: "Прогулка", icon: "figure.walk") }
                 Button { undo() } label: { ToolTileLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .disabled(history.isEmpty)
-                    .opacity(history.isEmpty ? 0.45 : 1)
+                    .opacity(history.isEmpty ? 0.65 : 1)
             }
             .buttonStyle(PremiumPressStyle())
             Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline)
@@ -1345,7 +1347,7 @@ struct FurnitureEditorView: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1373,7 +1375,7 @@ struct FurnitureEditorView: View {
             HStack(spacing: 8) {
                 Button { change { furniture[selected].color = nil } } label: {
                     Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
-                        .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : .clear, lineWidth: 2)).tapArea(7)
+                        .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : Theme.stroke, lineWidth: 2)).tapArea(7)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
                 ForEach(Self.colors, id: \.0) { hex, name in
@@ -1437,7 +1439,7 @@ struct FurnitureEditorView: View {
             }
             .foregroundStyle(ink)
             .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 2)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

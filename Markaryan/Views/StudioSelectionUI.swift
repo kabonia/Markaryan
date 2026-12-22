@@ -365,7 +365,7 @@ struct StudioObjectSheet: View {
                 Spacer(minLength: 8)
                 Button { closeSheet() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 36, height: 36).quietPlate()
                         .tapArea(4)
                 }
                 .buttonStyle(.plain)
@@ -565,7 +565,7 @@ struct StudioObjectSheet: View {
                 .foregroundStyle(keep ? Theme.accentDeep : Theme.inkSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(keep ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Color.clear, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Theme.stroke, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -597,7 +597,7 @@ private struct StudioObjectChipLabel: View {
         .foregroundStyle(on ? Theme.onAccent : Theme.ink)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(on ? Theme.fill : Theme.panelRaised, in: MaketPlate())
+        .background { MaketChoicePlate(selected: on) }
         .contentShape(MaketPlate())
         .tapArea(5, .vertical)
     }
@@ -680,7 +680,7 @@ private struct StudioNumberCell: View {
             }
             .frame(height: 44)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Theme.accent : Color.clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Theme.accent : Theme.stroke, lineWidth: focused ? 2 : 1))
         }
         .onAppear { text = value }
         .onChange(of: value) { _, fresh in if !focused { text = fresh } }
@@ -824,7 +824,7 @@ private struct StudioObjectLook: View {
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+            .background { MaketChoicePlate(selected: on) }
         }
         .buttonStyle(.pressScale)
         .accessibilityAddTraits(on ? .isSelected : [])

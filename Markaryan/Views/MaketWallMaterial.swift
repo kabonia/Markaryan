@@ -488,7 +488,7 @@ struct WallMaterialApplySheet: View {
                         if exists { Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent) }
                     }
                     .padding(12)
-                    .background((exists ? Theme.accent.opacity(0.1) : Theme.panelRaised), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background((exists ? Theme.accentTint : Theme.panelRaised), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 Text("Цена — ориентир, поправьте под свой магазин. Повторное добавление этой стены заменит прежнее, а не задвоит.")
                     .font(.footnote).foregroundStyle(Theme.muted)

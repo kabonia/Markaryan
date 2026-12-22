@@ -542,7 +542,7 @@ struct FeatureGuideCard: View {
                     }
                     if let tip = intro.tip {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(IconPalette.amber.deep).frame(width: 34)
+                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(Theme.pick).frame(width: 34)
                             Text(tip.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
