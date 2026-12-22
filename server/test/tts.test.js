@@ -1,7 +1,7 @@
 // Озвучка помощника: проверка запроса, кэш на диске (ключ — и от того, чей голос; уборка давних фраз), порядок
 // голосов (модели OpenRouter по очереди → Yandex SpeechKit), запасной голос не подменяет голос помощника, голос
 // разговора (prefer) — первый, быстрая осечка — ещё попытка тем же голосом, страховка скорости (медленная модель —
-// рядом следующая), разбор потока SpeechKit. Сеть подменена.
+// рядом следующая), один голос навсегда (lock), разбор потока SpeechKit. Сеть подменена.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -297,7 +297,7 @@ test('ключ OpenRouter не подошёл — остальные модел�
   assert.deepEqual(calls[1].body.hints, [{ voice: 'filipp' }, { speed: 1 }]);
 });
 
-test('все провайдеры упали или нет голоса для языка — ошибка (приложение говорит голосом iPhone)', async () => {
+test('все провайдеры упали или нет голоса для языка — ошибка (приложение покажет ответ текстом)', async () => {
   calls.length = 0;
   script = (call) => (call.url.includes('openrouter.ai') ? jsonError(500, 'down') : jsonError(500, 'down'));
   await assert.rejects(tts.speak(tts.normalize({ text: 'Hola, listo', language: 'es' })), (e) => e.status >= 500);
@@ -307,6 +307,44 @@ test('все провайдеры упали или нет голоса для �
   script = () => audio(Buffer.alloc(10));
   config.tts.providers = ['openrouter'];
   try { await assert.rejects(tts.speak(tts.normalize({ text: 'Пусто' })), (e) => e.status === 502); } finally { config.tts.providers = ['openrouter', 'yandex']; }
+});
+
+test('один голос (lock): только голос помощника — ни запасной модели, ни SpeechKit, ни голоса разговора', async () => {
+  const input = tts.normalize({ text: 'Голос не меняется никогда.', voice: 'female', lock: true, prefer: tts.voiceTag('yandex:alena') });
+  assert.equal(input.lock, true);
+  assert.equal(tts.normalize({ text: 'Без замка.', lock: 'yes' }).lock, undefined, 'только true');
+  assert.deepEqual(tts.voices(input).map((v) => v.id), ['openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc']);
+  // Голос помощника отвечает медленно — рядом никого не запускаем, ждём его.
+  calls.length = 0;
+  script = () => new Promise((resolve) => setTimeout(() => resolve(audio(MP3(11))), config.tts.hedgeMs + 200));
+  const slow = await tts.speak(input);
+  assert.equal(slow.fallback, false);
+  assert.equal(slow.voice, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc');
+  assert.deepEqual(calls.map((c) => c.body.model), ['elevenlabs/eleven-v3-conversational']);
+  // Голос помощника упал — ещё попытка им же (даже если сбоил только что), запасных нет: ошибка.
+  calls.length = 0;
+  script = () => jsonError(503, 'down');
+  await assert.rejects(tts.speak({ ...input, text: 'Совсем новая фраза без запасных.' }), (e) => e.status >= 500);
+  assert.deepEqual(calls.map((c) => c.body.model), ['elevenlabs/eleven-v3-conversational', 'elevenlabs/eleven-v3-conversational']);
+  assert.ok(calls.every((c) => c.url.includes('openrouter.ai')), 'SpeechKit не зовём');
+  // Готовая фраза голоса помощника — из кэша, как обычно.
+  assert.deepEqual(tts.cachedVoice(input).audio, MP3(11));
+});
+
+test('одна фраза сразу от новой (lock) и старой сборки: у старой — запасной голос, у новой — отказ, друг другу не мешают', async () => {
+  const main = (call) => (call.body.model?.startsWith('elevenlabs/') ? jsonError(503, 'down') : audio(MP3(12)));
+  for (const [text, lockFirst] of [['Одна фраза, новая сборка первой.', true], ['Одна фраза, старая сборка первой.', false]]) {
+    script = main;
+    const old = tts.normalize({ text }), locked = tts.normalize({ text, lock: true });
+    const ask = (input) => tts.speak(input).then((r) => r, (error) => ({ error }));
+    const jobs = lockFirst ? [ask(locked), ask(old)] : [ask(old), ask(locked)];
+    const [a, b] = await Promise.all(jobs);
+    const [forLocked, forOld] = lockFirst ? [a, b] : [b, a];
+    assert.equal(forOld.error, undefined, 'старая сборка слышит запасной голос');
+    assert.equal(forOld.fallback, true);
+    assert.deepEqual(forOld.audio, MP3(12));
+    assert.ok(forLocked.error?.status >= 500, 'новой запасной голос не отдаём — она покажет текст');
+  }
 });
 
 test('поток SpeechKit: строки, склеенные объекты, переносы внутри, ошибка посреди потока', () => {
