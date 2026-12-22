@@ -31,6 +31,18 @@ extension AppStore {
     /// Замечания, которые человек сам отметил на приёмке этой комнаты.
     func roomRemarks(_ planID: UUID) -> [Remark] { objectWorks.remarks.filter { $0.roomID == planID } }
 
+    /// Где на макете стоят номера незакрытых замечаний: у стены с фото «было». Стена неизвестна — номера на макете нет
+    /// (в списке замечание есть): в случайный угол не ставим.
+    func roomPins(_ plan: FloorPlan) -> [(remark: Remark, at: PlanPoint)] {
+        let walls = RoomWalls.list(plan)
+        var byWall: [Int: [Remark]] = [:]
+        for remark in roomRemarks(plan.id) where !remark.isClosed {
+            guard let photo = remark.beforePhoto, let wall = projectPhotos.first(where: { $0.id == photo })?.wall, walls.indices.contains(wall) else { continue }
+            byWall[wall, default: []].append(remark)
+        }
+        return byWall.sorted { $0.key < $1.key }.flatMap { wall, remarks in zip(remarks, walls[wall].pins(remarks.count)).map { (remark: $0, at: $1) } }
+    }
+
     /// Последний акт приёмки комнаты, под которым есть хоть одна подпись: пустой черновик приложение заводило само.
     func roomAct(_ planID: UUID) -> RoomAcceptanceAct? {
         objectWorks.acts.filter { $0.roomID == planID && ($0.ownerSignature != nil || $0.executorSignature != nil) }.max { $0.date < $1.date }
@@ -92,6 +104,22 @@ extension AppStore {
         return ApartmentSummary(apartment) { roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals()) }
     }
 
+    // MARK: Картинки
+
+    /// Картинка варианта дизайна: первый рендер, а если ИИ рисовал неточно — точный вид из 3D. nil — рендеров ещё нет.
+    func designPicture(_ proposal: DesignProposal) -> URL? {
+        guard let saved = proposal.presentation else { return nil }
+        let ordered = saved.pictures.filter { !$0.isExact } + saved.pictures.filter(\.isExact)
+        return ordered.lazy.compactMap { self.presentationFile(saved, $0.file) }.first
+    }
+
+    /// Какой комната станет — для крупной карточки, плитки и «Как станет»: картинка выбранного варианта, без неё —
+    /// последняя примерка отделки. nil — показываем макет.
+    func roomPicture(_ plan: FloorPlan) -> URL? {
+        if let url = plan.chosenProposal.flatMap({ designPicture($0) }) { return url }
+        return UserDataPaths.paths(.roomLook, key: plan.id.uuidString).first.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
     // MARK: Варианты дизайна
 
     /// Выбрать вариант дизайна комнаты: с этого момента его берут прогулка, 360°, ролик, студия, чертежи и смета.
@@ -109,6 +137,7 @@ extension AppStore {
         guard let before = planInAnyObject(planID) else { return false }
         var plan = before
         guard let removed = plan.removeProposal(proposalID) else { return false }
+        RoomRenderJobs.shared.stop(proposalID)
         updatePlanInAnyObject(plan)
         DataDeletionCenter.purge(design: removed, before: before, after: plan, projectName: objectName(activeProjectID))
         return true

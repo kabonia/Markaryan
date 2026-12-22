@@ -66,6 +66,9 @@ import UIKit
         return true
     }
 
+    /// Вариант удаляют — остальные кадры не рисуем и не списываем.
+    func stop(_ proposalID: UUID) { if isRunning(proposalID) { LiveProgress.shared.cancel(Self.task(proposalID)) } }
+
     // MARK: Работа
 
     private struct Shot {
@@ -157,6 +160,12 @@ import UIKit
             LiveProgress.shared.finish(task, stage: "Рендеры не получились".tr, failed: true)
             if let error = errors.first(where: { ($0 as? ClaudeError)?.needsTopUp == true }) { HelperCenter.shared.failed(error) }
             return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
+        }
+
+        guard store.planInAnyObject(plan.id)?.proposals.contains(where: { $0.id == id }) == true else {
+            // Комнату или вариант удалили, пока рисовалось: показывать негде, а оплаченные картинки уже в «Моих файлах».
+            LiveProgress.shared.finish(task, stage: "Рендеры готовы — они в «Моих файлах»".tr)
+            return nil
         }
 
         // Новые кадры — на свои места, остальные ракурсы — какими были.

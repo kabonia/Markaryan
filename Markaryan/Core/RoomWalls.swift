@@ -64,6 +64,12 @@ struct RoomWall: Identifiable, Equatable {
         }
     }
 
+    /// Места для `count` номеров замечаний у этой стены: равномерно вдоль неё, в 35 см от стены внутри комнаты.
+    func pins(_ count: Int) -> [PlanPoint] {
+        guard count > 0 else { return [] }
+        return (1...count).map { point(length * Double($0) / Double(count + 1)) - outward * 0.35 }
+    }
+
     /// Стена за комнатой, если смотреть на повёрнутый макет (`turn` — радианы, x к y, как у `MaketProjection`): её рисуем
     /// целиком — с окнами и дверями; ближние — низкой кромкой, иначе они закрывают комнату.
     func isBack(turn: Double) -> Bool {
