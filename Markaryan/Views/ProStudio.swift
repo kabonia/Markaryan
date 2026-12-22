@@ -2298,7 +2298,7 @@ extension ProStudioView {
                     .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.62)))
                     .presentationCornerRadius(28)
                     .presentationDragIndicator(.visible)
-                    .presentationBackground(Color.white.opacity(0.94))
+                    .presentationBackground(Theme.panel)
                     .environment(\.colorScheme, .light)
                     .preferredColorScheme(.light)
             }

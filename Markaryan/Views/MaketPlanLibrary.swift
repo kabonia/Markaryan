@@ -727,7 +727,7 @@ struct PlanSaveWhereSheet: View {
                         TextField("Новый объект, например «Дача»", text: $newName)
                             .textFieldStyle(.plain)
                             .padding(.horizontal, 16).frame(height: 50)
-                            .background(Theme.panelRaised, in: MaketPlate())
+                            .fieldSurface()
                             .submitLabel(.done)
                             .onSubmit(createAndSave)
                         Button("Создать", action: createAndSave)
