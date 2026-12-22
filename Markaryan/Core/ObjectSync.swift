@@ -799,7 +799,7 @@ private struct AccessFarewell: Codable {
     func sayFarewell() async {
         guard !ScreenshotMode.active, let farewell = AccessFarewell.current else { return }
         do {
-            _ = try await ObjectSync.request("v1/objects/leave-all", method: "POST", body: [:], install: farewell.install)
+            _ = try await ObjectSync.request("v1/objects/leave-all", method: "POST", body: ["codes": farewell.codes], install: farewell.install)
         } catch let error as ObjectRefusal {
             guard error.refusal == .notSupported else { return }
             // Прежний сервер: закрыть каждый объект по его коду; ссылки доживут свой срок.
