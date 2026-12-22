@@ -500,7 +500,7 @@ struct MaketNotificationsView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                     }
                 }
-                section("Ждут вас", "со звуком", kinds: NotifyKind.allCases)
+                section("Ждут вас", "со звуком", kinds: NotifyKind.shown)
                 Text("Тихие часы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 HStack(spacing: 14) {
                     Image(systemName: "moon").font(.body).foregroundStyle(Theme.ink)
@@ -522,7 +522,7 @@ struct MaketNotificationsView: View {
         .navigationTitle(Text("Уведомления"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            for kind in NotifyKind.allCases { states[kind] = NotifyPrefs.isOn(kind) }
+            for kind in NotifyKind.shown { states[kind] = NotifyPrefs.isOn(kind) }
         }
         .task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()

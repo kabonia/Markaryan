@@ -28,8 +28,8 @@ enum AccountData {
         return total
     }
 
-    /// Архив: копия каждого объекта (её приложение открывает обратно), фото, видео, рендеры и прогулки обычными файлами → zip
-    /// средствами системы (NSFileCoordinator .forUploading). Что‑то не скопировалось — остальное всё равно в архиве, а `warning`
+    /// Архив: копия каждого объекта (её приложение открывает обратно), фото, видео, рендеры, прогулки и сметы в PDF обычными
+    /// файлами → zip средствами системы (NSFileCoordinator .forUploading). Что‑то не скопировалось — остальное всё равно в архиве, а `warning`
     /// говорит, чего в нём нет.
     @MainActor static func archive(_ store: AppStore) async throws -> (url: URL, warning: String?) {
         let fm = FileManager.default
@@ -43,10 +43,23 @@ enum AccountData {
             copies.append(AccountArchive.Item(source: copy.url, folder: .objects, title: object.displayName))
         }
         let lostObjects = lost
-        let items = copies + photos(store) + media()
+        let files = copies + photos(store) + media()
+        let estimates = DocEstimateCenter.shared.saved.compactMap { saved in
+            DocEstimateCenter.shared.result(saved.id).map { (title: saved.title, date: saved.date, result: $0) }
+        }
         let readme = AccountArchive.readme(app: Brand.name, objects: copies.count)
         return try await Task.detached(priority: .userInitiated) {
             var lostFiles = 0
+            // Сметы — теми же PDF, что уходят из «Отправить». Имя такого файла — по названию сметы, у двух одинаковых оно общее:
+            // каждый сразу переносим к себе.
+            let papers = root.appendingPathComponent("papers", isDirectory: true)
+            try fm.createDirectory(at: papers, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: papers) }
+            let items = files + estimates.compactMap { estimate -> AccountArchive.Item? in
+                let own = papers.appendingPathComponent(UUID().uuidString + ".pdf")
+                guard let made = DocEstimateExport.pdf(estimate.result), (try? fm.moveItem(at: made, to: own)) != nil else { lostFiles += 1; return nil }
+                return AccountArchive.Item(source: own, folder: .estimates, title: estimate.title, date: estimate.date)
+            }
             func copy(_ source: URL, to target: URL) {
                 // Файла уже нет (запись о фото пережила само фото) — терять нечего.
                 guard fm.fileExists(atPath: source.path) else { return }

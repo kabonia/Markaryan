@@ -4,12 +4,15 @@ import UserNotifications
 #endif
 
 // MARK: - Уведомления: что приходит, со звуком или без
-// В списке — только то, что приложение и правда присылает: выключенный вид не ставится вовсе. Тихие часы — одни на всё.
-// Проверка — Tests/FirstRun.
+// Переключатель в настройках — только у того, что приложение и правда присылает (`NotifyKind.shown`): выключили — не придёт.
+// Тихие часы — одни на всё. Ставит уведомление его раздел, звук и «включено ли» спрашивает здесь. Проверка — Tests/FirstRun.
 
-/// Вид уведомления. Имена `payments` и `deliveries` — прежние: сохранённые переключатели читаются.
+/// Вид уведомления, в порядке списка. `rawValue` — ключ сохранённого переключателя: имена не менять.
 enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
-    case payments, tasks, deliveries, ready
+    case payments, tasks, deliveries, acceptance, photoOfDay, crew, ready, nika
+
+    /// Что приложение уже присылает. Подключили новый вид (`NotifyPrefs.configure`) — добавьте его сюда.
+    static let shown: [NotifyKind] = [.payments, .tasks, .deliveries, .ready]
 
     var id: String { rawValue }
 
@@ -19,7 +22,11 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .payments: return "Платежи"
         case .tasks: return "Сроки задач"
         case .deliveries: return "Закупка"
-        case .ready: return "Готово: рендер, смета, макет"
+        case .acceptance: return "Приёмка"
+        case .photoOfDay: return "Фото дня"
+        case .crew: return "Сообщения мастеров"
+        case .ready: return "Готово у ИИ"
+        case .nika: return "Советы Ники"
         }
     }
 
@@ -28,7 +35,11 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .payments: return "за день до срока и в день"
         case .tasks: return "накануне срока, в 9:00"
         case .deliveries: return "в час, который вы выбрали в списке"
-        case .ready: return "когда ИИ закончил, а приложение свёрнуто"
+        case .acceptance: return "когда мастер закончил работу"
+        case .photoOfDay: return "в 19:00 — одним уведомлением"
+        case .crew: return "что сделали и что нужно от вас"
+        case .ready: return "рендер, смета, макет — когда приложение свёрнуто"
+        case .nika: return "не чаще раза в день"
         }
     }
 
@@ -37,12 +48,22 @@ enum NotifyKind: String, CaseIterable, Identifiable, Sendable {
         case .payments: return "banknote"
         case .tasks: return "checklist"
         case .deliveries: return "cart"
+        case .acceptance: return "checkmark.shield"
+        case .photoOfDay: return "photo.on.rectangle"
+        case .crew: return "bubble.left"
         case .ready: return "checkmark.circle"
+        case .nika: return "sparkles"
         }
     }
 
     /// Деньги и доставка не ждут: пробиваются через режим «Не беспокоить» iPhone, если человек это разрешил.
     var urgent: Bool { self == .payments || self == .deliveries }
+
+    /// Для сведения: приходит без звука в любое время.
+    var silent: Bool { self == .photoOfDay || self == .nika }
+
+    /// Переключатель не трогали. Советы — только если человек включил их сам.
+    var onAtFirst: Bool { self != .nika }
 }
 
 enum NotifyPrefs {
@@ -50,9 +71,8 @@ enum NotifyPrefs {
     static let quietFrom = 22
     static let quietTo = 8
 
-    /// Включён ли вид; переключатель не трогали — включён.
     static func isOn(_ kind: NotifyKind, defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: key(kind)) == nil || defaults.bool(forKey: key(kind))
+        defaults.object(forKey: key(kind)) == nil ? kind.onAtFirst : defaults.bool(forKey: key(kind))
     }
 
     static func set(_ kind: NotifyKind, _ on: Bool, defaults: UserDefaults = .standard) { defaults.set(on, forKey: key(kind)) }
@@ -70,7 +90,7 @@ enum NotifyPrefs {
 
     /// Прозвучит ли уведомление в этот час. Час напоминания о закупке человек выбрал сам — оно звучит всегда.
     static func sounds(_ kind: NotifyKind, at date: Date, quiet: Bool, calendar: Calendar = .current) -> Bool {
-        kind == .deliveries || !(quiet && isQuiet(date, calendar: calendar))
+        kind == .deliveries || !kind.silent && !(quiet && isQuiet(date, calendar: calendar))
     }
 
     private static func key(_ kind: NotifyKind) -> String { "notify." + kind.rawValue }

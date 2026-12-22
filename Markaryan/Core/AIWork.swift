@@ -18,7 +18,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Русский ключ (экран переводит `.tr`) — слово с кнопки.
+    /// Русский ключ (экран переводит `.tr`) — слово с плитки и с кнопки.
     var title: String {
         switch self {
         case .photoDesign: return "Дизайн по фото"
@@ -30,13 +30,13 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .walkVideo: return "Видеоролик прогулки"
         case .planPhoto: return "План по фото"
         case .roomSize: return "Размеры по фото"
-        case .houseOutside: return "Макет дома снаружи"
+        case .houseOutside: return "Дом снаружи"
         case .scanDetails: return "Детали комнаты по скану"
         case .smeta: return "Смета по документам"
         case .quoteCheck: return "Проверить смету мастера"
         case .materialPrices: return "Цены материалов"
-        case .receipt: return "Чек"
-        case .photoCount: return "Посчитать штуки по фото"
+        case .receipt: return "Снять чек"
+        case .photoCount: return "Посчитать штуки"
         case .defects: return "Замечания по фото"
         case .ownMaterial: return "Свой материал"
         case .picture: return "Картинка по описанию"
@@ -57,13 +57,13 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .walkVideo: return "цена по длине — покажем до съёмки"
         case .planPhoto: return "комнаты, стены, двери и окна с картинки"
         case .roomSize: return "длина, ширина и высота по снимку"
-        case .houseOutside: return "стены, окна, двери и крыша"
+        case .houseOutside: return "макет с размерами стен и крыши"
         case .scanDetails: return "плинтусы, трубы и розетки со снимков"
         case .smeta: return "цена по числу позиций — покажем до запуска"
         case .quoteCheck: return "каждая строка — с ценой рынка"
         case .materialPrices: return "до 25 позиций со ссылками"
         case .receipt: return "сумма и товары, если на чеке нет кода"
-        case .photoCount: return "сколько штук на снимке"
+        case .photoCount: return "по фото: сколько штук на снимке"
         case .defects: return "что исправить — с местом на снимке"
         case .ownMaterial: return "плитка или обои с вашего фото"
         case .picture: return "одна картинка по словам"
@@ -153,7 +153,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    /// Ключ задачи запроса («photodesign:…», «live360:…», «walk:…») → работа.
+    /// Ключ задачи запроса («photodesign:…», «live360:…», «quote:…») → работа.
     init?(requestKey: String?) {
         switch requestKey?.split(separator: ":", omittingEmptySubsequences: false).first.map(String.init) ?? "" {
         case "photodesign": self = .photoDesign
@@ -162,6 +162,11 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case "house", "house360", "housephotos": self = .house360
         case "walk": self = .walkVideo
         case "render", "design": self = .render
+        // Сохранённые результаты: у поиска цен внутри проверки сметы ключ проверки — в истории это одна работа.
+        case "quote": self = .quoteCheck
+        case "count": self = .photoCount
+        case "sizes": self = .roomSize
+        case "prices": self = .materialPrices
         default: return nil
         }
     }

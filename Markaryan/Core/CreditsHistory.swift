@@ -186,9 +186,9 @@ enum CreditHistory {
         case "chat": return "Вопрос ИИ"
         case "vision": return "Разбор фото"
         case "houseRoof": return "Крыша по фото"
-        case "photo3d": return "3D‑копия предмета"
+        case "photo3d": return "Предмет в 3D"
         case "enhance": return "Улучшение до 4K"
-        case "finish": return "Примерка отделки"
+        case "finish": return "Примерить отделку"
         default: return op.title.isEmpty ? "Функция ИИ" : op.title
         }
     }

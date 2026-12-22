@@ -1,8 +1,8 @@
 import Foundation
 
 // MARK: - Первый запуск: кому показать знакомство, что спросить и с чего советовать начать
-// Три экрана: ролик «Как это работает» → «Что у вас?» → «С чего начнём?» и город. Советуем только то, что на этом iPhone
-// работает: без датчика скана не предлагаем. Чистая логика (Tests/FirstRun); что умеет iPhone — FirstRun+Phone.swift.
+// Три экрана: ролик «Как это работает» → «Что у вас?» → «С чего начнём?» и город. Те же четыре способа — на пустом «Доме»: чего
+// этот iPhone не умеет, среди них нет. Чистая логика (Tests/FirstRun); что умеет iPhone — FirstRun+Phone.swift.
 
 enum FirstRun {
     /// Отметка прежних сборок — тот же ключ: кто проходил или пропустил любое знакомство, второй раз его не увидит.
@@ -11,6 +11,13 @@ enum FirstRun {
     /// Знакомство — только тем, кто открывает приложение впервые. `used` — в объектах уже что‑то есть (данные прежней сборки или
     /// из копии iCloud, а отметки нет).
     static func shows(done: Bool, used: Bool) -> Bool { !done && !used }
+
+    /// Подсказка у названия объекта вверху (русский ключ) и её отметка «уже видели».
+    static let movedHint = "Ваши объекты теперь здесь"
+    static let movedHintKey = "hint.objectsInHeader"
+
+    /// Один раз и только тем, кто пользовался прежней сборкой: новичку отметку ставит конец знакомства — для него ничего не переехало.
+    static func showsMovedHint(done: Bool, used: Bool, seen: Bool) -> Bool { !seen && (done || used) }
 
     enum Page: Int, CaseIterable, Sendable { case film, home, start }
 
@@ -82,84 +89,81 @@ enum FirstRun {
 
     /// Что умеет этот iPhone.
     struct Phone: Equatable, Sendable {
-        /// Датчик глубины: скан комнаты и дома камерой.
+        /// Датчик глубины: комнату и дом снимает сама камера.
         var scans: Bool
-        /// Видит пол камерой: контур комнаты можно обвести по углам.
+        /// Видит пол: контур комнаты можно обвести по углам.
         var tracks: Bool
     }
 
-    /// Первое дело. Имена — как у мест приложения (`AppSpot`).
+    /// Первое дело. Имена случаев — как у мест приложения (`AppPlace`).
     enum Way: String, CaseIterable, Identifiable, Sendable {
-        case scanRoom, outlineFloor, roomBySize, planPhoto, drawRoom, designPhoto, houseOutside, facade
+        case scanRoom, planPhoto, drawRoom, designPhoto, houseOutside, facade, roomBySize
 
         var id: String { rawValue }
 
+        /// Русские ключи (экран переводит `.tr`): название — то же, что в заголовке экрана за ним.
         var title: String {
             switch self {
             case .scanRoom: return "Скан комнаты"
-            case .outlineFloor: return "Обвести пол камерой"
-            case .roomBySize: return "По размерам"
             case .planPhoto: return "План по фото"
             case .drawRoom: return "Нарисовать комнату"
             case .designPhoto: return "Дизайн по фото"
-            case .houseOutside: return "Макет дома снаружи"
+            case .houseOutside: return "Дом снаружи"
             case .facade: return "Фасад дома"
+            case .roomBySize: return "По размерам"
             }
         }
 
-        var note: String {
+        /// Под названием. Скан на Pro и на обычном iPhone — разная работа руками, поэтому и слова разные.
+        func note(_ phone: Phone) -> String {
             switch self {
-            case .scanRoom: return "камерой · 2 минуты"
-            case .outlineFloor: return "отметьте углы — подойдёт любой iPhone"
-            case .roomBySize: return "длина, ширина и высота"
+            case .scanRoom: return phone.scans ? "камерой, 2 минуты" : "отметьте углы камерой"
             case .planPhoto: return "с бумаги или картинки"
             case .drawRoom: return "пальцем на плане"
             case .designPhoto: return "ваша комната в новом стиле"
             case .houseOutside: return "обойдите дом с камерой"
             case .facade: return "ваш дом с новой отделкой"
+            case .roomBySize: return "длина, ширина и высота"
             }
         }
 
-        /// Жёлтая кнопка, когда этот способ советуем.
+        /// Жёлтая кнопка, когда выбран этот способ.
         var button: String {
             switch self {
             case .scanRoom: return "Начать скан"
-            case .outlineFloor: return "Обвести пол"
-            case .roomBySize: return "Ввести размеры"
             case .planPhoto: return "Выбрать план"
             case .drawRoom: return "Нарисовать"
             case .designPhoto, .facade: return "Выбрать фото"
             case .houseOutside: return "Снять дом"
+            case .roomBySize: return "Ввести размеры"
             }
         }
 
-        /// Платная работа ИИ — её цена на строке; nil — бесплатно.
+        /// Платная работа ИИ — её цена на плитке; nil — бесплатно.
         var work: AIWork? {
             switch self {
             case .planPhoto: return .planPhoto
             case .designPhoto: return .photoDesign
             case .houseOutside: return .houseOutside
             case .facade: return .facade
-            case .scanRoom, .outlineFloor, .roomBySize, .drawRoom: return nil
+            case .scanRoom, .drawRoom, .roomBySize: return nil
             }
         }
 
         /// Нужна камера — разрешение спрашиваем после выбора, а не до.
-        var needsCamera: Bool { self == .scanRoom || self == .outlineFloor || self == .houseOutside }
+        var needsCamera: Bool { self == .scanRoom || self == .houseOutside }
     }
 
-    /// Что советовать на этом iPhone, когда нужна комната: лист «Добавить комнату», пустой «Дом», «Здесь нужна ваша комната».
-    static func advised(_ phone: Phone) -> Way { phone.scans ? .scanRoom : phone.tracks ? .outlineFloor : .roomBySize }
+    /// С чего начать, когда нужна комната. «Скан комнаты» — на любом iPhone: на Pro снимает датчик, на обычном сразу открывается
+    /// «обвести пол» по углам. Пола камера не видит (Mac, симулятор) — «По размерам».
+    static func advised(_ phone: Phone) -> Way { phone.tracks ? .scanRoom : .roomBySize }
 
-    /// Четыре строки «С чего начнём?»; первая — «Советуем». Того, что на этом iPhone не работает, в списке нет.
+    /// Четыре способа начать, первый советуем. Квартира и помещение — одинаково, у дома — ещё дом снаружи и фасад.
     static func ways(_ home: Home, phone: Phone) -> [Way] {
-        let first = advised(phone)
-        let second: [Way]
         switch home {
-        case .house: second = phone.scans ? [.houseOutside, .planPhoto, .facade] : [.planPhoto, .drawRoom, .facade]
-        case .apartment, .invited, .browse: second = first == .roomBySize ? [.planPhoto, .drawRoom, .designPhoto] : [.planPhoto, .roomBySize, .designPhoto]
+        case .house: return [advised(phone), .planPhoto, phone.scans ? .houseOutside : .drawRoom, .facade]
+        case .apartment, .invited, .browse: return [advised(phone), .planPhoto, .drawRoom, .designPhoto]
         }
-        return [first] + second
     }
 }
 

@@ -177,7 +177,7 @@ struct PackUnit: Identifiable, Equatable, Sendable {
         ("json", "Дизайн комнаты или план по фото", "paintpalette.fill"),
         ("imageEdit", "Рендер или дизайн по фото", "photo.fill"),
         ("vision", "Разбор фото: чек, размеры, штуки", "camera.viewfinder"),
-        ("houseScan", "Макет дома снаружи", "house.lodge.fill"),
+        ("houseScan", "Дом снаружи", "house.lodge.fill"),
         ("material", "Свой материал", "square.grid.3x3.fill"),
         ("helper", "Вопросы Нике", "bubble.left.fill"),
         ("chat", "Вопросы ИИ", "sparkles"),

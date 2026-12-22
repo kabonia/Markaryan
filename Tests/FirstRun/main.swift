@@ -14,18 +14,21 @@ check(FirstRun.shows(done: false, used: false), "новичку — показа
 check(!FirstRun.shows(done: true, used: false), "проходил прежнее знакомство — не показывать")
 check(!FirstRun.shows(done: false, used: true), "данные из копии iCloud, отметки нет — не показывать")
 let pro = FirstRun.Phone(scans: true, tracks: true), usual = FirstRun.Phone(scans: false, tracks: true), bare = FirstRun.Phone(scans: false, tracks: false)
-same(FirstRun.ways(.apartment, phone: pro), [.scanRoom, .planPhoto, .roomBySize, .designPhoto], "квартира, iPhone Pro")
-same(FirstRun.ways(.apartment, phone: usual), [.outlineFloor, .planPhoto, .roomBySize, .designPhoto], "квартира, обычный iPhone")
-same(FirstRun.ways(.apartment, phone: bare), [.roomBySize, .planPhoto, .drawRoom, .designPhoto], "квартира, без камеры для обмера")
-same(FirstRun.ways(.house, phone: pro), [.scanRoom, .houseOutside, .planPhoto, .facade], "дом, iPhone Pro")
-same(FirstRun.ways(.house, phone: usual), [.outlineFloor, .planPhoto, .drawRoom, .facade], "дом, обычный iPhone")
+same(FirstRun.ways(.apartment, phone: pro), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, iPhone Pro")
+same(FirstRun.ways(.apartment, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .designPhoto], "квартира, обычный iPhone: скан обводит пол")
+same(FirstRun.ways(.apartment, phone: bare), [.roomBySize, .planPhoto, .drawRoom, .designPhoto], "квартира, камера пола не видит")
+same(FirstRun.ways(.house, phone: pro), [.scanRoom, .planPhoto, .houseOutside, .facade], "дом, iPhone Pro")
+same(FirstRun.ways(.house, phone: usual), [.scanRoom, .planPhoto, .drawRoom, .facade], "дом, обычный iPhone")
 for home in FirstRun.Home.allCases { for phone in [pro, usual, bare] {
     let ways = FirstRun.ways(home, phone: phone)
     check(ways.count == 4 && Set(ways).count == 4 && ways[0] == FirstRun.advised(phone), "четыре разных способа, первый советуем: \(home) \(phone)")
-    check(phone.scans || !ways.contains(.scanRoom) && !ways.contains(.houseOutside), "без датчика скана не предлагаем")
-    check(phone.tracks || !ways.contains(.outlineFloor), "пол не видит — обвести не предлагаем")
+    check(phone.scans || !ways.contains(.houseOutside), "без датчика дом снаружи не снять")
+    check(phone.tracks || !ways.contains(where: \.needsCamera), "камера пола не видит — съёмку не предлагаем")
     check(ways[0].work == nil, "советуем бесплатное")
 } }
+check(FirstRun.Way.scanRoom.note(pro) != FirstRun.Way.scanRoom.note(usual), "на обычном iPhone скан — другая работа руками")
+check(FirstRun.showsMovedHint(done: true, used: false, seen: false) && FirstRun.showsMovedHint(done: false, used: true, seen: false), "пользовались прежней сборкой — подсказать, где объекты")
+check(!FirstRun.showsMovedHint(done: true, used: true, seen: true) && !FirstRun.showsMovedHint(done: false, used: false, seen: false), "второй раз и новичку — не показывать")
 same(FirstRun.Home.allCases.map(\.next), [.start, .start, .code, .example], "куда дальше")
 same(FirstRun.Home.allCases.map(\.kind), ["apartment", "house", nil, nil], "тип первого объекта")
 same(FirstRun.Home.allCases.map(\.goal), ["apartment", "house", nil, "browse"], "цель — прежними словами")
@@ -60,15 +63,18 @@ same(AppTour.steps[3].line, "Работы — кто и когда: график
 
 let defaults = UserDefaults(suiteName: "first-run-tests")!
 defaults.removePersistentDomain(forName: "first-run-tests")
-defaults.set(false, forKey: "notify.payments"); defaults.set(false, forKey: "notify.crew")
-check(!NotifyPrefs.isOn(.payments, defaults: defaults), "прежний переключатель читается")
-check([.tasks, .deliveries, .ready].allSatisfy { NotifyPrefs.isOn($0, defaults: defaults) }, "новые виды включены")
+defaults.set(false, forKey: "notify.payments"); defaults.set(false, forKey: "notify.crew"); defaults.set(true, forKey: "notify.photoOfDay")
+check(!NotifyPrefs.isOn(.payments, defaults: defaults) && !NotifyPrefs.isOn(.crew, defaults: defaults) && NotifyPrefs.isOn(.photoOfDay, defaults: defaults), "прежние переключатели читаются")
+same(NotifyKind.allCases.filter { ![.payments, .crew, .photoOfDay].contains($0) && !NotifyPrefs.isOn($0, defaults: defaults) }, [.nika], "остальное включено, советы — только по желанию")
 NotifyPrefs.set(.ready, false, defaults: defaults)
 check(!NotifyPrefs.isOn(.ready, defaults: defaults), "выключили")
+same(NotifyKind.allCases.map(\.title), ["Платежи", "Сроки задач", "Закупка", "Приёмка", "Фото дня", "Сообщения мастеров", "Готово у ИИ", "Советы Ники"], "имена и порядок списка")
+same(NotifyKind.allCases.filter(NotifyKind.shown.contains), NotifyKind.shown, "показываем в том же порядке")
 let night = at("2026-12-22T23:30:00Z"), morning = at("2026-12-22T07:59:00Z"), day = at("2026-12-22T09:00:00Z")
-for kind in [NotifyKind.payments, .tasks, .ready] {
+for kind in NotifyKind.allCases where kind != .deliveries {
     check(!NotifyPrefs.sounds(kind, at: night, quiet: true, calendar: utc) && !NotifyPrefs.sounds(kind, at: morning, quiet: true, calendar: utc), "ночью без звука: \(kind)")
-    check(NotifyPrefs.sounds(kind, at: day, quiet: true, calendar: utc) && NotifyPrefs.sounds(kind, at: night, quiet: false, calendar: utc), "днём и без тихих часов — со звуком: \(kind)")
+    let loud = ![.photoOfDay, .nika].contains(kind)
+    check(NotifyPrefs.sounds(kind, at: day, quiet: true, calendar: utc) == loud && NotifyPrefs.sounds(kind, at: night, quiet: false, calendar: utc) == loud, "днём и без тихих часов звучит всё, кроме сведений: \(kind)")
 }
 check(NotifyPrefs.sounds(.deliveries, at: night, quiet: true, calendar: utc), "час закупки человек выбрал сам")
 
@@ -106,7 +112,8 @@ same(AccountArchive.warning(objects: ["Дом"], files: 2), "Не скопиро
 for language in ["en", "es", "zh-Hans"] {
     AppLanguage.code = language
     for home in FirstRun.Home.allCases { _ = home.title.tr; _ = home.note.tr }
-    for way in FirstRun.Way.allCases { _ = way.title.tr; _ = way.note.tr; _ = way.button.tr }
+    for way in FirstRun.Way.allCases { _ = way.title.tr; _ = way.note(pro).tr; _ = way.note(usual).tr; _ = way.button.tr }
+    _ = FirstRun.movedHint.tr
     for step in AppTour.steps { _ = step.line }
     for kind in NotifyKind.allCases { _ = kind.title.tr; _ = kind.detail.tr }
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }

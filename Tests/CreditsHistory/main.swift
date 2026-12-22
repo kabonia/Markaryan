@@ -71,9 +71,11 @@ func spend(_ kind: String, feature: String? = nil, ref: String? = nil) -> Credit
     CreditOperation(id: UUID().uuidString, at: "2026-12-06T10:00:00.000Z", type: "spend", kind: kind, title: "Дизайн‑концепция", credits: 7, refunded: 0, net: 7, status: "done", ref: ref, feature: feature)
 }
 check(CreditHistory.title(spend("json", feature: "planPhoto")) == "План по фото", "feature from the server")
-check(CreditHistory.title(spend("vision", feature: "receipt")) == "Чек" && CreditHistory.title(spend("vision")) == "Разбор фото", "photo with and without a feature")
+check(CreditHistory.title(spend("vision", feature: "receipt")) == "Снять чек" && CreditHistory.title(spend("vision")) == "Разбор фото", "photo with and without a feature")
 check(CreditHistory.title(spend("json", feature: "новое")) == "Дизайн комнаты", "unknown feature → by kind")
-check(CreditHistory.title(spend("photo3d")) == "3D‑копия предмета" && CreditHistory.title(spend("нечто")) == "Дизайн‑концепция", "kinds without a word")
+check(CreditHistory.title(spend("priceEstimate", ref: "quote:7F:1a")) == "Проверить смету мастера" && CreditHistory.title(spend("priceEstimate", ref: "prices:7F:1a")) == "Цены материалов"
+      && CreditHistory.title(spend("vision", ref: "count:7F:1:0")) == "Посчитать штуки" && CreditHistory.title(spend("vision", ref: "sizes:7F")) == "Размеры по фото", "saved results: the word from the key")
+check(CreditHistory.title(spend("photo3d")) == "Предмет в 3D" && CreditHistory.title(spend("нечто")) == "Дизайн‑концепция", "kinds without a word")
 check(CreditHistory.target(spend("json", feature: "planPhoto")) == .tab(0) && CreditHistory.target(spend("vision", feature: "receipt")) == .tab(1)
       && CreditHistory.target(spend("vision", feature: "defects")) == .tab(3) && CreditHistory.target(spend("vision", feature: "photoCount")) == .none, "where the result is")
 let kitchen = AIPlace(title: "Кухня", planID: UUID())

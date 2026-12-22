@@ -361,6 +361,7 @@ struct LaunchGateView: View {
     @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
     /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
+    @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
     @State private var revealsLogo = false
@@ -373,13 +374,18 @@ struct LaunchGateView: View {
         onboardingCompleted = true
         onboardingVersion = Self.onboardingCurrent
     }
+    /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
+    private func greeted() {
+        movedHintSeen = true
+        finishOnboarding()
+    }
     /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
             .fullScreenCover(isPresented: Binding(get: { FirstRun.shows(done: onboardingCompleted, used: used) },
-                                                  set: { if !$0 { finishOnboarding() } })) {
-                MaketOnboardingView { finishOnboarding() }.environmentObject(store)
+                                                  set: { if !$0 { greeted() } })) {
+                MaketOnboardingView { greeted() }.environmentObject(store)
             }
             .onAppear { if onboardingVersion < Self.onboardingCurrent, !FirstRun.shows(done: onboardingCompleted, used: used) { finishOnboarding() } }
     }
