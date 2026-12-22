@@ -7,6 +7,8 @@ func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition
 func near(_ a: Double, _ b: Double, _ name: String, _ tolerance: Double = 0.001) { check(abs(a - b) <= tolerance, "\(name): \(a) ≠ \(b)") }
 
 let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+/// Счётчик сообщений о списке.
+final class Heard: @unchecked Sendable { var count = 0 }
 extension ShoppingItem {
     func touchedLater(than date: Date) -> Bool { max(needAt ?? .distantPast, markAt ?? .distantPast) > date }
 }
@@ -227,15 +229,15 @@ do {
     kept = io.load(key)!
     check(kept.item(mixer)!.needAt == at(2) && kept.item(mixer)!.markAt == at(1), "правка позиции отметку покупки не двигает")
     // Экран помнит список без отметок: повторное сохранение их не теряет и файл зря не пишет.
-    var heard = 0
-    let token = NotificationCenter.default.addObserver(forName: ShoppingListStore.changed, object: nil, queue: nil) { _ in heard += 1 }
+    let heard = Heard()
+    let token = NotificationCenter.default.addObserver(forName: ShoppingListStore.changed, object: nil, queue: nil) { _ in heard.count += 1 }
     mine.updatedAt = at(3)
     try! io.save(mine, now: at(3))
-    check(heard == 0 && io.load(key)!.item(mixer)!.markAt == at(1), "ничего не изменилось — не сохраняем и не отправляем")
+    check(heard.count == 0 && io.load(key)!.item(mixer)!.markAt == at(1), "ничего не изменилось — не сохраняем и не отправляем")
     let removed = mine.item(grout)!
     mine.remove(grout, now: at(4))
     try! io.save(mine, now: at(4))
-    check(heard == 1 && io.load(key)!.removed[removed.key] == at(4), "убранное запомнили")
+    check(heard.count == 1 && io.load(key)!.removed[removed.key] == at(4), "убранное запомнили")
     mine.restore(removed, at: 1, sources: [], now: at(5))
     try! io.save(mine, now: at(5))
     kept = io.load(key)!
@@ -282,12 +284,12 @@ do {
     // Он купил клей, она до обмена открыла список позже — отметка не пропала.
     his.edit(key, at: at(2)) { $0.setStatus(.bought, of: $0.items.first { $0.name == "Плиточный клей" }!.id, now: at(2)) }
     her.edit(key, at: at(3)) { $0.merge(bathLines, from: bathSource, automatic: true, now: at(3)) }
-    var heard = 0
-    let token = NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: nil) { _ in heard += 1 }
+    let heard = Heard()
+    let token = NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: nil) { _ in heard.count += 1 }
     sync(his, server, at: at(4)); sync(her, server, at: at(4)); sync(his, server, at: at(4))
     check(item(her, "Плиточный клей")?.isBought == true && her.io.progress(key)?.text == "куплено 1 из 3", "она видит, что клей куплен")
     check(Set(his.io.current(key)!.items.map(\.id)) == Set(her.io.current(key)!.items.map(\.id)) && her.io.current(key)!.items.count == 3, "списки сошлись, позиции не задвоились")
-    check(heard >= 1 && her.io.current(key)!.title == "Дом" && her.io.current(key)!.reminder == nil && his.io.current(key)!.reminder == at(500), "название и напоминание у каждого свои")
+    check(heard.count >= 1 && her.io.current(key)!.title == "Дом" && her.io.current(key)!.reminder == nil && his.io.current(key)!.reminder == at(500), "название и напоминание у каждого свои")
     // Одновременно: он купил смеситель, она поправила его цену и заметку — остаётся и то и другое.
     his.edit(key, at: at(10)) { list in
         list.setStatus(.bought, of: item(his, "Смеситель")!.id, now: at(10))
