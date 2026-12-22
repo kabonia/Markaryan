@@ -428,7 +428,7 @@ struct PaymentDetailView: View {
                             Text(act.room).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
-                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                     .padding(12)
                     .background((act.signedByBoth ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))

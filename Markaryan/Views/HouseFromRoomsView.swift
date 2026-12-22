@@ -1182,7 +1182,7 @@ private struct HouseRoomsFacadeStep: View {
                     Button { model.buildExterior() } label: {
                         Label("Повторить", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                     }
-                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.quiet)
                 }
             } else {
                 HStack(spacing: 10) { ProgressView(); Text("Строим фасад…").font(.subheadline).foregroundStyle(Theme.muted) }

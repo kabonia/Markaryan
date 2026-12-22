@@ -417,6 +417,7 @@ struct MarketEstimateView: View {
                 Label("Пересчитать по свежим ценам".tr, systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
             }
+            .buttonStyle(.quiet)
             .disabled(loading)
             // Пересчёт — платный, как и первый расчёт: цена до нажатия.
             PaidNote(kind: "priceEstimate25", items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal).count)

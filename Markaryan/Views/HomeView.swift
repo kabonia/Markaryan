@@ -548,7 +548,7 @@ struct HomeView: View {
             HStack(alignment: .lastTextBaseline) {
                 HomeSectionHeader(eyebrow: "Недавнее", title: "Мои расчёты")
                 Spacer()
-                NavigationLink("Все") { CalculationHistoryView() }.font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+                NavigationLink("Все") { CalculationHistoryView() }.font(.body.weight(.semibold)).buttonStyle(.quiet)
             }
             ForEach(store.calculations.prefix(2)) { item in
                 NavigationLink { SavedCalculationView(item: item) } label: {

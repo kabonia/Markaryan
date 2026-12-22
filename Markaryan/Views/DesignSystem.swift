@@ -1668,6 +1668,37 @@ extension ButtonStyle where Self == PressScaleStyle {
     static var pressScale: PressScaleStyle { PressScaleStyle() }
 }
 
+/// Тихое действие словом внутри карточки или у заголовка: «Изменить», «Повторить», «Все». Днём цвет действия — графит, как у
+/// обычного текста, и без плашки не видно, что слово нажимается. Размер надписи — снаружи: `.font(…).buttonStyle(.quiet)`.
+struct MaketQuietStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(content: configuration.label, pressed: configuration.isPressed)
+    }
+
+    private struct Face<Content: View>: View {
+        let content: Content
+        let pressed: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            content
+                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                .foregroundStyle(isEnabled ? Theme.ink : Theme.muted)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 36)
+                .quietPlate()
+                .tapArea(4, .vertical)
+                .scaleEffect(pressed ? 0.97 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.7), value: pressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == MaketQuietStyle {
+    /// `.buttonStyle(.quiet)` — тихое действие словом: светлая плашка с тонкой линией, 36 pt (зона касания 44).
+    static var quiet: MaketQuietStyle { MaketQuietStyle() }
+}
+
 /// Мерцание загрузки: светлая полоса пробегает только по непрозрачным частям содержимого. Без движения при
 /// «Уменьшении движения».
 struct ShimmerModifier: ViewModifier {

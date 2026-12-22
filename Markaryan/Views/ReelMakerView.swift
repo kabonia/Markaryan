@@ -693,7 +693,7 @@ struct ReelMakerView: View {
                             Text("Заполнить").font(.captionMedium).foregroundStyle(Theme.accent)
                                 .frame(minHeight: 32).tapArea(6)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
             }
@@ -783,6 +783,7 @@ struct ReelMakerView: View {
             Button { model.reset() } label: {
                 Label("Изменить и собрать заново", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
+            .buttonStyle(.quiet)
             .padding(.top, 4)
         }
     }

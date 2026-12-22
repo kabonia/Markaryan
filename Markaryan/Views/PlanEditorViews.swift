@@ -1701,7 +1701,7 @@ struct PlanEditorView: View {
                         Button { Haptics.tap(); showOpenings = true } label: {
                             Text("Все окна и двери").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 32)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
                 .padding(.top, 6)

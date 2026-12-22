@@ -167,7 +167,7 @@ struct MaketNikaHint: View {
                             Text("Открыть настройки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                                 .frame(minHeight: 44).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
             }

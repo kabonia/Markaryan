@@ -560,6 +560,7 @@ struct RoomScan3DViewer: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .buttonStyle(.quiet)
             }
             Text(note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             exportButton
@@ -756,7 +757,7 @@ struct RoomScan3DTile: View {
                         Text("Убрать").frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
             }
             Spacer(minLength: 0)
         }

@@ -165,7 +165,7 @@ struct SiteWeatherCard: View {
                 HStack {
                     Text("Прогноз недоступен без интернета.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold))
+                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }

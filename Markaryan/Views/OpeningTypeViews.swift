@@ -1052,7 +1052,7 @@ private struct DoorKitCard: View {
                     Text(String(format: "Доборы %lld см".tr, Int(suggested.rounded()))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(minHeight: 34)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
             }
         }
     }

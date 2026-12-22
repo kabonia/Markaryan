@@ -445,7 +445,7 @@ struct SupplyPanel: View {
                         Label(String(format: "Сбросить ручной выбор (%lld)".tr, model.workspace.overrides.count), systemImage: "arrow.uturn.backward")
                             .font(.footnote.weight(.semibold))
                     }
-                    .tint(Theme.accent)
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)
@@ -790,7 +790,7 @@ struct ContractRiskView: View {
                     }
                 }
                 if !model.workspace.stageDays.isEmpty {
-                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.footnote.weight(.semibold)).tint(Theme.accent)
+                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)

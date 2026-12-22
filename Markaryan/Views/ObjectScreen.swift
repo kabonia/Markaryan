@@ -493,7 +493,7 @@ struct ObjectScreenView: View {
             Text(title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Spacer()
             if let link, let action {
-                Button(link.tr, action: action).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                Button(link.tr, action: action).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             } else if let note {
                 Text(note).font(.subheadline).foregroundStyle(Theme.muted)
             }

@@ -25,7 +25,7 @@ struct SurfaceShapeEntry: View {
             Button { camera = true } label: {
                 Label("Измерить арку камерой", systemImage: "viewfinder").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             .fullScreenCover(isPresented: $camera) {
                 SurfaceCaptureView(kind: .vault) { outcome in
                     guard case .shape(let result) = outcome else { return }

@@ -131,7 +131,7 @@ struct DocEstimateProgressCard: View {
                     }
                     Button("Убрать") { center.delete(job.id) }
                 }
-                .font(.subheadline.weight(.semibold)).tint(Theme.accent)
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             } else {
                 // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
                 let stageKey = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
@@ -204,7 +204,7 @@ struct DocEstimateNewView: View {
                     Text(store.projectCityOrNil.map { String(format: "Цены: %@".tr, $0) } ?? String(format: "Город не выбран — цены по г. %@".tr, store.projectCity))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
+                    NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 .padding(12).softCard(radius: 18)
 
@@ -280,7 +280,7 @@ struct DocEstimateNewView: View {
                         Button { showBilling = true } label: {
                             Label("Пополнить", systemImage: "plus.circle.fill").font(.subheadline.weight(.bold))
                         }
-                        .tint(Theme.accent)
+                        .buttonStyle(.quiet)
                     }
                 }
                 if counting {

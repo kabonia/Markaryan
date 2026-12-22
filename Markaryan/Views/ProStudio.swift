@@ -3766,7 +3766,7 @@ extension ProStudioView {
         HStack(spacing: 8) {
             Text("Пример дома — обойдите свой дом с улицы, и здесь будет он").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             Button("Обойти дом") { leave { store.showHouseScan = true } }
-                .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.bold)).buttonStyle(.quiet)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .glassSurface(in: MaketPlate())

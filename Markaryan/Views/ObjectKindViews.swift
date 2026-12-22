@@ -307,8 +307,7 @@ struct ObjectKindAskChip: View {
                 }
             }
             .font(.captionMedium.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .frame(minHeight: 44)
+            .buttonStyle(.quiet)
             Button {
                 store.kindNotice = nil
             } label: {
