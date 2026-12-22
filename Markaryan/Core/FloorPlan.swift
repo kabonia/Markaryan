@@ -39,8 +39,6 @@ struct FloorPlan: Codable, Identifiable {
     var survey: RoomSurvey? = nil
     /// «3D‑модель как есть»: цветная модель комнаты по слоям (см. `RoomScan3D`, `RoomModelBuilder`). nil — не снималась.
     var scan3D: RoomScan3D? = nil
-    /// Комната посчитана и лежит в смете объекта: когда и по какому варианту дизайна. nil — ещё не считали.
-    var estimateMark: RoomEstimateMark? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -236,40 +234,10 @@ extension FloorPlan {
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
-        estimateMark = (try? c.decodeIfPresent(RoomEstimateMark.self, forKey: .estimateMark)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
     }
-}
-
-// MARK: - Комната в смете объекта
-
-/// Когда комнату добавили в смету объекта и по какому варианту дизайна посчитали.
-struct RoomEstimateMark: Codable, Hashable {
-    var at: Date
-    /// Вариант дизайна, по которому считали; nil — дизайна не было.
-    var proposal: UUID? = nil
-}
-
-extension FloorPlan {
-    enum EstimateState: Equatable {
-        /// Ещё не считали.
-        case missing
-        case ready
-        /// После расчёта поправили комнату или мебель, либо выбрали другой вариант.
-        case outdated
-    }
-
-    var estimateState: EstimateState {
-        guard let mark = estimateMark else { return .missing }
-        guard mark.proposal == chosenProposal?.id else { return .outdated }
-        let edited = [editedAt, chosenProposal?.editedAt].compactMap { $0 }.max()
-        return edited.map { $0 > mark.at } == true ? .outdated : .ready
-    }
-
-    /// Комната попала в смету объекта с нынешним вариантом дизайна.
-    mutating func markEstimated(at date: Date = Date()) { estimateMark = RoomEstimateMark(at: date, proposal: chosenProposal?.id) }
 }
 
 // MARK: - Выбранный вариант дизайна — один на всё приложение

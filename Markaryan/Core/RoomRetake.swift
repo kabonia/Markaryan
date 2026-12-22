@@ -4,25 +4,81 @@ import Foundation
 // Раньше повторная съёмка добавляла вторую комнату рядом, а дизайн, фото и задачи оставались у старой. Здесь — чистая
 // часть (Tests/Room): что взять из новой съёмки и как поставить её на место прежней. Файлы и списки — `AppStore.retakeRoom`.
 
-extension FloorPlan {
-    /// Комната после новой съёмки. Из `scan` — контур, высота, проёмы, предметы, колонны, детали и 3D‑модель; прежними
-    /// остаются имя, дизайн, этаж, место в квартире и сам `id` — за него держатся фото, задачи и замечания. Детали,
-    /// которые человек добавил сам, и выбранные типы окон и дверей тоже не теряются.
-    func retaken(with scan: FloorPlan, at date: Date = Date()) -> FloorPlan {
-        let fresh = scan.placed(over: self)
-        var plan = self
+/// Съёмка, которая стала прежней комнатой. Помним её, пока приложение работает: камера дописывает съёмку ещё несколько
+/// минут — собирается 3D‑модель, ИИ ищет короба и розетки, — и найденное должно лечь в комнату, а не пропасть.
+struct RoomRetake {
+    /// Комната, которой съёмка стала.
+    let room: FloorPlan.ID
+    /// Съёмка, какой её сохранила камера: в её координатах приходит дописанное.
+    private(set) var scan: FloorPlan
+    /// Как съёмку поставили на место прежней комнаты: четверть оборота, если камера начала с другой стены, и сдвиг.
+    let turn: Double
+    let shift: PlanPoint
+
+    init(_ scan: FloorPlan, over old: FloorPlan) {
+        func center(_ plan: FloorPlan) -> PlanPoint {
+            let b = plan.bounds
+            return PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+        }
+        let still = PlanPoint(x: 0, y: 0)
+        let ways = (0..<4).map { quarter -> (turn: Double, shift: PlanPoint, difference: Double) in
+            let turn = Double(quarter) * .pi / 2
+            let shift = center(old) - center(scan.moved(turn: turn, shift: still))
+            return (turn, shift, scan.moved(turn: turn, shift: shift).difference(from: old))
+        }
+        let best = ways.min { $0.difference < $1.difference } ?? (0, still, 0)
+        room = old.id
+        self.scan = scan
+        turn = best.turn
+        shift = best.shift
+    }
+
+    /// Съёмка на месте комнаты. Номера стен после поворота могли сдвинуться (у комнаты без двери первая — верхняя) — переводим.
+    private func placed(_ plan: FloorPlan) -> FloorPlan { PlanEditor.renumbered(plan.moved(turn: turn, shift: shift), from: plan) }
+
+    /// Комната после съёмки. Из съёмки — контур, высота, проёмы, предметы, колонны, детали и 3D‑модель; прежними остаются
+    /// имя, дизайн, этаж, место в квартире и сам `id` — за него держатся фото, задачи и замечания. Стены идут с той же,
+    /// что и раньше: «Стена А» у фото остаётся «Стеной А». Детали, которые человек добавил или подтвердил сам, и выбранные
+    /// типы окон и дверей тоже не теряются.
+    func applied(to old: FloorPlan, at date: Date = Date()) -> FloorPlan {
+        let fresh = placed(scan)
+        var plan = old
         plan.source = fresh.source
-        plan.floorPolygon = fresh.floorPolygon
-        plan.segments = Self.keepingOpenings(fresh.segments, old: segments)
+        plan.floorPolygon = FloorPlan.starting(fresh.floorPolygon, like: old.floorPolygon)
+        plan.segments = Self.keepingOpenings(fresh.segments, old: old.segments)
         plan.objects = fresh.objects
         plan.columns = fresh.columns
         plan.ceilingHeight = fresh.ceilingHeight
         plan.survey = fresh.survey
         plan.modelFilename = fresh.modelFilename
         plan.scan3D = fresh.scan3D
-        plan.features = fresh.features + features.filter { $0.source == .manual }.map(plan.onItsWall)
+        let walls = PlanWalls.numbered(plan)
+        let own = old.features.filter { $0.source == .manual || $0.confirmed }.map { Self.onItsWall($0, walls) }
+        plan.features = PlanFeatures.merge(own, adding: fresh.features)
+        plan.proposals = old.proposals.map { proposal in
+            var kept = proposal
+            kept.furniture = proposal.furniture.map { Self.onItsWall($0, walls) }
+            return kept
+        }
         plan.editedAt = date
         return plan
+    }
+
+    /// Камера дописала съёмку: `late` — она же с найденными деталями, неровностями или готовой 3D‑моделью. Новое ложится в
+    /// комнату; что в комнате уже поправили сами, не трогаем.
+    mutating func absorb(_ late: FloorPlan, into room: FloorPlan) -> FloorPlan {
+        var out = PlanEditor.carryingLateScan(room, original: placed(scan), stored: placed(late))
+        if late.ceilingHeight != scan.ceilingHeight, room.ceilingHeight == scan.ceilingHeight { out = out.withScannedCeiling(late.ceilingHeight) }
+        if let folder = scan.scan3D?.folder, out.scan3D?.folder == folder {
+            if let model = late.scan3D {
+                out.scan3D?.seen = model.seen
+                out.scan3D?.items = model.items
+            } else {
+                out.scan3D = nil
+            }
+        }
+        scan = late
+        return out
     }
 
     /// Проём, который был и раньше, — тот же самый: номер (за него держатся детали) и выбранный тип окна или двери, от
@@ -46,36 +102,30 @@ extension FloorPlan {
         return out
     }
 
-    /// Деталь, добавленная вручную, — у той же стены: номера стен после новой съёмки могли сдвинуться.
-    private func onItsWall(_ feature: PlanFeature) -> PlanFeature {
-        guard feature.wall != nil, let center = feature.center,
-              let near = PlanWalls.numbered(self).min(by: { a, b in
-                  PlanMath.distance(center, toSegment: a.start, a.end) < PlanMath.distance(center, toSegment: b.start, b.end)
-              }) else { return feature }
-        var moved = feature
-        moved.wall = near.number
-        return moved
+    private static func nearest(_ point: PlanPoint, _ walls: [WallSide]) -> Int? {
+        walls.min { PlanMath.distance(point, toSegment: $0.start, $0.end) < PlanMath.distance(point, toSegment: $1.start, $1.end) }?.number
     }
 
-    /// Эта же съёмка, поставленная на место прежней: повёрнута на четверть оборота, если камера начала с другой стены, и
-    /// сдвинута. Стены идут с той же, что и раньше, — «Стена А» у фото остаётся «Стеной А», мебель дизайна — у своих стен.
-    private func placed(over old: FloorPlan) -> FloorPlan {
-        let still = PlanPoint(x: 0, y: 0)
-        func center(_ plan: FloorPlan) -> PlanPoint {
-            let b = plan.bounds
-            return PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-        }
-        let turned = (0..<4).map { quarter -> FloorPlan in
-            let plan = quarter == 0 ? self : moved(turn: Double(quarter) * .pi / 2, shift: still)
-            return plan.moved(turn: 0, shift: center(old) - center(plan))
-        }
-        var best = turned.min { $0.difference(from: old) < $1.difference(from: old) } ?? self
-        best.floorPolygon = Self.starting(best.floorPolygon, like: old.floorPolygon)
-        return best
+    /// Деталь, добавленная вручную, и предмет дизайна — у той же стены: номера стен после новой съёмки могли сдвинуться.
+    private static func onItsWall(_ feature: PlanFeature, _ walls: [WallSide]) -> PlanFeature {
+        guard feature.wall != nil, let center = feature.center, let number = nearest(center, walls) else { return feature }
+        var kept = feature
+        kept.wall = number
+        return kept
     }
 
+    private static func onItsWall(_ item: DesignFurniture, _ walls: [WallSide]) -> DesignFurniture {
+        // У стены предмет стоит спиной — ищем стену от неё, а не от середины: угловой диван ближе к чужой.
+        guard item.wall != nil, let number = nearest(PlanPoint(x: item.x, y: item.y) - item.front * (item.depth / 2), walls) else { return item }
+        var kept = item
+        kept.wall = number
+        return kept
+    }
+}
+
+extension FloorPlan {
     /// Насколько планы не похожи: разница габаритов и как далеко друг от друга одинаковые проёмы, м.
-    private func difference(from old: FloorPlan) -> Double {
+    fileprivate func difference(from old: FloorPlan) -> Double {
         func gap(_ from: FloorPlan, _ to: FloorPlan) -> Double {
             from.segments.filter { $0.kind != .wall }.reduce(0) { sum, opening in
                 let near = to.segments.filter { $0.kind == opening.kind }.map { $0.middle.distance(to: opening.middle) }.min() ?? 2

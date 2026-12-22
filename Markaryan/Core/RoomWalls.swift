@@ -53,6 +53,16 @@ struct RoomWall: Identifiable, Equatable {
     /// Точка на стене в `along` метрах от её начала.
     func point(_ along: Double) -> PlanPoint { start + (end - start) * (along / max(1e-9, length)) }
 
+    /// Стоим в комнате лицом к стене: начало слева? Контур обходят в обе стороны, поэтому бывает и справа.
+    private var startsLeft: Bool { (end - start).dot(PlanPoint(x: -outward.y, y: outward.x)) >= 0 }
+    /// Левый и правый угол стены — как их видно из комнаты: от левого рисуем развёртку и считаем отступы.
+    var left: PlanPoint { startsLeft ? start : end }
+    var right: PlanPoint { startsLeft ? end : start }
+    /// Проём на развёртке: от левого угла, м.
+    func fromLeft(_ opening: Opening) -> (from: Double, to: Double) {
+        startsLeft ? (opening.from, opening.to) : (length - opening.to, length - opening.from)
+    }
+
     var mark: Mark {
         let window = openings.contains { $0.kind == .window }
         let door = openings.contains { $0.kind == .door || $0.kind == .opening }
@@ -104,6 +114,18 @@ enum RoomWalls {
             RoomWall(index: index, start: side.0, end: side.1, outward: outward(side.0, side.1, outline: outline), height: plan.ceilingHeight,
                      openings: found[index].sorted { $0.from < $1.from })
         }
+    }
+
+    /// Комнату пересняли: прежний номер стены → новый. Стена та же, если смотрит в ту же сторону и стоит не дальше 60 см от
+    /// прежнего места. Стены больше нет (снесли, на её месте ниша) — номера в ответе нет.
+    static func renumbering(from old: FloorPlan, to new: FloorPlan) -> [Int: Int] {
+        let now = list(new)
+        var out: [Int: Int] = [:]
+        for wall in list(old) {
+            let same = now.filter { $0.outward.dot(wall.outward) > 0.8 }.map { (index: $0.index, distance: PlanMath.distance(wall.middle, toSegment: $0.start, $0.end)) }
+            if let best = same.min(by: { $0.distance < $1.distance }), best.distance < 0.6 { out[wall.index] = best.index }
+        }
+        return out
     }
 
     /// Сторона, на которой стоит проём: почти вдоль неё и не дальше 25 см; из подходящих — ближайшая.
