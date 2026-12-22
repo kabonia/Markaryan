@@ -119,6 +119,7 @@ struct RoomScanView: View {
     @State private var closed = false
     /// «Без скана»: лист с другими способами получить комнату.
     @State private var showOtherWays = false
+    @State private var cameraBlocked = false
     /// Вопрос с камеры скана: включить или выключить ИИ‑помощника прямо во время скана.
     @State private var showAIChoice = false
     /// «Переснять комнату N» между комнатами: сохранённая комната удаляется — сначала спросить.
@@ -262,6 +263,7 @@ struct RoomScanView: View {
             introExtras
         }
         .sheet(isPresented: $showOtherWays) { otherWaysSheet }
+        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showOtherWays = true }, scan: { start() }))
     }
 
     private var introExtras: some View {
@@ -280,7 +282,7 @@ struct RoomScanView: View {
             }
             // Скан комнаты (модель USDZ, кадры для деталей) — несколько сотен МБ, не 1,5 ГБ как у обхода дома.
             ForEach(HouseScanPrecheck.issues(need: 500_000_000, purpose: "для скана комнаты"), id: \.self) { issue in
-                Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.Day.ink)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -454,6 +456,8 @@ struct RoomScanView: View {
     }
 
     private func start() {
+        // Камеру ещё не разрешили или запретили: сначала объяснение и «Открыть настройки», а не чёрный экран.
+        guard !MaketCamera.gate else { cameraBlocked = true; return }
         error = nil
         guideSeen = true
         closed = false
@@ -715,6 +719,8 @@ struct RoomScanView: View {
     /// Пояснение в вопросе про ИИ: цена и что без ИИ; без согласия на ИИ — где его включить.
     private var aiChoiceMessage: String {
         let price = "Платно: до 2 разборов на комнату. Без ИИ скан бесплатный — план и размеры получатся.".tr
+        // Цена разбора — до включения, как на первом экране.
+            + (BillingCenter.shared.credits(for: "vision").map { "\n" + String(format: "Один разбор — %lld кр.".tr, $0) } ?? "")
         guard !aiOn, !AIConsent.shared.isGranted else { return price }
         return price + "\n" + "ИИ включается на первом экране скана — до «Начать скан».".tr
     }
@@ -816,7 +822,7 @@ struct RoomScanView: View {
                         .lineLimit(2).minimumScaleFactor(0.75)
                 }
             }
-            .foregroundStyle(primary ? Theme.accent : .white)
+            .foregroundStyle(primary ? Theme.Day.accent : .white)
             .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
             .padding(.horizontal, 4)
             .background {
@@ -987,7 +993,7 @@ struct RoomScanView: View {
             }
             marked = nil
         } label: {
-            Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Day.ink)
                 .padding(.horizontal, 12).frame(minHeight: 38)
                 .background(Color.white, in: Capsule())
         }
@@ -1125,7 +1131,7 @@ struct RoomScanView: View {
                 savedList
                 Text("Комната \(saved.count) сохранена. Перейдите в следующую комнату, не закрывая скан, — комнаты встанут на свои места на общем плане.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                PrimaryButton(title: "Сканировать комнату \(saved.count + 1)", icon: "viewfinder") { nextRoom() }
+                PrimaryButton(title: String(format: "Сканировать комнату %lld".tr, saved.count + 1), icon: "viewfinder") { nextRoom() }
                 // Длинные подписи не влезают в ряд — кнопки встают столбиком.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { rescanLastButton; finishButton }
@@ -1229,7 +1235,7 @@ struct RoomScanView: View {
 
     private func rename(lastTo type: String) {
         guard var plan = lastPlan else { return }
-        let sameType = store.floorPlans.filter { $0.apartmentID == plan.apartmentID && $0.id != plan.id && $0.name.hasPrefix(type) }.count
+        let sameType = store.floorPlans.filter { $0.apartmentID == plan.apartmentID && $0.id != plan.id && $0.name.hasPrefix(type.tr) }.count
         plan.name = sameType > 0 ? "\(type.tr) \(sameType + 1)" : type.tr
         store.savePlan(plan)
         Haptics.tap()
@@ -1249,7 +1255,7 @@ struct RoomScanView: View {
             apartmentID = UUID()
             // «Квартира 2» / «Помещение 1» / у дома — «Дом», следующий скан — «Этаж 2».
             let number = store.apartments.count + 1
-            apartmentName = store.objectKind.groupName(number, levels: number)
+            apartmentName = store.objectKind.localizedGroupName(number, levels: number)
         }
         continuing = next
         aiming = false
@@ -1440,7 +1446,8 @@ struct RoomScanView: View {
             let store = store
             let committed = plan
             review.finishLater { id, features, survey in
-                guard var saved = store.floorPlans.first(where: { $0.id == id }) else { return }
+                // Комната могла остаться в другом объекте — найденное всё равно допишется в неё.
+                guard var saved = store.planInAnyObject(id) else { return }
                 // Пока искались детали, план могли поправить (убрать стену, дверь): номера стен у найденного — как при
                 // сохранении; переводятся в номера плана сейчас, у убранных стен — без номера, их замеры — долой.
                 var found = saved
@@ -1454,7 +1461,7 @@ struct RoomScanView: View {
                     // Высоту потолка после сохранения не меняли руками — она по сетке лидара.
                     if saved.ceilingHeight == committed.ceilingHeight { saved = saved.withScannedCeiling(survey.height) }
                 }
-                store.savePlan(saved)
+                store.updatePlanInAnyObject(saved)
             }
         }
         store.savePlan(plan)
@@ -1472,7 +1479,8 @@ struct RoomScanView: View {
         // Скан уже закрыт (комнаты сохранены или брошены): опоздавший результат и ошибка не нужны.
         guard !closed else { return }
         guard let room, captureError == nil else {
-            error = "Скан не удался: \(captureError?.localizedDescription ?? "нет данных"). Попробуйте ещё раз при лучшем освещении."
+            error = MaketCamera.blocked ? "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone.".tr
+                : String(format: "Скан не удался: %@. Попробуйте ещё раз при лучшем освещении.".tr, captureError?.localizedDescription ?? "нет данных".tr)
             failed()
             return
         }
@@ -1487,7 +1495,7 @@ struct RoomScanView: View {
             try room.export(to: url, exportOptions: .parametric)
         } catch { modelName = nil }
         let number = apartmentID == nil ? store.floorPlans.count + 1 : saved.count + 1
-        var plan = FloorPlanBuilder.fromRoom(room, name: "Комната \(number)", modelFilename: modelName)
+        var plan = FloorPlanBuilder.fromRoom(room, name: String(format: "Комната %lld".tr, number), modelFilename: modelName)
         plan.id = id
         plan.apartmentID = apartmentID
         plan.apartmentName = apartmentID == nil ? nil : apartmentName
@@ -1533,15 +1541,27 @@ struct RoomScanView: View {
     /// A room that did not work: scan it again in the same session, or start over when nothing is saved yet.
     private func failed() {
         // Досъёмка для 3D‑модели не нужна; AR‑сессия остаётся только ради следующей комнаты.
-        if modelScan { capture3D.cancel(pause: !(continuing && !saved.isEmpty)) }
+        if modelScan { capture3D.cancel(pause: saved.isEmpty) }
         prepared = nil
         colorDone = false
         modelData = nil
-        if saved.isEmpty { phase = .intro }
-        else if continuing { phase = .between }
-        else { finish() }
+        // Есть сохранённые комнаты — остаёмся между комнатами: там видна ошибка, можно переснять или закончить.
+        phase = saved.isEmpty ? .intro : .between
     }
     #endif
+}
+
+/// Имя квартиры нового скана на языке приложения (в Core — русское: его проверяют тесты без каталога строк).
+private extension ProjectKind {
+    func localizedGroupName(_ number: Int, levels: Int) -> String {
+        switch self {
+        case .apartment: return String(format: "Квартира %lld".tr, number)
+        case .premises: return String(format: "Помещение %lld".tr, number)
+        case .house:
+            if levels > 1 { return String(format: "Этаж %lld".tr, number) }
+            return number <= 1 ? "Дом".tr : "Дом".tr + " \(number)"
+        }
+    }
 }
 
 // MARK: - Детали прямо во время скана
@@ -1872,7 +1892,7 @@ struct RoomScanLiveStrip: View {
                         if group.manual { Image(systemName: "hand.point.up.left.fill").font(.caption2) }
                         Text(group.text).font(.footnote.weight(.semibold)).lineLimit(1)
                     }
-                    .foregroundStyle(new ? Theme.ink : .white)
+                    .foregroundStyle(new ? Theme.Day.ink : .white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(new ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.14)), in: Capsule())
                     .scaleEffect(new ? 1.06 : 1)
@@ -1942,7 +1962,7 @@ struct RoomScanLabelsLayer: View {
             }
             Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
         }
-        .foregroundStyle(chosen ? Theme.ink : .white)
+        .foregroundStyle(chosen ? Theme.Day.ink : .white)
         .padding(.horizontal, 9).padding(.vertical, 5)
         .background(chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.black.opacity(0.55)), in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(chosen ? 0 : 0.35), lineWidth: 1))
@@ -3693,12 +3713,15 @@ struct ScanReviewView: View {
                 Text(footnote).font(.caption).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
             }
-            if model.findingDetails {
+            if model.stage == .columns {
+                // Колонны и точные проёмы меняют сам план: сохранить раньше — потерять их.
+                MaketDisabledReason("Сверяем колонны и проёмы — сохранить можно через несколько секунд.")
+            } else if model.findingDetails {
                 Text("Детали ещё ищутся — можно сохранять, они допишутся в план сами.").font(.caption).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
             }
             PrimaryButton(title: "Сохранить план", icon: "checkmark.circle") { onSave(model.plan) }
-                .disabled(model.stage == .cleaning)
+                .disabled(model.stage == .cleaning || model.stage == .columns)
             // Второй способ — сырой скан: что пропадёт, написано под названием, и ещё раз — в вопросе.
             Button { Haptics.tap(); confirmAsIs = true } label: {
                 VStack(spacing: 2) {
@@ -3774,7 +3797,7 @@ struct ScanReviewPlan: View {
                         ZStack {
                             Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
                             if column.needsCheck {
-                                Text("?").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                                Text("?").font(.caption.weight(.heavy)).foregroundStyle(Theme.Day.ink)
                                     .frame(width: 22, height: 22)
                                     .background(Color(red: 1, green: 0.78, blue: 0.2), in: Circle())
                                     .overlay(Circle().strokeBorder(.white, lineWidth: 2))
@@ -3847,7 +3870,7 @@ struct ScanReviewPlan: View {
             }
             let r: CGFloat = 9
             context.fill(Path(ellipseIn: CGRect(x: mid.x - r, y: mid.y - r, width: r * 2, height: r * 2)), with: .color(on ? Theme.accent : .white))
-            context.draw(Text("\(wall.number)").font(.system(size: 10, weight: .heavy)).foregroundColor(on ? .white : Theme.ink), at: mid)
+            context.draw(Text("\(wall.number)").font(.system(size: 10, weight: .heavy)).foregroundColor(on ? Theme.onAccent : Theme.Day.ink), at: mid)
         }
         let b = plan.bounds
         context.draw(Text(Units.length(b.maxX - b.minX)).font(.system(size: 12, weight: .bold)).foregroundColor(Theme.ink),
