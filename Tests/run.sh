@@ -86,6 +86,10 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
 "$OUT/markaryan-assistantbrain-tests"
 
+# Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
+"$OUT/markaryan-appguide-tests"
+
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
 "$OUT/markaryan-asbuilt-tests"
