@@ -1,0 +1,64 @@
+// ActivityKit, WidgetKit, AppIntents
+protocol ActivityAttributes: Decodable, Encodable { associatedtype ContentState: Decodable, Encodable, Hashable }
+struct ActivityContent<State: Codable & Hashable>: Sendable { init(state: State, staleDate: Date?, relevanceScore: Double = 0); var state: State { get }; var staleDate: Date? { get } }
+enum ActivityState: Hashable, Sendable { case active, ended, dismissed, stale }
+struct ActivityUIDismissalPolicy: Sendable { static let `default`: ActivityUIDismissalPolicy; static let immediate: ActivityUIDismissalPolicy; static func after(_ d: Date) -> ActivityUIDismissalPolicy }
+struct ActivityAlertConfiguration { init(title: LocalizedStringResource, body: LocalizedStringResource, sound: ActivityAlertSound); struct ActivityAlertSound { static let `default`: ActivityAlertSound } }
+typealias AlertConfiguration = ActivityAlertConfiguration
+struct ActivityAuthorizationInfo { init(); var areActivitiesEnabled: Bool { get } }
+struct ActivityPushType { static let token: ActivityPushType }
+final class Activity<Attributes: ActivityAttributes>: Identifiable, @unchecked Sendable { typealias ContentState = Attributes.ContentState; var id: String { get }; var attributes: Attributes { get }; var content: ActivityContent<ContentState> { get }; var activityState: ActivityState { get }; static var activities: [Activity<Attributes>] { get }; static func request(attributes: Attributes, content: ActivityContent<ContentState>, pushType: ActivityPushType? = nil) throws -> Activity<Attributes>; func update(_ c: ActivityContent<ContentState>, alertConfiguration: AlertConfiguration? = nil) async; func update(_ c: ActivityContent<ContentState>) async; func end(_ c: ActivityContent<ContentState>?, dismissalPolicy: ActivityUIDismissalPolicy = .default) async }
+@MainActor @preconcurrency protocol WidgetConfiguration { associatedtype Body: WidgetConfiguration; @MainActor @preconcurrency var body: Body { get } }
+extension Never: WidgetConfiguration { }
+struct EmptyWidgetConfiguration: WidgetConfiguration { typealias Body = Never; var body: Never { get } }
+@MainActor @preconcurrency protocol Widget { associatedtype Body: WidgetConfiguration; @MainActor @preconcurrency var body: Body { get }; init() }
+@MainActor @preconcurrency protocol WidgetBundle { associatedtype Body: Widget; @WidgetBundleBuilder @MainActor @preconcurrency var body: Body { get }; init() }
+extension WidgetBundle { static func main() }
+struct _WidgetSet: Widget { typealias Body = EmptyWidgetConfiguration; var body: EmptyWidgetConfiguration { get }; init() }
+@resultBuilder struct WidgetBundleBuilder { static func buildBlock<each W: Widget>(_ w: repeat each W) -> _WidgetSet }
+struct ActivityViewContext<Attributes: ActivityAttributes> { var activityID: String { get }; var attributes: Attributes { get }; var state: Attributes.ContentState { get }; var isStale: Bool { get } }
+struct ActivityConfiguration<Attributes: ActivityAttributes>: WidgetConfiguration { typealias Body = Never; var body: Never { get }; init<C: View>(for a: Attributes.Type, @ViewBuilder content: @escaping (ActivityViewContext<Attributes>) -> C, dynamicIsland: @escaping (ActivityViewContext<Attributes>) -> DynamicIsland) }
+struct DynamicIsland { init<E, L: View, T: View, M: View>(@DynamicIslandExpandedContentBuilder expanded: @escaping () -> DynamicIslandExpandedContent<E>, @ViewBuilder compactLeading: @escaping () -> L, @ViewBuilder compactTrailing: @escaping () -> T, @ViewBuilder minimal: @escaping () -> M); func widgetURL(_ u: URL?) -> DynamicIsland; func keylineTint(_ c: Color?) -> DynamicIsland; func contentMargins(_ e: Edge.Set = .all, _ l: Double, for m: DynamicIslandMode) -> DynamicIsland }
+enum DynamicIslandMode { case expanded, compactLeading, compactTrailing, minimal }
+struct DynamicIslandExpandedContent<E> { }
+@resultBuilder struct DynamicIslandExpandedContentBuilder { static func buildBlock<each C: View>(_ c: repeat DynamicIslandExpandedRegion<each C>) -> DynamicIslandExpandedContent<Void> }
+struct DynamicIslandExpandedRegionPosition { static let leading: DynamicIslandExpandedRegionPosition; static let trailing: DynamicIslandExpandedRegionPosition; static let center: DynamicIslandExpandedRegionPosition; static let bottom: DynamicIslandExpandedRegionPosition }
+struct DynamicIslandExpandedRegion<Content: View> { init(_ p: DynamicIslandExpandedRegionPosition, priority: Double = 0, @ViewBuilder content: @escaping () -> Content) }
+protocol TimelineEntry { var date: Date { get } }
+struct TimelineReloadPolicy { static let atEnd: TimelineReloadPolicy; static let never: TimelineReloadPolicy; static func after(_ d: Date) -> TimelineReloadPolicy }
+struct Timeline<E: TimelineEntry> { init(entries: [E], policy: TimelineReloadPolicy) }
+struct TimelineProviderContext { var family: WidgetFamily { get }; var isPreview: Bool { get } }
+protocol TimelineProvider { associatedtype Entry: TimelineEntry; typealias Context = TimelineProviderContext; func placeholder(in context: Context) -> Entry; func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void); func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) }
+struct StaticConfiguration<Content: View>: WidgetConfiguration { typealias Body = Never; var body: Never { get }; init<P: TimelineProvider>(kind: String, provider: P, @ViewBuilder content: @escaping (P.Entry) -> Content) }
+extension WidgetConfiguration { nonisolated func configurationDisplayName(_ n: LocalizedStringKey) -> some WidgetConfiguration; nonisolated func configurationDisplayName(_ n: Text) -> some WidgetConfiguration; @_disfavoredOverload nonisolated func configurationDisplayName<S: StringProtocol>(_ n: S) -> some WidgetConfiguration; nonisolated func description(_ n: LocalizedStringKey) -> some WidgetConfiguration; nonisolated func description(_ n: Text) -> some WidgetConfiguration; @_disfavoredOverload nonisolated func description<S: StringProtocol>(_ n: S) -> some WidgetConfiguration; nonisolated func supportedFamilies(_ f: [WidgetFamily]) -> some WidgetConfiguration; nonisolated func contentMarginsDisabled() -> some WidgetConfiguration }
+struct AccessoryWidgetBackground: View { typealias Body = Never; var body: Never { get }; nonisolated init() }
+protocol AppIntent: Sendable { associatedtype PerformResult: IntentResult; static var title: LocalizedStringResource { get }; init(); func perform() async throws -> PerformResult }
+protocol LiveActivityIntent: AppIntent { }
+protocol ForegroundContinuableIntent: AppIntent { }
+extension ForegroundContinuableIntent { func needsToContinueInForegroundError(_ d: IntentDialog? = nil, continuation: (@MainActor () async throws -> Void)? = nil) -> any Error }
+protocol IntentResult: Sendable { }
+protocol ProvidesDialog { }
+protocol ShowsSnippetView { }
+struct _IntentResult: IntentResult { }
+struct _IntentDialogResult: IntentResult, ProvidesDialog { }
+struct _IntentSnippetResult: IntentResult, ProvidesDialog, ShowsSnippetView { }
+extension IntentResult where Self == _IntentResult { static func result() -> _IntentResult }
+extension IntentResult where Self == _IntentDialogResult { static func result(dialog: IntentDialog) -> _IntentDialogResult }
+extension IntentResult where Self == _IntentSnippetResult { static func result<V: View>(dialog: IntentDialog, view: V) -> _IntentSnippetResult }
+struct IntentDialog: ExpressibleByStringInterpolation, Sendable { init(stringLiteral: String); init(_ r: LocalizedStringResource) }
+struct IntentDescription: ExpressibleByStringInterpolation, Sendable { init(stringLiteral: String); init(_ t: LocalizedStringResource, categoryName: LocalizedStringResource? = nil, searchKeywords: [LocalizedStringResource] = []) }
+enum IntentAuthenticationPolicy: Sendable { case alwaysAllowed, requiresAuthentication, requiresLocalDeviceAuthentication }
+@propertyWrapper final class IntentParameter<Value>: @unchecked Sendable { init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, requestValueDialog: IntentDialog? = nil); var wrappedValue: Value { get set }; var projectedValue: IntentParameter<Value> { get }; func needsValueError(_ d: IntentDialog? = nil) -> any Error; func requestValue(_ d: IntentDialog? = nil) async throws -> Value }
+extension AppIntent { typealias Parameter = IntentParameter }
+struct TypeDisplayRepresentation: ExpressibleByStringInterpolation, Sendable { init(name: LocalizedStringResource); init(stringLiteral: String) }
+struct DisplayRepresentation: ExpressibleByStringInterpolation, Sendable { init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil); init(stringLiteral: String) }
+protocol EntityQuery: Sendable { associatedtype Entity: AppEntity; func entities(for identifiers: [Entity.ID]) async throws -> [Entity]; init() }
+protocol EntityStringQuery: EntityQuery { func entities(matching string: String) async throws -> [Entity] }
+protocol AppEntity: Identifiable, Sendable { associatedtype DefaultQuery: EntityQuery; static var typeDisplayRepresentation: TypeDisplayRepresentation { get }; static var defaultQuery: DefaultQuery { get }; var displayRepresentation: DisplayRepresentation { get } }
+struct AppShortcutPhraseToken { static let applicationName: AppShortcutPhraseToken }
+struct AppShortcutPhrase: ExpressibleByStringInterpolation { init(stringLiteral: String); init(stringInterpolation: StringInterpolation); struct StringInterpolation: StringInterpolationProtocol { init(literalCapacity: Int, interpolationCount: Int); mutating func appendLiteral(_ l: String); mutating func appendInterpolation(_ t: AppShortcutPhraseToken) } }
+struct AppShortcut { init<I: AppIntent>(intent: I, phrases: [AppShortcutPhrase], shortTitle: LocalizedStringResource, systemImageName: String) }
+@resultBuilder struct AppShortcutsBuilder { static func buildBlock(_ s: AppShortcut...) -> [AppShortcut] }
+protocol AppShortcutsProvider { @AppShortcutsBuilder static var appShortcuts: [AppShortcut] { get } }
+struct SiriTipView: View { typealias Body = Never; var body: Never { get }; nonisolated init<I: AppIntent>(intent: I, isVisible: Binding<Bool>? = nil) }
+struct ShortcutsLink: View { typealias Body = Never; var body: Never { get }; nonisolated init() }
