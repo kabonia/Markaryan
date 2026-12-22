@@ -21,6 +21,7 @@ let new = me("billing-me"), old = me("billing-me-284")
 // MARK: Ответ сервера — нынешний, прежний и самый старый
 
 same(new.question, NikaQuestions(free: 20, used: 0, left: 20, price: 1, voice: true, balance: 10), "вопросы нового сервера")
+same(me("billing-me") { $0["credits"] = 3 }.questions?.balance, 3, "остаток в вопросе — нынешний, а не с прошлого ответа")
 same(new.welcomeCredits, 10, "подарок")
 check(old.question == nil && old.welcomeCredits == nil, "прежний сервер новых полей не присылает")
 let oldUsed = me("billing-me-284") { $0["freeUsed"] = ["helper": 17] }

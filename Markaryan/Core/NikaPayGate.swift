@@ -18,7 +18,8 @@ import UIKit
 
     private static func before(_ mode: NikaPayMode, photo: Bool) async throws -> Int {
         let billing = BillingCenter.shared
-        if billing.me == nil || NikaPayRules.needsFreshCount(billing.me?.questions, at: billing.loadedAt, now: Date()) {
+        // Без сети баланс не придёт — вопрос не держим: ответит запасной разбор на iPhone.
+        if MaketNetwork.shared.online, billing.me == nil || NikaPayRules.needsFreshCount(billing.me?.questions, at: billing.loadedAt, now: Date()) {
             await billing.refreshBalance(waiting: 2)
         }
         if photo { return try await beforePhoto(mode) }

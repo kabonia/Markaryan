@@ -157,7 +157,10 @@ extension BillingMe {
     /// nil — оплата выключена: вопросы ничего не стоят.
     var questions: NikaQuestions? {
         guard enabled else { return nil }
-        if let question { return question }
+        if var question {
+            question.balance = credits // после рендера остаток уже другой, а счёт вопросов — прежний
+            return question
+        }
         let free = freePerDay?["helper"] ?? helperFreePerDay ?? NikaQuestions.usualFree
         let used = min(free, max(0, freeUsed?["helper"] ?? 0))
         return NikaQuestions(free: free, used: used, left: free - used, price: max(1, prices["assistant"] ?? prices["helper"] ?? 1),
