@@ -437,6 +437,8 @@ struct ShopTable: Equatable, Sendable {
     var withoutPrice: [Row] { rows.filter { $0.best == nil } }
     /// Ещё не искали, а сравнивать не с чем: меньше двух магазинов с ценой. Только их и берёт «Найти цены».
     var toFind: [Row] { rows.filter { $0.searched == nil && $0.shops < 2 } }
+    /// Искали, а магазинов с ценой всё равно меньше двух: дальше — только вписать самому.
+    var searchedInVain: [Row] { rows.filter { $0.searched != nil && $0.best == nil } }
     /// Искали больше двух недель назад, и свежих цен с тех пор не появилось.
     func toRefresh(now: Date = Date()) -> [Row] {
         rows.filter { row in row.searched.map { ShopRules.isStale($0, now: now) } == true && row.offers.allSatisfy(\.stale) }
@@ -727,15 +729,29 @@ struct ShopChooser {
 
 /// Позиция для поиска — ровно то, что уходит на сервер: название, упаковка, единица и количество.
 struct ShopAsk: Codable, Equatable, Sendable {
-    /// Ключ позиции закупки; на сервер не уходит.
-    var key: String
+    /// Ключи позиций закупки; на сервер не уходят.
+    var keys: [String]
     var name: String
     var pack: String
     var unit: String
     var quantity: Double
 
+    /// Одинаковое ищем один раз: «Керамогранит 600×600 — пол» и «— стены» продаются одной коробкой.
+    static func all(_ needs: [ShopNeed]) -> [ShopAsk] {
+        var out: [ShopAsk] = []
+        for ask in needs.map(ShopAsk.init) {
+            if let index = out.firstIndex(where: { ($0.name.lowercased(), $0.pack, $0.unit) == (ask.name.lowercased(), ask.pack, ask.unit) }) {
+                out[index].keys += ask.keys
+                out[index].quantity += ask.quantity
+            } else {
+                out.append(ask)
+            }
+        }
+        return out
+    }
+
     init(_ need: ShopNeed) {
-        key = need.key
+        keys = [need.key]
         name = Self.plain(need.name)
         pack = need.pack.map { $0.kind.title + " " + Self.number($0.size) + " " + $0.unit } ?? need.packLabel ?? ""
         unit = need.unit
@@ -762,12 +778,18 @@ struct ShopSearchAnswer: Decodable, Sendable {
     struct Row: Decodable, Sendable {
         var name: String
         var sources: [Source]
+        /// До этой позиции поиск не дошёл — это не «цен нет», её можно поискать ещё раз.
+        var failed: Bool
+        /// Когда сервер нашёл эти цены: из общей памяти они бывают недельной давности.
+        var at: Date?
 
-        private enum CodingKeys: String, CodingKey { case name, sources }
+        private enum CodingKeys: String, CodingKey { case name, sources, failed, at }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             name = (try? c.decode(String.self, forKey: .name)) ?? ""
             sources = ((try? c.decodeIfPresent([ShoppingTolerant<Source>].self, forKey: .sources)) ?? nil)?.compactMap(\.value) ?? []
+            failed = (try? c.decodeIfPresent(Bool.self, forKey: .failed)) ?? false
+            at = ((try? c.decodeIfPresent(String.self, forKey: .at)) ?? nil).flatMap { ISO8601DateFormatter().date(from: $0) }
         }
     }
 
@@ -785,23 +807,35 @@ struct ShopSearchAnswer: Decodable, Sendable {
 
     var items: [Row]
 
+    /// Что вышло из поиска: цены, позиции, которые проверили (и не нашли — тоже), и до скольких поиск не дошёл.
+    struct Found: Equatable, Sendable {
+        var prices: [ShopPrice] = []
+        var searched: [String] = []
+        var skipped = 0
+    }
+
     /// Цены по позициям запроса: у каждого магазина одна — самая выгодная за единицу.
-    func prices(for asks: [ShopAsk], known: [Shop] = [], city: String, now: Date = Date()) -> [ShopPrice] {
-        var out: [String: ShopPrice] = [:]
+    func found(for asks: [ShopAsk], known: [Shop] = [], city: String, now: Date = Date()) -> Found {
+        var out = Found(), best: [String: ShopPrice] = [:]
         for (index, ask) in asks.enumerated() {
             // Сервер отвечает по порядку запроса; сбился — ищем по названию.
             let row = items.indices.contains(index) && (items.count == asks.count || items[index].name == ask.name) ? items[index] : items.first { $0.name == ask.name }
-            for source in row?.sources ?? [] {
+            guard let row, !row.failed else { out.skipped += ask.keys.count; continue }
+            out.searched += ask.keys
+            for source in row.sources {
                 guard let shop = ShopNames.shop(source.shop ?? "", url: source.url, known: known) else { continue }
                 let page = source.pagePrice.flatMap { price in source.size.map { (price, $0) } }
                 guard let (price, size) = page ?? source.price.map({ ($0, 1) }) else { continue }
-                let found = ShopPrice(item: ask.key, shop: shop, price: price, size: size, product: source.title ?? "", url: source.url,
-                                      analog: source.analog ?? false, source: .search, seen: now, city: city)
-                guard found.isSane, found.perUnit < out[found.id]?.perUnit ?? .infinity else { continue }
-                out[found.id] = found
+                for key in ask.keys {
+                    let found = ShopPrice(item: key, shop: shop, price: price, size: size, product: source.title ?? "", url: source.url,
+                                          analog: source.analog ?? false, source: .search, seen: min(row.at ?? now, now), saved: now, city: city)
+                    guard found.isSane, found.perUnit < best[found.id]?.perUnit ?? .infinity else { continue }
+                    best[found.id] = found
+                }
             }
         }
-        return out.values.sorted { $0.id < $1.id }
+        out.prices = best.values.sorted { $0.id < $1.id }
+        return out
     }
 }
 

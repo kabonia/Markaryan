@@ -382,12 +382,16 @@ do {
 // 11. Запрос и ответ сервера.
 do {
     let list = makeList([("Керамогранит 600×600 — пол", 5.6, "м²", "коробка 1,44 м²"), ("Плиточный клей", 118, "кг", "мешок 25 кг"), ("Кабель (силовой)", 45, "м", nil)])
-    let table = list.table(), asks = table.toFind.map { ShopAsk($0.need) }
+    let table = list.table(), asks = ShopAsk.all(table.toFind.map(\.need))
     check(Set(asks.map(\.name)) == ["Керамогранит 600×600", "Плиточный клей", "Кабель"], "название без поверхности и скобок")
     let glue = asks.first { $0.name == "Плиточный клей" }!, cable = asks.first { $0.name == "Кабель" }!
     check(glue.pack == "мешок 25 кг" && glue.unit == "кг" && glue.quantity == 118, "упаковка, единица, количество")
     check(asks.first { $0.name.hasPrefix("Керам") }!.pack == "коробка 1.44 м²", "число — с точкой")
-    check(glue.body["key"] == nil && glue.body["kind"] as? String == "material", "ключ позиции на сервер не уходит")
+    check(glue.body["keys"] == nil && glue.body["kind"] as? String == "material", "ключ позиции на сервер не уходит")
+    // Одна плитка на полу и на стенах — один поиск, цена — обеим.
+    let tiles = makeList([("Керамогранит 600×600 — пол", 5.6, "м²", "коробка 1,44 м²"), ("Керамогранит 600×600 — стены", 20, "м²", "коробка 1,44 м²")])
+    let both = ShopAsk.all(tiles.table().toFind.map(\.need))
+    check(both.count == 1 && both[0].keys.count == 2 && both[0].quantity == 25.6, "одинаковое ищем один раз")
 
     let fresh = """
     {"city":"Краснодар","items":[{"name":"Плиточный клей","unit":"кг","typical":24,"sources":[
@@ -398,15 +402,25 @@ do {
       {"title":"Клей","url":"https://yandex.ru/search","price":15}]}]}
     """
     let answer = try! JSONDecoder().decode(ShopSearchAnswer.self, from: Data(fresh.utf8))
-    let found = answer.prices(for: [glue], city: city, now: now)
+    let answered = answer.found(for: [glue], city: city, now: now), found = answered.prices
+    check(answered.searched == glue.keys && answered.skipped == 0, "позицию проверили")
     check(found.count == 1 && found[0].price == 560 && found[0].size == 30 && found[0].analog && found[0].shop == lemana, "у магазина — одна цена, самая выгодная за килограмм")
     let old = """
     {"items":[{"name":"Кабель","sources":[{"title":"Кабель ВВГнг","url":"https://kabel23.ru/p","price":65.86}]},{"name":"Плиточный клей","missing":true}]}
     """
     let earlier = try! JSONDecoder().decode(ShopSearchAnswer.self, from: Data(old.utf8))
-    let right = earlier.prices(for: [cable, glue], city: city, now: now)
-    check(right.count == 1 && right[0].shop.id == "kabel23.ru" && right[0].size == 1 && right[0].item == cable.key, "прежний сервер: ссылка и цена за единицу")
-    check(earlier.prices(for: [glue, cable, cable], city: city, now: now).allSatisfy { $0.item == cable.key }, "порядок сбился — ищем по названию")
+    let result = earlier.found(for: [cable, glue], city: city, now: now), right = result.prices
+    check(right.count == 1 && right[0].shop.id == "kabel23.ru" && right[0].size == 1 && right[0].item == cable.keys[0], "прежний сервер: ссылка и цена за единицу")
+    check(result.searched.count == 2 && result.skipped == 0 && right[0].seen == now, "не нашлось — тоже ответ")
+    check(earlier.found(for: [glue, cable, cable], city: city, now: now).prices.allSatisfy { $0.item == cable.keys[0] }, "порядок сбился — ищем по названию")
+    // Цена из памяти сервера — с её датой; до второй позиции поиск не дошёл — она остаётся «ещё не искали».
+    let partly = """
+    {"items":[{"name":"Кабель","at":"\(ISO8601DateFormatter().string(from: days(5)))","sources":[{"shop":"Сатурн","url":"https://saturn.net/k","price":98,"pagePrice":98,"size":1}]},
+      {"name":"Плиточный клей","missing":true,"failed":true}]}
+    """
+    let some = try! JSONDecoder().decode(ShopSearchAnswer.self, from: Data(partly.utf8)).found(for: [cable, glue], city: city, now: now)
+    check(some.prices.first?.seen == days(5) && some.prices.first?.saved == now, "когда нашли — видно")
+    check(some.searched == cable.keys && some.skipped == 1, "до чего не дошли, поищем ещё раз")
 }
 
 // 12. Что ещё искать.
