@@ -205,12 +205,15 @@ final class TaskCenter: ObservableObject {
             Self.note(&items[index], stage)
             items[index].updatedAt = Date()
         }
+        let started = items[index].startedAt
         batches[id] = nil
         failed ? Haptics.warning() : Haptics.success()
         // Готовое висит 15 минут, если его не открыли и не закрыли.
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 15 * 60 * 1_000_000_000)
-            self?.dismiss(id)
+            // Тот же номер мог достаться новому запуску — его плашку не трогаем.
+            guard let self, let item = self.items.first(where: { $0.id == id }), item.finished, item.startedAt == started else { return }
+            self.dismiss(id)
         }
     }
 
@@ -401,8 +404,13 @@ struct StopTaskConfirmation: ViewModifier {
         content.confirmationDialog("Остановить задачу?", isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } }), titleVisibility: .visible, presenting: item) { task in
             Button("Остановить", role: .destructive) { LiveProgress.shared.cancel(task.id) }
             Button("Продолжить", role: .cancel) {}
-        } message: { _ in
+        } message: { task in
+            // Рендер студии и презентация каждый раз рисуются заново — «без повторной оплаты» им не обещаем.
+            if task.id.hasPrefix("render-studio") || task.id.hasPrefix("design-pres-") {
+                Text("Кадр, который уже рисуется, будет оплачен. Новый запуск — по цене на кнопке.")
+            } else {
             Text("Готовые кадры сохранены — запустите ещё раз, и рендер продолжится с того же места без повторной оплаты.")
+            }
         }
     }
 }

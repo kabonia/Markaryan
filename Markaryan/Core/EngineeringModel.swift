@@ -564,7 +564,8 @@ struct EngPanel: Hashable {
     static let sizes = [12, 18, 24, 36, 48, 54, 72, 96]
 
     static func enclosure(for modules: Int, sizes: [Int] = EngPanel.sizes) -> Int {
-        let need = Int((Double(modules) * 1.2).rounded(.up))
+        // 20 % корпуса свободно — то же правило, что у проверки щита.
+        let need = Int((Double(modules) / 0.8).rounded(.up))
         return sizes.first { $0 >= need } ?? (sizes.last ?? 96)
     }
 
@@ -664,8 +665,28 @@ struct EngineeringOptions: Codable, Hashable {
 struct EngineeringEdits: Codable, Hashable {
     var moved: [String: PlanPoint] = [:]
     var panel: PlanPoint? = nil
+    /// То же в координатах своей комнаты: комнату объекта добавили или удалили — точка остаётся на своей стене.
+    /// `moved` и `panel` — старые сохранения.
+    var local: [String: PlanPoint] = [:]
+    var panelLocal: PlanPoint? = nil
+    var panelRoom: UUID? = nil
 
-    var isEmpty: Bool { moved.isEmpty && panel == nil }
+    var isEmpty: Bool { moved.isEmpty && panel == nil && local.isEmpty && panelLocal == nil }
+
+    /// Перенести точку комнаты `room` (`point` — на плане объекта).
+    mutating func move(_ id: String, to point: PlanPoint, in room: EngRoom) {
+        moved[id] = nil
+        local[id] = room.toLocal(point)
+    }
+    mutating func movePanel(to point: PlanPoint, in room: EngRoom) {
+        panel = nil
+        panelLocal = room.toLocal(point)
+        panelRoom = room.id
+    }
+    mutating func reset(_ id: String) { moved[id] = nil; local[id] = nil }
+    mutating func resetPanel() { panel = nil; panelLocal = nil; panelRoom = nil }
+    /// Место точки на плане объекта; nil — не переносили.
+    func target(_ id: String, in room: EngRoom) -> PlanPoint? { local[id].map(room.toObject) ?? moved[id] }
 
     init() {}
 
@@ -673,9 +694,12 @@ struct EngineeringEdits: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         moved = (try? c.decode([String: PlanPoint].self, forKey: .moved)) ?? [:]
         panel = try? c.decode(PlanPoint.self, forKey: .panel)
+        local = (try? c.decode([String: PlanPoint].self, forKey: .local)) ?? [:]
+        panelLocal = try? c.decode(PlanPoint.self, forKey: .panelLocal)
+        panelRoom = try? c.decode(UUID.self, forKey: .panelRoom)
     }
 
-    private enum CodingKeys: String, CodingKey { case moved, panel }
+    private enum CodingKeys: String, CodingKey { case moved, panel, local, panelLocal, panelRoom }
 }
 
 struct EngineeringInput {
@@ -706,6 +730,11 @@ struct EngineeringPlan {
 
     var rules: EngRules { EngRules(standard) }
 
+    /// Для схемы по нормам другой страны — без ссылки на нормы РФ.
+    var disclaimer: String { Self.disclaimer(for: standard) }
+    static func disclaimer(for standard: EngStandard) -> String {
+        standard == .ru ? Self.disclaimer : "Схема‑ориентир по выбранным нормам. Электромонтаж — специалист с допуском, газ — только газовая служба."
+    }
     static let disclaimer = "Схема‑ориентир по нормам РФ. Электромонтаж — специалист с допуском, газ — только газовая служба."
 
     var isEmpty: Bool { rooms.isEmpty }

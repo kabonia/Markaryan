@@ -642,12 +642,16 @@ enum FurnitureMesh {
     /// sweep — угол дуги от +x против часовой (π — арка сверху). Рама круглого зеркала, обод, ручка корзины.
     static func ring(radius: CGFloat, pipe: CGFloat, sweep: CGFloat = .pi * 2, segments: Int = 36, sides: Int = 10) -> SCNGeometry {
         let full = sweep >= .pi * 2 - 0.001
-        let steps = max(3, Int((CGFloat(max(6, segments)) * min(1, abs(sweep) / (.pi * 2))).rounded(.up)))
+        // По шагам и с типами: одной строкой компилятор разбирал это несколько секунд.
+        let share: CGFloat = min(1, abs(sweep) / (CGFloat.pi * 2))
+        let wanted: CGFloat = CGFloat(max(6, segments)) * share
+        let steps = max(3, Int(wanted.rounded(.up)))
         var points: [SCNVector3] = []
         let count = full ? steps : steps + 1
         for i in 0..<count {
-            let angle = sweep * CGFloat(i) / CGFloat(steps)
-            points.append(SCNVector3(Float(radius * cos(angle)), Float(radius * sin(angle)), 0))
+            let angle: CGFloat = sweep * CGFloat(i) / CGFloat(steps)
+            let x: CGFloat = radius * cos(angle), y: CGFloat = radius * sin(angle)
+            points.append(SCNVector3(Float(x), Float(y), 0))
         }
         return tube(points, radius: pipe, bend: 0, closed: full, sides: sides, caps: !full)
     }

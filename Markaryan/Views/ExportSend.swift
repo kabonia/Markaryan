@@ -321,13 +321,13 @@ struct ExportSendSheet: View {
         let on = recipient == .member(member.id)
         return Button { Haptics.selection(); recipient = .member(member.id) } label: {
             VStack(spacing: 4) {
-                Text(String(member.name.prefix(1)).uppercased()).font(.title2.weight(.bold)).foregroundStyle(Color.white)
+                Text(String(member.name.prefix(1)).uppercased()).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 60, height: 60)
                     .background(Theme.accent, in: Circle())
                     .overlay(Circle().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
                     .overlay(alignment: .bottomTrailing) {
                         if on {
-                            Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Color.white)
+                            Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
                                 .frame(width: 20, height: 20).background(Theme.accent, in: Circle())
                                 .overlay(Circle().strokeBorder(Theme.panel, lineWidth: 2))
                         }
@@ -461,6 +461,14 @@ struct ExportSendSheet: View {
         ContactActions.share(items)
     }
 
+    private var toMember: Bool { if case .member = recipient { return true } else { return false } }
+
+    /// Комнаты объекта вне самой большой квартиры: их чертежи — отдельными файлами, а не молча пропущены.
+    private func separate(_ plans: [FloorPlan], from apartment: Apartment) -> [FloorPlan] {
+        let inside = Set(apartment.rooms.map(\.id))
+        return plans.filter { !inside.contains($0.id) }
+    }
+
     @MainActor private func make(_ format: Format, name: String) async throws -> [URL] {
         let plans = scopePlans
         switch format {
@@ -476,23 +484,41 @@ struct ExportSendSheet: View {
             return [CSVTable.write(name: "Бюджет".tr + " — " + store.projectDisplayName,
                                    header: ["Статья".tr, "План, ₽".tr, "Факт, ₽".tr], rows: rows)].compactMap { $0 }
         case .drawings:
+            var urls: [URL] = []
+            var single = plans
+            let engineering = DrawingExport.engineering(store)
             if !roomScope, let apartment = apartment(plans) {
-                return [try await DrawingsPDF.renderAsync(apartment: ApartmentLayout(apartment), name: apartment.name, projectName: store.projectDisplayName,
-                                                          engineering: DrawingExport.engineering(store))]
+                if apartment.levels.count > 1 {
+                    // Этажи — своими листами, а не друг на друге.
+                    urls.append(try await DrawingsPDF.renderAsync(levels: apartment, house: store.objectKind == .house, projectName: store.projectDisplayName,
+                                                                  engineering: engineering))
+                } else {
+                    urls.append(try await DrawingsPDF.renderAsync(apartment: ApartmentLayout(apartment), name: apartment.name,
+                                                                  projectName: store.projectDisplayName, engineering: engineering))
+                }
+                single = separate(plans, from: apartment)
             }
             // Чертежи — вне главного потока, по комнате: экран не замирает, индикатор крутится.
-            var urls: [URL] = []
-            let engineering = DrawingExport.engineering(store)
-            for plan in plans {
+            for plan in single {
                 urls.append(try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.last, projectName: store.projectDisplayName, engineering: engineering))
             }
             return urls
         case .dxf:
-            if !roomScope, let apartment = apartment(plans) {
-                return [try await PlanDXF.fileAsync(apartment: ApartmentLayout(apartment), name: apartment.name)]
-            }
             var urls: [URL] = []
-            for plan in plans {
+            var single = plans
+            if !roomScope, let apartment = apartment(plans) {
+                let levels = apartment.levels
+                if levels.count > 1 {
+                    for (index, level) in levels.enumerated() {
+                        let title = apartment.name.tr + " · " + String(format: "Этаж %lld".tr, index + 1)
+                        urls.append(try await PlanDXF.fileAsync(apartment: ApartmentLayout(apartment, level: level), name: title))
+                    }
+                } else {
+                    urls.append(try await PlanDXF.fileAsync(apartment: ApartmentLayout(apartment), name: apartment.name))
+                }
+                single = separate(plans, from: apartment)
+            }
+            for plan in single {
                 urls.append(try await PlanDXF.fileAsync(plan: plan, proposal: plan.proposals.last, room: RoomKind.detect(plan: plan, proposal: plan.proposals.last)))
             }
             return urls
@@ -501,8 +527,8 @@ struct ExportSendSheet: View {
             for plan in plans {
                 let scene = Room3DBuilder.scene(plan: plan, proposal: plan.proposals.last)
                 let safe = plan.name.tr.replacingOccurrences(of: "/", with: "-")
-                let usdz = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe.isEmpty ? "model" : safe).usdz")
-                try? FileManager.default.removeItem(at: usdz)
+                // Своя папка у файла: комнаты с одинаковым названием не затирают друг друга.
+                let usdz = ExportFiles.url("\(safe.isEmpty ? "model" : safe).usdz")
                 if scene.write(to: usdz, options: nil, delegate: nil, progressHandler: nil) { out.append(usdz) }
                 out.append(try GLBExport.export(scene: scene, name: safe))
             }

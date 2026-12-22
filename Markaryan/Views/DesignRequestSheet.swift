@@ -93,7 +93,7 @@ struct DesignRequestSheet: View {
         .navigationTitle("Новый дизайн").helperScreen("Новый дизайн")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-        .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Превью · \(style?.title ?? "стиль")") } }
+        .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Превью".tr + " · " + (style?.title ?? "стиль").tr) } }
         .onAppear { if purpose.isEmpty, let suggested { purpose = suggested.purposeTitle } }
         .onDisappear { previewTask?.cancel() }
         // Ошибка превью относится к своему стилю: выбрали другой — прежняя ошибка не висит под ним.
@@ -165,7 +165,7 @@ struct DesignRequestSheet: View {
             Text(style.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.85))
             FlowLayout(spacing: 6) {
                 ForEach(style.materials, id: \.self) { material in
-                    Text(material).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 6)
+                    Text(material.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 6)
                         .background(Theme.panelRaised, in: Capsule())
                 }
             }

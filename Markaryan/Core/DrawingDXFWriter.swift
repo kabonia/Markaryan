@@ -308,7 +308,7 @@ struct DrawingDXFWriter {
         var refs: [SheetRef] = []
         var usedNames: Set<String> = []
         for (i, sheet) in sheets.enumerated() {
-            var name = "\(sheet.code) \(sheet.title)".filter { !"<>/\\\":;?*|=`,".contains($0) }
+            var name = Self.clean("\(sheet.code) \(sheet.title)").filter { !"<>/\\\":;?*|=`,".contains($0) }
             name = String(name.prefix(200)).trimmingCharacters(in: .whitespaces)
             if name.isEmpty || usedNames.contains(name) { name = "\(i + 1) \(name)" }
             usedNames.insert(name)

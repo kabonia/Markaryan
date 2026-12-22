@@ -20,6 +20,9 @@ enum PlanEditor {
         }
     }
 
+    /// Перевод сообщений с размерами: приложение подставляет каталог строк при запуске (ядро собирается и без него).
+    static var translate: (String) -> String = { $0 }
+
     /// An opening as the editor shows it: on which numbered wall, where and how big.
     struct OpeningSpec: Equatable {
         var kind: PlanSegment.Kind
@@ -259,19 +262,20 @@ enum PlanEditor {
         guard [spec.from, spec.width, spec.height, spec.sill].allSatisfy(\.isFinite) else { throw EditError.value("Введите размеры числами.") }
         guard spec.width >= 0.3, spec.width <= 6 else { throw EditError.opening("Ширина — от 0,3 до 6 м.") }
         guard spec.from >= -0.001, spec.from + spec.width <= wall.length + 0.001 else {
-            throw EditError.opening("\(name) выходит за стену \(wall.number): её длина \(meters(wall.length)) м.")
+            throw EditError.opening(String(format: translate("%@ выходит за стену %lld: её длина %@ м."), translate(name), wall.number, meters(wall.length)))
         }
         let top = spec.kind == .window ? spec.sill + spec.height : spec.height
         guard spec.height >= 0.3, top <= plan.ceilingHeight + 0.001, spec.sill >= 0 else {
             if spec.kind == .window, spec.sill > 0.001 {
-                throw EditError.opening("Окно не помещается: подоконник \(meters(spec.sill)) + высота \(meters(spec.height)) = \(meters(top)) м, а потолок \(meters(plan.ceilingHeight)) м. Уменьшите подоконник или включите «Окно в пол».")
+                throw EditError.opening(String(format: translate("Окно не помещается: подоконник %@ + высота %@ = %@ м, а потолок %@ м. Уменьшите подоконник или включите «Окно в пол»."),
+                                               meters(spec.sill), meters(spec.height), meters(top), meters(plan.ceilingHeight)))
             }
-            throw EditError.opening("\(name) не помещается по высоте: потолок \(meters(plan.ceilingHeight)) м.")
+            throw EditError.opening(String(format: translate("%@ не помещается по высоте: потолок %@ м."), translate(name), meters(plan.ceilingHeight)))
         }
         let from = max(0, spec.from), to = min(wall.length, spec.from + spec.width)
         for other in wall.doors + wall.windows where other.segment.id != ignoring {
             if min(to, other.to) - max(from, other.from) > 0.01 {
-                throw EditError.opening("\(name) заходит на другой проём этой стены (\(meters(other.from))–\(meters(other.to)) м от начала).")
+                throw EditError.opening(String(format: translate("%@ заходит на другой проём этой стены (%@–%@ м от начала)."), translate(name), meters(other.from), meters(other.to)))
             }
         }
         let a = wall.point(from), b = wall.point(to)
@@ -414,7 +418,7 @@ enum PlanEditor {
         }
         let low = min(a0, a1), high = max(a0, a1)
         guard high - low <= new.length + 1e-6 else {
-            throw EditError.opening("Проём шириной \(meters(high - low)) м не помещается на стене длиной \(meters(new.length)) м.")
+            throw EditError.opening(String(format: translate("Проём шириной %@ м не помещается на стене длиной %@ м."), meters(high - low), meters(new.length)))
         }
         let slide = low < 0 ? -low : (high > new.length ? new.length - high : 0)
         a0 += slide; a1 += slide

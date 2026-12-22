@@ -272,7 +272,7 @@ struct MaterialReferencesSection: View {
     private func addPhotos(_ list: [PhotosPickerItem]) async {
         guard !list.isEmpty else { return }
         for item in list {
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { add(image, name: "") }
+            if let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) { add(image, name: "") }
         }
         picked = []
     }
@@ -285,7 +285,7 @@ struct MaterialReferencesSection: View {
             let bounds = page.bounds(for: .mediaBox)
             let scale = 1400 / max(bounds.width, bounds.height, 1)
             add(page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox), name: name, text: String((document.string ?? "").prefix(4000)))
-        } else if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+        } else if let data = try? Data(contentsOf: url), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) {
             add(image, name: name)
         }
     }

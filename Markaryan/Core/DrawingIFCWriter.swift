@@ -38,8 +38,9 @@ struct DrawingIFCWriter {
         // IFC: не‑ASCII — \X2\XXXX\X0\.
         var r = "'"
         for u in s.unicodeScalars {
-            if u == "'" { r += "''" } else if u.value < 128 { r += String(u) } else {
-                r += "\\X2\\" + String(format: "%04X", u.value) + "\\X0\\"
+            if u == "'" { r += "''" } else if u == "\\" { r += "\\\\" } else if u.value < 32 || u.value == 127 { r += " " } else if u.value < 128 { r += String(u) } else {
+                // Эмодзи и редкие знаки — парой UTF‑16, по четыре цифры.
+                r += "\\X2\\" + String(u).utf16.map { String(format: "%04X", $0) }.joined() + "\\X0\\"
             }
         }
         return r + "'"

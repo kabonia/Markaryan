@@ -32,7 +32,8 @@ struct UserMaterial: Codable, Identifiable, Hashable {
     var sizeText: String { "\(Self.format(widthCM)) × \(Self.format(heightCM)) " + "см".tr }
 
     static func format(_ value: Double) -> String {
-        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+        // Слишком большое число (опечатка в размере) в Int не помещается — показываем как есть.
+        value.isFinite && abs(value) < 1e9 && value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
     }
 }
 
@@ -110,7 +111,7 @@ enum UserMaterialFiles {
     func add(image: UIImage, name: String, uses: [UserMaterial.Use], width: Double, height: Double, price: Double?) -> UserMaterial? {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let material = UserMaterial(id: UUID(), name: clean.isEmpty ? "Мой материал".tr : clean, uses: uses.isEmpty ? [.wall, .floor] : uses,
-                                    widthCM: max(1, width), heightCM: max(1, height), pricePerM2: price.flatMap { $0 > 0 ? $0 : nil })
+                                    widthCM: min(10_000, max(1, width)), heightCM: min(10_000, max(1, height)), pricePerM2: price.flatMap { $0 > 0 ? $0 : nil })
         guard let data = Self.prepare(image)?.jpegData(compressionQuality: 0.88),
               (try? data.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic)) != nil else { return nil }
         items.insert(material, at: 0)

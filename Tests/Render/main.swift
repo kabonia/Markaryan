@@ -115,7 +115,9 @@ check(RenderSpeed.minutes(165) == 3 && RenderSpeed.minutes(10) == 2 && RenderSpe
 // 3. Повторы: обрыв — пауза и повтор, не больше попыток и не дольше срока; сервер, отмена, срок — без повтора.
 check(RenderPolicy.decide(.transport, attempt: 0, active: 10) == .retry(after: 1.5), "первый обрыв — 1,5 с")
 check(RenderPolicy.decide(.transport, attempt: 1, active: 10) == .retry(after: 3.75), "второй — 3,75 с")
-check(RenderPolicy.decide(.transport, attempt: 2, active: 10) == .giveUp, "третья попытка — последняя")
+check(RenderPolicy.decide(.transport, attempt: 2, active: 10) == .retry(after: 8), "дальше — по 8 с")
+check(RenderPolicy.decide(.transport, attempt: RenderPolicy.attempts - 1, active: 10) == .giveUp, "последняя попытка — к человеку")
+check((0..<(RenderPolicy.attempts - 1)).map(RenderPolicy.backoff).reduce(0, +) >= 25, "короткий обрыв связи (≈ 30 с) рендер переживает")
 check(RenderPolicy.decide(.transport, attempt: 0, active: RenderPolicy.jobLimit - 0.5) == .giveUp, "пауза не помещается в срок")
 check(RenderPolicy.decide(.lostInBackground, attempt: 7, active: 100) == .retry(after: 0), "возврат из фона — сразу, попыткой не считается")
 check(RenderPolicy.decide(.lostInBackground, attempt: 0, active: RenderPolicy.jobLimit) == .giveUp, "но не после срока")
@@ -128,7 +130,7 @@ check(RenderPolicy.requestTimeout < RenderPolicy.jobLimit && RenderPolicy.reques
 var worst: TimeInterval = 0
 var attempt = 0
 while case .retry(let pause) = RenderPolicy.decide(.transport, attempt: attempt, active: worst) { worst += pause + 60; attempt += 1 }
-check(attempt == 2 && worst < RenderPolicy.jobLimit, "обрывы: 3 попытки, укладываются в срок (\(worst) с)")
+check(attempt == RenderPolicy.attempts - 1 && worst < RenderPolicy.jobLimit, "обрывы: все попытки укладываются в срок (\(worst) с)")
 
 // 4. Ключ задачи: запрос кадра ↔ плашка задачи.
 check(RenderJobKey.job(requestKey: "live360:rooms-abc:2:pano") == "rooms-abc", "ключ панорамы")

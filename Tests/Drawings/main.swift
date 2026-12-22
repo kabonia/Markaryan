@@ -114,6 +114,21 @@ for std in [ru, us, iso, gb] {
 let axes = composer.axes(house.levels[0])
 check(axes.xs.count >= 2 && axes.ys.count >= 2, "axes found")
 check(axes.ys.first?.1 == "А", "letters from the bottom")
+// Одна комната 4 × 3 м: между осями — размер в чистоте и одна толщина стены (по половине с каждой стороны).
+do {
+    let corners = [PlanPoint(x: 0, y: 0), PlanPoint(x: 4, y: 0), PlanPoint(x: 4, y: 3), PlanPoint(x: 0, y: 3)]
+    let walls = (0..<4).map { PlanSegment(kind: .wall, start: corners[$0], end: corners[($0 + 1) % 4], height: 2.7) }
+    let plan = FloorPlan(name: "Комната", source: .contour, segments: walls, objects: [], floorPolygon: corners, ceilingHeight: 2.7, modelFilename: nil)
+    let project = DrawingProject(room: plan, proposal: nil, info: DTitleInfo())
+    let own = DrawingComposer(std: ru, project: project)
+    let piece = project.levels[0].bodies.flatMap(\.pieces).first { !$0.inner }!
+    let side = PlanPoint(x: piece.outerStart.x - piece.innerStart.x, y: piece.outerStart.y - piece.innerStart.y)
+    let thickness = abs(side.x * piece.outward.x + side.y * piece.outward.y) * 1000
+    let found = own.axes(project.levels[0])
+    check(found.xs.count == 2 && abs(found.xs[1].0 - found.xs[0].0 - 4000 - thickness) <= 20, "axes run along the middle of the walls: \(found.xs) thickness \(thickness)")
+}
+check(DrawingIFCWriter.str("Дом\\1\n") == "'\\X2\\0414\\X0\\\\X2\\043E\\X0\\\\X2\\043C\\X0\\\\\\1 '", "IFC text: backslash and newline")
+check(DrawingIFCWriter.str("🏠") == "'\\X2\\D83CDFE0\\X0\\'", "IFC text: emoji as UTF-16 pairs")
 
 // MARK: Комплект: состав и нумерация
 let set = DrawingSet(std: ru, project: house, audience: .full)

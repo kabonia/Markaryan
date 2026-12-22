@@ -417,7 +417,9 @@ struct RenderWalkView: View {
         guard exporting == nil else { return }
         autoplay = false
         exporting = 0
-        defer { exporting = nil }
+        // Съёмка идёт минуты: погасший экран обрывает запись видео.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { exporting = nil; UIApplication.shared.isIdleTimerDisabled = false }
         do {
             let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
             Haptics.success()
@@ -563,7 +565,9 @@ struct PhotoTourScreen: View {
     private func export(vertical: Bool) async {
         guard exporting == nil else { return }
         exporting = 0
-        defer { exporting = nil }
+        // Съёмка идёт минуты: погасший экран обрывает запись видео.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { exporting = nil; UIApplication.shared.isIdleTimerDisabled = false }
         do {
             let url = try await PhotoTourVideo.render(frames: frames, map: map, vertical: vertical, title: title) { exporting = $0 }
             Haptics.success()
@@ -818,8 +822,31 @@ enum PhotoTourStore {
     }
 
     /// Ключ кэша: комнаты и их последние дизайны — новый дизайн, новый фото‑тур.
+    /// Правка мебели или отделки той же концепции — тоже новая прогулка (иначе открывался бы ролик прежнего дизайна).
     static func key(_ map: WalkMap) -> String {
-        DataDeletion.walkKey(map.rooms.map { (id: $0.id, proposal: $0.plan.proposals.last?.id, edited: $0.plan.editedAt ?? $0.plan.createdAt) })
+        DataDeletion.walkKey(map.rooms.map { room in
+            let plan = room.plan.editedAt ?? room.plan.createdAt
+            return (id: room.id, proposal: room.plan.proposals.last?.id, edited: max(plan, room.plan.proposals.last?.editedAt ?? plan))
+        })
+    }
+
+    /// Прогулка, снятая до учёта правок дизайна в ключе: дизайн после съёмки не меняли — переносим под новый ключ,
+    /// чтобы оплаченные кадры и ролик открывались бесплатно. Меняли — остаётся в «Моих файлах».
+    static func adoptLegacy(_ map: WalkMap) {
+        let fresh = key(map)
+        let old = DataDeletion.walkKey(map.rooms.map { (id: $0.id, proposal: $0.plan.proposals.last?.id, edited: $0.plan.editedAt ?? $0.plan.createdAt) })
+        guard fresh != old, !exists(fresh) else { return }
+        let edited = map.rooms.compactMap { $0.plan.proposals.last?.editedAt }.max() ?? .distantPast
+        let files = FileManager.default
+        func move(_ from: URL, _ to: URL) {
+            guard !files.fileExists(atPath: to.path),
+                  let made = (try? files.attributesOfItem(atPath: from.path)[.creationDate]) as? Date, made >= edited else { return }
+            try? files.moveItem(at: from, to: to)
+        }
+        move(folder(old), folder(fresh))
+        move(partialFolder(old), partialFolder(fresh))
+        move(CineWalkStore.folder(old), CineWalkStore.folder(fresh))
+        if exists(fresh) { DataLedger.record(.walk, key: fresh, project: DataLedger.project(of: .walk, key: old)) }
     }
 
     /// Ракурсы: по два на комнату (до 4 комнат), дальше — по одному, всего не больше 8.

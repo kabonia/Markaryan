@@ -1701,6 +1701,21 @@ extension SmetaProBackup {
             return
         }
     }
+
+    /// Готовая концепция — в комнату объекта `project`, даже если сейчас открыт другой объект; комнаты уже нет — ничего.
+    func addDesign(_ proposal: DesignProposal, planID: FloorPlan.ID, project: UUID?) {
+        if project == nil || project == activeProjectID {
+            guard let index = floorPlans.firstIndex(where: { $0.id == planID }),
+                  !floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) else { return }
+            floorPlans[index].proposals.append(proposal)
+            return
+        }
+        guard let w = projectWorkspaces.firstIndex(where: { $0.id == project }),
+              let index = projectWorkspaces[w].floorPlans.firstIndex(where: { $0.id == planID }),
+              !projectWorkspaces[w].floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) else { return }
+        projectWorkspaces[w].floorPlans[index].proposals.append(proposal)
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+    }
     // MARK: Apartments (rooms of one scan)
 
     var apartments: [Apartment] { Apartment.group(floorPlans) }

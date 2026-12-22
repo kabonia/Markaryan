@@ -181,7 +181,7 @@ struct DrawingProject {
     static func labelPoint(_ plan: FloorPlan) -> PlanPoint {
         let b = plan.bounds
         let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-        return plan.contains(middle) ? middle : (plan.outline.first ?? middle)
+        return plan.contains(middle) ? middle : EngLayout.labelPoint(plan)
     }
 
     // MARK: Проёмы и марки (ГОСТ 21.501: двери — номер в кружке, окна — ОК‑1…)
@@ -351,6 +351,8 @@ struct DrawingCircuit {
     var place: String? = nil
     var floor: Int? = nil
     var part: Int? = nil
+    /// Коэффициент мощности — как в расчёте группы.
+    var powerFactor: Double = 0.95
     /// Фаза L1–L3 (1 — однофазный ввод), полюса, напряжение, В.
     var phase = 1
     var poles = 1

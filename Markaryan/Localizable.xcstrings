@@ -1468,6 +1468,29 @@
         }
       }
     },
+    "%@ выходит за стену %lld: её длина %@ м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ extends past wall %2$lld, which is %3$@ m long."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sobresale de la pared %2$lld, que mide %3$@ m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@超出 %2$lld 号墙，该墙长 %3$@ 米。"
+          }
+        }
+      }
+    },
     "%@ до %@": {
       "localizations": {
         "en": {
@@ -1621,6 +1644,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "每张照片 %@"
+          }
+        }
+      }
+    },
+    "%@ заходит на другой проём этой стены (%@–%@ м от начала).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ overlaps another opening in this wall (%2$@–%3$@ m from the start)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ se solapa con otro hueco de esta pared (%2$@–%3$@ m desde el inicio)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@与该墙的另一个洞口重叠（距起点 %2$@–%3$@ 米）。"
           }
         }
       }
@@ -1849,6 +1895,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@（第 %lld 面墙）"
+          }
+        }
+      }
+    },
+    "%@ не помещается по высоте: потолок %@ м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is too tall: the ceiling is %2$@ m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ no cabe en altura: el techo está a %2$@ m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@高度超限：层高为 %2$@ 米。"
           }
         }
       }
@@ -2510,6 +2579,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：已关闭"
+          }
+        }
+      }
+    },
+    "%@: готово": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: listo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：已完成"
           }
         }
       }
@@ -24662,6 +24754,29 @@
         }
       }
     },
+    "Бюджет объекта мастеру не отправляем — выгрузите его через «Себе и другим».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project budget is not sent to contractors — export it via “Myself and others”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto de la obra no se envía al contratista: expórtelo con «Para mí y otros»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目预算不会发送给施工方——请通过“自己和其他人”导出。"
+          }
+        }
+      }
+    },
     "Бюджет объекта: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -36337,6 +36452,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "风管"
+          }
+        }
+      }
+    },
+    "Воздуховод Ø125": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duct Ø125"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conducto Ø125"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风管 Ø125"
           }
         }
       }
@@ -78469,6 +78607,29 @@
         }
       }
     },
+    "ИИ не ответил — дизайн собран на iPhone, бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI did not respond — the design was made on iPhone, free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no respondió: el diseño se hizo en el iPhone, gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未响应——设计已在 iPhone 上免费生成"
+          }
+        }
+      }
+    },
     "ИИ не ответил.": {
       "extractionState": "manual",
       "localizations": {
@@ -87127,6 +87288,29 @@
         }
       }
     },
+    "Кадр, который уже рисуется, будет оплачен. Новый запуск — по цене на кнопке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frame already being drawn will be charged. Starting again costs the price on the button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cobrará el fotograma que ya se está dibujando. Volver a empezar cuesta el precio del botón."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制的画面将会计费。重新开始按按钮上的价格收费。"
+          }
+        }
+      }
+    },
     "Кадров с лидаром: %lld из %lld; смазанных отброшено: %lld; обработка %lld с.": {
       "localizations": {
         "en": {
@@ -95401,6 +95585,52 @@
         }
       }
     },
+    "Колонна заходит на соседнюю — сдвиньте её или сделайте поменьше.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The column overlaps a nearby one — move it or make it smaller."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La columna se solapa con otra cercana: muévala o redúzcala."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子与相邻柱子重叠——请移动或改小。"
+          }
+        }
+      }
+    },
+    "Колонна оказалась за стенами — поставьте её внутри комнаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The column is outside the walls — place it inside the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La columna quedó fuera de las paredes: colóquela dentro de la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子位于墙外——请将它放在房间内。"
+          }
+        }
+      }
+    },
     "Колонна прижата к стене": {
       "extractionState": "manual",
       "localizations": {
@@ -95878,6 +96108,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "房间数"
+          }
+        }
+      }
+    },
+    "Комнат ещё нет — добавьте комнату, и схема посчитается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rooms yet — add a room and the layout will be calculated"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay habitaciones: añada una y se calculará el esquema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有房间——添加房间后即可计算方案"
           }
         }
       }
@@ -106103,6 +106356,29 @@
         }
       }
     },
+    "Листов нет — включите другой раздел": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sheets — turn on another section"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay hojas: active otra sección"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有图纸——请启用其他部分"
+          }
+        }
+      }
+    },
     "Листов с объёмами: %lld из %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -109759,6 +110035,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "墙面材料"
+          }
+        }
+      }
+    },
+    "Материал не распознан — повторите или уберите его": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material not recognized — try again or remove it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material no reconocido: inténtelo de nuevo o quítelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料未识别——请重试或将其移除"
           }
         }
       }
@@ -142244,6 +142543,29 @@
         }
       }
     },
+    "Окно не помещается: подоконник %@ + высота %@ = %@ м, а потолок %@ м. Уменьшите подоконник или включите «Окно в пол».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window does not fit: sill %1$@ + height %2$@ = %3$@ m, but the ceiling is %4$@ m. Lower the sill or turn on “Floor-to-ceiling window”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana no cabe: alféizar %1$@ + altura %2$@ = %3$@ m, y el techo está a %4$@ m. Baje el alféizar o active «Ventana hasta el suelo»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗户放不下：窗台 %1$@ + 高度 %2$@ = %3$@ 米，而层高为 %4$@ 米。请降低窗台或开启“落地窗”。"
+          }
+        }
+      }
+    },
     "Окно посередине верхней стены": {
       "extractionState": "manual",
       "localizations": {
@@ -148719,6 +149041,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "在工作室中打开"
+          }
+        }
+      }
+    },
+    "Открыть видеоролик": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el vídeo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开视频"
           }
         }
       }
@@ -158856,6 +159201,52 @@
         }
       }
     },
+    "Пилон заходит на соседнюю колонну — сдвиньте его вдоль стены или сделайте поменьше.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pilaster overlaps a nearby column — move it along the wall or make it smaller."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pilastra se solapa con una columna cercana: muévala a lo largo de la pared o redúzcala."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁柱与相邻柱子重叠——请沿墙移动或改小。"
+          }
+        }
+      }
+    },
+    "Пилон оказался за стенами — поставьте его у стены внутри комнаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pilaster is outside the walls — place it against a wall inside the room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pilastra quedó fuera de las paredes: colóquela junto a una pared dentro de la habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁柱位于墙外——请将它放在房间内靠墙处。"
+          }
+        }
+      }
+    },
     "Письменный стол": {
       "extractionState": "manual",
       "localizations": {
@@ -167230,6 +167621,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "校准平面图"
+          }
+        }
+      }
+    },
+    "Подождите: ИИ распознаёт ваш материал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please wait: AI is identifying your material"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espere: la IA está reconociendo su material"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请稍候：AI 正在识别您的材料"
           }
         }
       }
@@ -178344,6 +178758,29 @@
         }
       }
     },
+    "Превью": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览"
+          }
+        }
+      }
+    },
     "Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.": {
       "localizations": {
         "en": {
@@ -178587,6 +179024,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "物品 %lld"
+          }
+        }
+      }
+    },
+    "Предмет висит на стене — перетащите его на другую стену": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item hangs on the wall — drag it to another wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este objeto está colgado en la pared: arrástrelo a otra pared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该物品挂在墙上——请将它拖到另一面墙"
           }
         }
       }
@@ -182567,6 +183027,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "核对工程量、材料和工作内容"
+          }
+        }
+      }
+    },
+    "Проверить планировку и свет до покупки мебели. Ведите пальцем — смотрите вокруг": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the layout and light before buying furniture. Drag your finger to look around"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compruebe la distribución y la luz antes de comprar muebles. Deslice el dedo para mirar alrededor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买家具前检查布局和光线。滑动手指即可环顾四周"
           }
         }
       }
@@ -187245,6 +187728,29 @@
         }
       }
     },
+    "Проём шириной %@ м не помещается на стене длиной %@ м.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An opening %1$@ m wide does not fit in a wall %2$@ m long."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un hueco de %1$@ m de ancho no cabe en una pared de %2$@ m."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽 %1$@ 米的洞口放不进长 %2$@ 米的墙。"
+          }
+        }
+      }
+    },
     "Проёмов без двери: %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -190558,6 +191064,29 @@
         }
       }
     },
+    "Размер колонны — от 5 см до 2 м в каждую сторону.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A column must be from 5 cm to 2 m on each side."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La columna debe medir de 5 cm a 2 m por lado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柱子每边尺寸须在 5 厘米到 2 米之间。"
+          }
+        }
+      }
+    },
     "Размер можно поправить после — кнопкой «Размер».": {
       "extractionState": "manual",
       "localizations": {
@@ -190646,6 +191175,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "该尺寸来自 AR 测量，仅供参考。采购前请用卷尺复核。"
+          }
+        }
+      }
+    },
+    "Размер пилона — от 5 см до 2 м в каждую сторону.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pilaster must be from 5 cm to 2 m on each side."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pilastra debe medir de 5 cm a 2 m por lado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁柱每边尺寸须在 5 厘米到 2 米之间。"
           }
         }
       }
@@ -194169,6 +194721,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "结果 · %@"
+          }
+        }
+      }
+    },
+    "Результат не сохранился на iPhone: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result was not saved on iPhone: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resultado no se guardó en el iPhone: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果未能保存到 iPhone：%@"
           }
         }
       }
@@ -198311,6 +198886,29 @@
         }
       }
     },
+    "Ролик сохранён в «Профиль → Мои файлы».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video is saved in “Profile → My files”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo se guardó en «Perfil → Mis archivos»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频已保存到“个人资料 → 我的文件”。"
+          }
+        }
+      }
+    },
     "Ролик хранится в приложении: «Профиль → Мои файлы».": {
       "extractionState": "manual",
       "localizations": {
@@ -198604,6 +199202,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "卷尺实测 %@ — 模型测量 %@"
+          }
+        }
+      }
+    },
+    "Рулетка и скан расходятся больше, чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tape measure and the scan differ by more than 5%. The scan is probably wrong on this wall — correct its length."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cinta métrica y el escaneo difieren más de un 5 %. Probablemente el escaneo falló en esta pared: corrija su longitud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卷尺与扫描结果相差超过 5%。可能是这面墙扫描有误——请修正它的长度。"
           }
         }
       }
@@ -231343,6 +231964,29 @@
         }
       }
     },
+    "Схема‑ориентир по выбранным нормам. Электромонтаж — специалист с допуском, газ — только газовая служба.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference layout based on the selected code. Electrical work must be done by a licensed electrician; gas work only by the gas utility."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquema orientativo según la norma elegida. La instalación eléctrica debe hacerla un electricista autorizado; el gas, solo la compañía de gas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参考方案，依据所选规范。电气安装须由持证电工完成，燃气工程只能由燃气公司施工。"
+          }
+        }
+      }
+    },
     "Схема‑ориентир по нормам РФ. Электромонтаж — специалист с допуском, газ — только газовая служба.": {
       "extractionState": "manual",
       "localizations": {
@@ -238660,6 +239304,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管道穿过门洞：只能走地面找平层内或绕行。"
+          }
+        }
+      }
+    },
+    "Труба стальная Ø20": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steel pipe Ø20"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tubo de acero Ø20"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钢管 Ø20"
           }
         }
       }
@@ -266592,6 +267259,29 @@
         }
       }
     },
+    "Это предмет со скана. Добавьте любой предмет или выберите отделку — и мебель комнаты можно будет двигать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item comes from the scan. Add any item or choose a finish, and you can move the furniture in this room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este objeto viene del escaneo. Añada cualquier objeto o elija un acabado y podrá mover los muebles de la habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是扫描得到的物品。添加任意物品或选择饰面后，即可移动房间里的家具"
+          }
+        }
+      }
+    },
     "Это пример квартиры": {
       "extractionState": "manual",
       "localizations": {
@@ -267051,6 +267741,29 @@
         }
       }
     },
+    "Этого пилона уже нет на плане.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This pilaster is no longer on the plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta pilastra ya no está en el plano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该壁柱已不在平面图上。"
+          }
+        }
+      }
+    },
     "Этого обмера на сервере больше нет. Убрать его из объекта — долгое нажатие.": {
       "localizations": {
         "en": {
@@ -267115,6 +267828,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个门窗洞口已不在草图中。"
+          }
+        }
+      }
+    },
+    "Этой колонны уже нет на плане.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This column is no longer on the plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta columna ya no está en el plano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该柱子已不在平面图上。"
           }
         }
       }
@@ -287440,6 +288176,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "基层"
+          }
+        }
+      }
+    },
+    "основной свет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "main light"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "luz principal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主照明"
           }
         }
       }
@@ -309633,6 +310392,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：板材 %@ 米"
+          }
+        }
+      }
+    },
+    "%@: не получилось": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: failed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: no se pudo completar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：未完成"
           }
         }
       }

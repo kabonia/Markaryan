@@ -96,7 +96,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
                 if !success { body = "Откройте приложение — помощник подскажет, что делать." }
                 else if orphan { body = "Приложение было закрыто во время работы. Откройте тот же экран — если результата нет, запустите ещё раз." }
                 else { body = "Откройте приложение, чтобы посмотреть результат." }
-                Self.notify(title: success ? "\(title): готово" : "\(title): не получилось", body: body)
+                Self.notify(title: String(format: (success ? "%@: готово" : "%@: не получилось").tr, title.tr), body: body.tr)
             }
         }
         finish(job, task: task, error: error, http: http)

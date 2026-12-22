@@ -92,7 +92,11 @@ struct FeatureLauncher: ViewModifier {
         case "studio":
             if HomeLiveWalk.usesDemo(store) { note = .demoStudio } else { studio = HomeLiveWalk.latest(store) }
         case "walk":
-            if DemoRenders.apartment != nil {
+            if !HomeLiveWalk.usesDemo(store) {
+                // Свои комнаты с дизайном есть — прогулка по ним: готовый ролик или вопрос с ценой.
+                WalkthroughView.startCine = true
+                live360 = HomeLiveWalk.latest(store)
+            } else if DemoRenders.apartment != nil {
                 demoTour = true
             } else if plan == nil {
                 note = .needRoom

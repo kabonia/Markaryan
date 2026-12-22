@@ -74,7 +74,9 @@ extension DrawingComposer {
             for piece in body.pieces where !piece.inner {
                 let a = m(piece.innerStart), b = m(piece.innerEnd)
                 let out = DPoint(piece.outward.x, -piece.outward.y)
-                let t = (m(piece.outerStart) - a).length
+                // Толщина — поперёк стены: угол куска скошен, и длина до него больше толщины.
+                let away = m(piece.outerStart) - a
+                let t = abs(away.x * out.x + away.y * out.y)
                 let mid = (a + b) * 0.5 + out * (t / 2)
                 let len = a.distance(b)
                 let vertical = abs(a.x - b.x) < 0.1 * len

@@ -294,7 +294,8 @@ extension AppStore {
     /// AI interior concept for a plan: the AI (app server, or Claude directly in the owner's debug builds) chooses
     /// the items, their real sizes and where they belong (wall, corner, next to what) and writes the finishes;
     /// `LayoutEngine` places everything by the rules. Without a working AI the built‑in designer does the same on the iPhone.
-    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String) async throws -> DesignProposal {
+    /// `allowOffline: false` — правки словами: встроенный дизайнер их не понимает, честнее показать ошибку.
+    func generateDesign(for plan: FloorPlan, planImage: UIImage?, style: String, purpose: String, wishes: String, allowOffline: Bool = true) async throws -> DesignProposal {
         let room = DesignComposer.room(plan: plan, purpose: purpose)
         let request = """
         Помещение: \(purpose). Стиль: \(style).
@@ -312,9 +313,15 @@ extension AppStore {
             registerMeaningfulAction()
             return proposal
         }
-        guard claudeClient != nil else { return try offline() }
+        guard claudeClient != nil else {
+            guard allowOffline else { throw ClaudeError.noKey }
+            return try offline()
+        }
         do { return try await aiDesign(for: plan, planImage: planImage, purpose: purpose, request: request) }
-        catch { return try offline() }
+        catch {
+            if !allowOffline || error is CancellationError { throw error }
+            return try offline()
+        }
     }
 
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {

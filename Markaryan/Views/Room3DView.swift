@@ -1672,7 +1672,7 @@ enum Room3DBuilder {
                 let imported = item.asset.flatMap { ImportedModels.node($0, width: max(0.03, item.width), depth: max(0.03, item.depth), height: item.height) }
                 let node = imported ?? furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)), color: baseColor, accent: accent, ceiling: wallHeight, withMirror: !separateMirror && !windowBehind(item), height: item.height.map { CGFloat($0) },
                                                  rise: rise, openLeft: openLeft, openRight: openRight)
-                node.position = SCNVector3(Float(item.x), imported != nil ? Float(item.elevation ?? 0) + 0.005 : 0.02, Float(item.y))
+                node.position = SCNVector3(Float(item.x), Float(item.elevation ?? 0) + (imported != nil ? 0.005 : 0.02), Float(item.y))
                 node.eulerAngles.y = -Float(item.rotation * .pi / 180)
                 if let id = item.material {
                     FurnitureMaterialCatalog.apply(id, to: node, baseColor: baseColor, tint: item.color.flatMap { UIColor(hexString: $0) })

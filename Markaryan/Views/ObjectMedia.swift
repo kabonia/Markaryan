@@ -46,7 +46,9 @@ struct ObjectMediaView: View {
 
     /// Картинки ИИ: визуализации и дизайн по фото.
     static func isAI(_ photo: ProjectPhoto) -> Bool {
-        photo.caption.hasPrefix("Визуализация") || photo.caption.hasPrefix("Дизайн по фото")
+        ["Визуализация", "Дизайн по фото", "Рендер HD", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
+            photo.caption.hasPrefix($0) || photo.caption.hasPrefix($0.tr)
+        }
     }
 
     private var all: [ProjectPhoto] { store.projectPhotos }
@@ -443,7 +445,8 @@ struct ObjectMediaView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        let floor = photos.filter { $0.wall == nil }
+                        // Номер стены, которой у комнаты нет (фото перенесли из другой комнаты), — показываем со всей комнатой.
+                        let floor = photos.filter { photo in photo.wall.map { !sides.indices.contains($0) } ?? true }
                         if !floor.isEmpty {
                             MaketPhotoGrid(photos: floor) { viewing = $0 }.padding(12)
                         }
@@ -654,6 +657,8 @@ struct MaketPhotoTagSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background { MeshBackground() }
+            // Стена — номер в своей комнате: сменили комнату — стену выбирают заново.
+            .onChange(of: room) { _, _ in wall = nil }
             .navigationTitle(Text("Куда привязать фото"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -766,6 +771,8 @@ struct MaketPhotoViewer: View {
             wall = photo.wall
             hidden = photo.hidden == true
         }
+        // Сменили комнату — номер стены прежней комнаты к новой не относится.
+        .onChange(of: room) { _, now in wall = now == photo.roomID ? photo.wall : nil }
         // Закрыли лист смахиванием — привязка всё равно сохраняется, как по «Готово».
         .onDisappear { saveIfChanged() }
     }

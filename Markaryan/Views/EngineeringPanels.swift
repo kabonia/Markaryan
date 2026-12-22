@@ -332,7 +332,7 @@ struct EngineeringLayersPane: View {
                     }
                 }
             }
-            Text(EngineeringPlan.disclaimer.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(plan.disclaimer.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -579,7 +579,7 @@ struct EngineeringLintPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if plan.issues.isEmpty {
+            if plan.issues.isEmpty && !plan.isEmpty {
                 Label("Замечаний нет: трассы, зоны ванной, УЗО, автоматы и уклоны — по правилам", systemImage: "checkmark.seal.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
             }
@@ -884,7 +884,7 @@ struct EngineeringNormsSheet: View {
                             }
                         }
                     }
-                    Text(EngineeringPlan.disclaimer.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(EngineeringPlan.disclaimer(for: standard).tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
                 .readableWidth()
@@ -939,7 +939,7 @@ enum EngineeringShare {
             lines += assumed.map { "— " + $0.tr }
         }
         lines.append("")
-        lines.append(EngineeringPlan.disclaimer.tr)
+        lines.append(plan.disclaimer.tr)
         return lines.joined(separator: "\n")
     }
 

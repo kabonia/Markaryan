@@ -20,7 +20,7 @@ enum FurnitureModels {
         guard has(spec) else { return nil }
         let key = self.key(spec) as NSString
         if let ready = cache.object(forKey: key) { return ready.node() }
-        guard let model = build(spec), let baked = Baked(model) else { return nil }
+        guard let model = build(spec), let baked = Baked(model, width: spec.width, depth: spec.depth) else { return nil }
         cache.setObject(baked, forKey: key, cost: baked.bytes)
         return baked.node()
     }
@@ -71,7 +71,9 @@ enum FurnitureModels {
         private let parts: [Part]
         let bytes: Int
 
-        init?(_ model: SCNNode) {
+        /// `width`, `depth` — размер предмета на плане. У сильно уменьшенного предмета детали со своим наименьшим размером
+        /// (база кресла, стойка вешалки) вылезли бы в проход и в стену — такая модель сжимается ровно до размера плана.
+        init?(_ model: SCNNode, width: CGFloat, depth: CGFloat) {
             var groups: [Group] = []
             var broken = false
             Self.collect(model, matrix_identity_float4x4) { geometry, transform in
@@ -87,6 +89,10 @@ enum FurnitureModels {
             }
             // Незнакомый вид геометрии: лучше прежняя модель, чем предмет без части.
             guard !broken, !groups.isEmpty else { return nil }
+            let reach = groups.reduce(SIMD2<Float>(0, 0)) { SIMD2(max($0.x, $1.reach.x), max($0.y, $1.reach.y)) }
+            let half = SIMD2<Float>(Float(width) / 2, Float(depth) / 2)
+            let kx: Float = reach.x > half.x + 0.012 ? half.x / reach.x : 1, kz: Float = reach.y > half.y + 0.012 ? half.y / reach.y : 1
+            if kx < 1 || kz < 1 { for i in groups.indices { groups[i].squeeze(kx, kz) } }
             var total = 0
             parts = groups.map { group in
                 total += group.bytes
@@ -134,6 +140,30 @@ enum FurnitureModels {
         }
 
         var bytes: Int { (positions.count + normals.count + coords.count) * 4 + indices.reduce(0) { $0 + $1.count } * 4 + 512 }
+
+        /// Самая дальняя точка от середины предмета: по ширине и по глубине.
+        var reach: SIMD2<Float> {
+            var out = SIMD2<Float>(0, 0)
+            for i in 0..<(positions.count / 3) {
+                out.x = max(out.x, abs(positions[i * 3]))
+                out.y = max(out.y, abs(positions[i * 3 + 2]))
+            }
+            return out
+        }
+
+        /// Сжать по ширине и глубине (высота прежняя); нормали — обратным масштабом.
+        mutating func squeeze(_ kx: Float, _ kz: Float) {
+            for i in 0..<(positions.count / 3) {
+                positions[i * 3] *= kx
+                positions[i * 3 + 2] *= kz
+                let nx = normals[i * 3] / kx, ny = normals[i * 3 + 1], nz = normals[i * 3 + 2] / kz
+                let length = (nx * nx + ny * ny + nz * nz).squareRoot()
+                guard length > 1e-9 else { continue }
+                normals[i * 3] = nx / length
+                normals[i * 3 + 1] = ny / length
+                normals[i * 3 + 2] = nz / length
+            }
+        }
 
         /// Дописать деталь; false — не треугольники или нет нормалей и UV.
         mutating func append(_ geometry: SCNGeometry, _ material: SCNMaterial, _ m: simd_float4x4) -> Bool {

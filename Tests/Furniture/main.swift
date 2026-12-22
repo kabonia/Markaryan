@@ -114,6 +114,18 @@ for entry in FurnitureCatalog.all where modern.contains(entry.item.model) {
     }
 }
 
+// Человек меняет размер в студии — модель остаётся в размере плана: не вылезает в проход и в стену.
+for entry in FurnitureCatalog.all where modern.contains(entry.item.model) {
+    for (kw, kd) in [(0.4, 0.4), (0.5, 1), (1, 0.5), (0.7, 1.5), (1.5, 0.7), (2, 2)] {
+        var item = entry.item
+        item.width *= kw; item.depth *= kd
+        guard let node = FurnitureModels.node(spec(item)) else { check(false, "\(entry.name) \(item.width) × \(item.depth): модель не построилась"); continue }
+        let m = measure(node), w = Float(item.width) / 2 + 0.013, d = Float(item.depth) / 2 + 0.013
+        check(m.finite && m.low.x >= -w && m.high.x <= w && m.low.z >= -d && m.high.z <= d,
+              "\(entry.name) \(item.width) × \(item.depth): габарит \(m.low) … \(m.high)")
+    }
+}
+
 // MARK: Мелочи «обжитого дома» стоят на мебели: не висят, не тонут, не проходят сквозь книги и спинки модели
 
 /// Высоты модели над точкой плана (локальные координаты предмета), по возрастанию.

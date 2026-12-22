@@ -90,7 +90,7 @@ struct UserMaterialEditor: View {
                              hint: image == nil ? "снимите образец прямо или выберите фото" : "назовите материал и укажите размер одного куска")
                     StepCard(number: 1, title: "Фото образца") {
                         if let image {
-                            Image(uiImage: UserMaterialStore.prepare(image) ?? image).resizable().scaledToFit()
+                            Image(uiImage: image).resizable().scaledToFit()
                                 .frame(maxWidth: 240).frame(maxWidth: .infinity)
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .shadow(color: Theme.raisedShadow, radius: 16, y: 10)
@@ -162,10 +162,10 @@ struct UserMaterialEditor: View {
             .onAppear { if uses.isEmpty { uses = [use] } }
             .onChange(of: picked) { _, item in
                 Task {
-                    if let data = try? await item?.loadTransferable(type: Data.self), let loaded = UIImage(data: data) { image = loaded }
+                    if let data = try? await item?.loadTransferable(type: Data.self), let loaded = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) { image = UserMaterialStore.prepare(loaded) ?? loaded }
                 }
             }
-            .onChange(of: cameraImage) { _, shot in if let shot { image = shot } }
+            .onChange(of: cameraImage) { _, shot in if let shot { image = UserMaterialStore.prepare(shot) ?? shot } }
             .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
         }
     }
