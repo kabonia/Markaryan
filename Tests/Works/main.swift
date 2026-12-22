@@ -168,9 +168,12 @@ for (setup, status) in [({ (_: inout Remark) in }, Remark.Status.open), ({ $0.fi
 // Строка и жёлтая кнопка приёмки — по состоянию.
 var road = ObjectWorks()
 func place(_ book: ObjectWorks) -> (String, RoomAcceptance.Action) { let a = book.acceptance(of: kitchen); return (a.line(day: dm), a.action) }
-check(place(road) == ("ещё не проверяли", .check), "сначала — проверить")
+check(place(road) == ("ещё не проверяли", .check(done: 0, total: 9)) && RoomAcceptance.Action.check(done: 0, total: 9).title == "Начать проверку", "сначала — проверить")
 let chip = road.record(point("walls", ok: false, at: t0), in: kitchen, draft: RemarkDraft(title: "Скол"), worker: ivan)!
-check(place(road) == ("замечаний: 1", .sendRemarks(1)), "нашли — отправить мастеру")
+check(place(road) == ("замечаний: 1", .check(done: 1, total: 9)) && place(road).1.title == "Продолжить проверку · 1 из 9", "нашли — идём по списку дальше")
+check(road.acceptance(of: kitchen).signQuestion == .unfinished(done: 1, total: 9), "подписать раньше можно, но спросим")
+for item in AcceptancePoint.list(for: kitchen) where item.id != "walls" { road.record(point(item.id, ok: true, at: t0), in: kitchen) }
+check(place(road) == ("замечаний: 1", .sendRemarks(1)) && road.acceptance(of: kitchen).signQuestion == nil, "список пройден — отправить мастеру")
 road.markSent([chip.id], at: t0 + 1)
 check(place(road).1 == .sign, "замечание у мастера — можно подписать с замечанием")
 road.change(chip.id) { $0.fix(at: t0 + 2) }
@@ -181,6 +184,18 @@ let roadAct = road.sign(road.act(for: kitchen, sources: sources), by: .owner, pn
 check(place(road) == ("ждём подпись мастера", .askSign), "хозяин подписал")
 road.sign(roadAct, by: .executor, png: Data([2]), at: t0 + day)
 check(place(road) == ("принято 18.12", .sendAct) && RoomAcceptance.Action.verify(2).title == "Проверить исправленное: 2", "принято — отправить акт")
+
+// С плитки «Приёмка» открывается комната, где пора.
+var tour = ObjectWorks()
+let hallway = AcceptancePlace(roomID: id(103), name: "Прихожая")
+func opens(_ planned: Set<String> = []) -> String? { RoomAcceptance.first([bath, kitchen, hallway].map { tour.acceptance(of: $0) }, planned: planned)?.name }
+check(opens() == bath.name && opens([kitchen.id]) == kitchen.name && RoomAcceptance.first([]) == nil, "ничего не начато — первая; приёмка по графику — она")
+tour.record(point("walls", ok: true, at: t0), in: hallway)
+check(opens() == hallway.name && opens([bath.id]) == bath.name, "начатую — раньше новых")
+let door = tour.add({ var d = RemarkDraft(title: "Дверь", roomID: id(102)); d.assignee = "Иван"; return d }(), at: t0)
+tour.change(door.id) { $0.fix(at: t0 + 1) }
+tour.record(point("floor", ok: true, at: t0), in: kitchen)
+check(opens([bath.id]) == kitchen.name, "мастер исправил — первой эта комната")
 
 // Сравнение с планом: одна проверка и одно замечание; пересняли после исправления — закрылось.
 var planBook = ObjectWorks()
@@ -313,6 +328,11 @@ remarkBook.edit(one.id, with: form, at: t0 + 240)
 check(remarkBook.remark(one.id)!.status == .open && remarkBook.remark(one.id)!.sentAt == nil, "другой мастер — отправить заново")
 remarkBook.edit(one.id, with: RemarkDraft(), at: t0 + 300)
 check(remarkBook.remark(one.id)!.title == "Нет затирки", "пустую правку не сохраняем")
+var roomless = remarkBook
+form = RemarkDraft(roomless.remark(one.id)!)
+form.roomID = nil
+roomless.edit(one.id, with: form, at: t0 + 300)
+check(roomless.remark(one.id)!.roomID == nil && roomless.remark(one.id)!.room.isEmpty, "перенесли на весь объект — имени прежней комнаты нет")
 remarkBook.markSent([one.id], at: t0 + 300)
 // Исправил → вернули → исправил снова → приняли: фото первой попытки осталось в истории.
 remarkBook.change(one.id) { $0.fix(photo: id(302), note: "сделал", at: t0 + day) }
@@ -399,6 +419,14 @@ check(filled.fill(estimate, .addMissing) == 0, "переименованная �
 check(filled.fill(estimate, .replace) == 2 && filled.schedule.map(\.kind).filter { $0 == .event }.count == 1, "заменили, доставка осталась")
 check(filled.fill([], .replace) == 0 && filled.schedule.count == 3, "из пустой сметы график не стираем")
 
+// Дела одного мастера: по участнику, а вписанного руками — по имени.
+var crew = ObjectWorks()
+crew.schedule = [WorkItem(title: "Плитка", start: t0, end: t0, assigneeID: id(201), assignee: "Иван"), WorkItem(title: "Свет", start: t0, end: t0, assignee: " иван "),
+                 WorkItem(title: "Готово", start: t0, end: t0, status: .done, assigneeID: id(201)), WorkItem(title: "Чужая", start: t0, end: t0, assigneeID: id(202), assignee: "Иван")]
+for who in [id(201), id(202)] { var d = RemarkDraft(title: "Скол"); d.assigneeID = who; d.assignee = "Иван"; crew.add(d, at: t0) }
+check(crew.duties(of: id(201), name: "Иван").works.map(\.title) == ["Плитка", "Свет"] && crew.duties(of: id(201), name: "Иван").remarks.count == 1, "тёзка — другой человек")
+check(crew.duties(of: nil, name: "").works.isEmpty, "без имени — ничьё")
+
 // «Комната» и «Комната 2»: точное имя другой комнаты — это она.
 var twins = ObjectWorks()
 twins.schedule = [WorkItem(title: "Обои", place: "Комната", start: t0, end: t0, assignee: "Иван"), WorkItem(title: "Пол", place: "комната 2", start: t0, end: t0 + day, assignee: "Пётр")]
@@ -416,8 +444,8 @@ week.add(dueRemark, at: t0)
 func markOf(_ n: Int) -> DayMark? { week.mark(on: t0 + Double(n) * day, payments: [t0 + day], tasks: [t0 + 2 * day, t0 + 3 * day], calendar: utc) }
 check([0, 1, 2, 3, 4].map(markOf) == [.acceptance, .payment, .remark, .task, nil], "метка дня — самая важная: \([0, 1, 2, 3, 4].map(markOf))")
 let jobs: [(String, Date?, Bool)] = [("без срока", nil, false), ("потом", t0 + 5 * day, false), ("вчера", t0 - day, false), ("сделано", t0 - day, true), ("сегодня", t0 + 3600, false), ("завтра", t0 + day, false)]
-let groups = TaskGroup.split(jobs, due: { $0.1 }, done: { $0.2 }, now: t0, calendar: utc)
-check(groups.map(\.group) == [.overdue, .today, .later, .done] && groups[2].items.map(\.0) == ["завтра", "потом", "без срока"], "задачи по срокам")
+let byDate = TaskGroup.split(jobs, due: { $0.1 }, done: { $0.2 }, now: t0, calendar: utc)
+check(byDate.map(\.group) == [.overdue, .today, .later, .done] && byDate[2].items.map(\.0) == ["завтра", "потом", "без срока"], "задачи по срокам")
 check(TaskGroup.split([(String, Date?, Bool)](), due: { $0.1 }, done: { $0.2 }).isEmpty, "задач нет — групп нет")
 
 // Даты над диаграммой.
@@ -465,6 +493,14 @@ var straight = ObjectStagePath(facts: StageFacts(works: 3, worksDone: 0, worksSt
 check(straight.current == .works && straight.status(.design) == .passed && straight.passed == 4, "ремонт уже идёт")
 straight.marks = [StageMark(stage: .works, state: .done, date: t0)]
 check(straight.current == .acceptance && straight.status(.works) == .marked, "«Уже сделано» про ремонт")
+// «Мы уже здесь»: всё до этапа — позади, одной кнопкой; каждую отметку можно вернуть.
+var here = ObjectStagePath(facts: StageFacts(rooms: 1))
+check(here.offers(.design) == [.done, .skip] && here.offers(.acceptance) == [.here] && here.offers(.measure).isEmpty && here.note(.acceptance) == nil, "у будущего этапа — «Мы уже здесь»")
+let jumped = here.marks(before: .acceptance)
+check(jumped.map(\.stage) == [.design, .estimate, .purchase, .works] && jumped.last?.state == .done && jumped.first?.state == .skipped, "до приёмки: ремонт сделан, остальное пропущено")
+here.marks = jumped
+check(here.current == .acceptance && here.note(.design) == "этап пропущен" && here.note(.works) == "отметили сами" && here.offers(.design) == [.undo] && here.passed == 5, "сейчас — приёмка")
+check(straight.offers(.design) == [.done] && straight.note(.design) == "этап пропущен", "ремонт шёл без дизайна — его можно отметить")
 check(ObjectStage.allCases.allSatisfy { ObjectStage(index: $0.index) == $0 } && ObjectStage(index: 6) == nil, "номер этапа туда и обратно")
 var marks = ObjectWorks()
 marks.markStage(.design, .skipped, at: t0)

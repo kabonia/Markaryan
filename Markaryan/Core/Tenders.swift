@@ -188,11 +188,11 @@ struct TenderLineDraft {
         await refresh()
     }
 
-    /// Цены мастеров для «Ждёт вас»: запросы этого объекта и те, что ни к какому объекту не привязаны.
-    func offers(for object: UUID?) -> [WaitingSource.Offers] {
+    /// Цены мастеров для «Ждёт вас»: запросы этого объекта и, если `loose`, те, что ни к какому объекту не привязаны.
+    func offers(for object: UUID?, loose: Bool = true) -> [WaitingSource.Offers] {
         tenders.filter { tender in
             guard tender.closed != true || tender.winner != nil else { return false }
-            guard let own = self.object(of: tender) else { return true }
+            guard let own = self.object(of: tender) else { return loose }
             return own == object
         }.map { tender in
             WaitingSource.Offers(id: tender.id, title: tender.title, count: tender.bids.count,

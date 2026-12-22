@@ -143,7 +143,7 @@ enum WorksWaiting {
         func line(_ parts: String?...) -> String { parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
 
         let works = source.works
-        func room(_ remark: Remark) -> String { remark.roomID.flatMap { source.rooms[$0] } ?? remark.room }
+        func room(_ remark: Remark) -> String { remark.roomID.flatMap { source.rooms[$0] } ?? remark.room.tr }
         var out: [WaitingItem] = []
 
         // Замечания: исправленные — проверить; срок прошёл — напомнить или отправить; выбрали мастера, но не отправили.
