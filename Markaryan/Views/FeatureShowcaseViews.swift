@@ -130,10 +130,10 @@ enum FeatureCatalog {
 
     private static func creditsLabel(_ credits: Int, approx: Bool, from: Bool) -> CatalogPriceLabel {
         if from {
-            let text = String(format: "от %lld кр.".tr, credits)
+            let text = String(format: "от %@".tr, CreditsText.count(credits))
             return CatalogPriceLabel(text: text, spoken: text, style: .credits)
         }
-        let exact = String(format: "%lld кр.".tr, credits)
+        let exact = CreditsText.count(credits)
         return CatalogPriceLabel(text: approx ? "≈ " + exact : exact,
                                  spoken: approx ? "≈ " + CreditsText.count(credits) : CreditsText.count(credits),
                                  style: .credits)
@@ -220,7 +220,7 @@ struct CatalogHomeHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(home.heading).font(.headline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(home.lead).font(.caption).foregroundStyle(Theme.muted)
+                Text(home.lead).font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -234,7 +234,7 @@ struct CatalogHomeHeader: View {
         case .stage(let step):
             Text(verbatim: String(step.number)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .frame(minWidth: 34, minHeight: 34)
-                .background(step.palette.gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .accessibilityHidden(true)
         case .tools:
             GradientIconTile("hammer.fill", palette: .slate, size: 34)
@@ -284,7 +284,7 @@ struct CatalogFeatureRow: View {
                     CatalogPriceChip(label: price).accessibilityHidden(true)
                 } else {
                     // Цена зависит от задачи — функция покажет её сама, до запуска.
-                    Text("цена — перед запуском").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("цена — перед запуском").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 // Подписанная кнопка вместо безымянного ▶: «Пример» — посмотреть функцию вживую.
@@ -298,8 +298,8 @@ struct CatalogFeatureRow: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 38)
-                    .background(Theme.accentTint, in: Capsule())
-                    .contentShape(Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
+                    .contentShape(MaketPlate())
                     .tapArea(3, .vertical)
                 }
                 .buttonStyle(PremiumPressStyle())
@@ -313,41 +313,27 @@ struct CatalogFeatureRow: View {
     /// Метка у названия; «бесплатно» уже на ценнике — не повторяем.
     private var badge: String? {
         guard let tag = item.tag, tag != "бесплатно" else { return nil }
-        return tag.tr.uppercased()
+        return tag.tr
     }
 }
 
-/// Цена функции чипом: «4 кр.» (с монетой — на карточках «Лучшее»), «бесплатно» — с зелёным подарком, «Из пакета».
-/// Текст — цветом чернил, чтобы читался в обеих темах; цвет несут значок и подложка.
+/// Цена функции меткой: жёлтая «4 кредита», чёрная «бесплатно», тихая «Из пакета».
 struct CatalogPriceChip: View {
     let label: CatalogPriceLabel
-    var coin = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            switch label.style {
-            case .free:
-                Image(systemName: "gift.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
-            case .pack:
-                Image(systemName: "shippingbox.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
-            case .credits:
-                if coin { CreditCoin(size: 14, shine: false) }
-            }
-            Text(label.text).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(fill, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label.spoken)
+        MaketTag(label.text, kind: kind, icon: label.style == .pack ? "shippingbox.fill" : nil, price: true)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label.spoken)
     }
 
-    private var fill: Color {
+    /// «бесплатно» — чёрная метка, кредиты — жёлтая, «Из пакета» — тихая.
+    private var kind: MaketTag.Kind {
         switch label.style {
-        case .free: return Theme.success.opacity(0.12)
-        case .credits: return Theme.panelRaised
-        case .pack: return Theme.accentTint
+        case .free: return .dark
+        case .credits: return .action
+        case .pack: return .quiet
         }
     }
 }
@@ -440,7 +426,7 @@ struct CatalogBestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
                 HStack(spacing: 8) {
-                    if let price { CatalogPriceChip(label: price, coin: true) }
+                    if let price { CatalogPriceChip(label: price) }
                     Spacer(minLength: 0)
                     // Подпись вместо безымянной стрелки: сразу понятно, что карточка открывает функцию.
                     HStack(spacing: 4) {
@@ -451,7 +437,7 @@ struct CatalogBestCard: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                     .accessibilityHidden(true)
                 }
             }

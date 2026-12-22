@@ -220,7 +220,7 @@ struct AIConsentSheet: View {
                 }
                 .buttonStyle(PremiumPressStyle())
                 Text("«Не сейчас» — этот запрос не выполнится, остальное приложение работает.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -278,7 +278,7 @@ struct AIConsentSettingsView: View {
     @State private var confirmRevoke = false
 
     var body: some View {
-        List {
+        MaketList {
             Section {
                 HStack(spacing: 12) {
                     Label("Обработка нейросетью", systemImage: "hand.raised.fill").foregroundStyle(Theme.ink)
@@ -287,7 +287,7 @@ struct AIConsentSettingsView: View {
                 }
                 if let record = consent.record {
                     Text(String(format: Self.caption(record).tr, record.at.formatted(date: .abbreviated, time: .shortened)))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
             } footer: {
                 Text("Фото, документы, планы, текст запросов и голосовых команд и то, что помощник о вас запомнил, уходят сторонним ИИ‑сервисам только с вашего согласия.")

@@ -152,13 +152,13 @@ private struct PhotoPageDots: View {
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule()
+                MaketPlate()
                     .fill(Color.white.opacity(i == index ? 1 : 0.5))
                     .frame(width: i == index ? 16 : 6, height: 6)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
-        .glassSurface(in: Capsule(), tone: .photo)
+        .glassSurface(in: MaketPlate(), tone: .photo)
         .animation(.snappy, value: index)
     }
 }
@@ -262,11 +262,11 @@ struct PinesShowcaseCarousel: View {
         return HStack(spacing: 8) {
             HStack(spacing: 5) {
                 Image(systemName: slide.icon).font(.caption2.weight(.bold))
-                Text(slide.chip.tr).font(.caption.weight(.bold)).lineLimit(1)
+                Text(slide.chip.tr).font(.footnote.weight(.bold)).lineLimit(1)
             }
             .foregroundStyle(Color.white)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .glassSurface(in: Capsule(), tone: .photo)
+            .glassSurface(in: MaketPlate(), tone: .photo)
             .id(slide.chip)
             .transition(.opacity.combined(with: .scale(scale: 0.92)))
             PhotoPageDots(count: count, index: incoming ?? index)
@@ -364,7 +364,7 @@ struct ToolsCarousel: View {
         }
         var badge: String? {
             switch self {
-            case .houseScan, .photoScan: return "НОВОЕ"
+            case .houseScan, .photoScan: return "Новое"
             case .documents, .photoDesign: return nil
             }
         }
@@ -418,7 +418,7 @@ struct ToolsCarousel: View {
     private var dots: some View {
         HStack(spacing: 6) {
             ForEach(Slide.allCases) { slide in
-                Capsule()
+                MaketPlate()
                     .fill(slide.rawValue == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.muted.opacity(0.3)))
                     .frame(width: slide.rawValue == index ? 20 : 6, height: 6)
             }
@@ -456,9 +456,9 @@ struct ToolsCarousel: View {
 
     @ViewBuilder private func badge(_ slide: Slide) -> some View {
         if let badge = slide.badge {
-            Text(badge.tr).font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.onAccent)
+            Text(badge.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.accentGradient, in: Capsule())
+                .background(Theme.accentGradient, in: MaketPlate())
         }
     }
 
@@ -477,7 +477,7 @@ struct ToolsCarousel: View {
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Label(stepsLine(slide), systemImage: "clock")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 6)
                 HStack(spacing: 6) {
@@ -486,8 +486,8 @@ struct ToolsCarousel: View {
                 }
                 .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 16).frame(height: 40)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.25), radius: 8, y: 4)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 8, y: 4)
             }
         }
         .padding(16)
@@ -590,7 +590,7 @@ private struct ToolBeforeAfter: View {
                     .shadow(color: .black.opacity(0.25), radius: 3)
                     .overlay {
                         Image(systemName: "arrow.left.and.right").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
-                            .frame(width: 30, height: 30).background(Color.white, in: Circle())
+                            .frame(width: 30, height: 30).background(Color.white, in: MaketPlate())
                             .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
                     }
                     .offset(x: x - 1)
@@ -605,9 +605,9 @@ private struct ToolBeforeAfter: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.tr).font(.caption.weight(.bold)).foregroundStyle(Color.white)
+        Text(text.tr).font(.footnote.weight(.bold)).foregroundStyle(Color.white)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .glassSurface(in: Capsule(), tone: .photo)
+            .glassSurface(in: MaketPlate(), tone: .photo)
     }
 
     /// Шторка: плавно вправо, затем туда‑сюда по всей ширине; пауза — обратно в середину.

@@ -125,7 +125,7 @@ struct PhotoTourPlayer: View {
             Text(room.name + " · " + Units.area(room.area))
                 .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
                 .padding(12)
                 .padding(.bottom, captionLift)
                 .opacity(min(1, u * 5) * (1 - mix))
@@ -202,7 +202,7 @@ struct RenderWalkView: View {
                     Button { Haptics.tap(); exportTask?.cancel() } label: {
                         Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 22).padding(.vertical, 11)
-                            .background(Color.white.opacity(0.16), in: Capsule())
+                            .background(Color.white.opacity(0.16), in: MaketPlate())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
@@ -340,11 +340,11 @@ struct RenderWalkView: View {
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .padding(.horizontal, 12).frame(minHeight: 44)
-                        .glassSurface(in: Capsule())
-                        .contentShape(Capsule())
+                        .glassSurface(in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
                 }
                 .accessibilityLabel("Закрыть")
             }
@@ -352,7 +352,7 @@ struct RenderWalkView: View {
             if frames.indices.contains(shown), !roomName(shown).isEmpty {
                 Text(roomName(shown) + " · " + String(format: "точка %lld из %lld".tr, shown + 1, frames.count))
                     .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule())
+                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: MaketPlate())
             }
             if hint {
                 Text("Ведите пальцем — осмотреться. «Вперёд» или кадр внизу — шагнуть в другую точку.")
@@ -361,7 +361,7 @@ struct RenderWalkView: View {
                     .padding(.horizontal, 24)
             }
             Spacer()
-            if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
+            if let note { Text(note.tr).font(.footnote).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
             if let saved {
                 SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
             }
@@ -370,7 +370,7 @@ struct RenderWalkView: View {
                 Button { Haptics.tap(); hint = false; autoplay.toggle() } label: {
                     Label(autoplay ? "Пауза" : "Авто", systemImage: autoplay ? "pause.fill" : "play.fill")
                         .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 14).padding(.vertical, 13).glassSurface(in: Capsule())
+                        .padding(.horizontal, 14).padding(.vertical, 13).glassSurface(in: MaketPlate())
                 }
                 .buttonStyle(PremiumPressStyle())
                 .accessibilityLabel(autoplay ? "Пауза" : "Авто‑прогулка")
@@ -406,8 +406,8 @@ struct RenderWalkView: View {
             }
             .font(.headline).foregroundStyle(primary ? Theme.onAccent : Theme.ink)
             .frame(maxWidth: .infinity).padding(.vertical, 13)
-            .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-            .glassSurface(in: Capsule())
+            .background(primary ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+            .glassSurface(in: MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
         .disabled(frames.count < 2)
@@ -483,17 +483,17 @@ struct PhotoTourScreen: View {
             VStack {
                 HStack {
                     Label(headingText, systemImage: "sparkles").font(.headline).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
                     }
                     .accessibilityLabel("Закрыть")
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 .padding(.leading, map == nil ? 0 : 120)
                 Spacer()
-                if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
+                if let note { Text(note.tr).font(.footnote).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
                 if let saved {
                     SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
                 }
@@ -508,8 +508,8 @@ struct PhotoTourScreen: View {
                         Label("Сделать видео из кадров", systemImage: "video.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Theme.accentGradient, in: Capsule())
-                            .contentShape(Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
+                            .contentShape(MaketPlate())
                     }
                     HStack(spacing: 10) {
                         frameAction("В «Фото»", icon: "square.and.arrow.down") { Task { await saveFrames() } }
@@ -528,7 +528,7 @@ struct PhotoTourScreen: View {
                     Button { Haptics.tap(); exportTask?.cancel() } label: {
                         Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 22).padding(.vertical, 11)
-                            .background(Color.white.opacity(0.16), in: Capsule())
+                            .background(Color.white.opacity(0.16), in: MaketPlate())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
@@ -549,8 +549,8 @@ struct PhotoTourScreen: View {
             Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
-                .glassSurface(in: Capsule())
-                .contentShape(Capsule())
+                .glassSurface(in: MaketPlate())
+                .contentShape(MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -1047,7 +1047,7 @@ struct MyFilesView: View {
                             .contentTransition(.numericText())
                     }
                     Text("Оплачены один раз — смотреть, выгружать видео 4K и кадры можно бесплатно.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
                             ForEach(visibleWalks) { walk in
@@ -1068,19 +1068,11 @@ struct MyFilesView: View {
                     .scrollClipDisabled()
                 }
                 if items.isEmpty && visibleWalks.isEmpty {
-                    ContentUnavailableView {
-                        Label("Пока пусто", systemImage: "folder")
-                    } description: {
-                        Text("Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.")
-                    } actions: {
-                        Button("Открыть Студию") {
-                            Haptics.tap()
-                            store.tab = 2
-                            dismiss()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
-                        .foregroundStyle(Theme.onAccent)
+                    MaketEmptyState(clip: "docs", title: "Пока пусто",
+                                    text: "Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.",
+                                    button: "Открыть Студию") {
+                        store.tab = 2
+                        dismiss()
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in
@@ -1131,12 +1123,12 @@ struct MyFilesView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "ellipsis").font(.caption.weight(.bold))
-                Text("Ещё").font(.caption.weight(.bold)).lineLimit(1)
+                Text("Ещё").font(.footnote.weight(.bold)).lineLimit(1)
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 10).frame(minHeight: 32)
-            .glassSurface(in: Capsule())
-            .contentShape(Capsule())
+            .glassSurface(in: MaketPlate())
+            .contentShape(MaketPlate())
             .tapArea(6)
         }
         .padding(8)
@@ -1186,7 +1178,7 @@ struct MyFileThumb: View {
                 // Дата файла — чтобы отличать похожие миниатюры (неизвестную дату не показываем).
                 if item.date != .distantPast {
                     Text(item.date.formatted(date: .abbreviated, time: .omitted))
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                        .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(.white)
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .padding(.horizontal, 6).padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1223,14 +1215,14 @@ struct MyFileViewer: View {
         }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
             }
             .accessibilityLabel("Закрыть").padding(16)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
                 if let saved { SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } }) }
-                if let note { Text(note).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
+                if let note { Text(note).font(.footnote).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
                 HStack(spacing: 10) {
                     action("В «Фото»", icon: "square.and.arrow.down") { Task { await saveToPhotos() } }
                     action("Отправить", icon: "square.and.arrow.up") { share = SharedFile(url: item.url) }
@@ -1251,7 +1243,7 @@ struct MyFileViewer: View {
     private func action(_ title: String, icon: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity).padding(.vertical, 13).glassSurface(in: Capsule())
+                .frame(maxWidth: .infinity).padding(.vertical, 13).glassSurface(in: MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -1315,20 +1307,20 @@ struct SavedWalkCard: View {
             Color.clear.frame(width: 230, height: 150)
                 .overlay { if let cover { Image(uiImage: cover).resizable().scaledToFill() } else { Theme.panelRaised } }
                 .overlay(alignment: .bottomLeading) {
-                    Label(LocalizedStringKey(hasVideo ? "Смотреть ролик" : "Смотреть кадры"), systemImage: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentGradient, in: Capsule()).padding(10)
+                    Label(LocalizedStringKey(hasVideo ? "Смотреть ролик" : "Смотреть кадры"), systemImage: "play.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accentGradient, in: MaketPlate()).padding(10)
                 }
                 .clipped()
             VStack(alignment: .leading, spacing: 3) {
                 Text(walk.title).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(detailLine)
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .padding(12)
         }
         .frame(width: 230)
         .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .softCard(radius: 20)
         .task(id: walk.key) { cover = await PhotoTourStore.cover(walk) }
         .accessibilityElement(children: .combine)

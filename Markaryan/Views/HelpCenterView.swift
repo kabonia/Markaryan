@@ -36,7 +36,7 @@ struct HelpCenterView: View {
                 if !guides.isEmpty { guideSection.appearStagger(index: 3) }
                 if !faq.isEmpty { faqSection.appearStagger(index: 4) }
                 if lessons.isEmpty && guides.isEmpty && faq.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    MaketEmptyState.nothingFound(query)
                     // Не нашлось в уроках и инструкциях — один понятный следующий шаг: спросить своими словами.
                     MaketChoiceCard(symbol: "sparkles", title: "Спросить помощника",
                                     detail: "Опишите вопрос своими словами — ответит сразу, а если не справится, позовёт оператора.",
@@ -128,7 +128,7 @@ struct HelpCenterView: View {
                 HStack {
                     Text("Опишите вопрос или проблему…").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer(minLength: 8)
-                    Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+                    Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 38, height: 38).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .padding(.leading, 16).padding(.trailing, 6).frame(height: 50)
@@ -142,8 +142,8 @@ struct HelpCenterView: View {
                         Button { askAssistant(text.tr) } label: {
                             Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(Color.white.opacity(0.16), in: Capsule())
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                                .background(Color.white.opacity(0.16), in: MaketPlate())
+                                .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                         }
                         .buttonStyle(.pressScale)
                     }
@@ -153,11 +153,10 @@ struct HelpCenterView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [IconPalette.violet.deep, Theme.sky, Theme.orangeSoft],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            Theme.heroPanel,
             in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         )
-        .shadow(color: Theme.sky.opacity(0.3), radius: 22, y: 14)
+        .shadow(color: Theme.cardShadow, radius: 5, y: 2)
     }
 
     /// «Помощник поддержки» переходом здесь же, в «Помощи» (профиль остаётся открытым); подсказка — сразу вопрос.
@@ -282,8 +281,8 @@ struct HelpCenterView: View {
                 }
                 Spacer(minLength: 0)
                 if support.unread > 0 {
-                    Text(verbatim: String(support.unread)).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(Color.white)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.danger, in: Capsule())
+                    Text(verbatim: String(support.unread)).font(.footnote.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.onStatus)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.danger, in: MaketPlate())
                 }
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
             }
@@ -312,26 +311,26 @@ private struct HelpLessonCard: View {
                 LinearGradient(colors: [Color.clear, Theme.heroShade.opacity(0.5)], startPoint: .center, endPoint: .bottom)
                 Image(systemName: "play.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.paperInk)
                     .frame(width: 52, height: 52)
-                    .background(Color.white, in: Circle())
+                    .background(Color.white, in: MaketPlate())
                     .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
             }
             .frame(width: 236, height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay(alignment: .topLeading) {
-                Text(item.step.title.tr).font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                Text(item.step.title.tr).font(.footnote.weight(.bold)).foregroundStyle(Color.white)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .glassSurface(in: Capsule(), tone: .photo)
+                    .glassSurface(in: MaketPlate(), tone: .photo)
                     .padding(10)
             }
             .overlay(alignment: .bottomTrailing) {
-                Text(String(format: "Шагов: %lld".tr, item.steps.count)).font(.caption2.weight(.bold)).foregroundStyle(Color.white)
+                Text(String(format: "Шагов: %lld".tr, item.steps.count)).font(.footnote.weight(.bold)).foregroundStyle(Color.white)
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .glassSurface(in: Capsule(), tone: .dark)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
                     .padding(10)
             }
             .shadow(color: Theme.cardShadow, radius: 12, y: 8)
             Text(item.name.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(item.why.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(item.why.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(width: 236, alignment: .leading)
         .task(id: item.howto) {
@@ -411,8 +410,8 @@ struct HelpGuideView: View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(index + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .frame(width: 32, height: 32)
-                .background(Theme.accentGradient, in: Circle())
-                .shadow(color: Theme.accent.opacity(0.3), radius: 6, y: 3)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 6, y: 3)
             Text(text.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
@@ -421,7 +420,7 @@ struct HelpGuideView: View {
         .padding(.bottom, last ? 0 : 18)
         .background(alignment: .topLeading) {
             if !last {
-                Capsule().fill(Theme.accent.opacity(0.25)).frame(width: 2)
+                MaketPlate().fill(Theme.accentTint).frame(width: 2)
                     .padding(.top, 36).padding(.leading, 15)
             }
         }

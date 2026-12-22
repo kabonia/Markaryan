@@ -285,8 +285,8 @@ struct WallMaterialView: View {
             }
             .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(on ? Theme.selectedChip : Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
     }
@@ -315,13 +315,13 @@ struct WallMaterialCard: View {
             .overlay(alignment: .topTrailing) {
                 if on {
                     Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 24, height: 24).background(Theme.accent, in: Circle()).padding(8)
+                        .frame(width: 24, height: 24).background(Theme.fill, in: MaketPlate()).padding(8)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(material.custom ? material.name : material.name.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text((material.custom ? material.detail : material.detail.tr) + " · " + String(format: "%lld упак.".tr, packs))
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 Text(material.packPrice > 0 ? CalculationEngine.money(Double(packs) * material.packPrice) : "цена — в закупке".tr)
                     .font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
@@ -365,7 +365,7 @@ struct WallMaterialCard: View {
                 }
                 .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Theme.accentGradient, in: Capsule())
+                .background(Theme.accentGradient, in: MaketPlate())
             }
             .disabled(busy)
         }

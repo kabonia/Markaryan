@@ -147,8 +147,8 @@ struct ProjectsTabView: View {
                 Button { Haptics.tap(); showNewProject = true } label: {
                     Label("Объект", systemImage: "plus").font(.subheadline.weight(.bold))
                         .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent)
-                        .shadow(color: Theme.accent.opacity(0.28), radius: 10, y: 5)
+                        .background(Theme.accentGradient, in: MaketPlate()).foregroundStyle(Theme.onAccent)
+                        .shadow(color: Theme.cardShadow, radius: 10, y: 5)
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityLabel("Добавить объект")
@@ -288,7 +288,7 @@ struct ProjectHeroSection: View {
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous), tone: .photo)
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), tone: .photo)
     }
 
     private var divider: some View {
@@ -300,7 +300,7 @@ struct ProjectHeroSection: View {
             Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
-            Text(caption.tr).font(.caption2.weight(.semibold)).foregroundStyle(Color.white.opacity(0.82)).lineLimit(1)
+            Text(caption.tr).font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.82)).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 4)
@@ -368,7 +368,7 @@ struct ProjectHubLinkCard: View {
                         Text(String(format: "потрачено %@".tr, CalculationEngine.money(actual)))
                             .foregroundStyle(actual > planned ? Theme.danger : Theme.muted)
                     }
-                    .font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             Spacer(minLength: 0)
@@ -401,7 +401,7 @@ struct ProjectStatTile: View {
             Text(title.tr).font(.captionSmall).foregroundStyle(Theme.muted)
             Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
-            Text(caption.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -419,15 +419,15 @@ private struct ProjectWorkspaceSelectionCard: View {
                 GradientIconTile(isActive ? workspace.kind.symbolFill : workspace.kind.symbol, palette: isActive ? workspace.kind.palette : .slate, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(isActive ? "АКТИВНЫЙ ОБЪЕКТ" : "ОБЪЕКТ")
-                            .font(.caption2.weight(.heavy)).tracking(0.8)
+                        Text(isActive ? "Активный объект" : "Объект")
+                            .font(.footnote.weight(.heavy))
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(isActive ? Theme.accent : Theme.muted)
                         ObjectKindBadge(kind: workspace.kind)
                     }
                     Text(workspace.displayName).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(1)
                     Text(workspace.passport.address.isEmpty ? "Адрес не указан".tr : workspace.passport.address)
-                        .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
@@ -436,8 +436,8 @@ private struct ProjectWorkspaceSelectionCard: View {
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised)
-                    Capsule().fill(Theme.accentGradient).frame(width: max(6, g.size.width * min(1, workspace.progress)))
+                    MaketPlate().fill(Theme.panelRaised)
+                    MaketPlate().fill(Theme.accentGradient).frame(width: max(6, g.size.width * min(1, workspace.progress)))
                 }
             }
             .frame(height: 6)
@@ -450,7 +450,7 @@ private struct ProjectWorkspaceSelectionCard: View {
                     Text("Нажмите, чтобы выбрать")
                 }
             }
-            .font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
+            .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -471,7 +471,7 @@ struct NewProjectSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Новый объект") {
                     TextField("Например: Квартира на Ленина", text: $name)
                     TextField("Адрес или район", text: $address)
@@ -485,8 +485,6 @@ struct NewProjectSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Добавить объект").helperScreen("Добавить объект")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
@@ -560,14 +558,14 @@ struct ProjectTasksView: View {
     private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
 
     var body: some View {
-        List {
+        MaketList {
             headerSection
             if store.projectTasks.isEmpty {
                 emptyState
             } else {
                 filterSection
                 if visibleTasks.isEmpty {
-                    ContentUnavailableView("Ничего не найдено", systemImage: "line.3.horizontal.decrease.circle")
+                    MaketEmptyState(symbol: "line.3.horizontal.decrease.circle", title: "Ничего не найдено", plain: true)
                 } else {
                     Section("План · \(openCount) открыто · \(doneCount) готово") {
                         ForEach(visibleTasks) { task in
@@ -582,8 +580,6 @@ struct ProjectTasksView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Задачи команды").helperScreen("Задачи команды")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -619,17 +615,8 @@ struct ProjectTasksView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("Задач пока нет", systemImage: "checklist")
-        } description: {
-            Text("Добавьте работу, укажите ответственного и срок.")
-        } actions: {
-            Button { showNewTask = true } label: {
-                Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
-        }
+        MaketEmptyState(symbol: "checklist", title: "Задач пока нет", text: "Добавьте работу, укажите ответственного и срок.",
+                        button: "Добавить задачу", icon: "plus", plain: true) { showNewTask = true }
     }
 
     private var filterSection: some View {
@@ -708,9 +695,9 @@ struct ProjectTaskRow: View {
                 Spacer(minLength: 8)
                 Button(action: onStatus) {
                     Label(task.status.title.tr, systemImage: task.status == .done ? "checkmark.circle.fill" : "circle")
-                        .font(.caption.weight(.semibold)).foregroundStyle(statusColor)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(statusColor)
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(statusColor.opacity(0.1), in: Capsule())
+                        .background(statusColor.opacity(0.1), in: MaketPlate())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
@@ -732,10 +719,10 @@ struct ProjectTaskRow: View {
                         .buttonStyle(.borderless)
                 }
             }
-            .font(.caption).foregroundStyle(Theme.muted)
+            .font(.footnote).foregroundStyle(Theme.muted)
 
             if !task.notes.isEmpty {
-                Text(task.notes.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(task.notes.tr).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 5)
@@ -788,14 +775,14 @@ struct ProjectTaskEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Задача") {
                     TextField("Что нужно сделать", text: $title, axis: .vertical)
                         .lineLimit(2...4)
                     Picker("Статус", selection: $status) {
                         ForEach(ProjectTaskStatus.allCases) { Text($0.title.tr).tag($0) }
                     }
-                    Toggle("Указать срок", isOn: $hasDueDate.animation(.snappy)).tint(Theme.accent)
+                    Toggle("Указать срок", isOn: $hasDueDate.animation(.snappy))
                     if hasDueDate {
                         DatePicker("Срок", selection: $dueDate, displayedComponents: .date)
                     }
@@ -809,8 +796,6 @@ struct ProjectTaskEditor: View {
                     Button("Удалить задачу", role: .destructive) { confirmDelete = true }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Изменить задачу")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -928,12 +913,12 @@ struct NewProjectTaskSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Задача") {
                     TextField("Что нужно сделать", text: $title, axis: .vertical)
                         .lineLimit(2...4)
                     TextField("Ответственный: имя или бригада", text: $assignee)
-                    Toggle("Указать срок", isOn: $hasDueDate).tint(Theme.accent)
+                    Toggle("Указать срок", isOn: $hasDueDate)
                     if hasDueDate {
                         DatePicker("Срок", selection: $dueDate, in: Date.now..., displayedComponents: .date)
                     }
@@ -943,8 +928,6 @@ struct NewProjectTaskSheet: View {
                         .lineLimit(3...6)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Новая задача").helperScreen("Новая задача")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1066,8 +1049,8 @@ struct ProfileTabView: View {
                     Text(initials)
                         .font(.title2.weight(.heavy)).foregroundStyle(Color.white)
                         .frame(width: 64, height: 64)
-                        .background(IconPalette.orange.gradient, in: Circle())
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+                        .background(IconPalette.orange.gradient, in: MaketPlate())
+                        .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
                         .shadow(color: IconPalette.orange.deep.opacity(0.35), radius: 12, y: 6)
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -1098,9 +1081,9 @@ struct ProfileTabView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: billing.me?.plan != nil ? "crown" : "sparkles")
-                    Text(billing.me?.plan != nil ? "ТАРИФ PRO" : "ТАРИФЫ И КРЕДИТЫ")
+                    Text(billing.me?.plan != nil ? "Тариф Pro" : "Тарифы и кредиты")
                 }
-                .font(.caption.weight(.heavy)).tracking(0.8).foregroundStyle(Color.white.opacity(0.92))
+                .font(.footnote.weight(.heavy)).foregroundStyle(Color.white.opacity(0.92))
                 Text(planTitle).font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Color.white)
                     .contentTransition(.numericText())
                 Text("Кредиты, подписка и цены функций").font(.subheadline).foregroundStyle(Color.white.opacity(0.82))
@@ -1115,20 +1098,17 @@ struct ProfileTabView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                ZStack(alignment: .topTrailing) {
-                    Theme.heroGradient
-                    Circle().fill(Theme.mint.opacity(0.35)).frame(width: 220, height: 220).blur(radius: 60).offset(x: 60, y: -80)
-                }
+                Theme.heroPanel
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 4, style: .continuous))
-            .shadow(color: Theme.accent.opacity(0.28), radius: 22, y: 14)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 5, y: 2)
         }
         .buttonStyle(.pressScale)
     }
 
     private func meter(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
             Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Color.white)
                 .contentTransition(.numericText())
         }
@@ -1311,8 +1291,8 @@ struct ProfileTabView: View {
     private var footer: some View {
         VStack(spacing: 6) {
             Text("Данные объектов хранятся на этом iPhone. С совместным доступом объект (без фото) видят его участники.")
-                .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Text("Версия \(Brand.appVersion)").font(.caption2).foregroundStyle(Theme.faint)
+                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            Text("Версия \(Brand.appVersion)").font(.footnote).foregroundStyle(Theme.faint)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     versionTaps += 1
@@ -1356,9 +1336,9 @@ private struct ProfileRow: View {
             Text(title.tr).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
             Spacer(minLength: 8)
             if badge > 0 {
-                Text(verbatim: String(badge)).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(Color.white)
+                Text(verbatim: String(badge)).font(.footnote.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.onStatus)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Theme.danger, in: Capsule())
+                    .background(Theme.danger, in: MaketPlate())
                     .transition(.scale.combined(with: .opacity))
             } else if let value {
                 Text(value.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -1380,14 +1360,14 @@ struct VoiceListenCard: View {
     var body: some View {
         Button { Haptics.tap(); AssistantBus.shared.listen() } label: {
             HStack(spacing: 14) {
-                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 54, height: 54)
-                    .background(Theme.accentGradient, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 6)
+                    .background(Theme.accentGradient, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Theme.cardShadow, radius: 12, y: 6)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Сказать голосом").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(examples.tr).font(.caption2).foregroundStyle(Theme.muted)
+                    Text(examples.tr).font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -1413,21 +1393,21 @@ struct ObjectVisualizerHero: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     GradientIconTile("wand.and.stars", palette: .violet, size: 30)
-                    Text("ВИЗУАЛИЗАТОР ОБЪЕКТА").font(.caption2.weight(.bold)).tracking(1.15).foregroundStyle(Color.white.opacity(0.85))
+                    Text("Визуализатор объекта").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.85))
                 }
                 Text("Покажем будущее\nдо начала работ.")
                     .font(.title3.weight(.heavy))
                     .foregroundStyle(Color.white)
                 Text("Дом · фасад · интерьер · мебель · участок")
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(Color.white.opacity(0.8))
                 HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Создать по фото или идее").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color.white, in: Capsule())
+                .background(Color.white, in: MaketPlate())
                 .padding(.top, 2)
             }
             .padding(20)
@@ -1443,9 +1423,9 @@ struct AICenterAssistCard: View {
         HStack(spacing: 14) {
             GradientIconTile("hardhat.fill", palette: .green, size: 48)
             VStack(alignment: .leading, spacing: 6) {
-                Text("СТРОЙПОМОЩНИК").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.accent)
+                Text("СтройПомощник").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                 Text("Смета без непонятных строк").font(.cardTitle).foregroundStyle(Theme.ink)
-                Text("Материалы, этапы, объёмы и наша цена — простым языком.").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Материалы, этапы, объёмы и наша цена — простым языком.").font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -1466,9 +1446,9 @@ struct ToolFeatureCard: View {
         HStack(alignment: .top, spacing: 14) {
             GradientIconTile(icon, palette: IconPalette.forAccent(accent), size: 48)
             VStack(alignment: .leading, spacing: 6) {
-                Text(eyebrow.tr).font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(accent)
+                Text(eyebrow.tr).font(.footnote.weight(.bold)).foregroundStyle(accent)
                 Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 6)
@@ -1491,7 +1471,7 @@ struct AppTabRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
@@ -1509,7 +1489,7 @@ struct ProjectFocusCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ТЕКУЩИЙ ОБЪЕКТ").font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.white.opacity(0.75))
+                Text("Текущий объект").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.75))
                 Spacer()
                 Image(systemName: "arrow.up.right").foregroundStyle(Color.white)
             }
@@ -1517,7 +1497,7 @@ struct ProjectFocusCard: View {
             Text(area.isEmpty ? stage : "\(stage) · \(area) м²").font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
             HStack(spacing: 7) {
                 LiveDot(color: Theme.mint, size: 7)
-                Text("Данные сохранены").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
+                Text("Данные сохранены").font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
             }
             .padding(.top, 2)
         }
@@ -1533,7 +1513,7 @@ struct ProfileQuickAction: View {
     var body: some View {
         VStack(spacing: 8) {
             GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 46)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14).softCard()
     }

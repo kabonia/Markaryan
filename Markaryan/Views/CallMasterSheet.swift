@@ -38,11 +38,11 @@ struct CallMasterButton: View {
                 Image(systemName: "person.wave.2.fill")
                 Text(title.tr).lineLimit(1)
             }
-            .font(.caption.weight(.bold))
+            .font(.footnote.weight(.bold))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(Theme.accentTint, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
+            .contentShape(MaketPlate())
         } else {
             SecondaryActionLabel(title: title, icon: "person.wave.2.fill")
         }
@@ -234,7 +234,7 @@ struct CallMasterSheet: View {
                         Text(verbatim: scope.title.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(2)
                     }
                     if !scope.lines.isEmpty {
-                        Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.caption).foregroundStyle(Theme.muted)
+                        Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -244,12 +244,12 @@ struct CallMasterSheet: View {
                 let guide = scope.marketLaborIsGuide == true
                 Label {
                     Text(marketLine(labor, guide: guide))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
                 } icon: {
                     Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.muted)
                 }
                 Text((guide ? "Ориентир мастеру не пишем, чтобы он назвал свою цену." : "Цену рынка мастеру не пишем, чтобы он назвал свою.").tr)
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16)
@@ -299,12 +299,12 @@ struct CallMasterSheet: View {
             Text("Кому отправить").font(.headline).foregroundStyle(Theme.ink)
             let team = teamRecipients
             if !team.isEmpty {
-                Text("Команда объекта").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Команда объекта").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ForEach(team) { r in recipientRow(r) }
             }
             let mine = bookRecipients
             if !mine.isEmpty {
-                Text("Мастера из вашей книги").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Мастера из вашей книги").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ForEach(mine) { r in recipientRow(r) }
             }
             if let preset = selected, preset.kind == .book, !mine.contains(preset), !team.contains(preset) {
@@ -344,9 +344,9 @@ struct CallMasterSheet: View {
                     Text(verbatim: r.name.isEmpty ? (r.phone.map(PhoneRU.display) ?? "") : r.name)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                     if let phone = r.cleanPhone {
-                        Text(verbatim: PhoneRU.display(phone)).font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                        Text(verbatim: PhoneRU.display(phone)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                     } else if let tg = r.telegram {
-                        Text(verbatim: "Telegram " + tg).font(.caption).foregroundStyle(Theme.muted)
+                        Text(verbatim: "Telegram " + tg).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -407,7 +407,7 @@ struct CallMasterSheet: View {
                 Text("Сообщение мастеру").font(.headline).foregroundStyle(Theme.ink)
                 Spacer()
                 if custom != nil {
-                    Button("Собрать заново") { custom = nil }.font(.caption.weight(.semibold))
+                    Button("Собрать заново") { custom = nil }.font(.footnote.weight(.semibold))
                 }
             }
             TextEditor(text: Binding(get: { message }, set: { custom = $0 }))
@@ -416,7 +416,7 @@ struct CallMasterSheet: View {
                 .frame(minHeight: 200)
                 .padding(8)
                 .fieldSurface()
-            Text("Без цены рынка: мастер назовёт свою. Текст можно поправить.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Без цены рынка: мастер назовёт свою. Текст можно поправить.").font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .softCard()
@@ -428,7 +428,7 @@ struct CallMasterSheet: View {
                 Toggle(isOn: $exactAddress) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Точный адрес").foregroundStyle(Theme.ink)
-                        Text("Без него — только город и район, адрес сообщите после договорённости").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Без него — только город и район, адрес сообщите после договорённости").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -512,10 +512,10 @@ struct CallMasterSheet: View {
                 }
             }
             if phone != nil {
-                Text("WhatsApp в России может не открываться — есть SMS и Telegram").font(.caption2).foregroundStyle(Theme.muted)
+                Text("WhatsApp в России может не открываться — есть SMS и Telegram").font(.footnote).foregroundStyle(Theme.muted)
             }
             if let notice {
-                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
             }
             followUps
         }
@@ -529,13 +529,13 @@ struct CallMasterSheet: View {
             HStack(spacing: 8) {
                 if t.kind == .new, t.cleanPhone != nil, !savedNew, book.find(phone: t.phone) == nil {
                     Button { saveNew(t) } label: {
-                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.caption.weight(.semibold))
+                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.bordered)
                 }
                 if store.inObject, t.kind != .team, !addedToTeam, !inTeam(t) {
                     Button { addToTeam(t) } label: {
-                        Label("В команду объекта", systemImage: "person.3.fill").font(.caption.weight(.semibold))
+                        Label("В команду объекта", systemImage: "person.3.fill").font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.bordered)
                 }
@@ -678,13 +678,13 @@ struct NoMasterSection: View {
 
     private var searchLinks: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Найти мастера на площадках").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            Text("Найти мастера на площадках").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             linkRow("Искать на Avito", icon: "magnifyingglass", url: CraftSearchLinks.avito(query: trade.searchQuery, city: city))
             linkRow("Яндекс Услуги", icon: "magnifyingglass", url: CraftSearchLinks.yandexUslugi(query: trade.searchQuery, city: city))
             linkRow("2ГИС", icon: "map", url: CraftSearchLinks.twoGIS(query: trade.mapQuery, city: city))
             linkRow("Профи", icon: "magnifyingglass", url: CraftSearchLinks.profi(query: trade.searchQuery, city: city))
             Text("Площадки откроются в браузере. Перед наймом проверьте мастера по ИНН и договоритесь о договоре и оплате по этапам.")
-                .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
         }
         .padding(16)

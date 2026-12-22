@@ -92,7 +92,7 @@ struct MetalEstimateParamsView: View {
 
                 ParamCard("Что строим", icon: "square.on.square.dashed", palette: .teal) {
                     OptionChips(MetalOptions.type, selection: $p.type)
-                    Text((MetalOptions.note[p.type] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
+                    Text((MetalOptions.note[p.type] ?? "").tr).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Размеры", icon: "ruler.fill", palette: .blue) {
                     HStack(spacing: 12) {
@@ -101,8 +101,8 @@ struct MetalEstimateParamsView: View {
                         NumberInputField(title: fence ? "Высота, м" : "Высота, м", text: $heightText, id: "height", focused: $focused)
                     }
                     Text(fence ? "Площадь заполнения \(CalculationEngine.format(p.length * p.height)) м²" : "Площадь \(CalculationEngine.format(p.length * p.width)) м²")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                    if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                    if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
                 }
                 switch p.type {
                 case "canopy":
@@ -136,7 +136,7 @@ struct MetalEstimateParamsView: View {
                         .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .disabled(!canCalculate).opacity(canCalculate ? 1 : 0.5)
+                        .disabled(!canCalculate)
                 }
             }
             .padding(20)
@@ -172,7 +172,7 @@ struct MetalEstimateParamsView: View {
                 .pickerStyle(.menu)
                 .tint(Theme.accent)
             }
-            Text(p.tax.estimateHint.tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(p.tax.estimateHint.tr).font(.footnote).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
     }

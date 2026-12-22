@@ -229,32 +229,18 @@ struct CreditsHistoryView: View {
 
     @ViewBuilder private var emptyState: some View {
         if filter == .ai {
-            ContentUnavailableView {
-                Label("ИИ пока ничего не делал", systemImage: "sparkles")
-            } description: {
-                Text("Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».")
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(clip: "nika", title: "ИИ пока ничего не делал",
+                            text: "Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».")
         } else {
-            ContentUnavailableView {
-                Label((filter == .all ? "Пока нет операций" : "Здесь пусто").tr, systemImage: "clock.arrow.circlepath")
-            } description: {
-                Text((filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось." : "В этом разделе пока ничего нет.").tr)
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(symbol: "clock.arrow.circlepath", title: filter == .all ? "Пока нет операций" : "Здесь пусто",
+                            text: filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось."
+                                : "В этом разделе пока ничего нет.")
         }
     }
 
     private func errorState(_ message: String) -> some View {
-        ContentUnavailableView {
-            Label("Не удалось загрузить историю", systemImage: "wifi.exclamationmark")
-        } description: {
-            Text(message)
-        } actions: {
-            Button("Повторить") { Task { await billing.loadHistory() } }
-                .buttonStyle(.borderedProminent).tint(Theme.accent)
-        }
-        .padding(.vertical, 20)
+        MaketEmptyState(symbol: "wifi.exclamationmark", title: "Не удалось загрузить историю", text: message,
+                        button: "Повторить", icon: "arrow.clockwise") { Task { await billing.loadHistory() } }
     }
 
     // MARK: «Открыть»
@@ -304,12 +290,8 @@ struct CreditsHistoryView: View {
     @ViewBuilder private var archiveSection: some View {
         InfoNote(text: "Оплаченные результаты, которые вы удалили из проектов и списков, хранятся здесь. Удалить навсегда можно только отсюда.")
         if archive.isEmpty {
-            ContentUnavailableView {
-                Label("Архив пуст", systemImage: "archivebox")
-            } description: {
-                Text("Когда вы удалите оплаченный рендер, прогулку или смету, они останутся здесь.")
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(clip: "archive", title: "Архив пуст",
+                            text: "Когда вы удалите оплаченный рендер, прогулку или смету, они останутся здесь.")
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(archive.enumerated()), id: \.element.id) { index, item in
@@ -361,7 +343,7 @@ struct CreditsSummaryCard: View {
                 .contentTransition(.numericText(value: Double(balance ?? 0)))
         }
         .padding(.vertical, 14)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         .accessibilityElement(children: .combine)
     }
@@ -369,7 +351,7 @@ struct CreditsSummaryCard: View {
     private func cell(_ value: String, _ caption: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-            Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -395,7 +377,7 @@ struct CreditOperationRow: View {
                     Spacer(minLength: 4)
                     amountText
                 }
-                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 if !compact { footer }
             }
         }
@@ -411,13 +393,13 @@ struct CreditOperationRow: View {
                 Button(action: onOpen) {
                     Text("Открыть").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.accentGradient, in: Capsule())
+                        .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(.pressScale)
             }
         }
         if result == .missing {
-            Label("Результат удалён с устройства", systemImage: "icloud.slash").font(.caption).foregroundStyle(Theme.faint)
+            Label("Результат удалён с устройства", systemImage: "icloud.slash").font(.footnote).foregroundStyle(Theme.faint)
         }
     }
 
@@ -438,9 +420,9 @@ struct CreditOperationRow: View {
 
     private var amount: (String, Color) {
         switch CreditHistory.amount(op) {
-        case .spent(let n): return (String(format: "−%lld кр.".tr, n), Theme.ink)
-        case .added(let n): return n >= 0 ? (String(format: "+%lld кр.".tr, n), Theme.success) : (String(format: "−%lld кр.".tr, -n), Theme.danger)
-        case .pack(let extra): return (extra > 0 ? String(format: "из пакета + %lld кр.".tr, extra) : "из пакета".tr, Theme.sky)
+        case .spent(let n): return ("−" + CreditsText.count(n), Theme.ink)
+        case .added(let n): return n >= 0 ? ("+" + CreditsText.count(n), Theme.success) : ("−" + CreditsText.count(-n), Theme.danger)
+        case .pack(let extra): return (extra > 0 ? String(format: "из пакета + %@".tr, CreditsText.count(extra)) : "из пакета".tr, Theme.sky)
         case .free: return ("бесплатно".tr, Theme.accent)
         }
     }
@@ -489,14 +471,14 @@ struct AIActionRow: View {
                         .lineLimit(2)
                     Spacer(minLength: 4)
                     if let credits = entry.credits {
-                        Text(String(format: "−%lld кр.".tr, credits)).font(.subheadline.weight(.bold)).monospacedDigit()
+                        Text(verbatim: "−" + CreditsText.count(credits)).font(.subheadline.weight(.bold)).monospacedDigit()
                             .foregroundStyle(Theme.ink).lineLimit(1).fixedSize()
                     }
                 }
                 if let said = entry.said {
-                    Text(verbatim: "«\(said)»").font(.caption).italic().foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(verbatim: "«\(said)»").font(.footnote).italic().foregroundStyle(Theme.muted).lineLimit(2)
                 }
-                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 footer
             }
         }
@@ -522,14 +504,14 @@ struct AIActionRow: View {
                 Button(action: onUndo) {
                     Label("Отменить", systemImage: "arrow.uturn.backward").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Theme.accentTint, in: Capsule())
+                        .background(Theme.accentTint, in: MaketPlate())
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityHint(Text("Вернуть как было"))
             }
         }
         if !entry.ok, let detail = entry.detail {
-            Text(verbatim: detail).font(.caption).foregroundStyle(Theme.faint).lineLimit(2)
+            Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.faint).lineLimit(2)
         }
     }
 }
@@ -548,13 +530,13 @@ private struct RunningTaskRow: View {
                     LiveDot()
                     Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 }
-                Text(item.stage).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
-                ProgressView(value: item.progress).tint(Theme.accent)
+                Text(item.stage).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                ProgressView(value: item.progress)
             }
             Button(action: onOpen) {
                 Text("Открыть").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
         }
@@ -599,7 +581,7 @@ private struct PaidArchiveRow: View {
             preview
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 4)
             Menu {
@@ -615,7 +597,7 @@ private struct PaidArchiveRow: View {
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(Theme.panelRaised, in: Capsule())
+                .background(Theme.panelRaised, in: MaketPlate())
             }
             .accessibilityLabel(Text("Ещё"))
         }
@@ -687,8 +669,7 @@ struct PaidArchiveViewer: View {
             .tabViewStyle(.page)
             .background(Color.black)
         } else {
-            ContentUnavailableView("Файл нельзя показать здесь", systemImage: "doc",
-                                   description: Text("Откройте его через «Поделиться»."))
+            MaketEmptyState(symbol: "doc", title: "Файл нельзя показать здесь", text: "Откройте его через «Поделиться».", page: true)
         }
     }
 
@@ -723,7 +704,7 @@ struct CreditsHistoryCard: View {
                     GradientIconTile("clock.arrow.circlepath", palette: .teal, size: 38)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("На что ушли кредиты").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Что получили, что идёт, где был возврат").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text("Что получили, что идёт, где был возврат").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
@@ -745,7 +726,7 @@ struct CreditsHistoryCard: View {
                 if billing.historyLoad == .loading {
                     SkeletonBlock(height: 12, width: 180)
                 } else {
-                    Text("Пока нет операций").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Пока нет операций").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             .padding(.horizontal, 14).padding(.bottom, 8)

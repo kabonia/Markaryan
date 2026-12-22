@@ -103,11 +103,11 @@ struct ObjectKindBadge: View {
 
     var body: some View {
         Label(kind.title.tr, systemImage: kind.symbol)
-            .font(.caption2.weight(.heavy))
+            .font(.footnote.weight(.heavy))
             .foregroundStyle(onDark ? Color.white : Theme.inkSecondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
+            .background(MaketPlate().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
             .lineLimit(1)
             .fixedSize()
             .accessibilityLabel(Text("Тип объекта: \(kind.title.tr)"))
@@ -373,15 +373,13 @@ struct ProjectKindDemoRoute: View {
     }
 
     private var newProjectForm: some View {
-        Form {
+        MaketForm {
             Section("Новый объект") {
                 TextField("Например: Квартира на Ленина", text: $name)
                 TextField("Адрес или район", text: $address)
             }
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Добавить объект")
         .navigationBarTitleDisplayMode(.inline)
     }

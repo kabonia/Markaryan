@@ -21,26 +21,26 @@ struct TenderStartButton: View {
                     GradientIconTile("person.3.sequence.fill", palette: .violet, size: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(busy ? "Готовим тендер…" : "Собрать цены подрядчиков").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        Text("Ссылка 3–5 бригадам: они впишут цену по каждой строке, вы сравните").font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Text("Ссылка 3–5 бригадам: они впишут цену по каждой строке, вы сравните").font(.footnote).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer(minLength: 0)
                     if busy { ProgressView().tint(.white) } else { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.85)) }
                 }
                 .padding(14)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
+                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
             }
             .buttonStyle(PremiumCardPressStyle())
             .disabled(busy)
-            if let error { Text(error.tr).font(.caption).foregroundStyle(Theme.danger) }
+            if let error { Text(error.tr).font(.footnote).foregroundStyle(Theme.danger) }
             if let notice {
-                Label(notice, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.muted)
+                Label(notice, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.muted)
             } else if !busy {
                 // До отправки: длинная смета уйдёт не целиком — говорим заранее.
                 let total = TenderCenter.sendable(lines()).count
                 if total > TenderCenter.maxLines {
                     Label(String(format: "В тендер уйдут первые %lld строк из %lld.".tr, TenderCenter.maxLines, total), systemImage: "info.circle")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -95,7 +95,7 @@ struct TendersListView: View {
                                 Text(t.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Text(verbatim: t.winner != nil ? String(format: "Подрядчик выбран: %@".tr, t.winnerBid?.name ?? "")
                                      : String(format: "Предложений: %lld".tr, t.bids.count) + (t.bids.map(\.total).min().map { " · " + String(format: "от %@".tr, CalculationEngine.money($0)) } ?? ""))
-                                    .font(.caption).foregroundStyle(Theme.muted)
+                                    .font(.footnote).foregroundStyle(Theme.muted)
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -169,7 +169,7 @@ struct VerifiedContractorsSection: View {
             if !list.isEmpty {
                 SectionHeader("Проверено замерами")
                 Text("Рейтинг по замерам приёмки, а не по отзывам. Подрядчики сами согласились на показ своих контактов.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 ForEach(list) { c in row(c) }
             }
         }
@@ -185,31 +185,31 @@ struct VerifiedContractorsSection: View {
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: c.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                if let company = c.company, !company.isEmpty { Text(verbatim: company).font(.caption).foregroundStyle(Theme.muted) }
+                if let company = c.company, !company.isEmpty { Text(verbatim: company).font(.footnote).foregroundStyle(Theme.muted) }
                 if !trades.isEmpty {
-                    Text(verbatim: trades.map { $0.title.tr }.joined(separator: ", ")).font(.caption2).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(verbatim: trades.map { $0.title.tr }.joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
             }
             Label(String(format: "%lld %% проверок в норме · объектов: %lld".tr, Int((share * 100).rounded()), c.rating.objects), systemImage: "ruler.fill")
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(share >= 0.9 ? Theme.success : share >= 0.7 ? Theme.gold : Theme.danger)
             HStack(spacing: 10) {
                 ContactActionsMenu(name: c.name, phone: c.phone, telegram: nil,
                                    message: String(format: "Здравствуйте, %@! Нашёл вас в каталоге «Проверено замерами» приложения %@. Нужно посчитать работы — удобно обсудить?".tr, c.name, Brand.name))
                 if TenderContactSaver.isSaved(c.phone, in: book.contacts) {
-                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 } else {
                     Button {
                         TenderContactSaver.save(name: c.name, company: c.company, phone: c.phone, trades: trades,
                                                 note: "Каталог «Проверено замерами»".tr, ref: c.id)
                         Haptics.success()
                     } label: {
-                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.caption.weight(.semibold))
+                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.bordered)
                 }
                 if let s = c.contractorUrl, let url = URL(string: s) {
-                    Link(destination: url) { Label("Замеры", systemImage: "ruler").font(.caption.weight(.semibold)) }
+                    Link(destination: url) { Label("Замеры", systemImage: "ruler").font(.footnote.weight(.semibold)) }
                         .accessibilityLabel(Text("Рейтинг по замерам на сайте"))
                 }
             }
@@ -281,9 +281,9 @@ struct TenderDetailView: View {
                             ForEach(t.bids.sorted { $0.total < $1.total }) { b in bidCard(b, in: t) }
                         }
                     }
-                    if let notice { Label(notice, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success) }
+                    if let notice { Label(notice, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success) }
                     if let w = t.winnerBid { afterWork(t, winner: w) }
-                    if let e = center.error { Text(e.tr).font(.caption).foregroundStyle(Theme.danger) }
+                    if let e = center.error { Text(e.tr).font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .padding(20)
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: byLines)
@@ -299,7 +299,7 @@ struct TenderDetailView: View {
                 VStack(spacing: 12) {
                     ProgressView()
                     if let e = center.error {
-                        Text(e.tr).font(.caption).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
+                        Text(e.tr).font(.footnote).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
                     }
                 }
                 .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
@@ -344,14 +344,14 @@ struct TenderDetailView: View {
 
     private func header(_ t: Tender) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ").font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.goldLight)
+            Text("Тендер по точной смете").font(.footnote.weight(.heavy)).foregroundStyle(Theme.goldLight)
             Text(t.title.tr).font(.system(.title3, design: .default, weight: .bold)).foregroundStyle(.white)
             Text(Self.counts(t) + (t.marketTotal.map { " · " + String(format: "рынок ≈ %@".tr, CalculationEngine.money($0)) } ?? ""))
                 .font(.footnote).foregroundStyle(.white.opacity(0.85))
             if let total = center.linesInEstimate(of: t) {
                 Label(String(format: "В тендер ушли первые %lld строк из %lld — остальные обсудите с выбранным подрядчиком.".tr, t.lines.count, total),
                       systemImage: "exclamationmark.circle")
-                    .font(.caption).foregroundStyle(.white.opacity(0.9))
+                    .font(.footnote).foregroundStyle(.white.opacity(0.9))
             }
             if t.winner == nil, let url = URL(string: t.url) {
                 ShareLink(item: url, message: Text("Здравствуйте! Прошу посчитать работы по точной смете (объёмы по 3D‑скану): впишите цену за единицу по строкам — это 5 минут.")) {
@@ -381,13 +381,13 @@ struct TenderDetailView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(b.name.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                    if let c = b.company, !c.isEmpty { Text(c).font(.caption).foregroundStyle(Theme.muted) }
+                    if let c = b.company, !c.isEmpty { Text(c).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(CalculationEngine.money(b.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
-                    if t.bestBid?.id == b.id { Text("дешевле всех").font(.caption2.weight(.bold)).foregroundStyle(Theme.success) }
+                    if t.bestBid?.id == b.id { Text("дешевле всех").font(.footnote.weight(.bold)).foregroundStyle(Theme.success) }
                 }
             }
             HStack(spacing: 6) {
@@ -402,7 +402,7 @@ struct TenderDetailView: View {
         }
         .padding(16)
         .softCard()
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(isWinner ? Theme.success : .clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(isWinner ? Theme.success : .clear, lineWidth: 2))
     }
 
     /// Связь с подрядчиком (звонок, SMS, Telegram, WhatsApp, копия), «В мои мастера» и выбор. В сообщении — только
@@ -414,7 +414,7 @@ struct TenderDetailView: View {
             HStack(spacing: 10) {
                 ContactActionsMenu(name: b.name, phone: b.phone, telegram: nil, message: message)
                 if TenderContactSaver.isSaved(b.phone, in: book.contacts) {
-                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label("В моих мастерах", systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 } else {
                     Button {
                         let trades = TenderContactSaver.trades(of: b, in: t)
@@ -424,7 +424,7 @@ struct TenderDetailView: View {
                         Haptics.success()
                         notice = "Сохранено в «Мои мастера»".tr
                     } label: {
-                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.caption.weight(.semibold))
+                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.bordered)
                 }
@@ -447,12 +447,12 @@ struct TenderDetailView: View {
                 Label("Новый подрядчик — рейтинга по замерам пока нет", systemImage: "sparkle").foregroundStyle(Theme.muted)
             }
         }
-        .font(.caption.weight(.semibold))
+        .font(.footnote.weight(.semibold))
     }
 
     private func chip(_ text: String, _ color: Color) -> some View {
-        Text(text.tr).font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4)
-            .background(color.opacity(0.13), in: Capsule()).foregroundStyle(color)
+        Text(text.tr).font(.footnote.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4)
+            .background(color.opacity(0.13), in: MaketPlate()).foregroundStyle(color)
     }
 
     /// По строкам: самая низкая цена — зелёная, выше медианы на 25 % — красная. Цены читаются по позиции строки.
@@ -472,7 +472,7 @@ struct TenderDetailView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text(line.name.tr).font(.footnote.weight(.semibold))
             Text(HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + (line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""))
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(t.bids) { b in
@@ -480,8 +480,8 @@ struct TenderDetailView: View {
                         let high = p.flatMap { value in median.map { value > $0 * 1.25 } } ?? false
                         let color: Color = p == nil ? Theme.muted : p == low ? Theme.success : high ? Theme.danger : Theme.ink
                         VStack(spacing: 2) {
-                            Text(b.name.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
-                            Text(p.map { CalculationEngine.money($0) } ?? "—").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(color)
+                            Text(b.name.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(p.map { CalculationEngine.money($0) } ?? "—").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(color)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 6).background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     }
@@ -502,7 +502,7 @@ struct TenderDetailView: View {
         let opens = center.reviewOpens(t)
         let reviewLocked = opens.map { $0 > max(clock, Date()) } ?? false
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ПОСЛЕ РАБОТ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("После работ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             Text(String(format: "Примите работу с iPhone Pro: ровность стен и пола по нормам и дефекты по фото. Итог уйдёт в рейтинг «%@». Рейтинг по замерам не накрутить отзывами.".tr, winner.name))
                 .font(.footnote).foregroundStyle(Theme.muted)
             if let object = center.object(of: t), object != store.activeProjectID, let name = store.objectName(object) {
@@ -562,7 +562,7 @@ struct TenderDetailView: View {
                     .buttonStyle(PremiumPressStyle())
                 }
             } else {
-                Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, sent.count)).font(.caption2).foregroundStyle(Theme.muted)
+                Text(String(format: "Нужно хотя бы 3 проверки в мм или замечания в «Приёмке» этого объекта — сейчас %lld.".tr, sent.count)).font(.footnote).foregroundStyle(Theme.muted)
             }
             if let r = reviewed, let share = r.share {
                 Label {
@@ -595,7 +595,7 @@ struct TenderDetailView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(kind?.title.tr ?? item.kind).font(.footnote).foregroundStyle(Theme.ink)
                 Text(String(format: "Отклонение %@ · допуск %@".tr, AcceptanceUnits.text(item.deviationMm ?? 0, perMeter: per), AcceptanceUnits.text(item.toleranceMm ?? 0, perMeter: per)))
-                    .font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                    .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
             }
         } icon: {
             Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(ok ? Theme.success : Theme.danger)
@@ -669,7 +669,7 @@ struct TodayStrip: View {
                             Button { Haptics.tap(); open(item.action) } label: {
                                 Label(item.text.tr, systemImage: item.icon).font(.subheadline.weight(.semibold))
                                     .padding(.horizontal, 14).padding(.vertical, 10)
-                                    .background(item.color.opacity(0.12), in: Capsule())
+                                    .background(item.color.opacity(0.12), in: MaketPlate())
                                     .foregroundStyle(item.color)
                             }
                             .buttonStyle(PremiumPressStyle())

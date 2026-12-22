@@ -189,13 +189,13 @@ struct StudioSettingsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                sectionLabel("ПРИВЯЗКИ")
+                sectionLabel("Привязки")
                 row("К стенам", detail: "мебель и двери прилипают к стене", isOn: $prefs.snapWalls)
                 divider
                 row("К предметам", detail: "встают вплотную и по одной линии", isOn: $prefs.snapObjects)
                 divider
                 row(String(format: "К сетке %@".tr, StudioNumber.length(StudioPrefs.gridStep, units: prefs.units)), detail: nil, isOn: $prefs.snapGrid)
-                sectionLabel("ПЛАН", note: studio.mode == .plan || studio.rooms.isEmpty ? nil : "замок и размеры — на 2D‑плане")
+                sectionLabel("План", note: studio.mode == .plan || studio.rooms.isEmpty ? nil : "замок и размеры — на 2D‑плане")
                 row("Закрепить стены", detail: "чтобы не сдвинуть стену случайно", isOn: planOnly($prefs.lockWalls))
                 divider
                 row("Скрыть мебель", detail: "видны только стены и проёмы", isOn: hideFurniture)
@@ -240,13 +240,13 @@ struct StudioSettingsSheet: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("Вид и привязки").font(.system(size: 20, weight: .heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text("Вид и привязки").maketFont(20, .heavy, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button { Haptics.tap(); dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 34, height: 34).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 34, height: 34).background(Theme.panelRaised, in: MaketPlate())
                     .tapArea(5)
             }
             .buttonStyle(.plain)
@@ -258,12 +258,12 @@ struct StudioSettingsSheet: View {
     private func sectionLabel(_ title: String, note: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title.tr)
-                .font(.system(size: 12, weight: .heavy)).tracking(0.7)
+                .maketFont(13, .heavy, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             if let note {
                 Spacer(minLength: 4)
-                Text(note.tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint)
+                Text(note.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.faint)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
         }
@@ -275,9 +275,9 @@ struct StudioSettingsSheet: View {
     private func row(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 if let detail {
-                    Text(detail.tr).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -292,7 +292,7 @@ struct StudioSettingsSheet: View {
 
     private var unitsRow: some View {
         HStack(spacing: 12) {
-            Text("Единицы").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text("Единицы").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             PillSegmented(selection: $prefs.units,
                           segments: StudioUnits.allCases.map { PillSegment($0.title, value: $0) },
@@ -306,7 +306,7 @@ struct StudioSettingsSheet: View {
     /// «Вид плана»: цвета комнат или текстуры пола; из 3D переключатель переводит на план, как замок и размеры.
     private var planStyleRow: some View {
         HStack(spacing: 12) {
-            Text("Вид плана").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text("Вид плана").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             PillSegmented(selection: planStyleBinding,
                           segments: StudioPlanStyle.allCases.map { PillSegment($0.title, value: $0) },

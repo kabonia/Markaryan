@@ -19,11 +19,11 @@ struct UserMaterialTile: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
             .overlay(alignment: .topTrailing) {
                 Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(Theme.onAccent)
-                    .padding(3).background(Theme.accentGradient, in: Circle()).offset(x: 4, y: -4)
+                    .padding(3).background(Theme.accentGradient, in: MaketPlate()).offset(x: 4, y: -4)
             }
             .scaleEffect(selected ? 1.04 : 1)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
-            Text(material.name.tr).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(material.name.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
         }
         .accessibilityLabel(material.name)
@@ -39,7 +39,7 @@ struct AddUserMaterialTile: View {
                 .frame(width: size, height: size)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-            Text("Свой материал").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text("Свой материал").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
         }
         .accessibilityLabel("Добавить свой материал")
@@ -95,7 +95,7 @@ struct UserMaterialEditor: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .shadow(color: Theme.raisedShadow, radius: 16, y: 10)
                                 .transition(.scale(scale: 0.95).combined(with: .opacity))
-                            Text("Возьмём квадрат из середины кадра.").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Возьмём квадрат из середины кадра.").font(.footnote).foregroundStyle(Theme.muted)
                         } else {
                             Text("Плитка, обои, ламинат, ткань — снимите прямо, при ровном свете, без бликов; в кадре — только материал. Подойдёт и картинка с сайта магазина.")
                                 .font(.footnote).foregroundStyle(Theme.muted)
@@ -111,27 +111,27 @@ struct UserMaterialEditor: View {
                         StepCard(number: 2, title: "Название и размер") {
                             TextField("Название, например «Плитка Kerama 30×60»", text: $name)
                                 .focused($typing).padding(12).fieldSurface(14, focused: typing)
-                            Text("Для чего").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text("Для чего").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             HStack(spacing: 8) {
                                 ForEach(UserMaterial.Use.allCases) { option in
                                     let on = uses.contains(option)
                                     Button { Haptics.tap(); if on { uses.remove(option) } else { uses.insert(option) } } label: {
                                         Label(option.title.tr, systemImage: on ? "checkmark.circle.fill" : "circle").font(.subheadline.weight(.semibold))
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(on ? Theme.accentTint : Theme.panelRaised, in: Capsule())
-                                            .overlay(Capsule().strokeBorder(on ? Theme.accent : .clear, lineWidth: 1.5))
+                                            .background(on ? Theme.accentTint : Theme.panelRaised, in: MaketPlate())
+                                            .overlay(MaketPlate().strokeBorder(on ? Theme.accent : .clear, lineWidth: 1.5))
                                             .contentTransition(.symbolEffect(.replace))
                                     }
                                     .buttonStyle(.pressScale).foregroundStyle(on ? Theme.accent : Theme.ink)
                                 }
                             }
-                            Text("Размер одного куска (плитки, доски) или повтора рисунка, см").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text("Размер одного куска (плитки, доски) или повтора рисунка, см").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(presets, id: \.self) { preset in
                                         Button { width = UserMaterial.format(preset.w); height = UserMaterial.format(preset.h) } label: {
-                                            Text(preset.title.tr).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
-                                                .background(Theme.panelRaised, in: Capsule())
+                                            Text(preset.title.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
+                                                .background(Theme.panelRaised, in: MaketPlate())
                                         }
                                         .buttonStyle(.pressScale).foregroundStyle(Theme.ink)
                                     }
@@ -144,7 +144,7 @@ struct UserMaterialEditor: View {
                             }
                             field("Цена за м², ₽ — по желанию", $price)
                             Text("С ценой приложение сразу посчитает, сколько материала нужно на комнату и сколько это стоит.")
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                         if failed { Label("Не получилось сохранить фото — попробуйте другое.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                         PrimaryButton(title: "Сохранить материал", icon: "checkmark.circle") { save() }
@@ -224,9 +224,9 @@ struct UserMaterialsView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 Text(material.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                                 Text(material.sizeText + " · " + material.uses.map { $0.title.tr }.joined(separator: ", "))
-                                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                                 if let price = material.pricePerM2 {
-                                    Text(CalculationEngine.money(price) + " / " + "м²".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                                    Text(CalculationEngine.money(price) + " / " + "м²".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                                 }
                             }
                             .padding(10)
@@ -237,7 +237,7 @@ struct UserMaterialsView: View {
                             }
                         }
                     }
-                    Text("Удерживайте образец, чтобы удалить.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Удерживайте образец, чтобы удалить.").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             .padding(20)

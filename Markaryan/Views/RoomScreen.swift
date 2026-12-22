@@ -243,7 +243,7 @@ struct RoomScreenView: View {
                 }
             }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             Button { engineering = true } label: {
                 HStack(spacing: 12) {
                     MaketIcon(asset: "glass-draw", symbol: "bolt.horizontal", size: 40)
@@ -259,7 +259,7 @@ struct RoomScreenView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
-            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             HStack(spacing: 10) {
                 MaketButton(title: "Рулетка", icon: "ruler", fill: true) { store.showAR = true }
                 MaketButton(title: "Переснять", icon: "viewfinder", primary: false) { store.showRoomScan = true }
@@ -314,7 +314,7 @@ struct RoomScreenView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 if proposal.budgetMax > 0 {
                     HStack(alignment: .firstTextBaseline) {
                         Text(String(format: "%@ целиком, с работами".tr, plan.name.tr)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -323,7 +323,7 @@ struct RoomScreenView: View {
                             .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     }
                     .padding(14)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
             } else {
                 Text("Отделку ещё не выбрали — примерьте её в 3D‑студии или подберите стиль.").font(.subheadline).foregroundStyle(Theme.muted)
@@ -410,16 +410,16 @@ struct MaketAfterInline: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                         .overlay(alignment: .bottomLeading) {
-                            Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                            Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                                 .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Theme.assistantTint, in: Capsule()).padding(12)
+                                .background(Theme.assistantTint, in: MaketPlate()).padding(12)
                         }
                         .overlay(alignment: .topTrailing) {
-                            Text("Как станет").font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                            Text("Как станет").font(.footnote.weight(.bold)).foregroundStyle(Color.white)
                                 .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Theme.heroShade, in: Capsule()).padding(12)
+                                .background(Theme.heroShade, in: MaketPlate()).padding(12)
                         }
                         .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
                     if let proposal = plan.proposals.last {
@@ -454,12 +454,12 @@ struct MaketAfterInline: View {
                         }
                         Spacer(minLength: 6)
                         Text(String(format: "ИИ · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesignStyle))))
-                            .font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                            .font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.assistantTint, in: Capsule())
+                            .background(Theme.assistantTint, in: MaketPlate())
                     }
                     .padding(12)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             }
@@ -481,7 +481,7 @@ struct WallPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
                         Button { pick(index) } label: {
@@ -497,8 +497,6 @@ struct WallPickerSheet: View {
                     Text("Стены — по часовой стрелке от первой стены скана.")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle(Text("Стена под плиткой"))
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -653,8 +651,8 @@ struct WallUnderTileView: View {
                                         .frame(width: 92, height: 92)
                                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                         .overlay(alignment: .topLeading) {
-                                            Text(verbatim: "\(index + 1)").font(.caption.weight(.heavy)).foregroundStyle(Color.white)
-                                                .frame(width: 22, height: 22).background(Theme.heroShade, in: Circle()).padding(6)
+                                            Text(verbatim: "\(index + 1)").font(.footnote.weight(.heavy)).foregroundStyle(Color.white)
+                                                .frame(width: 22, height: 22).background(Theme.heroShade, in: MaketPlate()).padding(6)
                                         }
                                 }
                                 .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -711,7 +709,7 @@ struct WallUnderTileView: View {
     private func addTile(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .frame(width: 92, height: 92)
         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -724,8 +722,8 @@ struct WallUnderTileView: View {
         let safe = top.map { min($0 + 0.15, height) }
         HStack(spacing: 12) {
             Image(systemName: traces.isEmpty ? "checkmark" : "exclamationmark")
-                .font(.headline.weight(.heavy)).foregroundStyle(Color.white)
-                .frame(width: 40, height: 40).background(traces.isEmpty ? Theme.accent : Theme.progressFill, in: Circle())
+                .font(.headline.weight(.heavy)).foregroundStyle(traces.isEmpty ? Theme.onStatus : Theme.onAccent)
+                .frame(width: 40, height: 40).background(traces.isEmpty ? Theme.success : Theme.fill, in: MaketPlate())
             VStack(alignment: .leading, spacing: 2) {
                 if let safe, safe < height - 0.1 {
                     Text(String(format: "Сверлить можно выше %@".tr, Units.length(safe))).font(.headline).foregroundStyle(Theme.ink)
@@ -740,7 +738,7 @@ struct WallUnderTileView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background((traces.isEmpty ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background((traces.isEmpty ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     /// Строка легенды: подпись, пояснение, цвет, тонкая ли линия (кабель), длина на стене.
@@ -781,11 +779,11 @@ struct WallUnderTileView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             ForEach(legendEntries) { entry in
                 HStack(spacing: 10) {
-                    Capsule().fill(entry.color).frame(width: 26, height: entry.thin ? 3 : 6)
+                    MaketPlate().fill(entry.color).frame(width: 26, height: entry.thin ? 3 : 6)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: entry.short.tr + " · " + (entry.sum > 0 ? Units.length(entry.sum) : "—"))
                             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        Text(entry.long.tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(entry.long.tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 0)
                 }

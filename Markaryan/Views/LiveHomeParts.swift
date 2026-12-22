@@ -168,7 +168,7 @@ struct LiveHomeRoomChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(label.name)
-                .font(.caption.weight(.bold))
+                .font(.footnote.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.85)
             if let status = label.status {
@@ -179,7 +179,7 @@ struct LiveHomeRoomChip: View {
         .padding(.trailing, label.status == nil ? 11 : 4)
         .padding(.vertical, 4)
         .frame(minHeight: 30)
-        .background(Theme.panel.opacity(0.95), in: Capsule())
+        .background(Theme.panel.opacity(0.95), in: MaketPlate())
         .shadow(color: Theme.cardShadow, radius: 6, y: 3)
     }
 }
@@ -190,11 +190,11 @@ struct LiveHomeMoreChip: View {
 
     var body: some View {
         Text(verbatim: "+\(count)")
-            .font(.caption.weight(.bold)).monospacedDigit()
+            .font(.footnote.weight(.bold)).monospacedDigit()
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 11).padding(.vertical, 4)
             .frame(minHeight: 30)
-            .background(Theme.panel.opacity(0.95), in: Capsule())
+            .background(Theme.panel.opacity(0.95), in: MaketPlate())
             .shadow(color: Theme.cardShadow, radius: 6, y: 3)
     }
 }
@@ -227,7 +227,7 @@ struct LiveHomeHero: View {
                 if image == nil {
                     Text("Дом в соснах — пример всех функций")
                         .font(.headline.weight(.heavy))
-                        .foregroundStyle(Theme.onAccent)
+                        .foregroundStyle(Theme.onScene)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -264,7 +264,7 @@ struct LiveHomeHero: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40)
-                .glassPanel(in: Circle(), chip: true)
+                .glassPanel(in: MaketPlate(), chip: true)
                 .shadow(color: Theme.cardShadow, radius: 8, y: 4)
         }
         .padding(14)
@@ -312,7 +312,7 @@ struct LiveHomeMetricTile: View {
                 .foregroundStyle(metric.alert ? Theme.danger : Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
             Text(metric.title.tr)
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(2).minimumScaleFactor(0.8)
         }
@@ -361,7 +361,7 @@ struct LiveHomeBigAction: View {
             .padding(.vertical, 14).padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 104)
             .softCard(radius: 20)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(TiltPressStyle())
     }

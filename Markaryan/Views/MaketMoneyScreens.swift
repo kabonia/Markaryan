@@ -180,8 +180,8 @@ struct SmetaMaketView: View {
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(spent > planned ? Theme.danger : Theme.accent)
+                                MaketPlate().fill(Theme.track)
+                                MaketPlate().fill(spent > planned ? Theme.danger : Theme.fill)
                                     .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
                                     .maketFill(progress: 1)
                             }
@@ -209,7 +209,7 @@ struct SmetaMaketView: View {
                         MaketStatusPill(title: "ИИ", status: .ai)
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
                 .buttonStyle(MaketPressStyle())
                 switch mode {
@@ -225,8 +225,8 @@ struct SmetaMaketView: View {
                         }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 46)
-                    .glassPanel(in: Capsule(), chip: true)
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     CalculatorsContent(search: search, tucksCaption: false)
                 case .estimates:
                     estimates

@@ -221,13 +221,13 @@ private struct HouseScanWalkView: View {
     @ViewBuilder private var shortCard: some View {
         if showShort, let short = creditsShort {
             VStack(alignment: .leading, spacing: 10) {
-                Label(String(format: "Обработка обхода стоит %lld кр., на балансе — %lld. Пополните баланс до прогулки вокруг дома.".tr, short.need, short.have),
+                Label(String(format: "Обработка обхода — %@, у вас %lld. Пополните баланс до прогулки вокруг дома.".tr, CreditsText.count(short.need), short.have),
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: "Пополнить", icon: "plus.circle") { topUp = true }
                 Button { beginScan(anyway: true) } label: { SecondaryActionLabel(title: "Снять сейчас, оплатить потом", icon: "viewfinder") }
                     .buttonStyle(PremiumPressStyle())
-                Text("Скан сохранится на iPhone — отправите его, когда пополните баланс.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Скан сохранится на iPhone — отправите его, когда пополните баланс.").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14).softCard(radius: 20)
@@ -261,11 +261,11 @@ private struct HouseScanWalkView: View {
 
     private var title: String {
         switch phase {
-        case .intro: return "МАКЕТ ДОМА СНАРУЖИ"
-        case .scanning: return "ОБХОД ДОМА"
-        case .control: return "КОНТРОЛЬНЫЙ РАЗМЕР"
-        case .uploading: return "ОТПРАВКА"
-        case .sent: return "СКАН ОТПРАВЛЕН"
+        case .intro: return "Макет дома снаружи"
+        case .scanning: return "Обход дома"
+        case .control: return "Контрольный размер"
+        case .uploading: return "Отправка"
+        case .sent: return "Скан отправлен"
         }
     }
 
@@ -284,9 +284,9 @@ private struct HouseScanWalkView: View {
                 usesCard.appearStagger(index: 2)
                 if HouseScanRecorder.canScanHouse { accuracyNote.appearStagger(index: 3) }
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
-                    Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.Day.ink)
+                    Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.accentDeep)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 walkSteps.appearStagger(index: 4)
                 parcelCard.appearStagger(index: 5)
@@ -337,7 +337,7 @@ private struct HouseScanWalkView: View {
                     GradientIconTile(use.icon, palette: use.palette, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(use.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(use.text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(use.text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -377,7 +377,7 @@ private struct HouseScanWalkView: View {
                 GradientIconTile("map.fill", palette: .green, size: 46)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(parcelTitle).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                    Text("Площадь, категория земли и вид использования — проверим, можно ли строить").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Площадь, категория земли и вид использования — проверим, можно ли строить").font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -417,13 +417,13 @@ private struct HouseScanWalkView: View {
                                      palette: item.state.status == "failed" ? .pink : .slate, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(statusText(item.state).tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(statusText(item.state).tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     if item.state.status == "local" || item.state.status == "uploading" {
                         Button("Отправить") { Task { await upload(folder: item.folder, frames: item.state.frames) } }
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: Capsule())
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: MaketPlate())
                     }
                 }
                 .padding(14).softCard(radius: 20)
@@ -511,9 +511,9 @@ private struct HouseScanWalkView: View {
     }
 
     private func hudNote(_ text: String) -> some View {
-        Text(text.tr).font(.caption.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+        Text(text.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
             .padding(.horizontal, 12).padding(.vertical, 7)
-            .glassSurface(in: Capsule(), tone: .dark)
+            .glassSurface(in: MaketPlate(), tone: .dark)
     }
 
     private var controlHint: String {
@@ -542,7 +542,7 @@ private struct HouseScanWalkView: View {
                 Text(String(format: "Снято: стены %lld %%, крыша %lld %%".tr, walls, roof)).font(.cardTitleSmall).foregroundStyle(Theme.ink)
             }
             Text(String(format: "Кадров: %lld · снимков крыши: %lld · смазанных отброшено: %lld".tr, recorder.frameCount, recorder.stillCount, recorder.rejectedBlurry))
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             if short {
                 Text(walls < 85 ? "Часть стен не снята — макет будет неполным. Лучше доснять." : "Крыша снята мало — поднимите камеру на скаты и фронтоны.")
                     .font(.footnote).foregroundStyle(Theme.ink)
@@ -698,14 +698,14 @@ struct ScanPercentChip: View {
     var body: some View {
         let percent = Int((min(1, max(0, value)) * 100).rounded())
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(.white)
-                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             Text("\(percent) %").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
                 .contentTransition(.numericText(value: Double(percent)))
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: percent)
         .accessibilityElement(children: .combine)
     }

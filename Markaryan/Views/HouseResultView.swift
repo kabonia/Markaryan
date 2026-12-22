@@ -166,8 +166,8 @@ struct HouseScanRow: View {
                              palette: scan.status == "ready" ? .green : scan.status == "failed" ? .pink : .amber, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(date).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(statusText.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                if scan.status == "processing", let p = scan.progress { ProgressView(value: p).tint(Theme.accent) }
+                Text(statusText.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                if scan.status == "processing", let p = scan.progress { ProgressView(value: p) }
             }
             Spacer(minLength: 0)
             if scan.status == "ready" { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint) }
@@ -292,7 +292,7 @@ struct HouseResultView: View {
     private var model: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         return ZStack {
-            shape.fill(LinearGradient(colors: [Color(red: 0.93, green: 0.96, blue: 1), Theme.panel], startPoint: .top, endPoint: .bottom))
+            shape.fill(Theme.panelRaised)
             if let modelURL {
                 HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(shape)
                     .transition(.opacity)
@@ -316,8 +316,8 @@ struct HouseResultView: View {
             // Подсказка жестов — только когда модель на экране.
             if modelURL != nil {
                 Label("Крутите пальцем, щипок — масштаб", systemImage: "hand.draw")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(12)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: MaketPlate()).padding(12)
                     .allowsHitTesting(false)
             }
         }
@@ -370,7 +370,7 @@ struct HouseResultView: View {
 
     private var dimensions: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("РАЗМЕРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Размеры").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             if let shape = result.shapeTitle, let sides = result.footprint?.polygon?.sides {
                 Text("\(shape.tr) дом: стороны \(sides.map { Units.length($0) }.joined(separator: " · "))")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -408,7 +408,7 @@ struct HouseResultView: View {
 
     private var roof: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("КРЫША").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Крыша").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             Text(result.roofTitle.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Text("Входит в этот макет: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
                 .font(.footnote).foregroundStyle(Theme.muted)
@@ -443,25 +443,25 @@ struct HouseResultView: View {
         let list = result.openings ?? []
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ОКНА И ДВЕРИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Окна и двери").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 if let s = result.openingsSummary {
                     Text("Окон: \(s.windows ?? 0) · дверей: \(s.doors ?? 0) · площадь проёмов \(Units.area(s.area ?? 0))")
                         .font(.subheadline.weight(.semibold))
                 }
                 ForEach(list) { o in
                     HStack {
-                        Circle().fill(o.source == "photo" ? Theme.gold : Theme.muted).frame(width: 8, height: 8)
+                        Circle().fill(o.source == "photo" ? Theme.fill : Theme.muted).frame(width: 8, height: 8)
                         Text(o.title.tr).font(.footnote)
                         Spacer()
                         Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))")
                             .font(.footnote.weight(.semibold).monospacedDigit())
                         if let sill = o.sill, sill > 0.15 {
-                            Text("низ \(Units.length(sill))").font(.caption2).foregroundStyle(Theme.muted)
+                            Text("низ \(Units.length(sill))").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                 }
                 Text("Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         }
@@ -471,7 +471,7 @@ struct HouseResultView: View {
 
     private var areas: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ПЛОЩАДИ ДЛЯ СМЕТЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Площади для сметы").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             if let a = result.footprintArea { infoLine("Пятно застройки", Units.area(a)) }
             if let p = result.perimeter { infoLine("Периметр (отмостка, цоколь)", Units.run(p)) }
             if let a = result.roofArea { infoLine(result.hasOverhangs ? "Кровля (со свесами)" : "Кровля (без свесов)", Units.area(a)) }
@@ -488,10 +488,10 @@ struct HouseResultView: View {
     @ViewBuilder private var parcel: some View {
         if let stored = ParcelStore.load(store.activeProjectID), let building = result.siteBuilding(parcel: stored) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text(String(format: "Участок %@".tr, stored.cadNumber)).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }
                 Text("Предварительно: дом поставлен на карту по GPS и компасу (±5–15 м). Точная привязка — по двум углам участка, на этапе «Участок».")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -500,7 +500,7 @@ struct HouseResultView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let q = result.quality {
                 Text("Кадров с лидаром: \(q.framesWithDepth ?? 0) из \(q.frames ?? 0); смазанных отброшено: \(q.rejectedBlurry ?? 0); обработка \(Int(q.seconds ?? 0)) с.")
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -537,14 +537,14 @@ struct MeasureRow: View {
                 if let value = measure?.value {
                     Text(unit == "м" ? Units.length(value, digits: digits) : "\(ParcelRules.format(value, digits: digits))\(unit)").font(.subheadline.weight(.semibold).monospacedDigit())
                     if let sigma = measure?.sigma, unit == "м" {
-                        Text(Units.tolerance(sigma)).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(Units.tolerance(sigma)).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 } else {
                     Text("—").foregroundStyle(Theme.muted)
                 }
             }
             if let measure, measure.value != nil {
-                Text(measure.note.map { "\(measure.sourceTitle): \($0)" } ?? measure.sourceTitle).font(.caption2).foregroundStyle(Theme.muted).padding(.leading, 16)
+                Text(measure.note.map { "\(measure.sourceTitle): \($0)" } ?? measure.sourceTitle).font(.footnote).foregroundStyle(Theme.muted).padding(.leading, 16)
             }
         }
     }
@@ -574,7 +574,7 @@ struct Legend: View {
     let color: Color
     let text: String
     var body: some View {
-        HStack(spacing: 5) { Circle().fill(color).frame(width: 7, height: 7); Text(text.tr).font(.caption2).foregroundStyle(Theme.muted) }
+        HStack(spacing: 5) { Circle().fill(color).frame(width: 7, height: 7); Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) }
     }
 }
 

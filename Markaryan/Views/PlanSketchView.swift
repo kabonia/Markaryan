@@ -786,7 +786,7 @@ struct PlanSketchView: View {
                     Button { calibrating = false; calibrationLine = nil } label: {
                         Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 14).frame(minHeight: 44)
-                            .glassSurface(in: Capsule())
+                            .glassSurface(in: MaketPlate())
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -809,14 +809,14 @@ struct PlanSketchView: View {
         let s = Sketch.summary(roomsOnLevel)
         return HStack(spacing: 6) {
             Image(systemName: "square.on.square.dashed").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-            Text(String(format: "Комнат: %d".tr, s.rooms)).font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(String(format: "Комнат: %d".tr, s.rooms)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
             if s.area > 0 {
-                Text(Units.area(s.area)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                Text(Units.area(s.area)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     .contentTransition(.numericText(value: s.area))
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .animation(.snappy, value: s.area)
     }
 
@@ -834,11 +834,11 @@ struct PlanSketchView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "square.3.layers.3d").font(.caption.weight(.bold))
-                Text(levelTitle(level)).font(.caption.weight(.bold))
+                Text(levelTitle(level)).font(.footnote.weight(.bold))
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 11).padding(.vertical, 8)
-            .glassSurface(in: Capsule())
+            .glassSurface(in: MaketPlate())
         }
         .accessibilityLabel(Text("Этаж"))
     }
@@ -849,7 +849,7 @@ struct PlanSketchView: View {
         Button(action: action) {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
-                .glassSurface(in: Circle())
+                .glassSurface(in: MaketPlate())
                 .tapArea(3)
         }
         .buttonStyle(PremiumPressStyle())
@@ -879,7 +879,7 @@ struct PlanSketchView: View {
                         PillSegment("Окно", value: PlanSegment.Kind.window, icon: "window.vertical.closed"),
                     ], style: .neutral)
                     .padding(6)
-                    .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
             }
             toolBar
@@ -898,7 +898,7 @@ struct PlanSketchView: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon).font(.system(size: 17, weight: .semibold))
-                        Text(item.title.tr).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(item.title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(tool == item ? Theme.onAccent : Theme.inkSecondary)
                     .frame(maxWidth: .infinity, minHeight: 50)
@@ -912,7 +912,7 @@ struct PlanSketchView: View {
             Button { showDimensions = true } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "ruler").font(.system(size: 17, weight: .semibold))
-                    Text("По размерам").font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text("По размерам").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 50)
@@ -920,7 +920,7 @@ struct PlanSketchView: View {
             .buttonStyle(PremiumPressStyle())
         }
         .padding(5)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 
@@ -1017,12 +1017,12 @@ struct SketchCanvas: View {
         let path = polygonPath(polygon)
         let selected = selection?.roomID == room.id
         let overlap = overlapping.contains(room.id)
-        context.fill(path, with: .color(overlap ? Theme.danger.opacity(0.16) : (selected ? Theme.accent.opacity(0.14) : Theme.accentTint.opacity(0.75))))
+        context.fill(path, with: .color(overlap ? Theme.danger.opacity(0.16) : (selected ? Theme.accentTint : Theme.panel)))
         let wallWidth = min(12, max(3, CGFloat(sketch.wallThickness) * scale * 0.8))
         context.stroke(path, with: .color(overlap ? Theme.danger : Theme.ink), style: StrokeStyle(lineWidth: wallWidth, lineJoin: .miter))
         if selected, case .wall(_, let segment) = selection, let wall = room.plan.segments.first(where: { $0.id == segment }) {
             var line = Path(); line.move(to: screen(wall.start)); line.addLine(to: screen(wall.end))
-            context.stroke(line, with: .color(Theme.accent), style: StrokeStyle(lineWidth: wallWidth + 3, lineCap: .round))
+            context.stroke(line, with: .color(Theme.fill), style: StrokeStyle(lineWidth: wallWidth + 3, lineCap: .round))
         }
         for segment in room.plan.segments where segment.kind != .wall { drawOpening(&context, segment, polygon: polygon, wallWidth: wallWidth, roomID: room.id) }
     }
@@ -1047,7 +1047,7 @@ struct SketchCanvas: View {
                 var line = Path()
                 line.move(to: CGPoint(x: a.x + off.x * k, y: a.y + off.y * k))
                 line.addLine(to: CGPoint(x: b.x + off.x * k, y: b.y + off.y * k))
-                context.stroke(line, with: .color(selected ? Theme.accent : Theme.sky), lineWidth: 1.6)
+                context.stroke(line, with: .color(selected ? Theme.pick : Theme.sky), lineWidth: 1.6)
             }
         case .door:
             let width = d.length
@@ -1118,7 +1118,7 @@ struct SketchCanvas: View {
     }
 
     private func drawInput(_ context: inout GraphicsContext) {
-        let accent = Theme.accent
+        let accent = Theme.pick
         // Линия пальца; конец рядом с началом — кружок «замкнётся».
         if stroke.count > 1 {
             var path = Path()
@@ -1168,7 +1168,7 @@ struct SketchCanvas: View {
         let resolved = context.resolve(Text(text).font(.footnote.weight(.bold)).monospacedDigit().foregroundColor(Theme.onAccent))
         let size = resolved.measure(in: CGSize(width: 240, height: 40))
         let box = CGRect(x: point.x - size.width / 2 - 8, y: point.y - size.height / 2 - 4, width: size.width + 16, height: size.height + 8)
-        context.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(Theme.accent))
+        context.fill(Path(roundedRect: box, cornerRadius: box.height * 0.3), with: .color(Theme.fill))
         context.draw(resolved, at: point, anchor: .center)
     }
 }

@@ -231,12 +231,12 @@ struct MaterialReferencesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("СВОИ МАТЕРИАЛЫ И ТОВАРЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Свои материалы и товары").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 Spacer()
-                if !items.isEmpty { Text("\(items.count) из \(Self.limit)").font(.caption).foregroundStyle(Theme.muted) }
+                if !items.isEmpty { Text("\(items.count) из \(Self.limit)").font(.footnote).foregroundStyle(Theme.muted) }
             }
             Text("Плитка, фасад, унитаз, раковина, обои, ламинат, светильник — пришлите фото или файл, ИИ узнает, что это, спросит, куда и как, и поставит именно это.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             ForEach(rows: $items) { $item in MaterialReferenceCard(item: $item, retry: { recognize(item.id) }, remove: { items.removeAll { $0.id == item.id } }) }
             if items.count < Self.limit {
                 HStack(spacing: 8) {
@@ -249,7 +249,7 @@ struct MaterialReferencesSection: View {
                 // ИИ узнаёт материал сразу после добавления — цена видна до того, как фото выбрано.
                 if BillingCenter.shared.credits(for: "vision") != nil {
                     HStack(spacing: 6) {
-                        Text("Распознать одно фото:").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Распознать одно фото:").font(.footnote).foregroundStyle(Theme.muted)
                         PaidNote(kind: "vision")
                     }
                 }
@@ -329,11 +329,11 @@ struct MaterialReferenceCard: View {
                     if item.recognizing {
                         HStack(spacing: 8) { ProgressView(); Text("ИИ распознаёт…").font(.subheadline).foregroundStyle(Theme.muted) }
                     } else if let failure = item.failure {
-                        Text(failure).font(.caption).foregroundStyle(Theme.danger)
-                        Button("Повторить", action: retry).font(.caption.weight(.semibold))
+                        Text(failure).font(.footnote).foregroundStyle(Theme.danger)
+                        Button("Повторить", action: retry).font(.footnote.weight(.semibold))
                     } else {
                         Text(AppLanguage.isRussian || item.english.isEmpty ? item.title.tr : item.english).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(item.question.tr).font(.caption).foregroundStyle(Theme.orange)
+                        Text(item.question.tr).font(.footnote).foregroundStyle(Theme.orange)
                     }
                 }
                 Spacer(minLength: 4)
@@ -341,11 +341,11 @@ struct MaterialReferenceCard: View {
             }
             if !item.recognizing && item.failure == nil {
                 if !item.placements.isEmpty {
-                    Text("Куда").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("Куда").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     choices(item.placements, selected: item.placement) { item.placement = $0 }
                 }
                 if item.methods.count > 1 {
-                    Text("Как").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("Как").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     choices(item.methods, selected: item.method) { item.method = $0 }
                 }
                 TextField("Уточнение: например, шов 2 мм графит, только нижняя половина стены", text: $item.note, axis: .vertical)
@@ -363,10 +363,10 @@ struct MaterialReferenceCard: View {
                 ForEach(list, id: \.self) { option in
                     let on = option == selected
                     Button { Haptics.tap(); pick(option) } label: {
-                        Text(AppLanguage.isRussian || option.en.isEmpty ? option.ru : option.en).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7).tapArea(7, .vertical)
-                            .background(on ? Theme.orange : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+                        Text(AppLanguage.isRussian || option.en.isEmpty ? option.ru : option.en).font(.footnote.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7).tapArea(7, .vertical)
+                            .background(on ? Theme.fill : Theme.panel, in: MaketPlate()).overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .overlay(Capsule().strokeBorder(Theme.stroke))
+                            .overlay(MaketPlate().strokeBorder(Theme.stroke))
                     }
                     .buttonStyle(.plain)
                 }

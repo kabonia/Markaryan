@@ -121,7 +121,7 @@ struct OpeningsListView: View {
 
     private func roomSection(_ room: OpeningsListModel.Room, entrance: Set<UUID>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(room.name.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(room.name).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             ForEach(room.rows) { row in
                 OpeningsListRowView(row: row) { edit(row) }
@@ -166,7 +166,7 @@ struct OpeningsListView: View {
                 Image(systemName: "square.on.square").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 8)
             }
@@ -550,9 +550,9 @@ private struct OpeningsSummaryCard: View {
                       systemImage: "hand.tap")
                     .font(.footnote).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
             }
-            Text(OpeningCatalog.priceNote.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(OpeningCatalog.priceNote.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if !regionLabel.isEmpty {
-                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(Theme.muted)
+                Label(regionLabel, systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16)
@@ -562,7 +562,7 @@ private struct OpeningsSummaryCard: View {
 
     private func tile(_ title: String, icon: String, count: Int, total: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             Text("\(count) " + "шт".tr).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
             Text(total > 0 ? "≈ " + CalculationEngine.money(total) : "—").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
         }
@@ -582,11 +582,11 @@ private struct OpeningsListRowView: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 12) {
-                Text(row.mark).font(.caption.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
+                Text(row.mark).font(.footnote.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .frame(minWidth: 52)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).monospacedDigit()
                     Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -635,7 +635,7 @@ private struct OpeningsMeasureCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Замер и монтаж".tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Замер и монтаж".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 .accessibilityAddTraits(.isHeader)
             Text("Окна и двери заказывают после замера: мастер проверит проёмы, откосы и подоконники. Отправьте ему ведомость — цену по смете в сообщение не ставим.")
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
@@ -655,7 +655,7 @@ private struct OpeningsMeasureCard: View {
             if hasWindows { NearbyStoresButton(query: "пластиковые окна", title: "Оконные компании рядом") }
             if hasDoors { NearbyStoresButton(query: "межкомнатные двери", title: "Двери рядом") }
             Text("Компании рядом — из Apple Карт: звоните и стройте маршрут прямо из списка.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

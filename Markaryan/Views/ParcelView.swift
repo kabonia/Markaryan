@@ -38,10 +38,10 @@ struct ParcelView: View {
                             .keyboardType(.decimalPad).focused($typing)
                             .foregroundStyle(Theme.ink).padding(14).fieldSurface(14, focused: typing)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Категория земли").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Категория земли").font(.footnote).foregroundStyle(Theme.muted)
                             Picker("Категория земли", selection: $category) { ForEach(Self.categories, id: \.self) { Text($0.tr).tag($0) } }
                                 .pickerStyle(.menu).tint(Theme.ink)
-                            Text("Вид разрешённого использования").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Вид разрешённого использования").font(.footnote).foregroundStyle(Theme.muted)
                             Picker("Вид разрешённого использования", selection: $use) { ForEach(Self.uses, id: \.self) { Text($0.tr).tag($0) } }
                                 .pickerStyle(.menu).tint(Theme.ink)
                         }
@@ -106,7 +106,7 @@ struct ParcelView: View {
                 .overlay(alignment: .bottomTrailing) {
                     if let a = parcel.areaDocument {
                         Text("\(ParcelRules.format(a)) м²").font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: Capsule()).padding(10)
+                            .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: MaketPlate()).padding(10)
                     }
                 }
                 .onAppear {
@@ -118,7 +118,7 @@ struct ParcelView: View {
             // Без границы участка отступы и застройку считать не по чему — не обещаем.
             if !parcel.isEmpty {
                 Text("Отступы дома от границ и процент застройки посчитаются, когда снимете макет дома снаружи.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -169,8 +169,8 @@ struct FindingRow: View {
             GradientIconTile(icon.0, palette: icon.1, size: 32)
             VStack(alignment: .leading, spacing: 3) {
                 Text(finding.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                if !finding.detail.isEmpty { Text(finding.detail.tr).font(.caption).foregroundStyle(Theme.muted) }
-                if let norm = finding.norm { Text(norm).font(.caption2.weight(.medium)).foregroundStyle(Theme.accent) }
+                if !finding.detail.isEmpty { Text(finding.detail.tr).font(.footnote).foregroundStyle(Theme.muted) }
+                if let norm = finding.norm { Text(norm).font(.footnote.weight(.medium)).foregroundStyle(Theme.accent) }
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)

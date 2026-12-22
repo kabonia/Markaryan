@@ -83,7 +83,7 @@ struct IdeasGalleryView: View {
                         }
                     }
                     .padding(.horizontal, 8).padding(.vertical, 6)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate())
                     .padding(10)
                 }
             Text(style.title.tr).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
@@ -96,7 +96,7 @@ struct IdeasGalleryView: View {
             // Цена — до перехода: сначала фото и режим, ИИ запускается только кнопкой «Показать».
             Text(String(format: "Один вариант — %@. Сначала выберете фото, ИИ запустится только по кнопке.".tr,
                         MaketPrice.label(MaketPrice.credits(.photoDesign))))
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .softCard()

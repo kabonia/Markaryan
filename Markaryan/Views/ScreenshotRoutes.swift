@@ -484,7 +484,6 @@ enum ScreenshotRoute {
         } else if route == "delete-confirm" {
             DeleteConfirmDemoRoute()
         } else if route == "tiles-wow" {
-            let _ = (TileFX.debugGloss = 0.42)
             TilesWowShowcase()
         } else if route.hasPrefix("clarity-kit") {
             // Витрина «набора понятности» (MaketClarity.swift): «clarity-kit» — всё подряд; «clarity-kit-choice», «-switch»,
@@ -785,10 +784,10 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(.horizontal, 11)
             .frame(width: 250, height: 37)
-            .background(.black, in: Capsule())
+            .background(.black, in: MaketPlate())
             ProcessMinimalView(attributes: pair.attributes, state: pair.state)
                 .frame(width: 37, height: 37)
-                .background(.black, in: Circle())
+                .background(.black, in: MaketPlate())
         }
     }
 
@@ -814,8 +813,8 @@ struct LiveActivityPreviewRoute: View {
     private func lock(_ pair: Pair) -> some View {
         ProcessLockScreenView(attributes: pair.attributes, state: pair.state)
             .frame(maxWidth: 370)
-            .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     // MARK: Бюджет — те же виды, что у карточки BudgetLiveActivity
@@ -829,10 +828,10 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(.horizontal, 11)
             .frame(width: 250, height: 37)
-            .background(.black, in: Capsule())
+            .background(.black, in: MaketPlate())
             BudgetMinimalView(state: state)
                 .frame(width: 37, height: 37)
-                .background(.black, in: Circle())
+                .background(.black, in: MaketPlate())
         }
     }
 
@@ -856,8 +855,8 @@ struct LiveActivityPreviewRoute: View {
     private func budgetLock(_ state: BudgetActivityAttributes.ContentState) -> some View {
         BudgetLockScreenView(attributes: BudgetDemo.attributes, state: state)
             .frame(maxWidth: 370)
-            .background(BudgetPalette.graphite, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(BudgetPalette.graphite, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 

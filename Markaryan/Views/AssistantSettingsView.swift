@@ -55,7 +55,7 @@ struct AssistantVoicePicker: View {
             }
             if let failure {
                 Label { Text(verbatim: failure) } icon: { Image(systemName: "speaker.slash").accessibilityHidden(true) }
-                    .font(.system(size: 12.5, weight: .medium))
+                    .maketFont(13, .medium, relativeTo: .footnote)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -77,10 +77,10 @@ struct AssistantVoicePicker: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(chosen ? Theme.onAccent : Theme.assistant)
                     .frame(width: 30, height: 30)
-                    .background(chosen ? Theme.assistant : Theme.assistantTint, in: Circle())
+                    .background(chosen ? Theme.fill : Theme.assistantTint, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink)
-                    Text(verbatim: name(value)).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(title).maketFont(14.5, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Text(verbatim: name(value)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -133,7 +133,7 @@ struct AssistantSettingsView: View {
     @State private var previewSerial = 0
 
     var body: some View {
-        List {
+        MaketList {
             Section { hero }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -155,7 +155,7 @@ struct AssistantSettingsView: View {
                     } onEditingChanged: { editing in
                         if !editing { preview() }
                     }
-                    .tint(Theme.assistant)
+                    .tint(Theme.fill)
                 }
             } header: {
                 Text("Голос")
@@ -226,7 +226,7 @@ struct AssistantSettingsView: View {
                                     .foregroundStyle(Theme.ink)
                                 if let date = item.date {
                                     Text(String(format: "из разговора · %@".tr, Self.day(date)))
-                                        .font(.caption)
+                                        .font(.footnote)
                                         .foregroundStyle(Theme.faint)
                                 }
                             }
@@ -240,7 +240,7 @@ struct AssistantSettingsView: View {
                                     .font(.footnote.weight(.bold))
                                     .foregroundStyle(Theme.muted)
                                     .frame(width: 32, height: 32)
-                                    .background(Theme.panelRaised, in: Circle())
+                                    .background(Theme.panelRaised, in: MaketPlate())
                                     .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
@@ -407,8 +407,8 @@ struct AssistantSettingsView: View {
                 }
                 .foregroundStyle(Theme.ink)
             }
-            Text(String(format: "Голос один — живой, его озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %lld кр.; частые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, ответ приходит текстом — другим голосом помощник не говорит.".tr,
-                        me?.helperFreePerDay ?? 20, me?.prices["tts"] ?? 1))
+            Text(String(format: "Голос один — живой, его озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %@; частые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, ответ приходит текстом — другим голосом помощник не говорит.".tr,
+                        me?.helperFreePerDay ?? 20, CreditsText.count(me?.prices["tts"] ?? 1)))
         }
     }
 }
@@ -516,7 +516,7 @@ struct NikaMemoryView: View {
                         .font(NikaInk.font(15.5, NikaInk.w650))
                         .foregroundStyle(Theme.ink)
                     Text(verbatim: String(format: "%@ предложит похожее в других комнатах".tr, memory.name))
-                        .font(.system(size: 12.5))
+                        .maketFont(13, .regular, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +530,7 @@ struct NikaMemoryView: View {
     @ViewBuilder private func factsBlock(_ items: [AssistantMemory.Item]) -> some View {
         if items.isEmpty {
             Text("Пока ничего. Расскажите о себе в разговоре — например, «меня зовут Анна» или «ремонт у меня в квартире на Ленина».")
-                .font(.system(size: 13.5))
+                .maketFont(13.5, .regular, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
@@ -570,7 +570,7 @@ struct NikaMemoryView: View {
                 .frame(height: 18)
                 .accessibilityHidden(true)
             Text(verbatim: noteText)
-                .font(.system(size: 13))
+                .maketFont(13, .regular, relativeTo: .footnote)
                 .lineSpacing(2.5)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -609,7 +609,7 @@ private struct NikaMemCard: ViewModifier {
     var vertical: CGFloat
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         return content
             .padding(.vertical, vertical)
             .padding(.horizontal, 14)
@@ -623,7 +623,7 @@ private struct NikaMemCard: ViewModifier {
     }
 }
 
-/// Заголовок раздела `.gh2`: 16.5/700 слева, 12.5/600 `--text-2` справа.
+/// Заголовок раздела — как у `SectionHeader`: 22, самый жирный; справа подпись 15.
 private struct NikaMemSectionHeader: View {
     let title: String
     var note: String? = nil
@@ -631,12 +631,13 @@ private struct NikaMemSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: title)
-                .font(.system(size: 16.5, weight: .bold))
+                .font(.sectionTitle)
+                .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             if let note {
                 Text(verbatim: note)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
@@ -669,13 +670,13 @@ private struct NikaMemFactRow: View {
         HStack(spacing: 11) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.text)
-                    .font(.system(size: 15, weight: .semibold))
+                    .maketFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let date = item.date {
                     // Факты приходят только из разговора: «Запомнить это?» → «Да» или «запомни…» (AssistantMemory.learn).
                     Text(verbatim: String(format: "из разговора · %@".tr, AssistantSettingsView.day(date)))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .maketFont(13, .medium, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                 }
             }
@@ -687,7 +688,7 @@ private struct NikaMemFactRow: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 30, height: 30)
-                    .background(NikaInk.panel2, in: Circle())
+                    .background(NikaInk.panel2, in: MaketPlate())
                     .tapArea(7)
             }
             .buttonStyle(PressScaleStyle(scale: 0.9))
@@ -719,12 +720,12 @@ private struct NikaMemAccessRow: View {
             Toggle(isOn: $isOn) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
                         .foregroundStyle(Theme.ink)
                     if !isOn {
                         // Состояние VoiceOver читает из значения переключателя — здесь не повторяем.
                         Text("выключено")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .maketFont(13, .medium, relativeTo: .footnote)
                             .foregroundStyle(Theme.muted)
                             .accessibilityHidden(true)
                     }
@@ -765,8 +766,8 @@ private struct NikaMemSwitch: View {
     let isOn: Bool
 
     var body: some View {
-        Capsule()
-            .fill(isOn ? Theme.accent : Theme.stroke)
+        MaketPlate()
+            .fill(isOn ? Theme.fill : Theme.stroke)
             .frame(width: 46, height: 28)
             .overlay {
                 Circle()

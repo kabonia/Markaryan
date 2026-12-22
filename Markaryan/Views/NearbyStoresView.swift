@@ -243,12 +243,12 @@ struct NearbyStoresView: View {
                 originChips
                 categoryChips
                 if let notice {
-                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 }
                 results
                 fallbackLinks
                 Text(String(format: "Данные Apple Карт. %@ не проверяет организации.".tr, Brand.name))
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
             .readableWidth(720)
@@ -307,7 +307,7 @@ struct NearbyStoresView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Укажите адрес объекта в паспорте — найдём магазины рядом с ним").font(.subheadline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Или ищите от вашего места: нажмите «От меня».").font(.caption).foregroundStyle(Theme.muted)
+                Text("Или ищите от вашего места: нажмите «От меня».").font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
@@ -401,17 +401,17 @@ struct NearbyPlaceRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: place.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                     if let chain = place.chain {
-                        Text(chain.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+                        Text(chain.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                     }
                     if let address = place.address, !address.isEmpty {
-                        Text(verbatim: address).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                        Text(verbatim: address).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                     }
                     if let phone = place.phone {
-                        Text(verbatim: PhoneRU.display(phone)).font(.caption).monospacedDigit().foregroundStyle(Theme.inkSecondary)
+                        Text(verbatim: PhoneRU.display(phone)).font(.footnote).monospacedDigit().foregroundStyle(Theme.inkSecondary)
                     }
                 }
                 Spacer(minLength: 6)
-                Text(CraftText.distance(place.distance)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
+                Text(CraftText.distance(place.distance)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -430,7 +430,7 @@ struct NearbyPlaceRow: View {
                     if savedID == nil {
                         chip(isCompany ? "В мои мастера" : "В мои магазины", "person.crop.circle.badge.plus") { save() }
                     } else {
-                        Label("В моей книге", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                        Label("В моей книге", systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                             .padding(.horizontal, 6)
                     }
                 }
@@ -465,11 +465,11 @@ struct NearbyPlaceRow: View {
             Image(systemName: icon)
             Text(title.tr).lineLimit(1)
         }
-        .font(.caption.weight(.bold))
+        .font(.footnote.weight(.bold))
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 11).padding(.vertical, 7)
-        .background(Theme.accentTint, in: Capsule())
-        .contentShape(Capsule())
+        .background(Theme.accentTint, in: MaketPlate())
+        .contentShape(MaketPlate())
     }
 
     private func save() {

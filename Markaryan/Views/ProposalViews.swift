@@ -7,7 +7,7 @@ struct ProposalProfileView: View {
     @State private var logoItem: PhotosPickerItem?
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 HStack(spacing: 14) {
                     Group {
@@ -150,7 +150,7 @@ struct ProposalExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 headerSection
                 Section {
                     LabeledContent("Номер") { TextField("Номер", text: $details.number).multilineTextAlignment(.trailing) }
@@ -195,7 +195,7 @@ struct ProposalExportSheet: View {
                     Text(CalculationEngine.money(current.totals.typical.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                     if abs(current.totals.typical.total - result.totals.typical.total) > 0.5 {
                         Text(String(format: "В смете: %@".tr, CalculationEngine.money(result.totals.typical.total)))
-                            .font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                            .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -423,7 +423,7 @@ struct ProposalItemsEditor: View {
 
     var body: some View {
         let current = edits.applied(to: result)
-        Form {
+        MaketForm {
             ForEach(Array(result.sections.indices), id: \.self) { s in
                 Section {
                     ForEach(Array(result.sections[s].items.indices), id: \.self) { i in
@@ -473,20 +473,20 @@ private struct ProposalItemRow: View {
             }), axis: .vertical)
             .font(.subheadline.weight(.semibold)).lineLimit(1...3)
             HStack(spacing: 8) {
-                Text("Кол-во").font(.caption).foregroundStyle(Theme.muted)
+                Text("Кол-во").font(.footnote).foregroundStyle(Theme.muted)
                 ProposalNumberField(placeholder: "0", value: Binding(get: { edit?.quantity ?? original.quantity }, set: { value in
                     edits.update(key) { $0.quantity = value == original.quantity ? nil : value }
                 }))
                 .frame(maxWidth: 90)
-                Text(original.unit).font(.caption).foregroundStyle(Theme.muted)
+                Text(original.unit).font(.footnote).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
-                Text("Цена, ₽").font(.caption).foregroundStyle(Theme.muted)
+                Text("Цена, ₽").font(.footnote).foregroundStyle(Theme.muted)
                 ProposalNumberField(placeholder: "—", value: Binding(get: { edit?.price ?? (original.price?.hasPrice == true ? original.price?.typical : nil) }, set: { value in
                     edits.update(key) { $0.price = value == nil || value == original.price?.typical ? nil : value }
                 }))
                 .frame(maxWidth: 100)
             }
-            Text(summary).font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+            Text(summary).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
         }
         .padding(.vertical, 2)
     }
@@ -533,7 +533,7 @@ struct ProposalHistoryView: View {
     @ObservedObject private var history = ProposalHistoryStore.shared
 
     var body: some View {
-        List {
+        MaketList {
             ForEach(history.records) { record in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
@@ -541,15 +541,15 @@ struct ProposalHistoryView: View {
                         Spacer()
                         Text(CalculationEngine.money(record.total)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.ink)
                     }
-                    Text(record.estimateTitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(record.estimateTitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     if !record.customer.isEmpty {
-                        Text(record.customer.summary).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                        Text(record.customer.summary).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                     }
                     HStack {
-                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.footnote).foregroundStyle(Theme.muted)
                         Spacer()
                         if let url = record.pdfURL {
-                            ShareLink(item: url) { Label("PDF", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
+                            ShareLink(item: url) { Label("PDF", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }
                                 .buttonStyle(.borderless).tint(Theme.accent)
                         }
                     }
@@ -558,8 +558,6 @@ struct ProposalHistoryView: View {
             }
             .onDelete { history.remove(atOffsets: $0) }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Выданные КП")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -582,7 +580,7 @@ struct PaymentStagesEditor: View {
     }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 Menu {
                     ForEach(PaymentPlan.allCases.filter { result != nil || !$0.needsEstimate }) { plan in
@@ -674,9 +672,9 @@ private struct PaymentStageRow: View {
                 Text("%").foregroundStyle(Theme.muted)
             }
             TextField("Условие: когда платится", text: $stage.condition, axis: .vertical)
-                .font(.caption).foregroundStyle(Theme.muted).lineLimit(1...3)
+                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1...3)
             if let amount {
-                Text(CalculationEngine.money(amount)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(CalculationEngine.money(amount)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
         }
         .padding(.vertical, 2)
@@ -696,14 +694,14 @@ struct ProposalScheduleEditor: View {
         }
         Toggle("Работать по субботам", isOn: $schedule.saturdays)
         if schedule.saturdays {
-            Text("Шумные работы в субботу во многих регионах ограничены — уточните правила дома и региона.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Шумные работы в субботу во многих регионах ограничены — уточните правила дома и региона.").font(.footnote).foregroundStyle(Theme.muted)
         }
         let spans = schedule.spans()
         ForEach(rows: $schedule.stages) { $stage in
             Stepper(value: $stage.days, in: 0...365) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stage.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
-                    Text(stageLine(stage, spans: spans)).font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                    Text(stageLine(stage, spans: spans)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                 }
             }
         }

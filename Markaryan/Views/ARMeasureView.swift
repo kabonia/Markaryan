@@ -127,7 +127,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         let retained = Array(points.dropLast()); reset(); points = retained; floorY = points.first?.y; redraw()
     }
     func addPoint() {
-        guard var hit = centerHit() else { status = "Сначала найдите поверхность: крестик в центре должен стать зелёным."; return }
+        guard var hit = centerHit() else { status = "Сначала найдите поверхность: крестик в центре должен стать жёлтым."; return }
         if mode == .preview { placePreview(at: hit); return }
         if mode == .distance && points.count == 2 { reset() }
         guard points.count < 12 else { status = "До 12 точек в одном контуре."; return }
@@ -476,7 +476,7 @@ struct ARMeasureView: View {
             if cameraOn {
                 Text("AR‑замер").font(.headline).foregroundStyle(.white)
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), tone: .dark)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
             } else {
                 KickerLabel("AR‑замер", icon: "viewfinder")
             }
@@ -554,11 +554,11 @@ struct ARMeasureView: View {
     private var instruction: String {
         switch stage {
         case .aim:
-            return "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет зелёным."
+            return "Наведите крестик в центре экрана на освещённый пол или стену и медленно ведите iPhone — крестик станет жёлтым."
         case .tap:
             switch model.mode {
             case .distance:
-                return model.points.isEmpty ? "Крестик зелёный — нажмите «Отметить точку»: это начало замера." : "Наведите на конец и нажмите «Отметить точку» ещё раз."
+                return model.points.isEmpty ? "Крестик жёлтый — нажмите «Отметить точку»: это начало замера." : "Наведите на конец и нажмите «Отметить точку» ещё раз."
             case .area:
                 return model.points.isEmpty ? "Наведите на угол пола и нажмите «Отметить угол». Обходите углы по кругу." : "Следующий угол — по кругу. Нужно минимум три угла."
             case .preview:
@@ -584,7 +584,7 @@ struct ARMeasureView: View {
     /// Почему главная кнопка недоступна. Русский ключ; nil — доступна.
     private var primaryReason: String? {
         if model.mode == .preview && !previewSizesValid { return "Размеры: длина и ширина 0,05–30 м, высота 0,02–10 м." }
-        if !model.ready { return "Кнопка включится, когда крестик в центре станет зелёным." }
+        if !model.ready { return "Кнопка включится, когда крестик в центре станет жёлтым." }
         return nil
     }
 
@@ -609,11 +609,11 @@ struct ARMeasureView: View {
         let passed = stage.rawValue > step.rawValue
         return HStack(spacing: 5) {
             ZStack {
-                Circle().fill(current || passed ? Theme.accent : Theme.panelRaised)
+                Circle().fill(current || passed ? Theme.fill : Theme.panelRaised)
                 if passed {
                     Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.onAccent)
                 } else {
-                    Text(verbatim: String(number)).font(.system(size: 11, weight: .bold))
+                    Text(verbatim: String(number)).maketFont(13, .bold, relativeTo: .footnote)
                         .foregroundStyle(current ? Theme.onAccent : Theme.muted)
                 }
             }
@@ -624,7 +624,7 @@ struct ARMeasureView: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-        .background(Capsule().fill(current ? Theme.accentTint : Color.clear))
+        .background(MaketPlate().fill(current ? Theme.accentTint : Color.clear))
     }
 
     /// «Что дальше» после результата: 2 шага под режим.
@@ -693,13 +693,13 @@ struct ARMeasureView: View {
                 HStack { dimension("Длина, м", $model.lengthText); dimension("Ширина, м", $model.widthText); dimension("Высота, м", $model.heightText) }
                 Menu { ForEach(ARBlueprintPreset.allCases) { preset in Button(preset.title.tr) { model.apply(preset) } } } label: {
                     Label("Типовые размеры", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: Capsule())
-                        .contentShape(Capsule())
+                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text(readout)
-                    .font(.system(size: 34, weight: .heavy)).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
+                    .maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: readout)
             }
@@ -723,7 +723,7 @@ struct ARMeasureView: View {
                 Spacer(minLength: 0)
             }
             if !measured {
-                Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Приблизительный замер. Не используйте для разбивки осей и контроля несущих конструкций.").font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
             }
         }

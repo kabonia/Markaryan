@@ -527,7 +527,7 @@ private struct HouseRoomsStepper: View {
                     .accessibilityLabel(Text(Self.items[index].0.tr))
                     .accessibilityValue(Text((done.contains(number) ? "Готово" : number == step ? "Сейчас" : "").tr))
                     if index < 3 {
-                        Capsule().fill(done.contains(number) ? Theme.accent : Theme.stroke)
+                        MaketPlate().fill(done.contains(number) ? Theme.fill : Theme.stroke)
                             .frame(height: 3).frame(maxWidth: .infinity)
                     }
                 }
@@ -549,13 +549,13 @@ private struct HouseRoomsStepper: View {
         let finished = done.contains(number) && !current
         return ZStack {
             Circle().fill(current ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(finished ? Theme.accentTint : Theme.panel))
-            Circle().stroke(current ? Color.clear : (finished ? Theme.accent.opacity(0.4) : Theme.stroke), lineWidth: 1)
+            Circle().stroke(current ? Color.clear : (finished ? Theme.pick : Theme.stroke), lineWidth: 1)
             Image(systemName: finished ? "checkmark" : icon)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(current ? Theme.onAccent : (finished ? Theme.accent : Theme.muted))
         }
         .frame(width: 38, height: 38)
-        .shadow(color: current ? Theme.accent.opacity(0.35) : .clear, radius: 8, y: 4)
+        .shadow(color: current ? Theme.cardShadow : .clear, radius: 8, y: 4)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: step)
     }
 }
@@ -616,8 +616,8 @@ private struct HouseRoomsStepIntro: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(text.todo.enumerated()), id: \.offset) { index, line in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(index + 1)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+                            Text("\(index + 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                                .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
                             Text(line.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -693,7 +693,7 @@ private struct HouseRoomsHowItWorks: View {
                 var beam = Path()
                 beam.move(to: CGPoint(x: x, y: r.minY - 6))
                 beam.addLine(to: CGPoint(x: x, y: r.maxY + 6))
-                context.stroke(beam, with: .color(Theme.accent), lineWidth: 2.5)
+                context.stroke(beam, with: .color(Theme.pick), lineWidth: 2.5)
             } else {
                 let check = context.resolve(Image(systemName: "checkmark.circle.fill"))
                 context.draw(check, at: CGPoint(x: r.midX, y: r.midY))
@@ -721,7 +721,7 @@ private struct HouseRoomsHowItWorks: View {
             var wall = Path()
             wall.move(to: CGPoint(x: left.maxX + 2, y: left.minY))
             wall.addLine(to: CGPoint(x: left.maxX + 2, y: left.maxY))
-            context.stroke(wall, with: .color(Theme.accent.opacity(0.6)), lineWidth: 5)
+            context.stroke(wall, with: .color(Theme.fill), lineWidth: 5)
         }
     }
 
@@ -850,7 +850,7 @@ private struct HouseRoomRow: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 10).frame(height: 32)
-                .background(Theme.accentTint, in: Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
             }
             .disabled(!included)
             Toggle("", isOn: Binding(get: { included }, set: { _ in onToggle() }))
@@ -879,8 +879,8 @@ private struct HouseRoomThumb: View {
                 if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
             }
             path.closeSubpath()
-            context.fill(path, with: .color(Theme.accent.opacity(0.14)))
-            context.stroke(path, with: .color(Theme.accent), lineWidth: 1.8)
+            context.fill(path, with: .color(Theme.fill.opacity(0.22)))
+            context.stroke(path, with: .color(Theme.pick), lineWidth: 1.8)
         }
     }
 }
@@ -931,8 +931,8 @@ private struct HouseRoomsAssembleStep: View {
                 }
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14).frame(height: 44)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 6)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 10, y: 6)
             }
             .buttonStyle(.pressScale)
             .disabled(model.working)
@@ -1012,7 +1012,7 @@ private struct HouseAssemblyCanvas: View {
             let selected = model.selected == room.id
             context.fill(shape, with: .color(overlapping ? Theme.danger.opacity(0.22) : palette.light.opacity(selected ? 0.5 : 0.32)))
             let loose = model.loose.contains(room.id)
-            context.stroke(shape, with: .color(selected ? Theme.accent : (loose ? Color.orange : palette.deep.opacity(0.85))),
+            context.stroke(shape, with: .color(selected ? Theme.pick : (loose ? Theme.warning : palette.deep.opacity(0.85))),
                            style: StrokeStyle(lineWidth: selected ? 3 : 2, lineJoin: .round, dash: loose ? [6, 4] : []))
             for segment in room.plan.segments where segment.kind != .wall {
                 var line = Path()
@@ -1027,7 +1027,7 @@ private struct HouseAssemblyCanvas: View {
             var line = Path()
             line.move(to: fit.view(span.0))
             line.addLine(to: fit.view(span.1))
-            context.stroke(line, with: .color(Theme.accent.opacity(0.55)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            context.stroke(line, with: .color(Theme.fill), style: StrokeStyle(lineWidth: 4, lineCap: .round))
         }
         for point in model.report.doorPoints {
             let c = fit.view(point)
@@ -1144,7 +1144,7 @@ private struct HouseRoomsFacadeStep: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Макет дома снаружи").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let area = scan.result?.footprintArea {
-                    Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.caption).foregroundStyle(Theme.muted)
+                    Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             Spacer()
@@ -1202,7 +1202,7 @@ private struct HouseRoomsFacadeStep: View {
             HStack {
                 Text("Уклон").font(.footnote).foregroundStyle(Theme.muted)
                 Slider(value: $model.progress.pitch, in: model.progress.roof.pitchRange, step: 1)
-                    .tint(Theme.accent)
+                    .tint(Theme.fill)
                 Text("\(Int(model.progress.pitch))°").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 36, alignment: .trailing)
             }
@@ -1257,7 +1257,7 @@ private struct HouseRoomsFacadeStep: View {
 
     private func figure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
         }
@@ -1275,7 +1275,7 @@ private struct HouseFacadePreview: View {
 
     var body: some View {
         Canvas { context, size in draw(&context, size) }
-            .background(LinearGradient(colors: [Theme.sky.opacity(0.12), Theme.panelRaised], startPoint: .top, endPoint: .bottom),
+            .background(Theme.panelRaised,
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .animation(.easeInOut(duration: 0.3), value: roof.ridge)
@@ -1415,7 +1415,7 @@ private struct HouseRoomsStudioStep: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
             Text(value).font(.metric).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -1457,7 +1457,7 @@ struct HouseFromRoomsNudge: View {
                     GradientIconTile("square.on.square.dashed", palette: .violet, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(message.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                        Text(message.subtitle.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                        Text(message.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)

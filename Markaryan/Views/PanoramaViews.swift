@@ -295,7 +295,7 @@ struct PanoramaCaptureView: View {
                     Text("Склеиваем панораму…").font(.headline).foregroundStyle(.white)
                     Button("Отменить и выйти") { model.cancelFinish(); model.stop(); dismiss() }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 10).glassSurface(in: Capsule(), tone: .dark)
+                        .padding(.horizontal, 16).padding(.vertical, 10).glassSurface(in: MaketPlate(), tone: .dark)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.75))
             }
@@ -364,7 +364,7 @@ struct PanoramaCaptureView: View {
             if model.captured > 0 { confirmCancel = true } else { model.stop(); dismiss() }
         }
         .font(.headline).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: Capsule())
+            .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: MaketPlate())
     }
 
     private var controls: some View {
@@ -373,24 +373,24 @@ struct PanoramaCaptureView: View {
                 cancelButton
                 Spacer()
                 Text(String(format: "Кадры: %lld из %lld".tr, model.captured, model.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
             }
             .padding(.horizontal, 16).padding(.top, 8)
             HStack(spacing: 6) {
                 ForEach(0..<PanoramaCaptureModel.ringSizes.count, id: \.self) { i in
                     let done = model.rings[i] >= PanoramaCaptureModel.ringSizes[i]
                     Text("\(PanoramaCaptureModel.ringTitles[i].tr) \(model.rings[i])/\(PanoramaCaptureModel.ringSizes[i])")
-                        .font(.caption2.weight(.bold)).monospacedDigit()
+                        .font(.footnote.weight(.bold)).monospacedDigit()
                         .foregroundStyle(done ? Theme.onAccent : Theme.ink)
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                        .glassSurface(in: Capsule())
+                        .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+                        .glassSurface(in: MaketPlate())
                         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: done)
                 }
             }
             if let hint = model.hint {
-                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger.opacity(0.85), in: Capsule())
+                Label(hint.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onStatus)
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.danger, in: MaketPlate())
                     .padding(.horizontal, 16)
             }
             Spacer()
@@ -406,14 +406,16 @@ struct PanoramaCaptureView: View {
                     } label: {
                         Label(model.phase == .paused ? "Продолжить" : "Пауза", systemImage: model.phase == .paused ? "play.fill" : "pause.fill")
                             .font(.headline).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(15)
-                            .glassSurface(in: Capsule())
+                            .glassSurface(in: MaketPlate())
                     }
                     Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
-                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity).padding(15).background(Theme.accentGradient, in: Capsule())
+                        // Поверх камеры: пока рано — графитовая плашка с белым, готово — жёлтая.
+                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline.weight(.heavy))
+                            .foregroundStyle(model.canFinish ? Theme.onAccent : Theme.onScene)
+                            .frame(maxWidth: .infinity).padding(15)
+                            .background(model.canFinish ? Theme.fill : Theme.darkGlass, in: MaketPlate())
                     }
                     .disabled(!model.canFinish || model.processing)
-                    .opacity(model.canFinish ? 1 : 0.5)
                 }
             }
             .padding(16)
@@ -497,18 +499,18 @@ struct PanoramaScreen: View {
             VStack {
                 HStack {
                     Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                        .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
                     }
                     .accessibilityLabel("Закрыть")
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 Spacer()
                 VStack(spacing: 2) {
-                    Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.caption).foregroundStyle(Theme.inkSecondary)
-                    Text("Сохранено: «Скан предметов и участка» → «Мои панорамы».").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("Ведите пальцем — смотрите вокруг, щипок — ближе.").font(.footnote).foregroundStyle(Theme.inkSecondary)
+                    Text("Сохранено: «Скан предметов и участка» → «Мои панорамы».").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 14).padding(.vertical, 7).glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -516,12 +518,12 @@ struct PanoramaScreen: View {
                 HStack(spacing: 10) {
                     Button { share = SharedFile(url: named()) } label: {
                         Label("Поделиться 360°", systemImage: "square.and.arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: Capsule())
-                            .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 6)
+                            .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.accentGradient, in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 12, y: 6)
                     }
                     Button { confirmDelete = true } label: {
                         Label("Удалить", systemImage: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: Capsule())
+                            .padding(.horizontal, 16).padding(.vertical, 12).glassSurface(in: MaketPlate())
                     }
                 }
                 .padding(.bottom, 24)
@@ -554,7 +556,7 @@ struct PanoramaSection: View {
         VStack(alignment: .leading, spacing: 10) {
             entry
             if !items.isEmpty {
-                Text("МОИ ПАНОРАМЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Мои панорамы").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(items.filter { !undo.hidden.contains($0.id.uuidString) }) { item in
@@ -566,10 +568,10 @@ struct PanoramaSection: View {
                                     }
                                     .frame(width: 220, height: 124).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                     .overlay(alignment: .topLeading) {
-                                        Label("360°", systemImage: "pano.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, 8).padding(.vertical, 4).glassSurface(in: Capsule()).padding(8)
+                                        Label("360°", systemImage: "pano.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
+                                            .padding(.horizontal, 8).padding(.vertical, 4).glassSurface(in: MaketPlate()).padding(8)
                                     }
-                                    Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                    Text(item.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                         .frame(width: 204, alignment: .leading).padding(.horizontal, 8).padding(.bottom, 8)
                                 }
                                 .softCard(radius: 18)
@@ -612,13 +614,13 @@ struct PanoramaSection: View {
                     Text("Панорама 360°").font(.cardTitle).foregroundStyle(supported ? Theme.ink : Theme.muted)
                     Text("Комната или двор из одной точки: крутитесь на месте, кадры снимаются сами.").font(.footnote)
                         .foregroundStyle(supported ? Theme.ink : Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text("Зачем: показать помещение или участок целиком — мастеру, покупателю, семье.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Зачем: показать помещение или участок целиком — мастеру, покупателю, семье.").font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if supported {
-                        Text("Любой iPhone · бесплатно · 12–30 кадров").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text("Любой iPhone · бесплатно · 12–30 кадров").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     } else {
-                        Label("Этот iPhone не поддерживает съёмку панорам.", systemImage: "lock.fill").font(.caption2.weight(.semibold))
+                        Label("Этот iPhone не поддерживает съёмку панорам.", systemImage: "lock.fill").font(.footnote.weight(.semibold))
                             .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                 }

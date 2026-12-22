@@ -67,7 +67,7 @@ struct MaketJoinByCodeSheet: View {
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
                     Text("Проверьте код и интернет и попробуйте ещё раз. Не помогает — попросите у хозяина новый код.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: error).font(.caption2).foregroundStyle(Theme.faint).lineLimit(2)
+                    Text(verbatim: error).font(.footnote).foregroundStyle(Theme.faint).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -78,7 +78,6 @@ struct MaketJoinByCodeSheet: View {
             HStack(spacing: 10) {
                 MaketButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right.circle", fill: true) { Task { await open() } }
                     .disabled(busy || code.count < length)
-                    .opacity(busy || code.count < length ? 0.5 : 1)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
         }

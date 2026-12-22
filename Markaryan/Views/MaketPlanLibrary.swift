@@ -317,7 +317,7 @@ struct MaketPlanLibraryView: View {
                 Text(verbatim: title + " · " + PlanCounts.summary(plans))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
             }
-            Text("Сканы и планы").font(.system(size: 28, weight: .heavy)).tracking(-0.7).foregroundStyle(Theme.ink)
+            Text("Сканы и планы").maketFont(28, .heavy, relativeTo: .title).tracking(-0.7).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(selecting ? "Отметьте комнаты — внизу появятся действия." : "Нажмите, чтобы открыть. «Выбрать» — объединить, перенести, разделить или удалить.")
                 .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
@@ -342,7 +342,7 @@ struct MaketPlanLibraryView: View {
             } label: {
                 Text("Перенести").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).frame(height: 38)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .accessibilityLabel(Text("Перенести всё в объект"))
@@ -452,10 +452,10 @@ struct MaketPlanLibraryView: View {
     }
 
     private func badge(_ text: String, warm: Bool) -> some View {
-        Text(text).font(.caption.weight(.bold))
+        Text(text).font(.footnote.weight(.bold))
             .foregroundStyle(warm ? Theme.Glass.peach : Theme.accentDeep)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background((warm ? Theme.Glass.peachGlow : Theme.Glass.mintGlow).opacity(0.18), in: Capsule())
+            .background((warm ? Theme.Glass.peachGlow : Theme.Glass.mintGlow).opacity(0.18), in: MaketPlate())
             .lineLimit(1).fixedSize()
     }
 
@@ -500,7 +500,7 @@ struct MaketPlanLibraryView: View {
             barButton("xmark", "Удалить".tr, tint: Theme.danger, enabled: !picked.isEmpty) { deleting = true }
         }
         .padding(.horizontal, 8).padding(.vertical, 10)
-        .glassPanel(in: Capsule(), raised: true)
+        .glassPanel(in: MaketPlate(), raised: true)
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }
@@ -509,7 +509,7 @@ struct MaketPlanLibraryView: View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.title3.weight(.semibold))
-                Text(title).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(enabled ? tint : Theme.faint.opacity(0.6))
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -579,11 +579,9 @@ struct MaketPlanThumb: View {
             Theme.gypsum
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if plan?.source == .contour {
-                Image(systemName: "square.split.bottomrightquarter").font(.system(size: size * 0.42, weight: .medium))
-                    .foregroundStyle(Theme.Day.accent)
             } else {
-                Image("i3d_apartment").resizable().scaledToFit().padding(size * 0.14)
+                Image(systemName: "square.split.bottomrightquarter").font(.system(size: size * 0.42, weight: .medium))
+                    .foregroundStyle(Theme.muted)
             }
         }
         .frame(width: size, height: size)
@@ -625,7 +623,7 @@ struct MaketLooseWorkCard: View {
                 Button { Haptics.tap(); moving = true } label: {
                     Text("Перенести").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 14).frame(height: 38)
-                        .background(Theme.accentGradient, in: Capsule())
+                        .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .accessibilityLabel(Text("Перенести всё в объект"))
@@ -633,7 +631,7 @@ struct MaketLooseWorkCard: View {
         }
         .padding(16)
         .maketGlass(radius: 26)
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .onTapGesture { Haptics.tap(); open() }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text("Открыть «Без объекта»"), open)
@@ -710,7 +708,7 @@ struct PlanSaveWhereSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Куда сохранить?").font(.system(size: 26, weight: .heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
+                        Text("Куда сохранить?").maketFont(26, .heavy, relativeTo: .title).tracking(-0.5).foregroundStyle(Theme.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text(verbatim: what).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
@@ -729,14 +727,13 @@ struct PlanSaveWhereSheet: View {
                         TextField("Новый объект, например «Дача»", text: $newName)
                             .textFieldStyle(.plain)
                             .padding(.horizontal, 16).frame(height: 50)
-                            .background(Theme.panelRaised, in: Capsule())
+                            .background(Theme.panelRaised, in: MaketPlate())
                             .submitLabel(.done)
                             .onSubmit(createAndSave)
                         Button("Создать", action: createAndSave)
-                            .font(.headline).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 18).frame(height: 50)
-                            .background(Theme.accentGradient, in: Capsule())
-                            .opacity(clean.isEmpty ? 0.45 : 1)
+                            .font(.headline.weight(.heavy))
+                            .padding(.horizontal, 18).frame(minHeight: 50)
+                            .maketActionPlate(!clean.isEmpty)
                             .disabled(clean.isEmpty)
                     }
                     VStack(spacing: 6) {

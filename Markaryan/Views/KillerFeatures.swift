@@ -76,7 +76,7 @@ struct QuoteCheckView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                KillerHeader(symbol: "checkmark.shield.fill", palette: .blue, kicker: "ПРОВЕРКА СМЕТЫ", title: "Не переплачивайте подрядчику",
+                KillerHeader(symbol: "checkmark.shield.fill", palette: .blue, kicker: "Проверка сметы", title: "Не переплачивайте подрядчику",
                              text: "Сфотографируйте смету или загрузите PDF. Сверим каждую строку с ценами вашего города — со ссылками на предложения — и покажем, где завышено и что забыли.")
 
                 StepsBar(steps: ["Смета подрядчика", "Проверка цен", "Результат"], current: stepIndex, hint: stepHint)
@@ -107,7 +107,7 @@ struct QuoteCheckView: View {
                         ForEach(pages.indices, id: \.self) { i in
                             Image(uiImage: pages[i]).resizable().scaledToFill().frame(width: 80, height: 110).clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
-                                    Button { if pages.indices.contains(i) { pages.remove(at: i) } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.onAccent, Theme.danger).tapArea(14) }.padding(3)
+                                    Button { if pages.indices.contains(i) { pages.remove(at: i) } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.onStatus, Theme.danger).tapArea(14) }.padding(3)
                                         .accessibilityLabel("Убрать страницу")
                                 }
                         }
@@ -134,7 +134,7 @@ struct QuoteCheckView: View {
 
     @ViewBuilder private func resultView(_ reading: QuoteReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(reading.contractor.map { "СМЕТА · \($0.uppercased())" } ?? "СМЕТА ПОДРЯДЧИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(reading.contractor.map { String(format: "Смета · %@".tr, $0) } ?? "Смета подрядчика".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             HStack {
                 PlanStat(value: CalculationEngine.money(quoteTotal), title: "У подрядчика")
                 PlanStat(value: CalculationEngine.money(marketTotal), title: "По рынку \(city)")
@@ -148,10 +148,10 @@ struct QuoteCheckView: View {
                 Label("Цены в рынке — переплаты не нашли", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
             }
             if checkedCount > 0, checkedCount < verdicts.count {
-                Text(String(format: "Сверено с рынком строк: %lld из %lld".tr, checkedCount, verdicts.count)).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(format: "Сверено с рынком строк: %lld из %lld".tr, checkedCount, verdicts.count)).font(.footnote).foregroundStyle(Theme.muted)
             }
             let cheap = verdicts.filter { $0.level == .cheap }.count
-            if cheap > 0 { Label("Подозрительно дёшево: \(cheap) поз. — уточните, что входит (материалы, вывоз, гарантия)", systemImage: "questionmark.circle.fill").font(.caption).foregroundStyle(Theme.gold) }
+            if cheap > 0 { Label("Подозрительно дёшево: \(cheap) поз. — уточните, что входит (материалы, вывоз, гарантия)", systemImage: "questionmark.circle.fill").font(.footnote).foregroundStyle(Theme.gold) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
 
@@ -163,8 +163,8 @@ struct QuoteCheckView: View {
                     badge(v)
                 }
                 Text("\(CalculationEngine.format(v.line.quantity)) \(v.line.unit) × \(CalculationEngine.money(v.line.price))" + (v.marketUnit.map { " · рынок \(CalculationEngine.money($0))" } ?? ""))
-                    .font(.caption).foregroundStyle(Theme.muted)
-                if v.overpay > 0 { Text("Переплата \(CalculationEngine.money(v.overpay))").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger) }
+                    .font(.footnote).foregroundStyle(Theme.muted)
+                if v.overpay > 0 { Text("Переплата \(CalculationEngine.money(v.overpay))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger) }
                 PriceSourceLinks(sources: v.market?.sources ?? [], hasPrice: v.marketUnit != nil)
             }
             .padding(14).panelCard(16)
@@ -172,9 +172,9 @@ struct QuoteCheckView: View {
 
         if let missing = reading.possiblyMissing, !missing.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("ВОЗМОЖНО, ЗАБЫЛИ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Возможно, забыли").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ForEach(missing, id: \.self) { Label($0, systemImage: "plus.circle").font(.footnote) }
-                Text("Спросите подрядчика: входит ли это в цену или будет доплатой потом.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Спросите подрядчика: входит ли это в цену или будет доплатой потом.").font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).panelCard(16)
         }
@@ -195,7 +195,7 @@ struct QuoteCheckView: View {
                 }
             }
         }
-        Text("Сверка — ориентир по открытым предложениям магазинов и мастеров. Цена бригады зависит от сложности, сроков и гарантии.").font(.caption2).foregroundStyle(Theme.muted)
+        Text("Сверка — ориентир по открытым предложениям магазинов и мастеров. Цена бригады зависит от сложности, сроков и гарантии.").font(.footnote).foregroundStyle(Theme.muted)
     }
 
     private func badge(_ v: QuoteVerdict) -> some View {
@@ -205,7 +205,7 @@ struct QuoteCheckView: View {
         case .cheap: ("\(v.percent) %", Theme.gold)
         case .unknown: ("нет данных", Theme.muted)
         }
-        return Text(text.tr).font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.14), in: Capsule()).foregroundStyle(color)
+        return Text(text.tr).font(.footnote.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.14), in: MaketPlate()).foregroundStyle(color)
     }
 
     private func report(_ reading: QuoteReading) -> String {
@@ -360,7 +360,7 @@ struct ReceiptScanView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                KillerHeader(symbol: "receipt.fill", palette: .orange, kicker: "ЧЕК → В БЮДЖЕТ", title: "Фото чека — и трата записана",
+                KillerHeader(symbol: "receipt.fill", palette: .orange, kicker: "Чек → в бюджет", title: "Фото чека — и трата записана",
                              text: "Сфотографируйте чек из магазина — сумма сама попадёт в «Потрачено» нужной статьи бюджета объекта. Перерасход будет виден сразу.")
                 StepsBar(steps: ["Фото чека", "Чтение чека", "В бюджет"], current: stepIndex, hint: stepHint)
                 if let photo {
@@ -416,7 +416,7 @@ struct ReceiptScanView: View {
 
     private func resultCard(_ r: ReceiptReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text((r.store ?? "ЧЕК").uppercased() + (r.date.map { " · \($0)" } ?? "")).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text((r.store ?? "Чек") + (r.date.map { " · \($0)" } ?? "")).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TextField("Сумма", text: $totalText).keyboardType(.decimalPad)
                     .font(.system(.title, design: .default, weight: .bold)).monospacedDigit()
@@ -425,19 +425,19 @@ struct ReceiptScanView: View {
             }
             if let fiscal {
                 Label(String(format: "QR чека: ФН %@ · ФД %@ · ФП %@".tr, fiscal.fn, fiscal.fd, fiscal.fp), systemImage: "qrcode")
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(2)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(2)
             }
             if let amount, abs(amount - r.total) >= 0.5 {
-                Text("ИИ прочитал \(CalculationEngine.money(r.total)) — записываем вашу сумму").font(.caption).foregroundStyle(Theme.muted)
+                Text("ИИ прочитал \(CalculationEngine.money(r.total)) — записываем вашу сумму").font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
-                HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
+                HStack { Text(item.name.tr).font(.footnote).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.footnote.monospacedDigit()) }
             }
             if payment != nil {
-                Text("Чек к оплате этапа: сумма попадёт в «Потрачено» один раз, как оплата этапа.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Чек к оплате этапа: сумма попадёт в «Потрачено» один раз, как оплата этапа.").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Куда записать").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Куда записать").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 Picker("Статья бюджета", selection: $category) {
                     ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
                 }
@@ -629,7 +629,7 @@ struct PhotoRoomView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                KillerHeader(symbol: "camera.aperture", palette: .violet, kicker: "РАЗМЕРЫ ПО ФОТО", title: "Нет iPhone Pro? Размеры по фото",
+                KillerHeader(symbol: "camera.aperture", palette: .violet, kicker: "Размеры по фото", title: "Нет iPhone Pro? Размеры по фото",
                              text: "Нет iPhone Pro — не беда. Сфотографируйте комнату из угла (1–3 фото, чтобы были видны пол, потолок и дверь). ИИ оценит размеры по двери и потолку, вы поправите цифры — и получите материалы, цены и визуализацию.")
                 StepsBar(steps: ["Фото комнаты", "Размеры", "Комната и смета"], current: stepIndex, hint: stepHint)
                 if !photos.isEmpty {
@@ -641,7 +641,7 @@ struct PhotoRoomView: View {
                     .buttonStyle(PremiumPressStyle())
                 if photos.isEmpty {
                     HStack(spacing: 6) {
-                        Text("Оценка размеров ИИ").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Оценка размеров ИИ").font(.footnote).foregroundStyle(Theme.muted)
                         HubPriceCaption(kind: "vision")
                     }
                 }
@@ -673,14 +673,14 @@ struct PhotoRoomView: View {
 
     private func sizesCard(_ r: PhotoRoomReading) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("РАЗМЕРЫ ПО ФОТО").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text("Размеры по фото").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             TextField("Название", text: $name).padding(10).fieldSurface(12)
             HStack(spacing: 10) {
                 field("Длина, м", $length); field("Ширина, м", $width); field("Высота, м", $height)
             }
-            Text("Окон: \(r.windows ?? 0) · дверей: \(r.doors ?? 1)" + (r.confidence.map { " · точность: \($0)" } ?? "")).font(.caption).foregroundStyle(Theme.muted)
-            if let notes = r.notes, !notes.isEmpty { Text(notes).font(.caption).foregroundStyle(Theme.muted) }
-            Label("Это оценка ±5–10 %. Для точной закупки измерьте рулеткой одну стену и поправьте цифру.", systemImage: "ruler").font(.caption).foregroundStyle(Theme.gold)
+            Text("Окон: \(r.windows ?? 0) · дверей: \(r.doors ?? 1)" + (r.confidence.map { " · точность: \($0)" } ?? "")).font(.footnote).foregroundStyle(Theme.muted)
+            if let notes = r.notes, !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(Theme.muted) }
+            Label("Это оценка ±5–10 %. Для точной закупки измерьте рулеткой одну стену и поправьте цифру.", systemImage: "ruler").font(.footnote).foregroundStyle(Theme.gold)
             Text("Дальше: откроем новую комнату — там материалы, цены и визуализация.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: "Создать комнату и посчитать", icon: "arrow.right.circle") { create() }
@@ -694,7 +694,7 @@ struct PhotoRoomView: View {
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
             TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
                 .padding(10).fieldSurface(12)
         }
@@ -800,7 +800,7 @@ private struct KillerHeader: View {
                 GradientIconTile(symbol, palette: palette, size: 52)
                     .symbolEffect(.bounce, value: bounce)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(kicker.tr).font(.caption.weight(.heavy)).tracking(1.1).foregroundStyle(palette.deep)
+                    Text(kicker.tr).font(.footnote.weight(.heavy)).foregroundStyle(palette.deep)
                     Text(title.tr).font(.title3.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -825,7 +825,7 @@ struct ReceiptAIPriceNote: View {
             PaidNote(kind: billing.credits(for: "receipt") != nil ? "receipt" : "vision")
         } else {
             HStack(spacing: 6) {
-                Text("Стоит").font(.caption).foregroundStyle(Theme.muted)
+                Text("Стоит").font(.footnote).foregroundStyle(Theme.muted)
                 CreditTag(credits: Self.fallbackCredits)
             }
         }
