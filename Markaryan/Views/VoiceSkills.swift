@@ -26,7 +26,7 @@ struct VoiceSkillGroup: Identifiable {
         VoiceSkillGroup(id: "reach", title: "Связь и помощь", symbol: "phone.fill", palette: .teal,
                         phrases: ["Позвони прорабу", "Найди магазин плитки рядом", "Покажи, как пользоваться", "Позови оператора"]),
         VoiceSkillGroup(id: "me", title: "Разговор", symbol: "bubble.left.and.bubble.right.fill", palette: .pink,
-                        phrases: ["Меня зовут Анна", "Давай на ты", "Забудь, что я говорил про кухню", "Спасибо, всё"]),
+                        phrases: ["Меня зовут Анна", "Давай на ты", "Говори мужским голосом", "Забудь, что я говорил про кухню", "Спасибо, всё"]),
     ]
 }
 
