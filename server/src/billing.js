@@ -10,7 +10,10 @@ import * as pricing from './pricing.js';
 
 export const enabled = () => process.env.BILLING_ENABLED === '1';
 export const WELCOME_CREDITS = Number(process.env.BILLING_WELCOME || 10);
-/** Free helper questions per day; after them every question costs 1 credit. */
+/**
+ * Вопрос Нике — голосом, текстом или в «Помощи» — везде одинаково: столько в день бесплатно, дальше PRICES.helper кредит за
+ * ответ. Озвученный ответ входит в вопрос (answer-voice.js): отдельно голос не считается и не списывается.
+ */
 export const HELPER_FREE_PER_DAY = Number(process.env.BILLING_HELPER_FREE || 20);
 /**
  * Бесплатно в день — только то, что владельцу ничего не стоит (помощник). Всё, за что платит владелец (ИИ, видеокарта),
@@ -21,8 +24,11 @@ export const FREE_PER_DAY = { helper: HELPER_FREE_PER_DAY };
  * Чья бесплатная квота дня: голосовой помощник (assistant) — это тот же помощник, только голосом и с действиями в
  * приложении, поэтому он тратит общую с помощником квоту (BILLING_HELPER_FREE в день на всё вместе), а не свою.
  */
-export const FREE_POOL = { assistant: 'helper', tts: 'helper' };
-const freeKind = (kind) => FREE_POOL[kind] ?? kind;
+export const FREE_POOL = { assistant: 'helper' };
+/** Прежние версии считали в той же квоте и озвучку (tts): её незаконченные записи возвращаются туда же. */
+const freeKind = (kind) => (kind === 'tts' ? 'helper' : FREE_POOL[kind] ?? kind);
+/** Вопрос Нике или помощнику поддержки (одна цена, одна квота, голос ответа внутри). */
+export const isQuestion = (kind) => kind === 'helper' || FREE_POOL[kind] === 'helper';
 /**
  * Подарочные кредиты — только подлинному приложению на настоящем iPhone (App Attest: скриптом их не набрать), не больше
  * WELCOME_PER_IP новых установок с одного адреса за 30 дней и не больше дневного лимита на всех (дальше — на следующий день).
@@ -67,9 +73,8 @@ export const creditsFor = (usd) => Math.max(0, Math.ceil((Number(usd) || 0) * RU
  * длинный ответ) может быть дороже цены — смотрите `node scripts/cost-report.mjs 7` и поднимайте цену, если средняя растёт.
  */
 export const PRICES = {
-  helper: 1,          // помощник после HELPER_FREE_PER_DAY бесплатных (0,05 ₽; меньше 1 кредита нельзя)
-  tts: 1,             // озвучка ответа: в общей бесплатной квоте помощника, дальше 1 кредит (готовая фраза из кеша — бесплатно)
-  assistant: 1,       // голосовой помощник: как помощник (общая бесплатная квота дня, потом 1 кредит; ≈ 0,1–0,5 ₽)
+  helper: 1,          // вопрос после HELPER_FREE_PER_DAY бесплатных — вместе с озвученным ответом (меньше 1 кредита нельзя)
+  assistant: 1,       // тот же вопрос голосом: общая бесплатная квота дня, потом 1 кредит
   chat: 2,            // вопрос сильной модели: 6 ₽ → 20 ₽, +233 % (1 кредит — уже +67 %, ниже правила)
   material: 1,        // «свой материал»: 2,5 ₽ → 10 ₽, +300 % (меньше 1 кредита нельзя)
   priceEstimate25: 7, // цены по рынку со ссылками: лист до 25 строк ≈ 27 ₽ → 70 ₽, +159 %
@@ -102,6 +107,8 @@ export const TEXT_PER_PAGE = 6000;
  * Цена по размеру задачи (units.v2, новые сборки): кредиты уже посчитаны по себестоимости этой задачи (pricing.quote).
  */
 export function price(kind, units = {}) {
+  // Вопрос Нике — всегда по одной цене, какой бы длинной ни была переписка: её и показывает приложение.
+  if (isQuestion(kind)) return PRICES[kind];
   if (units?.v2 && Number.isFinite(units.credits)) return Math.max(1, Math.round(units.credits));
   if (kind === 'smeta') {
     const sheets = Math.min(units.pages || 0, SMETA_MAX_PAGES) + Math.ceil((units.textChars || 0) / TEXT_PER_PAGE);
@@ -414,7 +421,7 @@ export function findByCode(code) {
 /** Виды, у которых бесплатное — только подлинному приложению (ATTEST_STRICT через запятую; tenders проверяет index.js). */
 export const attestStrict = () => new Set(String(process.env.ATTEST_STRICT || '').split(',').map((k) => k.trim()).filter(Boolean));
 
-export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title, live = false } = {}) {
+export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title, feature, live = false, maxCredits } = {}) {
   const base = Math.max(1, price(kind, units));
   // Цена со скидкой до потолка (кадр по рецепту — не дороже цены на кнопке): бюджет расхода на ИИ — по цене без потолка.
   // Только когда потолок задан: иначе бюджет — как раньше (кадр из пакета — по цене пакета, а не по цене в кредитах).
@@ -424,7 +431,8 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   ref = cleanRef(ref);
   title = cleanTitle(title);
   if (!enabled()) return { credits: 0, budgetUsd: (2 * Math.max(base, spend) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0, op, ref };
-  const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units), ...(live ? { live: true } : {}) };
+  feature = FEATURES.has(feature) ? feature : undefined;
+  const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...(feature ? { feature } : {}), ...ledgerUnits(units), ...(live ? { live: true } : {}) };
   const running = live ? { live: true, quote: base } : {};
   const s = load();
   const acc = account(installId, ip, { attested });
@@ -452,15 +460,17 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   const amount = fromPack ? fromPack.credits : price(kind, units);
   if (fromPack) {
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
-    if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
+    if (acc.credits < amount) throw noCredits(`Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`, amount, acc);
+    askBefore(kind, amount, maxCredits, acc);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
     remember(acc, { kind, used: fromPack.used, op, ref, charged: amount, ...running });
     acc.credits -= amount;
     log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
     if (acc.credits < amount) {
-      throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
+      throw noCredits(`Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`, amount, acc);
     }
+    askBefore(kind, amount, maxCredits, acc);
     acc.credits -= amount;
     remember(acc, { kind, used: {}, op, ref, charged: amount, ...running });
     log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
@@ -480,6 +490,30 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   }
   return { credits: amount, pack: Boolean(fromPack), budgetUsd: ((Math.max(budgetBase, spend) + extraCredits) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits, op, ref };
 }
+
+/** Не хватает кредитов: сколько нужно и сколько есть — приложение пишет «Не хватает 3 кредитов» и предлагает пополнить. */
+function noCredits(message, amount, acc) {
+  const error = new ApiError(402, message, { code: 'no_credits' });
+  return Object.assign(error, { price: amount, balance: acc.credits });
+}
+/**
+ * Без согласия не списываем. `maxCredits` — на сколько кредитов за этот ответ человек согласился (0 — ещё не спрашивали);
+ * стоит дороже — вместо списания отказ с ценой (`ask_pay`): приложение спрашивает и повторяет запрос с тем же ключом.
+ * Сборки, которые про согласие не знают, поля не присылают — для них всё как раньше.
+ */
+function askBefore(kind, amount, maxCredits, acc) {
+  if (maxCredits === undefined || maxCredits === null || !(amount > Math.max(0, Number(maxCredits) || 0))) return;
+  const text = isQuestion(kind) ? `Бесплатные вопросы на сегодня закончились. Дальше ${amount} ${creditsWord(amount)} за ответ.`
+    : `Это стоит ${amount} ${creditsWord(amount)}.`;
+  const error = new ApiError(402, text, { code: 'ask_pay' });
+  throw Object.assign(error, { price: amount, balance: acc.credits });
+}
+/** «1 кредит», «3 кредита», «5 кредитов». */
+export const creditsWord = (n) => {
+  const h = Math.abs(n) % 100, t = h % 10;
+  if (h >= 11 && h <= 14) return 'кредитов';
+  return t === 1 ? 'кредит' : t >= 2 && t <= 4 ? 'кредита' : 'кредитов';
+};
 
 /** Бюджет ИИ сметы на `credits` кредитов: половина того, что они принесут в худшем канале (наценка сметы +100 %). */
 export const smetaBudgetUsd = (credits) => ((Number(credits) || 0) * CREDIT_FLOOR_RUB) / (1 + pricing.markup('smeta')) / RUB_PER_USD_COST;
@@ -662,11 +696,13 @@ function usePack(acc, kind, units = {}) {
     if (units.v2) return { used: { priceEstimateItem: covered }, credits: covered >= items ? 0 : Math.ceil((price(kind, units) * (items - covered)) / items) };
     return { used: { priceEstimateItem: covered }, credits: Math.ceil((items - covered) / 25) * PRICES.priceEstimate25 };
   }
-  if (!(packs[kind] > 0)) return null;
+  // Вопрос голосом — из тех же единиц пакета, что и вопрос текстом.
+  const unit = isQuestion(kind) ? 'helper' : kind;
+  if (!(packs[unit] > 0)) return null;
   // Единица пакета — обычная задача (кадр 2K, концепция, разбор фото); задача крупнее (4K, дорогая модель, много фото) —
   // разница кредитами по цене задачи.
   const over = units?.v2 ? Math.max(0, price(kind, units) - (PRICES[kind] || 0)) : 0;
-  return { used: { [kind]: 1 }, credits: over };
+  return { used: { [unit]: 1 }, credits: over };
 }
 
 /**
@@ -805,6 +841,54 @@ export function claimRepeat(installId, kind, ref, before) {
   use.repeated = true;
   saveNow();
   return { budgetUsd: use.free ? FREE_CALL_RUB / RUB_PER_USD_COST : (2 * use.quote * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, undo: () => { delete use.repeated; save(); } };
+}
+
+/**
+ * Второй круг ответа (доклад о сделанном в приложении) — часть того же вопроса: одно списание на вопрос. Право одно, не
+ * позже REPEAT_MS и только у вопроса, который уже отвечен. Возвращает {undo — вернуть право, если ИИ не справился} или null.
+ */
+export function claimFollowUp(installId, parentRef) {
+  const ref = cleanRef(parentRef);
+  if (!enabled() || !ref || isOverdrawn(installId)) return null;
+  const use = load().accounts[installId]?.packUses?.findLast((u) => u.ref === ref && isQuestion(u.kind));
+  if (!use || use.live || use.followUp || Date.now() - use.at > REPEAT_MS) return null;
+  use.followUp = true;
+  save();
+  return { undo: () => { delete use.followUp; save(); } };
+}
+
+/** Столько фраз «не к Нике» в день не считаются вопросами; дальше звонок, забытый рядом с телевизором, — обычные вопросы. */
+const UNANSWERED_PER_DAY = 200;
+/**
+ * Фраза оказалась не к Нике (говорят рядом, телевизор) — ответа нет, вопрос не считается: возвращается то, чем за него
+ * платили. Только своя операция и один раз.
+ */
+export function unanswered(installId, op) {
+  if (!enabled() || !op) return false;
+  const acc = load().accounts[installId];
+  const use = acc?.packUses?.find((u) => u.op === op && isQuestion(u.kind));
+  if (!use) return false;
+  const day = new Date().toISOString().slice(0, 10);
+  if (acc.unansweredDay !== day) { acc.unansweredDay = day; acc.unansweredCount = 0; }
+  if (acc.unansweredCount >= UNANSWERED_PER_DAY) return false;
+  acc.unansweredCount += 1;
+  refund(installId, use.kind, use.charged || 0, { op });
+  return true;
+}
+
+/**
+ * Вопросы Нике сегодня: сколько в день бесплатно, сколько ушло и осталось, сколько стоит следующий и что голос ответа
+ * внутри. Приходит с балансом и с каждым ответом — приложение показывает остаток и спрашивает до первого списания.
+ */
+export function question(installId, { attested = true } = {}) {
+  const s = load();
+  const acc = s.accounts[installId];
+  const strict = attestStrict();
+  const allowed = attested || !(strict.has('helper') || strict.has('all'));
+  const free = allowed ? FREE_PER_DAY.helper : 0;
+  const used = Math.min(free, acc?.freeDay === new Date().toISOString().slice(0, 10) ? acc.freeUsed?.helper || 0 : 0);
+  const left = today(s).freeCalls < FREE_CALLS_PER_DAY ? free - used : 0;
+  return { free, used, left, price: PRICES.helper, voice: true, ...(acc ? { balance: acc.credits } : {}) };
 }
 
 /** Сколько кредитов фактически списано за операцию (после сверки по факту); null — операция не найдена. */
@@ -1166,21 +1250,41 @@ export function history(installId, limit = 5) {
 
 // ---------- история кредитов для приложения ----------
 
-/** Названия функций в истории (приложение показывает свои переводы по `kind`, это — запасной вариант). */
+/** Названия функций в истории (приложение показывает свои переводы по `feature` и `kind`, это — запасной вариант). */
 export const KIND_TITLES = {
-  helper: 'Помощник', assistant: 'Голосовой помощник', tts: 'Озвучка', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены по рынку',
-  imageEdit: 'Фото‑рендер', image: 'Картинка по описанию', json: 'Дизайн‑концепция', smeta: 'Смета по документам',
-  houseRoof: 'Крыша по фото', houseScan: 'Макет дома снаружи', photo3d: 'Скан предметов и участка', walk: 'Кино‑прогулка',
+  helper: 'Вопросы Нике', assistant: 'Вопросы Нике', tts: 'Голос Ники', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены материалов',
+  imageEdit: 'Рендер', image: 'Картинка по описанию', json: 'Дизайн комнаты', smeta: 'Смета по документам',
+  houseRoof: 'Крыша по фото', houseScan: 'Макет дома снаружи', photo3d: '3D‑копия предмета', walk: 'Видеоролик прогулки',
   enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
 };
 /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
-const SUBJECT_TITLES = { live360: 'Рендер 360°', walk: 'Кадр прогулки', house: 'Кадр дома' };
+const SUBJECT_TITLES = { live360: 'Фото 360°', walk: 'Видеоролик прогулки', house: 'Дом в 360°' };
+const prefixOf = (ref) => (typeof ref === 'string' ? ref.split(':')[0] : '');
 export const subjectOf = (ref) => {
-  const prefix = typeof ref === 'string' ? ref.split(':')[0] : '';
+  const prefix = prefixOf(ref);
   return SUBJECT_TITLES[prefix] ? prefix : undefined;
 };
+/**
+ * Что это была за работа — тем же словом, что на кнопке (в приложении — AIWork, Core/AIPrices.swift). Разбор фото и ответы
+ * по схеме различаются по инструменту запроса и записываются при списании, кадры — по ключу задачи.
+ */
+export const TOOL_FEATURES = {
+  floor_plan: 'planPhoto', design_proposal: 'roomDesign', count_result: 'photoCount', receipt: 'receipt', quote: 'quoteCheck',
+  room_size: 'roomSize', defects: 'defects',
+};
+const REF_FEATURES = { photodesign: 'photoDesign', live360: 'photo360', walk: 'walkVideo', house: 'house360', render: 'render', design: 'render' };
+export const FEATURE_TITLES = {
+  planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Счёт штук по фото', receipt: 'Чек', quoteCheck: 'Проверка сметы мастера',
+  roomSize: 'Размеры по фото', defects: 'Замечания по фото', photoDesign: 'Дизайн по фото', photo360: 'Фото 360°', walkVideo: 'Видеоролик прогулки',
+  house360: 'Дом в 360°', render: 'Рендер', facade: 'Фасад дома', scanDetails: 'Детали комнаты по скану', photoQuestion: 'Вопрос с фото',
+  materialPrices: 'Цены материалов',
+};
+const FEATURES = new Set(Object.keys(FEATURE_TITLES));
+export const featureOf = (entry) => (FEATURES.has(entry?.feature) ? entry.feature : REF_FEATURES[prefixOf(entry?.ref)]);
 /** Сколько операция может идти: дольше без отметки «готово» и без возврата — считаем выполненной. */
-const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000 };
+const RUNNING_MS = { smeta: 40 * 60_000, photo3d: 60 * 60_000, walk: 30 * 60_000, enhance: 15 * 60_000, finish: 15 * 60_000, houseScan: 90 * 60_000,
+  // Ответ Ники приходит за секунды: в истории вопрос не висит «в работе» десять минут.
+  helper: 60_000, assistant: 60_000 };
 export const runningMs = (kind) => RUNNING_MS[kind] ?? 10 * 60_000;
 const SPEND_TYPES = new Set(['charge', 'pack', 'free']);
 const TOPUP_TYPES = new Set(['welcome', 'grant', 'sandbox', 'trial', 'monthly', 'support', 'dev', 'revoke', 'prorate']);
@@ -1241,8 +1345,9 @@ export function groupOperations(entries, { now = Date.now() } = {}) {
     if (!e || typeof e.at !== 'string') continue;
     if (SPEND_TYPES.has(e.type)) {
       const op = {
-        id: e.op || `l${Date.parse(e.at)}-${seq++}`, at: e.at, type: 'spend', kind: e.kind, title: e.title || SUBJECT_TITLES[subjectOf(e.ref)] || KIND_TITLES[e.kind] || 'Функция ИИ',
-        credits: Math.max(0, -(Number(e.credits) || 0)), refunded: 0, ref: e.ref, subject: subjectOf(e.ref), units: e.units,
+        id: e.op || `l${Date.parse(e.at)}-${seq++}`, at: e.at, type: 'spend', kind: e.kind,
+        title: e.title || FEATURE_TITLES[featureOf(e)] || SUBJECT_TITLES[subjectOf(e.ref)] || KIND_TITLES[e.kind] || 'Функция ИИ',
+        credits: Math.max(0, -(Number(e.credits) || 0)), refunded: 0, ref: e.ref, subject: subjectOf(e.ref), feature: featureOf(e), units: e.units,
         pack: e.type === 'pack' ? e.used : undefined, free: e.type === 'free' || undefined, done: false, failed: false, packBack: false,
       };
       if (e.op) ops.set(e.op, op);
@@ -1278,22 +1383,28 @@ export function groupOperations(entries, { now = Date.now() } = {}) {
   return rows;
 }
 
-/** Помощник и голосовой помощник — каждый одной строкой за день (десятки вопросов не прячут рендеры и сметы). */
-const MERGED_DAILY = new Set(['helper', 'assistant', 'tts']);
+/**
+ * Вопросы Нике — голосом, текстом и в «Помощи» — одной строкой за день (десятки вопросов не прячут рендеры и сметы);
+ * озвучка прежних версий, которая списывалась отдельно, — своей строкой.
+ */
+const MERGED_DAILY = { helper: 'nika', assistant: 'nika', tts: 'tts' };
+/** Без ответа и без списания (фраза была не к Нике, сбой) — в счёт вопросов дня не идёт. */
+const answered = (row) => (row.status === 'failed' ? 0 : 1);
 function mergeHelper(rows) {
   const out = [], days = new Map();
   for (const row of rows) {
-    if (row.type !== 'spend' || !MERGED_DAILY.has(row.kind) || row.status === 'running') { out.push(row); continue; }
+    if (row.type !== 'spend' || !MERGED_DAILY[row.kind] || row.status === 'running') { out.push(row); continue; }
+    if (!answered(row) && !row.credits) continue;
     const day = row.at.slice(0, 10);
-    const key = `${row.kind}-${day}`;
+    const key = `${MERGED_DAILY[row.kind]}-${day}`;
     const merged = days.get(key);
     if (!merged) {
-      const first = { ...row, id: key, count: 1, lastAt: row.at };
+      const first = { ...row, id: key, count: answered(row), lastAt: row.at };
       days.set(key, first); out.push(first);
       continue;
     }
     // Строки идут от новых к старым: время строки дня — самый ранний вопрос (так страницы не делят день на две строки).
-    merged.count += 1; merged.at = row.at; merged.credits += row.credits; merged.refunded += row.refunded; merged.net += row.net;
+    merged.count += answered(row); merged.at = row.at; merged.credits += row.credits; merged.refunded += row.refunded; merged.net += row.net;
     if (!(merged.free && row.free)) delete merged.free;
     if (row.status === 'done') merged.status = 'done';
   }
@@ -1427,7 +1538,9 @@ export function me(installId, { ip = '', attested = false, devProof = null } = {
     autopay: acc.autopay ? { on: acc.autopay.on, title: acc.autopay.title } : null,
     packs: Object.fromEntries(Object.entries(acc.packs || {}).filter(([, n]) => n > 0)),
     prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
-    welcomePending: Boolean(acc.welcomePending),
+    // Подарок новичку: сколько кредитов и ждёт ли он ещё («Подарок — 10 кредитов — придёт в ближайшие дни»).
+    welcomePending: Boolean(acc.welcomePending), welcomeCredits: WELCOME_CREDITS,
+    question: question(installId, { attested }),
     // Сколько бесплатных уже ушло сегодня (лист Ники: «Бесплатно сегодня: 14 из 20»).
     freeUsed: acc.freeDay === new Date().toISOString().slice(0, 10) ? { ...(acc.freeUsed || {}) } : {},
     trial: TRIAL_CREDITS > 0 ? { days: TRIAL_DAYS, credits: TRIAL_CREDITS } : null,

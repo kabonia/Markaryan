@@ -191,7 +191,7 @@ test('цена и бесплатная квота — как у помощник
   // Сбой ИИ — кредит назад; сбой бесплатного вызова возвращает попытку в общую квоту.
   billing.refund(id, 'assistant', paid.credits, { op: paid.op });
   assert.equal(billing.account(id).credits, before);
-  assert.equal(billing.KIND_TITLES.assistant, 'Голосовой помощник');
+  assert.equal(billing.KIND_TITLES.assistant, billing.KIND_TITLES.helper, 'в истории — одно название, голосом или текстом');
 });
 
 test('вызов ИИ: быстрые модели помощника, низкое размышление, строгая схема с именами инструментов', async () => {
