@@ -449,14 +449,27 @@ final class DocEstimateCenter: ObservableObject {
 
     func resumeAll() {
         for job in running where job.error == nil {
-            // Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
-            TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
-                                     symbol: "doc.text.magnifyingglass", stage: Self.stageText(job.stage, server: job.stageTitle),
-                                     steps: Self.liveSteps, startedAt: job.startedAt, progress: job.progress, step: Self.liveStep(job.stage))
-            TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
+            showTask(job)
             follow(job.id)
         }
         recoverStarts()
+    }
+
+    /// Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
+    private func showTask(_ job: Running) {
+        TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
+                                 symbol: "doc.text.magnifyingglass", stage: Self.stageText(job.stage, server: job.stageTitle),
+                                 steps: Self.liveSteps, startedAt: job.startedAt, progress: job.progress, step: Self.liveStep(job.stage))
+        TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
+    }
+
+    /// Приложение закрывали, а ответ сервера о смете привезла iOS. Ещё считает — следим дальше, иначе о готовой никто не
+    /// скажет; готова — сразу на своё место: уведомление и плашка ведут прямо к ней.
+    func landed(_ data: Data) {
+        guard let status = try? JSONDecoder().decode(DocJobStatus.self, from: data), let job = running.first(where: { $0.id == status.id }) else { return }
+        if status.status == "running" { resumeAll(); return }
+        showTask(job)
+        apply(status)
     }
 
     /// Ответ на «Запустить» потерялся: спрашиваем сервер по номеру. Смета считается или готова — следим за ней;

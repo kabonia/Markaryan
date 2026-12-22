@@ -144,22 +144,13 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let label = Label(task.taskDescription)
         // Nobody waits for the answer (the app was unloaded during the job): the screen cannot show it by itself.
         let orphan = job?.continuation == nil
-        // Long polls of a running job («смета по документам»): only the real end is worth a notification.
-        let body = job.map { String(decoding: $0.data.prefix(400), as: UTF8.self) } ?? ""
-        let isPoll = task.originalRequest?.url?.path.hasSuffix("/wait") == true
-        let stillRunning = body.contains("\"status\":\"running\"")
-        let failedJob = isPoll && body.contains("\"status\":\"failed\"")
-        if isPoll && (stillRunning || !ok) { return finish(job, task: task, error: error, http: http) }
-        let success = ok && !failedJob
+        let data = job?.data ?? Data(), status = http?.statusCode ?? 0
         if let ticket = label.ticket {
-            let data = job?.data ?? Data(), status = http?.statusCode ?? 0
-            let refused = error == nil && !success && PaidAnswers.isRefusal(status: status, body: data)
-            landed(ticket, answer: success ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, orphan: orphan)
-        } else if isPoll, orphan {
-            // Смету по документам в открытом приложении объявит LiveProgress.finish; без него — отсюда, с тем же номером.
-            let id = "smeta-" + (task.originalRequest?.url?.deletingLastPathComponent().lastPathComponent ?? "")
-            let address = success ? ResultAddress.of(task: id) : ResultAddress(.process, id: id)
-            Task { @MainActor in TaskNotice.post(task: id, title: AIWait.smeta.title.tr, stage: nil, failed: !success, address: address) }
+            let refused = error == nil && !ok && PaidAnswers.isRefusal(status: status, body: data)
+            landed(ticket, answer: ok ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, orphan: orphan)
+        } else if orphan, ok, task.originalRequest?.url?.path.hasSuffix("/wait") == true {
+            // Long polls of a running job («смета по документам»): the estimate centre goes on following or files the result.
+            Task { @MainActor in DocEstimateCenter.shared.landed(data) }
         }
         finish(job, task: task, error: error, http: http)
     }
