@@ -34,7 +34,9 @@ struct SplashView: View {
     /// обязан с ним совпасть. Тема приложения стоит у окна, у сцены остаётся своя.
     private static var systemIsDark: Bool {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first?.traitCollection.userInterfaceStyle == .dark
+        // Сцена ещё не подключилась — до окон приложения действуют настройки iPhone.
+        let traits = scenes.first?.traitCollection ?? UITraitCollection.current
+        return traits.userInterfaceStyle == .dark
     }
 
     var body: some View {
