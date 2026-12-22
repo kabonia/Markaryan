@@ -61,10 +61,12 @@ enum DocDraftStore {
     private static let manifestName = "draft.json"
     static let queue = DispatchQueue(label: "doc-drafts", qos: .utility)
 
-    static func folder(_ name: String = new, base: URL) -> URL {
-        // Номер приходит с сервера: в путь — только буквы, цифры и дефис.
-        let clean = String(name.unicodeScalars.map { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") ? Character($0) : "-" })
-        return root(base).appendingPathComponent(clean.isEmpty ? "-" : clean, isDirectory: true)
+    static func folder(_ name: String = new, base: URL) -> URL { root(base).appendingPathComponent(Self.name(name), isDirectory: true) }
+
+    /// Имя папки по номеру задания. Номер приходит с сервера: в путь — только буквы, цифры и дефис.
+    static func name(_ job: String) -> String {
+        let clean = String(job.unicodeScalars.map { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") ? Character($0) : "-" })
+        return clean.isEmpty ? "-" : clean
     }
     private static func root(_ base: URL) -> URL { base.appendingPathComponent("DocDrafts", isDirectory: true) }
 
@@ -74,6 +76,9 @@ enum DocDraftStore {
     static func save(_ draft: DocDraft, to folder: URL, data: (String) -> Data?) -> Bool {
         guard !draft.isEmpty else { clear(folder); return true }
         let fm = FileManager.default
+        // Эта смета уже пошла и забрала свои документы: отложенное сохранение не кладёт их в анкету второй раз.
+        if let job = draft.job, name(job) != folder.lastPathComponent,
+           fm.fileExists(atPath: folder.deletingLastPathComponent().appendingPathComponent(name(job), isDirectory: true).path) { return true }
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let needed = Set(draft.docs.flatMap(\.files))
         for name in needed where !fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
@@ -103,14 +108,15 @@ enum DocDraftStore {
     static func clear(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
 
     /// Смета с этим номером пошла: её черновик — в свою папку, анкета снова пустая. Черновик бывает и в папке прошлой сметы:
-    /// она не посчиталась, и человек нажал «Повторить». Черновики других смет не трогаем.
+    /// она не посчиталась, и человек нажал «Повторить». Черновики других смет не трогаем. Возвращает имя папки, где он лежал; nil —
+    /// черновика этой сметы нет.
     @discardableResult
-    static func launched(_ job: String, base: URL) -> Bool {
+    static func launched(_ job: String, base: URL) -> String? {
         let to = folder(job, base: base)
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: root(base).path)) ?? []).filter { $0 != to.lastPathComponent }
-        guard let from = names.map({ root(base).appendingPathComponent($0, isDirectory: true) }).first(where: { manifest($0)?.job == job }) else { return false }
+        guard let from = names.first(where: { manifest(root(base).appendingPathComponent($0, isDirectory: true))?.job == job }) else { return nil }
         clear(to)
-        return (try? FileManager.default.moveItem(at: from, to: to)) != nil
+        return (try? FileManager.default.moveItem(at: root(base).appendingPathComponent(from, isDirectory: true), to: to)) != nil ? from : nil
     }
 
     /// Черновики смет, которых больше нет ни в «Считается», ни среди ждущих ответа; анкета остаётся.
@@ -120,4 +126,41 @@ enum DocDraftStore {
             try? FileManager.default.removeItem(at: root(base).appendingPathComponent(name))
         }
     }
+}
+
+/// Черновик открытой анкеты: читает и пишет в `DocDraftStore.queue`. Пока прежний не прочитан, ничего не пишет — пустая анкета,
+/// которая только открылась, стёрла бы загруженные файлы. После запуска молчит: отложенное сохранение не вернёт в анкету
+/// документы, которые уже ушли в смету.
+final class DocDraftKeeper: @unchecked Sendable {
+    private enum State { case closed, open, launched }
+    private let folder: URL
+    /// Меняется только в `DocDraftStore.queue`.
+    private var state = State.closed
+
+    /// `job` — «Повторить» смету с этим номером; nil — новая.
+    init(job: String? = nil, base: URL) { folder = DocDraftStore.folder(job ?? DocDraftStore.new, base: base) }
+
+    /// Прочитать прежний черновик; `prepare` — перевести его для экрана там же, в фоне (листы — это мегабайты). `done` приходит
+    /// на главный поток, `nil` — черновика нет. Писать начинаем только после `done`: то, что человек успел набрать, пока
+    /// черновик читался, его не сотрёт.
+    func open<Value>(_ prepare: @escaping (DocDraft, URL) -> Value, done: @escaping (Value?) -> Void) {
+        DocDraftStore.queue.async { [self] in
+            let value = DocDraftStore.load(folder).map { prepare($0, folder) }
+            DispatchQueue.main.async { [self] in
+                done(value)
+                DocDraftStore.queue.async { [self] in if state == .closed { state = .open } }
+            }
+        }
+    }
+
+    /// Записать то, что на экране. `data` — файл документа по имени (`DocAttachment.file`).
+    func save(_ draft: DocDraft, data: @escaping (String) -> Data?) {
+        DocDraftStore.queue.async { [self] in if state == .open { DocDraftStore.save(draft, to: folder, data: data) } }
+    }
+
+    /// «Запустить» прошло: документы теперь у самой сметы.
+    func launched() { DocDraftStore.queue.async { [self] in state = .launched } }
+
+    /// «Начать заново»: файлы и список стёрты, дальше анкета пишется с чистого листа.
+    func restart() { DocDraftStore.queue.async { [self] in if state == .open { DocDraftStore.clear(folder) } } }
 }
