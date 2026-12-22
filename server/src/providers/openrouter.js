@@ -259,11 +259,13 @@ export const supportsVision = () => true;
 
 /**
  * Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык.
- * ElevenLabs: стандартные голоса (jessica, eric и др.) ElevenLabs отключает 31.12.2026, замены (Infinity) в каталоге
- * OpenRouter пока нет — поэтому по умолчанию озвучка на MAI‑Voice 2.1 (config.js), ElevenLabs — только с голосом из .env.
+ * ElevenLabs: женский — Maisie из библиотеки (голос Infinity: ElevenLabs обещает его не отключать; выбор владельца
+ * 22.12.2026), задан ID — регистр букв важен. Мужской — пока стандартный eric: стандартные голоса ElevenLabs отключает
+ * 31.12.2026, тогда мужским отвечает запасная модель (отказ модели не останавливает другие модели OpenRouter), пока не
+ * выбран постоянный. Свой голос — OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>), он главнее голоса по умолчанию.
  */
 const SPEECH_VOICES = {
-  elevenlabs: { female: 'jessica', male: 'eric' },
+  elevenlabs: { female: 'QtY3JBOUKEB5xzrRfOKc', male: 'eric' },
   google: { female: 'Kore', male: 'Charon' },
   microsoft: {
     female: { ru: 'ru-RU-Masha', en: 'en-US-Harper', es: 'es-MX-Valeria', zh: 'zh-CN-Mei' },
@@ -276,7 +278,7 @@ const family = (model) => String(model).split('/')[0].toLowerCase();
 
 /**
  * Голос из OPENROUTER_TTS_VOICE_FEMALE / OPENROUTER_TTS_VOICE_MALE: через запятую «модель=голос» или «семейство=голос»
- * (например elevenlabs=matilda). Иначе — голос по умолчанию семейства.
+ * (например elevenlabs=<id голоса>). Иначе — голос по умолчанию семейства.
  */
 export function speechVoice(model, voice, language = 'ru') {
   const env = process.env[voice === 'male' ? 'OPENROUTER_TTS_VOICE_MALE' : 'OPENROUTER_TTS_VOICE_FEMALE'] || '';
@@ -306,8 +308,9 @@ const INSTRUCTIONS = {
 };
 
 /**
- * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ошибка доступа или денег помечена
- * `stopProvider` — другие модели OpenRouter пробовать бессмысленно.
+ * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ключ не подошёл — `stopProvider`, кончились
+ * деньги или лимит ключа — `outOfFunds`: другие модели OpenRouter пробовать бессмысленно. Прочий 403 — отказ этой модели
+ * или голоса (голос сняли, модель требует согласия) — следующая модель пробуется.
  */
 export async function speech({ model, text, voice = 'female', emotion = 'neutral', speed = 1, language = 'ru', timeoutMs = 9_000, signal } = {}) {
   const id = speechVoice(model, voice, language);
@@ -329,7 +332,7 @@ export async function speech({ model, text, voice = 'female', emotion = 'neutral
   const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (!response.ok || type.startsWith('application/json') || type.startsWith('text/')) {
     const error = failure(response.ok ? 502 : response.status, await readJSON(response));
-    if ([401, 402, 403].includes(response.status)) error.stopProvider = true;
+    if (response.status === 401) error.stopProvider = true;
     throw error;
   }
   const audio = Buffer.from(await response.arrayBuffer());

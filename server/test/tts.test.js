@@ -53,7 +53,7 @@ test('запрос озвучки: текст, голос, интонация, �
   assert.notEqual(tts.cacheKey(a), tts.cacheKey({ ...a, voice: 'male' }));
   assert.notEqual(tts.cacheKey(a), tts.cacheKey({ ...a, emotion: 'good' }));
   // …и от того, чей голос: фраза запасного голоса — под своим ключом.
-  assert.equal(tts.cacheKey(a), tts.cacheKey(a, 'openrouter:elevenlabs/eleven-v3-conversational:jessica'));
+  assert.equal(tts.cacheKey(a), tts.cacheKey(a, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc'));
   assert.notEqual(tts.cacheKey(a), tts.cacheKey(a, 'yandex:alena'));
   assert.match(tts.voiceTag('yandex:alena'), /^[0-9a-f]{12}$/);
   assert.equal(tts.voiceTag('yandex:alena'), tts.voiceTag('yandex:alena'));
@@ -62,14 +62,14 @@ test('запрос озвучки: текст, голос, интонация, �
 
 test('голоса по порядку: модели OpenRouter, затем SpeechKit; голоса другого пола в списке нет', () => {
   assert.deepEqual(tts.voices({ voice: 'female', language: 'ru' }).map((v) => v.id), [
-    'openrouter:elevenlabs/eleven-v3-conversational:jessica',
+    'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc',
     'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash',
     'yandex:alena',
   ]);
   assert.deepEqual(tts.voices({ voice: 'female', language: 'ru' }).map((v) => v.primary), [true, false, false]);
   // Голос разговора — первый; голос помощника остаётся помощника (primary), чужая метка не меняет порядок.
   const alena = tts.voices({ voice: 'female', language: 'ru', prefer: tts.voiceTag('yandex:alena') });
-  assert.deepEqual(alena.map((v) => v.id), ['yandex:alena', 'openrouter:elevenlabs/eleven-v3-conversational:jessica',
+  assert.deepEqual(alena.map((v) => v.id), ['yandex:alena', 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc',
     'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash']);
   assert.deepEqual(alena.map((v) => v.primary), [false, true, false]);
   assert.equal(tts.voices({ voice: 'male', language: 'ru', prefer: tts.voiceTag('yandex:alena') })[0].id,
@@ -80,7 +80,7 @@ test('голоса по порядку: модели OpenRouter, затем Spee
 });
 
 test('голоса моделей: по умолчанию, по языку и из .env', () => {
-  assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'female'), 'jessica');
+  assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'female'), 'QtY3JBOUKEB5xzrRfOKc');
   assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'male'), 'eric');
   assert.equal(speechVoice('microsoft/mai-voice-2.1-flash', 'female', 'ru'), 'ru-RU-Masha:MAI-Voice-2.1-Flash');
   assert.equal(speechVoice('microsoft/mai-voice-2.1', 'male', 'es'), 'es-MX-Alejo:MAI-Voice-2.1');
@@ -91,6 +91,32 @@ test('голоса моделей: по умолчанию, по языку и �
     assert.equal(speechVoice('microsoft/mai-voice-2.1-flash', 'female', 'en'), 'ru-RU-Harper:MAI-Voice-2.1-Flash');
     assert.equal(speechVoice('elevenlabs/eleven-flash-v2.5', 'male'), 'eric');
   } finally { delete process.env.OPENROUTER_TTS_VOICE_FEMALE; }
+});
+
+test('женский голос ElevenLabs — ID библиотеки: уходит в OpenRouter буква в букву, фразы прежнего голоса из кэша не звучат', async () => {
+  const ID = 'QtY3JBOUKEB5xzrRfOKc';
+  const input = tts.normalize({ text: 'Проверка нового голоса', voice: 'female' });
+  const old = 'openrouter:elevenlabs/eleven-v3-conversational:jessica';
+  assert.notEqual(tts.cacheKey(input), tts.cacheKey(input, old), 'у прежнего голоса свой ключ кэша');
+  // Фраза прежнего голоса уже лежит в кэше (его ставили настройкой) — новый голос её не берёт.
+  script = () => audio(MP3(41));
+  process.env.OPENROUTER_TTS_VOICE_FEMALE = 'elevenlabs=jessica';
+  try {
+    calls.length = 0;
+    assert.equal((await tts.speak(input)).voice, old, 'настройка главнее голоса по умолчанию');
+    assert.equal(calls[0].body.voice, 'jessica');
+    assert.ok(tts.cachedVoice(input));
+  } finally { delete process.env.OPENROUTER_TTS_VOICE_FEMALE; }
+  assert.equal(tts.cachedVoice(input), null);
+  script = () => audio(MP3(42));
+  calls.length = 0;
+  const said = await tts.speak(input);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.voice, ID);
+  assert.equal(said.cached, false);
+  assert.deepEqual(said.audio, MP3(42));
+  // Метка прежнего голоса от приложения (prefer) очередь не меняет.
+  assert.equal(tts.voices({ voice: 'female', language: 'ru', prefer: tts.voiceTag(old) })[0].id, `openrouter:elevenlabs/eleven-v3-conversational:${ID}`);
 });
 
 test('OpenRouter: первая модель упала — отвечает следующая (запасной голос); голос помощника вернулся — фраза звучит им', async () => {
@@ -112,7 +138,7 @@ test('OpenRouter: первая модель упала — отвечает сл
   const [eleven, , mai] = calls;
   assert.equal(eleven.url, 'https://openrouter.ai/api/v1/audio/speech');
   assert.equal(eleven.headers.Authorization, 'Bearer sk-or-test');
-  assert.equal(eleven.body.voice, 'jessica');
+  assert.equal(eleven.body.voice, 'QtY3JBOUKEB5xzrRfOKc');
   assert.equal(eleven.body.input, '[excited] Готово, убрала ковёр!', 'интонация Eleven v3 — тегом');
   assert.equal(eleven.body.response_format, 'mp3');
   assert.equal(eleven.body.speed, 1.1);
@@ -127,7 +153,7 @@ test('OpenRouter: первая модель упала — отвечает сл
   script = () => audio(MP3(4));
   const back = await tts.speak(input, { beforeSynthesis: () => { counted += 1; } });
   assert.equal(back.fallback, false);
-  assert.equal(back.voice, 'openrouter:elevenlabs/eleven-v3-conversational:jessica');
+  assert.equal(back.voice, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc');
   assert.deepEqual(back.audio, MP3(4));
   assert.equal(calls.length, 1);
   assert.equal(counted, 2);
@@ -199,7 +225,7 @@ test('голос разговора (prefer) — первый: разговор,
   // Метка голоса, которого больше нет (сменили модели), — не мешает: говорит голос помощника.
   calls.length = 0;
   const gone = await tts.speak({ ...plain, text: 'Готово, смета открыта.', prefer: tts.voiceTag('openrouter:old/model:x') });
-  assert.equal(gone.voice, 'openrouter:elevenlabs/eleven-v3-conversational:jessica');
+  assert.equal(gone.voice, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc');
   assert.equal(gone.fallback, false);
 });
 
@@ -287,13 +313,13 @@ test('один голос (lock): только голос помощника —
   const input = tts.normalize({ text: 'Голос не меняется никогда.', voice: 'female', lock: true, prefer: tts.voiceTag('yandex:alena') });
   assert.equal(input.lock, true);
   assert.equal(tts.normalize({ text: 'Без замка.', lock: 'yes' }).lock, undefined, 'только true');
-  assert.deepEqual(tts.voices(input).map((v) => v.id), ['openrouter:elevenlabs/eleven-v3-conversational:jessica']);
+  assert.deepEqual(tts.voices(input).map((v) => v.id), ['openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc']);
   // Голос помощника отвечает медленно — рядом никого не запускаем, ждём его.
   calls.length = 0;
   script = () => new Promise((resolve) => setTimeout(() => resolve(audio(MP3(11))), config.tts.hedgeMs + 200));
   const slow = await tts.speak(input);
   assert.equal(slow.fallback, false);
-  assert.equal(slow.voice, 'openrouter:elevenlabs/eleven-v3-conversational:jessica');
+  assert.equal(slow.voice, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc');
   assert.deepEqual(calls.map((c) => c.body.model), ['elevenlabs/eleven-v3-conversational']);
   // Голос помощника упал — ещё попытка им же (даже если сбоил только что), запасных нет: ошибка.
   calls.length = 0;
@@ -327,7 +353,7 @@ test('кэш прежних версий (ключ без голоса) и чу�
   assert.equal(tts.cachedVoice(input), null);
   put(tts.cacheKey(input));
   const hit = tts.cachedVoice(input);
-  assert.equal(hit.voice, 'openrouter:elevenlabs/eleven-v3-conversational:jessica');
+  assert.equal(hit.voice, 'openrouter:elevenlabs/eleven-v3-conversational:QtY3JBOUKEB5xzrRfOKc');
   assert.equal(hit.fallback, false);
 });
 
@@ -356,4 +382,27 @@ test('кэш: старше срока и сверх размера — давн�
   // Испорченный файл кэша не отдаётся.
   fs.writeFileSync(path.join(dir, `${'0'.repeat(64)}.tts`), 'мусор без заголовка');
   assert.equal(tts.cached('0'.repeat(64)), null);
+});
+
+test('голос по умолчанию — как у первой Ники: ElevenLabs v3 Conversational, запасной — быстрый MAI-Voice 2.1 Flash', async () => {
+  const saved = process.env.OPENROUTER_TTS_MODELS;
+  delete process.env.OPENROUTER_TTS_MODELS;
+  try {
+    const { config: fresh } = await import('../src/config.js?tts-default');
+    assert.deepEqual(fresh.openrouter.ttsModels, ['elevenlabs/eleven-v3-conversational', 'microsoft/mai-voice-2.1-flash']);
+    assert.ok(!fresh.openrouter.ttsModels.includes('microsoft/mai-voice-2.1'), 'медленная полная MAI-Voice 2.1 (≈1 с на фразу) — не по умолчанию');
+  } finally {
+    if (saved !== undefined) process.env.OPENROUTER_TTS_MODELS = saved;
+  }
+});
+
+test('голос ElevenLabs сняли (403 модели или голоса) — сразу запасной MAI-Voice Flash, а не тишина', async () => {
+  calls.length = 0;
+  script = (call) => (call.body.model.startsWith('elevenlabs/') ? jsonError(403, 'voice is no longer available') : audio(MP3(11)));
+  const result = await tts.speak(tts.normalize({ text: 'Открываю смету кухни.', voice: 'female' }));
+  assert.equal(result.provider, 'openrouter');
+  assert.equal(result.fallback, true);
+  assert.equal(result.voice, 'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash');
+  assert.ok(calls.some((c) => c.body?.model === 'microsoft/mai-voice-2.1-flash'), 'другая модель OpenRouter пробуется');
+  assert.ok(calls.every((c) => c.url.includes('openrouter.ai')), 'до SpeechKit дело не дошло');
 });
