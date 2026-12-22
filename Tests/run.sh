@@ -210,6 +210,20 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
 
+# «Дом» объекта: шесть этапов и готовность по‑честному, одно «Дальше», кто сегодня на объекте, что с комнатой, старые
+# сохранения. Модели объекта — из ProjectModels.swift и CommercialProposal.swift без экранной части.
+{ echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
+{ echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
+OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectWorks.swift $CORE/ObjectMoney.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
+HOME_FILES="$CORE/RepairPath.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/ObjectStart.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
+"$OUT/markaryan-home-path-tests"
+# Поиск обычными словами и список всех функций: «сколько стоит ремонт», «чертёж», «приемка» без «ё», опечатки, языки, ролики.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
+"$OUT/markaryan-search-tests"
+
 # Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
 . Tests/DrawingSamples/files.sh
 # shellcheck disable=SC2086

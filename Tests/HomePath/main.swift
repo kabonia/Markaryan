@@ -1,0 +1,406 @@
+import Foundation
+
+// «Дом» объекта без экранов: шесть этапов и готовность по‑честному, одно «Дальше», кто сегодня на объекте, что с комнатой,
+// трубы и провода, начало объекта. И старые сохранения: объект, записанный прежней версией, открывается и считается.
+var failures = 0
+func check(_ ok: Bool, _ message: String) { if !ok { failures += 1; print("FAIL:", message) } }
+func same<T: Equatable>(_ a: T, _ b: T, _ message: String) { check(a == b, "\(message): \(a) ≠ \(b)") }
+
+let calendar = Calendar.current
+let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 10))!
+func day(_ shift: Int, hour: Int = 9) -> Date {
+    let date = calendar.date(byAdding: .day, value: shift, to: calendar.startOfDay(for: now))!
+    return calendar.date(byAdding: .hour, value: hour, to: date)!
+}
+
+func room(_ name: String, _ width: Double = 4, _ depth: Double = 5, made: Int = -30, design: Bool = false) -> FloorPlan {
+    var plan = FloorPlanBuilder.manual(name: name, width: width, depth: depth)!
+    plan.createdAt = day(made)
+    if design { plan.proposals = [concept(plan)] }
+    return plan
+}
+
+/// Вариант дизайна без сети — встроенным дизайнером.
+func concept(_ plan: FloorPlan) -> DesignProposal {
+    let raw = """
+    {"title":"Тест","style":"Сканди","summary":"","roomPurpose":"","zones":[],"furniture":[],"palette":[],"materials":[],"lighting":"","tips":[],
+     "budgetMin":0,"budgetMax":0,"renderPrompt":"","renderPromptEnglish":"","id":"\(UUID().uuidString)","createdAt":0,
+     "floor":{"name":"","color":"#FFFFFF","english":""},"walls":{"name":"","color":"#FFFFFF","english":""},"ceiling":{"name":"","color":"#FFFFFF","english":""}}
+    """
+    return try! JSONDecoder().decode(DesignProposal.self, from: Data(raw.utf8))
+}
+
+func job(_ title: String, _ from: Int, _ to: Int, _ status: WorkItem.Status = .waiting, progress: Double = 0, place: String = "",
+         kind: WorkItem.Kind = .work) -> WorkItem {
+    var item = WorkItem(title: title, start: day(from), end: day(to))
+    item.status = status
+    item.progress = progress
+    item.place = place
+    item.kind = kind
+    return item
+}
+
+func act(_ plan: FloorPlan, owner: Bool = false, master: Bool = false) -> RoomAcceptanceAct {
+    var act = RoomAcceptanceAct(roomID: plan.id, room: plan.name)
+    act.executor = "Иван"
+    if owner { act.ownerSignature = Data([1]); act.ownerSignedAt = day(-1) }
+    if master { act.executorSignature = Data([1]); act.executorSignedAt = day(-1) }
+    return act
+}
+
+func path(_ plans: [FloorPlan] = [], _ tasks: [ProjectTask] = [], done: Set<String> = [], budget: [ProjectBudgetItem] = [],
+          works: ObjectWorks? = nil) -> MaketPath {
+    var milestones = ProjectMilestone.defaults
+    for index in milestones.indices where done.contains(milestones[index].id) { milestones[index].completed = true }
+    return MaketPath(plans: plans, tasks: tasks, milestones: milestones, budget: budget, works: works)
+}
+
+let budget = [ProjectBudgetItem(id: "a", title: "Отделка", planned: 300_000), ProjectBudgetItem(id: "b", title: "Инженерия", planned: 200_000)]
+
+// MARK: Путь: шесть этапов
+
+let fresh = path()
+check(fresh.isEmpty && fresh.current == .obmer && fresh.doneCount == 0, "новый объект — «Обмер»")
+same(fresh.stepLine, "Обмер · этап 1 из 6", "слово «этап», а не «шаг»")
+same(fresh.readiness.title, "Этап 1 из 6 · Обмер", "подпись линейки")
+same(fresh.readiness.ruler, 0, "линейка нового объекта пуста")
+check(fresh.readiness.percent == nil && fresh.readiness.note(now: now) == nil, "новому объекту ни процентов, ни срока")
+
+let measured = path([room("Кухня"), room("Спальня")])
+check(measured.current == .dizain, "комнаты есть → дизайн")
+same(measured.detail(.obmer), "Комнат: 2 · 40 м²", "строка обмера")
+
+let third = path([room("Кухня", design: true)])
+check(third.current == .smeta && third.doneCount == 2, "дизайн есть → смета")
+same(third.readiness.title, "Этап 3 из 6 · Смета", "этап словами")
+check(abs(third.readiness.ruler - 2.0 / 6) < 1e-9, "линейка — два деления из шести")
+check(third.readiness.percent == nil, "две шестых пути — не «33 % готово»")
+
+// Дом снят снаружи, смета по документам, картинка — этапы пройдены без комнат; комнат при этом ноль.
+var outside = path()
+outside.add(MaketPath.Outside(estimates: 1, pictures: 1, houses: 1))
+check(outside.current == .zakupka && !outside.isEmpty, "снаружи, картинка и смета → закупка")
+same(outside.detail(.obmer), "Дом снят снаружи", "обмер дома")
+same(outside.detail(.smeta), "Смета посчитана", "смета по документам")
+
+// Закупка: статьи бюджета — не покупки.
+var buying = path([room("Кухня", design: true)], budget: budget)
+check(buying.current == .zakupka, "смета есть → закупка")
+same(buying.detail(.zakupka), "Соберём список из сметы", "списка нет — не «куплено 0 из 2»")
+same(buying.progress(.zakupka), 0, "без списка доли нет")
+buying.purchaseTotal = 15; buying.purchaseBought = 4
+same(buying.detail(.zakupka), "Куплено: 4 из 15", "по списку закупки")
+check(abs(buying.readiness.ruler - (3 + 4.0 / 15) / 6) < 1e-9, "линейка сдвинулась на долю закупки")
+buying.purchaseBought = 15
+check(buying.current == .remont, "всё куплено → ремонт")
+let spent = budget.map { item -> ProjectBudgetItem in var next = item; next.actual = 1000; return next }
+let paid = path([room("Кухня", design: true)], budget: spent)
+check(paid.current == .remont, "старый объект с тратами во всех статьях назад на закупку не откатывается")
+same(paid.detail(.zakupka), "Материалы куплены", "и не «куплено 2 из 2»")
+
+// Отметки человека: «Этап не нужен» и «Уже сделано».
+var marked = path([room("Кухня")])
+marked.marks[.dizain] = .notNeeded
+check(marked.current == .smeta && marked.isSkipped(.dizain), "дизайн не нужен → смета")
+same(marked.detail(.dizain), "этап пропущен", "пропущенный этап")
+marked.marks[.smeta] = .done
+check(marked.current == .zakupka && !marked.isSkipped(.smeta), "«уже сделано» — не пропуск")
+
+// Ремонт уже идёт, а комнат и сметы в приложении нет: человека не возвращаем в начало.
+var going = ObjectWorks()
+going.schedule = [job("Электрика", -10, -6, .done), job("Плитка", -1, 8, .inProgress, progress: 0.5), job("Обои", 9, 13)]
+let working = path(works: going)
+check(working.current == .remont && working.isSkipped(.obmer) && working.isSkipped(.smeta), "график начат → «Ремонт»")
+// 5 дней готово и половина из 10 — 10 из 20 дней: работа в неделю весит больше дня.
+same(working.readiness.percent, 50, "процент — доля сделанных работ по дням")
+same(working.readiness.note(now: now), "работ сделано 50 %", "подпись процента говорит, чего он")
+same(working.readiness.finish, .works(day(13)), "срок — конец графика")
+var written = ObjectWorks()
+written.reports = [DailyReport(date: day(-1), author: "Иван", authorID: UUID())]
+check(path(works: written).current == .remont, "есть отчёт за день → ремонт идёт")
+
+// График составлен, но не начат: не «0 %», а срок.
+var planned = ObjectWorks()
+planned.schedule = [job("Электрика", 3, 6), job("Доставка", 2, 2, kind: .event)]
+var ready = path([room("Кухня", design: true)], budget: budget, works: planned)
+ready.purchaseTotal = 1; ready.purchaseBought = 1
+check(ready.current == .remont && ready.readiness.percent == nil, "не начат — без процента")
+check(ready.readiness.note(now: now)?.hasPrefix("работы до ") == true, "вместо процента — срок: \(ready.readiness.note(now: now) ?? "nil")")
+same(ready.works, 1, "доставка — не работа")
+
+// Конец графика прошёл, а работы не закончены.
+var late = ObjectWorks()
+late.schedule = [job("Плитка", -9, -2, .inProgress, progress: 0.9)]
+let lateReady = path(works: late).readiness
+check(lateReady.isLate(now: now) && lateReady.finishLine(now: now)?.hasPrefix("срок был ") == true, "прошедший срок назван")
+var almost = ObjectWorks()
+almost.schedule = [job("А", -300, -1, .done), job("Б", 0, 0)]
+same(path(works: almost).readiness.percent, 99, "почти всё — ещё не 100 %")
+
+// Графика нет, есть задачи — штуками.
+let someTasks = [ProjectTask(title: "Залить стяжку", status: .done), ProjectTask(title: "Купить плитку", dueDate: day(6)), ProjectTask(title: "Обои")]
+var byTasks = path([room("Кухня", design: true)], someTasks, done: ["contract"], budget: budget)
+check(byTasks.current == .remont && byTasks.readiness.percent == nil, "по задачам процента нет")
+same(byTasks.readiness.note(now: now), "задач готово: 1 из 3", "задачи — штуками")
+same(byTasks.readiness.finish, .lastTask(day(6)), "последняя задача — не «сдача»")
+
+// Приёмка: акты закрывают её сами.
+let kitchen = room("Кухня", made: -20, design: true), bath = room("Санузел", 2, 2, made: -10, design: true)
+var accepting = ObjectWorks()
+accepting.schedule = [job("Плитка", -9, -2, .done)]
+accepting.acts = [act(kitchen, owner: true, master: true)]
+var acceptance = path([kitchen, bath], budget: budget, works: accepting)
+check(acceptance.current == .priemka, "работы сделаны → приёмка: \(String(describing: acceptance.current))")
+same(acceptance.detail(.priemka), "Принято комнат: 1 из 2", "сколько принято")
+accepting.acts.append(act(bath, owner: true))
+acceptance = path([kitchen, bath], budget: budget, works: accepting)
+check(acceptance.current == nil && acceptance.readiness.ruler == 1, "все комнаты приняты → путь пройден")
+same(acceptance.readiness.title, "Все этапы пройдены", "готово")
+check(acceptance.readiness.finish == nil && acceptance.readiness.note(now: now) == nil, "у принятого объекта сроков нет")
+// Акт чужой (удалённой) комнаты не считается.
+same(path([kitchen], works: accepting).roomsAccepted, 1, "акт удалённой комнаты не в счёт")
+
+// MARK: «Дальше»: этап
+
+func next(_ facts: NextStep.Facts) -> NextStep { NextStep.choose(facts, now: now).step }
+
+var facts = NextStep.Facts()
+facts.path = fresh
+same(next(facts).open, .addRoom, "пусто → добавить комнату")
+same(next(facts).kicker, "Дальше", "надпись этапа")
+
+facts.plans = [room("Кухня", made: -9), room("Спальня", made: -2)]
+facts.path = path(facts.plans)
+same(next(facts).open, .room(facts.plans[1].id, .design), "дизайн — сразу для последней комнаты, а не «экран объекта»")
+same(next(facts).title, "Сделать дизайн: Спальня", "комната названа")
+facts.plans[0].editedAt = day(-1)
+same(next(facts).open, .room(facts.plans[0].id, .design), "правили кухню позже — её и предлагаем")
+facts.plans = [facts.plans[0]]
+facts.path = path(facts.plans)
+same(next(facts).title, "Сделать дизайн", "комната одна — имя не повторяем")
+
+facts.path = outside
+same(next(facts).open, .shopping, "закупки ещё нет → составить")
+same(next(facts).title, "Составить закупку", "слова закупки")
+facts.path = buying; facts.path.purchaseBought = 4
+same(next(facts).title, "Купить материалы", "список есть → купить")
+same(next(facts).detail, "осталось позиций: 11", "сколько осталось")
+facts.path = third
+same(next(facts).open, .price, "смета → «Сколько стоит ремонт», а не пустой список")
+
+var houseOnly = MaketPath()
+houseOnly.exterior = true
+facts = NextStep.Facts(); facts.path = houseOnly
+same(next(facts).open, .facade, "дом без комнат → примерить фасад")
+
+// Ремонт: ближайшая работа или задача; пусто — график; всё сделано — проверить.
+facts = NextStep.Facts()
+facts.works = going
+facts.path = working
+same(next(facts).title, "Обои", "ближайшая работа впереди")
+same(next(facts).open, .schedule, "открыть график")
+facts.tasks = [ProjectTask(title: "Купить клей", dueDate: day(3))]
+facts.path = path([], facts.tasks, works: going)
+same(next(facts).open, .task(facts.tasks[0].id), "задача раньше работы")
+facts = NextStep.Facts()
+facts.path = path([kitchen], done: ["contract"], budget: budget)
+same(next(facts).title, "Составить график работ", "ничего не запланировано → график")
+facts.tasks = [ProjectTask(title: "Плитка", status: .done)]
+facts.path = path([kitchen], facts.tasks, done: ["contract"], budget: budget)
+same(next(facts).open, .acceptance, "все задачи сделаны → проверить")
+
+// Приёмка: сначала замечания, потом непринятая комната.
+facts = NextStep.Facts()
+facts.plans = [kitchen, bath]
+facts.works = accepting
+facts.works.acts = [act(kitchen, owner: true, master: true)]
+facts.path = path(facts.plans, budget: budget, works: facts.works)
+same(next(facts).open, .acceptRoom(bath.id), "принять ту комнату, что осталась")
+same(next(facts).title, "Принять работу: Санузел", "комната названа")
+facts.works.remarks = [Remark(number: 1, title: "Скол на плитке", roomID: bath.id)]
+same(next(facts).open, .remarks, "есть замечания → сначала закрыть")
+facts.path = acceptance
+same(next(facts).kind, .finished, "всё пройдено")
+
+// MARK: «Дальше»: срочное
+
+facts = NextStep.Facts()
+facts.path = working
+facts.works = going
+let visit = ProjectTask(title: "Встретить плитку", dueDate: day(0, hour: 15))
+let old = ProjectTask(title: "Выбрать двери", dueDate: day(-2))
+facts.tasks = [visit, old]
+var choice = NextStep.choose(facts, now: now)
+same(choice.step.id, "task-\(old.id.uuidString)", "просроченное раньше сегодняшнего")
+check(choice.step.isLate && choice.step.kicker.hasPrefix("Просрочено · "), "«просрочено» — словом, а не только цветом: \(choice.step.kicker)")
+same(choice.more, 1, "ещё одно срочное")
+
+// Забытое давно дорогу не загораживает, но платёж — не забываем.
+let forgotten = ProjectTask(title: "Забытое", dueDate: day(-40))
+facts.tasks = [forgotten]
+same(next(facts).kind, .stage, "забытая задача не держит карточку")
+let bill = NextStep.Payment(id: UUID(), title: "Аванс", payee: "Иван", amount: 120_000, due: day(-40))
+facts.payments = [bill]
+same(next(facts).open, .payment(bill.id), "неоплаченный платёж — держит")
+facts.tasks = [visit]
+same(next(facts).open, .task(visit.id), "но сегодняшнее — раньше давно просроченного")
+facts.payments = [NextStep.Payment(id: UUID(), title: "Аванс", due: day(4))]
+facts.tasks = []
+same(next(facts).kind, .stage, "платёж через четыре дня — ещё не «сейчас»")
+
+// Порядок внутри одного дня: деньги → люди → свои дела.
+var fixed = Remark(number: 2, title: "Щель у двери")
+fixed.status = .fixed
+let signature = act(kitchen, master: true)
+var report = DailyReport(date: day(-1), author: "Иван", authorID: UUID())
+facts = NextStep.Facts()
+facts.path = working
+facts.tasks = [visit]
+facts.payments = [NextStep.Payment(id: UUID(), title: "Этап 1", due: day(0))]
+facts.works.remarks = [fixed]
+facts.works.acts = [signature]
+facts.works.reports = [report]
+same(NextStep.deals(facts, now: now).map(\.open), [.payment(facts.payments[0].id), .remark(fixed.id), .act(signature.id), .report(report.id), .task(visit.id)],
+     "платёж → замечание исправлено → акт → отчёт → задача")
+same(NextStep.deals(facts, now: now)[1].kicker, "Ждёт вас", "что держит других людей — «Ждёт вас»")
+
+// Своё не просим «принять»: свой отчёт, нетронутый черновик акта, принятый отчёт.
+report.authorID = nil
+facts = NextStep.Facts()
+facts.path = working
+facts.works.reports = [report]
+facts.works.acts = [act(kitchen), act(bath, owner: true)]
+same(NextStep.deals(facts, now: now), [], "свой отчёт и пустой акт никого не ждут")
+
+// График: одно опоздание — отметить, несколько — одной строкой.
+facts = NextStep.Facts()
+facts.works.schedule = [job("Стяжка", -9, -3, .inProgress, place: "Кухня"), job("Обои", 5, 9)]
+facts.path = path(works: facts.works)
+same(next(facts).title, "Стяжка · Кухня", "опоздавшая работа")
+same(next(facts).button, "Отметить", "что сделать с опоздавшей")
+facts.works.schedule.append(job("Плитка", -6, -1))
+choice = NextStep.choose(facts, now: now)
+same(choice.step.title, "Опаздывают работы: 2", "две — одной строкой")
+same(choice.step.detail, "Плитка, Стяжка", "недавняя первой")
+same(choice.more, 0, "и счётчик не раздут")
+facts.works.schedule = [job("Доставка плитки", 0, 0, place: "Подъезд 2", kind: .event), job("Вчерашняя доставка", -1, -1, kind: .event), job("Обои", 0, 4)]
+same(NextStep.deals(facts, now: now).map(\.title), ["Доставка плитки", "Обои"], "событие — только в свой день")
+
+// Закупка: напоминание есть — работает, всё куплено — молчит.
+facts = NextStep.Facts()
+facts.path = working
+facts.path.purchaseTotal = 3
+facts.purchaseReminder = day(0)
+same(next(facts).open, .shopping, "напоминание о закупке")
+facts.path.purchaseBought = 3
+check(NextStep.deals(facts, now: now).isEmpty, "всё куплено — не напоминаем")
+// Подписи кнопок короткие: целиком видны на маленьком iPhone.
+let buttons = ["Открыть", "Отметить", "Закупка", "Проверить", "Подписать", "Посмотреть", "График", "Добавить", "Примерить", "Сделать", "Посчитать", "Составить"]
+check(buttons.allSatisfy { $0.count <= 10 && !$0.contains(" ") }, "кнопка — одно слово")
+
+// MARK: Сегодня на объекте
+
+let ivan = ObjectTeamMember(name: "Иван Петров", role: "master", phone: "+7 900 000-00-00")
+var site = SiteToday.find(tasks: [ProjectTask(title: "Плитка", assignee: "Иван Петров", status: .inProgress)], works: ObjectWorks(), team: [ivan], now: now)
+same(site?.who, "Иван Петров", "кто")
+same(site?.phone, "+7 900 000-00-00", "телефон — из команды")
+same(site?.kicker, "Сейчас на объекте", "отмечено «в работе»")
+site = SiteToday.find(tasks: [], works: planned, team: [ivan], now: now)
+check(site == nil, "график начнётся через три дня — сегодня никого")
+var todays = ObjectWorks()
+todays.schedule = [job("Штукатурка", -1, 2, place: "Кухня")]
+site = SiteToday.find(tasks: [], works: todays, team: [ivan, ObjectTeamMember(name: "Олег", role: "foreman")], now: now)
+same(site?.who, "", "мастеров двое — имя не выдумываем")
+same(site?.kicker, "Сегодня по графику", "не отмечено — «по графику»")
+same(site?.what, "Штукатурка · Кухня", "что делают")
+
+// MARK: Что с комнатой
+
+let hall = room("Гостиная"), one = room("Спальня 1"), two = room("Спальня 2"), wc = room("Санузел", 2, 2)
+let house = [hall, one, two, wc]
+var states = RoomWorkState.all(plans: house, tasks: [])
+check(states.values.allSatisfy { $0 == .notStarted }, "дел нет — «не начато»; чем снята комната, не важно")
+states = RoomWorkState.all(plans: house, tasks: [
+    ProjectTask(title: "Обои в гостиной", status: .inProgress), ProjectTask(title: "Обои, спальня 2", status: .done),
+    ProjectTask(title: "Плитка в санузле", status: .done), ProjectTask(title: "Затирка санузел"),
+])
+same(states[hall.id], .inProgress, "гостиная в работе")
+same(states[one.id], .notStarted, "«спальня 2» — не «Спальня 1»")
+same(states[two.id], .done, "спальня 2 готова")
+same(states[wc.id], .inProgress, "сделана половина — «в работе», а не «не начато»")
+var signed = ObjectWorks()
+signed.acts = [act(wc, owner: true)]
+signed.schedule = [job("Ламинат", -5, -1, .done, place: "Гостиная")]
+states = RoomWorkState.all(plans: house, tasks: [], works: signed)
+same(states[wc.id], .accepted, "акт подписан — «принята»")
+same(states[hall.id], .done, "по графику готово")
+same(RoomNames.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
+     ["Сантехника"], "дела комнаты — по названию и заметкам")
+let small = room("Зал")
+check(RoomNames.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
+let green = room("Зелёная комната")
+same(RoomNames.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+
+// MARK: Трубы и провода
+
+let none: [UUID: RoomWorkState] = [:]
+check(HiddenWorksHint.shows(path: working, plans: house, photos: [], states: none), "ремонт идёт, фото труб нет — напомнить")
+check(!HiddenWorksHint.shows(path: measured, plans: house, photos: [], states: none), "до ремонта не напоминаем")
+func photo(_ place: UUID?, hidden: Bool? = true) -> ProjectPhoto {
+    ProjectPhoto(id: UUID(), createdAt: now, caption: "", filename: "a.jpg", roomID: place, hidden: hidden)
+}
+check(!HiddenWorksHint.shows(path: working, plans: house, photos: [photo(nil)], states: none), "снят весь объект — вопрос закрыт")
+same(HiddenWorksHint.rooms(plans: house, photos: [photo(hall.id), photo(one.id, hidden: false)], states: [two.id: .done]), [one.id, wc.id],
+     "остались комнаты без такого фото и не готовые")
+
+// MARK: Начало объекта
+
+var blank = ProjectWorkspace()
+check(blank.isBlank && blank.isUnnamed, "объект, который завело приложение, — пуст и без имени")
+check(blank.canBecomeNew(outside: .init(), shared: false), "«Новый объект» продолжает в нём")
+check(!blank.canBecomeNew(outside: .init(estimates: 1), shared: false), "к нему привязана смета — не трогаем")
+check(!blank.canBecomeNew(outside: .init(), shared: true), "с ним работают другие — не трогаем")
+blank.passport.address = "Лесная, 5"
+check(!blank.canBecomeNew(outside: .init(), shared: false), "адрес вписан — это уже чей‑то объект")
+blank = ProjectWorkspace()
+blank.passport.name = "Дача"
+check(!blank.isUnnamed && !blank.canBecomeNew(outside: .init(), shared: false), "назван — остаётся как есть")
+blank = ProjectWorkspace()
+blank.works = ObjectWorks()
+check(blank.isBlank, "пустые «Работы» — ещё пусто")
+blank.tasks = [ProjectTask(title: "Позвонить")]
+check(!blank.isBlank, "есть задача — уже не пусто")
+same(Set(ProjectKind.allCases.map(\.futureTitle)).count, ProjectKind.allCases.count, "у дома и помещения — свои слова")
+
+// MARK: Старые сохранения
+
+// Объект первой версии: ни «Работ», ни «Денег», ни команды, ни платежей; комната — без этажей, колонн и деталей.
+var savedRoom = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(room("Кухня", design: true))) as! [String: Any]
+for key in ["level", "columns", "features", "survey", "scan3D", "placement", "editedAt", "apartmentID", "apartmentName"] { savedRoom[key] = nil }
+let roomText = String(data: try! JSONSerialization.data(withJSONObject: savedRoom), encoding: .utf8)!
+let saved = """
+[{"id":"\(UUID().uuidString)","passport":{"name":"Квартира на Лесной","address":"Лесная, 5","stage":"Отделка","area":"62","notes":""},
+"checklistDone":[],"diary":[],"projectPhotos":[],
+"milestones":[{"id":"estimate","title":"Смета","subtitle":"","completed":true},{"id":"acceptance","title":"Приёмка","subtitle":"","completed":false}],
+"budgetItems":[{"id":"budget-0","title":"Подготовка","planned":50000,"actual":10000,"included":true}],
+"floorPlans":[\(roomText)],
+"tasks":[{"id":"\(UUID().uuidString)","title":"Плитка на кухне","assignee":"Иван","dueDate":\(day(-1).timeIntervalSinceReferenceDate),"status":"planned","notes":"","createdAt":0}]}]
+"""
+let opened = try! JSONDecoder().decode([ProjectWorkspace].self, from: Data(saved.utf8))
+let object = opened[0]
+check(object.floorPlans.count == 1 && object.tasks.count == 1 && object.works == nil, "старый объект открылся целиком")
+let oldPath = MaketPath(workspace: object)
+check(oldPath.current == .remont, "смета отмечена, траты есть → «Ремонт»: \(String(describing: oldPath.current))")
+var oldFacts = NextStep.Facts()
+oldFacts.path = oldPath
+oldFacts.plans = object.floorPlans
+oldFacts.tasks = object.tasks
+same(next(oldFacts).title, "Плитка на кухне", "и просроченная задача видна")
+same(RoomWorkState.all(plans: object.floorPlans, tasks: object.tasks, works: object.works)[object.floorPlans[0].id], .notStarted, "комната старого объекта")
+check(!object.isBlank && !object.isUnnamed, "объект с именем и данными")
+// Записан снова и прочитан — путь тот же.
+let again = try! JSONDecoder().decode([ProjectWorkspace].self, from: JSONEncoder().encode(opened))
+same(MaketPath(workspace: again[0]), oldPath, "сохранить и открыть — без потерь")
+
+print(failures == 0 ? "HomePath tests passed" : "HomePath: \(failures) problems")
+if failures > 0 { exit(1) }
