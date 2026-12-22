@@ -108,6 +108,8 @@ prices.merge([PriceAsk(name: "Клей", kind: "material", unit: "шт", quantit
 SavedResults.save(MaterialPriceRecord(id: bath, title: "Ванная", prices: prices))
 SavedResults.save(MaterialPriceRecord(calculator: .tiles, prices: prices))
 SavedResults.save(MaterialPriceRecord(id: UUID(), title: "Комнаты уже нет", prices: prices))
+put("market-estimates/\(second.uuidString).json", #"{"city":"Сочи","updatedAt":"","items":[{"name":"Плитка","kind":"material","typical":5}]}"#, at: t2)
+put("market-estimates/\(proposal.uuidString).json", "сломано")
 put("MarkaryanProjectPhotos/p1.jpg"); put("MarkaryanProjectPhotos/p2.jpg"); put("MarkaryanProjectPhotos/p3.jpg", "studio*")
 
 var input = FilesInput(text: text)
@@ -182,6 +184,7 @@ check(find(.quote, "ООО Ремонт")?.note == "Цены ещё не све�
 check(find(.count, "Арматура")?.note == "1 шт." && find(.prices, "Ванная")?.note == "Цены материалов · Сочи" && find(.prices, "Ванная")?.objects == [flat], "count and room prices")
 check(find(.prices, "Плитка")?.objects.isEmpty == true && find(.prices, "Плитка")?.record == MaterialPriceRecord.owner(calculator: .tiles) && all.filter { $0.kind == .prices }.count == 2, "calculator prices are nobody's")
 check(find(.estimate, "Смета по чертежам")?.objects == [flat], "estimate by its link")
+check(all.filter { $0.kind == .market }.map(\.note) == ["Смета по рынку · Сочи"] && find(.market, "Ванная")?.record == second && find(.market, "Ванная")?.date == t2, "market estimate of a design")
 check(find(.photo, "Фото")?.note == "Ванная" && find(.hidden, "Трассы за раковиной")?.room == bath && find(.photo, "Файл потерян")?.file == nil, "object photos")
 check(!all.contains { $0.title.contains("DS_Store") }, "system files are skipped")
 
@@ -193,7 +196,7 @@ check(Set(titles(theirs)) == ["Фасад", "Крыльцо", "Кухня для
 check(FilesLibrary.list(all, scope: .all).count == all.count - 1, "everything, but the frame")
 check(FilesLibrary.list(all, scope: .object(flat), shelf: .walks).filter(\.minor).count == 1, "frames are on their own shelf")
 let counts = FilesLibrary.counts(all, scope: .object(flat))
-check(counts[.pictures] == 7 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 3, "shelf counts: \(counts)")
+check(counts[.pictures] == 7 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 4, "shelf counts: \(counts)")
 check(FilesLibrary.counts(all, scope: .object(UUID())).isEmpty, "an empty object has no shelves")
 check(Set(titles(FilesLibrary.list(all, scope: .object(flat), room: bath))) == ["Фото", "Трассы за раковиной", "Ванная"], "one room")
 check(titles(FilesLibrary.list(all, scope: .all, search: "ремонт ооо")) == ["ООО Ремонт"] && FilesLibrary.list(all, scope: .all, search: "ничего такого").isEmpty, "search by words")

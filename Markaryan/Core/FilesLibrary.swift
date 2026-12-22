@@ -62,7 +62,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
         /// Прогулка (кадры и ролик), видео, отдельный кадр прогулки.
         case walk, video, frame
         case panorama, model
-        case quote, count, sizes, prices, estimate
+        /// Проверка сметы, счёт и размеры по фото, цены материалов, «Смета по рынку» дизайна, смета по документам.
+        case quote, count, sizes, prices, market, estimate
 
         var shelf: FileShelf {
             switch self {
@@ -72,7 +73,7 @@ struct FileEntry: Identifiable, Hashable, Sendable {
             case .walk, .video, .frame: return .walks
             case .panorama: return .panoramas
             case .model: return .models
-            case .quote, .count, .sizes, .prices, .estimate: return .checks
+            case .quote, .count, .sizes, .prices, .market, .estimate: return .checks
             }
         }
     }
@@ -614,9 +615,16 @@ private struct Scanner {
         }
         for object in input.objects {
             for room in object.rooms {
-                guard let record = SavedResults.load(MaterialPriceRecord.self, room.id), let searched = record.prices.touched else { continue }
-                out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResultKind.prices.key(room.id), title: room.name,
-                                     note: tr("Цены материалов") + " · " + record.prices.city, date: searched, objects: [object.id], room: room.id))
+                if let record = SavedResults.load(MaterialPriceRecord.self, room.id), let searched = record.prices.touched {
+                    out.append(FileEntry(kind: .prices, data: .savedResult, key: SavedResultKind.prices.key(room.id), title: room.name,
+                                         note: tr("Цены материалов") + " · " + record.prices.city, date: searched, objects: [object.id], room: room.id))
+                }
+                for proposal in room.proposals {
+                    let url = base.appendingPathComponent("market-estimates/\(proposal.uuidString).json")
+                    guard let found = decode(MarketEstimate.self, url) else { continue }
+                    out.append(FileEntry(kind: .market, data: .marketEstimate, key: proposal.uuidString, title: room.name,
+                                         note: tr("Смета по рынку") + " · " + found.city, date: modified(url), objects: [object.id], room: room.id))
+                }
             }
         }
         // Цены калькулятора — ничьи: одни на все его расчёты.

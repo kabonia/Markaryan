@@ -85,6 +85,7 @@ import UIKit
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
         if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
+        if entry.data == .marketEstimate { return "Смета по рынку".tr + " · " + entry.title }
         guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }
