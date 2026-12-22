@@ -1,7 +1,7 @@
 import XCTest
 
 /// Прогон «как у пользователя» с замерами скорости. Тест 1 — первый запуск → знакомство → пример «Дом в соснах» →
-/// вкладки → профиль → поиск → объект → Ника → повторный запуск. Тест 2 — рывки прокрутки главной (XCTOSSignpostMetric).
+/// вкладки → «Мои объекты» → профиль → поиск → пример → Ника → повторный запуск. Тест 2 — рывки прокрутки главной (XCTOSSignpostMetric).
 /// На каждом шаге: состояние процесса (вылет / ушло в фон), снимок, отметка времени в steps.tsv; замеры — в timings.tsv
 /// (начало, конец, шаг, секунды, ok/timeout). Время — от касания до появления элемента нового экрана (с ожиданием
 /// анимаций XCUITest); «00-baseline» — то же для касания, после которого ничего не меняется (накладные расходы теста).
@@ -367,20 +367,6 @@ final class LaunchTourTests: XCTestCase {
         }
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        sleep(1)
-    }
-
-    private func goBack() {
-        for label in ["Назад", "Back"] {
-            let b = app.buttons[label].firstMatch
-            if b.exists && b.isHittable { b.tap(); sleep(1); return }
-        }
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.exists && back.isHittable { back.tap(); sleep(1); return }
-        if !tap(["Назад", "Закрыть", "Готово"], step: "back", timeout: 2) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
-        }
         sleep(1)
     }
 
