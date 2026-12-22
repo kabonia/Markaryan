@@ -210,7 +210,12 @@ for base in file.bases {
             check(same(a.works, b.works) && same(a.materials, b.materials) && same(a.machines, b.machines), "раздел «\(a.title)»: \(name)")
             for (x, y) in zip(a.items, b.items) { check(x.name == y.name && near(x.sum ?? 0, y.sum ?? 0) && x.price?.typical == y.price?.typical, "строка «\(x.name)»: \(name)") }
         }
-        for (a, b) in zip(r.materials, e.materials) { check(a.name == b.name && a.price?.typical == b.price?.typical && a.price?.low == b.price?.low, "закупка «\(a.name)»: \(name)") }
+        // Порядок закупки у сервера — по первой оставшейся работе, приложение прежний не меняет: сверяем по названиям.
+        check(Set(r.materials.map(\.name)) == Set(e.materials.map(\.name)), "закупка, состав: \(name)")
+        for a in r.materials {
+            let b = e.materials.first { $0.name == a.name }
+            check(a.price?.typical == b?.price?.typical && a.price?.low == b?.price?.low && near(a.quantity, b?.quantity ?? -1, 0.011), "закупка «\(a.name)»: \(name)")
+        }
         for (a, b) in zip(r.machines, e.machines) { check(a.price?.typical == b.price?.typical, "техника «\(a.name)»: \(name)") }
         workspace.resetEstimate()
         check(!workspace.changesEstimate && base.full.chosen(workspace).result == base.full, "«Вернуть как было»: \(name)")
