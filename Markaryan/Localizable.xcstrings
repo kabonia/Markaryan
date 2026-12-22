@@ -315278,19 +315278,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Count items from a photo"
+            "value": "Count items in a photo"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contar unidades por foto"
+            "value": "Contar piezas en una foto"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拍照计数"
+            "value": "按照片数数量"
           }
         }
       }
@@ -315301,19 +315301,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check a contractor's quote"
+            "value": "Check a tradesman's quote"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar el presupuesto del contratista"
+            "value": "Revisar el presupuesto del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "核查施工方报价"
+            "value": "核查师傅的报价"
           }
         }
       }
@@ -315968,7 +315968,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make it again"
+            "value": "Make again"
           }
         },
         "es": {
@@ -316877,7 +316877,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "物品 3D 副本"
+            "value": "物体的 3D 模型"
           }
         }
       }
@@ -317009,13 +317009,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus paquetes"
+            "value": "Sus paquetes"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的套餐"
+            "value": "您的套餐包"
           }
         }
       }
@@ -317085,6 +317085,1616 @@
           "stringUnit": {
             "state": "translated",
             "value": "如果 AI 未完成，积分会自动退回。"
+          }
+        }
+      }
+    },
+    "Меня пригласили": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I was invited"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me invitaron"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我收到了邀请"
+          }
+        }
+      }
+    },
+    "Только посмотреть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just looking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo mirar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只是看看"
+          }
+        }
+      }
+    },
+    "ремонт в квартире или комнате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renovating an apartment or a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reforma de un departamento o una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修公寓或房间"
+          }
+        }
+      }
+    },
+    "строю или ремонтирую": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "building or renovating"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "construyo o reformo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建造或装修"
+          }
+        }
+      }
+    },
+    "есть код от хозяина объекта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have a code from the project owner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tengo un código del dueño del proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我有项目业主给的代码"
+          }
+        }
+      }
+    },
+    "откроем готовый дом с дизайном и сметой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "we'll open a finished house with design and estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abriremos una casa lista con diseño y presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一栋带设计和预算的样板房"
+          }
+        }
+      }
+    },
+    "камерой · 2 минуты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with the camera · 2 minutes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con la cámara · 2 minutos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机 · 2 分钟"
+          }
+        }
+      }
+    },
+    "отметьте углы — подойдёт любой iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mark the corners — any iPhone will do"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "marca las esquinas: sirve cualquier iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标出墙角——任何 iPhone 都可以"
+          }
+        }
+      }
+    },
+    "длина, ширина и высота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "length, width and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "largo, ancho y alto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长、宽、高"
+          }
+        }
+      }
+    },
+    "с бумаги или картинки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from paper or a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde papel o una imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自纸质图或图片"
+          }
+        }
+      }
+    },
+    "пальцем на плане": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with your finger on the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con el dedo sobre el plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手指在平面图上画"
+          }
+        }
+      }
+    },
+    "ваша комната в новом стиле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your room in a new style"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu habitación con un nuevo estilo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的房间换上新风格"
+          }
+        }
+      }
+    },
+    "обойдите дом с камерой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walk around the house with the camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rodea la casa con la cámara"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿着相机绕房子走一圈"
+          }
+        }
+      }
+    },
+    "ваш дом с новой отделкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your house with a new finish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu casa con acabados nuevos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的房子换上新外墙"
+          }
+        }
+      }
+    },
+    "Обвести пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar el piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描出地面"
+          }
+        }
+      }
+    },
+    "Выбрать план": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择平面图"
+          }
+        }
+      }
+    },
+    "1. Скачайте %1$@: %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Download %1$@: %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Descarga %1$@: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 下载 %1$@：%2$@"
+          }
+        }
+      }
+    },
+    "1. Скачайте %@ в App Store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Download %@ from the App Store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Descarga %@ en el App Store."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 在 App Store 下载 %@。"
+          }
+        }
+      }
+    },
+    "Приглашаю вас в объект «%@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'm inviting you to the project “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te invito al proyecto «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邀请您加入项目“%@”。"
+          }
+        }
+      }
+    },
+    "2. Нажмите название объекта вверху → «Открыть по коду» → введите код %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Tap the project name at the top → “Open by code” → enter the code %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Toca el nombre del proyecto arriba → «Abrir por código» → introduce el código %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 点击顶部的项目名称 → “通过代码打开” → 输入代码 %@"
+          }
+        }
+      }
+    },
+    "Ваш объект: макет, этап ремонта и одно ближайшее дело. Здесь же комнаты и всё, чтобы измерить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your project: the model, the renovation stage and the one next thing to do. Rooms and everything for measuring are here too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu proyecto: la maqueta, la etapa de la reforma y lo próximo por hacer. Aquí también están las habitaciones y todo para medir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的项目：模型、装修阶段和下一件要做的事。房间和测量工具也在这里。"
+          }
+        }
+      }
+    },
+    "Как будет: комната в новом стиле, прогулка по ней, мебель, материалы и чертежи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it will look: your room in a new style, a walk through it, furniture, materials and drawings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo quedará: la habitación con otro estilo, un paseo por ella, muebles, materiales y planos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修后的样子：新风格的房间、漫游、家具、材料和图纸。"
+          }
+        }
+      }
+    },
+    "Сколько и на что: смета, закупка, чеки и платежи. Здесь же проверяют смету мастера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How much and on what: estimate, procurement, receipts and payments. This is also where you check a contractor's quote."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuánto y en qué: presupuesto, compras, tickets y pagos. Aquí también se revisa el presupuesto del contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "花多少、花在哪：预算、采购、收据和付款。也可在这里核查施工方报价。"
+          }
+        }
+      }
+    },
+    "Кто и когда: график, замечания, приёмка, отчёты и команда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who and when: schedule, issues, final walkthrough, reports and team."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién y cuándo: calendario, observaciones, recepción de obra, informes y equipo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁做、何时做：进度、问题、验收、报告和团队。"
+          }
+        }
+      }
+    },
+    "Коснитесь названия объекта вверху — откроется список. Там же «Новый объект» и «Открыть по коду».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the project name at the top to see the list. “New project” and “Open by code” are there too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el nombre del proyecto arriba para ver la lista. Ahí también están «Nuevo proyecto» y «Abrir por código»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击顶部的项目名称即可打开列表，其中还有“新项目”和“通过代码打开”。"
+          }
+        }
+      }
+    },
+    "Поиск и Ника": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search and Nika"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar y Nika"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索和 Nika"
+          }
+        }
+      }
+    },
+    "Лупа найдёт любую функцию, комнату и файл. Шар рядом — Ника: коснитесь и скажите, что сделать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The magnifier finds any feature, room or file. The ball next to it is Nika: tap it and say what to do."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lupa encuentra cualquier función, habitación o archivo. La esfera de al lado es Nika: tócala y di qué hacer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大镜可查找任何功能、房间和文件。旁边的小球是 Nika：点一下，说出要做的事。"
+          }
+        }
+      }
+    },
+    "Сроки задач": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task deadlines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechas de tareas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务期限"
+          }
+        }
+      }
+    },
+    "Готово: рендер, смета, макет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready: render, estimate, model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: render, presupuesto, maqueta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成：渲染、预算、模型"
+          }
+        }
+      }
+    },
+    "накануне срока, в 9:00": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the day before, at 9:00"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el día anterior, a las 9:00"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到期前一天 9:00"
+          }
+        }
+      }
+    },
+    "в час, который вы выбрали в списке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at the time you set in the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a la hora que elegiste en la lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在您为清单设定的时间"
+          }
+        }
+      }
+    },
+    "когда ИИ закончил, а приложение свёрнуто": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "when the AI is done and the app is in the background"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuando la IA termina y la app está en segundo plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 完成而应用在后台时"
+          }
+        }
+      }
+    },
+    "Акты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收文件"
+          }
+        }
+      }
+    },
+    "Без названия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin nombre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名"
+          }
+        }
+      }
+    },
+    "Архив приложения %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ archive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo de %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 归档"
+          }
+        }
+      }
+    },
+    "«Объекты» — копии ваших объектов (%lld). Откройте файл на iPhone, где есть приложение, — объект вернётся с комнатами, сметой, задачами и фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Projects” holds copies of your projects (%lld). Open a file on an iPhone with the app, and the project comes back with its rooms, estimate, tasks and photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Proyectos» contiene copias de tus proyectos (%lld). Abre un archivo en un iPhone con la app y el proyecto volverá con sus habitaciones, presupuesto, tareas y fotos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“项目”文件夹中是您的项目副本（%lld 个）。在装有本应用的 iPhone 上打开文件，项目会连同房间、预算、任务和照片一起恢复。"
+          }
+        }
+      }
+    },
+    "«Фото», «Видео», «Рендеры» и «Прогулки» — обычные файлы, они открываются на любом компьютере. «Остальное» — служебные файлы приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Photo”, “Videos”, “Renders” and “Walkthroughs” hold ordinary files that open on any computer. “Other” holds the app's own files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Foto», «Vídeos», «Renders» y «Recorridos» contienen archivos normales que se abren en cualquier computadora. «Resto» contiene archivos internos de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“照片”、“视频”、“渲染图”和“漫游”中是普通文件，可在任何电脑上打开。“其他”是应用的内部文件。"
+          }
+        }
+      }
+    },
+    "Прочтите": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read me"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Léeme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请阅读"
+          }
+        }
+      }
+    },
+    "Как всё устроено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it all works"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo funciona todo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整体介绍"
+          }
+        }
+      }
+    },
+    "Ремонт и стройка в одном месте: обмер камерой, дизайн, смета, закупка и работы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovation and construction in one place: camera measuring, design, estimate, procurement and work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma y construcción en un solo lugar: medición con cámara, diseño, presupuesto, compras y obra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修与建造一站完成：相机测量、设计、预算、采购和施工。"
+          }
+        }
+      }
+    },
+    "Кредит — не заём: это монета, которой платят только за работу ИИ. Калькуляторы, скан и рулетка — бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits aren't a loan: they're coins you use to pay only for the AI's work. Calculators, scanning and the tape measure are free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un crédito no es un préstamo: es una moneda con la que solo se paga el trabajo de la IA. Las calculadoras, el escaneo y la cinta métrica son gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不是贷款，而是只用来支付 AI 服务的代币。计算器、扫描和卷尺免费。"
+          }
+        }
+      }
+    },
+    "Ника ответит сразу. Не помогло — напишите оператору: ответ придёт сюда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika answers right away. Didn't help? Message an operator and the reply will arrive here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika responde al momento. ¿No sirvió? Escribe a un operador: la respuesta llegará aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 会立即回答。没有帮助？给客服留言，回复会显示在这里。"
+          }
+        }
+      }
+    },
+    "Цена работы видна до запуска — на самой кнопке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You see the price before you start — right on the button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio se ve antes de empezar, en el propio botón."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前即可在按钮上看到价格。"
+          }
+        }
+      }
+    },
+    "ИИ не справился — кредиты возвращаются сами. Вышло дешевле — вернём разницу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically. If it costs less, we return the difference."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos vuelven solos. Si cuesta menos, devolvemos la diferencia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 AI 未完成，积分会自动退回。如果实际更便宜，差额会退回。"
+          }
+        }
+      }
+    },
+    "Пополнить — на этом экране, через App Store. Купленные кредиты не сгорают.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top up on this screen through the App Store. Credits you buy don't expire."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recarga en esta pantalla a través del App Store. Los créditos comprados no caducan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此页面通过 App Store 充值。已购积分不会过期。"
+          }
+        }
+      }
+    },
+    "Спросите своими словами — ответ сразу, днём и ночью.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask in your own words — you get an answer right away, day or night."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta con tus palabras: la respuesta llega al momento, de día y de noche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用您自己的话提问，昼夜随时即时回答。"
+          }
+        }
+      }
+    },
+    "Ниже — видеоуроки, инструкции и частые вопросы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below are video lessons, guides and common questions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo hay videotutoriales, instrucciones y preguntas frecuentes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方是视频教程、说明和常见问题。"
+          }
+        }
+      }
+    },
+    "«Написать оператору» — вопрос и переписка уйдут вместе, можно приложить снимок экрана. Ответ придёт сюда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Message an operator” sends your question with the chat, and you can attach a screenshot. The reply arrives here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Escribir a un operador» envía tu pregunta con la conversación y puedes adjuntar una captura. La respuesta llega aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“给客服留言”会把问题和对话一并发送，还可附上截图。回复会显示在这里。"
+          }
+        }
+      }
+    },
+    "Функция сломалась по нашей вине — вернём кредиты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a feature broke on our side, we'll return your credits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si una función falló por nuestra culpa, devolvemos los créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如因我们的原因导致功能出错，我们会退回积分。"
+          }
+        }
+      }
+    },
+    "Открыть ещё раз — кнопка «Как работает» вверху экрана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it again with the “How it works” button at the top of the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ábrelo de nuevo con el botón «Cómo funciona» en la parte superior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次打开：点击屏幕顶部的“使用说明”按钮"
+          }
+        }
+      }
+    },
+    "Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Six short tips, under a minute. You can start them later from Help or by asking Nika."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seis consejos cortos, menos de un minuto. Puedes verlos después en Ayuda o pedírselo a Nika."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "六条简短提示，不到一分钟。之后可在“帮助”中打开，或让 Nika 打开。"
+          }
+        }
+      }
+    },
+    "ответим за 2 часа, 9:00–21:00 по Москве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "we reply within 2 hours, 9 a.m.–9 p.m. Moscow time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "respondemos en 2 horas, de 9:00 a 21:00, hora de Moscú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 小时内回复，莫斯科时间 9:00–21:00"
+          }
+        }
+      }
+    },
+    "Для скана нужен iPhone Pro. На любом другом — «Обвести пол камерой» или «По размерам»: тоже бесплатно, и план выйдет такой же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning needs an iPhone Pro. On any other iPhone use “Trace the floor with the camera” or “By dimensions”: also free, and you get the same plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo necesita un iPhone Pro. En cualquier otro usa «Marcar el piso con la cámara» o «Por medidas»: también es gratis y el plano sale igual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描需要 iPhone Pro。其他机型请用“用相机描出地面”或“按尺寸”：同样免费，得到的平面图也一样。"
+          }
+        }
+      }
+    },
+    "Списались кредиты, а результата нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits were charged but there's no result"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cobraron créditos, pero no hay resultado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扣了积分却没有结果"
+          }
+        }
+      }
+    },
+    "ИИ не справился — кредиты возвращаются сами, обычно сразу. В списке видно, что вернулось. Не вернулись — напишите оператору.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically, usually right away. The list shows what was returned. If something is missing, message an operator."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos vuelven solos, normalmente al momento. En la lista se ve lo devuelto. Si falta algo, escribe a un operador."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 AI 未完成，积分会自动退回，通常立即到账。清单中可查看退回情况。如未退回，请给客服留言。"
+          }
+        }
+      }
+    },
+    "Скан, рулетка, калькуляторы, чертежи и сметы по ценам города — бесплатно. Кредиты — только за работу ИИ, цена видна до запуска.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning, the tape measure, calculators, drawings and estimates at your city's prices are free. Credits pay only for the AI's work, and you see the price before you start."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo, la cinta métrica, las calculadoras, los planos y los presupuestos con precios de tu ciudad son gratis. Los créditos pagan solo el trabajo de la IA y el precio se ve antes de empezar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、卷尺、计算器、图纸和按城市价格编制的预算均免费。积分只用于 AI 服务，开始前即可看到价格。"
+          }
+        }
+      }
+    },
+    "Кредиты и цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créditos y precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分与价格"
+          }
+        }
+      }
+    },
+    "Как дать доступ мастеру или семье?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How do I share with a contractor or family?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo doy acceso al contratista o a la familia?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何让工人或家人访问？"
+          }
+        }
+      }
+    },
+    "Отправьте код объекта: по нему откроются план, смета и работы. Правки видны всем, закрыть доступ можно в любой момент.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send the project code: it opens the plan, estimate and work. Everyone sees the changes, and you can turn access off at any time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía el código del proyecto: abre el plano, el presupuesto y la obra. Todos ven los cambios y puedes cerrar el acceso cuando quieras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送项目代码：对方即可打开平面图、预算和施工。所有人都能看到修改，您可随时关闭访问。"
+          }
+        }
+      }
+    },
+    "Открыть доступ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar acceso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开放访问"
+          }
+        }
+      }
+    },
+    "Смета и закупка считаются по ценам вашего города. Сменили город — пересчитаются сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate and procurement use your city's prices. Change the city and they recalculate on their own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto y las compras usan los precios de tu ciudad. Si cambias de ciudad, se recalculan solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算和采购按您所在城市的价格计算。更换城市后会自动重新计算。"
+          }
+        }
+      }
+    },
+    "В настройках Ники. Ответы останутся на экране, без звука.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Nika's settings. Answers stay on the screen, without sound."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En los ajustes de Nika. Las respuestas seguirán en pantalla, sin sonido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Nika 的设置中关闭。回答仍会显示在屏幕上，但没有声音。"
+          }
+        }
+      }
+    },
+    "Настройки Ники": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika's settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de Nika"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 设置"
+          }
+        }
+      }
+    },
+    "Не приходят уведомления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications don't arrive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No llegan las notificaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收不到通知"
+          }
+        }
+      }
+    },
+    "Проверьте, что они разрешены на iPhone и что нужный вид включён.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that they're allowed on your iPhone and that the type you need is on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que estén permitidas en el iPhone y que el tipo que necesitas esté activado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查 iPhone 是否允许通知，以及所需类型是否已开启。"
+          }
+        }
+      }
+    },
+    "Где хранятся мои объекты?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where are my projects stored?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dónde se guardan mis proyectos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的项目保存在哪里？"
+          }
+        }
+      }
+    },
+    "На этом iPhone и в его копии iCloud. Объект по коду видят только те, кому вы его дали.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone and in its iCloud backup. Only the people you gave the code to can see a shared project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este iPhone y en su copia de iCloud. Un proyecto compartido solo lo ven quienes tienen el código que les diste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在这台 iPhone 及其 iCloud 备份中。共享项目只有您给过代码的人能看到。"
+          }
+        }
+      }
+    },
+    "У квартиры за окнами — вид с вашего этажа. У дома — участок, фасад, кровля и макет снаружи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An apartment gets the view from your floor outside the windows. A house gets a plot, facade, roof and an exterior model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un departamento, tras las ventanas se ve la vista desde tu piso. En una casa hay parcela, fachada, tejado y maqueta exterior."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓窗外是您所在楼层的景色；独栋房屋则有地块、外立面、屋顶和外观模型。"
+          }
+        }
+      }
+    },
+    "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать его можно в «Данные и аккаунт», строка «Согласие на ИИ».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consent to send data to AI services is needed: nothing was sent and no credits were charged. You can give it in “Data and account”, under “AI consent”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesita tu consentimiento para enviar datos a los servicios de IA: no se envió nada ni se cobraron créditos. Puedes darlo en «Datos y cuenta», en «Consentimiento para la IA»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要您同意向 AI 服务传输数据：请求未发送，也未扣积分。可在“数据与账户”的“AI 使用同意”中授权。"
+          }
+        }
+      }
+    },
+    "Согласие на ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentimiento para la IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 使用同意"
           }
         }
       }

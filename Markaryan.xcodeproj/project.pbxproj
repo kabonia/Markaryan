@@ -438,6 +438,9 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C120335094A382021D24D02E /* Markaryan/Core/AccountData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C220335094A382021D24D02E /* Markaryan/Core/AccountData.swift */; };
+		C1B9AA3FE2DCAB5C81EFB5BE /* Markaryan/Core/AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B9AA3FE2DCAB5C81EFB5BE /* Markaryan/Core/AccountArchive.swift */; };
+		C1FFAAA9E197875DA8D5AAF0 /* Markaryan/Core/NotifyPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FFAAA9E197875DA8D5AAF0 /* Markaryan/Core/NotifyPrefs.swift */; };
 		C1D15AE12A117F0B7FF3C894 /* Markaryan/Core/NikaPayGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D15AE12A117F0B7FF3C894 /* Markaryan/Core/NikaPayGate.swift */; };
 		C1683AA5F5FBE85E6772CBCD /* Markaryan/Core/NikaPay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2683AA5F5FBE85E6772CBCD /* Markaryan/Core/NikaPay.swift */; };
 		C1A8A33C92419CBF7A11E267 /* Markaryan/Core/CreditOffers.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A8A33C92419CBF7A11E267 /* Markaryan/Core/CreditOffers.swift */; };
@@ -819,6 +822,9 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C220335094A382021D24D02E /* Markaryan/Core/AccountData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AccountData.swift; sourceTree = "<group>"; };
+		C2B9AA3FE2DCAB5C81EFB5BE /* Markaryan/Core/AccountArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AccountArchive.swift; sourceTree = "<group>"; };
+		C2FFAAA9E197875DA8D5AAF0 /* Markaryan/Core/NotifyPrefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NotifyPrefs.swift; sourceTree = "<group>"; };
 		C2D15AE12A117F0B7FF3C894 /* Markaryan/Core/NikaPayGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaPayGate.swift; sourceTree = "<group>"; };
 		C2683AA5F5FBE85E6772CBCD /* Markaryan/Core/NikaPay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaPay.swift; sourceTree = "<group>"; };
 		C2A8A33C92419CBF7A11E267 /* Markaryan/Core/CreditOffers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CreditOffers.swift; sourceTree = "<group>"; };
@@ -1284,6 +1290,9 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C220335094A382021D24D02E /* Markaryan/Core/AccountData.swift */,
+				C2B9AA3FE2DCAB5C81EFB5BE /* Markaryan/Core/AccountArchive.swift */,
+				C2FFAAA9E197875DA8D5AAF0 /* Markaryan/Core/NotifyPrefs.swift */,
 				C2D15AE12A117F0B7FF3C894 /* Markaryan/Core/NikaPayGate.swift */,
 				C2683AA5F5FBE85E6772CBCD /* Markaryan/Core/NikaPay.swift */,
 				C2A8A33C92419CBF7A11E267 /* Markaryan/Core/CreditOffers.swift */,
@@ -2116,6 +2125,9 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C120335094A382021D24D02E /* Markaryan/Core/AccountData.swift in Sources */,
+				C1B9AA3FE2DCAB5C81EFB5BE /* Markaryan/Core/AccountArchive.swift in Sources */,
+				C1FFAAA9E197875DA8D5AAF0 /* Markaryan/Core/NotifyPrefs.swift in Sources */,
 				C1D15AE12A117F0B7FF3C894 /* Markaryan/Core/NikaPayGate.swift in Sources */,
 				C1683AA5F5FBE85E6772CBCD /* Markaryan/Core/NikaPay.swift in Sources */,
 				C1A8A33C92419CBF7A11E267 /* Markaryan/Core/CreditOffers.swift in Sources */,
