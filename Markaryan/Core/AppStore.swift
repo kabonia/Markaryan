@@ -539,8 +539,8 @@ extension SmetaProBackup {
         if id == activeProjectID {
             if let next = objects.first(where: { $0.id != id }) { selectProject(next.id) } else { workWithoutObject() }
         }
-        RoomRenderJobs.shared.stop(in: target.floorPlans)
         DataDeletionCenter.purge(target, store: self)
+        RoomRenderJobs.shared.stop(in: target.floorPlans)
         projectWorkspaces.removeAll { $0.id == id }
         // Напоминания об оплате и доставке удалённого объекта больше не приходят.
         PaymentReminders.sync(object: id, name: "", stages: [], amounts: [])
@@ -1711,6 +1711,7 @@ extension SmetaProBackup {
     /// Записать уже существующий план ровно таким там, где он лежит, — не добавляя его в открытый объект. Для тех, кто взял
     /// его из хранилища и сразу возвращает. Съёмка, которая стала прежней комнатой, дописывается в неё.
     func updatePlanInAnyObject(_ plan: FloorPlan) {
+        if absorbRetake(plan) { return }
         if let index = floorPlans.firstIndex(where: { $0.id == plan.id }) { floorPlans[index] = plan; return }
         for index in projectWorkspaces.indices where projectWorkspaces[index].id != activeProjectID {
             guard let at = projectWorkspaces[index].floorPlans.firstIndex(where: { $0.id == plan.id }) else { continue }
@@ -1720,10 +1721,14 @@ extension SmetaProBackup {
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
             return
         }
-        guard var retake = retakes[plan.id], let room = storedPlan(retake.room) else { return }
-        let merged = retake.absorb(plan, into: room)
-        retakes[plan.id] = retake
+    }
+
+    private func absorbRetake(_ scan: FloorPlan) -> Bool {
+        guard storedPlan(scan.id) == nil, var retake = retakes[scan.id], let room = storedPlan(retake.room) else { return false }
+        let merged = retake.absorb(scan, into: room)
+        retakes[scan.id] = retake
         updatePlanInAnyObject(merged)
+        return true
     }
 
     /// Готовый вариант дизайна — в свою комнату, даже если открыт другой объект или комнату туда перенесли; он сразу
@@ -1769,8 +1774,8 @@ extension SmetaProBackup {
     /// Оплаченное — в «Оплаченные» (DataDeletionCenter.purge(plan:)).
     func deletePlan(_ plan: FloorPlan) {
         RoomRenderJobs.shared.stop(in: [plan])
-        DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
         DataDeletionCenter.purgeWalks(ofOtherVariants: plan, projectName: objectName(activeProjectID))
+        DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
         floorPlans.removeAll { $0.id == plan.id }
         // Работы комнаты (расчёт материалов) уходят вместе с ней.
         if let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }),

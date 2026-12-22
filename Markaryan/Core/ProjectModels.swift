@@ -610,7 +610,8 @@ extension ProjectWorkspace {
     /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «design:<id>» (вариант дизайна), «passport»…
     enum SyncKey {
         static let task = "task:", budget = "budget:", diary = "diary:", milestone = "milestone:", plan = "plan:"
-        static let check = "check:", team = "team:", works = "works:", design = "design:"
+        static let check = "check:", team = "team:", works = "works:"
+        static let design = "design:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
         static let payments = "payments", worksBook = "worksBook", moneyBook = "moneyBook"
     }
@@ -632,6 +633,15 @@ extension ProjectWorkspace {
         var all = (deletedIDs ?? [:]).filter { now.timeIntervalSince($0.value) < Self.tombstoneLifetime }
         all[key] = now
         deletedIDs = all
+    }
+
+    /// Комнату изменили. Удалённый вариант дизайна получает надгробие — иначе слияние вернуло бы его из комнаты соавтора, —
+    /// а вернувшийся («Отменить») снова живой.
+    mutating func recordPlan(from before: FloorPlan?, to plan: FloorPlan, at now: Date = Date()) {
+        touch(SyncKey.plan + plan.id.uuidString, at: now)
+        let left = Set(plan.proposals.map(\.id))
+        for id in left where deletedIDs?[SyncKey.design + id.uuidString] != nil { touch(SyncKey.design + id.uuidString, at: now) }
+        for proposal in before?.proposals ?? [] where !left.contains(proposal.id) { bury(SyncKey.design + proposal.id.uuidString, at: now) }
     }
 
     /// Список до и после правки: новые и изменённые позиции — отметка, пропавшие — надгробие.
@@ -685,15 +695,6 @@ extension ProjectWorkspace {
             bury(SyncKey.plan + id.uuidString, at: now)
             if roomWorks?[id.uuidString] != nil { roomWorks?[id.uuidString] = nil }
         }
-    }
-
-    /// Комнату изменили. Удалённый вариант дизайна получает надгробие — иначе слияние вернуло бы его из комнаты соавтора, —
-    /// а вернувшийся («Отменить») снова живой.
-    mutating func recordPlan(from before: FloorPlan?, to plan: FloorPlan, at now: Date = Date()) {
-        touch(SyncKey.plan + plan.id.uuidString, at: now)
-        let left = Set(plan.proposals.map(\.id))
-        for id in left where deletedIDs?[SyncKey.design + id.uuidString] != nil { touch(SyncKey.design + id.uuidString, at: now) }
-        for proposal in before?.proposals ?? [] where !left.contains(proposal.id) { bury(SyncKey.design + proposal.id.uuidString, at: now) }
     }
 
     /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).
