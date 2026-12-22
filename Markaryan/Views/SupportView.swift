@@ -258,7 +258,7 @@ struct SupportAssistantChat: View {
                 Button { showTickets = true } label: { Label("Мои обращения", systemImage: "tray.full") }
             }
             if !helper.messages.isEmpty {
-                Button(role: .destructive) { helper.stopSpeaking(); helper.messages.removeAll() } label: {
+                Button(role: .destructive) { helper.clearMessages() } label: {
                     Label("Очистить переписку", systemImage: "trash")
                 }
                 .disabled(helper.isThinking)

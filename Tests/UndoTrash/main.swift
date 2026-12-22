@@ -67,6 +67,13 @@ check(exists("PhotoScans/\(model)/model.usdz") && exists("PhotoScans/\(model)/Im
 UndoTrash.finish(UndoTrash.put(DeletionTarget(kind: .photoScan, key: model, title: "Куча песка"))!.id)
 check(PaidArchive.list().first { $0.kind == "photo3d" }?.files == ["model.usdz"], "only the model is archived")
 
+// Экран посмотрел на папку удалённой записи — хранилище создало её пустой: это не «место занято».
+let tile = UUID().uuidString
+touch("PhotoScans/\(tile)/model.usdz", "модель")
+let glanced = UndoTrash.put(DeletionTarget(kind: .photoScan, key: tile, title: "Кресло"))!
+try? fm.createDirectory(at: base.appendingPathComponent("PhotoScans/\(tile)"), withIntermediateDirectories: true)
+check(UndoTrash.restore(glanced.id) && text("PhotoScans/\(tile)/model.usdz") == "модель", "an empty folder made meanwhile is not an obstacle")
+
 // Прогулка: кадры по порядку из двух папок, служебное не попадает.
 for i in [0, 1, 2, 10] { touch("PhotoTours/w1/\(i).jpg", "\(i)") }
 touch("PhotoTours/w1/meta.json")

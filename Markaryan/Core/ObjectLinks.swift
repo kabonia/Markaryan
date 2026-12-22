@@ -70,6 +70,20 @@ import SwiftUI
         save()
     }
 
+    /// Снять связь и запомнить её для «Отменить»: `putBack` вернёт на то же место, с той же датой.
+    func take(_ kind: Kind, id: String) -> (link: Link, index: Int)? {
+        guard let index = links.firstIndex(where: { $0.kind == kind.rawValue && $0.itemID == id }) else { return nil }
+        let link = links[index]
+        unlink(kind, id: id)
+        return (link, index)
+    }
+
+    func putBack(_ taken: (link: Link, index: Int)?) {
+        guard let taken else { return }
+        links.putBack(taken.link, at: taken.index)
+        save()
+    }
+
     func items(in object: UUID, kind: Kind) -> [Link] { links.filter { $0.object == object && $0.kind == kind.rawValue } }
     func count(in object: UUID) -> Int { links.filter { $0.object == object }.count }
 

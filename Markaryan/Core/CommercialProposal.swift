@@ -285,11 +285,17 @@ final class ProposalHistoryStore: ObservableObject {
         records = list
     }
 
-    func remove(atOffsets offsets: IndexSet) {
-        var list = records
-        for index in offsets where list.indices.contains(index) { if let url = list[index].pdfURL { try? FileManager.default.removeItem(at: url) } }
-        list.remove(atOffsets: offsets)
-        records = list
+    /// Убрать из журнала с «Отменить»: запись и копия её PDF вернутся на место.
+    @MainActor func remove(atOffsets offsets: IndexSet) {
+        let gone = offsets.filter(records.indices.contains).map { (index: $0, record: records[$0]) }
+        guard !gone.isEmpty else { return }
+        let files = UndoTrash.put(files: gone.compactMap { $0.record.pdfURL })
+        records = records.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        UndoCenter.shared.deleted(.proposal, files: [files]) { [self] in
+            var list = records
+            for item in gone { list.putBack(item.record, at: item.index) }
+            records = list
+        }
     }
 }
 

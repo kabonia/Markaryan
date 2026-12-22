@@ -138,6 +138,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         defer { QAPerf.mark("delegate_launch_done") }
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
+        // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
+        DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
         // Оформление «День»/«Вечер» (Views/AppChrome.swift): новые окна сразу в выбранной теме.
         MainActor.assumeIsolated { UIWindow.appearance().overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle }
         // Откуда сборка (Xcode / TestFlight / App Store) — точно по StoreKit, один раз за запуск; до ответа — по признакам сборки.

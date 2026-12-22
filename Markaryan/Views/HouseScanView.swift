@@ -429,8 +429,7 @@ private struct HouseScanWalkView: View {
                 .padding(14).softCard(radius: 20)
                 .contextMenu {
                     Button(role: .destructive) {
-                        try? FileManager.default.removeItem(at: item.folder)
-                        pending = HouseScanStore.pending()
+                        UndoCenter.shared.deleteHouseWalk(item) { pending = HouseScanStore.pending() }
                     } label: { Label("Удалить скан с iPhone", systemImage: "trash") }
                 }
             }

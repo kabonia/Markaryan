@@ -525,6 +525,30 @@ final class DocEstimateCenter: ObservableObject {
         persist()
     }
 
+    /// Удалить смету из списка с «Отменить»: результат, её настройки (закупка, договор, поставки) и место в списке вернутся
+    /// как были. Время вышло — оплаченный результат уходит в «Оплаченные».
+    func deleteWithUndo(_ id: String) {
+        let done = saved.firstIndex { $0.id == id }.map { (index: $0, item: saved[$0]) }
+        let job = running.firstIndex { $0.id == id }.map { (index: $0, item: running[$0]) }
+        guard done != nil || job != nil else { return }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let settings = SmetaWorkspaceStore.url(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
+        let files = UndoTrash.put(DeletionTarget(kind: .docEstimate, key: id, title: done?.item.title ?? job?.item.title ?? "Смета"), extra: [settings])
+        saved.removeAll { $0.id == id }
+        running.removeAll { $0.id == id }
+        persist()
+        // Плашка «Смета готова · Открыть смету» вела бы в пустоту.
+        TaskCenter.shared.dismiss("smeta-\(id)")
+        UndoCenter.shared.deleted(.estimate, note: done == nil ? nil : DeletedRecord.keptPaid, files: [files]) { [self] in
+            if let done { saved.putBack(done.item, at: done.index) }
+            if let job {
+                running.putBack(job.item, at: job.index)
+                if job.item.error == nil { follow(id) }
+            }
+            persist()
+        }
+    }
+
     /// Sends everything to the server and starts following the job (old way: the price — by sheets, charged at once).
     func start(title: String, city: String, text: String, docs: [DocAttachment], options: DocEstimateResult.Options) async throws -> String {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }

@@ -31,7 +31,7 @@ struct AppToast: Identifiable, Equatable, Sendable {
     var id = UUID()
     var kind: Kind
     /// Тексты уже переведены; кнопка — русский ключ, nil — без кнопки.
-    var message: String
+    var text: String
     /// Вторая фраза: «Осталась в «Оплаченных»».
     var note: String?
     var button: String?
@@ -39,14 +39,14 @@ struct AppToast: Identifiable, Equatable, Sendable {
     var count = 1
 
     /// Одной строкой: для плашки в одну строку и для озвучивания.
-    var line: String { [message, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
+    var message: String { [text, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
 
     /// Новая плашка поверх прежней: удаления подряд складываются (`many` — «Удалено: 3»), всё остальное заменяет.
     static func next(after old: AppToast?, _ new: AppToast, many: (Int) -> String) -> (toast: AppToast, merged: Bool) {
         guard let old, old.kind == .deleted, new.kind == .deleted else { return (new, false) }
         var toast = new
         toast.count = old.count + new.count
-        toast.message = many(toast.count)
+        toast.text = many(toast.count)
         // «Осталась в «Оплаченных»» — про одну запись; у нескольких разных не пишем.
         toast.note = nil
         return (toast, true)

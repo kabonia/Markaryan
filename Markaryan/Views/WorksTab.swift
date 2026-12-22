@@ -684,8 +684,7 @@ struct WorkItemEditor: View {
                 if !isNew {
                     Section {
                         Button("Удалить из графика", role: .destructive) {
-                            let id = item.id
-                            store.updateWorks { $0.schedule.removeAll { $0.id == id } }
+                            store.deleteWorkItem(item.id)
                             dismiss()
                         }
                     }

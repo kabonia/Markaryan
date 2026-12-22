@@ -805,55 +805,7 @@ private struct AssistantPresentations: ViewModifier {
     }
 }
 
-// MARK: - «Отменить»: последнее действие можно вернуть
-
-/// Тост «Отменить» у нижнего края: одно последнее действие (удаление, быстрая отметка, копия объекта). 5 секунд,
-/// с VoiceOver — 10: тост объявляется голосом, и до кнопки нужно дойти. Новое действие заменяет прежний тост.
-@MainActor final class UndoCenter: ObservableObject {
-    static let shared = UndoCenter()
-
-    struct Item: Identifiable, Equatable {
-        let id = UUID()
-        let message: String
-        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
-    }
-
-    @Published private(set) var current: Item?
-    private var undoAction: (() -> Void)?
-    private var timer: Task<Void, Never>?
-
-    /// Показать тост; `undo` выполнится, если человек нажмёт «Отменить» до того, как тост уйдёт.
-    func offer(_ message: String, undo: @escaping () -> Void) {
-        timer?.cancel()
-        let item = Item(message: message)
-        undoAction = undo
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = item }
-        UIAccessibility.post(notification: .announcement, argument: message.tr + ". " + "Можно отменить".tr)
-        let seconds: Double = UIAccessibility.isVoiceOverRunning ? 10 : 5
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            self?.dismiss(item.id)
-        }
-    }
-
-    /// «Отменить»: вернуть последнее действие и убрать тост.
-    func undoCurrent() {
-        guard current != nil, let action = undoAction else { return }
-        timer?.cancel()
-        undoAction = nil
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
-        Haptics.tap()
-        action()
-    }
-
-    /// Убрать тост (время вышло или смахнули вниз); действие остаётся в силе.
-    func dismiss(_ id: UUID? = nil) {
-        guard let shown = current, id == nil || shown.id == id else { return }
-        undoAction = nil
-        withAnimation(.easeOut(duration: 0.25)) { current = nil }
-    }
-}
+// MARK: - «Отменить»: последнее действие можно вернуть (правила и сам центр — Core/UndoCenter.swift)
 
 /// Тост «Отменить» над плавающей панелью вкладок (на широком экране — над системной полосой).
 private struct UndoToast: View {

@@ -1124,6 +1124,24 @@ extension SmetaProBackup {
         scheduleStamps()
     }
 
+    /// «Работы» и чеки объекта по номеру, открыт он или нет: «Отменить» возвращает запись в её объект, даже если человек
+    /// уже открыл другой.
+    func updateBooks(of id: UUID, _ change: (inout ObjectWorks, inout ObjectMoney) -> Void) {
+        guard let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        let old = projectWorkspaces[index]
+        var works = old.works ?? ObjectWorks(), money = old.money ?? ObjectMoney()
+        change(&works, &money)
+        var next = old
+        next.works = works.isEmpty ? nil : works
+        next.money = money.isEmpty ? nil : money
+        guard next.works != old.works || next.money != old.money else { return }
+        // Правки открытого объекта отмечает flushStamps; закрытому отметка нужна сразу — иначе соавтор вернёт прежнее.
+        if id != activeProjectID { next.recordChanges(from: old, plansChanged: false) }
+        projectWorkspaces[index] = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if id == activeProjectID { scheduleStamps() }
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.

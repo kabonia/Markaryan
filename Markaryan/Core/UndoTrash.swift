@@ -95,9 +95,9 @@ enum UndoTrash {
         var back = 0
         for item in entry.files {
             let source = location(item, in: id), home = original(item)
-            guard fm.fileExists(atPath: source.path), !fm.fileExists(atPath: home.path) else { continue }
+            guard fm.fileExists(atPath: source.path) else { continue }
             try? fm.createDirectory(at: home.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if (try? fm.moveItem(at: source, to: home)) != nil { back += 1 }
+            if moveBack(source, to: home) { back += 1 }
         }
         if back > 0, let kind = entry.kind, let owner = entry.owner {
             DataLedger.record(kind, key: entry.key, project: owner, at: entry.madeAt ?? entry.at)
@@ -105,6 +105,23 @@ enum UndoTrash {
         // Что вернуть не удалось (место занято) — не теряем: оплаченное уходит в «Оплаченные».
         finish(id)
         return back > 0
+    }
+
+    /// На своё место. Хранилища создают папку записи, стоит на неё посмотреть, — такая пустая папка не «занятое место»:
+    /// возвращаем в неё то, чего в ней нет.
+    private static func moveBack(_ source: URL, to home: URL) -> Bool {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: home.path, isDirectory: &isDir) else { return (try? fm.moveItem(at: source, to: home)) != nil }
+        var fromDir: ObjCBool = false
+        guard isDir.boolValue, fm.fileExists(atPath: source.path, isDirectory: &fromDir), fromDir.boolValue else { return false }
+        var moved = false
+        for name in (try? fm.contentsOfDirectory(atPath: source.path)) ?? [] {
+            let target = home.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: target.path) else { continue }
+            if (try? fm.moveItem(at: source.appendingPathComponent(name), to: target)) != nil { moved = true }
+        }
+        return moved
     }
 
     // MARK: Закончить

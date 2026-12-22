@@ -304,7 +304,7 @@ struct PhotoCountView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !session.parts.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { Button("Сбросить") { session.reset() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Сбросить") { UndoCenter.shared.resetCount(session) } }
             }
         }
         .fullScreenCover(isPresented: $showLiveCamera) { LiveCountCameraView(session: session) }
@@ -417,7 +417,7 @@ struct PhotoCountView: View {
                 // Подписанные кнопки вместо безымянных значков.
                 MaketToolButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !part.history.isEmpty, tone: .page) { session.undo() }
                 MaketToolButton(symbol: "arrow.clockwise", title: "Заново", enabled: part.status != .counting, tone: .page) { session.retry(part.id, store: store) }
-                MaketToolButton(symbol: "trash", title: "Удалить", tone: .page) { withAnimation(.snappy) { session.remove(part.id) } }
+                MaketToolButton(symbol: "trash", title: "Удалить", tone: .page) { withAnimation(.snappy) { UndoCenter.shared.deleteCount(part.id, in: session) } }
             }
             MarkedPhoto(image: part.image, points: part.points) { location in session.tap(at: location) }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

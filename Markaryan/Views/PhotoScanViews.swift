@@ -149,7 +149,7 @@ struct PhotoScanHubView: View {
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
                                 .contextMenu {
-                                    Button(role: .destructive) { PhotoScanStore.delete(item.id); withAnimation { items = PhotoScanStore.list() } } label: { Label("Удалить", systemImage: "trash") }
+                                    Button(role: .destructive) { UndoCenter.shared.deleteModel(item) { withAnimation { items = PhotoScanStore.list() } } } label: { Label("Удалить", systemImage: "trash") }
                                 }
                         }
                     }

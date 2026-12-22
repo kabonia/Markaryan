@@ -108,7 +108,7 @@ check(tasks.isEmpty, "close all")
 
 // MARK: Плашка «Удалено · Отменить»
 
-func toast(_ kind: AppToast.Kind, _ text: String, note: String? = nil) -> AppToast { AppToast(kind: kind, message: text, note: note, button: AppToast.undoTitle) }
+func toast(_ kind: AppToast.Kind, _ text: String, note: String? = nil) -> AppToast { AppToast(kind: kind, text: text, note: note, button: AppToast.undoTitle) }
 let many: (Int) -> String = { "Удалено: \($0)" }
 check(AppToast.seconds(voiceOver: false) == 10 && AppToast.seconds(voiceOver: true) >= 10, "ten seconds for everybody")
 let one = AppToast.next(after: nil, toast(.deleted, "Чек убран"), many: many)
@@ -120,8 +120,8 @@ check(two.toast.id != one.toast.id, "the merged toast lives its own ten seconds"
 check(!AppToast.next(after: two.toast, toast(.done, "Оплата отмечена"), many: many).merged, "an action replaces a deletion")
 check(!AppToast.next(after: toast(.done, "Оплата отмечена"), toast(.deleted, "Чек убран"), many: many).merged, "a deletion replaces an action")
 check(!AppToast.next(after: toast(.saved, "Сохранено"), toast(.saved, "Сохранено"), many: many).merged, "saved toasts do not add up")
-check(toast(.deleted, "Смета удалена", note: DeletedRecord.keptPaid).line == "Смета удалена. Осталась в «Оплаченных»", "one line with the note")
-check(toast(.deleted, "Чек убран").line == "Чек убран", "one line without a note")
+check(toast(.deleted, "Смета удалена", note: DeletedRecord.keptPaid).message == "Смета удалена. Осталась в «Оплаченных»", "one line with the note")
+check(toast(.deleted, "Чек убран").message == "Чек убран", "one line without a note")
 
 check(DeletedRecord.allCases.count == 14, "fourteen kinds of records")
 check(Set(DeletedRecord.allCases.map(\.message)).count == 14, "every kind has its own words")

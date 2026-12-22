@@ -133,6 +133,15 @@ struct HelperMessage: Identifiable {
         if let question { Task { await ask(question) } }
     }
 
+    /// «Очистить переписку» с «Отменить»: написанное за это время остаётся после прежнего.
+    func clearMessages() {
+        guard !messages.isEmpty else { return }
+        stopSpeaking()
+        let old = messages
+        messages = []
+        UndoCenter.shared.deleted(.chat) { [self] in messages = old + messages }
+    }
+
     // MARK: Questions
 
     private var systemPrompt: String {
