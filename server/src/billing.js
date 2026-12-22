@@ -1254,8 +1254,8 @@ export function history(installId, limit = 5) {
 export const KIND_TITLES = {
   helper: 'Вопросы Нике', assistant: 'Вопросы Нике', tts: 'Голос Ники', chat: 'Вопрос ИИ', vision: 'Разбор фото', material: 'Свой материал', priceEstimate: 'Цены материалов',
   imageEdit: 'Рендер', image: 'Картинка по описанию', json: 'Дизайн комнаты', smeta: 'Смета по документам',
-  houseRoof: 'Крыша по фото', houseScan: 'Макет дома снаружи', photo3d: '3D‑копия предмета', walk: 'Видеоролик прогулки',
-  enhance: 'Улучшение до 4K', finish: 'Примерка отделки',
+  houseRoof: 'Крыша по фото', houseScan: 'Дом снаружи', photo3d: 'Предмет в 3D', walk: 'Видеоролик прогулки',
+  enhance: 'Улучшение до 4K', finish: 'Примерить отделку',
 };
 /** Кадр по ключу задачи приложения: «live360:…» — панорама 360°, «walk:…» — кадр прогулки, «house:…» — кадр дома. */
 const SUBJECT_TITLES = { live360: 'Фото 360°', walk: 'Видеоролик прогулки', house: 'Дом в 360°' };
@@ -1265,7 +1265,7 @@ export const subjectOf = (ref) => {
   return SUBJECT_TITLES[prefix] ? prefix : undefined;
 };
 /**
- * Что это была за работа — тем же словом, что на кнопке (в приложении — AIWork, Core/AIPrices.swift). Разбор фото и ответы
+ * Что это была за работа — тем же словом, что на плитке и кнопке (в приложении — Core/AIWork.swift). Разбор фото и ответы
  * по схеме различаются по инструменту запроса и записываются при списании, кадры — по ключу задачи.
  */
 export const TOOL_FEATURES = {
@@ -1273,9 +1273,11 @@ export const TOOL_FEATURES = {
   room_size: 'roomSize', defects: 'defects',
 };
 const REF_FEATURES = { photodesign: 'photoDesign', facade: 'facade', live360: 'photo360', street360: 'photo360', walk: 'walkVideo', house: 'house360', house360: 'house360', housephotos: 'house360',
-  render: 'render', design: 'render' };
+  render: 'render', design: 'render',
+  // Сохранённые результаты приложения: поиск цен внутри проверки сметы идёт с ключом проверки — в истории это одна работа.
+  quote: 'quoteCheck', count: 'photoCount', sizes: 'roomSize', prices: 'materialPrices' };
 export const FEATURE_TITLES = {
-  planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Посчитать штуки по фото', receipt: 'Чек', quoteCheck: 'Проверить смету мастера',
+  planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Посчитать штуки', receipt: 'Снять чек', quoteCheck: 'Проверить смету мастера',
   roomSize: 'Размеры по фото', defects: 'Замечания по фото', photoDesign: 'Дизайн по фото', photo360: 'Фото 360°', walkVideo: 'Видеоролик прогулки',
   house360: 'Дом в 360°', render: 'Рендер', facade: 'Фасад дома', scanDetails: 'Детали комнаты по скану', photoQuestion: 'Вопрос с фото',
   materialPrices: 'Цены материалов',

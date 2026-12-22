@@ -140,7 +140,9 @@ test('история: платная работа называется тем ж
   const plan = row('json', { feature: billing.TOOL_FEATURES.floor_plan, ref: 'k1' });
   assert.deepEqual([plan.feature, plan.title], ['planPhoto', 'План по фото']);
   assert.equal(row('json', { feature: billing.TOOL_FEATURES.design_proposal }).title, 'Дизайн комнаты');
-  assert.equal(row('vision', { feature: billing.TOOL_FEATURES.receipt }).title, 'Чек');
+  assert.equal(row('vision', { feature: billing.TOOL_FEATURES.receipt }).title, 'Снять чек');
+  // Поиск цен внутри проверки сметы — та же работа; сам по себе — «Цены материалов».
+  assert.deepEqual(['quote:7f:1a', 'prices:7f:1a'].map((ref) => row('priceEstimate', { ref }).title), ['Проверить смету мастера', 'Цены материалов']);
   assert.equal(row('imageEdit', { ref: 'photodesign:ab:0' }).title, 'Дизайн по фото');
   assert.equal(row('imageEdit', { ref: 'render:x:1' }).title, 'Рендер');
   // Неизвестное слово в журнал не попадает; старые записи без пометки — по виду.
