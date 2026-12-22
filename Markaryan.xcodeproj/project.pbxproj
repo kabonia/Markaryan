@@ -111,7 +111,6 @@
 		0F193A2211228CF1396464EE /* Markaryan/DemoRenders/tile-draw.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */; };
 		C1061B89FECFB708CF888C9A /* Markaryan/DemoRenders/tile-design.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */; };
 		EA06A13A4EEE75FD37175046 /* Markaryan/DemoRenders/shelf-scan.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 5722D09C2955403C805E3477 /* Markaryan/DemoRenders/shelf-scan.mp4 */; };
-		E6F09441C732BB27B7ED85B0 /* Markaryan/DemoRenders/splash-room.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = B9DB6573141353CCC536C8CE /* Markaryan/DemoRenders/splash-room.mp4 */; };
 		332C810D64D3365DB2D9B6EB /* Markaryan/DemoRenders/shelf-ruler.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 18CAC5BA0F440A03EA730477 /* Markaryan/DemoRenders/shelf-ruler.mp4 */; };
 		5125A09873A2B3095EEFC902 /* Markaryan/DemoRenders/shelf-planfoto.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 1F5A979B620D0D448482E5F1 /* Markaryan/DemoRenders/shelf-planfoto.mp4 */; };
 		91B907DBB8E30EB5A26A087C /* Markaryan/DemoRenders/shelf-tour.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 5FFF278B6E3C3F7FBF263F76 /* Markaryan/DemoRenders/shelf-tour.mp4 */; };
@@ -438,6 +437,8 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */; };
+		A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */; };
 		C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */; };
 		C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */; };
 		C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */; };
@@ -812,6 +813,8 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SplashView.swift; sourceTree = "<group>"; };
+		A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FoldingRuler.swift; sourceTree = "<group>"; };
 		C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioSceneCatalog.swift; sourceTree = "<group>"; };
 		C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCatalogThumbs.swift; sourceTree = "<group>"; };
 		C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioRenderSheet.swift; sourceTree = "<group>"; };
@@ -905,7 +908,6 @@
 		0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-draw.mp4; sourceTree = "<group>"; };
 		228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/tile-design.mp4; sourceTree = "<group>"; };
 		5722D09C2955403C805E3477 /* Markaryan/DemoRenders/shelf-scan.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-scan.mp4; sourceTree = "<group>"; };
-		B9DB6573141353CCC536C8CE /* Markaryan/DemoRenders/splash-room.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/splash-room.mp4; sourceTree = "<group>"; };
 		18CAC5BA0F440A03EA730477 /* Markaryan/DemoRenders/shelf-ruler.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-ruler.mp4; sourceTree = "<group>"; };
 		1F5A979B620D0D448482E5F1 /* Markaryan/DemoRenders/shelf-planfoto.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-planfoto.mp4; sourceTree = "<group>"; };
 		5FFF278B6E3C3F7FBF263F76 /* Markaryan/DemoRenders/shelf-tour.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/shelf-tour.mp4; sourceTree = "<group>"; };
@@ -1270,6 +1272,8 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */,
+				A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */,
 				C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */,
 				C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */,
 				C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */,
@@ -1419,7 +1423,6 @@
 				0A14D5C7D27FF0AD7ADE7FA9 /* Markaryan/DemoRenders/tile-draw.mp4 */,
 				228184E00B8443DC5C0D0B4B /* Markaryan/DemoRenders/tile-design.mp4 */,
 				5722D09C2955403C805E3477 /* Markaryan/DemoRenders/shelf-scan.mp4 */,
-				B9DB6573141353CCC536C8CE /* Markaryan/DemoRenders/splash-room.mp4 */,
 				18CAC5BA0F440A03EA730477 /* Markaryan/DemoRenders/shelf-ruler.mp4 */,
 				1F5A979B620D0D448482E5F1 /* Markaryan/DemoRenders/shelf-planfoto.mp4 */,
 				5FFF278B6E3C3F7FBF263F76 /* Markaryan/DemoRenders/shelf-tour.mp4 */,
@@ -1666,7 +1669,6 @@
 				0F193A2211228CF1396464EE /* Markaryan/DemoRenders/tile-draw.mp4 in Resources */,
 				C1061B89FECFB708CF888C9A /* Markaryan/DemoRenders/tile-design.mp4 in Resources */,
 				EA06A13A4EEE75FD37175046 /* Markaryan/DemoRenders/shelf-scan.mp4 in Resources */,
-				E6F09441C732BB27B7ED85B0 /* Markaryan/DemoRenders/splash-room.mp4 in Resources */,
 				332C810D64D3365DB2D9B6EB /* Markaryan/DemoRenders/shelf-ruler.mp4 in Resources */,
 				5125A09873A2B3095EEFC902 /* Markaryan/DemoRenders/shelf-planfoto.mp4 in Resources */,
 				91B907DBB8E30EB5A26A087C /* Markaryan/DemoRenders/shelf-tour.mp4 in Resources */,
@@ -2095,6 +2097,8 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */,
+				A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */,
 				C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */,
 				C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */,
 				C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */,

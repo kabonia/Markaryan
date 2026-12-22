@@ -1,7 +1,6 @@
 import SwiftUI
 import StoreKit
 import Combine
-import AVFoundation
 
 @main struct MarkaryanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -116,253 +115,7 @@ import AVFoundation
     }
 }
 
-/// Экран запуска «СтройПлан 3D» под значок «Комната‑студия» в стиле «Шёлк». Системный экран — только жемчужный фон
-/// LaunchBackground (#E4E4E1, средний тон шёлка). Затем проявляется белый шёлк (`SilkBackdrop`, тот же фон, что
-/// у приложения) и за 1,6 с собирается комната со значка — ролик `DemoRenders/splash-room.mp4` (960×960, 30 к/с,
-/// без звука): скан — мятные точки и каркас на мраморной плите, 3D — белые стены, студия — дубовый пол, мебель, свет.
-/// Ролик кончается ровно на картинке значка (`SplashRoom`). Под ним «СтройПлан 3D» («3D» зелёным) и шаги «Скан», «3D»,
-/// «Студия»: загораются с галочкой в такт ролику, линейка заполняется. За роликом — мягкое белое свечение
-/// (`SplashGlow`), края ролика растушёваны, поэтому квадрата не видно. «Уменьшение движения» — сразу готовая комната.
-/// Экран запуска всегда шёлковый, как значок: тема «Эспрессо» включается уже в приложении.
-struct SplashView: View {
-    let revealed: Bool
-    /// Снимок экрана для проверки: сразу готовая комната, без ролика.
-    var still = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-    @State private var progress: Double = 0
-    @State private var started = false
-    /// Ролик не открылся — показываем готовую комнату.
-    @State private var clipFailed = false
-
-    static let clipName = "splash-room"
-    /// Длина ролика сборки, с.
-    static let clipLength: Double = 1.6
-    /// Сколько показывать экран запуска до перехода в приложение: ролик и 0,25 с готовой комнаты; без ролика — 1,2 с.
-    static var showTime: Duration {
-        UIAccessibility.isReduceMotionEnabled || !LiveClips.exists(clipName) ? .milliseconds(1200) : .milliseconds(1850)
-    }
-
-    private var animates: Bool { !still && !reduceMotion && !clipFailed && LiveClips.exists(Self.clipName) }
-
-    var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width - 32, 380)
-            ZStack {
-                Color("LaunchBackground")
-                Image("SilkBackdrop").resizable().scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height).clipped()
-                    .opacity(shown ? 1 : 0)
-                VStack(spacing: 6) {
-                    room(side: side)
-                    VStack(spacing: 12) {
-                        title.font(.system(size: 34, weight: .heavy)).tracking(-1.1)
-                        SplashSteps(progress: progress)
-                        SplashRuler(progress: progress).frame(width: 200, height: 18).padding(.top, 4)
-                    }
-                    .opacity(revealed ? 1 : 0).offset(y: revealed ? 0 : 10)
-                }
-                .offset(y: -side * 0.06)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .ignoresSafeArea()
-        .environment(\.colorScheme, .light)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Brand.name)
-        .onAppear {
-            QAPerf.firstFrame("splash")
-            withAnimation(.easeOut(duration: 0.25)) { shown = true }
-            if !animates { progress = 1 }
-        }
-        .task {
-            guard animates else { return }
-            // Шаги идут в такт ролику: старт — когда плеер пошёл; задержался — всё равно через 0,3 с.
-            try? await Task.sleep(for: .milliseconds(300))
-            begin()
-        }
-    }
-
-    private func begin() {
-        guard !started else { return }
-        started = true
-        withAnimation(.linear(duration: Self.clipLength)) { progress = 1 }
-    }
-
-    /// Комната: под роликом — его первый кадр (начало без мигания), без ролика — готовая комната со значка.
-    private func room(side: CGFloat) -> some View {
-        ZStack {
-            Image(animates ? "SplashRoomStart" : "SplashRoom").resizable()
-            if animates {
-                SplashClipPlayer(name: Self.clipName, onStart: begin) {
-                    clipFailed = true
-                    progress = 1
-                }
-            }
-        }
-        .frame(width: side, height: side)
-        .mask {
-            RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
-                .padding(side * 0.07)
-                .blur(radius: side * 0.06)
-        }
-        .background {
-            Image("SplashGlow").resizable()
-                .frame(width: side * 2.4, height: side * 2.4)
-                .allowsHitTesting(false)
-        }
-        .opacity(shown ? 1 : 0)
-        .accessibilityHidden(true)
-    }
-
-    /// «СтройПлан» — графитом, «3D» — зелёным, как линии скана на значке.
-    private var title: Text {
-        Text(Brand.wordmark).foregroundStyle(SplashPalette.ink) + Text(verbatim: " 3D").foregroundStyle(SplashPalette.green)
-    }
-}
-
-/// Цвета экрана запуска под значок «Шёлк»: графит на белом шёлке, зелёный — как линии скана на значке
-/// (тёмнее мятного, чтобы читался на белом).
-enum SplashPalette {
-    static let ink = Color(red: 0.090, green: 0.098, blue: 0.110)                // #17191C — графит
-    static let ink2 = Color(red: 0.090, green: 0.098, blue: 0.110).opacity(0.62) // графит, приглушённый
-    static let green = Color(red: 0.055, green: 0.561, blue: 0.431)              // #0E8F6E — зелёный «Макета»
-    static let line = Color.black.opacity(0.12)
-}
-
-/// Ролик экрана запуска: играет один раз, без звука, и стоит на последнем кадре (картинка значка). Свой плеер, не из
-/// пула роликов: экран живёт 2 с, и плеер отдаётся вместе с ним.
-private struct SplashClipPlayer: UIViewRepresentable {
-    let name: String
-    let onStart: () -> Void
-    let onFail: () -> Void
-
-    func makeUIView(context: Context) -> SplashClipView {
-        let view = SplashClipView()
-        view.onStart = onStart
-        view.onFail = onFail
-        if let url = LiveClips.url(name) { view.load(url) } else { DispatchQueue.main.async(execute: onFail) }
-        return view
-    }
-
-    func updateUIView(_ view: SplashClipView, context: Context) {}
-
-    static func dismantleUIView(_ view: SplashClipView, coordinator: ()) {
-        view.stop()
-    }
-}
-
-final class SplashClipView: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
-    private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    var onStart: (() -> Void)?
-    var onFail: (() -> Void)?
-    private var observations: [NSKeyValueObservation] = []
-
-    init() {
-        super.init(frame: .zero)
-        backgroundColor = .clear
-        isUserInteractionEnabled = false
-        isAccessibilityElement = false
-        playerLayer.videoGravity = .resizeAspect
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func load(_ url: URL) {
-        let item = AVPlayerItem(url: url)
-        let player = AVPlayer(playerItem: item)
-        player.isMuted = true
-        player.actionAtItemEnd = .pause
-        player.preventsDisplaySleepDuringVideoPlayback = false
-        playerLayer.player = player
-        // KVO может прийти не на главном потоке: замыкания не привязаны к MainActor, на него переходим явно.
-        observations = [
-            player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
-                guard player.timeControlStatus == .playing else { return }
-                Task { @MainActor [weak self] in self?.fire(\.onStart) }
-            },
-            item.observe(\.status, options: [.new]) { @Sendable [weak self] item, _ in
-                guard item.status == .failed else { return }
-                Task { @MainActor [weak self] in self?.fire(\.onFail) }
-            },
-        ]
-        if window != nil { player.play() }
-    }
-
-    /// Каждое событие — один раз.
-    private func fire(_ key: ReferenceWritableKeyPath<SplashClipView, (() -> Void)?>) {
-        let action = self[keyPath: key]
-        self[keyPath: key] = nil
-        action?()
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil, let player = playerLayer.player, player.currentTime() == .zero { player.play() }
-    }
-
-    func stop() {
-        observations.forEach { $0.invalidate() }
-        observations = []
-        playerLayer.player?.pause()
-        playerLayer.player = nil
-    }
-}
-
-/// Три шага под названием — «Скан», «3D», «Студия»: загораются мятным с галочкой в такт ролику сборки
-/// (статус — цветом, значком и словом, как везде в «Макете»).
-struct SplashSteps: View, Animatable {
-    var progress: Double
-    var animatableData: Double { get { progress } set { progress = newValue } }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            step("Скан", done: progress >= 0.26)
-            chevron
-            step("3D", done: progress >= 0.49)
-            chevron
-            step("Студия", done: progress >= 0.97)
-        }
-        .font(.subheadline.weight(.medium))
-    }
-
-    private var chevron: some View {
-        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(SplashPalette.ink2.opacity(0.5))
-    }
-
-    private func step(_ title: LocalizedStringKey, done: Bool) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle")
-            Text(title)
-        }
-        .foregroundStyle(done ? SplashPalette.green : SplashPalette.ink2)
-    }
-}
-
-/// Тонкая линейка, которая заполняется зелёным как полоса загрузки.
-struct SplashRuler: View, Animatable {
-    var progress: Double
-    var animatableData: Double { get { progress } set { progress = newValue } }
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            ZStack(alignment: .leading) {
-                MaketPlate().fill(SplashPalette.line).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                MaketPlate().fill(SplashPalette.green).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                ForEach(0...20, id: \.self) { i in
-                    let x = w * Double(i) / 20
-                    Rectangle().fill(Double(i) / 20 <= progress ? SplashPalette.green : SplashPalette.ink.opacity(0.18))
-                        .frame(width: 1, height: i % 5 == 0 ? 12 : 6)
-                        .position(x: x, y: geo.size.height - 3 - (i % 5 == 0 ? 6 : 3))
-                }
-            }
-        }
-    }
-}
-
-/// Short branded splash. The price book is refreshed in the background, so a slow network never blocks the launch.
+/// Запуск: короткая заставка (`SplashView`), затем приложение. Цены обновляются в фоне — медленная сеть запуск не держит.
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage("onboardingCompleted") private var onboardingCompleted = false
@@ -370,7 +123,9 @@ struct LaunchGateView: View {
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
-    @State private var revealsLogo = false
+    /// Живая заставка в этот запуск — раз в день; в остальные разы сразу готовая картинка и приложение без ожидания.
+    @State private var playsSplash = SplashView.isDue
+    @State private var revealsSplash = false
     @State private var opensApp = false
     private var mainApp: some View {
         RootView()
@@ -400,7 +155,7 @@ struct LaunchGateView: View {
                 mainApp
                 #endif
             } else {
-                SplashView(revealed: revealsLogo)
+                SplashView(revealed: revealsSplash || !playsSplash, still: !playsSplash)
                     .transition(.opacity)
             }
         }
@@ -415,10 +170,12 @@ struct LaunchGateView: View {
             KeyboardHelper.install()
             BudgetActivityCenter.shared.attach(store)
             Task { await store.refreshPriceBook(silent: true) }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { revealsLogo = true }
-            // Экран запуска: ролик сборки комнаты и миг готового значка (SplashView.showTime).
-            try? await Task.sleep(for: SplashView.showTime)
-            withAnimation(.easeInOut(duration: 0.45)) { opensApp = true }
+            if playsSplash {
+                SplashView.markPlayed()
+                withAnimation(.easeOut(duration: 0.18)) { revealsSplash = true }
+                try? await Task.sleep(for: SplashView.playTime)
+            }
+            withAnimation(.easeInOut(duration: playsSplash ? 0.45 : 0.3)) { opensApp = true }
             store.track("app_open")
         }
     }
