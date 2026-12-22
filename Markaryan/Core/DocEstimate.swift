@@ -892,8 +892,10 @@ enum DocEstimateExport {
             let p = NSMutableParagraphStyle(); p.alignment = align; p.lineBreakMode = .byWordWrapping
             return [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: p]
         }
-        func money(_ x: Double) -> String { showPrices ? CalculationEngine.money(x).replacingOccurrences(of: " ₽", with: "") : "" }
+        func money(_ x: Double) -> String { showPrices ? CalculationEngine.format(x.rounded()) : "" }
         let date = String(r.createdAt.prefix(10))
+        // Быстрый расчёт без выбранного города: цены средние по Москве — так и пишем.
+        let city = r.city.trimmingCharacters(in: .whitespacesAndNewlines)
         let renderer = UIGraphicsPDFRenderer(bounds: page)
         do {
             try renderer.writePDF(to: url) { context in
@@ -901,7 +903,7 @@ enum DocEstimateExport {
                 var pageNumber = 0
                 func newPage() {
                     context.beginPage(); pageNumber += 1; y = margin
-                    ("\(Brand.name) · \(showPrices ? "Смета" : "Объём работ") «\(r.title)» · \(r.city)" as NSString).draw(at: CGPoint(x: margin, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
+                    ("\(Brand.name) · \(showPrices ? "Смета" : "Объём работ") «\(r.title)»\(city.isEmpty ? "" : " · " + city)" as NSString).draw(at: CGPoint(x: margin, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
                     ("стр. \(pageNumber)" as NSString).draw(at: CGPoint(x: page.width - margin - 30, y: page.height - 22), withAttributes: attrs(7, .regular, muted))
                 }
                 func ensure(_ h: CGFloat) { if y + h > page.height - margin - 14 { newPage(); header() } }
@@ -930,7 +932,8 @@ enum DocEstimateExport {
                     : r.isGuidePrices ? "СМЕТНЫЙ РАСЧЁТ ПО ОРИЕНТИРОВОЧНЫМ ЦЕНАМ" : "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЁТ ПО РЫНОЧНЫМ ЦЕНАМ"
                 (kicker as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(9, .bold, accent)); y += 16
                 (r.title as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: attrs(18, .bold)); y += 26
-                var meta = "Город: \(r.city) · Дата: \(date)"
+                let place = city.isEmpty ? (showPrices ? "Город не выбран, цены по Москве · " : "") : "Город: \(city) · "
+                var meta = place + "Дата: \(date)"
                 if let area = r.object?.area, area > 0 { meta += " · Площадь: \(CalculationEngine.format(area)) м²" }
                 if let s = r.sources, !s.isEmpty { meta += " · Документы: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
                 (meta as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: 30), withAttributes: attrs(8, .regular, muted)); y += 22

@@ -968,6 +968,10 @@ private final class ProposalLayout {
     // MARK: Data
 
     private var companyName: String { profile.isFilled ? profile.company.trimmed : Brand.name }
+    /// Кто выполняет работы: компания из реквизитов; не заполнены — прочерк, а не имя приложения.
+    private var contractorName: String { profile.isFilled ? profile.company.trimmed : "—" }
+    /// «г. Воронеж»; город для цен не выбран — пусто.
+    private var cityName: String { r.city.trimmed.isEmpty ? "" : "г. \(r.city.trimmed)" }
     private var totals: DocTotals { r.totals.typical }
     /// НДС в итоге — сверху или «в том числе».
     private var vat: Bool { tax.hasVAT }
@@ -1162,8 +1166,8 @@ private final class ProposalLayout {
         var rows: [(String, String)] = [
             ("Заказчик", customerLine),
             ("Объект", r.title),
-            ("Адрес объекта", details.address.trimmed.isEmpty ? "г. \(r.city)" : details.address.trimmed),
-            ("Исполнитель", companyName),
+            ("Адрес объекта", details.address.trimmed.isEmpty ? (cityName.isEmpty ? "—" : cityName) : details.address.trimmed),
+            ("Исполнитель", contractorName),
         ]
         if !details.term.trimmed.isEmpty {
             rows.append(("Срок выполнения работ", details.term.trimmed))
@@ -1185,7 +1189,7 @@ private final class ProposalLayout {
     private func intro() {
         let basis = guide
             ? "Стоимость рассчитана по ориентировочным ценам на работы и материалы и уточняется после замера; "
-            : "Стоимость рассчитана по рыночным ценам на работы, материалы и технику в г. \(r.city) на дату предложения; "
+            : "Стоимость рассчитана по рыночным ценам на работы, материалы и технику\(cityName.isEmpty ? "" : " в \(cityName)") на дату предложения; "
         let s = "Благодарим за интерес к сотрудничеству. Предлагаем выполнить работы по объекту «\(r.title)» на условиях, изложенных ниже. "
             + basis + "подробная смета с объёмами и ценами приведена в Приложении № 1."
         let a = attrs(sans(10), ink)
@@ -1285,7 +1289,7 @@ private final class ProposalLayout {
         }
         if !profile.warranty.trimmed.isEmpty { rows.append(("Гарантия", profile.warranty.trimmed)) }
         let vatText = vat ? ", включая НДС \(vatRate) %" : ", без НДС"
-        let source = guide ? "по ориентировочным ценам, уточняются после замера" : "по рыночным ценам г. \(r.city)"
+        let source = guide ? "по ориентировочным ценам, уточняются после замера" : "по рыночным ценам\(cityName.isEmpty ? "" : " \(cityName)")"
         rows.append(("Цены", "в рублях\(vatText); материалы — с учётом норм расхода и отходов, \(source). Окончательная стоимость фиксируется в договоре."))
         if profile.isFilled || tax != .noVAT {
             let note = profile.taxNote.trimmed
@@ -1378,7 +1382,7 @@ private final class ProposalLayout {
         }
         let signer = profile.signerName.trimmed.isEmpty ? "________________" : profile.signerName.trimmed
         let position = profile.isFilled ? (profile.signerPosition.trimmed.isEmpty ? "Руководитель" : profile.signerPosition.trimmed) : "Исполнитель"
-        block(margin, "Исполнитель", [companyName, position, "______________ / \(signer) /", "М.П."])
+        block(margin, "Исполнитель", [profile.isFilled ? contractorName : "________________", position, "______________ / \(signer) /", "М.П."])
         block(margin + colW + 30, "Заказчик", ["С предложением ознакомлен(а)", "", "______________ / ________________ /", "«____» ______________ 20___ г."])
         y = top + 118
     }
@@ -1391,8 +1395,8 @@ private final class ProposalLayout {
         y += 13
         y += text("к коммерческому предложению № \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(8.5), muted)) + 8
         y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(serif(16), ink)) + 4
-        var meta = "г. \(r.city)"
-        if let s = r.sources, !s.isEmpty { meta += " · по документам: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
+        var meta = cityName
+        if let s = r.sources, !s.isEmpty { meta += (meta.isEmpty ? "По документам: " : " · по документам: ") + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
         y += text(meta, x: margin, y: y, w: width, attrs(sans(8), muted)) + 14
 
         let cols: [(String, CGFloat, NSTextAlignment)] = [("№", 30, .left), ("Наименование работ и материалов", width - 30 - 40 - 54 - 74 - 86, .left), ("Ед.", 40, .center), ("Кол-во", 54, .right), ("Цена, ₽", 74, .right), ("Сумма, ₽", 86, .right)]
