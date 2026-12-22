@@ -253,6 +253,9 @@ ws.overrides = ["tile": .contractor]
 ws.terms = ContractTerms(start: day(2027, 1, 4), deadline: day(2027, 2, 1))
 ws.deliveries = [tile]
 ws.stageDays = ["finish": 5]
+ws.scope.set(.optional, ["4.2|двери межкомнатные"])
+ws.scope.set(.excluded, ["4.1|окна пвх с монтажом"])
+ws.scope.taxMode = "usn5"
 SmetaWorkspaceStore.save(ws, id: "a", folder: folder)
 SmetaWorkspaceStore.save(SmetaWorkspace(), id: "b", folder: folder)
 check(SmetaWorkspaceStore.load(id: "a", folder: folder) == ws, "сохранили и прочитали")
@@ -260,6 +263,13 @@ check(SmetaWorkspaceStore.load(id: "a", folder: folder).dayOverrides[.finish] ==
 check(SmetaWorkspaceStore.load(id: "нет", folder: folder) == SmetaWorkspace(), "нет файла — пустые настройки")
 try! Data(#"{"overrides":{"x":"client"},"terms":"мусор"}"#.utf8).write(to: SmetaWorkspaceStore.url(id: "c", folder: folder))
 check(SmetaWorkspaceStore.load(id: "c", folder: folder).overrides["x"] == .client, "битое поле не роняет остальное")
+let kept = SmetaWorkspaceStore.load(id: "a", folder: folder).scope
+check(kept.state("4.2|двери межкомнатные") == .optional && kept.state("4.1|окна пвх с монтажом") == .excluded && kept.taxMode == "usn5", "состав сметы сохранён: опция, «не надо», налог")
+check(SmetaWorkspaceStore.load(id: "c", folder: folder).scope.isEmpty, "старый файл без состава — вся смета в итоге")
+try! Data(#"{"scope":{"states":{"1.1|a":"optional","1.2|b":"мусор","1.3|c":"included"},"taxMode":"vat_on_top"},"overrides":{"x":"client"}}"#.utf8).write(to: SmetaWorkspaceStore.url(id: "d", folder: folder))
+let tolerant = SmetaWorkspaceStore.load(id: "d", folder: folder)
+check(tolerant.scope.states == ["1.1|a": .optional] && tolerant.scope.taxMode == "vat_on_top" && tolerant.overrides["x"] == .client, "незнакомое состояние позиции пропущено, остальное прочитано")
+try? FileManager.default.removeItem(at: SmetaWorkspaceStore.url(id: "d", folder: folder))
 check(SmetaWorkspaceStore.prune(folder: folder) { $0 == "a" } == 2, "осиротевшие удалены")
 check(FileManager.default.fileExists(atPath: SmetaWorkspaceStore.url(id: "a", folder: folder).path), "живая смета осталась")
 check(SmetaWorkspaceStore.folder(documents: URL(fileURLWithPath: "/D")).path == "/D/doc-estimates/smeta", "путь папки")

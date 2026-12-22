@@ -561,9 +561,14 @@ struct DocEstimateResultLoader: View {
 }
 
 struct DocEstimateResultView: View {
-    let result: DocEstimateResult
+    /// Смета, как её посчитали.
+    let source: DocEstimateResult
     /// Номер сохранённой сметы — тогда сверху есть «Сохранить в объект». У расчёта по параметрам (дом, металл) его нет.
     var saveID: String? = nil
+    /// Смета после выбора «что надо, что не надо» (`SmetaWorkspace.scope`): позиции «в смете», опции и «не надо»,
+    /// налоговый режим. Её показывают все блоки экрана и получают все документы — КП, PDF, Excel, закупка, график.
+    @State private var scoped: ScopedEstimate
+    private var result: DocEstimateResult { scoped.result }
     @State private var tab = 0
     @State private var shareFile: SharedFile?
     @State private var proposalOpen = false
@@ -579,9 +584,24 @@ struct DocEstimateResultView: View {
     @StateObject private var workspace: SmetaWorkspaceModel
 
     init(result: DocEstimateResult, saveID: String? = nil) {
-        self.result = result
+        self.source = result
         self.saveID = saveID
         _workspace = StateObject(wrappedValue: SmetaWorkspaceModel.shared(id: saveID))
+        // Выбор сохранённой сметы — из её настроек; у сметы без номера он живёт, пока открыт экран.
+        let scope = saveID.map { SmetaWorkspaceModel.shared(id: $0).workspace.scope } ?? EstimateScope()
+        _scoped = State(initialValue: result.scoped(scope))
+    }
+
+    /// Пересчёт после выбора: один раз на изменение, а не на каждую перерисовку.
+    private func rescope() {
+        let next = source.scoped(workspace.workspace.scope)
+        guard next != scoped else { return }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { scoped = next }
+        if let saveID { DocEstimateCenter.shared.setTotal(saveID, next.result.totals.typical.total) }
+    }
+
+    private func setScope(_ state: ScopeState, _ works: [DocWork]) {
+        workspace.workspace.scope.set(state, works.map { DocEstimateResult.scopeKey($0) })
     }
 
     private var t: DocTotals { result.totals.typical }
@@ -592,6 +612,7 @@ struct DocEstimateResultView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 summaryCard
+                EstimateScopeCard(scoped: scoped, scope: $workspace.workspace.scope)
                 if let saveID {
                     SaveToObjectButton(kind: .docEstimate, id: saveID, title: result.title, subtitle: CalculationEngine.money(t.total))
                 }
@@ -644,7 +665,10 @@ struct DocEstimateResultView: View {
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: result) }
+        .onChange(of: workspace.workspace.scope) { _, _ in rescope() }
+        .onChange(of: source) { _, _ in rescope() }
         .onAppear {
+            rescope()
             guard !appeared else { return }
             if reduceMotion { appeared = true } else { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.15)) { appeared = true } }
         }
@@ -709,13 +733,34 @@ struct DocEstimateResultView: View {
             }
             Text("Рынок: \(CalculationEngine.money(result.totals.low.total)) – \(CalculationEngine.money(result.totals.high.total))")
                 .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+            if let withVAT = scoped.withVAT {
+                HStack(spacing: 10) {
+                    priceTile("Без НДС", scoped.withoutVAT)
+                    priceTile("С НДС", withVAT)
+                }
+            }
             if result.tax.hasVAT {
                 Text(String(format: "Налоги: %@".tr, taxSummary)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            if !scoped.options.isEmpty {
+                Text(String(format: "С опциями: %@".tr, CalculationEngine.money(scoped.outcome.totalWithOptions)))
+                    .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
             }
         }
         .padding(20)
         .softCard(radius: Theme.Radius.hero, raised: true)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Цена без НДС и с НДС — рядом: заказчик на общей системе сравнивает по цене без НДС.
+    private func priceTile(_ title: String, _ value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.tr).font(.captionMedium).foregroundStyle(Theme.muted)
+            Text(CalculationEngine.money(value)).font(.system(.subheadline, weight: .heavy)).monospacedDigit()
+                .foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     /// «НДС 22 % сверху — 120 000 ₽» / «НДС 22 % в том числе — 98 000 ₽».
@@ -771,7 +816,9 @@ struct DocEstimateResultView: View {
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Другие форматы — строками с пояснением, а не в меню «…».
             MaketActionGroup {
-                MaketActionRow(symbol: "tablecells", title: "Таблица Excel", detail: "Открывается в Excel, Numbers и Google Таблицах.",
+                MaketActionRow(symbol: "tablecells", title: "Книга Excel", detail: "С формулами: сводка, смета, опции отдельным листом, цены без НДС и с НДС.",
+                               value: "XLSX", palette: .green, separator: true) { share(DocEstimateExport.xlsx(scoped)) }
+                MaketActionRow(symbol: "doc.plaintext", title: "Таблица CSV", detail: "Простая таблица для Numbers, Google Таблиц и других программ.",
                                value: "CSV", palette: .green, separator: true) { share(DocEstimateExport.csv(result)) }
                 MaketActionRow(symbol: "doc.richtext", title: "Смета PDF", detail: "Таблица с ценами по каждой позиции.",
                                value: "PDF", palette: .blue, separator: true) { share(DocEstimateExport.pdf(result)) }
@@ -861,12 +908,32 @@ struct DocEstimateResultView: View {
             if let checked = audit.pricesChecked, checked > 0 { Text("Ценовой аудитор проверил \(checked) цен, исправлено: \(audit.pricesFixed ?? 0).").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
     }
 
+    /// Раздел с суммами после выбора; все его позиции вне сметы — нули.
+    private func live(_ section: DocSection) -> DocSection {
+        result.sections.first { $0.title == section.title }
+            ?? DocSection(title: section.title, works: DocRange(), materials: DocRange(), machines: DocRange(), items: [])
+    }
+
+    /// Подпись раздела, который целиком вне итога.
+    private func outNote(_ state: ScopeState?) -> String? {
+        switch state {
+        case .optional: return "опция — в итог не входит".tr
+        case .excluded: return "не надо — в итог не входит".tr
+        default: return nil
+        }
+    }
+
+    /// Все позиции сметы на своих местах: у каждой — «в смете», «опция» или «не надо»; суммы разделов — после выбора.
     private var sectionsList: some View {
         let maxTotal = max(result.sections.map(\.total).max() ?? 1, 1)
+        let adds = Dictionary((scoped.options + scoped.excluded).map { ($0.key, $0.add.total) }, uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(result.sections.enumerated()), id: \.element.id) { index, section in
+            ForEach(Array(source.sections.enumerated()), id: \.element.id) { index, original in
+                let section = live(original)
+                let sectionState = scoped.state(of: original)
                 let open = expanded.contains(section.id)
                 VStack(alignment: .leading, spacing: 10) {
+                  HStack(alignment: .center, spacing: 2) {
                     Button {
                         Haptics.selection()
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { if open { expanded.remove(section.id) } else { expanded.insert(section.id) } }
@@ -875,8 +942,12 @@ struct DocEstimateResultView: View {
                             GradientIconTile(Self.symbol(for: section.title), palette: IconPalette.cycle(index + 1), size: 50)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(section.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                                if let note = outNote(sectionState) {
+                                    Text(note).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                                } else {
                                 Text("работы \(CalculationEngine.money(section.works.typical)) · материалы \(CalculationEngine.money(section.materials.typical))\(section.machines.typical > 0 ? " · " + String(format: "техника %@".tr, CalculationEngine.money(section.machines.typical)) : "")")
                                     .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                                }
                                 GeometryReader { proxy in
                                     ZStack(alignment: .leading) {
                                         Capsule().fill(Theme.panelRaised)
@@ -894,16 +965,23 @@ struct DocEstimateResultView: View {
                             }
                         }
                         .contentShape(Rectangle())
+                        .opacity(outNote(sectionState) == nil ? 1 : 0.55)
                     }
                     .buttonStyle(.plain)
+                    ScopeStateMenu(state: sectionState, title: "Весь раздел", onPick: { state in setScope(state, original.items) })
+                  }
                     if open {
-                        VStack(alignment: .leading, spacing: 0) { ForEach(section.items) { work in DocWorkRow(work: work) } }
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(original.items) { work in
+                                DocWorkRow(work: work, state: scoped.state(work), add: adds[DocEstimateResult.scopeKey(work)], onState: { state in setScope(state, [work]) })
+                            }
+                        }
                             .padding(.leading, 64)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 .padding(16)
-                if index < result.sections.count - 1 { Divider().padding(.leading, 80) }
+                if index < source.sections.count - 1 { Divider().padding(.leading, 80) }
             }
         }
         .softCard()
@@ -1034,10 +1112,16 @@ extension TaxMode {
 
 struct DocWorkRow: View {
     let work: DocWork
+    /// Состав сметы: позиция в смете, опция или «не надо»; `add` — сколько она добавит к итогу, если её включить.
+    var state: ScopeState = .included
+    var add: Double? = nil
+    /// Выбор состояния («⋯» справа); nil — строка без выбора.
+    var onState: ((ScopeState) -> Void)? = nil
     @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+          HStack(alignment: .top, spacing: 2) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
                 HStack(alignment: .top, spacing: 8) {
                     Text(work.id).font(.caption2.weight(.bold)).foregroundStyle(Theme.orange).frame(width: 34, alignment: .leading)
@@ -1045,6 +1129,7 @@ struct DocWorkRow: View {
                         Text(work.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                         Text("\(CalculationEngine.format(work.quantity)) \(work.unit) × \(work.price?.hasPrice == true ? CalculationEngine.money(work.price?.typical ?? 0) : "нет цены") работа")
                             .font(.caption).foregroundStyle(Theme.muted)
+                        ScopeStateTag(state: state, add: add)
                         HStack(spacing: 6) {
                             if work.added == true { tag("добавлено проверкой", Theme.danger) }
                             if work.confidence == "low" { tag("объём — оценка", Theme.muted) }
@@ -1054,10 +1139,14 @@ struct DocWorkRow: View {
                     }
                     Spacer(minLength: 6)
                     Text(CalculationEngine.money(work.sum ?? 0)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.ink)
+                        .strikethrough(state == .excluded)
                 }
                 .contentShape(Rectangle())
+                .opacity(state == .included ? 1 : 0.6)
             }
             .buttonStyle(.plain)
+            if let onState { ScopeStateMenu(state: state, onPick: onState) }
+          }
             if open {
                 if let basis = work.basis, !basis.isEmpty { Label(basis.tr, systemImage: "ruler").font(.caption).foregroundStyle(Theme.ink) }
                 if let note = work.price?.note, !note.isEmpty { Label(note.tr, systemImage: "checkmark.shield").font(.caption).foregroundStyle(Theme.muted) }

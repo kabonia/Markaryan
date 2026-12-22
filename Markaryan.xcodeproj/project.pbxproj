@@ -374,6 +374,12 @@
 		C1C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */; };
 		C1D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */; };
 		C1CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */; };
+		C1F1921D3FF6F010CF3F8BE8 /* Markaryan/Core/EstimateScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F1921D3FF6F010CF3F8BE8 /* Markaryan/Core/EstimateScope.swift */; };
+		C13CB2F7E8556EBED93413FE /* Markaryan/Core/ScopeCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23CB2F7E8556EBED93413FE /* Markaryan/Core/ScopeCommand.swift */; };
+		C1D8B363FB3E833D5B64E8ED /* Markaryan/Core/EstimateScope+Doc.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D8B363FB3E833D5B64E8ED /* Markaryan/Core/EstimateScope+Doc.swift */; };
+		C146E598FC45CD5E4C848F1F /* Markaryan/Core/XLSXWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C246E598FC45CD5E4C848F1F /* Markaryan/Core/XLSXWriter.swift */; };
+		C14C6DF93BFBFD5B3C994184 /* Markaryan/Core/EstimateWorkbook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24C6DF93BFBFD5B3C994184 /* Markaryan/Core/EstimateWorkbook.swift */; };
+		C193EEDF68BA2FE2B4C7B330 /* Markaryan/Views/EstimateScopeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C293EEDF68BA2FE2B4C7B330 /* Markaryan/Views/EstimateScopeViews.swift */; };
 		C12D4421AA62150D425F0D99 /* Markaryan/Core/ContractSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D4421AA62150D425F0D99 /* Markaryan/Core/ContractSchedule.swift */; };
 		C1A1EA766C49A1FC27E14458 /* Markaryan/Core/SmetaWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A1EA766C49A1FC27E14458 /* Markaryan/Core/SmetaWorkspace.swift */; };
 		C101FFA506147A4FC8AE95B1 /* Markaryan/Views/SmetaWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201FFA506147A4FC8AE95B1 /* Markaryan/Views/SmetaWorkViews.swift */; };
@@ -742,6 +748,12 @@
 		C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DocReading.swift; sourceTree = "<group>"; };
 		C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SupplySplit.swift; sourceTree = "<group>"; };
 		C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EstimateChecks.swift; sourceTree = "<group>"; };
+		C2F1921D3FF6F010CF3F8BE8 /* Markaryan/Core/EstimateScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EstimateScope.swift; sourceTree = "<group>"; };
+		C23CB2F7E8556EBED93413FE /* Markaryan/Core/ScopeCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ScopeCommand.swift; sourceTree = "<group>"; };
+		C2D8B363FB3E833D5B64E8ED /* Markaryan/Core/EstimateScope+Doc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/EstimateScope+Doc.swift"; sourceTree = "<group>"; };
+		C246E598FC45CD5E4C848F1F /* Markaryan/Core/XLSXWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/XLSXWriter.swift; sourceTree = "<group>"; };
+		C24C6DF93BFBFD5B3C994184 /* Markaryan/Core/EstimateWorkbook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EstimateWorkbook.swift; sourceTree = "<group>"; };
+		C293EEDF68BA2FE2B4C7B330 /* Markaryan/Views/EstimateScopeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/EstimateScopeViews.swift; sourceTree = "<group>"; };
 		C22D4421AA62150D425F0D99 /* Markaryan/Core/ContractSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ContractSchedule.swift; sourceTree = "<group>"; };
 		C2A1EA766C49A1FC27E14458 /* Markaryan/Core/SmetaWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SmetaWorkspace.swift; sourceTree = "<group>"; };
 		C201FFA506147A4FC8AE95B1 /* Markaryan/Views/SmetaWorkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SmetaWorkViews.swift; sourceTree = "<group>"; };
@@ -1193,6 +1205,12 @@
 				C2C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift */,
 				C2D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift */,
 				C2CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift */,
+				C2F1921D3FF6F010CF3F8BE8 /* Markaryan/Core/EstimateScope.swift */,
+				C23CB2F7E8556EBED93413FE /* Markaryan/Core/ScopeCommand.swift */,
+				C2D8B363FB3E833D5B64E8ED /* Markaryan/Core/EstimateScope+Doc.swift */,
+				C246E598FC45CD5E4C848F1F /* Markaryan/Core/XLSXWriter.swift */,
+				C24C6DF93BFBFD5B3C994184 /* Markaryan/Core/EstimateWorkbook.swift */,
+				C293EEDF68BA2FE2B4C7B330 /* Markaryan/Views/EstimateScopeViews.swift */,
 				C22D4421AA62150D425F0D99 /* Markaryan/Core/ContractSchedule.swift */,
 				C2A1EA766C49A1FC27E14458 /* Markaryan/Core/SmetaWorkspace.swift */,
 				C201FFA506147A4FC8AE95B1 /* Markaryan/Views/SmetaWorkViews.swift */,
@@ -2013,6 +2031,12 @@
 				C1C5B8A861BADEBEF77BD7F9 /* Markaryan/Core/DocReading.swift in Sources */,
 				C1D15F7BF30C28BAF3BEBC06 /* Markaryan/Core/SupplySplit.swift in Sources */,
 				C1CF45A161C2843177B47C0D /* Markaryan/Core/EstimateChecks.swift in Sources */,
+				C1F1921D3FF6F010CF3F8BE8 /* Markaryan/Core/EstimateScope.swift in Sources */,
+				C13CB2F7E8556EBED93413FE /* Markaryan/Core/ScopeCommand.swift in Sources */,
+				C1D8B363FB3E833D5B64E8ED /* Markaryan/Core/EstimateScope+Doc.swift in Sources */,
+				C146E598FC45CD5E4C848F1F /* Markaryan/Core/XLSXWriter.swift in Sources */,
+				C14C6DF93BFBFD5B3C994184 /* Markaryan/Core/EstimateWorkbook.swift in Sources */,
+				C193EEDF68BA2FE2B4C7B330 /* Markaryan/Views/EstimateScopeViews.swift in Sources */,
 				C12D4421AA62150D425F0D99 /* Markaryan/Core/ContractSchedule.swift in Sources */,
 				C1A1EA766C49A1FC27E14458 /* Markaryan/Core/SmetaWorkspace.swift in Sources */,
 				C101FFA506147A4FC8AE95B1 /* Markaryan/Views/SmetaWorkViews.swift in Sources */,
