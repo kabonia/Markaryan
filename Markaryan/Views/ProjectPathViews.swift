@@ -326,7 +326,8 @@ struct FeatureScreen: View {
         case "siri": SmetaSiriGuideView()
         case "reel": ReelMakerView()
         case "engineering": EngineeringScreen()
-        default: ContentUnavailableView("Функция скоро появится", systemImage: "sparkles")
+        // Незнакомый адрес (старая ссылка, новая функция) — не тупик: каталог всех функций.
+        default: AllFeaturesView()
         }
     }
 }
@@ -872,6 +873,83 @@ private enum AppSearchHighlight {
     }
 }
 
+/// Сравнение для поиска (`AppSearchView`). Найдено то же, что раньше: запрос — подстрока подписи строчными или её
+/// перевода строчными. Но подпись с переводом приводятся к строчным, к NFC и в байты UTF‑8 один раз на строку и
+/// запоминаются, а совпадение — поиск байтов. Раньше на каждое нажатие для каждого текста каталога (161 калькулятор
+/// и 34 функции, по два текста) шли `lowercased()`, перевод `.tr` и `contains` через NSString — и всё это дважды
+/// (счётчики на чипах и строки выдачи). Выдача каталогов на один и тот же запрос тоже запоминается.
+/// Язык перевода до перезапуска не меняется (`.tr` берёт Bundle.main), так что запомненное не устаревает.
+/// Только главный поток (вызывается из `body`).
+enum AppSearchMatch {
+    nonisolated(unsafe) private static var folded: [String: [[UInt8]]] = [:]
+    nonisolated(unsafe) private static var lastNeedle = ""
+    nonisolated(unsafe) private static var lastKey: [UInt8] = []
+    nonisolated(unsafe) private static var featureHits: (needle: String, items: [ShowcaseItem])?
+    nonisolated(unsafe) private static var calculatorHits: (needle: String, items: [CalculationKind])?
+
+    /// Запрос (уже без пробелов по краям и строчный) — в байты для сравнения.
+    static func key(_ needle: String) -> [UInt8] {
+        if needle != lastNeedle {
+            lastNeedle = needle
+            lastKey = Array(needle.precomposedStringWithCanonicalMapping.utf8)
+        }
+        return lastKey
+    }
+
+    /// Есть ли `key` в одном из текстов или в его переводе. Пустой запрос — подходит всё.
+    static func hit(_ key: [UInt8], _ texts: [String]) -> Bool {
+        key.isEmpty || texts.contains { text in variants(text).contains { find(key, in: $0) } }
+    }
+
+    /// Функции из витрины, где есть запрос (порядок каталога).
+    static func features(_ needle: String) -> [ShowcaseItem] {
+        if let known = featureHits, known.needle == needle { return known.items }
+        let probe = Self.key(needle)
+        let items = ShowcaseItem.all.filter { hit(probe, [$0.name, $0.why]) }
+        featureHits = (needle, items)
+        return items
+    }
+
+    /// Калькуляторы, где есть запрос (порядок `CalculationKind.allCases`).
+    static func calculators(_ needle: String) -> [CalculationKind] {
+        if let known = calculatorHits, known.needle == needle { return known.items }
+        let probe = Self.key(needle)
+        let items = CalculationKind.allCases.filter { hit(probe, [$0.title, $0.summary]) }
+        calculatorHits = (needle, items)
+        return items
+    }
+
+    /// Текст строчными и его перевод строчными (перевод — только если он другой), байтами NFC.
+    private static func variants(_ text: String) -> [[UInt8]] {
+        if let known = folded[text] { return known }
+        let own = Array(text.lowercased().precomposedStringWithCanonicalMapping.utf8)
+        let translated = Array(text.tr.lowercased().precomposedStringWithCanonicalMapping.utf8)
+        let out = translated == own ? [own] : [own, translated]
+        // Тексты объектов (задачи, дневник, покупки) меняются — запомненное не копим без конца.
+        if folded.count > 4000 { folded.removeAll(keepingCapacity: true) }
+        folded[text] = out
+        return out
+    }
+
+    /// Подстрока в байтах UTF‑8: совпадение всегда начинается на границе символа (UTF‑8 самосинхронизируется).
+    private static func find(_ needle: [UInt8], in hay: [UInt8]) -> Bool {
+        let n = needle.count, h = hay.count
+        guard n > 0 else { return true }
+        guard n <= h else { return false }
+        let first = needle[0]
+        var i = 0
+        while i <= h - n {
+            if hay[i] == first {
+                var j = 1
+                while j < n, hay[i + j] == needle[j] { j += 1 }
+                if j == n { return true }
+            }
+            i += 1
+        }
+        return false
+    }
+}
+
 /// Инструмент сетки «Инструменты» (4 × 2): что открыть — решает `AppSearchView.runTool`.
 private struct AppSearchTool: Identifiable {
     let id: String
@@ -959,12 +1037,22 @@ struct AppSearchView: View {
     private var searching: Bool { focused || !needle.isEmpty }
     private var recents: [String] { AppSearchRecents.list(recentRaw) }
 
+    /// Есть ли запрос в одном из текстов (или в его переводе) — см. `AppSearchMatch`.
     private func hit(_ texts: String...) -> Bool {
-        needle.isEmpty || texts.contains { $0.lowercased().contains(needle) || $0.tr.lowercased().contains(needle) }
+        let probe = needle
+        return probe.isEmpty || AppSearchMatch.hit(AppSearchMatch.key(probe), texts)
     }
 
-    private var features: [ShowcaseItem] { ShowcaseItem.all.filter { hit($0.name, $0.why) } }
-    private var calculators: [CalculationKind] { CalculationKind.allCases.filter { hit($0.title, $0.summary) } }
+    private var features: [ShowcaseItem] { AppSearchMatch.features(needle) }
+    private var calculators: [CalculationKind] { AppSearchMatch.calculators(needle) }
+
+    /// Строка поиска. В UI‑прогоне (`-qaPerf YES`) каждое нажатие — замер «search»: сколько главный поток считал выдачу.
+    private var searchText: Binding<String> {
+        Binding(get: { query }, set: { value in
+            if value != query { QAPerf.step("search") }
+            query = value
+        })
+    }
     private var calculations: [SavedCalculation] { needle.isEmpty ? [] : store.calculations.filter { hit($0.kind.title, $0.object) } }
     private var estimates: [DocEstimateCenter.Saved] { needle.isEmpty ? [] : docs.saved.filter { hit($0.title, $0.city) } }
 
@@ -1089,7 +1177,7 @@ struct AppSearchView: View {
                     .transition(.opacity)
             }
             HStack(spacing: 10) {
-                AppSearchField(text: $query, focused: $focused, searching: searching,
+                AppSearchField(text: searchText, focused: $focused, searching: searching,
                                onSubmit: { remember() }, onMic: { VoiceAssistantModel.shared.listen() })
                 if searching {
                     Button { cancel() } label: {

@@ -305,19 +305,9 @@ struct MWTabTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                Text(title.tr).font(.largeTitle.weight(.heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { Haptics.tap(); store.tab = 4 } label: {
-                    Image(systemName: "person").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .frame(width: 48, height: 48).glassPanel(in: Circle(), chip: true)
-                        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                        .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-                }
-                .buttonStyle(MaketPressStyle(scale: 0.94))
-                .accessibilityLabel(Text("Профиль"))
-            }
+            // Аватар профиля и баланс уже стоят в верхней панели вкладки (TabRootChrome) — второй кнопки здесь нет.
+            Text(title.tr).font(.largeTitle.weight(.heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Menu {
                 ForEach(store.objects) { object in
                     Button { store.selectProject(object.id) } label: {

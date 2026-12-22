@@ -770,7 +770,7 @@ struct PurchaseMaketView: View {
                     }
                 }
                 NearbyStoresButton()
-                MWNote(text: "Список — на этом iPhone. Синхронизация списка между телефонами — скоро.".tr)
+                MWNote(text: "Список хранится на этом iPhone.".tr)
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
