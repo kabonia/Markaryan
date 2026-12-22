@@ -12,7 +12,7 @@ import Metal
     static let shared = StudioCatalogThumbs()
 
     /// Меняйте, когда меняются модели каталога или свет снимка: старые файлы перестанут подходить по ключу.
-    nonisolated static let version = 1
+    nonisolated static let version = 2
     /// Размер снимка в пикселях (4 : 3): плитка 78 pt и карточка «Избранного» на экране @3x.
     nonisolated static let pixels = CGSize(width: 264, height: 198)
 

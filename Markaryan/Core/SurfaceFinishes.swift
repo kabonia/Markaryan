@@ -171,6 +171,8 @@ enum FurnitureMaterialCatalog {
                 surface.lightingModel = .physicallyBased
                 surface.metalness.contents = 0.0
                 surface.transparency = 1
+                // Плетение прежней обивки остаётся только у ткани: на дереве, камне, коже и металле его нет.
+                if id != "fabric", id != "velvet" { surface.normal.contents = nil }
                 switch id {
                 case "oak", "walnut":
                     if let image = SurfaceArt.photoImage(id) { surface.diffuse.contents = image } else { surface.diffuse.contents = color }

@@ -68,10 +68,16 @@ enum LivedIn {
 
     // MARK: Мебель: что это и где у неё верх (так же, как её строит 3D)
 
-    /// Открытый стеллаж или книжный шкаф: 3D рисует полки, на них ставятся книги.
+    /// Открытый стеллаж или книжный шкаф: 3D рисует полки и книги на них.
     static func isOpenShelving(_ name: String) -> Bool {
         let n = name.lowercased()
         return n.contains("стеллаж") || n.contains("книжн") || n.contains("bookcase") || n.contains("shelving")
+    }
+
+    /// Предмет без ровного верха для ваз и книг: сушилка, тренажёр, стеллаж с шинами, гладильная доска, пеленальный стол…
+    static func isBare(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return ["пеленальн", " шин", "сушилк", "тренаж", "бегов", "гладильн", "вешалк", "шведск", "ширм"].contains { n.contains($0) }
     }
 
     /// Верх каждой полки открытого стеллажа (низ полки — 2,5 см ниже), м от низа стеллажа. Последняя — верхняя крышка.
@@ -143,7 +149,7 @@ enum LivedIn {
         }
 
         let usable = furniture.filter { $0.asset == nil && ($0.elevation ?? 0) < 0.01 }
-        for f in usable {
+        for f in usable where !isBare(f.name) {
             let lower = f.name.lowercased()
             let w = f.width, d = f.depth
             switch f.model {
@@ -199,35 +205,8 @@ enum LivedIn {
             case "storage":
                 let size = storage(f, ceiling: ceiling)
                 let top = size.base + size.height + lift
-                if isOpenShelving(f.name), size.height >= 1.0, size.base < 0.05 {
-                    // Открытые полки: ряды книг, на одной полке — ваза или растение.
-                    let levels = shelves(height: size.height)
-                    let rows = Array(levels.dropLast())
-                    let clearHeight = levels.count > 1 ? levels[1] - levels[0] - 0.025 : 0.3
-                    let bookDepth = min(d - 0.06, 0.22)
-                    let backY = -d / 2 + 0.015 + 0.01 + bookDepth / 2
-                    var placed = 0
-                    for (k, level) in rows.enumerated() where placed < 6 && level < 2.1 {
-                        // Самую нижнюю полку у пола и каждую третью оставляем свободнее.
-                        if k == 0 && rows.count > 3 { continue }
-                        let span = w - 0.08
-                        let share = dice.range(0.35, 0.62)
-                        let rowWidth = span * share
-                        let left = dice.next() < 0.5
-                        let rowX = left ? -span / 2 + rowWidth / 2 : span / 2 - rowWidth / 2
-                        put(.books, on: f, lx: rowX, ly: backY, base: level + lift, width: rowWidth, depth: bookDepth,
-                            height: min(clearHeight - 0.04, dice.range(0.2, 0.28)), color: dice.pick(books))
-                        placed += 1
-                        let free = span - rowWidth
-                        if free > 0.35, placed < 6, k % 2 == 1 {
-                            let ox = left ? span / 2 - free / 2 : -span / 2 + free / 2
-                            let plant = room != .kids && dice.next() < 0.4
-                            put(plant ? .plant : .vase, on: f, lx: ox, ly: backY, base: level + lift, width: 0.14, depth: 0.14,
-                                height: min(clearHeight - 0.05, plant ? 0.26 : 0.22), color: plant ? "#4E6B3A" : dice.pick(ceramics))
-                            placed += 1
-                        }
-                    }
-                } else if size.base < 0.05, top < 1.35 {
+                // Открытые стеллажи не трогаем: книги, коробки и корзины на полках — у самой модели (`FurnitureCase`).
+                if size.base < 0.05, top < 1.35, !isOpenShelving(f.name) {
                     if lower.contains("прикроват") {
                         // Узкая тумба — только лампа; широкая — лампа и книга рядом.
                         let wide = w >= 0.6

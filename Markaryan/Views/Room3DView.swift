@@ -256,6 +256,10 @@ enum Room3DBuilder {
     /// `rise` — подъём лестницы до пола этажа выше (м); `openLeft` / `openRight` — сторона марша не у стены: тетива и перила.
     static func furniture(kind: String, name: String, width w: CGFloat, depth d: CGFloat, color: UIColor, accent: UIColor, ceiling: CGFloat = 2.7, withMirror: Bool = true, height given: CGFloat? = nil,
                           rise: CGFloat? = nil, openLeft: Bool = true, openRight: Bool = true) -> SCNNode {
+        // Подробная модель (мягкая и корпусная мебель, столы, кухня, техника); нет её у вида — прежняя, ниже.
+        let spec = FurnitureSpec(kind: kind, name: name, width: w, depth: d, color: color, accent: accent, ceiling: ceiling,
+                                 withMirror: withMirror, height: given, rise: rise, openLeft: openLeft, openRight: openRight)
+        if let detailed = FurnitureModels.node(spec) { return detailed }
         let node = SCNNode()
         let fabric = Self.fabric(color)
         let wood = material(UIColor(red: 0.55, green: 0.40, blue: 0.27, alpha: 1), roughness: 0.6)
@@ -1649,7 +1653,7 @@ enum Room3DBuilder {
                 // Старые проекты: «Проём лестницы» ковром — не рисуем, проём — настоящая дыра в перекрытии.
                 if item.name.hasPrefix("Проём лестниц") { continue }
                 let paletteColor = palette.count > 2 ? palette[2 + index % max(1, palette.count - 2)] : UIColor(FurnitureStyle.color(item.model))
-                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? paletteColor
+                let baseColor = item.color.flatMap { UIColor(hexString: $0) } ?? (item.model == "appliance" ? FurnitureCase.steel : paletteColor)
                 // Лестница: до пола этажа выше; тетива и перила — с открытой стороны (не у стены).
                 var rise: CGFloat?
                 var openLeft = true, openRight = true
@@ -3180,7 +3184,7 @@ extension Room3DBuilder {
     static func catalogNode(for item: DesignFurniture) -> SCNNode {
         // Цвета самого предмета (корпус, обивка, подушки) — материалы сцены, не интерфейс: тема на них не влияет.
         let tint = item.color.flatMap { UIColor(hexString: $0) }
-        let color = tint ?? UIColor(FurnitureStyle.color(item.model))
+        let color = tint ?? (item.model == "appliance" ? FurnitureCase.steel : UIColor(FurnitureStyle.color(item.model)))
         let accent = UIColor(red: 0.84, green: 0.64, blue: 0.42, alpha: 1)
         let node = furniture(kind: item.kind, name: item.name, width: CGFloat(max(0.03, item.width)), depth: CGFloat(max(0.03, item.depth)),
                              color: color, accent: accent, height: item.height.map { CGFloat($0) })

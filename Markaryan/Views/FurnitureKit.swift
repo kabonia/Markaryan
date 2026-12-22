@@ -2054,7 +2054,11 @@ enum FurnitureKit {
         let n = max(1, count)
         let pitch = total / CGFloat(n)
         let width = max(0.01, pitch - gap)
-        return (0..<n).map { (center: -total / 2 + pitch * (CGFloat($0) + 0.5), width: width) }
+        let first: CGFloat = pitch / 2 - total / 2
+        return (0..<n).map { index in
+            let center: CGFloat = first + pitch * CGFloat(index)
+            return (center: center, width: width)
+        }
     }
 
     /// Тонкий тёмный шов (зазор, прострочка, стык): полоска длиной length вдоль оси along и шириной width на поверхности,
