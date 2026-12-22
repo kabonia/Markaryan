@@ -618,6 +618,18 @@ struct RootView: View {
         }
     }
 
+    /// Экран камеры открывает корень приложения, а поверх него уже стоит лист профиля: убираем лист и открываем камеру следом.
+    private func liftOverProfile(_ flag: ReferenceWritableKeyPath<AppStore, Bool>) {
+        guard profileSheetShown.wrappedValue else { return }
+        let store = store
+        store[keyPath: flag] = false
+        store.tab = lastMainTab
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(550))
+            store[keyPath: flag] = true
+        }
+    }
+
     var body: some View {
         shell
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
@@ -650,6 +662,8 @@ struct RootView: View {
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
+        // Скан или рулетка из профиля‑листа («Что умеет приложение», «Мои объекты»): сначала закрыть лист — под ним камера не откроется.
+        .modifier(CameraOverProfile(lift: liftOverProfile))
         // «Отменить» после удаления и быстрых отметок; «Итог разговора» после звонка; итог восстановления копии.
         .modifier(RootHosts())
         .onChange(of: store.planToOpen) { _, id in if id != nil { store.tab = 2 } }
@@ -688,6 +702,19 @@ struct RootView: View {
                 }
         }
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// Скан, обход дома и рулетка, открытые из листа профиля, — см. `RootView.liftOverProfile`. Отдельно — короче выражение тела.
+private struct CameraOverProfile: ViewModifier {
+    @EnvironmentObject private var store: AppStore
+    let lift: (ReferenceWritableKeyPath<AppStore, Bool>) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: store.showRoomScan) { _, on in if on { lift(\.showRoomScan) } }
+            .onChange(of: store.showHouseScan) { _, on in if on { lift(\.showHouseScan) } }
+            .onChange(of: store.showAR) { _, on in if on { lift(\.showAR) } }
     }
 }
 

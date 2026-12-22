@@ -463,7 +463,7 @@ struct ScanGuideIllustration: View {
     private func offset(_ p: CGPoint, dy: CGFloat) -> CGPoint { CGPoint(x: p.x, y: p.y + dy) }
 
     private func tag(_ title: String) -> some View {
-        Text(title.tr).font(.caption.weight(.heavy)).foregroundStyle(Theme.accent)
+        Text(title.tr).font(.caption.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color.white, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
@@ -655,7 +655,7 @@ struct ScanShutterButton: View {
                     .glassSurface(in: Circle(), tone: .dark)
                 Circle().fill(Color.white).frame(width: size, height: size)
                     .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 6)
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.accent)
+                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)
             }
             .frame(width: size + 14, height: size + 14)

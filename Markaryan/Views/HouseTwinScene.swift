@@ -207,7 +207,7 @@ struct TwinObjectState: Codable, Equatable {
     private let panelsNode = SCNNode()
     private let sunNode = SCNNode()
     private let ambient = SCNNode()
-    @Published var look: TwinLook { didSet { if look != oldValue { buildHouse(); resetLive360() } } }
+    @Published var look: TwinLook { didSet { if look != oldValue { buildHouse(); resetLive360(); saveLook() } } }
     @Published var showPanels = false { didSet { panelsNode.isHidden = !showPanels } }
     @Published private(set) var sun: (azimuth: Double, elevation: Double) = (180, 45)
 
@@ -363,9 +363,28 @@ struct TwinObjectState: Codable, Equatable {
         live360Legacy = false
     }
 
-    init(twin: HouseTwin, look: TwinLook, stateKey: String = "") {
+    /// Выбранная отделка своего дома хранится на iPhone: выход с экрана её не сбрасывает (на ней держатся и рендеры).
+    private static let lookKey = "twinLook."
+    private static func savedLook(_ key: String) -> TwinLook? {
+        guard !key.isEmpty, let raw = UserDefaults.standard.stringArray(forKey: lookKey + key), raw.count == 5,
+              let facade = TwinFacade(rawValue: raw[0]), let covering = TwinCovering(rawValue: raw[2]),
+              let wall = Int(raw[1]), let roof = Int(raw[3]), let frame = Int(raw[4]),
+              TwinLook.wallColors.indices.contains(wall), TwinLook.roofColors.indices.contains(roof),
+              TwinLook.frameColors.indices.contains(frame) else { return nil }
+        return TwinLook(facade: facade, wallColor: wall, covering: covering, roofColor: roof, frameColor: frame)
+    }
+    private func saveLook() {
+        guard keepsLook else { return }
+        UserDefaults.standard.set([look.facade.rawValue, String(look.wallColor), look.covering.rawValue, String(look.roofColor), String(look.frameColor)],
+                                  forKey: Self.lookKey + stateKey.replacingOccurrences(of: "twinObjects.", with: ""))
+    }
+    private let keepsLook: Bool
+
+    /// `keepsLook` — запоминать отделку, выбранную человеком (свой дом, не пример).
+    init(twin: HouseTwin, look: TwinLook, stateKey: String = "", keepsLook: Bool = false) {
         self.twin = twin
-        self.look = look
+        self.keepsLook = keepsLook && !stateKey.isEmpty
+        self.look = (keepsLook ? TwinSceneController.savedLook(stateKey) : nil) ?? look
         self.stateKey = "twinObjects." + stateKey
         scene.background.contents = TwinTextures.sky
         // Земля — принимает тени; рельеф из обмера лежит поверх, дальше — ровная земля чуть ниже.

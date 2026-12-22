@@ -255,7 +255,7 @@ struct HouseTwin {
         } else {
             pitchDeg = min(60, max(10, pitchDeg))
             ridge = eave + b * tan(pitchDeg * .pi / 180)
-            notes.append("Высота конька посчитана по уклону \(Int(pitchDeg.rounded()))°.")
+            notes.append("Высота конька посчитана по уклону крыши.")
         }
     }
 

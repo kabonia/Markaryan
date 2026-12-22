@@ -130,7 +130,7 @@ struct MaketOnboardingView: View {
                 HStack {
                     Text((build < 1 ? "Собираем 3D‑макет" : "Макет готов").tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     Spacer()
-                    Text(verbatim: build < 1 ? "\(Int(build * 100)) %" : "74 м² · 6 " + "комнат".tr).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    Text(verbatim: build < 1 ? "\(Int(build * 100)) %" : Units.area(74, digits: 0) + " · 6 " + "комнат".tr).font(.subheadline.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(build < 1 ? Theme.muted : Theme.accent)
                 }
                 ProgressView(value: build).tint(Theme.accent)
@@ -247,7 +247,7 @@ struct MaketOnboardingView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "Пол · %@".tr, item.name.tr)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        Text("48,0 м² · " + CalculationEngine.money(item.price) + "/м²").font(.caption).foregroundStyle(Theme.muted)
+                        Text(verbatim: Units.area(48) + " · " + CalculationEngine.money(item.price) + "/" + "м²".tr).font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {

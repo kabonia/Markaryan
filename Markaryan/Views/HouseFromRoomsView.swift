@@ -79,22 +79,42 @@ enum HouseFromRoomsStore {
     func reload(_ store: AppStore) {
         guard !demo else { return }
         let plans = store.floorPlans
-        var list = HouseAssembly.rooms(from: plans)
+        // Выбранное в мастере, но ещё не сохранённое (этажи, места), скан новой комнаты не сбрасывает.
+        let known = Dictionary(rooms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let keepsPlaces = assembled && !known.isEmpty
+        let looseBefore = loose
         let house = progress.apartmentID
-        assembled = house != nil && plans.contains { $0.apartmentID == house }
+        var list = HouseAssembly.rooms(from: plans).map { room -> HouseAssembly.Room in
+            guard let old = known[room.id] else { return room }
+            var kept = room
+            kept.level = old.level
+            if keepsPlaces { kept.pose = old.pose }
+            return kept
+        }
+        assembled = keepsPlaces || (house != nil && plans.contains { $0.apartmentID == house })
         if assembled {
             // Новые комнаты (не из дома) — рядом с домом, справа.
-            let inHouse = list.filter { $0.group == house }
-            let outside = HouseAssembly.spread(list.filter { $0.group != house })
-            let bounds = HouseAssembly.box(inHouse.flatMap(\.outline))
-            list = inHouse + outside.map { var r = $0; r.pose.x += bounds.maxX + 1.5; r.pose.y += bounds.minY; return r }
-            loose = Set(outside.map(\.id))
+            let isPlaced: (HouseAssembly.Room) -> Bool = { keepsPlaces ? known[$0.id] != nil : $0.group == house }
+            let placed = list.filter(isPlaced)
+            let outside = HouseAssembly.spread(list.filter { !isPlaced($0) })
+            let bounds = HouseAssembly.box(placed.flatMap(\.outline))
+            list = placed + outside.map { var r = $0; r.pose.x += bounds.maxX + 1.5; r.pose.y += bounds.minY; return r }
+            loose = Set(outside.map(\.id)).union(looseBefore.intersection(Set(placed.map(\.id))))
         } else {
             list = HouseAssembly.spread(list)
         }
         rooms = list
         if !levels.contains(level) { level = levels.first ?? 0 }
         refresh()
+    }
+
+    /// После студии: место и этаж комнат дома — из студии, планы — свежие.
+    func reloadAfterStudio(_ store: AppStore) {
+        guard !demo else { return }
+        rooms = []
+        loose = []
+        reload(store)
+        buildExterior()
     }
 
     func loadDemo(assembled done: Bool, startStep: Int = 1) {
@@ -182,6 +202,8 @@ enum HouseFromRoomsStore {
     }
 
     func refresh() {
+        // Все комнаты унесли с этого этажа — показываем тот, где они есть, а не пустое поле.
+        if !levels.isEmpty, !levels.contains(level) { level = levels[0] }
         report = HouseAssembly.report(included, level: level, options: progress.options)
     }
 
@@ -255,12 +277,18 @@ enum HouseFromRoomsStore {
         guard !demo else { return nil }
         let id = progress.apartmentID ?? UUID()
         let name = store.inObject ? store.passport.name : "Мой дом".tr
-        let plans = HouseAssembly.plans(included, apartmentID: id, name: name)
+        // Берём планы как они есть сейчас: в студии их могли поправить (стены, мебель, дизайн) — мастер меняет
+        // только место, этаж и дом комнаты.
+        let fresh = Dictionary(store.floorPlans.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for i in rooms.indices { if let plan = fresh[rooms[i].id] { rooms[i].plan = plan } }
+        // Дом уже назвали по‑своему — имя не трогаем.
+        let named = store.floorPlans.first { $0.apartmentID == id }?.apartmentName
+        let plans = HouseAssembly.plans(included, apartmentID: id, name: named ?? name)
         let byID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         store.floorPlans = store.floorPlans.map { plan in
             if let updated = byID[plan.id] { return updated }
             // Выключенная из дома комната — снова сама по себе.
-            if plan.apartmentID == id {
+            if plan.apartmentID == id, progress.excluded.contains(plan.id) {
                 var single = plan
                 single.apartmentID = nil
                 single.apartmentName = nil
@@ -345,12 +373,17 @@ struct HouseFromRoomsView: View {
         }
         .onAppear {
             model.load(store, startStep: startStep)
-            if step == 0 { step = model.progress.current }
+            if step == 0 {
+                step = model.progress.current
+                // Дом разобрали или появились новые комнаты — сначала сборка, а не готовая «Студия».
+                if step > 2, !model.assembled || !model.loose.isDisjoint(with: Set(model.included.map(\.id))) { step = 2 }
+            }
             if step >= 3, model.exterior == nil { model.buildExterior() }
         }
         .fullScreenCover(isPresented: $scanningRoom, onDismiss: { model.reload(store) }) { RoomScanView() }
         .fullScreenCover(isPresented: $scanningHouse, onDismiss: { Task { await model.loadScans() } }) { HouseScanView() }
-        .fullScreenCover(item: $studio) { launch in
+        // В студии план могли изменить, добавить или убрать комнату — мастер перечитывает объект.
+        .fullScreenCover(item: $studio, onDismiss: { model.reloadAfterStudio(store) }) { launch in
             if let id = launch.apartmentID {
                 ProStudioScreen(apartmentID: id, house: launch.house)
             } else {
@@ -420,6 +453,7 @@ struct HouseFromRoomsView: View {
         switch step {
         case 2: return !model.working && model.assembled
         case 3: return model.house != nil
+        case 4: return model.assembled && !model.included.isEmpty
         default: return !model.included.isEmpty
         }
     }
@@ -439,7 +473,8 @@ struct HouseFromRoomsView: View {
     }
 
     private func go(to target: Int) {
-        let clamped = max(1, min(4, target))
+        // Комнаты ещё не собраны — фасад и студия возможны только после сборки.
+        let clamped = max(1, min(model.assembled ? 4 : 2, target))
         // На фасад — с плана: комнаты могли сдвинуть, фасад пересчитываем.
         if clamped >= 3, step < 3 || model.exterior == nil { model.buildExterior() }
         step = clamped

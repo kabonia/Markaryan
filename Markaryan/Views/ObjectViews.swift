@@ -229,7 +229,7 @@ struct SavePictureToObjectButton: View {
 
     var body: some View {
         Button { picking = true } label: {
-            SecondaryActionLabel(title: savedTo.map { "Сохранено в «\($0)»" } ?? "Сохранить картинку в объект", icon: savedTo == nil ? "folder.badge.plus" : "checkmark")
+            SecondaryActionLabel(title: savedTo.map { String(format: "Сохранено в «%@»".tr, $0) } ?? "Сохранить картинку в объект", icon: savedTo == nil ? "folder.badge.plus" : "checkmark")
         }
         .buttonStyle(PremiumPressStyle())
         .sheet(isPresented: $picking) {

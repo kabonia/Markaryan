@@ -151,7 +151,7 @@ struct HouseTwinView: View {
         self.twin = twin
         self.onEdited = onEdited
         let key = "\(Int((twin.worldOrigin.x * 100).rounded()))_\(Int((twin.worldOrigin.z * 100).rounded()))_\(twin.polygon.count)"
-        _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: key))
+        _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: key, keepsLook: true))
         _tab = State(initialValue: initialTab)
     }
 
@@ -159,7 +159,7 @@ struct HouseTwinView: View {
     private var longitude: Double { twin.longitude ?? store.userRegion?.longitude ?? 37.62 }
     private var russia: Bool { AppLanguage.isRussian }
     private var parcelPerimeter: Double? {
-        guard let parcel = ParcelStore.load(), !parcel.isEmpty else { return nil }
+        guard let parcel = ParcelStore.load(store.activeProjectID), !parcel.isEmpty else { return nil }
         let pts = GeoMath.local(parcel.outline, origin: parcel.centroid)
         var sum = 0.0
         for i in pts.indices {
@@ -238,6 +238,7 @@ struct HouseTwinView: View {
         .hidesFloatingTabBar()
         .navigationTitle("Цифровой двойник").navigationBarTitleDisplayMode(.inline)
         .featureIntro(.houseTwin)
+        .onChange(of: pricesKey, initial: true) { _, _ in loadPrices() }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .quickLookPreview($arURL)
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
@@ -1281,8 +1282,8 @@ struct HouseTwinView: View {
     private var takeoffTab: some View {
         VStack(alignment: .leading, spacing: 14) {
             card("МАТЕРИАЛЫ") {
-                chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile; prices = nil }
-                chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster; prices = nil }
+                chips(TwinCovering.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.covering.rawValue) { scene.look.covering = TwinCovering(rawValue: $0) ?? .metaltile }
+                chips(TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
                 if let p = parcelPerimeter {
                     Toggle("Забор по границе участка (\(HouseTakeoff.fmt(p, 0)) м)", isOn: $withFence).font(.subheadline).tint(Theme.orange)
                 }
@@ -1353,13 +1354,32 @@ struct HouseTwinView: View {
         }
     }
 
+    /// Найденные цены — на эти материалы, проёмы и город: другая отделка — другие цены.
+    private var pricesKey: String {
+        let look = scene.look
+        let size = "\(Int((twin.worldOrigin.x * 100).rounded()))_\(Int((twin.worldOrigin.z * 100).rounded()))_\(twin.polygon.count)_\(twin.openings.count)"
+        return ["twinPrices", size, look.covering.rawValue, look.facade.rawValue, withFence ? "fence" : "house", store.projectCity].joined(separator: ".")
+    }
+
+    /// Оплаченные цены — из памяти iPhone, чтобы не платить за них второй раз.
+    private func loadPrices() {
+        prices = UserDefaults.standard.data(forKey: pricesKey).flatMap { try? JSONDecoder().decode(MarketEstimate.self, from: $0) }
+    }
+
     private func findPrices() async {
         guard let base = AIServerConfig.marketURL else { priceError = "Поиск цен работает через сервер приложения."; return }
         pricing = true; priceError = nil
         defer { pricing = false }
+        let key = pricesKey
         let items = takeoffLines.filter { !$0.unit.isEmpty && !$0.name.hasPrefix("Площадь") && !$0.name.hasPrefix("Стены без") && !$0.name.hasSuffix(": всего") }
             .prefix(25).map { MarketEstimateRequestItem(name: $0.name, kind: "material", unit: $0.unit, quantity: ($0.quantity * 10).rounded() / 10) }
-        do { prices = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items)); Haptics.success() }
+        do {
+            let found = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items))
+            // Пока искали, отделку могли сменить: показываем только цены на нынешние материалы.
+            if key == pricesKey { prices = found }
+            if let data = try? JSONEncoder().encode(found) { UserDefaults.standard.set(data, forKey: key) }
+            Haptics.success()
+        }
         catch { priceError = error.localizedDescription }
     }
 

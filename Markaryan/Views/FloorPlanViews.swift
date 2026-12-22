@@ -267,13 +267,13 @@ struct PlanMeasurementsView: View {
     }
 
     static func shareText(_ plan: FloorPlan) -> String {
-        var lines = ["ОБМЕРЫ · \(plan.name)"]
+        var lines = ["ОБМЕРЫ".tr + " · " + plan.name.tr]
         var group = ""
         for row in PlanMeasurements.list(plan) + PlanMeasurements.walls(plan) {
-            if row.group != group { group = row.group; lines += ["", group.uppercased()] }
-            lines.append("\(row.title): \(text(row))")
+            if row.group != group { group = row.group; lines += ["", group.tr.uppercased()] }
+            lines.append("\(row.title.tr): \(text(row))")
         }
-        lines += ["", "Скан и обмеры — приложение \(Brand.name). Перед закупкой перепроверьте ключевые размеры рулеткой."]
+        lines += ["", String(format: "Скан и обмеры — приложение %@. Перед закупкой перепроверьте ключевые размеры рулеткой.".tr, Brand.name)]
         return lines.joined(separator: "\n")
     }
 }

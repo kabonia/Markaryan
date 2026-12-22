@@ -9,7 +9,7 @@ import SwiftUI
 // smetapro://scan                 — скан комнаты; smetapro://scan/house — дом; smetapro://scan/ar — AR‑рулетка
 // smetapro://estimate             — вкладка «Смета»
 // smetapro://demo                 — студия с демо‑проектом «Дом в соснах»
-// smetapro://project?id=<UUID>    — объект (без id — вкладка «Проект»)
+// smetapro://project?id=<UUID>    — объект (без id — вкладка «Объекты»)
 // smetapro://shopping             — закупка: все материалы одним списком
 // smetapro://feature/<id>         — любая функция витрины по ShowcaseItem.id
 // smetapro://home, smetapro://design — вкладки
@@ -454,7 +454,7 @@ enum SiriText {
         case .home: store.tab = 0
         case .project(let id):
             if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
-            store.tab = 3
+            store.tab = 5
         case .demo:
             later { AssistantBus.shared.openStudio(demo: true) }
         case .shopping:

@@ -149,11 +149,15 @@ enum ParcelRules {
             findings.append(ParcelFinding(level: .problem, title: "Земли сельхозназначения",
                                           detail: "На таком участке жилой дом строить нельзя без смены ВРИ (кроме садоводства и ЛПХ с правом застройки).", norm: "ЗК РФ ст. 77–78"))
         }
+        if category.contains("промышленности") {
+            findings.append(ParcelFinding(level: .problem, title: "Земли промышленности",
+                                          detail: "На землях промышленности жилой дом строить нельзя без перевода земли в другую категорию.", norm: "ЗК РФ ст. 7, 88"))
+        }
         if !use.isEmpty {
             let residential = ["индивидуальн", "ижс", "личного подсобного", "лпх", "садовод", "блокированн"].contains { use.contains($0) }
             findings.append(residential
                 ? ParcelFinding(level: .ok, title: "ВРИ допускает жилой дом", detail: parcel.permittedUse ?? "")
-                : ParcelFinding(level: .warning, title: "Проверьте вид разрешённого использования", detail: "«\(parcel.permittedUse ?? "")» — жилой дом может быть не разрешён.", norm: "ЗК РФ ст. 7, ПЗЗ"))
+                : ParcelFinding(level: .warning, title: "Проверьте вид разрешённого использования", detail: "С таким видом использования жилой дом может быть не разрешён.", norm: "ЗК РФ ст. 7, ПЗЗ"))
         }
 
         var built = 0.0

@@ -129,7 +129,10 @@ struct FeatureLauncher: ViewModifier {
         }
     }
 
-    /// Второе действие пояснения: посмотреть пример или перейти на вкладку «Дизайн».
+    /// Экран «По размерам» — его нет в витрине, открывается только из пояснения «сначала нужна комната».
+    static let manualRoom = "manualRoom"
+
+    /// Второе действие пояснения: посмотреть пример или ввести размеры комнаты.
     @MainActor private func continueFromNote(_ kind: LauncherNote) {
         note = nil
         Task { @MainActor in
@@ -137,7 +140,7 @@ struct FeatureLauncher: ViewModifier {
             switch kind {
             case .demoWalk: live360 = HomeLiveWalk.latest(store)
             case .demoStudio: studio = HomeLiveWalk.latest(store)
-            case .needRoom: store.tab = 2
+            case .needRoom: push = Self.manualRoom
             }
         }
     }
@@ -326,6 +329,7 @@ struct FeatureScreen: View {
         case "siri": SmetaSiriGuideView()
         case "reel": ReelMakerView()
         case "engineering": EngineeringScreen()
+        case FeatureLauncher.manualRoom: MaketManualRoomView()
         // Незнакомый адрес (старая ссылка, новая функция) — не тупик: каталог всех функций.
         default: AllFeaturesView()
         }
@@ -1446,7 +1450,8 @@ struct AppSearchView: View {
         guard hits.objectMatch else { return nil }
         return AppSearchRow(id: "object-\(hits.id)", icon: "building.2", title: hits.name,
                             subtitle: hits.address.isEmpty ? "Адрес не указан".tr : hits.address) {
-            go(hits.objectID) { store.tab = 3 }
+            // Объекты живут в своей вкладке (5); 3 — «Работы».
+            go(hits.objectID) { store.tab = 5 }
         }
     }
 

@@ -803,18 +803,19 @@ struct RoomCoverageRing: View {
             Task { @MainActor in
                 RoomScan3DJobs.shared.progress[id] = nil
                 defer { time.end() }
-                guard var current = store.floorPlans.first(where: { $0.id == id }), current.scan3D?.folder == link.folder, saved else {
+                // Комнату ищем во всех объектах: пока модель собиралась, человек мог открыть другой.
+                guard var current = store.planInAnyObject(id), current.scan3D?.folder == link.folder, saved else {
                     // Комнату удалили или пересняли, пока модель собиралась, — её файлы не нужны.
                     RoomScan3DStore.remove(link.folder)
-                    if var current = store.floorPlans.first(where: { $0.id == id }), current.scan3D?.folder == link.folder {
+                    if var current = store.planInAnyObject(id), current.scan3D?.folder == link.folder {
                         current.scan3D = nil
-                        store.savePlan(current)
+                        store.updatePlanInAnyObject(current)
                     }
                     return
                 }
                 current.scan3D?.seen = seen
                 current.scan3D?.items = items
-                store.savePlan(current)
+                store.updatePlanInAnyObject(current)
                 Haptics.success()
             }
         }

@@ -79,6 +79,11 @@ struct PlanSketchView: View {
     // Черновик читается при появлении экрана, а не в init: ссылка строит экран заранее, и старая копия затёрла бы рисунок.
     @State private var sketch = PlanSketch(name: "Моя квартира".tr, ceilingHeight: PlanSketchView.lastCeiling())
     @State private var loaded = false
+    /// Объект, в котором начали рисовать: черновик — его.
+    @State private var object = AppStore.looseWorkID
+    /// Незамкнутые контуры других этажей (открытого — в `points`).
+    @State private var parked: [Int: [PlanPoint]] = [:]
+    @State private var confirmContour = false
     @State private var history: [PlanSketch] = []
     @State private var future: [PlanSketch] = []
     /// Правки подряд с одним ключом (набор названия, ползунок) — один шаг отмены.
@@ -157,15 +162,16 @@ struct PlanSketchView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(history.isEmpty).accessibilityLabel(Text("Отменить"))
+                    .disabled(history.isEmpty && points.isEmpty).accessibilityLabel(Text("Отменить"))
                 Button { redo() } label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(future.isEmpty).accessibilityLabel(Text("Вернуть"))
                 Button { finish() } label: { Text("Готово").fontWeight(.bold) }
-                    .disabled(sketch.rooms.isEmpty)
+                    .disabled(sketch.rooms.isEmpty && !openContours.values.contains { $0.count >= 3 })
             }
         }
         .hidesFloatingTabBar()
         .onChange(of: revision) { _, _ in scheduleDraftSave() }
+        .onChange(of: points) { _, _ in scheduleDraftSave() }
         .onChange(of: underlayKey) { _, _ in
             loadUnderlayImage()
             if sketch.underlay == nil { calibrating = false; calibrationLine = nil }
@@ -179,9 +185,9 @@ struct PlanSketchView: View {
             .presentationDetents([.large])
         }
         .sheet(isPresented: $showSettings) {
-            SketchSettingsSheet(sketch: sketch,
+            SketchSettingsSheet(sketch: sketch, object: object,
                                 edit: { key, change in edit(coalesce: key, change) },
-                                onCalibrate: { showSettings = false; calibrating = true; selection = nil; points = [] },
+                                onCalibrate: { showSettings = false; calibrating = true; selection = nil },
                                 onRestart: { restart() })
             .presentationDetents([.medium, .large])
         }
@@ -191,6 +197,17 @@ struct PlanSketchView: View {
             Button("Отмена", role: .cancel) { calibrationLine = nil; calibrating = false }
         } message: {
             Text("Впишите настоящую длину линии, которую вы провели по фото, — рисунок встанет в масштаб.")
+        }
+        .confirmationDialog("Контур комнаты не замкнут — в план она не попадёт.", isPresented: $confirmContour, titleVisibility: .visible) {
+            Button("Вернуться и замкнуть") { showOpenContour() }
+            if !sketch.rooms.isEmpty {
+                Button("Сохранить без него", role: .destructive) {
+                    dropContours()
+                    // Следующий вопрос («без двери») — когда закроется этот.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proceed() }
+                }
+            }
+            Button("Отмена", role: .cancel) {}
         }
         .confirmationDialog(saveQuestion, isPresented: $confirmSave, titleVisibility: .visible) {
             Button("Сохранить как есть") { save() }
@@ -239,14 +256,23 @@ struct PlanSketchView: View {
     private func prepare() {
         guard !loaded else { return }
         loaded = true
-        if let draft = SketchDraft.load() {
+        object = store.activeProjectID ?? AppStore.looseWorkID
+        if let draft = SketchDraft.load(object) {
             sketch = draft
             if !draft.rooms.isEmpty { show("Продолжаем ваш рисунок — он сохраняется сам.") }
         }
         // Истории отмен ещё нет — старые картинки подложки больше не понадобятся.
-        SketchDraft.removeUnderlays(except: sketch.underlay)
+        SketchDraft.removeUnderlays(except: sketch.underlay, object: object)
         loadUnderlayImage()
         placeInitially()
+        parked = SketchDraft.contours(object)
+        if let started = parked.keys.sorted().first {
+            // Контур не замкнули в прошлый раз — продолжаем с него.
+            level = started
+            points = parked.removeValue(forKey: started) ?? []
+            tool = .points
+            show("Вернули незамкнутый контур: поставьте остальные углы и замкните его.")
+        }
     }
 
     private var underlayKey: String? { sketch.underlay.map { $0.file ?? "underlay.jpg" } }
@@ -255,7 +281,7 @@ struct PlanSketchView: View {
     private func loadUnderlayImage() {
         guard underlayKey != underlayFile || (underlayKey != nil && underlayImage == nil) else { return }
         underlayFile = underlayKey
-        guard let underlay = sketch.underlay, let url = SketchDraft.underlayURL(underlay), let data = try? Data(contentsOf: url) else {
+        guard let underlay = sketch.underlay, let url = SketchDraft.underlayURL(underlay, object: object), let data = try? Data(contentsOf: url) else {
             underlayImage = nil; return
         }
         underlayImage = UIImage(data: data)
@@ -263,7 +289,8 @@ struct PlanSketchView: View {
 
     private func saveDraftNow() {
         guard loaded, !finished else { return }
-        SketchDraft.save(sketch)
+        SketchDraft.save(sketch, object: object)
+        SketchDraft.save(contours: openContours, object: object)
     }
 
     /// Черновик — на диск чуть позже последней правки (ползунок и набор названия не пишут файл на каждое движение).
@@ -284,7 +311,8 @@ struct PlanSketchView: View {
             scale = 45
             offset = CGSize(width: canvasSize.width / 2 - 2 * scale, height: canvasSize.height / 2 - 2 * scale)
         } else {
-            level = sketch.levels.first ?? 0
+            // Возвращённый контур уже выбрал свой этаж.
+            if points.isEmpty { level = sketch.levels.first ?? 0 }
             fit()
         }
     }
@@ -577,6 +605,13 @@ struct PlanSketchView: View {
     }
 
     private func undo() {
+        // Контур ещё не замкнут — стрелка убирает последний угол, а не прошлую комнату.
+        if tool == .points, !points.isEmpty {
+            points.removeLast()
+            hover = nil
+            Haptics.tap()
+            return
+        }
         guard let previous = history.popLast() else { return }
         coalesceKey = nil
         future.append(sketch)
@@ -632,6 +667,7 @@ struct PlanSketchView: View {
         selection = nil
         level = 0
         points = []
+        parked = [:]
         calibrating = false
         calibrationLine = nil
         revision += 1
@@ -663,6 +699,40 @@ struct PlanSketchView: View {
     }
 
     private func finish() {
+        if !openContours.isEmpty { confirmContour = true; return }
+        proceed()
+    }
+
+    /// Все незамкнутые контуры: открытого этажа и остальных.
+    private var openContours: [Int: [PlanPoint]] {
+        var all = parked
+        all[level] = points
+        return all.filter { !$0.value.isEmpty }
+    }
+
+    /// Другой этаж: начатый контур остаётся на своём и ждёт возвращения.
+    private func switchLevel(_ next: Int) {
+        guard next != level else { return }
+        parked[level] = points.isEmpty ? nil : points
+        points = parked.removeValue(forKey: next) ?? []
+        hover = nil
+        selection = nil
+        level = next
+    }
+
+    /// «Готово» с незамкнутым контуром: показать его на его этаже и вернуть к углам.
+    private func showOpenContour() {
+        if points.isEmpty, let other = openContours.keys.sorted().first { switchLevel(other) }
+        tool = .points
+    }
+
+    private func dropContours() {
+        points = []
+        parked = [:]
+        hover = nil
+    }
+
+    private func proceed() {
         guard !sketch.rooms.isEmpty else { return }
         if sketch.warnings().isEmpty { save() } else { confirmSave = true }
     }
@@ -673,12 +743,14 @@ struct PlanSketchView: View {
         named.name = name.isEmpty ? "Моя квартира".tr : name
         let plans = Sketch.plans(named)
         guard !plans.isEmpty else { return }
+        // Нарисовано от руки — в «Обмере» комнаты ждут проверки рулеткой.
+        for plan in plans { MaketMeasureLog.set(.sketch, for: plan.id) }
         store.floorPlans.append(contentsOf: plans)
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")
         store.track(plans.count > 1 ? "sketch_apartment_created" : "sketch_room_created")
         Haptics.success()
         finished = true
-        SketchDraft.clear()
+        SketchDraft.clear(object)
         let apartment = plans.first?.apartmentID
         let room = plans.first?.id
         dismiss()
@@ -752,11 +824,11 @@ struct PlanSketchView: View {
         let levels = Array(Set(sketch.levels + [level])).sorted()
         Menu {
             ForEach(levels, id: \.self) { l in
-                Button { level = l; selection = nil; points = [] } label: {
+                Button { switchLevel(l) } label: {
                     if l == level { Label(levelTitle(l), systemImage: "checkmark") } else { Text(levelTitle(l)) }
                 }
             }
-            Button { level = (levels.max() ?? 0) + 1; selection = nil; points = []; show("Новый этаж: обводите комнаты поверх нижнего — он виден пунктиром.") } label: {
+            Button { switchLevel((levels.max() ?? 0) + 1); show("Новый этаж: обводите комнаты поверх нижнего — он виден пунктиром.") } label: {
                 Label("Добавить этаж", systemImage: "plus")
             }
         } label: {
@@ -820,7 +892,6 @@ struct PlanSketchView: View {
             ForEach(SketchTool.allCases) { item in
                 Button {
                     if calibrating { calibrating = false; calibrationLine = nil }
-                    if item != .points { points = [] }
                     if item == .openings, selection?.isOpening != true { selection = nil }
                     tool = item
                     Haptics.selection()

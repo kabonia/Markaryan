@@ -47,7 +47,7 @@ struct ApartmentCanvas: View {
                 context.fill(Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 22, width: 22, height: 22)), with: .color(ink))
                 context.draw(Text("\(room.number)").font(.system(size: 11, weight: .bold)).foregroundColor(paper), at: CGPoint(x: center.x, y: center.y - 11))
                 context.draw(Text(room.name.tr).font(.system(size: 10, weight: .semibold)).foregroundColor(ink), at: CGPoint(x: center.x, y: center.y + 7))
-                context.draw(Text(String(format: "%.1f м²", room.area).replacingOccurrences(of: ".", with: ",")).font(.system(size: 9).monospacedDigit()).foregroundColor(ink.opacity(0.75)), at: CGPoint(x: center.x, y: center.y + 20))
+                context.draw(Text(verbatim: Units.area(room.area)).font(.system(size: 9).monospacedDigit()).foregroundColor(ink.opacity(0.75)), at: CGPoint(x: center.x, y: center.y + 20))
             }
         }
         .accessibilityLabel(accessibilitySummary)
@@ -357,7 +357,7 @@ struct ApartmentView: View {
                 }.value
                 shareFile = SharedFile(url: url)
                 store.track("apartment_dxf")
-            } catch { self.error = "Не удалось сделать DXF: \(error.localizedDescription)" }
+            } catch { self.error = String(format: "Не удалось сделать DXF: %@".tr, error.localizedDescription) }
         }
     }
 }

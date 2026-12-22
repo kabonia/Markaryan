@@ -141,14 +141,14 @@ struct HouseScanRow: View {
     let scan: HouseScanUploader.Remote
 
     private var date: String {
-        guard let raw = scan.createdAt, let date = ISO8601DateFormatter.withFraction.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return "Скан" }
+        guard let raw = scan.createdAt, let date = ISO8601DateFormatter.withFraction.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return "Скан".tr }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private var statusText: String {
         switch scan.status {
         case "uploading": return "Загрузка не закончена — откройте «Макет дома снаружи» и нажмите «Отправить»"
-        case "queued": return scan.queuePosition.map { $0 > 1 ? "В очереди: \($0)-й" : "Скоро начнём" } ?? "В очереди"
+        case "queued": return scan.queuePosition.map { $0 > 1 ? String(format: "В очереди: %lld".tr, $0) : "Скоро начнём" } ?? "В очереди"
         case "processing": return scan.message ?? "Обрабатываем…"
         case "ready":
             if let w = scan.result?.footprint?.gableWidth?.value, let l = scan.result?.footprint?.length?.value {
@@ -166,7 +166,7 @@ struct HouseScanRow: View {
                              palette: scan.status == "ready" ? .green : scan.status == "failed" ? .pink : .amber, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(date).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(statusText).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                Text(statusText.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 if scan.status == "processing", let p = scan.progress { ProgressView(value: p).tint(Theme.accent) }
             }
             Spacer(minLength: 0)
@@ -186,6 +186,7 @@ extension ISO8601DateFormatter {
 
 /// Макет дома: 3D‑модель, размеры с метками достоверности, крыша, площади для сметы, проверка по участку.
 struct HouseResultView: View {
+    @EnvironmentObject private var store: AppStore
     let scan: HouseScanUploader.Remote
     @State private var modelURL: URL?
     @State private var modelError: String?
@@ -226,7 +227,7 @@ struct HouseResultView: View {
         Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
             .buttonStyle(PremiumCardPressStyle())
             .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
-        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
+        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel, imperial: imperial)
         SaveToObjectButton(kind: .houseScan, id: scan.id, title: "Макет дома снаружи",
                            subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
     }
@@ -247,7 +248,7 @@ struct HouseResultView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array((result.warnings ?? []).enumerated()), id: \.offset) { _, warning in
                         if let text = warning.text {
-                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.ink)
+                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.Day.ink)
                                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Color(red: 1, green: 0.96, blue: 0.86), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
@@ -260,7 +261,8 @@ struct HouseResultView: View {
                              hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
                     FeatureGuideCard(.houseResult)
                     nextBlock
-                    measuresBlock
+                    // Перерисовать цифры в новых единицах; смета и картинка выше остаются.
+                    VStack(alignment: .leading, spacing: 18) { measuresBlock }.id(imperial)
                     parcel
                     quality
                 }
@@ -283,7 +285,6 @@ struct HouseResultView: View {
                 .accessibilityHint(Text("Переключить метры и футы"))
             }
         }
-        .id(imperial)
     }
 
     // MARK: 3D
@@ -427,7 +428,7 @@ struct HouseResultView: View {
                 let details = (photo.details ?? []).compactMap { d -> String? in
                     guard let ru = d.ru, !ru.isEmpty else { return nil }
                     let count = (d.count ?? 0) > 1 ? " ×\(Int(d.count ?? 0))" : ""
-                    return d.seen == false ? "\(ru)\(count) (предположение)" : "\(ru)\(count)"
+                    return d.seen == false ? "\(ru)\(count) (" + "предположение".tr + ")" : "\(ru)\(count)"
                 }
                 if !details.isEmpty { infoLine("На крыше", details.joined(separator: ", ")) }
                 if let hidden = photo.hidden, !hidden.isEmpty { infoLine("Не попало в кадр", hidden.joined(separator: "; ")) }
@@ -485,7 +486,7 @@ struct HouseResultView: View {
     // MARK: Участок
 
     @ViewBuilder private var parcel: some View {
-        if let stored = ParcelStore.load(), let building = result.siteBuilding(parcel: stored) {
+        if let stored = ParcelStore.load(store.activeProjectID), let building = result.siteBuilding(parcel: stored) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }

@@ -99,6 +99,8 @@ struct MaketNikaHint: View {
     @ObservedObject private var consent = AIConsent.shared
     @AppStorage("maket.nikaHint.closed") private var closedRaw = ""
     @State private var done: String?
+    /// Уведомления запрещены в Настройках iPhone: напоминание не поставить.
+    @State private var denied = false
 
     private var closed: Set<String> { Set(closedRaw.split(separator: ",").map(String.init)) }
 
@@ -157,6 +159,16 @@ struct MaketNikaHint: View {
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                     }
+                    if denied {
+                        Text("Уведомления выключены — включите их в Настройках iPhone, и напоминание придёт.")
+                            .font(.footnote).foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button { MaketCamera.openSettings() } label: {
+                            Text("Открыть настройки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
             .padding(14)
@@ -176,28 +188,44 @@ struct MaketNikaHint: View {
 
     /// Уведомление в 10:00 накануне срока (или через час, если «накануне» уже прошло).
     private func remind(_ task: ProjectTask, due: Date) {
-        Haptics.success()
+        Haptics.tap()
         let calendar = Calendar.current
         let eve = calendar.date(byAdding: .day, value: -1, to: due).flatMap { calendar.date(bySettingHour: 10, minute: 0, second: 0, of: $0) }
         let moment = (eve ?? due) > Date() ? (eve ?? due) : Date().addingTimeInterval(3600)
         let content = UNMutableNotificationContent()
-        content.title = String(format: "Завтра: %@".tr, task.title)
+        // «Завтра» — только если напоминание и правда придёт накануне.
+        content.title = calendar.isDate(due, inSameDayAs: calendar.date(byAdding: .day, value: 1, to: moment) ?? due)
+            ? String(format: "Завтра: %@".tr, task.title) : task.title
         content.body = String(format: "Напомните %@ — пусть всё будет готово.".tr, task.assignee)
         content.sound = .default
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
         let id = "maket.nikaHint." + task.id.uuidString
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            center.add(UNNotificationRequest(identifier: id, content: content,
-                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            if granted {
+                center.add(UNNotificationRequest(identifier: id, content: content,
+                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
+            // «Готово» — только когда уведомление поставлено; уведомления запрещены — говорим, где включить.
+            Task { @MainActor in
+                if granted {
+                    finish(task, message: String(format: "Готово. Напомню %@".tr, moment.formatted(.dateTime.weekday(.wide).hour().minute())))
+                } else {
+                    Haptics.warning()
+                    withAnimation(.snappy) { denied = true }
+                }
+            }
         }
-        withAnimation(.snappy) {
-            done = String(format: "Готово. Напомню %@".tr, moment.formatted(.dateTime.weekday(.wide).hour().minute()))
-        }
+    }
+
+    /// Показать «Готово…» и через пару секунд убрать подсказку; следующее дело — снова с кнопками.
+    private func finish(_ task: ProjectTask, message: String) {
+        Haptics.success()
+        withAnimation(.snappy) { denied = false; done = message }
         let id2 = task.id.uuidString
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_400_000_000)
+            done = nil
             var set = closed
             set.insert(id2)
             withAnimation(.snappy) { closedRaw = set.sorted().suffix(60).joined(separator: ",") }

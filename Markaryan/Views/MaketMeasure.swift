@@ -189,6 +189,9 @@ enum MaketMeasureText {
 @MainActor struct MaketKeypad: View {
     @Binding var text: String
 
+    /// Число ещё не трогали: первая цифра заменяет его целиком (иначе «4» и «5» давали 45 м).
+    @State private var untouched = true
+
     private let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"]
 
     var body: some View {
@@ -213,11 +216,13 @@ enum MaketMeasureText {
         Haptics.tap()
         switch key {
         case "⌫": if !text.isEmpty { text.removeLast() }
-        case ",": if !text.contains(",") { text += text.isEmpty ? "0," : "," }
+        case ",": if !text.contains(where: { $0 == "," || $0 == "." }) { text += text.isEmpty ? "0," : "," }
         default:
-            if let comma = text.firstIndex(of: ","), text.distance(from: comma, to: text.endIndex) > 2 { return }
+            if untouched { text = key; break }
+            if let comma = text.firstIndex(where: { $0 == "," || $0 == "." }), text.distance(from: comma, to: text.endIndex) > 2 { return }
             if text.count < 6 { text += key }
         }
+        untouched = false
     }
 }
 
@@ -550,6 +555,13 @@ struct MaketManualRoomView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            // Стены сходятся, а комнаты всё равно нет — дело в потолке: говорим, почему «Дальше» и «Создать» не срабатывают.
+            if polygon != nil, plan == nil {
+                Label("Высота потолка — от 1,8 до 8 м: поправьте её на шаге «Размеры»", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             bottom
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
@@ -617,7 +629,7 @@ struct MaketManualRoomView: View {
             }
             HStack(spacing: 10) {
                 MaketButton(title: "Дальше: размеры", icon: "arrow.right", fill: true) { current = 0; step = .sizes }
-                MaketButton(title: "Отменить", primary: false) { dismiss() }
+                MaketButton(title: "Отменить", primary: false) { cancel() }
             }
         }
     }
@@ -638,10 +650,10 @@ struct MaketManualRoomView: View {
                     .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                 Text("м").font(.headline).foregroundStyle(Theme.muted)
             }
-            MaketKeypad(text: binding)
+            MaketKeypad(text: binding).id(current)
             HStack(spacing: 10) {
                 MaketButton(title: nextTitle, icon: "arrow.right", fill: true) { next() }
-                MaketButton(title: "Отменить", primary: false) { dismiss() }
+                MaketButton(title: "Отменить", primary: false) { cancel() }
             }
         }
     }
@@ -729,7 +741,7 @@ struct MaketManualRoomView: View {
 
     private func back() {
         switch step {
-        case .shape: dismiss()
+        case .shape: cancel()
         case .sizes: if current > 0 { current -= 1 } else { step = .shape }
         case .openings: step = .sizes; current = parameterCount - 1
         }
@@ -1018,6 +1030,7 @@ struct MaketPlanPhotoSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var drafts = PlanImageDraft.shared
     @State private var reading = false
     @State private var topUp = false
     @State private var before: Set<UUID> = []
@@ -1025,6 +1038,8 @@ struct MaketPlanPhotoSheet: View {
     var body: some View {
         let price = MaketPrice.credits(.planPhoto)
         let balance = MaketPrice.balance
+        let object = store.activeProjectID ?? AppStore.looseWorkID
+        let saved = PlanImageDraft.exists(object) || drafts.reading.contains(object)
         let short = price.flatMap { need in balance.map { $0 < need } } ?? false
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
@@ -1054,7 +1069,13 @@ struct MaketPlanPhotoSheet: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
-                if short {
+                if saved {
+                    // План уже прочитан и оплачен — открываем его, без новой оплаты.
+                    MaketButton(title: "Открыть прочитанный план", icon: "doc.viewfinder", fill: true) {
+                        before = Set(store.floorPlans.map(\.id))
+                        reading = true
+                    }
+                } else if short {
                     MaketButton(title: "Пополнить", icon: "plus.circle", fill: true) { topUp = true }
                 } else {
                     MaketButton(title: String(format: "Прочитать · %@".tr, MaketPrice.label(price)), icon: "doc.viewfinder", fill: true) {

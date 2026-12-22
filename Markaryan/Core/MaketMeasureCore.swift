@@ -262,7 +262,7 @@ enum MaketWallEdit {
 
 /// Как снята комната и насколько ей верить — словами, как на макете.
 enum MaketMeasureMethod: String {
-    case scan, manual, photo, sketch
+    case scan, manual, photo, sketch, camera
 
     /// Русский ключ.
     var title: String {
@@ -271,11 +271,12 @@ enum MaketMeasureMethod: String {
         case .manual: "по размерам"
         case .photo: "план по фото"
         case .sketch: "по эскизу"
+        case .camera: "камерой"
         }
     }
 
     /// Точность словами: «точно» или «проверить рулеткой».
-    var accuracy: String { self == .photo || self == .sketch ? "проверить рулеткой" : "точно" }
+    var accuracy: String { precise ? "точно" : "проверить рулеткой" }
     var precise: Bool { self == .scan || self == .manual }
     /// «±1 см» у скана, «±5 см» у плана по фото.
     var tolerance: String {
@@ -284,6 +285,7 @@ enum MaketMeasureMethod: String {
         case .manual: "по рулетке"
         case .photo: "±5 см"
         case .sketch: "±10 см"
+        case .camera: "±5 см"
         }
     }
 }

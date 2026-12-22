@@ -1650,6 +1650,27 @@ extension SmetaProBackup {
     func savePlan(_ plan: FloorPlan) {
         if let index = floorPlans.firstIndex(where: { $0.id == plan.id }) { floorPlans[index] = plan } else { floorPlans.insert(plan, at: 0) }
     }
+
+    /// План в открытом объекте или в любом другом: скан дособирается в фоне, а человек уже мог открыть другой объект.
+    func planInAnyObject(_ id: FloorPlan.ID) -> FloorPlan? {
+        if let plan = floorPlans.first(where: { $0.id == id }) { return plan }
+        for workspace in projectWorkspaces where workspace.id != activeProjectID {
+            if let plan = workspace.floorPlans.first(where: { $0.id == id }) { return plan }
+        }
+        return nil
+    }
+
+    /// Сохранить уже существующий план там, где он лежит, — не добавляя его в открытый объект.
+    func updatePlanInAnyObject(_ plan: FloorPlan) {
+        if floorPlans.contains(where: { $0.id == plan.id }) { savePlan(plan); return }
+        for index in projectWorkspaces.indices where projectWorkspaces[index].id != activeProjectID {
+            guard let at = projectWorkspaces[index].floorPlans.firstIndex(where: { $0.id == plan.id }) else { continue }
+            projectWorkspaces[index].floorPlans[at] = plan
+            projectWorkspaces[index].touch(ProjectWorkspace.SyncKey.plan + plan.id.uuidString)
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            return
+        }
+    }
     // MARK: Apartments (rooms of one scan)
 
     var apartments: [Apartment] { Apartment.group(floorPlans) }
