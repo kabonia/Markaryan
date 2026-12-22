@@ -91,6 +91,22 @@ test('the helper is free 20 times a day, then 1 credit', () => {
   assert.equal(billing.account(id).credits, 9);
 });
 
+test('баланс: freeUsed — сколько бесплатных вопросов ушло сегодня, вчерашние не в счёт', () => {
+  billing.reset();
+  const id = ID(3);
+  billing.account(id, '3.3.3.3', { attested: true });
+  assert.deepEqual(billing.me(id).freeUsed, {});
+  for (let i = 0; i < 3; i += 1) billing.charge(id, 'helper');
+  assert.deepEqual(billing.me(id).freeUsed, { helper: 3 });
+  // Ответ — копия: правка снаружи счётчик не меняет.
+  billing.me(id).freeUsed.helper = 0;
+  assert.equal(billing.me(id).freeUsed.helper, 3);
+  for (let i = 0; i < 18; i += 1) billing.charge(id, 'helper');
+  assert.equal(billing.me(id).freeUsed.helper, 20, 'платный вопрос в бесплатные не идёт');
+  billing.account(id).freeDay = '2000-01-01';
+  assert.deepEqual(billing.me(id).freeUsed, {}, 'новый день — счёт с нуля');
+});
+
 test('подарочные кредиты: только подлинному приложению (App Attest), не больше 10 установок с адреса за 30 дней', () => {
   billing.reset();
   // Без подтверждения подлинности подарок ждёт; с ним — приходит.
