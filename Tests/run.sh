@@ -87,8 +87,12 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift
 "$OUT/markaryan-assistantbrain-tests"
 
 # Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
 "$OUT/markaryan-appguide-tests"
+
+# Просьбы к самой Нике: «сверни», «закройся», «не слушай», «назад» — на телефоне, без перехода на другой экран.
+swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
+"$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"

@@ -30,10 +30,13 @@ let languages = ["ru", "en", "es", "zh-Hans"]
 
 // MARK: Карта: каждое имя ведёт в своё место
 
+/// Что откроет просьба, сказанная голосом.
+func found(_ text: String, studio: Bool = false) -> String? { AppGuide.find(AssistantVocabulary.words(text), studio: studio) }
 let ids = AppGuide.places.map(\.id)
 check(Set(ids).count == ids.count && ids.count > 70, "place ids are unique: \(ids.count)")
 for place in AppGuide.places {
-    for name in [place.ru, place.en, place.id] + place.also { check(AppGuide.id(named: name) == place.id, "«\(name)» → \(AppGuide.id(named: name) ?? "nil"), not \(place.id)") }
+    for name in [place.ru, place.en, place.id] { check(AppGuide.id(named: name) == place.id, "«\(name)» → \(AppGuide.id(named: name) ?? "nil"), not \(place.id)") }
+    for spoken in place.also { check(found(spoken) == place.id, "said «\(spoken)» → \(found(spoken) ?? "nil"), not \(place.id)") }
     check(place.tab != .objects && !place.ru.isEmpty && !place.en.isEmpty, "\(place.id): a tab and names")
 }
 for tab in AssistantTab.allCases {
@@ -66,16 +69,22 @@ for (old, new) in [("scanRoom", "scan"), ("networks", "engineering"), ("price", 
 // Подписи шагов: винительный падеж, а у места без своего входа — честно вкладка.
 check(AppGuide.title("estimate", english: false) == "Открываю «Смету»" && AppGuide.title("purchase", english: false) == "Открываю «Закупку»", "accusative")
 check(AppGuide.accusative("Готовая комната") == "Готовую комнату" && AppGuide.accusative("3D‑студия") == "3D‑студию" && AppGuide.accusative("Откуда цены") == "Откуда цены"
+      && AppGuide.accusative("Кухня‑гостиная") == "Кухню‑гостиную" && AppGuide.accusative("Спальня мастера") == "Спальню мастера" && AppGuide.accusative("Дача") == "Дачу"
       && AppGuide.accusative("Платежи") == "Платежи" && AppGuide.accusative("Проверить смету мастера") == "Проверить смету мастера", "names in the accusative")
-check(AppGuide.title("schedule", english: false) == "Открываю «Работы» — там «График»" && AppGuide.title("schedule", english: true) == "Opening Works — “Schedule” is there", "no own door yet")
+check(AppGuide.title("schedule", english: false) == "Открываю «Работы» — там «График»" && AppGuide.title("schedule", english: true) == "Opening Works — “Schedule” is there"
+      && AppGuide.title("barcode", english: false) == "Открываю «Закупку» — там «Штрихкод»" && AppGuide.title("level", english: false) == "Открываю «Поиск» — там «Уровень»"
+      && AppGuide.title("joinByCode", english: false) == "Открываю «Мои объекты» — там «Открыть по коду»", "no own door yet")
+for place in AppGuide.places { if case .inside(let other) = AppGuide.door(place.id) { check(AppGuide.place(other) != nil && AppGuide.around(other) == nil, "\(place.id) is inside a place that opens") } }
 
 // Просьба целиком: порядок слов сохранён, лишнего нет.
-func found(_ text: String, studio: Bool = false) -> String? { AppGuide.find(AssistantVocabulary.words(text), studio: studio) }
 check(found("где мои чеки") == "receipt" && found("покажи чеки за август") == "receipt" && found("чеки за август") == nil, "a tail only after «show»")
 check(found("бюджет на кухню 500 тысяч") == nil && found("открой бюджет на 500 тысяч") == nil, "a sum is not a screen")
 check(found("как снять комнату") == nil && found("как открыть чеки") == "receipt" && found("как пользоваться") == "help", "how-to questions")
 check(found("это дом") == nil && found("у меня дом") == nil && found("открой дом") != nil, "«this is a house»")
 check(found("материалы", studio: true) == nil && found("материалы") == "materials" && found("платежи", studio: true) == "payments", "studio words stay in the studio")
+check(found("дом", studio: true) == nil && found("комнаты", studio: true) == nil && found("домой", studio: true) == "tab.home" && found("открой дом") == AppGuide.id(named: "Дом"),
+      "«дом» in the studio is about the studio, «домой» is not")
+check(found("покажи дом в 3D") == nil && found("открой смету на кухню") == "estimate", "«in 3D» is a view, not a tail")
 
 // MARK: Что уходит Нике: инструменты и расстановка на четырёх языках
 
@@ -92,9 +101,9 @@ for language in languages {
         check(text.contains(tr(place.ru)), "\(language): «\(tr(place.ru))» is in the tools")
         check(AssistantActionMapper.feature(tr(place.ru), context) == place.id, "\(language): «\(tr(place.ru))» → \(AssistantActionMapper.feature(tr(place.ru), context) ?? "nil")")
     }
-    // Каталог с инструментами самого большого экрана должен войти в 14 000 знаков: экрану оставлено не меньше 1 600.
+    // Каталог с инструментами самого большого экрана («Правка плана» — 1 461) должен войти в 14 000 знаков.
     let size = (tools + AssistantToolCatalog.studio).reduce(0) { $0 + AssistantLimits.estimate($1) }
-    check(size <= AssistantLimits.toolCharacters - 1_600, "\(language): the catalog is \(size)")
+    check(size <= AssistantLimits.toolCharacters - 1_500, "\(language): the catalog is \(size)")
     print("\(language): tools \(size)")
 
     let layout = AppGuide.layout(tr)
@@ -225,9 +234,11 @@ for state in states {
 }
 
 func opened(_ command: AssistantCommand, male: Bool = false, _ language: String = "ru") -> String? { AppGuide.opened(command, male: male, tr: translate(language)) }
+func did(_ id: String) -> String { AppGuide.opened(AppGuide.place(id)?.ru ?? "", male: false) { $0 } }
 check(opened(.openFeature("acceptance")) == "Открыла приёмку" && opened(.openFeature("acceptance"), male: true) == "Открыл приёмку", "done: «Открыла приёмку»")
-check(opened(.openFeature("quoteCheck")) == "Открыла «Проверить смету мастера»" && opened(.openFeature("readyRoom")) == "Открыла готовую комнату" && opened(.openFeature("studio")) == "Открыла 3D‑студию"
-      && opened(.openFeature("furniture")) == "Открыла мебель" && opened(.openFeature("roomBySize")) == "Открыла «По размерам»", "done: names in a phrase")
+check(did("quoteCheck") == "Открыла «Проверить смету мастера»" && did("readyRoom") == "Открыла готовую комнату" && did("studio") == "Открыла 3D‑студию" && did("furniture") == "Открыла мебель"
+      && did("roomBySize") == "Открыла «По размерам»", "done: names in a phrase")
+check(opened(.openFeature("schedule")) == "Открыла работы" && opened(.openFeature("barcode")) == "Открыла закупку" && opened(.openFeature("joinByCode")) == "Открыла мои объекты", "done: what is really open")
 check(opened(.openRoom("гостин", part: nil)) == "Вот: Гостиная" && opened(.openTab(.objects)) == "Открыла мои объекты" && opened(.budget(5)) == nil, "done: a room, a tab, a change")
 check(opened(.openFeature("acceptance"), "en") == "Opened: Final walkthrough", "done in English: \(opened(.openFeature("acceptance"), "en") ?? "nil")")
 for place in AppGuide.places { check(opened(AppGuide.command(place.id)) != nil || AssistantToolCatalog.ownTools.contains(place.id), "done: \(place.id)") }
@@ -247,6 +258,10 @@ for (group, phrases) in NikaExamples.all {
 
 check(NikaExamples.offline.flatMap { AssistantParser.parse($0).steps.map(\.command) } == [.openFeature("estimate"), .task("Купить клей"), .spend(2000, item: "Отделка")], "offline examples do their thing")
 for phrase in NikaExamples.offline { for language in ["en", "es", "zh-Hans"] { check(catalog[language]?[phrase] != nil, "«\(phrase)» has no \(language) translation") } }
+
+// Просьба к приложению — не просьба к самой Нике: «открой закупку» её не сворачивает.
+for place in AppGuide.places where place.id != "helper" { for text in [place.ru, "Открой " + place.ru.lowercased()] { check(NikaWish.parse(text) == nil, "«\(text)» is about the app") } }
+for (group, phrases) in NikaExamples.all { for phrase in phrases { check(NikaWish.parse(phrase, editing: group == "studio") == nil, "«\(phrase)» is about the app") } }
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
