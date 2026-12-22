@@ -36,6 +36,78 @@ struct AssistantLatencySection: View {
     }
 }
 
+/// Выбор голоса помощника: «Женский» (Ника) или «Мужской» (Макс) — двумя карточками. Нажали — выбрали и сразу слышно, как он говорит;
+/// нажали на выбранный — послушать ещё раз или остановить. Один и тот же в листе помощника и в настройках.
+struct AssistantVoicePicker: View {
+    @ObservedObject private var voice = HumanVoice.shared
+    @ObservedObject private var memory = AssistantMemory.shared
+    @AppStorage(HumanVoice.voiceKey) private var gender = "female"
+    @State private var playing = false
+    @State private var serial = 0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            card("female", title: "Женский")
+            card("male", title: "Мужской")
+        }
+        .onDisappear { if playing { voice.stop() } }
+    }
+
+    private func card(_ value: String, title: LocalizedStringKey) -> some View {
+        let chosen = (gender == "male" ? "male" : "female") == value
+        let sounding = chosen && playing && voice.isSpeaking
+        return Button {
+            Haptics.selection()
+            if sounding { voice.stop(); playing = false; return }
+            VoiceAssistantModel.shared.chooseVoice(value)
+            listen()
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: sounding ? "stop.fill" : "play.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(chosen ? Theme.onAccent : Theme.assistant)
+                    .frame(width: 30, height: 30)
+                    .background(chosen ? Theme.assistant : Theme.assistantTint, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: name(value)).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                if chosen {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.assistant)
+                }
+            }
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(chosen ? Theme.assistantTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(chosen ? Theme.assistant : Theme.hairline, lineWidth: chosen ? 1.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .accessibilityHint(Text("Послушать"))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    /// Имя, которым представится этот голос: своё имя человека или «Ника» / «Макс».
+    private func name(_ value: String) -> String {
+        let own = memory.customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return own.isEmpty ? AssistantMemory.defaultName(voice: value) : String(own.prefix(24))
+    }
+
+    private func listen() {
+        serial += 1
+        let mine = serial
+        playing = true
+        Task {
+            await HumanVoice.shared.preview()
+            if mine == serial { playing = false }
+        }
+    }
+}
+
 struct AssistantSettingsView: View {
     @ObservedObject private var memory = AssistantMemory.shared
     @ObservedObject private var voice = HumanVoice.shared
@@ -54,12 +126,7 @@ struct AssistantSettingsView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
             Section {
-                Picker("Голос", selection: $gender) {
-                    Text("Женский").tag("female")
-                    Text("Мужской").tag("male")
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: gender) { _, _ in Haptics.selection(); preview() }
+                AssistantVoicePicker()
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Темп речи").foregroundStyle(Theme.ink)
@@ -76,14 +143,6 @@ struct AssistantSettingsView: View {
                         if !editing { preview() }
                     }
                     .tint(Theme.assistant)
-                }
-                Button {
-                    if previewing && voice.isSpeaking { voice.stop(); previewing = false } else { preview() }
-                } label: {
-                    Label((previewing && voice.isSpeaking ? "Стоп" : "Послушать").tr,
-                          systemImage: previewing && voice.isSpeaking ? "stop.fill" : "play.fill")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.assistant)
                 }
             } header: {
                 Text("Голос")
@@ -269,7 +328,7 @@ struct AssistantSettingsView: View {
 
     private var hero: some View {
         HStack(spacing: 16) {
-            VoiceOrb(size: 60, listening: previewing && voice.isSpeaking, level: voice.level)
+            VoiceOrb(size: 60, listening: voice.isSpeaking, level: voice.level)
                 .frame(width: 76, height: 76)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: memory.name)

@@ -336,6 +336,15 @@ private struct NikaHomeContent: View {
             VStack(spacing: 7) {
                 ForEach(suggestions) { item in row(item).maketAppear(item.id + 1) }
             }
+            // Кто отвечает: женский или мужской голос — здесь же, а не в глубине настроек.
+            Text("Голос помощника")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+                .padding(.top, 14)
+                .padding(.bottom, 7)
+                .padding(.horizontal, 2)
+                .accessibilityAddTraits(.isHeader)
+            AssistantVoicePicker()
         }
     }
 

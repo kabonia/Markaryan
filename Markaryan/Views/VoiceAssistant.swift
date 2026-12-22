@@ -380,15 +380,48 @@ import os
             quickFailures = 0
             dropHeld()
             droppedHeld = nil
-            // Частые фразы — заранее живым голосом: звучат сразу и без связи.
-            var phrases: [(text: String, emotion: String?)] = []
-            for filler in Self.fillers { phrases.append((filler.tr, nil)) }
-            for farewell in HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale {
-                phrases.append((farewell.tr, "good"))
-            }
-            phrases.append(("Готово.".tr, "good"))
-            voice.warmUp(phrases)
+            warmUpVoice()
         }
+    }
+
+    /// Частые фразы — заранее живым голосом: звучат сразу и без связи.
+    private func warmUpVoice() {
+        var phrases: [(text: String, emotion: String?)] = []
+        for filler in Self.fillers { phrases.append((filler.tr, nil)) }
+        for farewell in HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale {
+            phrases.append((farewell.tr, "good"))
+        }
+        phrases.append(("Готово.".tr, "good"))
+        voice.warmUp(phrases)
+    }
+
+    // MARK: Голос помощника: женский или мужской
+
+    /// Сменить голос помощника ("female" / "male"). Имя по умолчанию меняется вместе с ним: «Ника» — «Макс».
+    func chooseVoice(_ gender: String) {
+        let next = gender == "male" ? "male" : "female"
+        guard next != HumanVoice.voiceSetting else { return }
+        // Имя помощника считается из голоса: шапка и подписи должны обновиться.
+        AssistantMemory.shared.objectWillChange.send()
+        UserDefaults.standard.set(next, forKey: HumanVoice.voiceKey)
+        // Разговор дальше — новым голосом, прежний не просим.
+        voice.conversationEnded()
+        if panelOpen { warmUpVoice() }
+    }
+
+    /// «Говори мужским голосом» — сразу, без сервера помощника; отвечает уже новым голосом.
+    private func changeVoiceSpoken(_ wish: AssistantSpeech.VoiceWish, said: String, turn myTurn: Int) async {
+        switch wish {
+        case .male: chooseVoice("male")
+        case .female: chooseVoice("female")
+        case .other: chooseVoice(HumanVoice.voiceSetting == "male" ? "female" : "male")
+        }
+        let words = (HumanVoice.voiceSetting == "male" ? "Готово, теперь говорю мужским голосом." : "Готово, теперь говорю женским голосом.").tr
+        remember(user: said, assistant: words)
+        beginSpeaking()
+        await voice.say(words, emotion: "good")
+        guard turn == myTurn else { return }
+        afterTurn(expectReply: false, turn: myTurn)
     }
 
     /// Ответ без сервера помощника: нет связи — только готовые фразы живым голосом (без ожидания сервера), остальное
@@ -1128,6 +1161,12 @@ import os
         if Self.isGoodbye(text), !(noConsent && AssistantSpeech.asksForConsent(text)) {
             lastSpokeAt = Date()
             await goodbye(turn: myTurn)
+            return
+        }
+        // «Говори мужским голосом», «смени голос» — сразу, без сервера помощника.
+        if let wish = AssistantSpeech.voiceWish(text) {
+            lastSpokeAt = Date()
+            await changeVoiceSpoken(wish, said: text, turn: myTurn)
             return
         }
         // «Отмени», «верни как было» после действия помощника — сразу, без сервера и кредитов.
