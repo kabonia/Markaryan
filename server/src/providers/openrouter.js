@@ -260,12 +260,13 @@ export const supportsVision = () => true;
 /**
  * Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык.
  * ElevenLabs: женский — Maisie из библиотеки (голос Infinity: ElevenLabs обещает его не отключать; выбор владельца
- * 22.12.2026), задан ID — регистр букв важен. Мужской — пока стандартный eric: стандартные голоса ElevenLabs отключает
- * 31.12.2026, тогда мужским отвечает запасная модель (отказ модели не останавливает другие модели OpenRouter), пока не
- * выбран постоянный. Свой голос — OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>), он главнее голоса по умолчанию.
+ * 22.12.2026). Мужской — Eddie, замена стандартному eric (стандартные голоса ElevenLabs отключает 31.12.2026; выбор
+ * владельца 22.12.2026). Заданы ID — регистр букв важен. Голос сняли — отвечает запасная модель: отказ одной модели не
+ * останавливает другие модели OpenRouter. Свой голос — OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>), он главнее
+ * голоса по умолчанию.
  */
 const SPEECH_VOICES = {
-  elevenlabs: { female: 'QtY3JBOUKEB5xzrRfOKc', male: 'eric' },
+  elevenlabs: { female: 'QtY3JBOUKEB5xzrRfOKc', male: 'l7kNoIfnJKPg7779LI2t' },
   google: { female: 'Kore', male: 'Charon' },
   microsoft: {
     female: { ru: 'ru-RU-Masha', en: 'en-US-Harper', es: 'es-MX-Valeria', zh: 'zh-CN-Mei' },

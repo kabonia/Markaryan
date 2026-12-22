@@ -73,7 +73,7 @@ test('голоса по порядку: модели OpenRouter, затем Spee
     'openrouter:microsoft/mai-voice-2.1-flash:ru-RU-Masha:MAI-Voice-2.1-Flash']);
   assert.deepEqual(alena.map((v) => v.primary), [false, true, false]);
   assert.equal(tts.voices({ voice: 'male', language: 'ru', prefer: tts.voiceTag('yandex:alena') })[0].id,
-    'openrouter:elevenlabs/eleven-v3-conversational:eric', 'женский голос разговора не подходит мужскому');
+    'openrouter:elevenlabs/eleven-v3-conversational:l7kNoIfnJKPg7779LI2t', 'женский голос разговора не подходит мужскому');
   assert.deepEqual(tts.voices({ voice: 'male', language: 'en' }).map((v) => v.id).at(-1), 'yandex:john');
   assert.ok(!tts.voices({ voice: 'female', language: 'en' }).some((v) => v.provider === 'yandex'), 'женский английский — не мужским john');
   assert.ok(!tts.voices({ voice: 'female', language: 'es' }).some((v) => v.provider === 'yandex'));
@@ -81,7 +81,7 @@ test('голоса по порядку: модели OpenRouter, затем Spee
 
 test('голоса моделей: по умолчанию, по языку и из .env', () => {
   assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'female'), 'QtY3JBOUKEB5xzrRfOKc');
-  assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'male'), 'eric');
+  assert.equal(speechVoice('elevenlabs/eleven-v3-conversational', 'male'), 'l7kNoIfnJKPg7779LI2t');
   assert.equal(speechVoice('microsoft/mai-voice-2.1-flash', 'female', 'ru'), 'ru-RU-Masha:MAI-Voice-2.1-Flash');
   assert.equal(speechVoice('microsoft/mai-voice-2.1', 'male', 'es'), 'es-MX-Alejo:MAI-Voice-2.1');
   assert.equal(speechVoice('unknown/voice-model', 'female'), null);
@@ -89,7 +89,7 @@ test('голоса моделей: по умолчанию, по языку и �
   try {
     assert.equal(speechVoice('elevenlabs/eleven-flash-v2.5', 'female'), 'matilda');
     assert.equal(speechVoice('microsoft/mai-voice-2.1-flash', 'female', 'en'), 'ru-RU-Harper:MAI-Voice-2.1-Flash');
-    assert.equal(speechVoice('elevenlabs/eleven-flash-v2.5', 'male'), 'eric');
+    assert.equal(speechVoice('elevenlabs/eleven-flash-v2.5', 'male'), 'l7kNoIfnJKPg7779LI2t');
   } finally { delete process.env.OPENROUTER_TTS_VOICE_FEMALE; }
 });
 
@@ -193,7 +193,7 @@ test('одна осечка голоса помощника — вторая п�
   let failed = 0;
   script = () => (failed++ === 0 ? jsonError(503, 'blip') : audio(MP3(8)));
   const result = await tts.speak(tts.normalize({ text: 'Минутку, считаю.', voice: 'male' }));
-  assert.equal(result.voice, 'openrouter:elevenlabs/eleven-v3-conversational:eric');
+  assert.equal(result.voice, 'openrouter:elevenlabs/eleven-v3-conversational:l7kNoIfnJKPg7779LI2t');
   assert.equal(result.fallback, false);
   assert.deepEqual(calls.map((c) => c.body.model), ['elevenlabs/eleven-v3-conversational', 'elevenlabs/eleven-v3-conversational']);
   // Голос сбоит прямо сейчас — без второй попытки, сразу следующий: ответ не задерживается.
