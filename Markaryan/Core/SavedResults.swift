@@ -149,7 +149,7 @@ extension SavedResults {
         guard let target = owner(ofRequest: ref) else { return nil }
         func read<Answer: Decodable>(_ type: Answer.Type) -> Answer? { try? decoder().decode(type, from: answer) }
         /// Найденные цены вместе с тем, о чём спрашивали: строки ответа идут в порядке запроса.
-        func prices() -> (asks: [PriceAsk], found: MarketEstimate)? {
+        func market() -> (asks: [PriceAsk], found: MarketEstimate)? {
             let asks = (body["items"] as? [[String: Any]] ?? []).compactMap(PriceAsk.init(request:))
             guard !asks.isEmpty, let found = read(MarketEstimate.self) else { return nil }
             return (asks, found)
@@ -162,7 +162,7 @@ extension SavedResults {
                 guard let reading = read(QuoteReading.self), !reading.lines.isEmpty else { return nil }
                 record.reading = reading
             } else {
-                guard let prices = prices() else { return nil }
+                guard let prices = market() else { return nil }
                 record.merge(prices.asks, prices.found)
             }
             saved = save(record)
@@ -176,7 +176,7 @@ extension SavedResults {
             record.fill(answer)
             saved = save(record)
         case .prices:
-            guard let prices = prices() else { return nil }
+            guard let prices = market() else { return nil }
             var record = load(MaterialPriceRecord.self, target.id) ?? MaterialPriceRecord(owner: target.id, city: prices.found.city)
             record.prices.merge(prices.asks, prices.found.items, city: prices.found.city)
             saved = save(record)
