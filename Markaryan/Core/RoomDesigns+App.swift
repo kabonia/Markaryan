@@ -168,6 +168,14 @@ extension AppStore {
         var wishes: String
         /// Правка словами, как её написал человек: не вышло — вернуть в поле.
         var correction: String? = nil
+
+        /// «Поправить словами»: стиль и назначение — как у варианта, плюс то, о чём попросил человек. Получится новый
+        /// вариант, прежний остаётся.
+        static func edit(_ proposal: DesignProposal, _ text: String) -> Request {
+            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Request(style: proposal.style.isEmpty ? "Современный" : proposal.style, purpose: proposal.roomPurpose,
+                           wishes: "Возьми за основу текущую концепцию «\(proposal.title)»: \(proposal.summary). Внеси правки клиента: \(clean)", correction: clean)
+        }
     }
 
     struct Job: Equatable {

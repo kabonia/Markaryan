@@ -84,6 +84,9 @@ import UIKit
         /// Точный вид из 3D: ИИ нарисовал неточно.
         var exact = false
         var engine: String?
+        /// Списано за кадр и возвращено за неточный — по ответам сервера; nil — сервер суммы не сообщил.
+        var charged: Int?
+        var refunded = 0
         var error: Error?
     }
 
@@ -105,7 +108,7 @@ import UIKit
         }
         guard !shots.isEmpty else { return "Не удалось построить вид комнаты в 3D".tr }
         // Согласие — до первого запроса к ИИ. «Не сейчас» — ничего не рисуем и не списываем.
-        guard await AIConsent.require(.photo) else { return nil }
+        guard await AIConsent.require(.photo), exists(id, in: plan.id, store: store) else { return nil }
         jobs[id]?.total = shots.count
 
         let task = Self.task(id)
@@ -162,7 +165,7 @@ import UIKit
             return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
         }
 
-        guard store.planInAnyObject(plan.id)?.proposals.contains(where: { $0.id == id }) == true else {
+        guard exists(id, in: plan.id, store: store) else {
             // Комнату или вариант удалили, пока рисовалось: показывать негде, а оплаченные картинки уже в «Моих файлах».
             LiveProgress.shared.finish(task, stage: "Рендеры готовы — они в «Моих файлах»".tr)
             return nil
@@ -186,12 +189,23 @@ import UIKit
             return error.localizedDescription
         }
         store.track("design_presentation")
-        let missing = shots.count - outcomes.values.filter { $0.image != nil }.count
-        LiveProgress.shared.finish(task, stage: missing == 0 ? "Рендеры готовы".tr : String(format: "Готово фото: %lld из %lld".tr, shots.count - missing, shots.count),
-                                   action: "Смотреть".tr)
+        let done = outcomes.values.filter { $0.image != nil }, missing = shots.count - done.count
+        let result = missing == 0 ? "Рендеры готовы".tr : String(format: "Готово фото: %lld из %lld".tr, done.count, shots.count)
+        LiveProgress.shared.finish(task, stage: ([result] + Self.money(done)).joined(separator: " · "), action: "Смотреть".tr)
         guard missing > 0 else { return nil }
         if let error = errors.first(where: { ($0 as? ClaudeError)?.needsTopUp == true }) { HelperCenter.shared.failed(error) }
         return errors.first?.localizedDescription ?? "ИИ не ответил.".tr
+    }
+
+    /// Вариант ещё на месте: пока рисуем, комнату или его могли удалить.
+    private func exists(_ proposalID: UUID, in planID: UUID, store: AppStore) -> Bool {
+        store.planInAnyObject(planID)?.proposals.contains { $0.id == proposalID } == true
+    }
+
+    /// «Списано: 12 кредитов», «Кредиты за кадр возвращены: 4» — за все кадры запуска. Сумма хоть одного неизвестна — о списании молчим.
+    private static func money(_ done: [Outcome]) -> [String] {
+        let refunded = done.reduce(0) { $0 + $1.refunded }, charged = done.compactMap(\.charged)
+        return [RenderCharge.note(charged: charged.count == done.count ? charged.reduce(0, +) : nil, refunded: refunded), RenderRefund.note(refunded)].compactMap { $0 }
     }
 
     /// Один ракурс через общий путь рендера: сверка линий на iPhone, повторы, точный вид из 3D вместо неточного.
@@ -206,7 +220,8 @@ import UIKit
                                                       useAnchor: true, job: job, store: store)
             store.track(result.fallback ? "geometry_rejected" : (result.verified ? "photo_accepted" : "photo_accepted_soft"))
             let engine = result.engine.map { id in store.imageEngines.first { $0.id == id }?.title ?? id }
-            return Outcome(image: result.image, exact: result.fallback, engine: result.fallback ? nil : engine)
+            return Outcome(image: result.image, exact: result.fallback, engine: result.fallback ? nil : engine, charged: result.chargedCredits,
+                           refunded: result.refundedCredits)
         } catch {
             return Outcome(error: error)
         }
