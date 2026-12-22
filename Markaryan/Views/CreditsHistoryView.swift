@@ -61,7 +61,7 @@ struct CreditsHistoryView: View {
         }
         .screenBackground(mesh: false)
         .navigationTitle("На что ушли кредиты")
-        .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: "Оплата и баланс") } }
+        .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: "Кредиты") } }
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("История кредитов")
         .task { await start() }

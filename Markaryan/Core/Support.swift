@@ -281,32 +281,34 @@ extension SupportCenter {
         return "howto"
     }
 
-    /// Функция из списка поддержки: по словам человека, для оплаты — «Оплата и баланс», иначе по экрану, где был вопрос.
+    /// Функция из списка поддержки: по словам человека, для оплаты — «Кредиты», иначе по экрану, где был вопрос.
     static func operatorFeature(_ texts: [String], screen: String, topic: String) -> String? {
         if let named = featureNamed(in: texts.joined(separator: " ")) { return named }
-        if topic == "payment" || topic == "paid" { return features.first { $0.lowercased().hasPrefix("оплата") } }
+        if topic == "payment" || topic == "paid" { return "Кредиты" }
         return featureNamed(in: screen)
     }
 
-    /// Функция из списка поддержки, о которой говорит текст (nil — непонятно).
+    /// Функция из `features`, о которой говорит текст (nil — непонятно). Порядок — от точного к общему.
     private static func featureNamed(in text: String) -> String? {
         let t = text.lowercased()
-        func pick(_ prefix: String) -> String? { features.first { $0.lowercased().hasPrefix(prefix) } }
-        let rules: [([String], String)] = [
-            (["макет дома", "дом снаружи", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan"], "3d"),
-            (["счёт по фото", "счет по фото", "в пачке", "посчитать по фото", "photo count"], "счёт по фото"),
-            (["по документам", "чертеж", "чертёж", "drawings"], "смета по документам"),
-            (["цены по рынку", "рыночн", "market price"], "цены по рынку"),
-            (["визуализ", "рендер", "render"], "визуализация"),
-            (["дизайн", "design"], "дизайн"),
-            (["скан", "лидар", "lidar", "scan"], "скан комнаты"),
-            (["калькулятор", "смет", "calculator", "estimate"], "калькуляторы"),
-            (["помощник", "голос", "assistant", "voice"], "помощник"),
+        let rules: [(words: [String], feature: String)] = [
+            (["дом снаружи", "макет дома", "обмер дома", "3d‑обмер", "3d-обмер", "дом по фото", "house scan", "house exterior"], "Дом снаружи"),
+            (["план по фото", "фото плана", "floor plan"], "План по фото"),
+            (["визуализ", "рендер", "render"], "Рендер"),
+            (["прогулк", "3d‑тур", "3d-тур", "360", "walkthrough"], "Прогулка"),
+            (["студи", "studio"], "3D‑студия"),
+            (["чертеж", "чертёж", "drawing"], "Чертежи"),
+            (["дизайн", "design"], "Дизайн комнаты"),
+            (["скан", "лидар", "lidar", "scan"], "Скан комнаты"),
+            (["закупк", "снять чек", "receipt", "shopping"], "Закупка"),
+            (["калькулятор", "calculator"], "Калькуляторы"),
+            (["смет", "цены", "estimate", "quote"], "Смета"),
+            (["приёмк", "приемк", "замечан", "график работ", "бригад", "acceptance"], "Работы"),
+            (["помощник", "голосов", "nika", "assistant"], "Ника"),
         ]
-        for (words, prefix) in rules where words.contains(where: { t.contains($0) }) {
-            if let feature = pick(prefix) { return feature }
-        }
-        return nil
+        if let rule = rules.first(where: { $0.words.contains(where: t.contains) }) { return rule.feature }
+        // «Ника» — отдельным словом: иначе она находится в «технике» и «никогда».
+        return Set(t.split { !$0.isLetter }.map(String.init)).isDisjoint(with: ["ника", "нику", "нике", "ники", "никой"]) ? nil : "Ника"
     }
 
     /// Одна строка без лишних пробелов, не длиннее `limit` (с «…»).

@@ -319250,6 +319250,52 @@
           }
         }
       }
+    },
+    "Оплаченное не пропадёт: оно останется в «Кредитах», в списке «Удалённые».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you paid for isn't lost: it stays in “Credits”, in the “Deleted” list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que pagaste no se pierde: queda en «Créditos», en la lista «Eliminados»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的内容不会丢失：它保留在「积分」的「已删除」列表中。"
+          }
+        }
+      }
+    },
+    "Удалённые": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -167,21 +167,6 @@ enum FirstRun {
     }
 }
 
-// MARK: - Заставка
-
-/// Ролик сборки комнаты — раз в день, в остальные запуски готовая картинка на полсекунды: ждать нечего, данные грузятся сами.
-enum LaunchFilm {
-    static let key = "splash.filmDay"
-    static let still: TimeInterval = 0.5
-
-    static func day(_ date: Date, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
-    static func plays(last: String?, now: Date, calendar: Calendar = .current) -> Bool { last != day(now, calendar: calendar) }
-}
-
 // MARK: - Ссылка на приложение
 
 /// Страница приложения в App Store — для приглашений и «Поделиться приложением». Номер берётся из Info.plist (`AppStoreID`);

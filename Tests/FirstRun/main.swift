@@ -1,6 +1,6 @@
 import Foundation
 
-// Первый запуск (кому, что спросить, что советовать на этом iPhone), заставка раз в день, код приглашения, экскурсия «Что где»,
+// Первый запуск (кому, что спросить, с чего начать на этом iPhone), код приглашения, экскурсия «Что где»,
 // уведомления и тихие часы, архив «Выгрузить всё» — и переводы всех этих слов.
 var failures = 0
 func check(_ c: Bool, _ m: String) { if !c { failures += 1; print("FAIL:", m) } }
@@ -32,10 +32,6 @@ check(!FirstRun.showsMovedHint(done: true, used: true, seen: true) && !FirstRun.
 same(FirstRun.Home.allCases.map(\.next), [.start, .start, .code, .example], "куда дальше")
 same(FirstRun.Home.allCases.map(\.kind), ["apartment", "house", nil, nil], "тип первого объекта")
 same(FirstRun.Home.allCases.map(\.goal), ["apartment", "house", nil, "browse"], "цель — прежними словами")
-
-check(LaunchFilm.plays(last: nil, now: at("2026-12-22T10:00:00Z"), calendar: utc), "первый запуск — ролик")
-check(!LaunchFilm.plays(last: "2026-12-22", now: at("2026-12-22T23:00:00Z"), calendar: utc), "в тот же день — без ролика")
-check(LaunchFilm.plays(last: "2026-12-22", now: at("2026-12-23T00:10:00Z"), calendar: utc), "завтра — снова")
 
 // MARK: Код приглашения
 
