@@ -5,7 +5,8 @@ import Foundation
 // Готовый кадр сервер помнит по ключу три часа и отдаёт второй раз без оплаты. Но ключ жил только в памяти: приложение
 // закрылось, пока рисовался кадр, — следующее нажатие шло с новым ключом, то есть за новую оплату. Теперь ключ лежит на
 // диске, пока кадр не дошёл: тот же кадр (та же комната, отделка и вид) просит сервер прежним ключом. Дошёл — ключ забыт,
-// и «Ещё вариант» снова новый кадр. Только Foundation (Tests/PaidAnswers); зовёт GeometryLockedRender.
+// и «Ещё вариант» снова новый кадр. У прогулки и 360° такая память своя (`Live360Pending`) — их ключи не трогаем.
+// Только Foundation (Tests/PaidAnswers); зовёт GeometryLockedRender.
 
 struct FrameKeyBook: Codable, Equatable, Sendable {
     struct Entry: Codable, Equatable, Sendable {
@@ -18,11 +19,14 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
     /// Сервер держит кадр три часа после того, как он готов; запас — на часы и дорогу.
     static let window: TimeInterval = (2 * 60 + 50) * 60
     static let limit = 80
+    /// Отдельный рендер, рендеры комнаты, картинки дома.
+    private static let kinds = ["render:", "design:", "house:"]
 
     private(set) var entries: [Entry] = []
 
     /// Ключ, с которым просить кадр: прежний, если за этот же кадр уже могли заплатить, иначе `key`.
     mutating func begin(_ key: String, mark: String, now: Date = Date()) -> String {
+        guard Self.kinds.contains(where: key.hasPrefix) else { return key }
         entries.removeAll { now.timeIntervalSince($0.at) > Self.window }
         let mark = Self.place(key) + "|" + mark
         // «Повторить» в том же запуске идёт со своим прежним ключом.
@@ -36,13 +40,11 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
     /// Кадр дошёл или сервер отказал (кредиты вернулись): следующий такой же — новый.
     mutating func done(_ key: String) { entries.removeAll { $0.key == key } }
 
-    /// Место кадра в задаче — без случайной метки запуска: «walk:дом:k3-9F2A1C» → «walk:дом:k3». У отдельных рендеров
-    /// («render:…») номер случайный целиком — их узнаём по содержанию.
+    /// Место кадра в задаче — без случайной метки запуска («-9F2A1C»): «house:дом:2-9F2A1C» → «house:дом:2». У отдельных
+    /// рендеров («render:…») номер случайный целиком — их узнаём по содержанию.
     static func place(_ key: String) -> String {
-        let parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 3, parts[0] != "render" else { return parts.first ?? "" }
-        let item = parts[2].lastIndex(of: "-").map { String(parts[2][..<$0]) } ?? parts[2]
-        return ([parts[0], parts[1], item] + parts[3...]).joined(separator: ":")
+        guard !key.hasPrefix("render:") else { return "render" }
+        return key.replacingOccurrences(of: "-[0-9A-F]{6}(?=$|-|:)", with: "", options: .regularExpression)
     }
 
     /// Метка содержания: слова запроса, товары и грубый отпечаток эскиза (`pixels` — серые клетки 0…255). Мелкая рябь

@@ -159,15 +159,19 @@ check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(70
 check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(710)) == "render:A:44444444", "«Retry» keeps its key")
 check(after.begin("render:A:55555555", mark: look, now: t0.addingTimeInterval(700 + FrameKeyBook.window + 60)) == "render:A:55555555", "the server has forgotten it")
 after.done(nil)
-// Кадры прогулки с одинаковыми словами — разные места.
+// Кадры дома с одинаковыми словами — разные места.
 var book = FrameKeyBook()
-_ = book.begin("walk:home:k3-AAAAAA", mark: look, now: t0)
-check(book.begin("walk:home:k4-AAAAAA", mark: look, now: t0) == "walk:home:k4-AAAAAA", "another point of the walk")
-check(book.begin("walk:home:k3-BBBBBB", mark: look, now: t0) == "walk:home:k3-AAAAAA", "the same point after a restart")
-check(book.begin("walk:other:k3-BBBBBB", mark: look, now: t0) == "walk:other:k3-BBBBBB", "another walk")
-check(FrameKeyBook.place("house:h:0-9F2A1C") == "house:h:0" && FrameKeyBook.place("render:x:9F2A1C00") == "render" && FrameKeyBook.place("a") == "a"
-      && FrameKeyBook.place("live360:k:p1:pano") == "live360:k:p1:pano", "places")
-for i in 0..<100 { _ = book.begin("walk:w:\(i)-X", mark: look, now: t0) }
+_ = book.begin("house:home:1-AAAAAA", mark: look, now: t0)
+check(book.begin("house:home:2-AAAAAA", mark: look, now: t0) == "house:home:2-AAAAAA", "another side of the house")
+check(book.begin("house:home:1-BBBBBB", mark: look, now: t0) == "house:home:1-AAAAAA", "the same side after a restart")
+check(book.begin("house:other:1-BBBBBB", mark: look, now: t0) == "house:other:1-BBBBBB", "another house")
+check(FrameKeyBook.place("house:h:0-9F2A1C") == "house:h:0" && FrameKeyBook.place("render:x:9F2A1C00") == "render"
+      && FrameKeyBook.place("design:pres-1-2:3-0F2A1C") == "design:pres-1-2:3", "places")
+// У прогулки и 360° память своя: их ключи проходят как есть и в книгу не ложатся.
+let kept = book.entries.count
+check(book.begin("live360:k:p1-AAAAAA-f0", mark: look, now: t0) == "live360:k:p1-AAAAAA-f0" && book.begin("walk:w:k3-AAAAAA", mark: look, now: t0) == "walk:w:k3-AAAAAA"
+      && book.entries.count == kept, "walks and 360 keep their own memory")
+for i in 0..<100 { _ = book.begin("house:w:\(i)-AAAAAA", mark: look, now: t0) }
 check(book.entries.count == FrameKeyBook.limit, "not more than the limit")
 check(FrameKeyBook.mark(words: ["a", "b"], pixels: []) != FrameKeyBook.mark(words: ["ab"], pixels: []), "word borders matter")
 check(FrameKeyBook.mark(words: [], pixels: [100, 101]) == FrameKeyBook.mark(words: [], pixels: [101, 100]), "a ripple is not another picture")

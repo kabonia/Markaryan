@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Задачи, которые идут, пока пользуетесь приложением: прогулка по рендеру, живой рендер 360°, кадры дома, рендеры,
 // смета по документам. Экран задачи можно свернуть — плашка поверх приложения показывает ход, «Открыть» ведёт к самому
@@ -241,7 +242,7 @@ final class TaskCenter: ObservableObject {
             items[index].failed = failed
             if !failed { items[index].progress = 1 }
             // Кнопка называет то, что откроется: «Открыть смету», «Смотреть ролик».
-            items[index].action = failed ? action : items[index].address?.title.tr ?? action
+            items[index].action = failed ? action : items[index].address?.button.tr ?? action
             items[index].retryable = failed && retriers[id] != nil
             items[index].detail = nil
             if !failed, !items[index].steps.isEmpty { items[index].step = items[index].steps.count - 1 }
@@ -290,7 +291,7 @@ final class TaskCenter: ObservableObject {
         item.finished = true
         item.place = ready.place
         item.address = ready.address
-        item.action = ready.address?.title.tr
+        item.action = ready.address?.button.tr
         item.startedAt = ready.at
         item.updatedAt = ready.at
         item.log = [LogEntry(time: ready.at, text: ready.stage)]
@@ -311,7 +312,7 @@ final class TaskCenter: ObservableObject {
         guard let index = items.lastIndex(where: { RenderJobKey.matches(taskID: $0.id, job: job) }), items[index].address == nil else { return }
         items[index].address = address
         guard items[index].finished, !items[index].failed else { return }
-        items[index].action = address.title.tr
+        items[index].action = address.button.tr
         if shelf.setAddress(items[index].id, address) { shelf.save(Self.shelfURL) }
     }
 
@@ -323,7 +324,7 @@ final class TaskCenter: ObservableObject {
                 let section = ResultAddress(.section, id: item.kind)
                 if let index = items.firstIndex(where: { $0.id == item.id }) {
                     items[index].address = section
-                    items[index].action = section.title.tr
+                    items[index].action = section.button.tr
                 }
                 if shelf.setAddress(item.id, section) { shelf.save(Self.shelfURL) }
             } else {
@@ -484,6 +485,7 @@ struct TaskPill: View {
                             .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text((item.retryable ? "Повторить" : item.address?.title ?? item.action ?? "Открыть").tr))
                     // Крестик — с полем 44 pt: промах мимо значка не открывает задачу (под ним касание плашки).
                     Button { center.dismiss(item.id) } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28)

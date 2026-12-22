@@ -33,6 +33,7 @@ for address in samples { check(ResultAddress(url: address.url) == address, "url 
 for place in ResultAddress.Place.allCases {
     let address = ResultAddress(place, id: "x")
     check(ResultAddress(url: address.url) == address && !address.title.isEmpty, "place \(place)")
+    check(address.button.count <= 15 && !address.button.isEmpty, "a short button: \(address.button)")
 }
 check(ResultAddress(url: URL(string: "smetapro://process/smeta?id=1")!) == nil, "process link is not a result")
 check(ResultAddress(url: URL(string: "smetapro://result/hologram?id=1")!) == nil, "unknown place")

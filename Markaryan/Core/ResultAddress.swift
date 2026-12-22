@@ -58,7 +58,16 @@ struct ResultAddress: Codable, Hashable, Sendable {
         self.object = object
     }
 
-    /// Русский ключ кнопки: что именно откроется.
+    /// Кнопка на плашке и на карточке процесса, русский ключ: что это за результат, сказано рядом — кнопка короткая.
+    var button: String {
+        switch place {
+        case .film: return "Смотреть"
+        case .design, .planImage: return "Открыть"
+        default: return title
+        }
+    }
+
+    /// То же полностью — для озвучивания экрана: «Открыть дизайн».
     var title: String {
         switch place {
         case .estimate: return "Открыть смету"

@@ -308,15 +308,14 @@ private struct LockedVerifyPrep: Sendable {
     /// Нарисовать кадр по эскизу с проверкой геометрии. Сам ведёт этапы кадра на плашке задачи (по ключу запроса)
     /// и сам повторяет при обрыве связи (`RenderRetry`) — оборачивать вызов в `RenderRetry.run` не нужно.
     static func render(_ request: LockedRenderRequest, job: RenderJobState, store: AppStore, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
-        var request = request
-        // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
-        if let key = request.requestKey { request.requestKey = FrameKeys.shared.begin(key, mark: frameMark(request)) }
         let sketch = request.sketch
-        let baseKey = request.requestKey
-        let jobID = baseKey.flatMap { RenderJobKey.job(requestKey: $0) }
-        let item = baseKey.flatMap { RenderJobKey.item(requestKey: $0) }
+        // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
+        // Ход на плашке и «Остановить» — всегда по ключу этого запуска.
+        let baseKey = request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request)) }
+        let jobID = request.requestKey.flatMap { RenderJobKey.job(requestKey: $0) }
+        let item = request.requestKey.flatMap { RenderJobKey.item(requestKey: $0) }
         let context = RenderContext(job: jobID, item: item, title: "")
-        context.adopt(requestKey: baseKey)
+        context.adopt(requestKey: request.requestKey)
         func step(_ value: RenderStep?) {
             RenderJobs.report(context, value)
             job.report(value)
