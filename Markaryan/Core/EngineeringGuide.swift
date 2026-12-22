@@ -306,14 +306,15 @@ extension EngWalls {
 // MARK: Подпись комнаты
 
 extension EngRoom {
-    /// Сколько места у подписи: ширина комнаты по горизонтали на высоте `height` метров вокруг точки подписи. Имя
-    /// помещается — подписываем, нет — подпись не налезет на соседнюю.
+    /// Сколько места у подписи высотой `height` метров: имя стоит серединой на точке подписи, поэтому считаем от неё до
+    /// ближней стены и удваиваем (точка Г‑образной комнаты — не посередине). Помещается — подписываем, нет — подпись не
+    /// налезет на соседнюю комнату.
     func labelSpan(height: Double) -> Double {
         let half = max(0, height) / 2
         return [label.y - half, label.y, label.y + half].map(chord).min() ?? 0
     }
 
-    /// Отрезок комнаты вдоль горизонтали `y`, на котором лежит подпись.
+    /// Место для подписи на горизонтали `y`: в обе стороны от её середины до стен.
     private func chord(_ y: Double) -> Double {
         let points = outline
         var xs: [Double] = []
@@ -324,7 +325,7 @@ extension EngRoom {
         }
         xs.sort()
         guard let left = xs.last(where: { $0 <= label.x }), let right = xs.first(where: { $0 > label.x }) else { return 0 }
-        return right - left
+        return 2 * min(label.x - left, right - label.x)
     }
 }
 

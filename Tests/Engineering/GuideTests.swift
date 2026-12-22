@@ -145,14 +145,32 @@ private func movedPointsTests() {
     check(ventMoved.device?.moved == true && ventMoved.device?.assumed == false && (ventMoved.device?.position.distance(to: pt(4.0, 3.12)) ?? 9) < 0.05, "The vent is moved")
     // Котёл дома: коллектор — рядом с ним, вопроса больше нет.
     let base = planned([lounge], kind: .house)
-    let boiler = base.device("ov-boiler")!, home = base.rooms[0]
+    let home = base.rooms[0], boilerID = "\(home.id.uuidString)-boiler"
+    let boiler = base.device(boilerID)!
     check(boiler.assumed && boiler.movable && kinds(base).contains(.boiler), "The boiler was placed by the app")
     var boilerEdit = EngineeringEdits()
-    boilerEdit.move("ov-boiler", to: home.outline[0] + pt(0, 1.5), in: home)
+    boilerEdit.move(boilerID, to: home.outline[0] + pt(0, 1.5), in: home)
     let warm = planned([lounge], boilerEdit, kind: .house)
     let collector = warm.devices.first { $0.kind == .heatingCollector }
-    check(warm.device("ov-boiler")?.moved == true && !kinds(warm).contains(.boiler)
-          && (collector?.position.distance(to: warm.device("ov-boiler")!.position) ?? 9) < 0.7, "The boiler is moved with its collector")
+    check(warm.device(boilerID)?.moved == true && !kinds(warm).contains(.boiler)
+          && (collector?.position.distance(to: warm.device(boilerID)!.position) ?? 9) < 0.7, "The boiler is moved with its collector")
+    // Котельной стала другая комната — прежнее место котла к ней не относится: спросим снова.
+    let cellar = room("Котельная", 0, 0, 2, 3)
+    let other = planned([lounge, cellar], boilerEdit, kind: .house)
+    check(other.devices.first { $0.kind == .boiler }?.moved == false && kinds(other).contains(.boiler), "Another boiler room asks for its own place")
+    // Три батареи — три стояка. Место третьего ответили; вторую батарею подвинули к первой — ответ не потерялся.
+    let bright = room("Спальня", 0, 0, 6, 4, openings: [window(pt(0.6, 0), pt(1.6, 0)), window(pt(4.4, 0), pt(5.4, 0)), window(pt(6, 2.4), pt(6, 3.4)), door(pt(2, 4), pt(2.8, 4))])
+    let risers = planned([bright]).devices.filter { $0.kind == .heatingRiser }
+    check(risers.count == 3 && Set(risers.map(\.id)).count == 3, "Three windows — three risers: \(risers.count)")
+    if let third = risers.last, let own = planned([bright]).rooms.first {
+        var answers = EngineeringEdits()
+        answers.move(third.id, to: pt(6, 3.6), in: own)
+        let place = planned([bright], answers).device(third.id)?.position
+        answers.move("\(own.id.uuidString)-radiator-2", to: pt(1.9, 0), in: own)
+        let after = planned([bright], answers)
+        check(after.devices.filter { $0.kind == .heatingRiser }.count == 2, "Two radiators share a riser")
+        check(place != nil && after.device(third.id)?.moved == true && (after.device(third.id)?.position.distance(to: place!) ?? 9) < 1e-6, "The answered riser stays where it was put")
+    }
     // Стояк, который человек отметил на плане комнаты, схема не двигает.
     var marked = bath
     marked.features = [PlanFeature(kind: .riser, title: "Стояк канализации", center: pt(3.3, 0.1), width: 0.11)]
@@ -207,6 +225,8 @@ private func signTests() {
     let wide = hallRoom.labelSpan(height: 0.3)
     check(abs(wide - 3) < 0.05, "Room name: the width of the room \(wide)")
     check(hallRoom.labelSpan(height: 10) == 0, "A name taller than the room does not fit")
+    let long = EngRoom(id: UUID(), name: "Коридор", kind: .hall, level: 0, plan: room("Коридор", 0, 0, 6, 1.5), furniture: [], turn: 0, shift: pt(0, 0), label: pt(1, 0.75))
+    check(abs(long.labelSpan(height: 0.3) - 2) < 1e-9, "The name is centred on its point: the nearer wall limits it")
 }
 
 // MARK: «От угла — 0,45 м, от пола — 0,30 м»
@@ -337,6 +357,12 @@ private func wallTests() {
     }!
     let mirrored = guide([(cable: true, nodes: [MEPNode(3, 0, 2.55), MEPNode(0.5, 0, 2.55), MEPNode(0.5, 0, 0.3)])], side: side, outline: reversed)
     check(mirrored.dropsText == wire.dropsText && mirrored.bands == wire.bands, "The left corner does not depend on how the room was scanned")
+    // Провод по другой стороне перегородки: соседняя комната длиннее, его углы — за концами этой стены.
+    let through = guide([(cable: true, nodes: [MEPNode(-2, -0.12, 2.55), MEPNode(6, -0.12, 2.55), MEPNode(6, 3, 2.55)])])
+    check(WallGuide.title(through) == "По схеме провода выше 2,40 м" && through.lines.count == 1
+          && through.lines[0].points.map(\.along) == [0, 4], "A wire behind the wall is seen along all of it: \(through.lines)")
+    let passing = guide([(cable: false, nodes: [MEPNode(2, 2, 0.4), MEPNode(2, -2, 0.4)])])
+    check(passing.isEmpty, "A pipe straight through the wall is not a line on it")
     // Чужая стена и трасса в полу — не на этой стене.
     check(guide([(cable: true, nodes: [MEPNode(4, 0.5, 2.55), MEPNode(4, 2.5, 2.55)])]).isEmpty, "A route on another wall")
     check(guide([(cable: false, nodes: [MEPNode(0.5, 0, 0), MEPNode(3, 0, -0.05)])]).isEmpty, "A pipe in the floor")

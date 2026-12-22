@@ -119,16 +119,32 @@ struct WallGuide: Equatable {
 
     // MARK: Геометрия
 
-    /// Куски трассы, которые идут по стене a→b: дальше `reach` от её линии или в стяжке пола — не на стене.
+    /// Куски трассы, которые идут по стене a→b: дальше `reach` от её линии или в стяжке пола — не на стене. Режем
+    /// отрезки, а не смотрим на узлы: по другой стороне перегородки провод проходит мимо этой комнаты насквозь, и его
+    /// узлы — в углах соседней, за концами стены.
     static func pieces(_ nodes: [MEPNode], cable: Bool, from a: PlanPoint, to b: PlanPoint, height: Double) -> [Line] {
         let length = a.distance(to: b)
         guard length > 0.01 else { return [] }
         let axis = (b - a) * (1 / length)
-        func onWall(_ node: MEPNode) -> Point? {
-            let rel = node.plan - a
-            let along = rel.dot(axis)
-            guard along > -0.02 * length - 1e-9, along < 1.02 * length + 1e-9, abs(rel.cross(axis)) < reach else { return nil }
-            return Point(along: min(max(along, 0), length), up: min(max(node.z, 0), height))
+        let slack = 0.02 * length + 1e-9
+        /// Доля отрезка p→q, которая идёт по стене: между её концами и рядом с её линией; nil — мимо.
+        func clip(_ p: MEPNode, _ q: MEPNode) -> ClosedRange<Double>? {
+            let from = p.plan - a, step = q.plan - p.plan
+            var low = 0.0, high = 1.0
+            /// Оставить часть, где `start + delta · t` — между `least` и `most`.
+            func keep(_ start: Double, _ delta: Double, _ least: Double, _ most: Double) -> Bool {
+                guard abs(delta) > 1e-12 else { return start >= least && start <= most }
+                let one = (least - start) / delta, two = (most - start) / delta
+                low = max(low, min(one, two))
+                high = min(high, max(one, two))
+                return low <= high
+            }
+            guard keep(from.dot(axis), step.dot(axis), -slack, length + slack), keep(from.cross(axis), step.cross(axis), -reach, reach) else { return nil }
+            return low...high
+        }
+        func point(_ p: MEPNode, _ q: MEPNode, _ t: Double) -> Point {
+            let along = (p.plan + (q.plan - p.plan) * t - a).dot(axis)
+            return Point(along: min(max(along, 0), length), up: min(max(p.z + (q.z - p.z) * t, 0), height))
         }
         var out: [Line] = []
         var current: [Point] = []
@@ -136,12 +152,18 @@ struct WallGuide: Equatable {
             if current.count >= 2 { out.append(Line(cable: cable, points: current)) }
             current = []
         }
-        for node in nodes {
-            guard let point = onWall(node) else { flush(); continue }
+        func add(_ point: Point) {
             // Участок в полу или нулевой длины (проход сквозь стену) — не линия на стене.
             if let last = current.last, last.up < 0.02 && point.up < 0.02 { flush() }
-            if let last = current.last, abs(last.along - point.along) < 0.01 && abs(last.up - point.up) < 0.01 { continue }
+            if let last = current.last, abs(last.along - point.along) < 0.01 && abs(last.up - point.up) < 0.01 { return }
             current.append(point)
+        }
+        for (p, q) in zip(nodes, nodes.dropFirst()) {
+            guard let part = clip(p, q) else { flush(); continue }
+            if part.lowerBound > 1e-9 { flush() }
+            add(point(p, q, part.lowerBound))
+            add(point(p, q, part.upperBound))
+            if part.upperBound < 1 - 1e-9 { flush() }
         }
         flush()
         return out

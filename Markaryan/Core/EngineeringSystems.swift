@@ -189,9 +189,11 @@ enum EngHeating {
             let boilerRoom = ground.first { room in words.contains { room.name.lowercased().contains($0) } }
                 ?? ground.first(where: \.isKitchen) ?? ground.first { $0.kind == .hall } ?? ground.first
             if let room = boilerRoom, let side = boilerSide(room) {
-                let own = moved("ov-boiler", room)
+                // Номер — с комнатой: котельной назвали другую — прежняя правка к ней не относится, место спросим снова.
+                let boilerID = "\(room.id.uuidString)-boiler"
+                let own = moved(boilerID, room)
                 let spot = own ?? side.start + side.direction * (side.length / 2)
-                out.devices.append(EngDevice(id: "ov-boiler", kind: .boiler, roomID: room.id, level: room.level, position: spot, height: 1.2,
+                out.devices.append(EngDevice(id: boilerID, kind: .boiler, roomID: room.id, level: room.level, position: spot, height: 1.2,
                                              facing: own.flatMap { EngWalls.side(at: $0, in: room)?.inward } ?? side.inward, purpose: "котёл отопления",
                                              movable: true, assumed: own == nil, moved: own != nil))
                 let collector = EngWalls.along(spot, by: 0.6, in: room) ?? spot
@@ -200,7 +202,7 @@ enum EngHeating {
                                              position: collector, height: 0.5, purpose: "коллектор отопления", assumed: true))
                 if own == nil {
                     out.assumptions.append(EngAssumption(code: "boilerAssumed", message: "Котёл поставлен в котельной или на кухне — уточните место и тип котла.",
-                                                         layer: .heating, level: room.level, at: spot, target: "ov-boiler"))
+                                                         layer: .heating, level: room.level, at: spot, target: boilerID))
                 }
                 // Этажи выше — коллектор над котлом (стояки в одном месте).
                 for level in Set(rooms.map(\.level)).sorted() where level != room.level {
@@ -283,7 +285,8 @@ enum EngHeating {
                         if let same = placedRisers.first(where: { $0.guess.distance(to: guess) < 0.3 }) {
                             riser = same.moved ?? guess
                         } else {
-                            let riserID = "\(prefix)-heatRiser-\(placedRisers.count + 1)"
+                            // Номер — по батарее: одну передвинули, и её стояк слился с соседним — у остальных место то же.
+                            let riserID = "\(prefix)-heatRiser-\(k + 1)"
                             let actual = moved(riserID, room)
                             riser = actual ?? guess
                             placedRisers.append((guess, actual))
