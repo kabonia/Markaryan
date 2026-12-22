@@ -119,7 +119,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(apartmentID: apartment.id) }) {
                         ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
                     } link: { label in
-                        NavigationLink { ApartmentView(apartmentID: apartment.id) } label: { label }
+                        NavigationLink { PlaceView(.apartment(apartment.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(apartmentID: apartment.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
@@ -132,7 +132,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(planID: plan.id) }) {
                         FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
                     } link: { label in
-                        NavigationLink { FloorPlanDetailView(planID: plan.id) } label: { label }
+                        NavigationLink { PlaceView(.room(plan.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(planID: plan.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }

@@ -126,7 +126,7 @@ struct LiveHomeView: View {
                     scroll: headerScroll,
                     showsCredits: Self.hasBilling && billing.me?.enabled != false,
                     credits: billing.me?.credits,
-                    openProfile: { store.tab = 4 },
+                    openProfile: { AppNavigator.shared.open(.profile) },
                     openCredits: { showCredits = true },
                     openHistory: { showCreditsHistory = true },
                     openPayments: { showBilling = true },
@@ -659,7 +659,7 @@ struct LiveHomeView: View {
         case .start: showStart = true
         case .scan: scan()
         case .feature(let id): open(id)
-        case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
+        case .tab(let tab): AppNavigator.shared.open(tab == 1 ? .estimate : .tab(AppTab(rawValue: tab) ?? .home))
         case .object: showObject = true
         }
     }
@@ -682,7 +682,7 @@ struct LiveHomeView: View {
 
     /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
     private func scan() {
-        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+        AppNavigator.shared.open(.scanRoom)
     }
 
     // MARK: Пульт функций
