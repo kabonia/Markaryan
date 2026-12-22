@@ -4,6 +4,11 @@ name: UI‑аудит — скриншоты в ветку
 # посмотреть без скачивания артефактов. Запуск: изменить .github/ui-shots.request (список маршрутов через пробел).
 # Строки «ipad: маршруты» — iPad 13″ вертикально, «ipadland: маршруты» — горизонтально,
 # «duo: маршруты» — iPhone со складным экраном, если есть такой симулятор, иначе iPad mini (близкий размер).
+#
+# Языки и размеры телефона — при запуске вручную (Run workflow):
+#   langs   — «ru en» (по умолчанию), «es zh», «ru en es zh»;
+#   devices — «pro» (по умолчанию), «se», «mini», «pro se mini»: на каждый телефон своя машина, идут одновременно.
+# Снимки pro ложатся в ветку target, остальных — в target-se и target-mini. Имена файлов: язык-маршрут.jpg.
 on:
   push:
     branches: [audit-2026-11, ui-audit-2026-11]
@@ -16,14 +21,52 @@ on:
       full:
         description: "true — после снимков ещё тесты и сборка для iPhone, как в ios.yml (перед выпуском)"
         default: "false"
+      langs:
+        description: "Языки через пробел: ru en es zh"
+        default: "ru en"
+      devices:
+        description: "Телефоны через пробел: pro se mini (SE и mini — самые узкие экраны)"
+        default: "pro"
 
 permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      devices: ${{ steps.plan.outputs.devices }}
+      langs: ${{ steps.plan.outputs.langs }}
+    steps:
+      - id: plan
+        env:
+          LANGS_IN: ${{ github.event.inputs.langs || 'ru en' }}
+          DEVICES_IN: ${{ github.event.inputs.devices || 'pro' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, sys
+          def pick(name, allowed):
+              got = list(dict.fromkeys(os.environ[name].replace(',', ' ').split()))
+              wrong = [x for x in got if x not in allowed]
+              if wrong or not got:
+                  sys.exit(f"{name}: можно только {' '.join(allowed)}, а пришло: {' '.join(got) or 'пусто'}")
+              return got
+          print('devices=' + json.dumps(pick('DEVICES_IN', ['pro', 'se', 'mini'])))
+          print('langs=' + ' '.join(pick('LANGS_IN', ['ru', 'en', 'es', 'zh'])))
+          PY
+
   shots:
+    needs: plan
     runs-on: macos-latest
-    timeout-minutes: 60
+    # Каждый язык — около 10 минут на полный список маршрутов, сборка — около 13.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(needs.plan.outputs.devices) }}
+    env:
+      DEVICE: ${{ matrix.device }}
+      LANGS: ${{ needs.plan.outputs.langs }}
     steps:
       - uses: actions/checkout@v4
       - name: Заглушка AIServer.plist
@@ -39,12 +82,36 @@ jobs:
           PLIST
       - name: Симулятор iPhone
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          if [ "$DEVICE" = pro ]; then
+            UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
           phones=[x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
           phones=phones or [x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]
           print(phones[-1]['udid'])")
+          else
+            # SE и mini на машине обычно не созданы: берём самую новую iOS, которая их ещё поддерживает, и создаём сами.
+            xcrun simctl list -j > sim.json
+            cat > pick.py <<'PY'
+          import json, sys
+          want = {'se': ['iPhone SE (3rd generation)'], 'mini': ['iPhone 13 mini', 'iPhone 12 mini']}[sys.argv[1]]
+          sim = json.load(open('sim.json'))
+          types = {t['name']: t['identifier'] for t in sim['devicetypes']}
+          systems = [r for r in sim['runtimes'] if r.get('isAvailable') and r['identifier'].split('.')[-1].startswith('iOS-')]
+          systems.sort(key=lambda r: [int(x) for x in r['version'].split('.')], reverse=True)
+          for r in systems:
+              fits = {t['identifier'] for t in r.get('supportedDeviceTypes', [])}
+              for name in want:
+                  if types.get(name) in fits:
+                      print(types[name], r['identifier'])
+                      sys.exit()
+          sys.exit('Нет iOS, которая поддерживает ' + want[0] + '. Есть: ' + ', '.join(r['name'] for r in systems))
+          PY
+            PICKED=$(python3 pick.py "$DEVICE")
+            TYPE=${PICKED% *}; RUNTIME=${PICKED#* }
+            echo "$DEVICE: $TYPE, $RUNTIME"
+            UDID=$(xcrun simctl create "shots-$DEVICE" "$TYPE" "$RUNTIME")
+          fi
           echo "UDID=$UDID" >> $GITHUB_ENV
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
@@ -55,7 +122,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -400; tail -5 build.log; exit 1; }
           tail -3 build.log
-      - name: Скриншоты (RU и EN)
+      - name: Скриншоты (языки из запуска)
         run: |
           ROUTES=$(cat .github/ui-shots.request | grep -v '^#' | grep -v '^frames:' | grep -v '^ipad' | grep -v '^duo:' | grep -v '^video:' | tr '\n' ' ')
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
@@ -66,18 +133,27 @@ jobs:
           xcrun simctl privacy "$UDID" grant camera "$BID" || true
           xcrun simctl privacy "$UDID" grant photos "$BID" || true
           mkdir -p shots
-          for lang in ru en; do
-            LOC=$([ "$lang" = ru ] && echo ru_RU || echo en_US)
+          for lang in $LANGS; do
+            APPLE=$lang
+            case "$lang" in
+              ru) LOC=ru_RU;; es) LOC=es_ES;; zh) LOC=zh_CN; APPLE=zh-Hans;; *) LOC=en_US;;
+            esac
             for r in $ROUTES; do
               # «маршрут@20» — подождать 20 секунд вместо 6 (тяжёлые экраны: нейросеть, видео).
               NAME="${r%@*}"; WAIT=6
               case "$r" in *@*) WAIT="${r##*@}";; esac
               xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-              xcrun simctl launch "$UDID" "$BID" -AppleLanguages "($lang)" -AppleLocale "$LOC" -onboardingCompleted YES -screenshotRoute "$NAME"
+              xcrun simctl launch "$UDID" "$BID" -AppleLanguages "($APPLE)" -AppleLocale "$LOC" -onboardingCompleted YES -screenshotRoute "$NAME"
               sleep "$WAIT"
               xcrun simctl io "$UDID" screenshot "shots/$lang-$(echo $NAME | tr ':' '-').png"
             done
           done
+          # SE и mini — только снимки экранов: проверки, видео и кадры демо от размера телефона не зависят.
+          if [ "$DEVICE" != pro ]; then
+            for f in shots/*.png; do sips -s format jpeg -s formatOptions 60 -Z 1334 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
+            ls shots | head -80
+            exit 0
+          fi
           # Проверки на симуляторе (строки «frames:имя»): приложение само считает и кладёт PNG и отчёт, мы ждём done-имя.
           for fr in $(grep '^frames:' .github/ui-shots.request || true); do
             FNAME="${fr#frames:}"
@@ -125,6 +201,7 @@ jobs:
           fi
           ls shots | head -80
       - name: Широкие экраны (iPad, iPhone Duo)
+        if: matrix.device == 'pro'
         run: |
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
@@ -171,7 +248,7 @@ jobs:
           ls shots | grep -E '^(ipad|duo)' || true
       - name: В ветку ui-shots
         env:
-          TARGET: ${{ github.event.inputs.target || 'ui-shots' }}
+          TARGET: ${{ github.event.inputs.target || 'ui-shots' }}${{ matrix.device != 'pro' && format('-{0}', matrix.device) || '' }}
         run: |
           cd shots
           git init -q
@@ -183,12 +260,12 @@ jobs:
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
       # Перед выпуском: то же, что проверяет ios.yml в main, — тесты расчётов и сборка для настоящего iPhone.
       - name: Тесты калькуляторов и планировок
-        if: github.event.inputs.full == 'true'
+        if: github.event.inputs.full == 'true' && matrix.device == 'pro'
         run: |
           sh Tests/run.sh > tests.log 2>&1 || { grep -E "error:|FAIL|Fatal error" tests.log | sort -u | head -20; tail -30 tests.log; exit 1; }
           grep -E "PASS|passed" tests.log | tail -12
       - name: Сборка для iPhone (без подписи)
-        if: github.event.inputs.full == 'true'
+        if: github.event.inputs.full == 'true' && matrix.device == 'pro'
         run: |
           set -o pipefail
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -destination 'generic/platform=iOS' \
