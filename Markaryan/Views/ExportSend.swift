@@ -140,7 +140,7 @@ struct ExportSendSheet: View {
     // MARK: Разделы листа
 
     private func sectionTitle(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+        Text(text).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
     }
 

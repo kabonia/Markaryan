@@ -633,7 +633,7 @@ struct MaketPhotoTagSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Image(uiImage: image).resizable().scaledToFill().frame(height: 160).frame(maxWidth: .infinity).clipped()
                         .listRowInsets(EdgeInsets())
@@ -655,8 +655,6 @@ struct MaketPhotoTagSheet: View {
                     Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             // Стена — номер в своей комнате: сменили комнату — стену выбирают заново.
             .onChange(of: room) { _, _ in wall = nil }
             .navigationTitle(Text("Куда привязать фото"))
@@ -688,7 +686,7 @@ struct MaketPhotoViewer: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 1600)
                         .frame(height: 320).frame(maxWidth: .infinity).clipped()
@@ -742,8 +740,6 @@ struct MaketPhotoViewer: View {
                     Text("Где снято")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle(Text("Фото"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $openWall) {

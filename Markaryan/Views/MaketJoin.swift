@@ -78,7 +78,6 @@ struct MaketJoinByCodeSheet: View {
             HStack(spacing: 10) {
                 MaketButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right.circle", fill: true) { Task { await open() } }
                     .disabled(busy || code.count < length)
-                    .opacity(busy || code.count < length ? 0.5 : 1)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
         }

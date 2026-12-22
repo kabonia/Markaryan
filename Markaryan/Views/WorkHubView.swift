@@ -805,7 +805,6 @@ private struct WorkDiarySection: View {
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(!canSaveEntry)
-            .opacity(canSaveEntry ? 1 : 0.5)
             if store.diary.isEmpty {
                 Text("Добавьте первую запись: встреча, решение или выполненный этап.")
                     .font(.footnote).foregroundStyle(Theme.muted)

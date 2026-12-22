@@ -498,9 +498,9 @@ private struct ProcessDetailPage: View {
     }
 
     private func sectionTitle(_ title: Text, icon: String) -> some View {
-        Label { title } icon: { Image(systemName: icon) }
-            .font(.footnote.weight(.heavy))
-            .foregroundStyle(Theme.muted)
+        Label { title.font(.title3.weight(.black)) } icon: { Image(systemName: icon).font(.subheadline.weight(.bold)) }
+            .foregroundStyle(Theme.ink)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

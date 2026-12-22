@@ -420,15 +420,13 @@ struct StudioRenderCard: View {
         let isEnabled = enabled
         return Button { run() } label: {
             HStack(spacing: 6) {
-                if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.onAccent) }
+                if busy && option == .hd { ProgressView().controlSize(.small).tint(isEnabled ? Theme.onAccent : Theme.muted) }
                 Text(label).maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.fill, in: MaketPlate())
-            .opacity(isEnabled ? 1 : 0.6)
+            .maketActionPlate(isEnabled)
             .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
@@ -898,17 +896,15 @@ struct StudioRenderResult: View {
         } label: {
             HStack(spacing: 8) {
                 if busy, kind != .hd {
-                    ProgressView().controlSize(.small).tint(Theme.onAccent)
+                    ProgressView().controlSize(.small).tint(enabled ? Theme.onAccent : Theme.muted)
                 } else {
                     Image(systemName: icon).font(.system(size: 15, weight: .bold))
                 }
                 Text(title).maketFont(15.5, .heavy, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Theme.fill, in: MaketPlate())
-            .opacity(enabled ? 1 : 0.6)
+            .maketActionPlate(enabled)
             .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)

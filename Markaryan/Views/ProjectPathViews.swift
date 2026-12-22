@@ -1762,54 +1762,6 @@ private struct AppSearchField: View {
     }
 }
 
-/// Круглая кнопка 36 у заголовка: `--panel`, линия, `--sh-1`.
-private struct AppSearchRoundButton: View {
-    let symbol: String
-    /// Русский ключ для VoiceOver.
-    let label: String
-    /// Подпись рядом со значком (русский ключ); nil — только круглый значок.
-    var caption: String? = nil
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            face
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel(Text(label.tr))
-    }
-
-    /// С подписью — капсула «значок + слово», без неё — круг 36.
-    @ViewBuilder private var face: some View {
-        if let caption {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .accessibilityHidden(true)
-                Text(caption.tr)
-                    .maketFont(14, .semibold, relativeTo: .subheadline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .appSearchCard(18)
-            .tapArea(4)
-        } else {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 36, height: 36)
-                .appSearchCard(18)
-                .tapArea(4)
-        }
-    }
-}
-
 /// Пример запроса для пустого поиска — капсула 34 с лупой; нажатие подставляет пример в поле.
 private struct AppSearchExampleChip: View {
     /// Уже переведён.
@@ -1876,7 +1828,7 @@ private struct AppSearchRecentChip: View {
     }
 }
 
-/// Заголовок раздела: 16.5 жирным слева, справа — подпись, ссылка или число найденного.
+/// Заголовок раздела — как у `SectionHeader`; справа — подпись, ссылка или число найденного.
 private struct AppSearchSectionTitle<Trailing: View>: View {
     /// Уже переведён.
     let title: String
@@ -1886,9 +1838,11 @@ private struct AppSearchSectionTitle<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: title)
-                .maketFont(16.5, .bold)
+                .font(.sectionTitle)
+                .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             trailing()

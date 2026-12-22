@@ -293,7 +293,6 @@ struct DocEstimateNewView: View {
                         .frame(maxWidth: .infinity).padding(16)
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await count() } }
-                        .opacity(canStart ? 1 : 0.5)
                         .maketDisabled(canStart ? nil : "Загрузите документ или опишите работы текстом.", dims: false)
                     priceNote
                 }

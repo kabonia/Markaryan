@@ -111,12 +111,50 @@ extension View {
         background { MeshBackground() }
     }
 
-    /// Окно‑анкета (`Form`, `List`) на фоне приложения вместо серого фона iPhone: бетонная страница и карточки‑строки.
-    /// Ставьте на саму `Form` или `List`: `Form { … }.maketForm()`.
+    /// Системная прокрутка (`Form`, `List`) на фоне приложения вместо серого фона iPhone. Обычно хватает `MaketForm` и
+    /// `MaketList` — там это уже стоит вместе с цветом строк.
     func maketForm() -> some View { modifier(MaketFormModifier()) }
 }
 
-/// Фон и строки окна‑анкеты — см. `maketForm()`. Цвет строк задаётся всем секциям сразу.
+/// Окно‑анкета: как `Form`, но на странице «Площадки» и с её карточками‑строками (вечером #26282B, а не чёрные iPhone).
+/// Новые анкеты — только так: фон и строки не забудутся.
+struct MaketForm<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        Form { MaketFormRows(evening: scheme == .dark) { content } }
+            .maketForm()
+    }
+}
+
+/// Список строк (`List`) в том же виде — см. `MaketForm`.
+struct MaketList<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        List { MaketFormRows(evening: scheme == .dark) { content } }
+            .maketForm()
+    }
+}
+
+/// Цвет строк сразу всем секциям. Днём строки и так белые — оставляем системные: у них видно нажатие.
+private struct MaketFormRows<Content: View>: View {
+    let evening: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Group { content() }
+            .listRowBackground(evening ? Theme.panel : nil)
+    }
+}
+
+/// Фон окна‑анкеты — см. `maketForm()`.
 private struct MaketFormModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -754,7 +792,8 @@ struct PillSegment<Value: Hashable>: Identifiable {
 }
 
 /// Переключатель: графитовая плашка, выбранный сегмент — жёлтый с чёрным текстом. `.accent` — по ширине подписей
-/// (поверх 3D и на странице), `.neutral` — во всю ширину. Выбор переезжает с пружинкой и щелчком Haptics.
+/// (поверх 3D и на странице), `.neutral` — во всю ширину; четыре вкладки со значками — значок над словом, чтобы слова
+/// не обрезались. Выбор переезжает с пружинкой и щелчком Haptics.
 struct PillSegmented<Value: Hashable>: View {
     enum Style { case accent, neutral }
 
@@ -781,27 +820,44 @@ struct PillSegmented<Value: Hashable>: View {
         .sensoryFeedback(.selection, trigger: selection)
     }
 
+    private var sidePadding: CGFloat { stacked ? 3 : (style == .neutral ? 8 : 14) }
+
+    /// Значок над словом: во всю ширину, от четырёх вкладок со значками.
+    private var stacked: Bool {
+        style == .neutral && segments.count > 3 && segments.contains { $0.icon != nil }
+    }
+
+    @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>) -> some View {
+        if stacked {
+            VStack(spacing: 3) {
+                if let icon = segment.icon { Image(systemName: icon).font(.body.weight(.bold)) }
+                Text(segment.title.tr).font(.footnote.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+        } else {
+            HStack(spacing: 5) {
+                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
+                Text(segment.title.tr).font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+    }
+
     private func segmentButton(_ segment: PillSegment<Value>) -> some View {
         let on = segment.value == selection
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = segment.value }
         } label: {
-            HStack(spacing: 5) {
-                if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
-                Text(segment.title.tr).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .font(.subheadline.weight(.heavy))
-            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
-            .padding(.horizontal, style == .neutral ? 8 : 14)
-            .frame(minHeight: 44)
-            .frame(maxWidth: style == .neutral ? .infinity : nil)
-            .background {
-                if on {
-                    MaketPlate(limit: 11).fill(Theme.fill)
-                        .matchedGeometryEffect(id: "pill", in: namespace)
+            segmentFace(segment)
+                .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+                .padding(.horizontal, sidePadding)
+                .frame(minHeight: stacked ? 56 : 44)
+                .frame(maxWidth: style == .neutral ? .infinity : nil)
+                .background {
+                    if on {
+                        MaketPlate(limit: 11).fill(Theme.fill)
+                            .matchedGeometryEffect(id: "pill", in: namespace)
+                    }
                 }
-            }
-            .contentShape(Rectangle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -988,6 +1044,13 @@ private struct MaketButtonPlateModifier: ViewModifier {
 }
 
 extension View {
+    /// Цвета своей небольшой жёлтой кнопки: доступна — жёлтая с чёрным, нет — светло‑серая с плотным серым текстом.
+    /// Прозрачностью кнопку не гасим: надпись должна читаться и когда нажать нельзя.
+    func maketActionPlate(_ enabled: Bool = true, limit: CGFloat = 14) -> some View {
+        foregroundStyle(enabled ? Theme.onAccent : Theme.muted)
+            .background(enabled ? Theme.fill : Theme.panelRaised, in: MaketPlate(limit: limit))
+    }
+
     /// Подложка кнопки вида для своей подписи: `Label(…).padding(.horizontal, 16).maketButtonPlate(.second)`.
     func maketButtonPlate(_ kind: MaketButtonKind = .primary, wide: Bool = true) -> some View {
         modifier(MaketButtonPlateModifier(kind: kind, wide: wide))

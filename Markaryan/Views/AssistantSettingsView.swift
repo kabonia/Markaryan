@@ -133,7 +133,7 @@ struct AssistantSettingsView: View {
     @State private var previewSerial = 0
 
     var body: some View {
-        List {
+        MaketList {
             Section { hero }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -623,7 +623,7 @@ private struct NikaMemCard: ViewModifier {
     }
 }
 
-/// Заголовок раздела `.gh2`: 16.5/700 слева, 12.5/600 `--text-2` справа.
+/// Заголовок раздела — как у `SectionHeader`: 22, самый жирный; справа подпись 15.
 private struct NikaMemSectionHeader: View {
     let title: String
     var note: String? = nil
@@ -631,12 +631,13 @@ private struct NikaMemSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: title)
-                .maketFont(16.5, .bold)
+                .font(.sectionTitle)
+                .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             if let note {
                 Text(verbatim: note)
-                    .maketFont(13, .semibold, relativeTo: .footnote)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }

@@ -712,7 +712,7 @@ struct EngineeringSpecPane: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 MaketButton(title: "В список покупок", icon: "cart.badge.plus", fill: true, action: onShopping)
-                    .disabled(demo).opacity(demo ? 0.5 : 1)
+                    .disabled(demo)
                 Text("материалы схемы с запасом добавятся в список покупок")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
@@ -807,7 +807,7 @@ struct EngineeringSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Picker("Нормы", selection: $options.standard) {
                         Text(String(format: "Авто: %@".tr, automatic.title.tr)).tag(EngStandard?.none)

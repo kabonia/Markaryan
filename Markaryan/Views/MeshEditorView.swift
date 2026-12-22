@@ -317,13 +317,12 @@ struct MeshEditorView: View {
                 .glassSurface(in: MaketPlate())
             Spacer()
             Button { save() } label: {
-                Text("Сохранить").font(.headline).foregroundStyle(Theme.onAccent)
+                Text("Сохранить").font(.headline.weight(.heavy))
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .background(Theme.accentGradient, in: MaketPlate())
-                    .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 5)
+                    .maketActionPlate(model.changed)
             }
             .buttonStyle(.pressScale)
-            .disabled(!model.changed).opacity(model.changed ? 1 : 0.5)
+            .disabled(!model.changed)
         }
         .padding(.horizontal, 14).padding(.top, 8)
     }

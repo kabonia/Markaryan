@@ -12,7 +12,7 @@ struct ObjectPickerSheet: View {
     @State private var newName = ""
 
     var body: some View {
-        List {
+        MaketList {
             if linkKind == .houseScan {
                 Section {
                     HStack(spacing: 12) {
@@ -60,8 +60,6 @@ struct ObjectPickerSheet: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }

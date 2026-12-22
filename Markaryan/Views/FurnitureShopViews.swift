@@ -124,7 +124,7 @@ struct FurnitureShopSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 header
                 searchSection
                 nearbySection
@@ -133,7 +133,6 @@ struct FurnitureShopSheet: View {
                 photoSection
                 actionSection
             }
-            .maketForm()
             .navigationTitle("Подобрать товар")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -607,14 +606,13 @@ struct FurnitureShoppingListView: View {
     private var itemCount: Int { rooms.reduce(0) { $0 + $1.furniture.count } }
 
     var body: some View {
-        List {
+        MaketList {
             if !rooms.isEmpty { summary }
             ForEach(rooms.indices, id: \.self) { index in
                 roomSection(index)
             }
             if !chosen.isEmpty { actions }
         }
-        .maketForm()
         .navigationTitle("Мебель к покупке")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {

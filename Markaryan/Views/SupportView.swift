@@ -112,7 +112,7 @@ struct SupportView: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 4)
+        SectionHeader(title).padding(.top, 4)
     }
 
     /// «Спросить Нику — ответит сразу · знает ваш объект»: чат помощника поддержки.
@@ -363,7 +363,7 @@ struct SupportComposeView: View {
     }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section("Что случилось") {
                 Picker("Тема", selection: $topic) {
                     ForEach(SupportCenter.topics, id: \.key) { t in Label(t.title.tr, systemImage: t.icon).tag(t.key) }
@@ -406,8 +406,6 @@ struct SupportComposeView: View {
             }
             if let error = support.error { Section { Text(error).foregroundStyle(Theme.danger).font(.footnote) } }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle(fromAssistant ? Text("Обращение к оператору") : Text("Новое обращение"))
         .navigationBarTitleDisplayMode(.inline)

@@ -471,7 +471,7 @@ struct NewProjectSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Новый объект") {
                     TextField("Например: Квартира на Ленина", text: $name)
                     TextField("Адрес или район", text: $address)
@@ -485,8 +485,6 @@ struct NewProjectSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Добавить объект").helperScreen("Добавить объект")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
@@ -560,7 +558,7 @@ struct ProjectTasksView: View {
     private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
 
     var body: some View {
-        List {
+        MaketList {
             headerSection
             if store.projectTasks.isEmpty {
                 emptyState
@@ -582,8 +580,6 @@ struct ProjectTasksView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Задачи команды").helperScreen("Задачи команды")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -779,7 +775,7 @@ struct ProjectTaskEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Задача") {
                     TextField("Что нужно сделать", text: $title, axis: .vertical)
                         .lineLimit(2...4)
@@ -800,8 +796,6 @@ struct ProjectTaskEditor: View {
                     Button("Удалить задачу", role: .destructive) { confirmDelete = true }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Изменить задачу")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -919,7 +913,7 @@ struct NewProjectTaskSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section("Задача") {
                     TextField("Что нужно сделать", text: $title, axis: .vertical)
                         .lineLimit(2...4)
@@ -934,8 +928,6 @@ struct NewProjectTaskSheet: View {
                         .lineLimit(3...6)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Новая задача").helperScreen("Новая задача")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

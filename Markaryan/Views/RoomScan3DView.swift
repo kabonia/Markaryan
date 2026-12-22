@@ -651,7 +651,7 @@ struct RoomScan3DItemsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     EmptyView()
                 } footer: {
@@ -668,7 +668,6 @@ struct RoomScan3DItemsSheet: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle("Предметы")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }

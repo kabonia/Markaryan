@@ -14,7 +14,7 @@ struct AsBuiltCheckHubView: View {
             if store.floorPlans.isEmpty {
                 AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true)
             } else {
-                List {
+                MaketList {
                     Section {
                         ForEach(store.floorPlans) { plan in
                             NavigationLink { AsBuiltCheckView(design: plan) } label: { AsBuiltPlanRow(plan: plan) }
@@ -36,8 +36,6 @@ struct AsBuiltCheckHubView: View {
                         }
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .background { MeshBackground() }
             }
         }
         .navigationTitle("Приёмка по LiDAR")
@@ -693,7 +691,7 @@ private struct AsBuiltToleranceSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     stepper("Стены, мм на 2 м", value: $tolerances.wallPer2m, range: 2...50, step: 1)
                     stepper("Стены, не больше, мм", value: $tolerances.wallMax, range: 5...100, step: 1)
@@ -715,7 +713,6 @@ private struct AsBuiltToleranceSheet: View {
                         .disabled(tolerances == .standard)
                 }
             }
-            .maketForm()
             .navigationTitle("Допуски")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
@@ -743,7 +740,7 @@ private struct AsBuiltPlanPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 if plans.isEmpty {
                     Text("Других планов пока нет — отсканируйте комнату.").foregroundStyle(Theme.muted)
                 }
@@ -755,7 +752,6 @@ private struct AsBuiltPlanPicker: View {
                     Text("Выберите скан готовой комнаты — его сравним с проектом.")
                 }
             }
-            .maketForm()
             .navigationTitle("Скан готовой комнаты")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }

@@ -278,7 +278,7 @@ struct AIConsentSettingsView: View {
     @State private var confirmRevoke = false
 
     var body: some View {
-        List {
+        MaketList {
             Section {
                 HStack(spacing: 12) {
                     Label("Обработка нейросетью", systemImage: "hand.raised.fill").foregroundStyle(Theme.ink)

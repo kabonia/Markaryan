@@ -695,7 +695,7 @@ struct AssistantConversationsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     Button {
                         model.newConversation()
@@ -724,7 +724,6 @@ struct AssistantConversationsView: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle("Разговоры")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

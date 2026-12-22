@@ -731,10 +731,9 @@ struct PlanSaveWhereSheet: View {
                             .submitLabel(.done)
                             .onSubmit(createAndSave)
                         Button("Создать", action: createAndSave)
-                            .font(.headline).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 18).frame(height: 50)
-                            .background(Theme.accentGradient, in: MaketPlate())
-                            .opacity(clean.isEmpty ? 0.45 : 1)
+                            .font(.headline.weight(.heavy))
+                            .padding(.horizontal, 18).frame(minHeight: 50)
+                            .maketActionPlate(!clean.isEmpty)
                             .disabled(clean.isEmpty)
                     }
                     VStack(spacing: 6) {

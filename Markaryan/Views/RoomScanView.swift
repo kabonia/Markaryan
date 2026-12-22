@@ -3694,7 +3694,6 @@ struct ScanReviewView: View {
             .buttonStyle(PremiumPressStyle())
             // Пока ищутся детали, масштаб не трогаем: их места считаются по нынешнему плану.
             .disabled(measured == nil || side == nil || model.stage != .ready)
-            .opacity(measured == nil || side == nil || model.stage != .ready ? 0.5 : 1)
             // Почему «Подогнать план» не нажимается.
             if model.stage != .ready {
                 MaketDisabledReason("Ищем детали — подгонка включится через несколько секунд.")

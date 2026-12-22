@@ -793,7 +793,7 @@ struct ManualMeasureSheet: View {
     private var deviation: Double? { AcceptanceMeasure.parse(value, perMeter: kind.perMeter, imperial: Units.imperial) }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section { TextField("Комната", text: $room) }
             // Длинные названия видов не обрезаются: список целиком, без подписи в строке.
             Section("Что меряем") {
@@ -823,7 +823,6 @@ struct ManualMeasureSheet: View {
                 Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr) + " " + AcceptanceMeasureKind.normNote.tr)
             }
         }
-        .maketForm()
         .navigationTitle("Замер вручную".tr).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена".tr) { dismiss() } }

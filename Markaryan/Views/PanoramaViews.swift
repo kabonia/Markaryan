@@ -409,11 +409,13 @@ struct PanoramaCaptureView: View {
                             .glassSurface(in: MaketPlate())
                     }
                     Button { model.finish(title: "Панорама".tr + " " + Date().formatted(date: .abbreviated, time: .shortened)) } label: {
-                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity).padding(15).background(Theme.accentGradient, in: MaketPlate())
+                        // Поверх камеры: пока рано — графитовая плашка с белым, готово — жёлтая.
+                        Text(model.processing ? "Склеиваем…" : "Готово").font(.headline.weight(.heavy))
+                            .foregroundStyle(model.canFinish ? Theme.onAccent : Theme.onScene)
+                            .frame(maxWidth: .infinity).padding(15)
+                            .background(model.canFinish ? Theme.fill : Theme.darkGlass, in: MaketPlate())
                     }
                     .disabled(!model.canFinish || model.processing)
-                    .opacity(model.canFinish ? 1 : 0.5)
                 }
             }
             .padding(16)

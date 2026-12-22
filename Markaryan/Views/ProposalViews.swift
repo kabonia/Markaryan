@@ -7,7 +7,7 @@ struct ProposalProfileView: View {
     @State private var logoItem: PhotosPickerItem?
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 HStack(spacing: 14) {
                     Group {
@@ -150,7 +150,7 @@ struct ProposalExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 headerSection
                 Section {
                     LabeledContent("Номер") { TextField("Номер", text: $details.number).multilineTextAlignment(.trailing) }
@@ -423,7 +423,7 @@ struct ProposalItemsEditor: View {
 
     var body: some View {
         let current = edits.applied(to: result)
-        Form {
+        MaketForm {
             ForEach(Array(result.sections.indices), id: \.self) { s in
                 Section {
                     ForEach(Array(result.sections[s].items.indices), id: \.self) { i in
@@ -533,7 +533,7 @@ struct ProposalHistoryView: View {
     @ObservedObject private var history = ProposalHistoryStore.shared
 
     var body: some View {
-        List {
+        MaketList {
             ForEach(history.records) { record in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
@@ -558,8 +558,6 @@ struct ProposalHistoryView: View {
             }
             .onDelete { history.remove(atOffsets: $0) }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Выданные КП")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -582,7 +580,7 @@ struct PaymentStagesEditor: View {
     }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 Menu {
                     ForEach(PaymentPlan.allCases.filter { result != nil || !$0.needsEstimate }) { plan in

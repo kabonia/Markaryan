@@ -695,7 +695,7 @@ struct DailyReportEditor: View {
     @State private var photos: [UUID] = []
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 DatePicker("День", selection: $report.date, displayedComponents: .date)
                 Picker("Кто", selection: $report.authorID) {
@@ -744,8 +744,6 @@ struct DailyReportEditor: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle(Text("Отчёт за день"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

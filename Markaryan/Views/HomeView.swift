@@ -734,7 +734,7 @@ struct HomeSectionHeader: View {
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(eyebrow.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.accent)
+            Text(eyebrow.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             Text(title.tr).sectionTitleStyle()
         }
         .accessibilityElement(children: .combine)
@@ -1007,7 +1007,7 @@ struct ObjectPassportView: View {
     /// Объект в совместном доступе: паспорт, чек‑листы и дневник уходят участникам через сервер.
     private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
     var body: some View {
-        Form {
+        MaketForm {
             Section("Объект") {
                 TextField("Название объекта", text: $store.passport.name)
                 TextField("Площадь, м²", text: $store.passport.area).keyboardType(.decimalPad)
@@ -1026,7 +1026,7 @@ struct ObjectPassportView: View {
                              : "Паспорт, чек-листы и дневник хранятся только на этом iPhone.").tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
-        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Паспорт объекта").helperScreen("Паспорт объекта")
+        }.navigationTitle("Паспорт объекта").helperScreen("Паспорт объекта")
     }
 }
 
@@ -1248,7 +1248,7 @@ struct ChecklistView: View {
         return text.contains("Москва") || text.localizedCaseInsensitiveContains("Moscow")
     }
     var body: some View {
-        List {
+        MaketList {
             Section { VStack(alignment: .leading, spacing: 8) { Text("\(done) из \(allIDs.count) пунктов").font(.title3.bold()); ProgressView(value: Double(done), total: Double(max(1, allIDs.count))) }.padding(.vertical, 4) }
             ForEach(groups, id: \.title) { group in
                 Section(group.title.tr) {
@@ -1256,7 +1256,7 @@ struct ChecklistView: View {
                 }
             }
             Section { Text("Это личный список контроля. Он не заменяет проект, технадзор и условия договора.").font(.footnote).foregroundStyle(Theme.muted) }
-        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Чек‑листы контроля").helperScreen("Чек-листы")
+        }.navigationTitle("Чек‑листы контроля").helperScreen("Чек-листы")
     }
 
     private func row(_ item: ControlChecklistItem) -> some View {
@@ -1287,7 +1287,7 @@ struct ConstructionDiaryView: View {
     @EnvironmentObject private var store: AppStore
     @State private var entry = ""
     var body: some View {
-        List {
+        MaketList {
             Section("Новая запись") {
                 TextEditor(text: $entry).frame(minHeight: 100)
                 Button("Сохранить запись") { store.addDiary(entry); entry = ""; Haptics.success() }.disabled(entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1301,8 +1301,7 @@ struct ConstructionDiaryView: View {
                     }
                 }
             }
-        }
-        .scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Журнал решений").helperScreen("Журнал решений")
+        }.navigationTitle("Журнал решений").helperScreen("Журнал решений")
         .toolbar { if !store.diary.isEmpty { ShareLink(item: diaryText) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Поделиться") } }
     }
     private var diaryText: String {
@@ -1323,7 +1322,7 @@ struct ConstructionDiaryView: View {
 }
 struct AboutAppView: View {
     var body: some View {
-        List {
+        MaketList {
             Section { Text(Brand.name).font(.title2.bold()); Text(Brand.tagline) }
             Section("Ваши данные") {
                 Text("Расчёты, сметы, объекты, планировки, фото и журнал хранятся на вашем iPhone. Удаление приложения удаляет их.")
@@ -1335,7 +1334,7 @@ struct AboutAppView: View {
                 Text("Анонимные технические события (открытие экранов, ошибки) помогают нам исправлять проблемы и не содержат личных данных.")
             }.font(.footnote)
             Section { Text("Версия \(Brand.appVersion)").foregroundStyle(Theme.muted) }
-        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("О приложении").helperScreen("О приложении")
+        }.navigationTitle("О приложении").helperScreen("О приложении")
     }
 }
 
@@ -1403,12 +1402,12 @@ struct ProjectHubRow: View {
 struct ProjectPlanView: View {
     @EnvironmentObject private var store: AppStore
     var body: some View {
-        List {
+        MaketList {
             Section { Text("Отмечайте закрытые этапы. Карточка «Мой проект» покажет общий прогресс и поможет не потерять следующий шаг.").font(.footnote).foregroundStyle(Theme.muted) }
             Section("Дорожная карта") { ForEach(rows: $store.milestones) { $milestone in
                 Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
             } }
-        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("План стройки").helperScreen("План стройки")
+        }.navigationTitle("План стройки").helperScreen("План стройки")
     }
 }
 
@@ -1417,7 +1416,7 @@ struct ProjectBudgetTrackerView: View {
     @State private var newTitle = ""
     private var remaining: Double { store.budgetPlanned - store.budgetActual }
     var body: some View {
-        List {
+        MaketList {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text("План"); Spacer(); Text(CalculationEngine.money(store.budgetPlanned)).monospacedDigit() }
@@ -1444,8 +1443,7 @@ struct ProjectBudgetTrackerView: View {
                              : "Суммы бюджета хранятся на этом iPhone.").tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
-        }
-        .scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Бюджет").helperScreen("Бюджет")
+        }.navigationTitle("Бюджет").helperScreen("Бюджет")
         .scrollDismissesKeyboard(.interactively)
     }
 

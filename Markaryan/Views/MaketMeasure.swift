@@ -807,7 +807,7 @@ struct MaketOpeningEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Picker("Что это", selection: $draft.kind) {
                         Text("Окно").tag(PlanSegment.Kind.window)
@@ -831,7 +831,6 @@ struct MaketOpeningEditor: View {
                     Button(role: .destructive) { delete(draft.id); dismiss() } label: { Label("Удалить", systemImage: "trash") }
                 }
             }
-            .maketForm()
             .navigationTitle(Text(draft.title.tr))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

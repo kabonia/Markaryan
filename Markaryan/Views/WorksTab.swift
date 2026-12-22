@@ -654,7 +654,7 @@ struct WorkItemEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     TextField("Что делаем, например: плитка", text: $item.title)
                     TextField("Где, например: санузел", text: $item.place)
@@ -691,7 +691,6 @@ struct WorkItemEditor: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle(Text(isNew ? "Новая работа" : "Работа"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

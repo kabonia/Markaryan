@@ -511,7 +511,7 @@ struct PriceRegionExplainer: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Text(RegionPriceFactor.explanation.tr).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 }
@@ -536,7 +536,6 @@ struct PriceRegionExplainer: View {
                     Button { store.showRegionPicker = true; dismiss() } label: { Label("Сменить город", systemImage: "mappin.and.ellipse") }
                 }
             }
-            .maketForm()
             .navigationTitle("Как считаем цены").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
             .onChange(of: own) { _, on in store.setRegionPriceOverride(on ? value : nil) }
@@ -571,7 +570,7 @@ struct WorksPriceListView: View {
     }
 
     var body: some View {
-        List {
+        MaketList {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Цены за работу, без материалов").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -603,7 +602,6 @@ struct WorksPriceListView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .maketForm()
         .searchable(text: $search, prompt: Text("Штукатурка, плитка, розетка…"))
         .navigationTitle("Прайс работ").navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -782,7 +780,7 @@ struct WorkRateEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     LabeledContent("Ориентир", value: CalculationEngine.money(guide.value) + " " + rate.unitLabel.tr)
                     if guide.high > guide.low {
@@ -826,7 +824,6 @@ struct WorkRateEditor: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle("Своя цена").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -862,7 +859,7 @@ struct CrewFactorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Text("×" + PriceText.factor(value)).font(.largeTitle.weight(.heavy).monospacedDigit()).frame(maxWidth: .infinity)
                     Slider(value: $value, in: 0.5...2, step: 0.05).tint(Theme.fill)
@@ -872,7 +869,6 @@ struct CrewFactorSheet: View {
                     Text("Все цены работ станут вашими: ориентир или ваша цена × коэффициент. Например, бригада берёт на 15 % дороже — ×1,15.")
                 }
             }
-            .maketForm()
             .navigationTitle("Коэффициент бригады").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -1379,7 +1375,7 @@ struct HouseLinePriceSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     LabeledContent("Материалы", value: CalculationEngine.money(line.materialRate) + " / " + line.unit.tr)
                     LabeledContent("Работа", value: CalculationEngine.money(line.laborRate) + " / " + line.unit.tr)
@@ -1404,7 +1400,6 @@ struct HouseLinePriceSheet: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle("Своя цена").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -1829,7 +1824,7 @@ struct CalculationHistoryView: View {
 
     var body: some View {
         let items = filtered
-        List {
+        MaketList {
             if store.calculations.isEmpty {
                 MaketEmptyState(clip: "calc", title: "Пока нет расчётов",
                                 text: "Рассчитайте материалы и сохраните результат — он появится здесь.",
@@ -1847,7 +1842,7 @@ struct CalculationHistoryView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-        }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
+        }.navigationTitle("Мои расчёты").helperScreen("Мои расчёты").toolbar { if !store.calculations.isEmpty { EditButton() } }
     }
 
     /// «Только этот объект», «Все» и калькуляторы, что есть в истории.

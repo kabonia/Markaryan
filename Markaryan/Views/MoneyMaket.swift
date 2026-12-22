@@ -554,7 +554,7 @@ struct PaymentWhenSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Toggle("Дата оплаты", isOn: $hasDate)
                     if hasDate {
@@ -577,7 +577,6 @@ struct PaymentWhenSheet: View {
                     Text("Напоминание придёт уведомлением на этот iPhone.")
                 }
             }
-            .maketForm()
             .navigationTitle(Text(stage.title.tr))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

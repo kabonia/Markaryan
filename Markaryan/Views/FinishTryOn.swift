@@ -97,7 +97,6 @@ struct FinishTryOnView: View {
                     qualityBanner
                     PrimaryButton(title: result == nil ? "Примерить" : "Примерить этот вариант", icon: "paintbrush.pointed.fill") { Task { await tryOn() } }
                         .disabled(progress != nil || nothingChosen)
-                        .opacity(nothingChosen ? 0.5 : 1)
                     if let cost { Text(cost).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let progress { progressCard(progress) }

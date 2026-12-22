@@ -1247,7 +1247,7 @@ private struct TeamMemberEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     TextField("Имя или название", text: $member.name).textContentType(.name)
                     Picker("Роль", selection: $member.role) {
@@ -1280,7 +1280,6 @@ private struct TeamMemberEditor: View {
                     }
                 }
             }
-            .maketForm()
             .navigationTitle((isNew ? "Новый участник" : "Участник команды").tr)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1328,7 +1327,7 @@ private struct TeamContactPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 if book.contacts.isEmpty {
                     Section {
                         Text("В «Моих мастерах и магазинах» пока никого нет.").foregroundStyle(Theme.muted)
@@ -1357,7 +1356,6 @@ private struct TeamContactPicker: View {
                     .accessibilityHint(Text("Добавить в команду объекта"))
                 }
             }
-            .maketForm()
             .searchable(text: $query)
             .navigationTitle("Из моих мастеров".tr)
             .navigationBarTitleDisplayMode(.inline)

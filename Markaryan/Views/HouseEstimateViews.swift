@@ -393,7 +393,6 @@ struct HouseEstimateParamsView: View {
                 } else {
                     // Два пути расчёта — с пояснением и ценой: обычная смета бесплатно, ИИ‑сметчик — платно, цена до запуска.
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .opacity(canCalculate ? 1 : 0.5)
                         .maketDisabled(blockReason, dims: false)
                     if canCalculate {
                         Label("Бесплатно · по ценам вашего города", systemImage: "gift.fill")

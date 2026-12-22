@@ -155,7 +155,7 @@ struct DrawingSetView: View {
     /// Заголовок ряда чипов: что выбирает этот ряд.
     private func groupTitle(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -358,7 +358,7 @@ struct DrawingSetView: View {
         }
     }
 
-    /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки приглушены, и сказано почему.
+    /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки серые, и сказано почему.
     private var exportPanel: some View {
         let ready = (files?.sheets ?? 0) > 0 && preparing == nil
         return VStack(alignment: .leading, spacing: 8) {
@@ -368,10 +368,9 @@ struct DrawingSetView: View {
                     MaketButton(title: "Выгрузить PDF", icon: "arrow.down.doc", fill: true) { share(.pdf) }
                     MaketButton(title: "Печать", icon: "printer", primary: false) { printSheets() }
                 }
-                moreFormats
+                moreFormats.opacity(ready ? 1 : 0.5)
             }
             .disabled(!ready)
-            .opacity(ready ? 1 : 0.5)
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
@@ -756,7 +755,7 @@ struct DrawingSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Picker("Стандарт оформления", selection: $settings.standard) {
                         Text("Авто — по стране и языку").tag(DrawingStandardKind?.none)
@@ -781,7 +780,6 @@ struct DrawingSettingsSheet: View {
                         + Text("Организация и исполнитель в штампе — из профиля коммерческого предложения. Пустые графы остаются пустыми.")
                 }
             }
-            .maketForm()
             .navigationTitle(Text("Оформление листов"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Готово") } } }

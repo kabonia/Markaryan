@@ -136,7 +136,7 @@ struct MetalEstimateParamsView: View {
                         .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
                 } else {
                     PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .disabled(!canCalculate).opacity(canCalculate ? 1 : 0.5)
+                        .disabled(!canCalculate)
                 }
             }
             .padding(20)

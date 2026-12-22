@@ -95,13 +95,14 @@ struct MaketCapabilitiesView: View {
         }
     }
 
-    /// Заголовок раздела: 16.5/700, справа 12.5/600 `--text-2`.
+    /// Заголовок раздела — как у `SectionHeader`: 22, самый жирный; справа подпись 15.
     private func sectionTitle(_ title: LocalizedStringKey, trailing: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).maketFont(16.5, .bold).foregroundStyle(Theme.ink)
+            Text(title).font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let trailing {
-                Text(trailing).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(trailing).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(.horizontal, 2).padding(.bottom, 8)

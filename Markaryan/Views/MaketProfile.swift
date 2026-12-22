@@ -191,9 +191,7 @@ struct MaketProfileView: View {
 
     /// Подпись над группой строк: о чём эта группа.
     private func groupTitle(_ title: String) -> some View {
-        Text(title.tr).font(.footnote.weight(.bold)).tracking(0.4).foregroundStyle(Theme.muted)
-            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, -8)
-            .accessibilityAddTraits(.isHeader)
+        SectionHeader(title).padding(.top, 6).padding(.bottom, -4)
     }
 
     private func link<Destination: View>(_ symbol: String, _ title: String, _ detail: String?, _ value: String?, dot: Bool = false,
@@ -356,9 +354,10 @@ struct MaketCreditsView: View {
 
     private func header(_ title: String, _ note: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            Text(note.tr).font(.footnote).foregroundStyle(Theme.muted)
+            Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
         }
     }
 
@@ -529,7 +528,7 @@ struct MaketSettingsView: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 4)
+        SectionHeader(title).padding(.top, 4)
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

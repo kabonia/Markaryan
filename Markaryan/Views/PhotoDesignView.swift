@@ -370,7 +370,6 @@ struct PhotoDesignView: View {
             HStack(spacing: 10) {
                 MaketButton(title: isLoading ? "ИИ работает…" : String(format: "Показать · %@".tr, variantLabel), icon: "wand.and.stars", fill: true) { generate() }
                     .disabled(isLoading || missingChoice != nil)
-                    .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
                 MaketButton(title: isLoading ? "Закрыть" : "Отменить", primary: false) { dismiss() }
             }
         }

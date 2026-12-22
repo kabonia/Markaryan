@@ -1000,7 +1000,7 @@ private struct ShoppingItemEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     TextField("Название", text: $item.name)
                     Picker("Этап", selection: $item.stage) {
@@ -1054,8 +1054,6 @@ private struct ShoppingItemEditor: View {
                     Button("Удалить позицию", role: .destructive) { onDelete(); dismiss() }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1177,7 +1175,7 @@ private struct ShoppingAddSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 if let code {
                     Section {
                         Label {
@@ -1209,8 +1207,6 @@ private struct ShoppingAddSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Новая позиция")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1249,7 +1245,7 @@ private struct ShoppingLinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     Button { dismiss(); onNew() } label: {
                         Label("Новая позиция с этим кодом", systemImage: "plus.circle.fill").foregroundStyle(Theme.accent)
@@ -1273,7 +1269,6 @@ private struct ShoppingLinkSheet: View {
                     }
                 }
             }
-            .maketForm()
             .searchable(text: $query, prompt: Text("Найти в списке"))
             .navigationTitle("Что это за товар?")
             .navigationBarTitleDisplayMode(.inline)
@@ -1663,7 +1658,7 @@ private struct StoreRequestSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 whatSection
                 deliverySection
                 invoiceSection
@@ -1671,8 +1666,6 @@ private struct StoreRequestSheet: View {
                 previewSection
                 sendSection
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Заявка в магазин")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

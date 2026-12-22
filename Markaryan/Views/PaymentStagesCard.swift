@@ -267,7 +267,7 @@ private struct PaymentPlanComposer: View {
 
     private func form(_ preview: [PaymentStage]) -> some View {
         let amounts = PaymentStage.amounts(preview, total: sum ?? 0)
-        return Form {
+        return MaketForm {
             Section {
                 TextField("Например, 1 500 000", text: $sumText).keyboardType(.decimalPad)
             } header: {
@@ -309,7 +309,6 @@ private struct PaymentPlanComposer: View {
                 }
             }
         }
-        .maketForm()
     }
 
     private func save() {

@@ -500,7 +500,7 @@ struct CallRecapSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     HStack(spacing: 12) {
                         GradientIconTile(call.trade?.icon ?? "phone.fill", palette: .teal, size: 44)
@@ -524,8 +524,6 @@ struct CallRecapSheet: View {
                     Text((hasObject ? "Запись появится в журнале объекта, даты — в задачах с напоминанием." : "Объект не выбран: итог сохранится в заметках контакта.").tr)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle("Итог разговора")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1316,7 +1314,7 @@ struct ContactEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 whoSection
                 tradeSection
                 linkSection
@@ -1335,8 +1333,6 @@ struct ContactEditorView: View {
                     Text("Контакты хранятся только на этом iPhone и никуда не отправляются.")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1507,7 +1503,7 @@ struct TradePickerView: View {
     @Binding var selection: [Trade]
 
     var body: some View {
-        List {
+        MaketList {
             ForEach(Trade.workOrder) { trade in
                 let on = selection.contains(trade)
                 Button {
@@ -1526,7 +1522,6 @@ struct TradePickerView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .maketForm()
         .navigationTitle("Специальность")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -16,7 +16,7 @@ struct PriceServerSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 HStack(spacing: 14) {
                     GradientIconTile("arrow.triangle.2.circlepath", palette: .teal, size: 44)
@@ -61,8 +61,6 @@ struct PriceServerSettingsView: View {
             }
             Section { Button("Сохранить") { save() }.fontWeight(.semibold).disabled(!isValid) }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Цены и сервер").helperScreen("Цены и сервер")
         .navigationBarTitleDisplayMode(.inline)

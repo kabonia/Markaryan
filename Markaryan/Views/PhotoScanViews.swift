@@ -727,8 +727,8 @@ struct PhotoCaptureView: View {
                     }
                     .frame(maxWidth: 140)
                     if s.userCompletedScanPass && !model.area && !s.isPaused { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
-                    captureButton("Готово — собрать модель") { s.finish() }
-                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused).opacity(s.numberOfShotsTaken < 20 || s.isPaused ? 0.5 : 1)
+                    captureButton("Готово — собрать модель", filled: s.numberOfShotsTaken >= 20 && !s.isPaused) { s.finish() }
+                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused)
                 }
             case .finishing:
                 ProgressView().tint(.white)

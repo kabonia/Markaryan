@@ -504,7 +504,7 @@ struct PlanFromImageView: View {
                     }
                     .buttonStyle(PremiumPressStyle())
                     // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё. Готовый результат — сначала «Начать заново».
-                    .disabled(busy || !plans.isEmpty).opacity(busy || !plans.isEmpty ? 0.5 : 1)
+                    .disabled(busy || !plans.isEmpty)
                     Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 if (image != nil || busy) && plans.isEmpty {

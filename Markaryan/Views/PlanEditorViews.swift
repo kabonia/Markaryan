@@ -145,7 +145,7 @@ struct FurnitureEditorView: View {
         }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
-                List {
+                MaketList {
                     Section {
                         Button {
                             showCatalog = false
@@ -176,7 +176,6 @@ struct FurnitureEditorView: View {
                         }
                     }
                 }
-                .maketForm()
                 .onAppear { library = ImportedModels.all() }
                 .searchable(text: $query, prompt: "Найти: диван, кровать, душ…")
                 .navigationTitle("Добавить предмет").helperScreen("Добавить предмет")
@@ -939,7 +938,6 @@ struct FurnitureEditorView: View {
                 }
                 PrimaryButton(title: renderEditTitle, icon: "wand.and.stars") { applyRenderEdit() }
                     .disabled(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil)
-                    .opacity(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil ? 0.5 : 1)
             }
             .padding(20)
         }
@@ -1491,7 +1489,7 @@ struct FurnitureEditorView: View {
 
     /// Размер предмета: ширина, глубина и высота (шаг 5 см).
     private func sizeSheet(_ index: Int) -> some View {
-        Form {
+        MaketForm {
             Section {
                 stepper("Ширина", value: furniture[index].width) { value in change { furniture[index].width = value } }
                 stepper("Глубина", value: furniture[index].depth) { value in change { furniture[index].depth = value } }
@@ -1503,7 +1501,6 @@ struct FurnitureEditorView: View {
                 Text("Размеры как у вашей мебели — проходы и окна проверятся сами.")
             }
         }
-        .maketForm()
         .navigationTitle(furniture[index].name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sizing = nil } } }
     }
@@ -2044,7 +2041,7 @@ struct OpeningFormView: View {
     @State private var loaded = false
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 Picker("Что это", selection: $kind) {
                     Text("Дверь").tag(PlanSegment.Kind.door)
@@ -2080,8 +2077,6 @@ struct OpeningFormView: View {
                 Section { Button("Удалить", role: .destructive) { onDelete(); dismiss() } }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle(title.tr)
         .navigationBarTitleDisplayMode(.inline)

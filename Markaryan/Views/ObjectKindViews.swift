@@ -373,15 +373,13 @@ struct ProjectKindDemoRoute: View {
     }
 
     private var newProjectForm: some View {
-        Form {
+        MaketForm {
             Section("Новый объект") {
                 TextField("Например: Квартира на Ленина", text: $name)
                 TextField("Адрес или район", text: $address)
             }
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Добавить объект")
         .navigationBarTitleDisplayMode(.inline)
     }

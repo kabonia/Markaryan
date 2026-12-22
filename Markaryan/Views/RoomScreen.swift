@@ -481,7 +481,7 @@ struct WallPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
                         Button { pick(index) } label: {
@@ -497,8 +497,6 @@ struct WallPickerSheet: View {
                     Text("Стены — по часовой стрелке от первой стены скана.")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground() }
             .navigationTitle(Text("Стена под плиткой"))
             .navigationBarTitleDisplayMode(.inline)
         }
