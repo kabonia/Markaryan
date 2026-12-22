@@ -119,13 +119,15 @@ struct ObjectScreenView: View {
         let rooms = self.rooms
         let layout = MaketLayout(plans: store.floorPlans)
         GeometryReader { geo in
+            // Пустой объект: в шторке три способа начать — она встаёт по их высоте (в 200 pt второй и третий уходили за край).
+            let natural = !expanded && layoutEmpty
             let sheetHeight: CGFloat = expanded ? geo.size.height * 0.62 : (selectedPlan != nil ? 290 : 200)
             ZStack(alignment: .top) {
                 MeshBackground()
                 if layout.isEmpty {
-                    emptyModel
+                    emptyModel(compact: natural)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 150)
+                        .padding(.top, natural ? 84 : 150)
                 } else {
                     MaketModelView(layout: layout, rooms: rooms, threeD: threeD, selected: $selected,
                                    compactChips: expanded,
@@ -169,7 +171,8 @@ struct ObjectScreenView: View {
                 VStack(alignment: .trailing, spacing: 12) {
                     if !expanded { NikaCapsule().padding(.trailing, 16) }
                     sheet(path, rooms: rooms)
-                        .frame(height: sheetHeight, alignment: .top)
+                        .frame(height: natural ? nil : sheetHeight, alignment: .top)
+                        .fixedSize(horizontal: false, vertical: natural)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -224,9 +227,9 @@ struct ObjectScreenView: View {
 
     // MARK: Пустой объект
 
-    private var emptyModel: some View {
-        VStack(spacing: 14) {
-            MaketEmptyPlot(size: 190)
+    private func emptyModel(compact: Bool) -> some View {
+        VStack(spacing: compact ? 10 : 14) {
+            MaketEmptyPlot(size: compact ? 110 : 190)
             Text("Здесь будет ваша квартира").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
             Text("Снимите комнаты камерой — макет и план соберутся сами")
