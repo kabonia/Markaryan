@@ -25,10 +25,10 @@ export const config = {
     assistantEffort: (env.OPENROUTER_ASSISTANT_EFFORT || 'low').trim().toLowerCase(),
     /**
      * Озвучка ответов помощника (/v1/ai/tts через OpenRouter): модели по порядку, первая отвечает, при сбое — следующая.
-     * Сначала разговорная модель ElevenLabs (живая интонация, русский; голоса jessica и eric — голос «первой Ники»,
+     * Сначала разговорная модель ElevenLabs (живая интонация, русский; голоса — Maisie и eric, providers/openrouter.js;
      * ≈0,15 с на фразу), запасная — MAI‑Voice 2.1 Flash (≈0,4 с). Полная MAI‑Voice 2.1 отвечает ≈1 с на фразу (p90 1,5 с,
-     * замер OpenRouter 17.12) — с ней голос заметно запаздывал. Стандартные голоса ElevenLabs отключаются 31.12.2026: тогда
-     * отвечает запасная модель, а для ElevenLabs нужен голос из библиотеки в OPENROUTER_TTS_VOICE_FEMALE/MALE.
+     * замер OpenRouter 17.12) — с ней голос заметно запаздывал. Стандартные голоса ElevenLabs отключаются 31.12.2026:
+     * женского (Maisie, голос Infinity) это не касается, а вместо мужского eric ответит запасная модель.
      */
     ttsModels: (env.OPENROUTER_TTS_MODELS || 'elevenlabs/eleven-v3-conversational,microsoft/mai-voice-2.1-flash')
       .split(',').map((s) => s.trim()).filter(Boolean),

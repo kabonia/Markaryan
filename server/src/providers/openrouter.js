@@ -259,12 +259,13 @@ export const supportsVision = () => true;
 
 /**
  * Голоса по умолчанию по семейству моделей: женский и мужской; у MAI‑Voice голос задаёт язык.
- * ElevenLabs: стандартные голоса (jessica, eric и др.) — голос «первой Ники», по умолчанию первый (config.js). ElevenLabs
- * отключает их 31.12.2026: тогда отвечает запасная модель (отказ модели не останавливает другие модели OpenRouter), а для
- * ElevenLabs задаётся голос из библиотеки в OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>).
+ * ElevenLabs: женский — Maisie из библиотеки (голос Infinity: ElevenLabs обещает его не отключать; выбор владельца
+ * 22.12.2026), задан ID — регистр букв важен. Мужской — пока стандартный eric: стандартные голоса ElevenLabs отключает
+ * 31.12.2026, тогда мужским отвечает запасная модель (отказ модели не останавливает другие модели OpenRouter), пока не
+ * выбран постоянный. Свой голос — OPENROUTER_TTS_VOICE_FEMALE/MALE (elevenlabs=<id>), он главнее голоса по умолчанию.
  */
 const SPEECH_VOICES = {
-  elevenlabs: { female: 'jessica', male: 'eric' },
+  elevenlabs: { female: 'QtY3JBOUKEB5xzrRfOKc', male: 'eric' },
   google: { female: 'Kore', male: 'Charon' },
   microsoft: {
     female: { ru: 'ru-RU-Masha', en: 'en-US-Harper', es: 'es-MX-Valeria', zh: 'zh-CN-Mei' },
@@ -277,7 +278,7 @@ const family = (model) => String(model).split('/')[0].toLowerCase();
 
 /**
  * Голос из OPENROUTER_TTS_VOICE_FEMALE / OPENROUTER_TTS_VOICE_MALE: через запятую «модель=голос» или «семейство=голос»
- * (например elevenlabs=matilda). Иначе — голос по умолчанию семейства.
+ * (например elevenlabs=<id голоса>). Иначе — голос по умолчанию семейства.
  */
 export function speechVoice(model, voice, language = 'ru') {
   const env = process.env[voice === 'male' ? 'OPENROUTER_TTS_VOICE_MALE' : 'OPENROUTER_TTS_VOICE_FEMALE'] || '';
