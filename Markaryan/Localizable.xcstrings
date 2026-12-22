@@ -197309,6 +197309,29 @@
         }
       }
     },
+    "Рыночных цен по этим строкам не нашли — сравнить не с чем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No market prices found for these lines — nothing to compare with"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos precios de mercado para estas líneas: no hay con qué comparar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到这些项目的市场价，无法比较"
+          }
+        }
+      }
+    },
     "Рядов лаг": {
       "extractionState": "manual",
       "localizations": {
@@ -200623,6 +200646,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "斯维尔德洛夫斯克州"
+          }
+        }
+      }
+    },
+    "Сверено с рынком строк: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines checked against the market: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas comparadas con el mercado: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已与市场价核对：%lld / %lld 项"
           }
         }
       }
@@ -229559,6 +229605,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在核算钢材用量和费用…"
+          }
+        }
+      }
+    },
+    "Считаем не больше 200 м в длину, 48 м в ширину и 12 м в высоту — расчёт идёт по пределу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We calculate up to 200 m long, 48 m wide and 12 m high — the limit is used here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculamos hasta 200 m de largo, 48 m de ancho y 12 m de alto: se usa el límite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多按长 200 米、宽 48 米、高 12 米计算，此处按上限计算。"
           }
         }
       }

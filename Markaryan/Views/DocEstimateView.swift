@@ -1361,9 +1361,13 @@ struct DocEstimateCompareView: View {
     private func rows(_ a: DocEstimateResult, _ b: DocEstimateResult) -> [Row] {
         var order: [String] = []
         for title in a.sections.map(\.title) + b.sections.map(\.title) where !order.contains(title) { order.append(title) }
-        return order.map { title in
+        var list = order.map { title in
             Row(id: title, old: a.sections.first { $0.title == title }?.total, new: b.sections.first { $0.title == title }?.total)
         }
+        // То, что начислено сверх разделов: без этой строки разница в итоге (например, добавили НДС) ничем не объяснена.
+        let old = a.totals.typical.total - a.sections.reduce(0) { $0 + $1.total }, new = b.totals.typical.total - b.sections.reduce(0) { $0 + $1.total }
+        if abs(old) >= 1 || abs(new) >= 1 { list.append(Row(id: "Доставка, резерв и НДС по смете", old: old, new: new)) }
+        return list
     }
 
     var body: some View {

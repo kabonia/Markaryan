@@ -58,6 +58,8 @@ struct QuoteCheckView: View {
     private var quoteTotal: Double { reading?.total ?? verdicts.reduce(0) { $0 + $1.line.total } }
     private var marketTotal: Double { verdicts.reduce(0) { $0 + (($1.marketUnit ?? $1.line.price) * $1.line.quantity) } }
     private var overpay: Double { verdicts.reduce(0) { $0 + $1.overpay } }
+    /// Строки, для которых нашлась цена рынка.
+    private var checkedCount: Int { verdicts.filter { $0.level != .unknown }.count }
 
     private var stepIndex: Int {
         if reading != nil { return 2 }
@@ -140,8 +142,13 @@ struct QuoteCheckView: View {
             if overpay > 0 {
                 Label("Переплата ≈ \(CalculationEngine.money(overpay)) (\(Int(overpay / max(1, quoteTotal) * 100)) %) — по \(verdicts.filter { $0.level == .over }.count) позициям", systemImage: "exclamationmark.octagon.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+            } else if checkedCount == 0 {
+                Label("Рыночных цен по этим строкам не нашли — сравнить не с чем", systemImage: "questionmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             } else {
                 Label("Цены в рынке — переплаты не нашли", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+            }
+            if checkedCount > 0, checkedCount < verdicts.count {
+                Text(String(format: "Сверено с рынком строк: %lld из %lld".tr, checkedCount, verdicts.count)).font(.caption).foregroundStyle(Theme.muted)
             }
             let cheap = verdicts.filter { $0.level == .cheap }.count
             if cheap > 0 { Label("Подозрительно дёшево: \(cheap) поз. — уточните, что входит (материалы, вывоз, гарантия)", systemImage: "questionmark.circle.fill").font(.caption).foregroundStyle(Theme.gold) }
@@ -218,6 +225,8 @@ struct QuoteCheckView: View {
         var loaded: [UIImage] = []
         for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { loaded.append(image) } }
         pages = Array((pages + loaded).prefix(4))
+        // Выбор сбрасываем: «Добавить страницы» не добавит прежние ещё раз.
+        if !items.isEmpty { pickerItems = [] }
     }
 
     private func loadPDF(_ url: URL) {

@@ -708,12 +708,15 @@ struct ProposalEdits: Equatable {
         func sum(_ list: [DocResource]) -> Double { list.reduce(0) { $0 + ($1.sum ?? 0) } }
 
         var r = base
-        var dW = 0.0, dM = 0.0, dK = 0.0
+        var dW = 0.0, dM = 0.0, dK = 0.0, dD = 0.0
+        // «Техника и доставка»: сумма строки лежит в `laborSum`, а в итогах аренда — «Машины», рейсы — «Доставка».
+        let kinds = Dictionary(base.scopeItems.map { ($0.key, $0.kind) }, uniquingKeysWith: { first, _ in first })
         for s in r.sections.indices {
             var section = r.sections[s]
-            var sW = 0.0, sM = 0.0, sK = 0.0
+            var sW = 0.0, sM = 0.0, sK = 0.0, sD = 0.0
             for i in section.items.indices {
                 var w = section.items[i]
+                let kind = kinds[DocEstimateResult.scopeKey(w)] ?? .work
                 let oldW = w.laborSum ?? 0, oldM = sum(w.materials), oldK = sum(w.machines)
                 let edit = items[Self.key(section: s, item: i)]
                 var ratio = 1.0
@@ -742,7 +745,12 @@ struct ProposalEdits: Equatable {
                 w.machines = scaledList(w.machines, quantity: ratio, money: k)
                 let newW = w.laborSum ?? 0, newM = sum(w.materials), newK = sum(w.machines)
                 w.sum = newW + newM + newK
-                sW += newW - oldW; sM += newM - oldM; sK += newK - oldK
+                switch kind {
+                case .work: sW += newW - oldW
+                case .rental: sK += newW - oldW
+                case .delivery: sD += newW - oldW
+                }
+                sM += newM - oldM; sK += newK - oldK
                 section.items[i] = w
             }
             func shifted(_ range: DocRange, _ d: Double) -> DocRange {
@@ -750,9 +758,9 @@ struct ProposalEdits: Equatable {
             }
             section.works = shifted(section.works, sW)
             section.materials = shifted(section.materials, sM)
-            section.machines = shifted(section.machines, sK)
+            section.machines = shifted(section.machines, sK + sD)
             r.sections[s] = section
-            dW += sW; dM += sM; dK += sK
+            dW += sW; dM += sM; dK += sK; dD += sD
         }
 
         // Итоги: исходные итоги + изменения разделов; доставка процентом и резерв — в той же доле; НДС — по режиму.
@@ -772,7 +780,7 @@ struct ProposalEdits: Equatable {
         }
         let works = max(t0.works + dW, 0)
         let machines = max(t0.machines + dK, 0)
-        let delivery = (base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery
+        let delivery = max(((base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery) + dD, 0)
         let parts0 = t0.works + t0.materials + t0.machines + t0.delivery
         let parts = works + materials + machines + delivery
         let contingency = parts0 > 0.5 ? t0.contingency * parts / parts0 : t0.contingency

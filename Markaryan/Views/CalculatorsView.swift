@@ -1452,6 +1452,8 @@ struct CalculatorView: View {
     @State private var result: CalculationResult?
     @State private var error: String?
     @State private var saved = false
+    /// Номер расчёта: один для «Моих расчётов», объекта и закупки. Сохранили и поменяли размеры — это уже другой расчёт.
+    @State private var draftID = UUID()
     @State private var exportFile: SharedFile?
     @State private var didLoad = false
     @State private var cityPrices: MarketEstimate?
@@ -1469,7 +1471,7 @@ struct CalculatorView: View {
     }
     private var objectName: String { object.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? store.projectDisplayName : object }
     var snapshot: SavedCalculation? {
-        result.map { SavedCalculation(id: UUID(), date: Date(), object: objectName, kind: kind, values: values, result: $0, measurementNote: measurementNote) }
+        result.map { SavedCalculation(id: draftID, date: Date(), object: objectName, kind: kind, values: values, result: $0, measurementNote: measurementNote) }
     }
     /// Текст подрядчику: что считали и объёмы — без цен материала и работы.
     private func partnerSummary(_ result: CalculationResult) -> String {
@@ -1590,7 +1592,7 @@ struct CalculatorView: View {
                     }
                     cityPricesCard(result)
                     if !ShoppingImport.calculation(kind: kind, result: result, values: values).isEmpty {
-                        NavigationLink { ShoppingListView(importing: .calculation(kind, result: result, values: values)) } label: {
+                        NavigationLink { ShoppingListView(importing: .calculation(kind, result: result, values: values, key: "calc-" + draftID.uuidString)) } label: {
                             SecondaryActionLabel(title: "В список покупок", icon: "cart.badge.plus")
                         }
                         .buttonStyle(PremiumPressStyle())
@@ -1618,6 +1620,7 @@ struct CalculatorView: View {
                 }
             }
             .sheet(item: $exportFile) { file in ActivityShareSheet(items: [file.url]) }
+            .onChange(of: saved) { _, now in if !now { draftID = UUID() } }
             .onAppear {
                 guard !didLoad else { return }
                 didLoad = true

@@ -418,6 +418,8 @@ struct ProposalExportSheet: View {
 struct ProposalItemsEditor: View {
     let result: DocEstimateResult
     @Binding var edits: ProposalEdits
+    /// «Сбросить» строит поля заново: иначе в них остались бы старые числа.
+    @State private var fieldsID = UUID()
 
     var body: some View {
         let current = edits.applied(to: result)
@@ -435,6 +437,7 @@ struct ProposalItemsEditor: View {
                 }
             }
         }
+        .id(fieldsID)
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .background { MeshBackground() }
@@ -443,7 +446,7 @@ struct ProposalItemsEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !edits.items.isEmpty {
-                Button("Сбросить") { edits.items = [:] }
+                Button("Сбросить") { edits.items = [:]; fieldsID = UUID() }
             }
         }
     }

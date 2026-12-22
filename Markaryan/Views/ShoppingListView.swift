@@ -160,7 +160,7 @@ struct ShoppingListView: View {
         // Посчитанное в объекте подтягивается само: повторное добавление того же источника не задваивает.
         var added = 0
         for payload in ShoppingImportPayload.project(store: store) {
-            added += current.merge(payload.lines, from: payload.source).added
+            added += current.merge(payload.lines, from: payload.source, automatic: true).added
         }
         if let incoming {
             let report = current.merge(incoming.lines, from: incoming.source)
@@ -195,7 +195,11 @@ struct ShoppingListView: View {
     }
 
     private func clearAll() {
-        list = ShoppingList(projectKey: list.projectKey, title: list.title, reservePercent: list.reservePercent)
+        // Очищенное не возвращается при следующем открытии; «Обновить из сметы» вернёт.
+        var empty = ShoppingList(projectKey: list.projectKey, title: list.title, reservePercent: list.reservePercent)
+        empty.dismissed = list.dismissed
+        empty.dismiss(list.items)
+        list = empty
         if demo == nil { io.delete(list.projectKey) }
         cancelReminder()
     }
