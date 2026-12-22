@@ -290,7 +290,8 @@ extension ObjectWorks {
             remark.title = draft.cleanTitle
             remark.detail = draft.detail.trimmingCharacters(in: .whitespacesAndNewlines)
             remark.roomID = draft.roomID
-            remark.room = draft.room
+            // Выбрали объект целиком — прежней комнаты у замечания больше нет.
+            remark.room = draft.roomID == nil && before.roomID != nil ? "" : draft.room
             remark.place = draft.place.trimmingCharacters(in: .whitespacesAndNewlines)
             remark.severity = draft.severity
             remark.due = draft.due

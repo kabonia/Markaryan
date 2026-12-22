@@ -167,7 +167,8 @@ struct Remark: Codable, Identifiable, Equatable {
     var id = UUID()
     var number: Int
     var title: String
-    /// Комната; nil — объект целиком. Название — рядом: комнату могли удалить или перенести в другой объект.
+    /// Комната; nil — объект целиком. Название — рядом (как в плане, показывать через `.tr`): комнату могли удалить или
+    /// перенести в другой объект.
     var roomID: UUID?
     var room: String = ""
     /// Место в комнате: «пол у ванны».
@@ -450,7 +451,7 @@ struct ActLine: Codable, Equatable {
 
     /// Под названием замечания: «Кухня, пол у окна · исправить до 25 дек». Комната — только в акте на весь объект.
     func caption(whole: Bool, day: (Date) -> String = RoomAcceptance.day) -> String {
-        let spot = [whole ? room : "", place].filter { !$0.isEmpty }.joined(separator: ", ")
+        let spot = [whole ? room.tr : "", place].filter { !$0.isEmpty }.joined(separator: ", ")
         let when = closed ? "исправлено".tr : due.map { String(format: "исправить до %@".tr, day($0)) } ?? ""
         return [spot, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
