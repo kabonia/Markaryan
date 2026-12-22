@@ -26,8 +26,9 @@ final class AssistantPassthroughWindow: UIWindow {
     }
 }
 
-/// Хост SwiftUI в окне помощника: строку состояния и повороты решает экран приложения под ним.
-private final class AssistantOverlayHost: UIHostingController<AnyView> {
+/// Хост SwiftUI в окне помощника (и в окне сообщений, Core/NoticeWindow.swift): строку состояния и повороты решает экран
+/// приложения под ним.
+final class AssistantOverlayHost: UIHostingController<AnyView> {
     private var appTop: UIViewController? { AssistantOverlay.shared.appTopController() }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -74,14 +75,16 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
     @Published private(set) var safeInsets = UIEdgeInsets.zero
     /// Место шара Ники на верхнем экране (`NikaOrbSlot`, в координатах окна): шар, пока его не двигали, встаёт сюда.
     @Published private(set) var orbSlot: CGRect?
-    /// Главная кнопка внизу верхнего экрана (`nikaOrbAvoids`, в координатах окна): шар, пока его не двигали, — над ней.
-    @Published private(set) var orbAvoid: CGRect?
+    /// Закреплённые внизу кнопки верхнего экрана (`nikaOrbAvoids`, в координатах окна): шар встаёт над ними (OrbPlacement).
+    @Published private(set) var orbAvoid: [CGRect] = []
     /// Открыта вкладка «Дом» — только там первая подсказка над шаром.
     @Published private(set) var onHomeTab = false
 
     /// Где окно ловит касания: панель разговора и шар.
     private var panelRects: [CGRect] = []
     private var orbRect: CGRect?
+    /// Где сейчас шар (координаты окна); nil — его нет: плашка «Отменить» встаёт над ним.
+    var orbFrame: CGRect? { orbRect }
 
     private var window: AssistantPassthroughWindow?
     private var poll: Task<Void, Never>?
@@ -198,8 +201,8 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         if inline != inlineOrbVisible { inlineOrbVisible = inline }
         if insets != safeInsets { safeInsets = insets }
         if Self.differs(slot, orbSlot) { orbSlot = slot }
-        let avoid = AssistantOrbRegistry.shared.avoidFrame(in: top, window: app.bounds, bottomInset: insets.bottom)
-        if Self.differs(avoid, orbAvoid) { orbAvoid = avoid }
+        let avoid = AssistantOrbRegistry.shared.avoidFrames(in: top, window: app.bounds, bottomInset: insets.bottom)
+        if avoid != orbAvoid { orbAvoid = avoid }
         let home = HelperCenter.shared.store?.tab == 0
         if home != onHomeTab { onHomeTab = home }
     }
@@ -282,15 +285,11 @@ private final class AssistantOverlayHost: UIHostingController<AnyView> {
         avoids.removeAll { $0.view == nil || $0.view === view }
     }
 
-    /// Самая высокая главная кнопка у низа верхнего экрана (в координатах окна), которую закрыл бы шар в правом
-    /// нижнем углу: кнопка заходит в правую половину и кончается не выше 140 pt над безопасной зоной.
-    func avoidFrame(in top: UIViewController, window: CGRect, bottomInset: CGFloat) -> CGRect? {
+    /// Закреплённые внизу кнопки верхнего экрана (в координатах окна, до целых: опрос три раза в секунду не дёргает шар).
+    func avoidFrames(in top: UIViewController, window: CGRect, bottomInset: CGFloat) -> [CGRect] {
         avoids.removeAll { $0.view == nil }
-        let bottom = window.maxY - bottomInset
-        return avoids
-            .compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top) } }
-            .filter { $0.maxX > window.midX && $0.maxY > bottom - 140 && $0.minY > window.minY + window.height * 0.4 }
-            .min { $0.minY < $1.minY }
+        let marks = avoids.compactMap { entry in entry.view.flatMap { Self.visibleFrame($0, in: top)?.integral } }
+        return OrbPlacement.pinned(marks, window: window, bottomInset: bottomInset)
     }
 
     /// Встроенный шар на верхнем экране виден (в окне, не спрятан, на экране).
@@ -333,7 +332,7 @@ struct AssistantOrbProbe: UIViewRepresentable {
     func updateUIView(_ uiView: AssistantOrbProbeView, context: Context) {}
 }
 
-/// Метка главной кнопки внизу экрана: шар Ники, пока его не двигали, встаёт над ней (`View.nikaOrbAvoids()`).
+/// Метка закреплённой внизу кнопки: шар Ники встаёт над ней (`View.nikaOrbAvoids()`).
 private struct NikaOrbAvoidProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> NikaOrbAvoidView {
         let view = NikaOrbAvoidView()
@@ -353,7 +352,7 @@ final class NikaOrbAvoidView: UIView {
 }
 
 extension View {
-    /// Главная кнопка внизу экрана: плавающий шар Ники её не закрывает — встаёт выше, пока его не двигали.
+    /// Закреплённая внизу кнопка или их ряд: плавающий шар Ники их не закрывает — встаёт выше, даже если его туда перетащили.
     func nikaOrbAvoids() -> some View { background { NikaOrbAvoidProbe().accessibilityHidden(true) } }
 }
 
@@ -469,19 +468,15 @@ struct AssistantOverlayRoot: View {
         if let slot = overlay.orbSlot {
             return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
         }
-        let base: CGFloat
-        if !tabsShown {
-            base = 16
-        } else if sizeClass != .regular {
-            base = 70
-        } else if #available(iOS 18.0, *) {
-            base = 24
-        } else {
-            base = 64
-        }
-        // Главная кнопка экрана внизу (PrimaryButton, «Понятно, начнём») — шар встаёт над ней, а не на неё.
-        guard let avoid = overlay.orbAvoid else { return base }
-        return max(base, window.height - overlay.safeInsets.bottom - avoid.minY + 8)
+        if !tabsShown { return 16 }
+        if sizeClass != .regular { return 70 }
+        if #available(iOS 18.0, *) { return 24 }
+        return 64
+    }
+
+    /// Закреплённые кнопки в координатах шара (его экран — без системных полей).
+    private var orbButtons: [CGRect] {
+        overlay.orbAvoid.map { $0.offsetBy(dx: -overlay.safeInsets.left, dy: -overlay.safeInsets.top) }
     }
 
     var body: some View {
@@ -491,7 +486,7 @@ struct AssistantOverlayRoot: View {
                 if showsOrb {
                     let insets = overlay.safeInsets
                     NikaFloatingOrb(isOff: consent.record?.granted == false, defaultBottom: orbDefaultBottom(geo.size),
-                                    onDragStart: dismissHint) {
+                                    buttons: orbButtons, onDragStart: dismissHint) {
                         dismissHint()
                         // Как в макете: касание — лист «Чем помочь?»; голос включает фиолетовый микрофон в листе.
                         VoiceAssistantModel.shared.openSheet()

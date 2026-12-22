@@ -414,6 +414,8 @@
 		C1D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */; };
 		C1D00764A22E786F21080C11 /* Markaryan/Core/RecordDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D00764A22E786F21080C11 /* Markaryan/Core/RecordDeletion.swift */; };
 		C1D0FF2900FC72DBF0B5586B /* Markaryan/Core/UndoCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0FF2900FC72DBF0B5586B /* Markaryan/Core/UndoCenter.swift */; };
+		C1D050A17C365732F94E2E86 /* Markaryan/Core/NoticeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D050A17C365732F94E2E86 /* Markaryan/Core/NoticeWindow.swift */; };
+		C1D07798B32A948F1A15867B /* Markaryan/Core/OrbPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D07798B32A948F1A15867B /* Markaryan/Core/OrbPlacement.swift */; };
 		C17F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift */; };
 		C1D0C0A349668016FFBD9513 /* Markaryan/Core/UndoTrash.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0C0A349668016FFBD9513 /* Markaryan/Core/UndoTrash.swift */; };
 		C1D0522E51AC04A0BEB0073C /* Markaryan/Core/AppToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0522E51AC04A0BEB0073C /* Markaryan/Core/AppToast.swift */; };
@@ -793,6 +795,8 @@
 		C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/DataDeletion+App.swift"; sourceTree = "<group>"; };
 		C2D00764A22E786F21080C11 /* Markaryan/Core/RecordDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RecordDeletion.swift; sourceTree = "<group>"; };
 		C2D0FF2900FC72DBF0B5586B /* Markaryan/Core/UndoCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UndoCenter.swift; sourceTree = "<group>"; };
+		C2D050A17C365732F94E2E86 /* Markaryan/Core/NoticeWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NoticeWindow.swift; sourceTree = "<group>"; };
+		C2D07798B32A948F1A15867B /* Markaryan/Core/OrbPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/OrbPlacement.swift; sourceTree = "<group>"; };
 		C27F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DataDeletion.swift; sourceTree = "<group>"; };
 		C2D0C0A349668016FFBD9513 /* Markaryan/Core/UndoTrash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UndoTrash.swift; sourceTree = "<group>"; };
 		C2D0522E51AC04A0BEB0073C /* Markaryan/Core/AppToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppToast.swift; sourceTree = "<group>"; };
@@ -1256,6 +1260,8 @@
 				C2D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift */,
 				C2D00764A22E786F21080C11 /* Markaryan/Core/RecordDeletion.swift */,
 				C2D0FF2900FC72DBF0B5586B /* Markaryan/Core/UndoCenter.swift */,
+				C2D050A17C365732F94E2E86 /* Markaryan/Core/NoticeWindow.swift */,
+				C2D07798B32A948F1A15867B /* Markaryan/Core/OrbPlacement.swift */,
 				C27F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift */,
 				C2D0C0A349668016FFBD9513 /* Markaryan/Core/UndoTrash.swift */,
 				C2D0522E51AC04A0BEB0073C /* Markaryan/Core/AppToast.swift */,
@@ -2086,6 +2092,8 @@
 				C1D2BBF616AE4FFE4FA337FF /* Markaryan/Core/DataDeletion+App.swift in Sources */,
 				C1D00764A22E786F21080C11 /* Markaryan/Core/RecordDeletion.swift in Sources */,
 				C1D0FF2900FC72DBF0B5586B /* Markaryan/Core/UndoCenter.swift in Sources */,
+				C1D050A17C365732F94E2E86 /* Markaryan/Core/NoticeWindow.swift in Sources */,
+				C1D07798B32A948F1A15867B /* Markaryan/Core/OrbPlacement.swift in Sources */,
 				C17F9522F6BE381CE37C4194 /* Markaryan/Core/DataDeletion.swift in Sources */,
 				C1D0C0A349668016FFBD9513 /* Markaryan/Core/UndoTrash.swift in Sources */,
 				C1D0522E51AC04A0BEB0073C /* Markaryan/Core/AppToast.swift in Sources */,
