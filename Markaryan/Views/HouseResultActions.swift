@@ -254,19 +254,22 @@ struct HouseNextSteps: View {
     // MARK: Отправить
 
     private var shareText: String {
-        var lines = ["МАКЕТ ДОМА СНАРУЖИ"]
-        if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append("Размеры: \(Units.length(l)) × \(Units.length(w))") }
-        if let e = result.eaveHeight?.value { lines.append("Высота до карниза: \(Units.length(e))") }
-        if let r = result.roof?.ridgeHeight?.value { lines.append("Высота конька: \(Units.length(r))") }
-        if let p = result.roof?.pitchDeg?.value { lines.append("Уклон крыши: \(Int(p.rounded()))°") }
-        if let a = result.footprintArea { lines.append("Пятно застройки: \(Units.area(a))") }
-        if let a = result.roofArea { lines.append("Кровля: \(Units.area(a))") }
-        if let a = result.facadeNetArea ?? result.facadeArea { lines.append("Фасады: \(Units.area(a))") }
-        if let s = result.openingsSummary { lines.append("Окон: \(s.windows ?? 0), дверей: \(s.doors ?? 0)") }
+        var lines = ["МАКЕТ ДОМА СНАРУЖИ".tr]
+        if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append(String(format: "Размеры: %@ × %@".tr, Units.length(l), Units.length(w))) }
+        if let e = result.eaveHeight?.value { lines.append("Высота до карниза".tr + ": " + Units.length(e)) }
+        if let r = result.roof?.ridgeHeight?.value { lines.append("Высота конька".tr + ": " + Units.length(r)) }
+        if let p = result.roof?.pitchDeg?.value { lines.append("Уклон крыши".tr + ": \(Int(p.rounded()))°") }
+        if let a = result.footprintArea { lines.append("Пятно застройки".tr + ": " + Units.area(a)) }
+        if let a = result.roofArea { lines.append("Кровля".tr + ": " + Units.area(a)) }
+        if let a = result.facadeNetArea ?? result.facadeArea { lines.append("Фасады".tr + ": " + Units.area(a)) }
+        if let s = result.openingsSummary { lines.append(String(format: "Окон: %lld, дверей: %lld".tr, s.windows ?? 0, s.doors ?? 0)) }
         if let r = estimate {
-            lines += ["", "СМЕТА · \(r.city)", "Итого: \(CalculationEngine.money(r.totals.typical.total)) (рынок \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total)))",
-                      "Материалы: \(CalculationEngine.money(r.totals.typical.materials))", "Работа и техника: \(CalculationEngine.money(r.totals.typical.works + r.totals.typical.machines))",
-                      "Цены — реальные предложения магазинов и подрядчиков города; ссылки — в подробной смете."]
+            lines += ["", String(format: "СМЕТА · %@".tr, r.city),
+                      String(format: "Итого: %@ (рынок %@ – %@)".tr, CalculationEngine.money(r.totals.typical.total),
+                             CalculationEngine.money(r.totals.low.total), CalculationEngine.money(r.totals.high.total)),
+                      "Материалы".tr + ": " + CalculationEngine.money(r.totals.typical.materials),
+                      "Работа и техника".tr + ": " + CalculationEngine.money(r.totals.typical.works + r.totals.typical.machines),
+                      "Цены — реальные предложения магазинов и подрядчиков города; ссылки — в подробной смете.".tr]
         }
         lines += ["", Brand.shareFooter]
         return lines.joined(separator: "\n")
@@ -391,7 +394,8 @@ struct HouseScansInline: View {
                 HStack {
                     Text("МОИ МАКЕТЫ ДОМА").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
                     Spacer()
-                    if scans.count > 3 { Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
+                    // Список открыт всегда: только там можно удалить макет и увидеть ошибку.
+                    Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 ForEach(Array(scans.prefix(3).enumerated()), id: \.element.id) { index, scan in
                     Group {

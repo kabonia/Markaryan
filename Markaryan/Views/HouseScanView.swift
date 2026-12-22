@@ -6,11 +6,30 @@ import AVFoundation
 /// «Дом снаружи» → «Скан дома»: обход с подсказками и кольцом покрытия, запись кадров, глубины и поз ARKit,
 /// упаковка и загрузка на сервер. Обработка в макет — на GPU (этап 1b), сюда придёт статус.
 struct HouseScanView: View {
+    /// Каждый обход — со своей записью и папкой: новый обход не смешивается с неотправленным и не стирает его.
+    @State private var walk = UUID()
+    @State private var beginsAtOnce = false
+
+    var body: some View {
+        HouseScanWalkView(beginsAtOnce: beginsAtOnce) {
+            beginsAtOnce = true
+            walk = UUID()
+        }
+        .id(walk)
+    }
+}
+
+/// Один обход: вступление, съёмка, контрольный размер, отправка.
+private struct HouseScanWalkView: View {
+    /// Начать съёмку сразу: «Начать обход» нажали после прошлого, уже сохранённого обхода.
+    let beginsAtOnce: Bool
+    let newWalk: () -> Void
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var recorder = HouseScanRecorder()
     @StateObject private var voice = HouseScanVoice()
     @State private var phase: Phase = .intro
+    @State private var didBegin = false
     @State private var controlText = ""
     @State private var uploadShare = 0.0
     @State private var uploadText = ""
@@ -38,6 +57,7 @@ struct HouseScanView: View {
         content
             .onAppear {
                 pending = HouseScanStore.pending()
+                if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
                 // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
                 let keep = recorder.folder
                 DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
@@ -182,10 +202,17 @@ struct HouseScanView: View {
     }
 
     private func startRecording() {
+        // Этот обход уже сохранён и ждёт отправки: новый — в свою папку.
+        if HouseScanStore.state(of: recorder.folder) != nil { newWalk(); return }
         lowSpace = false
         recorder.parcel = ParcelStore.load()
         recorder.start()
         phase = .scanning
+        // Прошлый обход, уходя с экрана, разрешает iPhone гаснуть — после него запрещаем снова.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            if phase == .scanning { UIApplication.shared.isIdleTimerDisabled = true }
+        }
         store.track("house_scan_start")
     }
 
@@ -224,7 +251,7 @@ struct HouseScanView: View {
                 usesCard.appearStagger(index: 2)
                 if HouseScanRecorder.canScanHouse { accuracyNote.appearStagger(index: 3) }
                 ForEach(HouseScanPrecheck.issues(), id: \.self) { issue in
-                    Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                    Label(issue.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.Day.ink)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color(red: 1, green: 0.95, blue: 0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
@@ -329,8 +356,8 @@ struct HouseScanView: View {
     }
 
     private var parcelTitle: String {
-        guard let parcel = ParcelStore.load() else { return "Участок (по выписке ЕГРН)" }
-        return String(localized: "Участок \(parcel.cadNumber)")
+        guard let parcel = ParcelStore.load() else { return "Участок (по выписке ЕГРН)".tr }
+        return "Участок".tr + " " + parcel.cadNumber.tr
     }
 
     private var accuracyNote: some View {
@@ -356,7 +383,7 @@ struct HouseScanView: View {
                                      palette: item.state.status == "failed" ? .pink : .slate, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(statusText(item.state)).font(.caption).foregroundStyle(Theme.muted)
+                        Text(statusText(item.state).tr).font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     if item.state.status == "local" || item.state.status == "uploading" {
@@ -378,7 +405,7 @@ struct HouseScanView: View {
 
     private func statusText(_ state: HouseScanStore.State) -> String {
         switch state.status {
-        case "local": return "\(state.frames) кадров · не отправлен"
+        case "local": return String(format: "%lld кадров · не отправлен".tr, state.frames)
         case "uploading": return "Загрузка прервалась — продолжим с того же места"
         case "queued": return "Ждёт обработки на GPU"
         case "processing": return "Собираем макет…"
@@ -478,9 +505,9 @@ struct HouseScanView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 GradientIconTile(short ? "exclamationmark.triangle.fill" : "checkmark.seal.fill", palette: short ? .amber : .green, size: 42)
-                Text("Снято: стены \(walls) %, крыша \(roof) %").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                Text(String(format: "Снято: стены %lld %%, крыша %lld %%".tr, walls, roof)).font(.cardTitleSmall).foregroundStyle(Theme.ink)
             }
-            Text("Кадров: \(recorder.frameCount) · снимков крыши: \(recorder.stillCount) · смазанных отброшено: \(recorder.rejectedBlurry)")
+            Text(String(format: "Кадров: %lld · снимков крыши: %lld · смазанных отброшено: %lld".tr, recorder.frameCount, recorder.stillCount, recorder.rejectedBlurry))
                 .font(.caption).foregroundStyle(Theme.muted)
             if short {
                 Text(walls < 85 ? "Часть стен не снята — макет будет неполным. Лучше доснять." : "Крыша снята мало — поднимите камеру на скаты и фронтоны.")
@@ -556,7 +583,7 @@ struct HouseScanView: View {
             HouseScanStore.save(state, in: folder)
             await upload(folder: folder, frames: recorder.frameCount)
         } catch {
-            self.error = "Не удалось сохранить скан: \(error.localizedDescription)"
+            self.error = String(format: "Не удалось сохранить скан: %@".tr, error.localizedDescription)
         }
     }
 
@@ -583,8 +610,12 @@ struct HouseScanView: View {
             // Сервер окончательно отказал (скан не принят, кредиты возвращены) — без совета «нажмите Отправить».
             if HouseScanStore.state(of: folder)?.status == "failed" {
                 self.error = error.localizedDescription
+            } else if (error as? ClaudeError)?.needsTopUp == true {
+                // Не связь, а кредиты: что делать — и окно «Пополнить».
+                self.error = "Не хватает кредитов на обработку. Скан сохранён — пополните баланс и нажмите «Отправить»."
+                HelperCenter.shared.offerTopUp(error)
             } else {
-                self.error = "Загрузка прервалась: \(error.localizedDescription). Скан сохранён — нажмите «Отправить», когда будет связь."
+                self.error = String(format: "Загрузка прервалась: %@. Скан сохранён — нажмите «Отправить», когда будет связь.".tr, error.localizedDescription)
             }
             pending = HouseScanStore.pending()
             phase = .intro

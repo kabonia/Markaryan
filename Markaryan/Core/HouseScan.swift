@@ -301,7 +301,7 @@ struct HouseScanManifest: Codable {
         if let arError = error as? ARError, arError.code == .cameraUnauthorized {
             message = "Нет доступа к камере. Разрешите камеру для приложения в Настройках iPhone."
         } else {
-            message = "Камера AR остановилась: \(error.localizedDescription)"
+            message = String(format: "Камера AR остановилась: %@".tr, error.localizedDescription)
         }
         Task { @MainActor in
             self.recording = false
@@ -955,7 +955,7 @@ struct HouseScanUploader {
         if !FileManager.default.fileExists(atPath: zip.path) {
             // Архив — копия кадров: столько же места нужно ещё раз (плюс запас).
             if let free = HouseScanStore.freeBytes(), state.bytes > 0, free < state.bytes + 200_000_000 {
-                throw ClaudeError.api("Мало места в памяти iPhone: для упаковки скана нужно около \(Self.mb(state.bytes + 200_000_000)), свободно \(Self.mb(free)). Освободите место и нажмите «Отправить».")
+                throw ClaudeError.api(String(format: "Мало места в памяти iPhone: для упаковки скана нужно около %@, свободно %@. Освободите место и нажмите «Отправить».".tr, Self.mb(state.bytes + 200_000_000), Self.mb(free)))
             }
             await progress(0, "Упаковываем скан…")
             // Сначала во временный файл, потом переименование: если приложение упадёт посреди упаковки,
@@ -1054,7 +1054,7 @@ struct HouseScanUploader {
             }
             done.insert(part)
             let sent = Double(min(Int64(done.count * remote.partBytes), size))
-            await progress(sent / Double(max(size, 1)), "Загружаем \(Self.mb(Int64(sent))) из \(Self.mb(size))")
+            await progress(sent / Double(max(size, 1)), String(format: "Загружаем %@ из %@".tr, Self.mb(Int64(sent)), Self.mb(size)))
         }
     }
 
