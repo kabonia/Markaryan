@@ -67,9 +67,11 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     /// Телефон и Telegram исполнителя: позвонить или написать по задаче. Optional — старые сохранения читаются.
     var assigneePhone: String? = nil
     var assigneeTelegram: String? = nil
+    /// Комната, для которой задача (id плана); nil — весь объект или старая задача: тогда комнату ищем по названию (`RoomTasks`).
+    var roomID: UUID? = nil
 
     init(id: UUID = UUID(), title: String, assignee: String = "", dueDate: Date? = nil, status: ProjectTaskStatus = .planned, notes: String = "", createdAt: Date = .now,
-         assigneePhone: String? = nil, assigneeTelegram: String? = nil) {
+         assigneePhone: String? = nil, assigneeTelegram: String? = nil, roomID: UUID? = nil) {
         self.id = id
         self.title = title
         self.assignee = assignee
@@ -79,10 +81,11 @@ struct ProjectTask: Codable, Identifiable, Equatable {
         self.createdAt = createdAt
         self.assigneePhone = assigneePhone
         self.assigneeTelegram = assigneeTelegram
+        self.roomID = roomID
     }
 
     fileprivate enum CodingKeys: String, CodingKey {
-        case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
+        case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram, roomID
     }
 }
 
@@ -553,6 +556,7 @@ extension ProjectTask {
         createdAt = decodedCreated ?? Date()
         assigneePhone = LossyDecoding.optional(c, .assigneePhone)
         assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
+        roomID = LossyDecoding.optional(c, .roomID)
     }
 }
 
@@ -760,6 +764,8 @@ extension ProjectWorkspace {
         out.tasks = out.tasks.map { task in
             guard let mine = localTasks[task.id] else { return task }
             var m = task
+            // Соавтор на прежней версии о комнате задачи не знает и присылает её без привязки — привязка остаётся своя.
+            if m.roomID == nil { m.roomID = mine.roomID }
             if m.assignee.isEmpty { m.assignee = mine.assignee }
             guard m.assignee == mine.assignee else { return m }
             if m.assigneePhone == nil { m.assigneePhone = mine.assigneePhone }
@@ -896,7 +902,8 @@ extension ProjectWorkspace {
                         dueDate: mode == .restore ? task.dueDate : nil,
                         status: mode == .restore ? task.status : .planned,
                         notes: task.notes, createdAt: mode == .restore ? task.createdAt : Date(),
-                        assigneePhone: task.assigneePhone, assigneeTelegram: task.assigneeTelegram)
+                        assigneePhone: task.assigneePhone, assigneeTelegram: task.assigneeTelegram,
+                        roomID: task.roomID.flatMap { planIDs[$0.uuidString] }.flatMap { UUID(uuidString: $0) })
         }
         if mode != .restore {
             out.milestones = milestones.map { milestone in
@@ -981,7 +988,8 @@ enum PlanChange {
     static func sameStorage(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
         guard a.id == b.id, a.name == b.name, a.editedAt == b.editedAt, a.ceilingHeight == b.ceilingHeight,
               a.modelFilename == b.modelFilename, a.scan3D == b.scan3D, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
-              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement else { return false }
+              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement,
+              a.estimateMark == b.estimateMark else { return false }
         return sameBuffer(a.segments, b.segments) && sameBuffer(a.objects, b.objects) && sameBuffer(a.proposals, b.proposals)
             && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns)
     }

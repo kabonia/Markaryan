@@ -82,7 +82,7 @@ enum CapturePoints {
         // мебель (ограждение ниже глаз, над ним пол за проёмом видно).
         let walls = edges(of: outline) + plan.columns.flatMap(\.edges)
         let keepOff = walls + wells.flatMap { edges(of: $0) } + blockers.filter { $0.0.distance(to: $0.1) > 1e-6 }
-        let furniture = (plan.proposals.last?.furniture ?? []).filter { $0.blocksFloor }
+        let furniture = (plan.chosenProposal?.furniture ?? []).filter { $0.blocksFloor }
         let tall = furniture.filter { $0.estimatedHeight > tallFurniture }
         let sight = walls + tall.flatMap { $0.footprint.edges }
         let b = plan.bounds

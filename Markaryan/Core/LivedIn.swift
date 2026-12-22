@@ -118,7 +118,7 @@ enum LivedIn {
 
     /// Мелочи комнаты. `furniture` — мебель в координатах плана (как её рисует 3D, `placed(in:)`).
     static func items(plan: FloorPlan, furniture: [DesignFurniture], seed: UInt64) -> [LivedInItem] {
-        let proposal = plan.proposals.last
+        let proposal = plan.chosenProposal
         let room = RoomKind.detect(plan: plan, proposal: proposal)
         // Склады, гаражи и магазины — без домашних мелочей.
         guard ![RoomKind.garage, .warehouse, .shop].contains(room) else { return [] }

@@ -72,12 +72,12 @@ enum CADExport {
             }
         }
         let roomList: [[String: Any]] = rooms.map { room in
-            let kind = RoomKind.detect(plan: room.plan, proposal: room.plan.proposals.first)
+            let kind = RoomKind.detect(plan: room.plan, proposal: room.plan.chosenProposal)
             return ["number": room.number, "name": room.name, "kind": kind.rawValue, "ceilingHeight": room.plan.ceilingHeight,
                     "polygon": room.plan.outline.map { [$0.x, $0.y] }]
         }
         let furniture: [[String: Any]] = rooms.flatMap { room in
-            (room.plan.proposals.first?.furniture ?? []).map { item -> [String: Any] in
+            (room.plan.chosenProposal?.furniture ?? []).map { item -> [String: Any] in
                 ["name": item.name, "kind": item.kind, "center": [item.x, item.y], "width": item.width, "depth": item.depth,
                  "height": item.height ?? 0.8, "rotation": item.rotation, "elevation": item.elevation ?? 0]
             }

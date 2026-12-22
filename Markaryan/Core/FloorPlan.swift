@@ -17,6 +17,8 @@ struct FloorPlan: Codable, Identifiable {
     var floorPolygon: [PlanPoint]
     var ceilingHeight: Double
     var modelFilename: String?
+    /// Варианты дизайна комнаты. Выбранный вариант — всегда ПОСЛЕДНИЙ в списке: читать — `chosenProposal`, менять —
+    /// `chooseProposal`, показывать списком — `designVariants` (порядок и номера там от выбора не зависят).
     var proposals: [DesignProposal] = []
     /// Apartment this room belongs to (several rooms scanned in one session). Nil for a separate room.
     var apartmentID: UUID? = nil
@@ -37,6 +39,8 @@ struct FloorPlan: Codable, Identifiable {
     var survey: RoomSurvey? = nil
     /// «3D‑модель как есть»: цветная модель комнаты по слоям (см. `RoomScan3D`, `RoomModelBuilder`). nil — не снималась.
     var scan3D: RoomScan3D? = nil
+    /// Комната посчитана и лежит в смете объекта: когда и по какому варианту дизайна. nil — ещё не считали.
+    var estimateMark: RoomEstimateMark? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -232,9 +236,73 @@ extension FloorPlan {
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
+        estimateMark = (try? c.decodeIfPresent(RoomEstimateMark.self, forKey: .estimateMark)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
+    }
+}
+
+// MARK: - Комната в смете объекта
+
+/// Когда комнату добавили в смету объекта и по какому варианту дизайна посчитали.
+struct RoomEstimateMark: Codable, Hashable {
+    var at: Date
+    /// Вариант дизайна, по которому считали; nil — дизайна не было.
+    var proposal: UUID? = nil
+}
+
+extension FloorPlan {
+    enum EstimateState: Equatable {
+        /// Ещё не считали.
+        case missing
+        case ready
+        /// После расчёта поправили комнату или мебель, либо выбрали другой вариант.
+        case outdated
+    }
+
+    var estimateState: EstimateState {
+        guard let mark = estimateMark else { return .missing }
+        guard mark.proposal == chosenProposal?.id else { return .outdated }
+        let edited = [editedAt, chosenProposal?.editedAt].compactMap { $0 }.max()
+        return edited.map { $0 > mark.at } == true ? .outdated : .ready
+    }
+
+    /// Комната попала в смету объекта с нынешним вариантом дизайна.
+    mutating func markEstimated(at date: Date = Date()) { estimateMark = RoomEstimateMark(at: date, proposal: chosenProposal?.id) }
+}
+
+// MARK: - Выбранный вариант дизайна — один на всё приложение
+
+extension FloorPlan {
+    /// Выбранный вариант: его показывают прогулка, фото 360°, видеоролик, студия, макет, чертежи, сети и смета.
+    /// Хранится порядком: выбранный лежит последним, новый дизайн добавляется в конец — и сразу выбран. Отдельного поля
+    /// нет намеренно: прежние версии приложения и соавторы всегда брали последний вариант — выбор видят и они, а старые
+    /// данные открываются как есть.
+    var chosenProposal: DesignProposal? { proposals.last }
+
+    /// Выбрать вариант. false — такого варианта нет или он уже выбран (сохранять нечего). `editedAt` не трогаем:
+    /// комната не менялась, готовые картинки не устарели.
+    @discardableResult
+    mutating func chooseProposal(_ id: UUID) -> Bool {
+        guard let index = proposals.firstIndex(where: { $0.id == id }), index != proposals.count - 1 else { return false }
+        let picked = proposals.remove(at: index)
+        proposals.append(picked)
+        return true
+    }
+
+    /// Та же комната, как если бы выбрали этот вариант: посмотреть его в 3D или на прогулке, не меняя выбора.
+    func choosing(_ id: UUID?) -> FloorPlan {
+        var copy = self
+        if let id { copy.chooseProposal(id) }
+        return copy
+    }
+
+    /// Убрать вариант. Убрали выбранный — выбранным снова становится тот, что был выбран до него.
+    @discardableResult
+    mutating func removeProposal(_ id: UUID) -> DesignProposal? {
+        guard let index = proposals.firstIndex(where: { $0.id == id }) else { return nil }
+        return proposals.remove(at: index)
     }
 }
 
