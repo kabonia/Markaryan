@@ -121,6 +121,37 @@ extension AppStore {
         objects.filter { $0.id == activeProjectID || !MaketObjectArchive.shared.contains($0.id) }
     }
 
+    /// Новое название любого объекта, открытого тоже. Другой объект правим в его копии: ради названия на него не
+    /// переключаемся.
+    func renameObject(_ id: UUID, to name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, id != Self.looseWorkID else { return }
+        if id == activeProjectID {
+            if passport.name != clean { passport.name = clean }
+        } else if var workspace = workspaceSnapshot(id), workspace.passport.name != clean {
+            workspace.passport.name = clean
+            // Отметка правки паспорта: при совместном доступе новое название не проиграет слиянию с сервером.
+            workspace.touch(ProjectWorkspace.SyncKey.passport)
+            replaceWorkspace(workspace)
+        }
+    }
+
+    /// Уйти с объекта — его убирают в архив или удаляют: открываем другой, но не из архива; других нет — без объекта.
+    func leaveObject(_ id: UUID) {
+        guard id == activeProjectID else { return }
+        if let next = objects.first(where: { $0.id != id && !MaketObjectArchive.shared.contains($0.id) }) {
+            selectProject(next.id)
+        } else {
+            workWithoutObject()
+        }
+    }
+
+    /// Убрать в архив — и открытый тоже. Вернуть — `MaketObjectArchive.shared.restore`.
+    func archiveObject(_ id: UUID) {
+        leaveObject(id)
+        MaketObjectArchive.shared.archive(id)
+    }
+
     /// Открытый объект пуст — на «Доме» показываем «С чего начнём?».
     var isActiveObjectBlank: Bool {
         guard let active = activeWorkspace else { return true }

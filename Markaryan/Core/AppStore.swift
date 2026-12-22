@@ -536,9 +536,7 @@ extension SmetaProBackup {
     /// (Профиль → История кредитов). Каскад — DataDeletionCenter.purge.
     func deleteObject(_ id: UUID) {
         guard id != Self.looseWorkID, let target = workspaceSnapshot(id) else { return }
-        if id == activeProjectID {
-            if let next = objects.first(where: { $0.id != id }) { selectProject(next.id) } else { workWithoutObject() }
-        }
+        leaveObject(id)
         DataDeletionCenter.purge(target, store: self)
         projectWorkspaces.removeAll { $0.id == id }
         // Напоминания об оплате и доставке удалённого объекта больше не приходят.
