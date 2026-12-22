@@ -28,6 +28,12 @@ swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallScheme.swift" "$CORE/FurnitureShop.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
 "$OUT/markaryan-room-tests"
+# Комната у двоих: слияние объекта с двух телефонов (ProjectModels.swift без импортов экрана, график платежей — из
+# CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
+{ echo 'import Foundation'; echo 'extension String { var tr: String { self } }'; sed '/^import /d' "$CORE/ProjectModels.swift"; awk '/^struct PaymentStage/,/^}/; /^extension PaymentStage/,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanWorkspaceModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/RoomDesigns.swift" "$CORE/RoomWalls.swift" "$CORE/FurnitureShop.swift" "$CORE/ProjectKind.swift" "$CORE/ObjectWorks.swift" "$CORE/ObjectMoney.swift" "$CORE/StudioPriceBook.swift" "$OUT/MarkaryanWorkspaceModels.swift" Tests/Room/Sync/main.swift -o "$OUT/markaryan-room-sync-tests"
+"$OUT/markaryan-room-sync-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"

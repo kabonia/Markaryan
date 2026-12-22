@@ -607,10 +607,10 @@ struct ObjectTeamMember: Codable, Identifiable, Hashable {
 // MARK: - Совместный доступ: отметки правок, надгробия и слияние
 
 extension ProjectWorkspace {
-    /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «passport»…
+    /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «design:<id>» (вариант дизайна), «passport»…
     enum SyncKey {
         static let task = "task:", budget = "budget:", diary = "diary:", milestone = "milestone:", plan = "plan:"
-        static let check = "check:", team = "team:", works = "works:"
+        static let check = "check:", team = "team:", works = "works:", design = "design:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
         static let payments = "payments", worksBook = "worksBook", moneyBook = "moneyBook"
     }
@@ -679,12 +679,21 @@ extension ProjectWorkspace {
         for plan in floorPlans {
             seen.insert(plan.id)
             if let previous = before[plan.id], !PlanChange.differs(previous, plan) { continue }
-            touch(SyncKey.plan + plan.id.uuidString, at: now)
+            recordPlan(from: before[plan.id], to: plan, at: now)
         }
         for id in before.keys where !seen.contains(id) {
             bury(SyncKey.plan + id.uuidString, at: now)
             if roomWorks?[id.uuidString] != nil { roomWorks?[id.uuidString] = nil }
         }
+    }
+
+    /// Комнату изменили. Удалённый вариант дизайна получает надгробие — иначе слияние вернуло бы его из комнаты соавтора, —
+    /// а вернувшийся («Отменить») снова живой.
+    mutating func recordPlan(from before: FloorPlan?, to plan: FloorPlan, at now: Date = Date()) {
+        touch(SyncKey.plan + plan.id.uuidString, at: now)
+        let left = Set(plan.proposals.map(\.id))
+        for id in left where deletedIDs?[SyncKey.design + id.uuidString] != nil { touch(SyncKey.design + id.uuidString, at: now) }
+        for proposal in before?.proposals ?? [] where !left.contains(proposal.id) { bury(SyncKey.design + proposal.id.uuidString, at: now) }
     }
 
     /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).
@@ -785,6 +794,13 @@ extension ProjectWorkspace {
             return m
         }
         out.floorPlans = list(SyncKey.plan, local.floorPlans, remote.floorPlans, key: { $0.id.uuidString }) { _, r in r }
+        // Комната — целиком, более поздняя правка, но варианты дизайна и рендеры, о которых она не знала, остаются.
+        let mine = Dictionary(local.floorPlans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let theirs = Dictionary(remote.floorPlans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        out.floorPlans = out.floorPlans.map { plan in
+            guard let own = mine[plan.id], let other = theirs[plan.id] else { return plan }
+            return [own, other].reduce(plan) { $0.joining($1, mine: own) { alive(SyncKey.design + $0.uuidString) } }
+        }
 
         // Команда: соавтор видит только общих участников и без заметок — свои заметки и личные участники остаются.
         let localTeam = local.team ?? [], remoteTeam = remote.team ?? []
@@ -988,10 +1004,9 @@ enum PlanChange {
     static func sameStorage(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
         guard a.id == b.id, a.name == b.name, a.editedAt == b.editedAt, a.ceilingHeight == b.ceilingHeight,
               a.modelFilename == b.modelFilename, a.scan3D == b.scan3D, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
-              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement,
-              a.estimateMark == b.estimateMark else { return false }
+              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement else { return false }
         return sameBuffer(a.segments, b.segments) && sameBuffer(a.objects, b.objects) && sameBuffer(a.proposals, b.proposals)
-            && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns)
+            && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns) && sameBuffer(a.features, b.features)
     }
 
     private static func sameBuffer<T>(_ x: [T], _ y: [T]) -> Bool {

@@ -48,6 +48,44 @@ extension FloorPlan {
     }
 }
 
+// MARK: Правки сходятся, оплаченный дизайн остаётся
+
+extension FloorPlan {
+    /// Комната, которую сохраняет редактор со своей копией (студия, правка плана), — и то, что пришло в хранилище, пока её
+    /// правили: новый вариант от ИИ и новые рендеры. Правки — из копии. Порядок вариантов, то есть какой выбран, — из
+    /// хранилища: его меняет «Выбрать» (`AppStore.chooseDesign`), копия о нём может не знать. `arrived` — варианты, которые
+    /// положил ИИ: в копии их нет просто потому, что её взяли раньше; остальные, которых в копии нет, убрал сам редактор.
+    func keepingArrived(in stored: FloorPlan, arrived: Set<UUID>) -> FloorPlan {
+        let mine = Dictionary(proposals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = Set(stored.proposals.map(\.id))
+        var out = self
+        out.proposals = stored.proposals.compactMap { proposal -> DesignProposal? in
+            guard var kept = mine[proposal.id] else { return arrived.contains(proposal.id) ? proposal : nil }
+            if let fresh = proposal.presentation, fresh.createdAt > (kept.presentation?.createdAt ?? .distantPast) { kept.presentation = fresh }
+            return kept
+        } + proposals.filter { !known.contains($0.id) }
+        return out
+    }
+
+    /// Комната, которую правили на двух телефонах: победила более поздняя правка (`self`), а варианты дизайна, которых она
+    /// не знала (`other`), не пропадают — за них платили. Выбранным остаётся вариант победителя. `mine` — комната этого
+    /// iPhone: рендеры лежат в нём, поэтому и запись о них своя. `alive` — вариант не удаляли.
+    func joining(_ other: FloorPlan, mine: FloorPlan, alive: (UUID) -> Bool) -> FloorPlan {
+        let known = Set(proposals.map(\.id))
+        var all = proposals.filter { alive($0.id) }
+        all.insert(contentsOf: other.proposals.filter { !known.contains($0.id) && alive($0.id) }, at: max(0, all.count - 1))
+        let records = Dictionary(mine.proposals.compactMap { item in item.presentation.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        var out = self
+        out.proposals = all.map { proposal in
+            guard let own = records[proposal.id], own != proposal.presentation else { return proposal }
+            var kept = proposal
+            kept.presentation = own
+            return kept
+        }
+        return out
+    }
+}
+
 // MARK: Сравнить
 
 /// «Сравнить»: чем один вариант отличается от другого — строки «слева и справа» и мебель, которая есть только в одном.
@@ -142,7 +180,9 @@ struct RoomRenders: Equatable {
     var planned = 0
     /// Сколько кадров — точный вид из 3D: ИИ нарисовал неточно.
     var exact = 0
-    /// Номера ракурсов, которые стоит дорисовать: не вышли совсем или ИИ нарисовал их неточно.
+    /// Номера ракурсов, картинок которых нет совсем.
+    var absent: [Int] = []
+    /// Что рисовать, если дорисовывать: каких нет совсем и те, что ИИ нарисовал неточно.
     var missing: [Int] = []
     /// Комнату или мебель поправили после картинок: рисовать заново все.
     var outdated = false
@@ -150,20 +190,24 @@ struct RoomRenders: Equatable {
     /// Есть что показать.
     var hasPictures: Bool { ready + exact > 0 }
     var isComplete: Bool { ready > 0 && missing.isEmpty && !outdated }
-    /// Часть вышла, остальное можно дорисовать, не трогая готовое.
-    var isPartial: Bool { ready > 0 && !missing.isEmpty && !outdated }
+    /// Каких‑то картинок нет — их можно дорисовать, не трогая готовые.
+    var isPartial: Bool { hasPictures && !absent.isEmpty && !outdated }
 
     init() {}
 
-    /// `proposal` — другой вариант вместо выбранного.
-    init(plan: FloorPlan, proposal: DesignProposal? = nil) {
+    /// `proposal` — другой вариант вместо выбранного. `exists` — лежит ли картинка на этом iPhone: запись о рендерах есть и у
+    /// соавтора объекта, а сами файлы — только там, где их делали; ещё их могли удалить в «Моих файлах».
+    init(plan: FloorPlan, proposal: DesignProposal? = nil, exists: (SavedPresentation, SavedPresentation.Picture) -> Bool = { _, _ in true }) {
         guard let proposal = proposal ?? plan.chosenProposal, let saved = proposal.presentation else { return }
-        exact = saved.pictures.filter(\.isExact).count
-        ready = saved.pictures.count - exact
+        let pictures = saved.pictures.enumerated().filter { exists(saved, $0.element) }.map { (shot: $0.element.shot ?? $0.offset, exact: $0.element.isExact) }
+        guard !pictures.isEmpty else { return }
+        exact = pictures.filter(\.exact).count
+        ready = pictures.count - exact
         planned = max(saved.shots ?? 0, saved.pictures.count)
         // Прежние версии номеров ракурсов не хранили: какого не хватает, уже не узнать.
         if let shots = saved.shots, shots > 0 {
-            let drawn = Set(saved.pictures.enumerated().filter { !$0.element.isExact }.map { $0.element.shot ?? $0.offset })
+            let present = Set(pictures.map(\.shot)), drawn = Set(pictures.filter { !$0.exact }.map(\.shot))
+            absent = (0..<shots).filter { !present.contains($0) }
             missing = (0..<shots).filter { !drawn.contains($0) }
         }
         if let edited = [plan.editedAt, proposal.editedAt].compactMap({ $0 }).max() { outdated = saved.createdAt < edited }
@@ -220,25 +264,25 @@ enum RoomColor {
 
 // MARK: Вкладка «Дизайн»
 
-/// Полоска выбора на вкладке «Дизайн»: комнаты объекта и «Вся квартира».
+/// Полоска выбора на вкладке «Дизайн»: комнаты объекта, последней — «Вся квартира».
 enum DesignTab {
     enum Choice: Hashable {
         case room(UUID)
-        /// Квартира или дом целиком — id из `FloorPlan.apartmentID`.
-        case whole(UUID)
+        /// «Вся квартира»: все комнаты объекта, и снятые по одной тоже.
+        case whole
 
         /// Как запомнить выбор до следующего раза.
         var key: String {
             switch self {
             case .room(let id): return "room:" + id.uuidString
-            case .whole(let id): return "whole:" + id.uuidString
+            case .whole: return "whole"
             }
         }
     }
 
-    /// Комнаты по порядку, в конце — квартиры целиком (если в них хотя бы две комнаты).
+    /// Комнаты по порядку; «Вся квартира» — если их хотя бы две.
     static func choices(_ plans: [FloorPlan]) -> [Choice] {
-        plans.map { .room($0.id) } + Apartment.group(plans).filter { $0.rooms.count > 1 }.map { .whole($0.id) }
+        plans.map { .room($0.id) } + (plans.count > 1 ? [.whole] : [])
     }
 
     /// Что показать крупно: то, что смотрели в прошлый раз, а его уже нет (или открыли другой объект) — комнату, где
