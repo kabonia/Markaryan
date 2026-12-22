@@ -1737,7 +1737,7 @@ private struct AppSearchField: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
-                .background(NikaInk.panel2, in: MaketPlate())
+                .quietPlate()
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text("Сказать голосом"))

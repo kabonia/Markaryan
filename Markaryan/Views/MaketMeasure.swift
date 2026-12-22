@@ -204,7 +204,7 @@ enum MaketMeasureText {
                     .font(.title2.weight(.medium))
                     .foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous), chip: true)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityLabel(Text(key == "⌫" ? "Стереть" : key))

@@ -737,7 +737,7 @@ private struct WindowSashesCard: View {
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -913,7 +913,7 @@ private struct WindowColorCard: View {
             .padding(.leading, 8).padding(.trailing, 13)
             .frame(minHeight: 38)
             .background {
-                if selected { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Theme.panelRaised) }
+                MaketChoicePlate(selected: selected)
             }
             .contentShape(MaketPlate())
         }
@@ -1060,7 +1060,7 @@ private struct DoorKitCard: View {
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

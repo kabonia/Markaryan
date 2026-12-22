@@ -48,7 +48,7 @@ struct MaketOnSiteRow: View {
                             .overlay(MaketPlate().stroke(Theme.fill, lineWidth: 2).padding(-4))
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Circle().fill(Theme.fill).frame(width: 7, height: 7)
+                                Circle().fill(Theme.pick).frame(width: 7, height: 7)
                                 Text("Сейчас на объекте").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             }
                             Text(verbatim: task.assignee + " · " + task.title)

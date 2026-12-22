@@ -179,6 +179,7 @@ struct MaketToggleStyle: ToggleStyle {
 
 /// Ход со значением — линейкой (`MaketRuler`) на любом экране: `ProgressView(value: 0.4)` ничего больше не нужно.
 /// Без значения — обычное системное колёсико. Ставится у корня приложения (`appearanceRoot`).
+/// Поверх тёмной сцены или затемнения — `.environment(\.colorScheme, .dark)`: деления и пустая часть станут светлыми.
 struct MaketProgressStyle: ProgressViewStyle {
     func makeBody(configuration: Configuration) -> some View {
         if let fraction = configuration.fractionCompleted {
@@ -911,7 +912,7 @@ struct MaketChoicePlate: View {
         if selected {
             shape.fill(Theme.fill)
         } else {
-            shape.fill(Theme.panel).overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
+            shape.fill(Theme.panel).overlay(shape.strokeBorder(Theme.stroke, lineWidth: 1))
         }
     }
 }
@@ -922,6 +923,15 @@ extension View {
         foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .background { MaketChoicePlate(selected: selected, limit: limit) }
     }
+
+    /// Тихая кнопка внутри карточки или листа — крестик, готовый вариант, плитка действия, строка со стрелкой: светлая
+    /// заливка и тонкая линия. Без линии светлое на белом не видно, и непонятно, что это нажимается. Цвет надписи — свой.
+    /// На самой странице вместо неё — белая плашка: `.glassPanel(in: MaketPlate(), chip: true)`.
+    func quietPlate<S: InsettableShape>(in shape: S) -> some View {
+        background { shape.fill(Theme.panelRaised).overlay(shape.strokeBorder(Theme.stroke, lineWidth: 1)) }
+    }
+
+    func quietPlate() -> some View { quietPlate(in: MaketPlate()) }
 }
 
 /// Квадратная кнопка со значком 48 pt: назад, закрыть, поиск, настройки (прежнее имя — от круглой стеклянной).

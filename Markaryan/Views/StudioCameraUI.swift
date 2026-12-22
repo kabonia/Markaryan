@@ -48,15 +48,14 @@ struct StudioHeightSlider: View {
         }
     }
 
-    /// Подпись края: «СВЕРХУ» — графитовая, «ГЛАЗА» — изумрудная; край, где камера сейчас, — жирнее и темнее.
+    /// Подпись края: «Сверху» и «Глаза»; край, где камера сейчас, — жирнее и темнее.
     /// Касание — камера туда.
     private func end(_ title: LocalizedStringKey, value: Double) -> some View {
         let here = abs(shown - value) < 0.03
         let tint = value > 0.5 ? (here ? Theme.ink : Theme.inkSecondary) : Theme.accentDeep
         return Button { jump(to: value) } label: {
             Text(title)
-                .font(.system(size: 10, weight: here ? .black : .heavy))
-                .tracking(0.2)
+                .font(.system(size: 13, weight: here ? .black : .heavy))
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -72,7 +71,7 @@ struct StudioHeightSlider: View {
         // Центр бегунка: 1 — вверху («сверху»), 0 — внизу («глаза»).
         let y = Self.thumb / 2 + CGFloat(1 - min(max(shown, 0), 1)) * travel
         return ZStack(alignment: .top) {
-            // Ровная серая дорожка 4 pt, бегунок — изумрудный круг 24 pt в белом ободке 3 pt.
+            // Ровная серая дорожка 4 pt, бегунок — жёлтый круг 24 pt в белом ободке 3 pt.
             MaketPlate().fill(Theme.faint.opacity(0.5))
                 .frame(width: 4, height: max(travel + 4, 0))
                 .offset(y: Self.thumb / 2 - 2)

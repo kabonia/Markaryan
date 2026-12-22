@@ -772,7 +772,7 @@ private struct WorkDiarySection: View {
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))

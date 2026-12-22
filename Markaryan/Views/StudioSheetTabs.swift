@@ -843,7 +843,7 @@ private struct StudioCatalogTile: View {
             .frame(maxWidth: .infinity)
             .overlay { art }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1))
     }
 
     @ViewBuilder private var art: some View {
@@ -940,7 +940,7 @@ private struct StudioPickView: View {
             VStack(alignment: .leading, spacing: 4) {
                 picture(height: 78, radius: 14)
                     .overlay(alignment: .bottomLeading) { badge }
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1))
                 Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote)
                     .foregroundStyle(selected ? Theme.accent : Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
@@ -1285,7 +1285,7 @@ private struct StudioRoomsTab: View {
             .padding(.trailing, 10)
         }
         .background(on ? Theme.accentTint : Theme.panelRaised, in: shape)
-        .overlay(shape.strokeBorder(on ? Theme.accent.opacity(0.5) : Color.clear, lineWidth: 1.5))
+        .overlay(shape.strokeBorder(on ? Theme.accent.opacity(0.5) : Theme.stroke, lineWidth: on ? 1.5 : 1))
     }
 
     /// Меню «Изменить» у комнаты: сама комната, куда перейти, удалить.
@@ -1463,7 +1463,7 @@ private struct StudioNewRoomCard: View {
                 Spacer()
                 Button { done(false) } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 30, height: 30).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 30, height: 30).quietPlate()
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1710,7 +1710,7 @@ private struct StudioWallsTab: View {
             .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
             .padding(12)
             .background(on ? Theme.accentTint : Theme.panelRaised, in: shape)
-            .overlay(shape.strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: on ? 2 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.pressScale)
@@ -2239,7 +2239,7 @@ private struct StudioSearchTab: View {
                         }
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.pressScale)
@@ -2321,7 +2321,7 @@ private struct StudioSearchTab: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 54)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.pressScale)

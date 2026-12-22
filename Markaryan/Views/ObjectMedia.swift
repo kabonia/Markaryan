@@ -602,7 +602,7 @@ struct RoomPhotoGrid: View {
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 Label("Добавить фото комнаты", systemImage: "plus").font(.headline).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Theme.panelRaised, in: MaketPlate())
+                    .glassPanel(in: MaketPlate(), chip: true)
             }
         }
         .sheet(item: $viewing) { MaketPhotoViewer(photo: $0) }

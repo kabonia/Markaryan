@@ -491,7 +491,7 @@ struct PriceRegionChip: View {
             }
             .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
             .padding(.horizontal, 11).padding(.vertical, 6).frame(minHeight: 30)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Как считаем цены в вашем городе".tr))
@@ -2349,7 +2349,7 @@ struct AIVisionStudioView: View {
                         Image(systemName: "xmark")
                             .font(.caption.weight(.bold))
                             .frame(width: 32, height: 32)
-                            .background(Theme.panelRaised, in: MaketPlate())
+                            .quietPlate()
                             .tapArea(6)
                     }
                     .foregroundStyle(Theme.ink)
@@ -2381,7 +2381,7 @@ struct AIVisionStudioView: View {
                     VStack(spacing: 3) {
                         Image(systemName: "camera.fill")
                             .frame(width: 38, height: 38)
-                            .background(Theme.panelRaised, in: MaketPlate())
+                            .quietPlate()
                         Text("Камера").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     .tapArea(3)
@@ -2395,7 +2395,7 @@ struct AIVisionStudioView: View {
                     VStack(spacing: 3) {
                         Image(systemName: "photo.on.rectangle")
                             .frame(width: 38, height: 38)
-                            .background(Theme.panelRaised, in: MaketPlate())
+                            .quietPlate()
                         Text("Галерея").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     .tapArea(3)
@@ -2407,7 +2407,7 @@ struct AIVisionStudioView: View {
                     VStack(spacing: 3) {
                         Image(systemName: "folder")
                             .frame(width: 38, height: 38)
-                            .background(Theme.panelRaised, in: MaketPlate())
+                            .quietPlate()
                         Text("Файл").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     .tapArea(3)
@@ -2457,7 +2457,7 @@ struct AIVisionStudioView: View {
                     Label(addedToProject ? "В проекте" : "В проект", systemImage: addedToProject ? "checkmark" : "folder.badge.plus")
                         .frame(maxWidth: .infinity)
                         .padding(13)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.ink)
@@ -2465,7 +2465,7 @@ struct AIVisionStudioView: View {
                 Button { saveToPhotos(image) } label: {
                     Image(systemName: "square.and.arrow.down")
                         .frame(width: 46, height: 46)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .accessibilityLabel("Сохранить в Фото")
                 .buttonStyle(.plain)

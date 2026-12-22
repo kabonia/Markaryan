@@ -68,7 +68,7 @@ private struct ObjectKindTile: View {
             .frame(maxWidth: .infinity, minHeight: 132)
             .padding(.horizontal, 6)
             .background(shape.fill(selected ? Theme.accentTint : Theme.panelRaised))
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2 : 1))
             .overlay(shape.strokeBorder(hinted ? Theme.accent.opacity(0.7) : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
             .contentShape(shape)
         }

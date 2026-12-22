@@ -394,7 +394,7 @@ struct MeshEditorView: View {
         Label(text.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func save() {

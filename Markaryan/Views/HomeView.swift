@@ -1421,7 +1421,7 @@ struct ProjectBudgetTrackerView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text("План"); Spacer(); Text(CalculationEngine.money(store.budgetPlanned)).monospacedDigit() }
                     HStack { Text("Потрачено"); Spacer(); Text(CalculationEngine.money(store.budgetActual)).monospacedDigit().foregroundStyle(Theme.orange) }
-                    if store.budgetPlanned > 0 { ProgressView(value: min(store.budgetActual, store.budgetPlanned), total: store.budgetPlanned).tint(remaining < 0 ? Theme.danger : Theme.orange) }
+                    if store.budgetPlanned > 0 { MaketRuler(progress: store.budgetActual / store.budgetPlanned, over: remaining < 0, height: 14) }
                     HStack {
                         Text(remaining < 0 ? "Перерасход" : "Остаток").fontWeight(.semibold)
                         Spacer()

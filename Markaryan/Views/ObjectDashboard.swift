@@ -270,7 +270,7 @@ struct ObjectDashboard: View {
                         }
                     }
                     .padding(12)
-                    .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                 }
                 .buttonStyle(.pressScale)

@@ -688,7 +688,7 @@ private struct NikaMemFactRow: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 30, height: 30)
-                    .background(NikaInk.panel2, in: MaketPlate())
+                    .quietPlate()
                     .tapArea(7)
             }
             .buttonStyle(PressScaleStyle(scale: 0.9))

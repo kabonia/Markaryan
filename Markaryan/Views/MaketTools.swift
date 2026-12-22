@@ -671,9 +671,9 @@ enum MaketTileMath {
 
     private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.onAccent : Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .background { if on { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.panel).shadow(color: Theme.cardShadow, radius: 4, x: 0, y: 2) } }
+                .background { if on { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.fill) } }
         }
         .buttonStyle(.plain)
     }

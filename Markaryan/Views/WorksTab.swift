@@ -469,7 +469,7 @@ struct WorkScheduleMaketView: View {
                 MWCircleIcon(symbol: "shippingbox", tint: Theme.warning, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title + " · " + event.start.mwShort).font(.headline).foregroundStyle(Theme.ink)
-                    Text(event.note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(event.note).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }

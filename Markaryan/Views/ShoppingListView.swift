@@ -269,7 +269,7 @@ struct ShoppingListView: View {
                     Button { list.markSpendRecorded(lines.flatMap(\.itemIDs)) } label: {
                         Text("Не нужно").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                             .padding(.horizontal, 16).frame(minHeight: 44)
-                            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
                 .buttonStyle(PremiumPressStyle())

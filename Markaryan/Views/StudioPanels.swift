@@ -105,7 +105,7 @@ struct StudioPanelHeader: View {
             if let close {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 34, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 34, height: 34).quietPlate()
                         .tapArea(5)
                 }
                 .buttonStyle(.plain)
@@ -699,7 +699,7 @@ struct StudioCatalogPanel: View {
             }
             .frame(maxWidth: .infinity, minHeight: 112)
             .padding(.horizontal, 4)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.pressScale)
     }
@@ -965,7 +965,7 @@ struct StudioFinishPanel: View {
                 Text(title).font(.system(size: Self.labelSize(title, width: width), weight: .semibold))
                     .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
                     .lineLimit(2).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .top)
                 if let price {
                     Text(price).maketFont(13, .bold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(on && !allRooms ? Theme.accent : Theme.muted)
@@ -980,10 +980,10 @@ struct StudioFinishPanel: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Кегль подписи образца: 11 pt, а если самое длинное слово не влезает в ширину образца — меньше (не меньше 8,5),
+    /// Кегль подписи образца: 13 pt, а если самое длинное слово не влезает в ширину образца — меньше (не меньше 8,5),
     /// чтобы слова не рвались посередине («Микроцемент», «Состаренная доска»).
     private static func labelSize(_ title: String, width: CGFloat) -> CGFloat {
-        let base: CGFloat = 11
+        let base: CGFloat = 13
         let font = UIFont.systemFont(ofSize: base, weight: .semibold)
         let room = max(20, width - 4)
         var size = base

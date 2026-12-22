@@ -254,7 +254,7 @@ struct EngineeringCard: View {
                 Spacer(minLength: 4)
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 36, height: 36).quietPlate()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Закрыть"))

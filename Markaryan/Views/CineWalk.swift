@@ -664,7 +664,7 @@ struct CineWalkProgressOverlay: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.goldLight)
-            ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
+            ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 230)
             Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
             Text(stage).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.75))
             Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(Theme.onScene.opacity(0.6))
