@@ -117,9 +117,9 @@ enum CADExport {
         var length: Double?
         var frames: Int?
     }
-    /// Итоги раскроя навеса по профилям.
-    struct Cutting: Decodable {
-        struct Total: Decodable, Identifiable {
+    /// Итоги раскроя навеса по профилям. Хранятся вместе с готовым файлом (`CADJobBook`).
+    struct Cutting: Codable {
+        struct Total: Codable, Identifiable {
             var profile: String
             var meters: Double
             var kg: Double
@@ -208,7 +208,7 @@ enum CADExport {
         UserDefaults.standard.set(all, forKey: name)
     }
 
-    /// Готовый файл задачи (ifc, step или раскрой csv) во временной папке — для «Поделиться».
+    /// Готовый файл задачи (ifc, step или раскрой csv) во временной папке; дальше его хранит `CADJobBook`.
     static func download(jobID: String, format: String, name: String) async throws -> URL {
         guard let base = AIServerConfig.baseURL else { throw Failure.noServer }
         let file = format == "csv" ? "cutting.csv" : "model.\(format)"
@@ -217,8 +217,10 @@ enum CADExport {
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.server("Файл ещё не готов.".tr) }
         let clean = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
         let suffix = format == "csv" ? " — " + "раскрой".tr : ""
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent((clean.isEmpty ? "Model" : clean) + suffix + "." + format)
-        try? FileManager.default.removeItem(at: url)
+        // Своя папка на каждую загрузку: лист и «Отправить» могут качать один файл одновременно и не мешать друг другу.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cad-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent((clean.isEmpty ? "Model" : clean) + suffix + "." + format)
         try FileManager.default.moveItem(at: temp, to: url)
         return url
     }

@@ -484,6 +484,7 @@
 		EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */; };
 		EE1000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */; };
 		EE1000000000000000000008 /* Markaryan/Core/EngineeringExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */; };
+		D17AC2678010C68CD72C1C88 /* Markaryan/Core/CADJobBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = D27AC2678010C68CD72C1C88 /* Markaryan/Core/CADJobBook.swift */; };
 		D13404CA763167305FCE5900 /* Markaryan/Core/WallGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23404CA763167305FCE5900 /* Markaryan/Core/WallGuide.swift */; };
 		D1F691031605D7ACE1EDF41B /* Markaryan/Core/EngineeringMoney.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2F691031605D7ACE1EDF41B /* Markaryan/Core/EngineeringMoney.swift */; };
 		D11852FC6F85EA39D5A01A2C /* Markaryan/Core/EngineeringReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21852FC6F85EA39D5A01A2C /* Markaryan/Core/EngineeringReview.swift */; };
@@ -863,6 +864,7 @@
 		EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringChecks.swift; sourceTree = "<group>"; };
 		EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringCodes.swift; sourceTree = "<group>"; };
 		EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringExport.swift; sourceTree = "<group>"; };
+		D27AC2678010C68CD72C1C88 /* Markaryan/Core/CADJobBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CADJobBook.swift; sourceTree = "<group>"; };
 		D23404CA763167305FCE5900 /* Markaryan/Core/WallGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WallGuide.swift; sourceTree = "<group>"; };
 		D2F691031605D7ACE1EDF41B /* Markaryan/Core/EngineeringMoney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringMoney.swift; sourceTree = "<group>"; };
 		D21852FC6F85EA39D5A01A2C /* Markaryan/Core/EngineeringReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringReview.swift; sourceTree = "<group>"; };
@@ -1325,6 +1327,7 @@
 				EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */,
 				EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */,
 				EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */,
+				D27AC2678010C68CD72C1C88 /* Markaryan/Core/CADJobBook.swift */,
 				D23404CA763167305FCE5900 /* Markaryan/Core/WallGuide.swift */,
 				D2F691031605D7ACE1EDF41B /* Markaryan/Core/EngineeringMoney.swift */,
 				D21852FC6F85EA39D5A01A2C /* Markaryan/Core/EngineeringReview.swift */,
@@ -2155,6 +2158,7 @@
 				EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */,
 				EE1000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift in Sources */,
 				EE1000000000000000000008 /* Markaryan/Core/EngineeringExport.swift in Sources */,
+				D17AC2678010C68CD72C1C88 /* Markaryan/Core/CADJobBook.swift in Sources */,
 				D13404CA763167305FCE5900 /* Markaryan/Core/WallGuide.swift in Sources */,
 				D1F691031605D7ACE1EDF41B /* Markaryan/Core/EngineeringMoney.swift in Sources */,
 				D11852FC6F85EA39D5A01A2C /* Markaryan/Core/EngineeringReview.swift in Sources */,
