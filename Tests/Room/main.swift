@@ -417,6 +417,65 @@ let scanned = room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], objects: [twice
 same(scanned.maketItems.map(\.model), ["sofa", "storage"], "Без дизайна — предметы скана, увиденный дважды — один")
 near(scanned.maketItems[1].corners.map(\.x).max()! - scanned.maketItems[1].corners.map(\.x).min()!, 0.6, "Повёрнутый шкаф стоит боком")
 
+// MARK: Макет: грани по порядку, проекция и касание
+
+typealias FaceKind = RoomMaketFace.Kind
+func kinds(_ faces: [RoomMaketFace]) -> [FaceKind] { faces.map(\.kind) }
+let empty3D = RoomMaket.faces(measured, turn: 0)
+same(kinds(empty3D), [.floor, .wall, .door, .wall, .window, .rim, .rim], "Пол, дальние стены с дверью и окном, ближние — кромкой")
+same(empty3D.filter(\.isWall).map(\.index), [3, 3, 0, 0, 2, 1], "Каждая грань знает свою стену, дальние — раньше")
+near(empty3D[1].corners.map(\.z).max()!, 2.7 * 0.8, "Дальняя стена — в рост"); near(empty3D[5].corners.map(\.z).max()!, RoomMaket.rim, "Ближняя — кромка")
+let glass = empty3D.first { $0.kind == .window }!
+near(glass.corners[0].z, 0.9 * 0.8, "Окно висит на своей высоте"); near(glass.corners[0].at.x, 1.4, "…и на своём месте")
+let turned = RoomMaket.faces(measured, turn: .pi)
+same(turned.filter { $0.index == 0 && $0.isWall }.map(\.kind), [.rim, .window, .rim], "Повернули — окно стало куском кромки")
+near(turned.first { $0.kind == .window }!.corners.map(\.z).max()!, RoomMaket.rim, "…той же высоты")
+check(turned.filter { $0.kind == .wall }.map(\.index).sorted() == [1, 2], "…а дальние стены теперь другие")
+let furnished = RoomMaket.faces(withDesign, turn: 0.3)
+same(furnished.filter { $0.kind == .top }.count, 2, "Два предмета — две крышки")
+same(furnished.filter { $0.kind == .side }.count, 4, "У каждого видны два бока")
+let lastTop = furnished.lastIndex { $0.kind == .top }!, firstRim = furnished.firstIndex { $0.kind == .rim }!, lastWall = furnished.lastIndex { $0.kind == .wall }!
+check(lastWall < furnished.firstIndex { $0.kind == .side }! && lastTop < firstRim, "Стены — до мебели, кромки — после")
+let boxes = furnished.filter { $0.kind == .top }.map { face in face.corners.map { $0.at.dot(p(cos(0.3) + sin(0.3), cos(0.3) - sin(0.3))) }.reduce(0, +) }
+check(boxes == boxes.sorted(), "Дальний предмет — раньше ближнего")
+same(RoomMaket.faces(decorated, turn: 0).filter { $0.kind == .rug }.count, 1, "Ковёр лежит на полу")
+check(empty3D[1].lit != empty3D[3].lit, "Соседние стены разной светлоты")
+// П‑образная комната: шкаф в дальнем углу закрыт стеной выступа, что ближе к зрителю, — рисуем его раньше неё.
+var horseshoe = room("П", [(0, 0), (6, 0), (6, 4), (4, 4), (4, 1.5), (2, 1.5), (2, 4), (0, 4)],
+                     objects: [PlanObject(name: "Шкаф", center: p(1, 0.6), width: 0.6, depth: 0.6, rotation: 0), PlanObject(name: "Диван", center: p(5, 3), width: 1, depth: 0.6, rotation: 0)], source: .lidar)
+let hidden = RoomMaket.faces(horseshoe, turn: 0)
+let notch = RoomWalls.list(horseshoe).first { $0.start == p(4, 4) }!.index
+check(hidden.firstIndex { $0.kind == .top && $0.index == 0 }! < hidden.firstIndex { $0.kind == .wall && $0.index == notch }!, "Шкаф за выступом — под его стеной")
+check(hidden.firstIndex { $0.kind == .top && $0.index == 1 }! > hidden.firstIndex { $0.kind == .wall && $0.index == notch }!, "Диван перед ней — поверх")
+// Перегородка с дверью и колонна.
+var parted = room("Студия", [(0, 0), (5, 0), (5, 3), (0, 3)], openings: [segment(.door, 2, 1, 2, 1.8, height: 2)])
+parted.segments.append(PlanSegment(kind: .wall, start: p(2, 0), end: p(2, 3), height: 2.7))
+parted.columns = [PlanColumn(center: p(4, 1.5), width: 0.4, depth: 0.4)]
+let studio = RoomMaket.faces(parted, turn: 0)
+let halves = studio.filter { $0.kind == .partition }
+same(halves.count, 2, "Перегородка — по обе стороны от двери")
+near(halves[0].corners[1].at.y, 1, "…первый кусок до двери"); near(halves[1].corners[0].at.y, 1.8, "…второй после")
+near(halves[0].corners.map(\.z).max()!, RoomMaket.lift(RoomMaket.low), "Перегородка по пояс")
+same(studio.filter { $0.kind == .column }.count, 2, "У колонны видны два бока")
+check(studio.filter(\.isWall).map(\.index).max()! == 3, "Перегородка — не стена контура: её номер стену не подменяет")
+horseshoe.floorPolygon = []; horseshoe.segments = []
+check(RoomMaket.faces(horseshoe, turn: 0).first?.kind == .floor, "Без контура — по габаритам, не падает")
+
+let view = RoomMaketProjection(measured, turn: 0.4, width: 390, height: 320)
+let drawn = RoomMaket.faces(measured, turn: 0.4).flatMap(\.corners).map { view.screen($0.at, z: $0.z) }
+check(drawn.allSatisfy { $0.x >= 15.9 && $0.x <= 374.1 && $0.y >= 33.9 && $0.y <= 304.1 }, "Макет целиком в своём прямоугольнике")
+let spot = view.screen(p(1.2, 3.1), z: 0), back = view.floor(x: spot.x, y: spot.y)
+near(back.x, 1.2, "Касание → точка пола: x"); near(back.y, 3.1, "Касание → точка пола: y")
+let faces04 = RoomMaket.faces(measured, turn: 0.4)
+func touched(_ at: PlanPoint, z: Double) -> Int? {
+    let s = view.screen(at, z: z)
+    return RoomMaket.wall(atX: s.x, y: s.y, faces: faces04, in: view)
+}
+same(touched(p(3.5, 0), z: 1.5), 0, "Касание высоко на дальней стене — она")
+same(touched(p(2, 0), z: 1.2), 0, "Касание окна — его стена")
+same(touched(p(4.3, 2), z: 0), 1, "Рядом с тонкой кромкой — эта стена")
+check(touched(p(2.2, 2.6), z: 0) == nil, "Середина пола — ни одной стены")
+
 // MARK: Подпись на плане квартиры
 
 let small = room("Санузел", [(0, 0), (1.6, 0), (1.6, 2), (0, 2)])
