@@ -17,6 +17,21 @@ extension AppStore {
         RepairQuote.tiers(rooms, options: studioEstimateOptions(RepairQuote.turnkey(objectPriceSettings, tier: .standard)), whole: whole)
     }
 
+    /// Расчёт с тем ремонтом, который выбран в объекте: сумма на «Смете» и в «Моей квартире». Комнат нет — nil.
+    func objectQuote() -> RepairQuote? {
+        floorPlans.isEmpty ? nil : quote(quoteRooms())
+    }
+
+    /// Сумма одной комнаты — вкладка «Смета» комнаты: та же цифра, что в «Сколько стоит ремонт». Щит и вывоз мусора — общие, в неё не входят.
+    func roomQuote(_ planID: UUID) -> RepairQuote? {
+        floorPlans.first { $0.id == planID }.map { quote(quoteRooms([$0]), whole: false) }
+    }
+
+    private func quote(_ rooms: [RepairQuote.Room], whole: Bool = true) -> RepairQuote {
+        let settings = objectPriceSettings
+        return RepairQuote.make(rooms, options: studioEstimateOptions(RepairQuote.turnkey(settings, tier: settings.tier ?? .standard)), whole: whole)
+    }
+
     /// От чего зависит сумма по комнатам. Считать — в `.task(id: store.quoteKey)`: на большую квартиру уходят десятки миллисекунд,
     /// при каждой перерисовке этого делать нельзя.
     var quoteKey: Int {
@@ -55,11 +70,24 @@ extension AppStore {
         return id
     }
 
-    /// Смета дома, навеса, ангара или забора: в «Мои сметы» — всегда, в открытый объект — если это дом (`OwnEstimate.belongs`).
-    @discardableResult
-    func saveOwnEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String) -> String? {
+    /// Дом посчитан — сразу в «Мои сметы». Открывать `DocEstimateResultView(result: kept.result, saveID: kept.id)`.
+    func keepEstimate(_ result: DocEstimateResult, _ form: HouseParams) -> KeptEstimate {
+        keepEstimate(result, .house, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form))
+    }
+
+    /// То же для навеса, ангара и забора.
+    func keepEstimate(_ result: DocEstimateResult, _ form: MetalParams) -> KeptEstimate {
+        keepEstimate(result, .metal, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form))
+    }
+
+    /// В «Мои сметы» — всегда, в открытый объект — если это дом (`OwnEstimate.belongs`).
+    private func keepEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, title: String, answers: String) -> KeptEstimate {
+        var result = result
+        result.title = title
+        // Города нет — сервер считает по Москве и подписывает её: в смете честно остаётся «город не выбран».
+        if !priceCity.isChosen { result.city = "" }
         let object = inObject && kind.belongs(toHouse: objectKind == .house) ? activeProjectID : nil
-        return DocEstimateCenter.shared.keep(result, kind, answers: answers, object: object)
+        return KeptEstimate(result: result, id: DocEstimateCenter.shared.keep(result, kind, answers: answers, object: object))
     }
 
     /// Куда ведёт «Смета» и какая сумма на плитке. Экрану, который её показывает, нужны `@ObservedObject` на `DocEstimateCenter.shared`
@@ -69,6 +97,14 @@ extension AppStore {
             .map { SmetaEntry.Link(id: $0.itemID, object: $0.object, addedAt: $0.addedAt) }
         return SmetaEntry.pick(DocEstimateCenter.shared.saved, links: links, object: inObject ? activeProjectID : nil, hasRooms: !floorPlans.isEmpty)
     }
+}
+
+/// Посчитанная и сохранённая смета дома или навеса — для `navigationDestination(item:)`.
+struct KeptEstimate: Hashable {
+    /// Смета, как её показать: с названием и городом.
+    var result: DocEstimateResult
+    /// Номер в «Моих сметах»; nil — не записалась (на iPhone нет места): показать можно, сохранить нет.
+    var id: String?
 }
 
 extension RepairQuote {

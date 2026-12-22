@@ -2,40 +2,8 @@ import SwiftUI
 
 // MARK: - «Металлоконструкции»: canopy, frame building or fence → steel by the profile, works, machines, delivery
 
-struct MetalParams: Codable, Equatable {
-    var type = "canopy"
-    var length = 6.0
-    var width = 4.0
-    var height = 2.7
-    var roof = "single"
-    var cover = "polycarb"
-    var walls = "profwall"
-    var floor = true
-    var gates = 1
-    var wickets = 1
-    var doors = 1
-    var filling = "profwall"
-    var paint = true
-    var vat = false
-    /// Налоговый режим исполнителя (`TaxMode.rawValue`); nil — сохранено раньше: по флагу `vat`.
-    var taxMode: String? = nil
-    var contingency = 5.0
-
-    init() {}
-
-    /// Сохранённые раньше параметры открываются без потерь: каждое поле читается отдельно, нет поля — значение по умолчанию.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
-        type = v(.type, "canopy"); length = v(.length, 6); width = v(.width, 4); height = v(.height, 2.7)
-        roof = v(.roof, "single"); cover = v(.cover, "polycarb"); walls = v(.walls, "profwall"); floor = v(.floor, true)
-        gates = v(.gates, 1); wickets = v(.wickets, 1); doors = v(.doors, 1); filling = v(.filling, "profwall"); paint = v(.paint, true)
-        vat = v(.vat, false); taxMode = v(.taxMode, nil as String?); contingency = v(.contingency, 5)
-    }
-
-    /// Режим налогов сметы: выбранный, у старых параметров — «НДС 22 % сверху» по флагу `vat`.
-    var tax: TaxMode { TaxMode(parsing: taxMode) ?? (vat ? .vatOnTop : .noVAT) }
-
+extension MetalParams {
+    /// What goes to the server.
     func payload(city: String, region: UserRegion?) -> [String: Any] {
         var body: [String: Any] = [
             "type": type, "length": length, "width": width, "height": height, "roof": roof, "cover": cover, "walls": walls,
@@ -46,17 +14,6 @@ struct MetalParams: Codable, Equatable {
         if let lat = region?.latitude, let lon = region?.longitude { body["lat"] = lat; body["lon"] = lon }
         return body
     }
-}
-
-enum MetalOptions {
-    static let type = [("canopy", "Навес"), ("hangar", "Ангар / склад"), ("fence", "Забор")]
-    static let roof = [("single", "Односкатная"), ("gable", "Двускатная"), ("arch", "Арочная")]
-    static let cover = [("polycarb", "Поликарбонат"), ("profroof", "Профнастил"), ("metaltile", "Металлочерепица")]
-    static let walls = [("profwall", "Профлист (холодный)"), ("sandwich", "Сэндвич‑панели (тёплый)"), ("open", "Без стен")]
-    static let filling = [("profwall", "Профнастил"), ("picket", "Евроштакетник"), ("mesh3d", "3D‑сетка")]
-    static let note = ["canopy": "Навес для машины, террасы или площадки: стойки на бетонных опорах, стропила или фермы, обрешётка, кровля, водосток.",
-                       "hangar": "Каркасное здание — склад, ангар, гараж, мастерская: рамы с шагом 6 м на фундаментах, прогоны, стены и кровля, ворота, пол.",
-                       "fence": "Забор на столбах 60×60 с шагом 2,5 м, лаги, заполнение, ворота и калитки."]
 }
 
 struct MetalEstimateParamsView: View {
