@@ -9,7 +9,8 @@ func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition
 func near(_ a: Double, _ b: Double, _ eps: Double = 0.02) -> Bool { abs(a - b) < eps }
 
 struct ServerCase: Decodable { var removed: [String]; var to: String; var expected: DocEstimateResult }
-struct ServerBase: Decodable { var taxMode: String; var deliveryMode: String; var full: DocEstimateResult; var cases: [ServerCase] }
+struct OwnPriceCase: Decodable { var own: [String: Double]; var removed: [String]; var expected: DocEstimateResult }
+struct ServerBase: Decodable { var taxMode: String; var deliveryMode: String; var full: DocEstimateResult; var cases: [ServerCase]; var owned: [OwnPriceCase]? }
 struct ServerFile: Decodable { var bases: [ServerBase] }
 
 guard CommandLine.arguments.count > 1, let data = FileManager.default.contents(atPath: CommandLine.arguments[1]),
@@ -158,6 +159,95 @@ for base in file.bases {
         check(!sheets.flatMap(\.rows).flatMap(\.cells).contains { $0.numeric.map { !$0.isFinite } ?? false }, "в книге нет «не чисел»: \(name)")
     }
 }
+// Свои строки («Вывоз мусора — 12 000 ₽»): в итоге — со своей долей резерва и НДС; убрали строку — прежний итог до копейки.
+for base in file.bases {
+    let full = base.full, label = "\(base.taxMode)/\(base.deliveryMode)"
+    let own = [SmetaOwnLine(name: "Вывоз мусора", sum: 12_000), SmetaOwnLine(name: "Электрощит", sum: 29_000), SmetaOwnLine(name: "Пусто", sum: 0)]
+    let more = full.adding(own)
+    check(more.sections.last?.title == DocEstimateResult.ownTitle && more.sections.last?.items.map(\.name) == ["Вывоз мусора", "Электрощит"] && more.sections.count == full.sections.count + 1,
+          "свои строки — последним разделом, пустые не в счёт: \(label)")
+    let t = more.totals.typical, was = full.totals.typical
+    check(near(t.works, was.works + 41_000) && t.total >= was.total + 41_000 && t.total <= was.total + 41_000 * 1.4, "итог вырос на свои строки: \(label), \(was.total) → \(t.total)")
+    if was.vat > 0.5 { check(near(t.vat / t.subtotal, was.vat / was.subtotal, 0.0001), "НДС — той же ставкой: \(label)") }
+    let ownKeys = more.sections.last!.items.map { DocEstimateResult.scopeKey($0) }
+    var none = EstimateScope()
+    none.set(.excluded, ownKeys)
+    let back = more.scoped(none).result.totals
+    check(near(back.typical.total, was.total, 0.05) && near(back.low.total, full.totals.low.total, 0.05) && near(back.high.total, full.totals.high.total, 0.05), "«не считаем» своё — прежний итог: \(label)")
+    var workspace = SmetaWorkspace()
+    check(full.chosen(workspace).result == full, "ничего не добавили и не убрали — та же смета: \(label)")
+    workspace.ownLines = own
+    workspace.scope.set(.excluded, [ownKeys[0]])
+    let part = full.chosen(workspace)
+    check(near(part.result.totals.typical.total, full.adding([own[1]]).totals.typical.total, 0.05), "одну свою строку оставили: \(label)")
+}
+
+// Свои цены («по счёту — 900 ₽»): итог, разделы, строки и закупка — как если бы сервер сразу считал по ним.
+func ownPrices(_ r: DocEstimateResult, _ own: [String: Double]) -> [String: Double] {
+    var out: [String: Double] = [:]
+    for (name, price) in own {
+        if let work = r.sections.flatMap(\.items).first(where: { $0.id == name }) {
+            out[SmetaPriceKey.work(work)] = price
+        } else if let material = r.materials.first(where: { $0.name == name }) {
+            out[SmetaPriceKey.material(name: material.name, unit: material.unit)] = price
+        }
+    }
+    return out
+}
+var owned = 0
+for base in file.bases {
+    for c in base.owned ?? [] {
+        let name = "\(base.taxMode)/\(base.deliveryMode), свои цены \(c.own) без \(c.removed)"
+        var workspace = SmetaWorkspace()
+        workspace.ownPrices = ownPrices(base.full, c.own)
+        check(workspace.ownPrices.count == c.own.count, "строки нашлись: \(name)")
+        workspace.scope = scope(base.full, excluded: c.removed)
+        check(workspace.changesEstimate, "смета изменена: \(name)")
+        let r = base.full.chosen(workspace).result, e = c.expected
+        check(same(r.totals.typical, e.totals.typical), "итог: \(name): \(r.totals.typical) — \(e.totals.typical)")
+        check(same(r.totals.low, e.totals.low) && same(r.totals.high, e.totals.high), "«от и до»: \(name)")
+        for (a, b) in zip(r.sections, e.sections) {
+            check(same(a.works, b.works) && same(a.materials, b.materials) && same(a.machines, b.machines), "раздел «\(a.title)»: \(name)")
+            for (x, y) in zip(a.items, b.items) { check(x.name == y.name && near(x.sum ?? 0, y.sum ?? 0) && x.price?.typical == y.price?.typical, "строка «\(x.name)»: \(name)") }
+        }
+        for (a, b) in zip(r.materials, e.materials) { check(a.name == b.name && a.price?.typical == b.price?.typical && a.price?.low == b.price?.low, "закупка «\(a.name)»: \(name)") }
+        for (a, b) in zip(r.machines, e.machines) { check(a.price?.typical == b.price?.typical, "техника «\(a.name)»: \(name)") }
+        workspace.resetEstimate()
+        check(!workspace.changesEstimate && base.full.chosen(workspace).result == base.full, "«Вернуть как было»: \(name)")
+        owned += 1
+    }
+}
+check(owned == 50, "свои цены сверены с сервером: \(owned)")
+do {
+    let window = full.sections.flatMap(\.items).first { $0.id == "4.1" }!
+    let mine = full.priced([SmetaPriceKey.work(window): 3000])
+    let row = mine.sections.flatMap(\.items).first { $0.id == "4.1" }!
+    check(row.price?.own == true && row.price?.low == 3000 && row.price?.high == 3000 && row.price?.sources == nil, "своя цена — точная и отмечена")
+    check(DocEstimateResult.scopeKey(row) == DocEstimateResult.scopeKey(window), "«не считаем» у строки со своей ценой остаётся")
+    check(full.priced(["w|чужая": 5, "m|нет такого|шт": 7, SmetaPriceKey.work(window): .nan]) == full, "чужие и испорченные цены — смета та же")
+    // Цены не нашли — вписали свою: строка больше не «без цены».
+    var gap = full
+    let glue = gap.materials.firstIndex { $0.name == "Клей плиточный 25 кг" }!
+    gap.materials[glue].price = DocPrice(missing: true)
+    for s in gap.sections.indices { for w in gap.sections[s].items.indices { for m in gap.sections[s].items[w].materials.indices where gap.sections[s].items[w].materials[m].name == "Клей плиточный 25 кг" {
+        gap.sections[s].items[w].materials[m].price = DocPrice(missing: true)
+        gap.sections[s].items[w].materials[m].sum = 0
+    } } }
+    gap.unpriced = 1
+    let filled = gap.priced([SmetaPriceKey.material(name: "Клей плиточный 25 кг", unit: "мешок"): 640])
+    check(filled.unpriced == 0 && filled.materials[glue].price?.hasPrice == true && filled.totals.typical.total > gap.totals.typical.total + 140 * 640 * 0.8, "вписали цену — в итоге она есть")
+    let free = full.priced([SmetaPriceKey.material(name: "Дверь в комплекте", unit: "шт"): 0])
+    check(free.materials.first { $0.name == "Дверь в комплекте" }?.price?.hasPrice == true, "ноль — тоже цена: уже куплено")
+    var workspace = SmetaWorkspace()
+    workspace.ownPrices = [SmetaPriceKey.work(window): 3000]
+    let cells = EstimateWorkbook.sheets(full.chosen(workspace).workbookInput(brand: "СтройПлан 3D")).flatMap(\.rows).flatMap(\.cells)
+    check(cells.contains { if case .text(let text) = $0.value { return text.contains("цена заказчика") }; return false }, "в книге своя цена подписана")
+    var brick = DocResource(name: "Кирпич", unit: "шт", norm: 0.25, waste: 5, quantity: 10, price: DocPrice(typical: 20, estimated: true))
+    check(brick.fileNote == "норма 0,25, отходы 5 % · экспертная цена", "графа «Основание»: \(brick.fileNote)")
+    brick.norm = nil; brick.price = .own(18)
+    check(brick.fileNote == "цена заказчика" && DocResource(name: "Материалы", unit: "компл.", quantity: 1).fileNote.isEmpty, "нормы нет — не пишем «норма 0»")
+}
+
 // Книги для сверки пересчётом (LibreOffice): пишем, если просили.
 if CommandLine.arguments.count > 2 {
     let folder = URL(fileURLWithPath: CommandLine.arguments[2])

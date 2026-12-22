@@ -26,16 +26,19 @@ const materialPrices = { 'Штукатурка гипсовая 30 кг': 410, '
 const machines = [{ key: 'tower', name: 'вышка-тура', unit: 'мес', quantity: 4, basis: 'Высота 3 м', price: P(15000) }, { key: 'pump', name: 'пневмонагнетатель', unit: 'смена', quantity: 4, basis: 'Стяжка', price: P(6000) }];
 const deliveries = [{ key: 'd1', name: 'Доставка материалов, рейс 5 т', unit: 'рейс', quantity: 7, basis: '32 т', price: P(12000) }, { key: 'd2', name: 'Подъём материалов манипулятором', unit: 'рейс', quantity: 2, basis: '', price: P(9500) }];
 
-function estimate(removed, options, planned) {
-  const kept = works.filter((w) => !removed.includes(w.id));
+/** `own` — свои цены: номер строки или название материала → цена за единицу, без разброса. */
+function estimate(removed, options, planned, own = {}) {
+  const mine = (key, price) => (own[key] === undefined ? price : { low: own[key], typical: own[key], high: own[key] });
+  const kept = works.filter((w) => !removed.includes(w.id)).map((w) => ({ ...w, price: mine(w.id, w.price) }));
   const purchase = new Map();
   for (const w of kept) for (const m of w.materials) {
     const key = keyOf(m.name, m.unit);
-    const line = purchase.get(key) || { key, name: m.name, unit: m.unit, quantity: 0, price: P(materialPrices[m.name]) };
+    const line = purchase.get(key) || { key, name: m.name, unit: m.unit, quantity: 0, price: mine(m.name, P(materialPrices[m.name])) };
     line.quantity += m.quantity; purchase.set(key, line);
   }
-  const keptMachines = planned ? machines.filter((_, i) => !removed.includes(`Т${i + 1}`)) : [];
-  const keptDeliveries = planned && options.deliveryMode !== 'percent' ? deliveries.filter((_, i) => !removed.includes(`Т${machines.length + i + 1}`)) : [];
+  const rented = (list, from) => list.map((m, i) => ({ ...m, price: mine(`Т${from + i + 1}`, m.price) })).filter((_, i) => !removed.includes(`Т${from + i + 1}`));
+  const keptMachines = planned ? rented(machines, 0) : [];
+  const keptDeliveries = planned && options.deliveryMode !== 'percent' ? rented(deliveries, machines.length) : [];
   const priced = { works: kept, materials: [...purchase.values()], machines: keptMachines, deliveries: keptDeliveries, planned };
   const sections = assemble(priced);
   return {
@@ -48,6 +51,11 @@ function estimate(removed, options, planned) {
 }
 const bases = [];
 const sets = [[], ['4.1'], ['4.2'], ['4.1', '4.2'], ['1.2', '3.1', '5.1'], ['Т1'], ['Т3'], ['2.1', '2.2', 'Т2', 'Т4'], ['1.1', '1.2', '1.3', '2.1', '2.2', '3.1', '3.2', '4.1', '4.2']];
+const owns = [
+  { own: { '1.2': 500 }, removed: [] }, { own: { 'Грунт глубокого проникновения 10 л': 900 }, removed: [] }, { own: { 'Дверь в комплекте': 0 }, removed: [] },
+  { own: { '4.1': 3100.5, 'Окно ПВХ двухкамерное': 12000.5, 'Клей плиточный 25 кг': 980, 'Т1': 10000 }, removed: [] },
+  { own: { '2.1': 900, 'Краска моющаяся 10 л': 5200, 'Т2': 7500 }, removed: ['1.1', '4.2'] },
+];
 for (const taxMode of ['none', 'vat_on_top', 'vat_included', 'usn5', 'usn7']) {
   for (const deliveryMode of ['lines', 'percent']) {
     // Поля налога — как их пишет сервер: у УСН vatPct — 5 или 7, а не 22.
@@ -55,7 +63,9 @@ for (const taxMode of ['none', 'vat_on_top', 'vat_included', 'usn5', 'usn7']) {
     const full = estimate([], options, true);
     const ids = new Set(full.sections.flatMap((s) => s.items.map((i) => i.id)));
     const cases = [];
-    bases.push({ taxMode, deliveryMode, full, cases });
+    // Свои цены: та же смета, где сервер сразу посчитал бы по ним.
+    const owned = owns.map(({ own, removed }) => ({ own, removed, expected: estimate(removed, options, true, own) }));
+    bases.push({ taxMode, deliveryMode, full, cases, owned });
     for (const removed of sets) {
       if (!removed.every((id) => ids.has(id))) continue;
       // Пересчёт в другой налог: сервер считает ту же смету с другим режимом.

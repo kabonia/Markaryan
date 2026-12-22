@@ -17,7 +17,11 @@ struct DocPrice: Codable, Hashable {
     /// Searched again after the price auditor found a problem.
     var rechecked: Bool? = nil
     var note: String? = nil
-    var hasPrice: Bool { missing != true && typical > 0 }
+    /// Цену вписал человек (`SmetaWorkspace.ownPrices`): точная, может быть и ноль — «уже куплено».
+    var own: Bool? = nil
+    var hasPrice: Bool { missing != true && (typical > 0 || own == true) }
+    /// Чья это цена — пометка в файлах; рыночная — без пометки.
+    var fileNote: String { own == true ? "цена заказчика" : (estimated == true ? "экспертная цена" : "") }
 }
 
 struct DocResource: Codable, Hashable, Identifiable {
@@ -29,6 +33,11 @@ struct DocResource: Codable, Hashable, Identifiable {
     var quantity: Double
     var price: DocPrice? = nil
     var sum: Double? = nil
+    /// Норма расхода и чья цена — графа «Основание» в файлах; нормы нет — не пишем «норма 0».
+    var fileNote: String {
+        let used = (norm ?? 0) > 0 ? "норма \(CalculationEngine.format(norm ?? 0))" + ((waste ?? 0) > 0 ? ", отходы \(CalculationEngine.format(waste ?? 0)) %" : "") : ""
+        return [used, price?.fileNote ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 struct DocWork: Codable, Hashable, Identifiable {
@@ -112,6 +121,31 @@ struct DocEstimateResult: Codable, Hashable {
     var unpriced: Int? = nil
     /// Откуда цены: nil — рыночные предложения города (сервер); "guide" — ориентир по средним ценам (смета дизайна из студии).
     var priceSource: String? = nil
+    /// Смета дома, навеса и забора: сколько цен настоящие и когда их обновляли.
+    var prices: PriceFacts? = nil
+
+    /// Сервер присылает только у смет по размерам; любое поле может не прийти, а сама смета обязана открыться.
+    struct PriceFacts: Codable, Hashable {
+        var city: String? = nil
+        var updatedAt: String? = nil
+        var real: Int? = nil
+        var total: Int? = nil
+
+        init(city: String? = nil, updatedAt: String? = nil, real: Int? = nil, total: Int? = nil) {
+            self.city = city
+            self.updatedAt = updatedAt
+            self.real = real
+            self.total = total
+        }
+
+        init(from decoder: Decoder) throws {
+            guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+            city = try? c.decode(String.self, forKey: .city)
+            updatedAt = try? c.decode(String.self, forKey: .updatedAt)
+            real = try? c.decode(Int.self, forKey: .real)
+            total = try? c.decode(Int.self, forKey: .total)
+        }
+    }
 }
 
 // MARK: - Налоги: режим исполнителя и что из него следует для итога
@@ -333,7 +367,7 @@ enum DocKind: String, CaseIterable, Identifiable, Codable {
 struct DocPage { var image: Data; var text: String }
 
 struct DocAttachment: Identifiable {
-    let id = UUID()
+    var id = UUID()
     var name: String
     var kind: DocKind
     var pages: [DocPage] = []
@@ -390,6 +424,30 @@ struct DocAttachment: Identifiable {
     }
 }
 
+extension DocAttachment {
+    /// Документ для черновика (`DocDraft`); сами листы и таблица — `file(имя)`.
+    var draft: DocDraft.Doc { DocDraft.Doc(id: id, name: name, kind: kind.rawValue, text: text, pages: pages.map(\.text), hasTable: xlsx != nil) }
+
+    func file(_ name: String) -> Data? {
+        let doc = draft
+        if doc.hasTable, name == doc.table { return xlsx }
+        return pages.indices.first { doc.page($0) == name }.map { pages[$0].image }
+    }
+
+    /// Документ из черновика; какой‑то лист не прочитался — nil.
+    init?(_ doc: DocDraft.Doc, folder: URL) {
+        var pages: [DocPage] = []
+        for (index, text) in doc.pages.enumerated() {
+            guard let image = DocDraftStore.data(doc.page(index), in: folder) else { return nil }
+            pages.append(DocPage(image: image, text: text))
+        }
+        let table = doc.hasTable ? DocDraftStore.data(doc.table, in: folder) : nil
+        guard !doc.hasTable || table != nil else { return nil }
+        let preview = pages.isEmpty ? nil : ReelImages.downsample(folder.appendingPathComponent(doc.page(0)), maxPixel: 320).map { UIImage(cgImage: $0) }
+        self.init(id: doc.id, name: doc.name, kind: DocKind(rawValue: doc.kind) ?? .other, pages: pages, text: doc.text, xlsx: table, preview: preview)
+    }
+}
+
 // MARK: - Jobs: created on the server, followed while the app is open, long-polled in the background
 
 @MainActor
@@ -442,6 +500,9 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     func resumeAll() {
+        // Загруженные документы ждут, пока смета не готова или не убрана (и та, что не посчиталась, — для «Повторить»).
+        let waiting = Set(running.map(\.id) + pendingStarts.map(\.id))
+        DocDraftStore.queue.async { DocDraftStore.prune(base: UserDataPaths.base, jobs: waiting) }
         for job in running where job.error == nil {
             // Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
             TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
@@ -511,6 +572,7 @@ final class DocEstimateCenter: ObservableObject {
         DataDeletion.remove(.docEstimate, key: id, title: title)
         saved.removeAll { $0.id == id }
         running.removeAll { $0.id == id }
+        Self.dropDraft(id)
         try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("\(id).json"))
         // Настройки сметы (закупка, договор, поставки) — сразу вместе с ней, не ждём prune при следующем открытии сметы.
         // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
@@ -527,8 +589,10 @@ final class DocEstimateCenter: ObservableObject {
         let id = kind.id(answers: answers, object: object)
         guard let data = try? JSONEncoder().encode(result),
               (try? data.write(to: Self.folder.appendingPathComponent("\(id).json"), options: .atomic)) != nil else { return nil }
-        // Сумма — с тем, что человек уже убрал или вынес отдельной ценой в этой смете.
-        let total = result.scoped(SmetaWorkspaceModel.currentScope(id: id)).result.totals.typical.total
+        // Сумма — с тем, что человек уже добавил и убрал в этой смете.
+        var workspace = SmetaWorkspaceStore.load(id: id, folder: SmetaWorkspaceModel.folder)
+        workspace.scope = SmetaWorkspaceModel.currentScope(id: id)
+        let total = result.chosen(workspace).result.totals.typical.total
         saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers), to: saved)
         persist()
         if let object {
@@ -617,9 +681,16 @@ final class DocEstimateCenter: ObservableObject {
         return try Self.decode(data, response)
     }
 
+    /// Смета готова или её убрали: загруженные документы больше не нужны.
+    private static func dropDraft(_ id: String) {
+        DocDraftStore.queue.async { DocDraftStore.clear(DocDraftStore.folder(id, base: UserDataPaths.base)) }
+    }
+
     /// Смета пошла: в список «Считается», живой прогресс, уведомление в конце.
     @discardableResult
     private func begin(_ id: String, title: String, options: DocEstimateResult.Options) -> String {
+        // Документы этой сметы — под её номер: не посчитается — «Повторить» начнёт с них, а анкета снова пустая.
+        DocDraftStore.queue.async { DocDraftStore.launched(id, base: UserDataPaths.base) }
         guard !running.contains(where: { $0.id == id }) else { follow(id); return id }
         running.insert(Running(id: id, title: title.isEmpty ? "Смета" : title, startedAt: Date(), taxMode: TaxMode.of(options).rawValue), at: 0)
         DataLedger.record(.docEstimate, key: id)
@@ -688,6 +759,7 @@ final class DocEstimateCenter: ObservableObject {
             if let data = try? JSONEncoder().encode(result) { try? data.write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) }
             let job = running.remove(at: index)
             saved = Saved.adding(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), to: saved)
+            Self.dropDraft(status.id)
             Haptics.success()
             LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {
@@ -828,10 +900,10 @@ enum DocEstimateExport {
         var rows: [[String]] = []
         for section in r.sections {
             for w in section.items {
-                let basis = (w.basis ?? "") + (w.price?.estimated == true ? " · экспертная цена" : "")
+                let basis = [w.basis ?? "", w.price?.fileNote ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
                 rows.append([w.id, section.title, "Работа", w.name, w.unit, n(w.quantity), n(w.price?.typical ?? 0), n(w.laborSum ?? 0), basis])
                 for m in w.materials {
-                    rows.append(["", section.title, "Материал", m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), "норма \(n(m.norm ?? 0)) + \(n(m.waste ?? 0))% отходов"])
+                    rows.append(["", section.title, "Материал", m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), m.fileNote])
                 }
                 for m in w.machines {
                     rows.append(["", section.title, "Техника", m.name, m.unit, n(m.quantity), n(m.price?.typical ?? 0), n(m.sum ?? 0), ""])
@@ -965,10 +1037,10 @@ enum DocEstimateExport {
                     for w in section.items {
                         // В ведомости без цен — без обоснования, где названа сумма.
                         let basis = showPrices || (w.basis ?? "").range(of: "₽|руб", options: [.regularExpression, .caseInsensitive]) == nil ? (w.basis ?? "") : ""
-                        let note = basis + (showPrices && w.price?.estimated == true ? " · экспертная цена" : "")
+                        let note = [basis, showPrices ? w.price?.fileNote ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
                         let price = showPrices ? (w.price?.hasPrice == true ? money(w.price?.typical ?? 0) : "—") : ""
                         row([w.id, (w.added == true ? "[доб. проверкой] " : "") + w.name, w.unit, CalculationEngine.format(w.quantity), price, money(w.laborSum ?? 0), note], weight: .semibold)
-                        for m in w.materials { row(["", "   " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), "норма \(CalculationEngine.format(m.norm ?? 0)), отх. \(CalculationEngine.format(m.waste ?? 0))%"], size: 7, color: muted) }
+                        for m in w.materials { row(["", "   " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), m.fileNote], size: 7, color: muted) }
                         for m in w.machines { row(["", "   ⚙ " + m.name, m.unit, CalculationEngine.format(m.quantity), money(m.price?.typical ?? 0), money(m.sum ?? 0), ""], size: 7, color: muted) }
                     }
                 }

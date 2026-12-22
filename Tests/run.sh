@@ -101,14 +101,15 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/Studio
 # Студия: живая смета по ценам, отделка и мебель; настоящая мебель — магазины, ссылки, «встанет ли» (FurnitureShop).
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
-# «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами.
+# «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
+# сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
 "$OUT/markaryan-repair-quote-tests"
 # Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
 { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/EstimateScope+Doc.swift" "$OUT/MarkaryanQuoteDoc.swift" Tests/ScopeDoc/Stubs.swift Tests/RepairQuote/Doc/main.swift -o "$OUT/markaryan-repair-quote-doc-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/OwnEstimate.swift" "$OUT/MarkaryanQuoteDoc.swift" Tests/ScopeDoc/Stubs.swift Tests/RepairQuote/Doc/main.swift -o "$OUT/markaryan-repair-quote-doc-tests"
 "$OUT/markaryan-repair-quote-doc-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
@@ -192,8 +193,8 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 # Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; исполнителю — только его задачи.
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"
-# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
-swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
+# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек и черновика.
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" "$CORE/DocDraft.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
 # Состав сметы: «в смете / опция / не надо», пересчёт итогов на устройстве, команда словами, книга Excel (.xlsx).
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" Tests/Scope/main.swift -o "$OUT/markaryan-scope-tests"
@@ -204,7 +205,7 @@ if command -v node >/dev/null 2>&1; then
   # NODE_ENV=test — сервер при загрузке не ходит в сеть за ценами моделей; DATA_DIR — его файлы не попадают в репозиторий.
   NODE_ENV=test DATA_DIR="$OUT/markaryan-scope-server-data" node Tests/ScopeDoc/server-cases.mjs server/src/smeta.js "$OUT/markaryan-scope-server-cases.json"
   { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; } > "$OUT/MarkaryanDocModels.swift"
-  swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/EstimateScope+Doc.swift" "$OUT/MarkaryanDocModels.swift" Tests/ScopeDoc/Stubs.swift Tests/ScopeDoc/main.swift -o "$OUT/markaryan-scopedoc-tests"
+  swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$OUT/MarkaryanDocModels.swift" Tests/ScopeDoc/Stubs.swift Tests/ScopeDoc/main.swift -o "$OUT/markaryan-scopedoc-tests"
   "$OUT/markaryan-scopedoc-tests" "$OUT/markaryan-scope-server-cases.json"
 else
   echo "ScopeDoc tests skipped: нужен node (эталон считает код сервера)"
