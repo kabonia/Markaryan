@@ -41,6 +41,11 @@ final class SmetaWorkspaceModel: ObservableObject {
         return model
     }
 
+    /// Состав сметы сейчас: из открытой модели (правка ещё не записана), иначе — с диска. Новую модель не создаёт.
+    static func currentScope(id: String) -> EstimateScope {
+        live[id]?.model?.workspace.scope ?? SmetaWorkspaceStore.load(id: id, folder: folder).scope
+    }
+
     init(id: String?) {
         self.id = id
         if !Self.pruned {
