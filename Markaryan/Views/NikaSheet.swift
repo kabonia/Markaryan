@@ -134,9 +134,11 @@ struct NikaSheet: View {
     enum Mode { case home, voice, chat, plan }
 
     private var mode: Mode {
-        if model.showsPlan { return .plan }
-        // Звонок держится, пока его не закончили кнопками: и в коротких паузах между кругами (phase == .idle).
+        // Звонок держится, пока его не закончили кнопками: и в коротких паузах между кругами (phase == .idle), и пока
+        // Ника спрашивает «делаем?» — вопрос с ценой звучит голосом, ответ тоже голосом («Скажите «да» или «нет»»).
+        // Карточка плана — только в чате: в звонке она закрывала бы то, что Ника только что открыла.
         if model.voiceScreen, !model.typing, model.problem == nil { return .voice }
+        if model.showsPlan { return .plan }
         if !model.sheetTurns.isEmpty || model.phase != .idle || model.problem != nil || !model.transcript.isEmpty
             || model.working || model.confirmQuestion != nil || model.needsTopUp || model.needsSettings || model.noConsent {
             return .chat
@@ -153,7 +155,8 @@ struct NikaSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 4)
                 .accessibilityHidden(true)
-            NikaSheetHeader(inCall: mode == .voice)
+            // Звонок — компактная панель внизу: шар, состояние и две кнопки, без шапки.
+            if mode != .voice { NikaSheetHeader() }
             switch mode {
             case .home: NikaHomeContent().transition(.opacity)
             case .voice: NikaVoiceContent().transition(.opacity)
@@ -175,7 +178,8 @@ struct NikaSheet: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 18)
         .frame(maxWidth: 600)
-        .frame(height: mode == .home ? nil : maxHeight)
+        // «Чем помочь?» и звонок — по содержимому (звонок — панель внизу, экран над ней виден), остальное — во весь рост.
+        .frame(height: mode == .home || mode == .voice ? nil : maxHeight)
         // Подложка — по самому листу, до рамки maxHeight: рамка с maxHeight растягивается на всю высоту, и «Чем помочь?»
         // стоял внизу пустого белого листа во весь экран (ручка посередине).
         .background {
@@ -194,8 +198,6 @@ struct NikaSheet: View {
 // MARK: - Шапка: шар 36, имя, «Смотрю на: …», «Что помнит», закрыть
 
 private struct NikaSheetHeader: View {
-    /// Голосовой режим: только шар и имя — без «Смотрю на» и кнопок (звонок кончают «Чат» и «Завершить» внизу).
-    var inCall = false
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var memory = AssistantMemory.shared
     @ObservedObject private var screens = AssistantScreens.shared
@@ -210,30 +212,26 @@ private struct NikaSheetHeader: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                if !inCall { focusLine }
+                focusLine
             }
             Spacer(minLength: 8)
-            if !inCall {
-                // Подписанная кнопка: «Память» — что Ника помнит и что видит.
-                Button { model.openMemory() } label: {
-                    Label("Память", systemImage: "brain")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(NikaInk.panel2, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
-                        .contentShape(Capsule())
-                        .tapArea(2)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.94))
-                .accessibilityHint(Text("Что помнит и что видит"))
-                NikaRoundButton(icon: "xmark", label: "Закрыть") { model.endConversation() }
+            // Подписанная кнопка: «Память» — что Ника помнит и что видит.
+            Button { model.openMemory() } label: {
+                Label("Память", systemImage: "brain")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(NikaInk.panel2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .contentShape(Capsule())
+                    .tapArea(2)
             }
+            .buttonStyle(PressScaleStyle(scale: 0.94))
+            .accessibilityHint(Text("Что помнит и что видит"))
+            NikaRoundButton(icon: "xmark", label: "Закрыть") { model.endConversation() }
         }
-        // Высота шапки та же, что с кнопками: лист не прыгает, когда звонок переходит в чат.
-        .frame(minHeight: 40)
         .padding(.top, 4)
     }
 
@@ -507,8 +505,9 @@ private struct NikaFooter: View {
 
 // MARK: - Голосовой режим: звонок с Никой
 
-/// Как звонок: шар, одно слово состояния и две кнопки. Ни распознанной речи, ни текста ответа — только голос. Громкость
-/// микрофона (20 раз в секунду) читает только шар (`NikaCallOrb`): лист с кнопками не перерисовывается.
+/// Как звонок: шар, одно слово состояния и две кнопки — компактной панелью внизу, как у первой Ники: экран над ней виден,
+/// и всё, что Ника открывает, видно сразу. Ни распознанной речи, ни текста ответа — только голос. Громкость микрофона
+/// (20 раз в секунду) читает только шар (`NikaCallOrb`): панель с кнопками не перерисовывается.
 private struct NikaVoiceContent: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
 
@@ -533,20 +532,21 @@ private struct NikaVoiceContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 20)
             Button { model.orbTapped() } label: {
-                NikaCallOrb(listening: model.phase == .listening && !model.resting, speaking: model.phase == .speaking, pace: pace)
+                NikaCallOrb(size: 112, listening: model.phase == .listening && !model.resting, speaking: model.phase == .speaking,
+                            pace: pace)
             }
             .buttonStyle(.plain)
             .nikaFlight("answer")
             .transition(.scale(scale: 0.2).combined(with: .opacity))
             .frame(maxWidth: .infinity)
+            .padding(.top, 22)
             .accessibilityLabel(Text(verbatim: status))
             .accessibilityHint(Text("Коснитесь, чтобы перебить"))
             Text(verbatim: status)
                 .font(NikaInk.font(17, NikaInk.w650))
                 .foregroundStyle(Theme.muted)
-                .padding(.top, 46)
+                .padding(.top, 30)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: status)
                 .accessibilityHidden(true)
@@ -555,7 +555,7 @@ private struct NikaVoiceContent: View {
                     .font(.system(size: 13))
                     .foregroundStyle(NikaInk.text3)
                     .multilineTextAlignment(.center)
-                    .padding(.top, 8)
+                    .padding(.top, 6)
                     .padding(.horizontal, 26)
             } else {
                 // Что делать во время звонка — простыми словами.
@@ -567,7 +567,6 @@ private struct NikaVoiceContent: View {
                     .padding(.top, 8)
                     .padding(.horizontal, 26)
             }
-            Spacer(minLength: 12)
             HStack(spacing: 40) {
                 callButton("bubble.left.and.text.bubble.right", label: "Чат", color: NikaInk.panel2, ink: Theme.ink, shadow: .clear) {
                     model.switchToChat()
@@ -576,7 +575,8 @@ private struct NikaVoiceContent: View {
                     model.endConversation()
                 }
             }
-            .padding(.bottom, 4)
+            .padding(.top, 20)
+            .padding(.bottom, 2)
         }
     }
 
@@ -604,14 +604,15 @@ private struct NikaVoiceContent: View {
 /// Шар звонка: один он читает громкость микрофона (AssistantBus) — человек говорит громче, шар «дышит» чаще. Кольца —
 /// пока Ника слушает речь (в долгой тишине их нет: шар отдыхает).
 private struct NikaCallOrb: View {
+    var size: CGFloat
     var listening: Bool
     var speaking: Bool
     var pace: NikaMotion.Pace
     @ObservedObject private var bus = AssistantBus.shared
 
     var body: some View {
-        NikaVoiceOrb(size: 200, isSpeaking: speaking || listening && bus.assistantLevel > 0.15, pace: pace)
-            .background { if listening { NikaListenRings(size: 200) } }
+        NikaVoiceOrb(size: size, isSpeaking: speaking || listening && bus.assistantLevel > 0.15, pace: pace)
+            .background { if listening { NikaListenRings(size: size) } }
     }
 }
 

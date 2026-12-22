@@ -174,9 +174,12 @@ enum AssistantClient {
         if keyed.requestKey?.isEmpty ?? true { keyed.requestKey = UUID().uuidString }
         let body = try JSONEncoder().encode(keyed)
         let (data, response): (data: Data, response: HTTPURLResponse)
+        let started = Date()
         do {
             (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
-        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+        } catch let error as URLError where error.code == .networkConnectionLost && Date().timeIntervalSince(started) < 10 {
+            // Связь оборвалась быстро (сменилась сеть) — ещё раз тем же ключом. Долгий ответ (.timedOut) не повторяем:
+            // ещё столько же ожидания — это «думает» почти минуту; дальше — правила телефона, как у первой Ники.
             (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
         }
         guard (200...299).contains(response.statusCode) else {

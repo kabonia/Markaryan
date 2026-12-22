@@ -425,6 +425,8 @@ struct AssistantOverlayRoot: View {
     @State private var tourStep: Int?
     @State private var typing = false
     @State private var keyboard: CGFloat = 0
+    /// Голосовой режим — звонок: панель внизу без затемнения.
+    @State private var inCall = false
     /// Где шар Ники сейчас (зона нажатия, координаты окна) — над ним подсказка.
     @State private var orbFrame: CGRect?
     /// Где шар стоял в последний раз — оттуда он всплывает, когда лист закрыли.
@@ -502,13 +504,16 @@ struct AssistantOverlayRoot: View {
                 }
                 hintBubble(geo.size)
                 if showsPanel {
-                    // Под листом — затемнение экрана, с которого позвали Нику; касание закрывает лист.
-                    NikaInk.scrim
-                        .contentShape(Rectangle())
-                        .onTapGesture { VoiceAssistantModel.shared.scrimTapped() }
-                        .assistantHitArea()
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
+                    // Под листом — затемнение экрана, с которого позвали Нику; касание закрывает лист. В звонке затемнения
+                    // нет: панель внизу, как у первой Ники, — что Ника открывает, видно над ней, и экран нажимается.
+                    if !inCall {
+                        NikaInk.scrim
+                            .contentShape(Rectangle())
+                            .onTapGesture { VoiceAssistantModel.shared.scrimTapped() }
+                            .assistantHitArea()
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
+                    }
                     // Лист висит отдельно: 8 от краёв и от низа (пишет — 8 над клавиатурой); во весь рост — сразу под
                     // строкой состояния.
                     let bottom = (typing && keyboard > 0 ? keyboard : 0) + 8
@@ -555,6 +560,7 @@ struct AssistantOverlayRoot: View {
         }
         .onReceive(AssistantBus.shared.$hideFloatingOrb.removeDuplicates()) { hideOrb = $0 }
         .onReceive(HelperCenter.shared.$tourStep.removeDuplicates()) { tourStep = $0 }
+        .onReceive(AssistantBus.shared.$assistantCall.removeDuplicates()) { inCall = $0 }
     }
 
     /// Шар перелетает в шапку листа за 0,56 с.

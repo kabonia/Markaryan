@@ -130517,6 +130517,29 @@
         }
       }
     },
+    "Нет связи — ответ в чате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection — the answer is in the chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión: la respuesta está en el chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无网络——回答在聊天中"
+          }
+        }
+      }
+    },
     "Нет сети": {
       "extractionState": "manual",
       "localizations": {

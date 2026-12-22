@@ -7,7 +7,7 @@ import Combine
 // Один голос — живой. Реплика делится на предложения (SpeechChunker), каждое озвучивает сервер (/v1/ai/tts — естественный
 // голос с интонацией), следующее предложение скачивается, пока звучит текущее, — речь идёт без пауз. Сервер говорит
 // только голосом помощника (`lock` в запросе): ни запасной модели, ни другого провайдера, ни голоса iPhone — голос не
-// меняется никогда. Сервер не успел (первая фраза — 10 с, следующие — 12 с; мгновенный сбой — ещё попытка) — остаток
+// меняется никогда. Сервер не успел (первая фраза — 6 с, следующие — 9 с; мгновенный сбой — ещё попытка) — остаток
 // реплики приходит текстом, следующая реплика снова пробует живой голос. Две осечки подряд — 2 минуты без ожидания
 // сервера; отказ сервера (кредиты, лимит дня — до получаса, «нет кредитов» снимается, как только сервер помощника снова
 // ответил) и работа без связи (`sayOffline`) — звучат только готовые фразы из кэша (тем же живым голосом), остальное —
@@ -31,6 +31,10 @@ import Combine
     @Published private(set) var silentReason: String?
     /// Живой голос сейчас недоступен надолго (кредиты, лимит дня, сервер не отвечает) — подпись в настройках голоса.
     @Published private(set) var notice: String?
+    /// Последняя реплика прозвучала не целиком: остаток — текстом (без связи — и без строки «почему», `silentReason`).
+    private(set) var unspoken = false
+    /// Звук реплики слышен прямо сейчас, а не качается с сервера: «секунду» ждут, только пока она звучит.
+    var isSounding: Bool { player?.isPlaying == true }
 
     // MARK: Настройки
 
@@ -208,6 +212,7 @@ import Combine
         caption = chunks.joined(separator: " ")
         revealed = 0
         silentReason = nil
+        unspoken = false
         guard !chunks.isEmpty else { return }
         guard mode.ignoresSetting || Self.speaksAnswers else {
             revealed = caption.count
@@ -232,6 +237,7 @@ import Combine
                                     keepsVoice: conversation, token: token)
         guard generation == token else { return }
         if played.next < chunks.count {
+            unspoken = true
             // Остаток — текстом: другим голосом помощник не говорит никогда.
             if let status = played.refused {
                 refuse(status)
@@ -324,8 +330,9 @@ import Combine
         fetch(1)
         for index in chunks.indices {
             guard let task = fetches[index] else { return (index, nil) }
-            // Первое — до 10 с (дольше молчать странно), следующие качаются, пока звучит предыдущее.
-            let limit: Double = index == 0 ? 10 : 12
+            // Первое — до 6 с: сервер сам подменяет медленный голос запасным через 2,5 с, а дольше молчать в звонке под
+            // «Говорю» странно. Следующие качаются, пока звучит предыдущее, — до 9 с.
+            let limit: Double = index == 0 ? 6 : 9
             let started = Date()
             var fetched = await Self.value(of: task, timeout: limit)
             guard generation == token else { return (chunks.count, nil) }
@@ -382,7 +389,9 @@ import Combine
         let known = SpeechCache.voiceTag(voice: request.voice, language: request.language)
         let (key, wanted) = cacheKey(text, request)
         if let cached = SpeechCache.read(key) { return .audio(cached, voice: wanted == "-" ? nil : wanted, fresh: false) }
-        guard !request.cacheOnly else { return .failed }
+        // Реплику уже бросили (сервер отказал в первой фразе, перебили, новая реплика): запасённую заранее следующую фразу
+        // на сервер не шлём — лишний запрос озвучки и лишний расход дневного лимита.
+        guard !request.cacheOnly, !Task.isCancelled else { return .failed }
         do {
             let answer = try await AssistantClient.speech(text: text, voice: request.voice, emotion: request.emotion, speed: request.speed,
                                                           prefer: request.prefer)

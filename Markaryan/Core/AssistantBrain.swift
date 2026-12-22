@@ -200,16 +200,36 @@ enum AssistantSpeech {
     static let known = capabilities + [brief]
 
     /// Междометия и «да/нет», когда помощник ничего не спрашивал, обрывок в одну букву — не к помощнику:
-    /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше.
+    /// на сервер не уходит (и не тратит кредиты), помощник слушает дальше. Одна цифра — ответ на вопрос («Сколько
+    /// комнат?» — «3»), без вопроса — обрывок.
     static func isNoise(_ text: String, expectingReply: Bool) -> Bool {
         let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
         let words = lower.split { !$0.isLetter && !$0.isNumber }.map(String.init)
         guard !words.isEmpty else { return true }
         // Китайский: один иероглиф бывает целой просьбой («停») — по длине не судим.
         let cjk = lower.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-        if !cjk, words.joined().count < 2 { return true }
+        let joined = words.joined()
+        if !cjk, joined.count < 2 { return !(expectingReply && joined.allSatisfy(\.isNumber)) }
         if expectingReply { return false }
         return words.count <= 2 && words.allSatisfy { interjections.contains($0) }
+    }
+
+    /// Ника ждёт ответа: сервер так сказал (`expectReply`) или её фраза кончается вопросом («Какой бюджет?») — тогда
+    /// «да», «нет», «3» после неё — ответ, а не шум. Ставится до речи: ответ поверх вопроса — тоже ответ.
+    static func expectsReply(_ reply: AssistantReply) -> Bool {
+        let said = reply.say.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reply.expectReply || said.hasSuffix("?") || said.hasSuffix("？")
+    }
+
+    /// Фраза обращена к Нике по имени («Ника, открой смету»; «Ники», «Нике» — тоже): такую фразу сервер не
+    /// отбрасывает как разговор не с ней.
+    static func names(_ name: String, in text: String) -> Bool {
+        let name = name.lowercased().replacingOccurrences(of: "ё", with: "е").trimmingCharacters(in: .whitespaces)
+        guard name.count >= 3 else { return false }
+        let stem = String(name.dropLast())
+        return text.lowercased().replacingOccurrences(of: "ё", with: "е").split { !$0.isLetter }.contains { word in
+            word == name || word.count <= name.count + 1 && word.hasPrefix(stem)
+        }
     }
 
     /// «Даю согласие», «ладно, согласен», «разрешаю», «я не против», «I agree», «acepto», «我同意»: после отказа в согласии
@@ -291,15 +311,23 @@ enum AssistantSpeech {
 
 // MARK: - Конец фразы: сколько ждать тишины
 
-/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова; голосовой режим (звонок) —
-/// 0,7 с, фраза оборвалась на «и», «в», «потом» — 1,3 с. Распознавание на сервере Apple присылает слова с запаздыванием —
-/// тогда звонок ждёт 1,0 / 1,5 с, иначе обрезал бы фразу посередине.
+/// Когда фраза кончилась. Обычный разговор ждёт 1,7–2,9 с тишины после последнего слова. Голосовой режим (звонок) —
+/// 1,2 с: короче — человек не успевает подумать посреди фразы («открой… смету кухни»), и Ника отвечает на обрывок.
+/// Дольше — на обрыве («и», «в», «потом») и на одном слове («открой»), короче — когда распознавание поставило точку или
+/// вопрос. Без интернета распознаёт телефон — слова приходят сразу, паузы на 0,2 с короче.
 enum AssistantPhraseEnd {
-    /// Сколько секунд ждать тишины после последнего слова.
-    static func pause(for text: String, call: Bool, onDevice: Bool = true) -> Double {
+    /// Сколько секунд ждать тишины после последнего слова. `expectingReply` — Ника задала вопрос: «да», «нет» —
+    /// законченный ответ, а не начало фразы.
+    static func pause(for text: String, call: Bool, onDevice: Bool = false, expectingReply: Bool = false) -> Double {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
         let hanging = words.last.map { hangingWords.contains(String($0)) } ?? false
-        if call { return onDevice ? (hanging ? 1.3 : 0.7) : (hanging ? 1.5 : 1.0) }
+        if call {
+            let quick = onDevice ? 0.2 : 0
+            if hanging { return 2.0 - quick }
+            if words.count == 1, !expectingReply { return 1.8 - quick }
+            if let end = text.last, ".?!".contains(end) { return 1.0 - quick }
+            return 1.2 - quick
+        }
         guard !words.isEmpty else { return 2.0 }
         if hanging { return 2.9 }
         if words.count <= 2 { return 2.2 }
@@ -310,9 +338,10 @@ enum AssistantPhraseEnd {
     /// Фраза кончилась: распознавание не меняло текст `pause` секунд и громкость ниже речи (звонок — 0,6 паузы, обычный
     /// разговор — 0,45 с); или текст не меняется заметно дольше — шумно (телевизор, улица), тишины не дождаться.
     /// `sinceChange` — секунд без новых слов, `quiet` — секунд без громкого звука.
-    static func isEnd(_ text: String, call: Bool, onDevice: Bool = true, sinceChange: Double, quiet: Double) -> Bool {
-        let wait = pause(for: text, call: call, onDevice: onDevice)
-        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + (onDevice ? 0.6 : 1.0) }
+    static func isEnd(_ text: String, call: Bool, onDevice: Bool = false, expectingReply: Bool = false,
+                      sinceChange: Double, quiet: Double) -> Bool {
+        let wait = pause(for: text, call: call, onDevice: onDevice, expectingReply: expectingReply)
+        if call { return (sinceChange >= wait && quiet >= wait * 0.6) || sinceChange >= wait + 1.0 }
         return (sinceChange >= wait && quiet >= 0.45) || sinceChange >= wait + 1.3
     }
 
@@ -367,8 +396,9 @@ enum AssistantConfirm {
     enum Answer: Equatable { case yes, no, other }
 
     /// strict — вопрос о платном (рендер, кино‑прогулка): «да» засчитывается только чистое («да», «да, делаем», «конечно»),
-    /// без правила «да + та же просьба своими словами».
-    static func answer(_ text: String, strict: Bool = false) -> Answer {
+    /// без правила «да + та же просьба своими словами». `question` — заданный вопрос: «да + просьба» засчитывается, только
+    /// если просьба о том же («да, убери стол» на «Убрать „ковёр“?» — новая просьба, ковёр не трогаем).
+    static func answer(_ text: String, strict: Bool = false, about question: String? = nil) -> Answer {
         let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
         // Китайский пишется без пробелов: «好的», «不要» — целиком.
         let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation && !$0.isSymbol }
@@ -403,14 +433,30 @@ enum AssistantConfirm {
         let unphrased = yesPhrases.reduce(" \(phrase) ") { $0.replacingOccurrences(of: " \($1) ", with: " ") }
         let rest = unphrased.split(separator: " ").map(String.init).filter { !yesWords.contains($0) && !fillers.contains($0) }
         if agreed, rest.isEmpty { return .yes }
+        // «Убирай», «удали его», «давай, ставь» — голое повелительное (с «его», «это», вежливыми словами) — тоже «да»:
+        // человек отвечает на вопрос, а не просит новое; иначе Ника переспрашивала бы по кругу. «Убери стол» — уже
+        // просьба (.other): на «Убрать „ковёр“?» она ковёр не тронет. О платном — «давай рендер», «сделай видеоролик».
+        let bare = words.filter { !fillers.contains($0) && !pronouns.contains($0) }
+        let allowed = { (w: String) in imperatives.contains(w) || yesWords.contains(w) || strict && paidObjects.contains(w) }
+        if !bare.isEmpty, bare.allSatisfy(allowed), bare.contains(where: imperatives.contains) || strict && bare.contains(where: yesWords.contains) {
+            return .yes
+        }
         guard !strict else { return .other }
         // «Да, удали стену» — согласие и та же просьба своими словами. Числа, «только», «но», «и ещё», «на кухне» —
         // уточнение или новая просьба, «можно дешевле?» — вопрос: пусть разберётся помощник.
         if let lead = words.first(where: { !fillers.contains($0) }), yesWords.contains(lead),
-           !rest.contains(where: { w in w.contains(where: \.isNumber) || numberWords.contains(w) || hedges.contains(w) || doubtStems.contains { w.hasPrefix($0) } }) {
+           !rest.contains(where: { w in w.contains(where: \.isNumber) || numberWords.contains(w) || hedges.contains(w) || doubtStems.contains { w.hasPrefix($0) } }),
+           question.map({ q in rest.allSatisfy { imperatives.contains($0) || pronouns.contains($0) || mentions(q, $0) } }) ?? true {
             return .yes
         }
         return .other
+    }
+
+    /// Слово ответа есть в вопросе с точностью до окончания: «стену» — в «Удалить стену 3?», «плитку» — в «„Плитка“».
+    private static func mentions(_ question: String, _ word: String) -> Bool {
+        let stem = String(word.prefix(max(3, word.count - 2)))
+        return question.lowercased().replacingOccurrences(of: "ё", with: "е").split { !$0.isLetter && !$0.isNumber }
+            .contains { $0.hasPrefix(stem) }
     }
 
     /// Целое слово или фраза из слов: «не надо» в «нет не надо» — да, «нет» в «нетрудно» — нет.
@@ -425,6 +471,21 @@ enum AssistantConfirm {
         "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "confirmed", "correct", "right", "go", "proceed",
         "si", "sí", "vale", "claro", "adelante", "hazlo", "correcto", "confirmo", "dale",
     ]
+    /// Повелительное на вопрос «делаем?» — согласие, если кроме него только «его», «это» и вежливые слова.
+    private static let imperatives: Set<String> = [
+        "убери", "убирай", "уберите", "убирайте", "удали", "удалите", "сделай", "сделайте", "выполни", "выполняй", "выполните",
+        "запиши", "запишите", "поставь", "ставь", "поставьте", "ставьте", "поменяй", "меняй", "меняйте", "измени", "отметь",
+        "отмечай", "добавь", "добавляй", "добавьте", "снеси", "сноси", "оплати", "сохрани", "запусти", "начинай", "начни",
+        "remove", "delete", "add", "save", "start", "run", "change",
+        "quita", "quitalo", "quítalo", "borra", "borralo", "bórralo", "elimina", "eliminalo", "elimínalo", "haz", "pon", "ponlo",
+        "cambia", "guarda", "guardalo", "guárdalo", "añade", "anade",
+    ]
+    /// «Удали его», «убирай уже», «quítalo ya» — к повелительному можно только это.
+    private static let pronouns: Set<String> = ["его", "ее", "их", "эту", "этот", "уже", "скорее", "сейчас", "тогда", "them", "lo", "la",
+                                                "los", "las", "ya"]
+    /// О чём спросили в платном вопросе: «давай рендер», «снимай видео».
+    private static let paidObjects: Set<String> = ["рендер", "видео", "видеоролик", "ролик", "прогулку", "кинопрогулку", "render", "video",
+                                                   "vídeo"]
     private static let yesPhrases = ["do it", "go ahead", "of course", "de acuerdo", "por supuesto", "так и есть", "все верно",
                                      "без проблем", "без вопросов", "не против", "не возражаю", "no problem", "sin problema"]
     /// Отказ после «да»: «отменим», «передумал», «потом», «позже», «подумаю», «откажусь», “skip”, “later”.
@@ -508,6 +569,26 @@ enum AssistantRisk: Equatable, Sendable {
 
     /// Платное: вопрос называет цену; без загруженного баланса не запускается.
     var isPaid: Bool { self == .render || self == .cineTour }
+
+    /// Те же действия, что спрашивали: названия без учёта регистра, «ё» и пробелов по краям («ковёр» = «Ковер»).
+    static func same(_ a: [AssistantRisk], _ b: [AssistantRisk]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.comparable == $1.comparable }
+    }
+
+    private var comparable: AssistantRisk {
+        func n(_ text: String?) -> String? {
+            text.map { $0.lowercased().replacingOccurrences(of: "ё", with: "е").trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+        switch self {
+        case .spend(let value, let item): return .spend(value, item: n(item))
+        case .removeItem(let name): return .removeItem(n(name))
+        case .removeOpening(let kind, let wall): return .removeOpening(kind: n(kind), wall: wall)
+        case .shopRemove(let name): return .shopRemove(n(name) ?? "")
+        case .payStage(let stage, let amount): return .payStage(n(stage) ?? "", amount: amount)
+        case .unpayStage(let stage): return .unpayStage(n(stage) ?? "")
+        default: return self
+        }
+    }
 
     /// Нужен ли вопрос перед действием сервера (инструмент экрана, общий или студии).
     static func of(_ action: AssistantAction, context: AssistantContext) -> AssistantRisk? {
@@ -645,7 +726,7 @@ enum AssistantToolCatalog {
         return head.hasPrefix("узнать") || head.hasPrefix("назвать")
     }
 
-    static let tabs = "string — home (Дом, главная), estimate (Деньги: сметы, траты, покупки, платежи), design (Студия: планы, дизайн, 3D), project (Работы: объект, задачи, график, дневник, команда), profile (профиль)"
+    static let tabs = "string — home (Дом, главная), estimate (Деньги: сметы, траты, покупки, платежи), design (Студия: планы, дизайн, 3D), project (Работы: объект, задачи, график, дневник, команда), objects (Объекты: список объектов, новый объект, архив, переключить объект), profile (профиль)"
     static let room = "string? — комната: часть названия («спальня», «гостиная»); нет — текущая"
     static let itemName = "string — предмет, как его назвал человек: «ковёр», «диван», «большой шкаф»"
     static let itemNameOptional = "string? — предмет, как его назвал человек; нет — выбранный"
@@ -1107,7 +1188,10 @@ enum AssistantActionMapper {
     static func tab(_ text: String?) -> AssistantTab? {
         guard let text = text?.lowercased() else { return nil }
         if let tab = AssistantTab(rawValue: text) { return tab }
-        let map: [(String, AssistantTab)] = [("глав", .home), ("дом", .home), ("смет", .estimate), ("деньг", .estimate), ("дизайн", .design),
+        // «Объекты» — раньше «объект»: «объекты».hasPrefix("объект") тоже верно.
+        let map: [(String, AssistantTab)] = [("объекты", .objects), ("объектов", .objects), ("проекты", .objects), ("проектов", .objects),
+                                             ("objects", .objects), ("projects", .objects), ("sites", .objects),
+                                             ("глав", .home), ("дом", .home), ("смет", .estimate), ("деньг", .estimate), ("дизайн", .design),
                                              ("студи", .design), ("объект", .project), ("проект", .project), ("работ", .project), ("профил", .profile),
                                              ("настрой", .profile), ("main", .home), ("money", .estimate), ("studio", .design), ("jobs", .project),
                                              ("works", .project), ("settings", .profile)]

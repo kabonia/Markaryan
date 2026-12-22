@@ -349,6 +349,19 @@ enum ScreenshotRoute {
             // Голосовой режим — звонок: шар, «Слушаю», «Чат» и «Завершить», без текста.
             let _ = VoiceAssistantModel.shared.showCallSample()
             VoiceAssistantSheet()
+        } else if route == "maket-voice-home" {
+            // Звонок поверх главной: панель Ники внизу без затемнения — экран над ней виден (что Ника открывает — видно).
+            // Окно помощника в снимках не ставится (AssistantOverlay.install) — панель кладём поверх так же, как оно.
+            let _ = VoiceAssistantModel.shared.showCallSample()
+            ZStack(alignment: .bottom) {
+                RootView()
+                GeometryReader { geo in
+                    NikaSheet(maxHeight: max(220, geo.size.height - 16))
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+            }
         } else if route == "voice-latency" {
             // Раздел «Скорость ответа» из настроек помощника — с примером замеров.
             let _ = VoiceAssistantModel.shared.showLatencySample()

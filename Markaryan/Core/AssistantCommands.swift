@@ -4,8 +4,9 @@ import Foundation
 // Чистый Foundation (без SwiftUI/UIKit/Combine): разбор проверяется тестами на Linux (Tests/Assistant).
 // Выполняет план экран помощника (Views/VoiceAssistant.swift); студийные шаги идут в открытую студию через AssistantBus.
 
-/// Вкладка внизу экрана.
-enum AssistantTab: String, Equatable, Sendable { case home, estimate, design, project, profile }
+/// Вкладка внизу экрана: home «Дом», estimate «Деньги», design «Студия», project «Работы» (объект, задачи, график),
+/// profile — профиль, objects «Объекты» (список объектов, новый объект, архив).
+enum AssistantTab: String, Equatable, Sendable { case home, estimate, design, project, profile, objects }
 
 /// Что отсканировать.
 enum AssistantScan: String, Equatable, Sendable { case room, house, ar, photo }
@@ -1738,6 +1739,8 @@ private enum AssistantRules {
         // Вкладки «Деньги» и «Работы» — новые имена сметы и объекта.
         if r.has(["смет", "estimate", "quote", "деньг", "money"]) { return .estimate }
         if r.word(["дизайн", "дизайна", "design"]) { return .design }
+        // «Объекты», «мои объекты», «список объектов» — вкладка «Объекты»; «мой объект», «работы» — «Работы»: сам объект.
+        if r.word(["объекты", "объектов", "проекты", "проектов", "objects", "projects", "sites"]) { return .objects }
         if r.has(["объект", "проект", "project", "site", "ремонт"]) || r.word(["работы", "works", "jobs"]) { return .project }
         if r.has(["профил", "настройк", "profile", "settings", "account", "аккаунт"]) || r.phrase("личный кабинет") { return .profile }
         return nil
@@ -3111,7 +3114,8 @@ enum AssistantTitles {
         case .openTab(let tab):
             // Названия вкладок: «Дом», «Деньги», «Студия», «Работы» (смысл вкладок прежний: главная, смета, дизайн, проект).
             let names: [AssistantTab: (String, String)] = [.home: ("«Дом»", "Home"), .estimate: ("«Деньги»", "Money"), .design: ("«Студию»", "Studio"),
-                                                          .project: ("«Работы»", "Jobs"), .profile: ("профиль", "Profile")]
+                                                          .project: ("«Работы»", "Jobs"), .profile: ("профиль", "Profile"),
+                                                          .objects: ("«Объекты»", "Objects")]
             let name = names[tab] ?? ("", "")
             return en ? "Opening \(name.1)" : "Открываю \(name.0)"
         case .openFeature(let id):

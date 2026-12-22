@@ -12,6 +12,19 @@ func check(_ ok: Bool, _ name: String) { if ok { passed += 1 } else { failures +
 func ok(_ tag: String, fallback: Bool = false) -> (String) throws -> AssistantSpeechAudio {
     { text in AssistantSpeechAudio(data: Data((tag + text).utf8) + Data(repeating: 7, count: 300), voice: tag, fallback: fallback) }
 }
+/// Дождаться фоновой работы (стереть старый кэш, записать в кэш ответ сервера): ждём само событие, а не паузу, — на
+/// загруженной машине фон идёт дольше. Не дождались за `timeout` секунд — дальше, проверка после покажет сбой.
+@MainActor func settle(_ timeout: Double = 15, until done: () -> Bool) async {
+    let end = Date().addingTimeInterval(timeout)
+    while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
+}
+/// Звук фразы уже в кэше: ищем файл кэша ровно с тем звуком, что отдала заглушка сервера (`ok`). Только «*.audio»:
+/// атомарная запись сначала пишет тот же звук во временный файл рядом, и по нему кэш ещё не читается.
+func cached(_ text: String, _ tag: String) -> Bool {
+    guard let sound = try? ok(tag)(text).data else { return false }
+    let files = (try? FileManager.default.contentsOfDirectory(at: UserDataPaths.assistantSpeechCache, includingPropertiesForKeys: nil)) ?? []
+    return files.contains { $0.pathExtension == "audio" && (try? Data(contentsOf: $0)) == sound }
+}
 
 let defaults = UserDefaults.standard
 defaults.removeObject(forKey: "assistant.speechVoices")
@@ -24,7 +37,7 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
 @MainActor func run() async {
     let voice = HumanVoice.shared
     let legacy = UserDataPaths.assistantSpeechCache.appendingPathComponent("old.audio").path
-    for _ in 0..<60 where FileManager.default.fileExists(atPath: legacy) { try? await Task.sleep(for: .milliseconds(50)) }
+    await settle { !FileManager.default.fileExists(atPath: legacy) }
     check(!FileManager.default.fileExists(atPath: legacy), "legacy cache dropped")
     check(defaults.integer(forKey: "assistant.speechCacheVersion") == 2, "cache version stored")
     let two = "Готово. Сейчас открою смету и покажу итог по материалам."
@@ -127,7 +140,7 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     check(speechCalls.count == g2 && playedAudio.count == gp2 && voice.silentReason == voice.notice, "G: paused → no server wait, text with the reason")
     await voice.say(two)
     check(speechCalls.count == g2 && playedAudio.count == gp2 + 2, "G: paused → cached phrases still by the live voice")
-    // Новый разговор паузу не снимает: молчащий сервер не ждём по 10 с.
+    // Новый разговор паузу не снимает: молчащий сервер не ждём по 6 с.
     voice.conversationEnded()
     await voice.say("Новый разговор во время паузы.")
     check(speechCalls.count == g2, "G: the pause outlives the conversation")
@@ -154,8 +167,8 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     // Частые фразы — заранее, раз за запуск: потом звучат сразу, в том числе без связи.
     let w = speechCalls.count
     voice.warmUp([(text: "Секунду…", emotion: nil), (text: "Всегда рада помочь!", emotion: "good")])
-    for _ in 0..<100 where speechCalls.count < w + 2 { try? await Task.sleep(for: .milliseconds(20)) }
-    try? await Task.sleep(for: .milliseconds(100))
+    // Обе фразы спрошены у сервера, и ответ записан в кэш (запись — после ответа сервера, в фоне).
+    await settle { speechCalls.count >= w + 2 && speechCalls[w..<(w + 2)].allSatisfy { cached($0, "ccc") } }
     let wp = playedAudio.count
     await voice.sayOffline("Всегда рада помочь!", emotion: "good")
     check(speechCalls.count == w + 2 && playedAudio.count == wp + 1, "warm-up: phrases cached ahead, played offline")
@@ -169,11 +182,15 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     let e = playedAudio.count, ec = speechCalls.count
     await voice.preview()
     check(playedAudio.count == e && speechCalls.count - ec <= 2, "E: refusal → text, no retry")
+    // Вторую фразу «Послушать» спрашивают заранее, вместе с первой. Её запрос мог уйти до отмены, а на загруженной
+    // машине дойти до сервера уже после preview() — он не в счёт. Запросов других фраз при отказе быть не должно.
+    let previewed = voice.caption
+    func asked(since start: Int) -> [String] { speechCalls[start...].filter { !previewed.contains($0) } }
     let c2 = speechCalls.count, p2 = playedAudio.count
     await voice.say(two)
-    check(speechCalls.count == c2 && playedAudio.count == p2 + 2, "E: while refused, cached phrases still play by the live voice")
+    check(asked(since: c2).isEmpty && playedAudio.count == p2 + 2, "E: while refused, cached phrases still play by the live voice")
     await voice.say("Отказ: новая фраза.")
-    check(speechCalls.count == c2 && voice.notice?.contains("кредит") == true && voice.silentReason == voice.notice,
+    check(asked(since: c2).isEmpty && voice.notice?.contains("кредит") == true && voice.silentReason == voice.notice,
           "E: new phrases as text; the panel and settings say why")
     // Сервер помощника снова ответил (ответ оплачен — значит, и озвучку есть чем оплатить): живой голос снова.
     speechScript = ok("ccc")
@@ -188,7 +205,8 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     speechScript = ok("ccc")
     let e4 = speechCalls.count
     await voice.say("Сверх лимита ещё фраза.")
-    check(speechCalls.count == e4 && voice.notice != nil && voice.notice?.contains("кредит") == false, "E: the daily limit is not lifted by an assistant answer")
+    check(asked(since: e4).isEmpty && voice.notice != nil && voice.notice?.contains("кредит") == false,
+          "E: the daily limit is not lifted by an assistant answer")
 }
 await run()
 try? FileManager.default.removeItem(at: UserDataPaths.assistantSpeechCache)
