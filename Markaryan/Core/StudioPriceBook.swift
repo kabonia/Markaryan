@@ -497,15 +497,16 @@ enum PriceText {
     static func factor(_ value: Double) -> String { CalculationEngine.format((value * 100).rounded() / 100) }
 }
 
-/// Уровень ремонта: работы ×0,8 / ×1 / ×1,35 (бригада попроще — опытнее), материалы классом ниже или выше.
+/// Какой ремонт: работы ×0,8 / ×1 / ×1,35 (бригада попроще — опытнее), материалы классом ниже или выше.
+/// Названия одни на всё приложение: «Сколько стоит ремонт», студия, сравнение вариантов.
 enum WorkTier: String, Codable, CaseIterable, Identifiable {
     case economy, standard, premium
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .economy: return "Эконом"
-        case .standard: return "Стандарт"
-        case .premium: return "Премиум"
+        case .economy: return "Простой"
+        case .standard: return "Обычный"
+        case .premium: return "Дорогой"
         }
     }
     var laborFactor: Double {
@@ -531,7 +532,7 @@ enum WorkTier: String, Codable, CaseIterable, Identifiable {
         case .premium: return "Инженерная доска или паркет, декоративная штукатурка, крупный формат, механизмы от 1 500 ₽"
         }
     }
-    /// Неизвестное значение из новой версии — «Стандарт».
+    /// Неизвестное значение из новой версии — «Обычный».
     init(from decoder: Decoder) throws { self = Self(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .standard }
 }
 
@@ -611,20 +612,52 @@ enum RegionPriceFactor {
         pair(regionName: regionName, city: city).materials
     }
 
-    /// «Цены: Воронеж, ориентир ×0,8» · «Цены: Воронеж, свой коэффициент ×0,9» · «Цены: ориентир по Москве, 2026».
+    /// «Цены: Воронеж · работы на 20 % дешевле, чем в Москве» · «Цены: Москва» · «Город не выбран — цены по Москве».
     /// Уже переведено — показывать как есть.
     static func label(regionName: String?, city: String?) -> String {
         let place = (city ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (regionName ?? "") : (city ?? "")
         let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let own = userOverride {
-            return String(format: PriceText.tr("Цены: %@, свой коэффициент ×%@"), name.isEmpty ? PriceText.tr("ваш город") : name, PriceText.factor(own))
-        }
-        if name.isEmpty { return PriceText.tr("Цены: ориентир по Москве, 2026") }
-        return String(format: PriceText.tr("Цены: %@, ориентир ×%@"), name, PriceText.factor(pair(regionName: regionName, city: city).labor))
+        let title = name.isEmpty ? PriceText.tr("Город не выбран — цены по Москве") : String(format: PriceText.tr("Цены: %@"), PriceText.tr(name))
+        if let own = userOverride { return title + " · " + String(format: PriceText.tr("ваша поправка: %@"), comparison(own)) }
+        // Москва с собой не сравнивается.
+        guard !name.isEmpty, key(name) != "москва" else { return title }
+        return title + " · " + comparison(pair(regionName: regionName, city: city).labor)
+    }
+
+    /// Коэффициент работ словами: «работы на 20 % дешевле, чем в Москве» (уже переведено).
+    static func comparison(_ factor: Double) -> String {
+        let percent = Int((abs(factor - 1) * 100).rounded())
+        guard percent > 0 else { return PriceText.tr("работы как в Москве") }
+        let format = factor < 1 ? "работы на %lld %% дешевле, чем в Москве" : "работы на %lld %% дороже, чем в Москве"
+        // Число и «%» — одной строкой.
+        return String(format: PriceText.tr(format), percent).replacingOccurrences(of: " %", with: "\u{00A0}%")
     }
 
     /// «Как считаем цены в вашем городе» — пояснение к чипу.
-    static let explanation = "Сначала — ваши цены из «Моего прайса». Потом — цены вашего города, которые сервер нашёл в объявлениях за последние 45 дней. Если их нет — московский ориентир на январь 2026 с коэффициентом региона: работы в регионах дешевле, материалы почти как в Москве. Свой коэффициент можно задать в настройках региона."
+    static let explanation = "Сначала — ваши цены из «Прайса работ». Потом — цены вашего города: их находим в объявлениях за последние 45 дней. Если их нет — средние цены по Москве на январь 2026 с поправкой на ваш город: работы в регионах дешевле, материалы почти как в Москве. Поправку можно задать свою."
+}
+
+/// Город для цен: выбран человеком или нет. Запасного города нет: пока не выбран, на экране так и сказано, бесплатные суммы —
+/// по средним ценам Москвы, а платный поиск цен не запускается.
+struct PriceCity: Equatable {
+    /// "" — не выбран.
+    var city: String
+    var region: String
+
+    init(city: String?, region: String? = nil) {
+        self.city = (city ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        self.region = (region ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isChosen: Bool { !city.isEmpty }
+    /// «Воронеж» или «Город не выбран» (уже переведено).
+    var title: String { PriceText.tr(isChosen ? city : "Город не выбран") }
+    /// Кнопка рядом с названием (ключ).
+    var button: String { isChosen ? "Изменить" : "Выбрать" }
+    /// Подпись под суммой: чей это город и насколько работы дешевле московских (уже переведено).
+    var note: String { RegionPriceFactor.label(regionName: isChosen ? region : nil, city: city) }
+    /// Почему платный поиск цен закрыт (ключ, причина под кнопкой); nil — можно искать.
+    var searchBlock: String? { isChosen ? nil : "Сначала выберите город" }
 }
 
 /// Этап ремонта: так идут работы и так называются статьи бюджета квартиры (ProjectKind.budgetTitles).
@@ -742,7 +775,7 @@ struct WorkPriceOverride: Codable, Hashable {
 enum WorksPriceBook {
     /// Когда заложены ориентиры.
     static let baseDate = "2026-01"
-    static let baseLabel = "Ориентир, Москва, янв. 2026"
+    static let baseLabel = "Средние цены по Москве, обновлены в январе 2026"
 
     /// Откуда цена работы в строке.
     enum Source: String, Codable {
@@ -1614,7 +1647,7 @@ struct WorkSchedule: Equatable {
     }
 }
 
-// MARK: - Сравнение Эконом / Стандарт / Премиум
+// MARK: - Сравнение: простой, обычный, дорогой ремонт
 
 struct TierSummary: Identifiable, Equatable {
     var tier: WorkTier

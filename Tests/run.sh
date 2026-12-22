@@ -101,6 +101,10 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/Studio
 # Студия: живая смета по ценам, отделка и мебель; настоящая мебель — магазины, ссылки, «встанет ли» (FurnitureShop).
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
+# «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+"$OUT/markaryan-repair-quote-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
