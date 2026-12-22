@@ -1,6 +1,10 @@
-// Совместный доступ к объекту: владелец публикует объект → получает код (8 знаков); супруг или прораб открывает
+// Совместный доступ к объекту: хозяин публикует объект → получает код (8 знаков); супруг или прораб открывает
 // объект по коду на своём iPhone; дальше оба синхронизируют правки. Версии: запись с устаревшей версией → 409
 // (conflict) с текущим объектом, приложение сливает правки и отправляет снова. DATA_DIR/objects/<code>.json, до 5 МБ.
+//
+// Кто видит объект: у каждого участника короткая метка, имя (вписывает сам, по желанию) и время последнего входа —
+// номера установок наружу не уходят. Хозяин закрывает доступ одному или всем и меняет код. Код сменили — своих
+// участников прежний код пускает по‑прежнему (их телефоны узнают новый сами), новых — уже нет.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -11,23 +15,58 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const dir = () => path.join(config.dataDir, 'objects');
 const file = (code) => path.join(dir(), `${code}.json`);
 const valid = (code) => typeof code === 'string' && /^[A-HJ-NP-Z2-9]{8}$/.test(code);
+/** Участников вместе с хозяином. */
+const MAX_PEOPLE = 10;
+/** Чаще раза в минуту «был сейчас» не переписываем: запись объекта — до 5 МБ. */
+const SEEN_STEP = 60_000;
+/** Сколько прежних кодов помнить: участник, который не заходил столько смен, спросит новый. */
+const OLD_CODES = 50;
 
-function read(code) {
-  if (!valid(code)) throw new ApiError(404, 'Неверный код объекта.');
-  try { return JSON.parse(fs.readFileSync(file(code), 'utf8')); } catch { throw new ApiError(404, 'Объект с таким кодом не найден.'); }
+const notFound = () => new ApiError(404, 'Объект с таким кодом не найден.', { code: 'not_found' });
+const closedForAll = () => new ApiError(410, 'Хозяин закрыл доступ к этому объекту.', { code: 'closed' });
+const closedForYou = () => new ApiError(403, 'Хозяин закрыл вам доступ к этому объекту.', { code: 'removed' });
+const codeChanged = () => new ApiError(403, 'Хозяин сменил код. Попросите у него новый.', { code: 'code_changed' });
+
+/** Файл кода; null — такого нет. Диск не ответил или файл не дописан — «попробуйте позже», а не «доступ закрыт». */
+function stored(code) {
+  let text;
+  try { text = fs.readFileSync(file(code), 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true });
+  }
+  try { return JSON.parse(text); } catch { throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true }); }
 }
-function write(code, entry) {
+function save(code, value) {
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(`${file(code)}.tmp`, JSON.stringify(entry));
+  fs.writeFileSync(`${file(code)}.tmp`, JSON.stringify(value));
   fs.renameSync(`${file(code)}.tmp`, file(code));
 }
+
+/**
+ * Объект по коду — нынешнему или прежнему (`stale`). `dirty` — участники вошли до того, как сервер стал их вести, и метки
+ * выданы только что: их нужно записать, иначе в следующий раз они будут другими.
+ */
+function open(code) {
+  if (!valid(code)) throw new ApiError(404, 'Неверный код объекта.', { code: 'not_found' });
+  let entry = stored(code);
+  const stale = Boolean(entry?.movedTo);
+  if (stale) entry = stored(entry.movedTo);
+  if (!entry || entry.movedTo) throw notFound();
+  if (entry.closedAt) throw closedForAll();
+  const dirty = entry.members.some((m) => !entry.people?.[m]);
+  for (const install of entry.members) person(entry, install);
+  return { entry, stale, dirty };
+}
+
 function checkWorkspace(workspace) {
   if (!workspace || typeof workspace !== 'object' || typeof workspace.id !== 'string') throw new ApiError(400, 'Нет объекта.');
   if (Buffer.byteLength(JSON.stringify(workspace)) > 5_000_000) throw new ApiError(413, 'Объект слишком большой для совместного доступа.');
 }
+const sameObject = (a, b) => String(a ?? '').toUpperCase() === String(b ?? '').toUpperCase();
 
-// Указатель «установка + объект → код»: повторное «Поделиться» тем же объектом отдаёт прежний код,
-// а не плодит копии по 5 МБ; не больше MAX_PER_OWNER общих объектов на установку.
+// ---------- указатель «установка + объект → код» ----------
+// Повторное «Поделиться» тем же объектом отдаёт прежний код, а не плодит копии по 5 МБ; не больше MAX_PER_OWNER общих
+// объектов на установку. Ключ «установка:объект» — свой объект, «~установка:объект» — чужой, открытый по коду.
 const MAX_PER_OWNER = 30;
 const KEEP_DAYS = 365;
 const indexFile = () => path.join(dir(), 'index.json');
@@ -44,34 +83,147 @@ function saveIndex() {
   fs.writeFileSync(`${indexFile()}.tmp`, JSON.stringify(index));
   fs.renameSync(`${indexFile()}.tmp`, indexFile());
 }
-function forget(code) {
+/** Код `from` закрыт (`to` не задан) или сменился на `to`. */
+function reindex(from, to = null) {
   const map = loadIndex();
-  for (const [key, value] of Object.entries(map)) if (value === code) delete map[key];
+  let changed = false;
+  for (const [key, value] of Object.entries(map)) {
+    if (value !== from) continue;
+    if (to) map[key] = to; else delete map[key];
+    changed = true;
+  }
+  if (changed) saveIndex();
+}
+const indexKey = (entry, installId) => `${entry.owner === installId ? '' : '~'}${installId}:${entry.workspace.id}`;
+function track(entry, installId) {
+  const map = loadIndex();
+  const key = indexKey(entry, installId);
+  if (map[key] === entry.code) return;
+  map[key] = entry.code;
   saveIndex();
 }
+function untrack(entry, installId) {
+  const map = loadIndex();
+  const key = indexKey(entry, installId);
+  if (map[key] !== entry.code) return;
+  delete map[key];
+  saveIndex();
+}
+
+// ---------- участники ----------
+
+/** Имя для других участников: одной строкой, без невидимых знаков, до 40 знаков. */
+export const cleanName = (value) => Array.from(String(value ?? '')
+  .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim())
+  .slice(0, 40).join('').trim();
+
+function newLabel(entry) {
+  const taken = new Set([...Object.values(entry.people || {}), ...Object.values(entry.former || {})].map((p) => p.id));
+  let id;
+  do { id = crypto.randomBytes(6).toString('base64url'); } while (taken.has(id));
+  return id;
+}
+
+/** Запись участника. Кто вошёл до того, как сервер стал их вести, получает метку сейчас — когда он вошёл, неизвестно. */
+function person(entry, installId) {
+  entry.people ||= {};
+  return entry.people[installId] ||= { id: newLabel(entry), name: '', joinedAt: null, seenAt: entry.updatedBy === installId ? entry.updatedAt : null };
+}
+
+/** Участник обратился к объекту: отметить время (и имя, если прислал). true — запись изменилась. */
+function seen(entry, installId, { name, now = Date.now() } = {}) {
+  const me = person(entry, installId);
+  let changed = false;
+  if (!me.seenAt || now - Date.parse(me.seenAt) >= SEEN_STEP) { me.seenAt = new Date(now).toISOString(); changed = true; }
+  if (typeof name === 'string' && cleanName(name) !== me.name) { me.name = cleanName(name); changed = true; }
+  return changed;
+}
+
+function welcome(entry, installId) {
+  if (entry.members.length >= MAX_PEOPLE) throw new ApiError(403, `К объекту уже подключено ${MAX_PEOPLE} человек.`, { code: 'full' });
+  const before = entry.former?.[installId];
+  if (before) delete entry.former[installId];
+  entry.members.push(installId);
+  const me = person(entry, installId);
+  me.joinedAt = new Date().toISOString();
+  if (before?.name) me.name = before.name;
+}
+
+/** Больше не участник: `removed` — закрыл хозяин, `left` — вышел сам. Его ссылки хозяин по‑прежнему видит и закроет. */
+function dismiss(entry, installId, why) {
+  const was = person(entry, installId);
+  entry.members = entry.members.filter((m) => m !== installId);
+  delete entry.people[installId];
+  entry.former = Object.fromEntries([...Object.entries(entry.former || {}), [installId, { id: was.id, name: was.name, at: new Date().toISOString(), why }]].slice(-50));
+  untrack(entry, installId);
+}
+
+/** Участник ли — иначе понятный отказ. Объект чужому не отдаётся ни чтением, ни ответом о конфликте версий. */
+function requireMember(entry, installId, stale) {
+  if (entry.members.includes(installId)) return;
+  if (entry.former?.[installId]?.why === 'removed') throw closedForYou();
+  if (stale) throw codeChanged();
+  throw new ApiError(403, 'Сначала откройте объект по коду.', { code: 'not_member' });
+}
+function requireOwner(entry, installId) {
+  if (entry.owner !== installId) throw new ApiError(403, 'Закрыть доступ и сменить код может только хозяин объекта.', { code: 'not_owner' });
+}
+
+/** Кто видит объект — глазами этого участника: хозяин первым, дальше в порядке входа. */
+function view(entry, installId) {
+  const people = entry.members.map((install) => {
+    const p = entry.people[install];
+    return { id: p.id, name: p.name, owner: install === entry.owner, me: install === installId, joinedAt: p.joinedAt, seenAt: p.seenAt };
+  });
+  people.sort((a, b) => Number(b.owner) - Number(a.owner) || String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
+  return { code: entry.code, owner: entry.owner === installId, max: MAX_PEOPLE, people };
+}
+
+// ---------- код ----------
+
+function freshCode() {
+  let code;
+  do { code = Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join(''); } while (fs.existsSync(file(code)));
+  return code;
+}
+
+/** Новый код. Прежние коды ведут на новый — но только тех, кто уже участник. */
+function changeCode(entry) {
+  const from = entry.code;
+  const codes = [...(entry.codes || []), from];
+  entry.codes = codes.slice(-OLD_CODES);
+  entry.code = freshCode();
+  // Сначала объект под новым кодом, потом указатели: сбой посередине оставит рабочим прежний код, а не пустоту.
+  save(entry.code, entry);
+  for (const code of entry.codes) save(code, { movedTo: entry.code });
+  for (const code of codes.slice(0, -OLD_CODES)) fs.rmSync(file(code), { force: true });
+  reindex(from, entry.code);
+}
+
+// ---------- для приложения ----------
 
 export function share(installId, body) {
   checkWorkspace(body?.workspace);
   const map = loadIndex();
   const key = `${installId}:${body.workspace.id}`;
-  const known = map[key];
-  if (known && fs.existsSync(file(known))) {
-    const entry = read(known);
+  let known = map[key] ? stored(map[key]) : null;
+  if (known?.movedTo) known = stored(known.movedTo);
+  if (known?.owner === installId) {
     // Тот же код и текущая версия; данные на сервере не затираются — правки участников сольются обычной синхронизацией.
-    if (entry.owner === installId) return { code: known, version: entry.version };
+    if (seen(known, installId, { name: body.name })) save(known.code, known);
+    return { code: known.code, version: known.version };
   }
   const mine = Object.entries(map).filter(([k, v]) => k.startsWith(`${installId}:`) && fs.existsSync(file(v))).length;
   if (mine >= MAX_PER_OWNER) throw new ApiError(429, `Совместный доступ открыт уже для ${MAX_PER_OWNER} объектов. Закройте доступ к старым объектам, чтобы поделиться новым.`);
-  let code;
-  do { code = Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join(''); } while (fs.existsSync(file(code)));
-  const entry = { code, version: 1, workspace: body.workspace, owner: installId, members: [installId], updatedAt: new Date().toISOString(), updatedBy: installId };
-  write(code, entry);
-  map[key] = code;
-  saveIndex();
-  return { code, version: 1 };
+  const now = new Date().toISOString();
+  const entry = { code: freshCode(), version: 1, workspace: body.workspace, owner: installId, members: [installId], updatedAt: now, updatedBy: installId };
+  Object.assign(person(entry, installId), { name: cleanName(body.name), joinedAt: now, seenAt: now });
+  save(entry.code, entry);
+  track(entry, installId);
+  return { code: entry.code, version: 1 };
 }
 
-/** Объекты, которые никто не открывал и не менял год, удаляются (раз в сутки). */
+/** Объекты, которые никто не открывал и не менял год, удаляются (раз в сутки); с ними — их прежние коды. */
 export function cleanup(now = Date.now()) {
   let removed = 0;
   let names = [];
@@ -80,40 +232,136 @@ export function cleanup(now = Date.now()) {
     if (!/^[A-HJ-NP-Z2-9]{8}\.json$/.test(name)) continue;
     const full = path.join(dir(), name);
     try {
-      if (now - fs.statSync(full).mtimeMs > KEEP_DAYS * 86_400_000) { fs.rmSync(full, { force: true }); forget(name.slice(0, 8)); removed += 1; }
+      const stat = fs.statSync(full);
+      // Прежний код живёт, пока жив объект: участник, который давно не заходил, найдёт дорогу.
+      if (stat.size < 200) {
+        const to = JSON.parse(fs.readFileSync(full, 'utf8')).movedTo;
+        if (to) { if (!fs.existsSync(file(to))) fs.rmSync(full, { force: true }); continue; }
+      }
+      if (now - stat.mtimeMs > KEEP_DAYS * 86_400_000) { fs.rmSync(full, { force: true }); reindex(name.slice(0, 8)); removed += 1; }
     } catch { /* следующий */ }
   }
   return removed;
 }
 
+/** Открыть объект по коду: первый раз — войти. */
 export function get(installId, code) {
-  const entry = read(code);
+  const { entry, stale, dirty } = open(code);
+  let changed = dirty;
   if (!entry.members.includes(installId)) {
-    if (entry.members.length >= 10) throw new ApiError(403, 'К объекту уже подключено 10 человек.');
-    entry.members.push(installId);
-    write(code, entry);
+    if (stale) requireMember(entry, installId, stale);
+    welcome(entry, installId);
+    changed = true;
   }
-  return { code, version: entry.version, workspace: entry.workspace, updatedAt: entry.updatedAt, members: entry.members.length, owner: entry.owner === installId };
+  if (seen(entry, installId) || changed) save(entry.code, entry);
+  track(entry, installId);
+  return {
+    code: entry.code, version: entry.version, workspace: entry.workspace, updatedAt: entry.updatedAt,
+    members: entry.members.length, owner: entry.owner === installId, people: view(entry, installId).people,
+  };
 }
 
 export function put(installId, code, body) {
-  const entry = read(code);
-  if (!entry.members.includes(installId)) throw new ApiError(403, 'Сначала откройте объект по коду.');
+  const { entry, stale } = open(code);
+  requireMember(entry, installId, stale);
   checkWorkspace(body?.workspace);
+  // Под этим кодом живёт один объект: другой (перепутанный код, чужая копия) его не затрёт.
+  if (!sameObject(body.workspace.id, entry.workspace.id)) throw new ApiError(409, 'Под этим кодом другой объект. Откройте его по коду ещё раз.', { code: 'other_object' });
   // Объект изменили на другом iPhone: отдаём текущий — приложение сливает правки и отправляет снова.
-  if (Number(body?.baseVersion) !== entry.version) return { code, conflict: true, version: entry.version, workspace: entry.workspace };
+  if (Number(body?.baseVersion) !== entry.version) return { code: entry.code, conflict: true, version: entry.version, workspace: entry.workspace };
   entry.version += 1;
   entry.workspace = body.workspace;
   entry.updatedAt = new Date().toISOString();
   entry.updatedBy = installId;
-  write(code, entry);
-  return { code, version: entry.version, updatedAt: entry.updatedAt };
+  seen(entry, installId, { name: body.name });
+  save(entry.code, entry);
+  track(entry, installId);
+  return { code: entry.code, version: entry.version, updatedAt: entry.updatedAt, members: entry.members.length };
 }
 
+/** Кто видит объект: имена, когда вошли и когда были. Видят все участники, закрывает только хозяин. */
+export function people(installId, code) {
+  const { entry, stale, dirty } = open(code);
+  requireMember(entry, installId, stale);
+  if (seen(entry, installId) || dirty) save(entry.code, entry);
+  return view(entry, installId);
+}
+
+/** Как меня подписать для других участников; пусто — без имени. */
+export function rename(installId, code, body) {
+  const { entry, stale, dirty } = open(code);
+  requireMember(entry, installId, stale);
+  if (seen(entry, installId, { name: String(body?.name ?? '') }) || dirty) save(entry.code, entry);
+  return view(entry, installId);
+}
+
+/**
+ * Хозяин закрывает доступ участнику. Код меняется сам: по старому не вернётся ни он, ни тот, кому он его переслал;
+ * остальные участники работают дальше. Повтор того же запроса (ответ потерялся) ничего больше не меняет.
+ */
+export function remove(installId, code, body) {
+  const { entry, stale, dirty } = open(code);
+  requireMember(entry, installId, stale);
+  requireOwner(entry, installId);
+  const label = String(body?.person ?? '');
+  const target = entry.members.find((m) => entry.people[m].id === label);
+  if (target === installId) throw new ApiError(400, 'Себе хозяин доступ не закрывает.');
+  if (target) {
+    dismiss(entry, target, 'removed');
+    changeCode(entry);
+  } else {
+    if (dirty) save(entry.code, entry);
+    const former = Object.values(entry.former || {}).some((p) => p.id === label);
+    if (!former) throw new ApiError(404, 'Такого участника нет. Обновите список.', { code: 'no_person' });
+  }
+  return view(entry, installId);
+}
+
+/** «Сменить код»: участники остаются, новых пускает только новый код. Пришёл прежний код — смена уже сделана. */
+export function renew(installId, code) {
+  const { entry, stale, dirty } = open(code);
+  requireMember(entry, installId, stale);
+  requireOwner(entry, installId);
+  if (!stale) changeCode(entry); else if (dirty) save(entry.code, entry);
+  return view(entry, installId);
+}
+
+/** Хозяин закрывает доступ всем — объект с сервера удаляется; участник — выходит из объекта. */
 export function leave(installId, code) {
-  const entry = read(code);
-  if (entry.owner === installId) { fs.rmSync(file(code), { force: true }); forget(code); return { ok: true, deleted: true }; }
-  entry.members = entry.members.filter((m) => m !== installId);
-  write(code, entry);
+  const { entry } = open(code);
+  if (entry.owner === installId) {
+    // Без данных: только отметка, чтобы остальные увидели «хозяин закрыл доступ», а не «неверный код».
+    save(entry.code, { closedAt: new Date().toISOString() });
+    reindex(entry.code);
+    return { ok: true, deleted: true };
+  }
+  if (entry.members.includes(installId)) {
+    dismiss(entry, installId, 'left');
+    save(entry.code, entry);
+  }
   return { ok: true };
+}
+
+/** Установка уходит совсем (удалили аккаунт): свои объекты закрыть, из чужих выйти. */
+export function leaveAll(installId) {
+  const done = { closed: 0, left: 0 };
+  for (const [key, code] of Object.entries({ ...loadIndex() })) {
+    const own = key.startsWith(`${installId}:`);
+    if (!own && !key.startsWith(`~${installId}:`)) continue;
+    try { leave(installId, code); done[own ? 'closed' : 'left'] += 1; } catch { /* уже закрыт */ }
+  }
+  return done;
+}
+
+/**
+ * Для списка ссылок объекта (links.js): кто в нём участвует и участвовал. Только участнику и только если код — от этого
+ * объекта; иначе null.
+ */
+export function insiders(installId, code, object) {
+  const { entry, stale } = open(code);
+  requireMember(entry, installId, stale);
+  if (!sameObject(entry.workspace.id, object)) return null;
+  const inside = entry.members.map((install) => ({ install, name: entry.people[install].name, gone: false }));
+  const former = Object.entries(entry.former || {}).map(([install, p]) => ({ install, name: p.name, gone: true }));
+  return { owner: entry.owner === installId, people: [...inside, ...former] };
 }

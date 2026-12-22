@@ -34,6 +34,8 @@ import * as attest from './attest.js';
 import * as pages from './pages.js';
 import * as modelShares from './model-shares.js';
 import * as walkShares from './walk-shares.js';
+import * as links from './links.js';
+import { closedPage } from './link-kit.js';
 import * as estimate from './estimate.js';
 import * as smeta from './smeta.js';
 import { xlsxToText } from './xlsx.js';
@@ -554,6 +556,13 @@ function html(res, page) {
   res.end(page);
 }
 
+/** Ссылка не открывается: закрыл хозяин или вышел срок — понятная страница вместо «Не найдено». */
+function closedLink(req, res, letter, id) {
+  const closed = links.isClosed(letter, id);
+  res.writeHead(closed ? 410 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(closedPage(req, closed));
+}
+
 function clientIP(req) {
   return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 }
@@ -586,6 +595,13 @@ async function handle(req, res) {
   if (req.method === 'GET' && url.pathname === '/v1/market/vacancies') return handleMarketSearch(req, res, url);
   if (req.method === 'GET' && (url.pathname === '/v1/market/resumes' || url.pathname === '/v1/market/owner')) return handleResumeSearch(req, res, url);
   if (url.pathname.startsWith('/v1/auth/avito/') || url.pathname.startsWith('/v1/avito/')) return handleMarket(req, res, url, avito, 'avito', 'Avito');
+  // Страницу ссылки открыл человек (шлёт сама страница): хозяин видит «открывали вчера».
+  const openedPath = /^\/([swmt])\/([A-Za-z0-9_-]{12})\/open$/.exec(url.pathname);
+  if (req.method === 'POST' && openedPath) {
+    links.opened(openedPath[1], openedPath[2], req.headers['user-agent']);
+    res.writeHead(204);
+    return res.end();
+  }
   // Payments: the page (Russia), ЮKassa and App Store notifications — no app token, every payment is checked with its provider.
   // Ссылка на 3D‑модель: страница, модель USDZ (AR Quick Look) и снимок — без приложения.
   const modelPath = /^\/m\/([A-Za-z0-9_-]{12})(?:\.(usdz|jpg))?$/.exec(url.pathname);
@@ -595,7 +611,7 @@ async function handle(req, res) {
       return found ? sendFile(req, res, found) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
     }
     const page = modelShares.page(modelPath[1]);
-    return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+    return page ? html(res, page) : closedLink(req, res, 'm', modelPath[1]);
   }
   // Прогулка по рендеру для клиента: плеер в браузере без приложения и его кадры.
   const walkPath = /^\/w\/([A-Za-z0-9_-]{12})(?:\/(\d{1,2})\.jpg)?$/.exec(url.pathname);
@@ -603,11 +619,11 @@ async function handle(req, res) {
     if (walkPath[2] !== undefined) {
       const picture = walkShares.image(walkPath[1], walkPath[2]);
       if (!picture) return send(res, 404, { error: 'Не найдено' });
-      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'public, max-age=86400' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
       return res.end(picture);
     }
     const page = walkShares.page(walkPath[1]);
-    return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+    return page ? html(res, page) : closedLink(req, res, 'w', walkPath[1]);
   }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
@@ -615,15 +631,16 @@ async function handle(req, res) {
     if (sharePath[2] !== undefined) {
       const picture = shares.image(sharePath[1], sharePath[2]);
       if (!picture) return send(res, 404, { error: 'Не найдено' });
-      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'public, max-age=86400' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
       return res.end(picture);
     }
     const page = shares.page(sharePath[1]);
-    return page ? html(res, page) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+    return page ? html(res, page) : closedLink(req, res, 's', sharePath[1]);
   }
   // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
   const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (tenderPath && (req.method === 'GET' || req.method === 'POST')) {
+    if (links.isClosed('t', tenderPath[1])) return closedLink(req, res, 't', tenderPath[1]);
     try {
       if (req.method === 'GET') return html(res, tenders.page(tenderPath[1]));
       const result = await tenders.bid(tenderPath[1], await readForm(req), clientIP(req));
@@ -738,26 +755,41 @@ async function handle(req, res) {
   const ticketPath = /^\/v1\/support\/tickets\/([0-9a-f-]{36})\/messages$/.exec(url.pathname);
   if (req.method === 'POST' && ticketPath) return send(res, 200, await support.reply(installId, ticketPath[1], await readBody(req, 2_200_000)));
   if (url.pathname.startsWith('/v1/support/')) return send(res, 404, { error: 'Не найдено' });
-  if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000)));
+  // Ссылки помнят, о каком они объекте (X-Object-ID): по нему они видны в «Кто видит объект» и закрываются раньше срока.
+  const about = { object: req.headers['x-object-id'] };
+  if (req.method === 'GET' && url.pathname === '/v1/share/links') return send(res, 200, links.list(installId, { object: url.searchParams.get('object'), code: url.searchParams.get('code') }));
+  if (req.method === 'POST' && url.pathname === '/v1/share/links/close') return send(res, 200, links.close(installId, await readBody(req, 4096)));
+  if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом снимок JPEG.
-  if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title')));
+  if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title'), about));
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
-  if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000)));
+  if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
-  const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})(\/leave)?$/.exec(url.pathname);
+  const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
   if (objectPath && req.method === 'GET') return send(res, 200, objectSync.get(installId, objectPath[1]));
   if (objectPath && req.method === 'PUT') return send(res, 200, objectSync.put(installId, objectPath[1], await readBody(req, 6_000_000)));
-  if (objectPath?.[2] && req.method === 'POST') return send(res, 200, objectSync.leave(installId, objectPath[1]));
+  // Кто видит объект: список людей, своё имя; хозяин — закрыть доступ одному, сменить код, закрыть всем.
+  const accessPath = /^\/v1\/objects\/([A-Z0-9]{8})\/(people|name|remove|code|leave)$/.exec(url.pathname);
+  if (accessPath && req.method === 'GET' && accessPath[2] === 'people') return send(res, 200, objectSync.people(installId, accessPath[1]));
+  if (accessPath && req.method === 'POST' && accessPath[2] !== 'people') {
+    const [, code, action] = accessPath;
+    if (action === 'name') return send(res, 200, objectSync.rename(installId, code, await readBody(req, 4096)));
+    if (action === 'remove') return send(res, 200, objectSync.remove(installId, code, await readBody(req, 4096)));
+    if (action === 'code') return send(res, 200, objectSync.renew(installId, code));
+    return send(res, 200, objectSync.leave(installId, code));
+  }
+  // Аккаунт удалён в приложении: закрыть свои объекты и ссылки, выйти из чужих.
+  if (req.method === 'POST' && url.pathname === '/v1/objects/leave-all') return send(res, 200, { ...objectSync.leaveAll(installId), links: links.closeAll(installId) });
   if (url.pathname.startsWith('/v1/objects')) return send(res, 404, { error: 'Не найдено' });
   // Тендеры заказчика.
   // Создать тендер и отправить приёмку в рейтинг — только подлинному приложению (App Attest): скриптом рейтинг не накрутить.
   if (req.method === 'POST' && /^\/v1\/tenders(?:\/[A-Za-z0-9_-]{12}\/review)?$/.test(url.pathname) && !verified && attest.mode() !== 'off') {
     return send(res, 401, { error: 'Не удалось проверить подлинность приложения. Перезапустите его, а если не поможет — обновите из App Store.', attest: true });
   }
-  if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024)));
+  if (req.method === 'POST' && url.pathname === '/v1/tenders') return send(res, 200, tenders.create(installId, await readBody(req, 256 * 1024), { object: req.headers['x-object-id'] }));
   if (req.method === 'GET' && url.pathname === '/v1/tenders') return send(res, 200, tenders.list(installId));
   const tenderApi = /^\/v1\/tenders\/([A-Za-z0-9_-]{12})(?:\/(choose|review))?$/.exec(url.pathname);
   if (tenderApi && req.method === 'GET' && !tenderApi[2]) return send(res, 200, tenders.get(installId, tenderApi[1]));
