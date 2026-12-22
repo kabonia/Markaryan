@@ -46,7 +46,8 @@ struct WallGuide: Equatable {
     let bands: [Band]
     let drops: [Drop]
 
-    var isEmpty: Bool { lines.isEmpty }
+    /// На стене нет ни одной трассы (совсем короткий хвостик — не в счёт).
+    var isEmpty: Bool { bands.isEmpty && drops.isEmpty }
 
     init(length: Double, height: Double, lines: [Line]) {
         self.length = length
@@ -85,7 +86,10 @@ struct WallGuide: Equatable {
     static func title(_ guide: WallGuide?) -> String {
         guard let guide else { return ScreenText.tr("Считаем схему…") }
         guard !guide.isEmpty else { return ScreenText.tr("По схеме здесь ничего нет") }
-        guard !guide.bands.isEmpty else { return ScreenText.fill("По схеме %@", ScreenText.fill("%@ идут только вертикально", word(cables: guide.drops.contains(where: \.cable), pipes: guide.drops.contains { !$0.cable }))) }
+        guard !guide.bands.isEmpty else {
+            let what = word(cables: guide.drops.contains { $0.cable }, pipes: guide.drops.contains { !$0.cable })
+            return ScreenText.fill("По схеме %@", ScreenText.fill("%@ идут только вертикально", what))
+        }
         let parts = guide.bands.map { band -> String in
             let what = word(cables: band.cables, pipes: band.pipes)
             let low = band.from <= 0.2, high = band.to >= guide.height - 0.2
@@ -100,9 +104,10 @@ struct WallGuide: Equatable {
     /// Где трассы идут вертикально: «Вертикально — 0,45 м и 1,20 м от левого угла»; нет таких — nil. Уже переведено.
     var dropsText: String? {
         guard !drops.isEmpty else { return nil }
-        let places = drops.prefix(4).map { ScreenText.length($0.along) } + (drops.count > 4 ? ["…"] : [])
-        return ScreenText.fill("Вертикально — %@ от левого угла", drops.count > 4
-            ? places.dropFirst().reduce(places[0]) { ScreenText.fill("%@, %@", $0, $1) } : ScreenText.list(places))
+        let places = drops.prefix(4).map { ScreenText.length($0.along) }
+        // Больше четырёх — первые четыре и многоточие: остальные видно на рисунке стены.
+        let list = drops.count > 4 ? places.joined(separator: ", ") + "…" : ScreenText.list(places)
+        return ScreenText.fill("Вертикально — %@ от левого угла", list)
     }
 
     /// Оговорка под главной строкой — всегда, и пока считаем тоже (ключ каталога строк).

@@ -63,7 +63,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanOpenings.swift" "$CORE/ScanDoors.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanOpenings.swift" "$CORE/ScanDoors.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" "$CORE/PlanFeaturePlacing.swift" Tests/Scan/main.swift Tests/Scan/PlacingTests.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
 # Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
 # shellcheck disable=SC2086
@@ -183,6 +183,9 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 # Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; исполнителю — только его задачи.
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"
+# Оплаченные файлы IFC и STEP: «готовится → готов», файл остаётся в телефоне после правки плана (CADJobBook).
+swiftc -swift-version 5 -O "$CORE/CADJobBook.swift" Tests/CADJobs/main.swift -o "$OUT/markaryan-cad-jobs-tests"
+"$OUT/markaryan-cad-jobs-tests"
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
@@ -205,13 +208,19 @@ fi
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"
 # Инженерные сети объекта: трассы по нормам между комнатами, щит и группы, зоны ванной, газ, вода от коллектора, отопление,
-# вентиляция, проверка по нормам и спецификация (Engineering*).
+# вентиляция, проверка по нормам и спецификация (Engineering*); что уточнить, советы к замечаниям и «где сверлить» (GuideTests).
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
 
-# Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
+# Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings);
+# список листов с обычными названиями, выбор комнаты, имена файлов и настройки оформления (ListTests).
 . Tests/DrawingSamples/files.sh
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift -o "$OUT/markaryan-drawings-tests"
+swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift Tests/Drawings/ListTests.swift -o "$OUT/markaryan-drawings-tests"
 "$OUT/markaryan-drawings-tests"
+# «Отправить» и «Документы»: кому → что уйдёт, мастерам без цен и бюджета, причина у серой плитки, остановка сборки,
+# отчёт сообщением, что открывается на просмотр (SendKit, ObjectDocs).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $DRAWING_FILES "$CORE/EngineeringReview.swift" "$CORE/ContractorKit.swift" "$CORE/Craftsmen.swift" "$CORE/SendRecipient.swift" "$CORE/SendKit.swift" "$CORE/SendRunner.swift" "$CORE/ObjectReport.swift" "$CORE/ObjectDocs.swift" Tests/SendKit/main.swift -o "$OUT/markaryan-send-kit-tests"
+"$OUT/markaryan-send-kit-tests"
