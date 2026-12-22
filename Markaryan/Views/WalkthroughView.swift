@@ -2249,9 +2249,9 @@ struct WalkJoystick: View {
                 .opacity(knob == .zero ? 1 : 0)
                 .accessibilityHidden(true)
             Circle().fill(Theme.accentGradient).frame(width: 50, height: 50)
-                .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Theme.onScene.opacity(0.55), lineWidth: 1))
                 .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
-                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .symbolEffect(.bounce, value: knob == .zero))
                 .scaleEffect(knob == .zero ? 1 : 1.06)
                 .offset(knob)
@@ -2418,20 +2418,20 @@ struct WalkthroughView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.scene.ignoresSafeArea()
             if let stage = model.stage {
                 WalkSceneView(model: model, stage: stage, paused: model.paused, onLook: { lookChanged($0) }).ignoresSafeArea()
             } else {
                 VStack(spacing: 14) {
-                    ProgressView().tint(.white)
-                    Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    ProgressView().tint(Theme.onScene)
+                    Text("Строим 3D: стены, свет, мебель…").font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.8))
                 }
                 // Пока строится — тоже можно выйти: большой дом на старом iPhone строится долго, а смахнуть экран нельзя.
                 CircleGlassButton("xmark", label: "Закрыть") { model.stop(); dismiss() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.horizontal, 16).padding(.top, 8)
             }
-            Color.black.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
+            Theme.scene.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
             if model.stage != nil { hud }
             if let exporting { exportOverlay(exporting) }
             if let cineStatus { photoTourOverlay(cineStatus) }
@@ -2698,21 +2698,21 @@ struct WalkthroughView: View {
             } else {
                 VStack(spacing: 14) {
                     ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
-                    Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(.white).monospacedDigit()
-                    if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(.white.opacity(0.75)) }
+                    Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
+                    if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.75)) }
                     Text("ИИ рисует кадры по вашей 3D‑модели и проверяет каждый. Можно свернуть — кадры дорисуются сами, ход будет виден внизу экрана.")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(.horizontal, 30)
+                        .font(.footnote).foregroundStyle(Theme.onScene.opacity(0.7)).multilineTextAlignment(.center).padding(.horizontal, 30)
                     HStack(spacing: 12) {
                         MinimizeTaskButton { dismiss() }
                         Button { Haptics.tap(); cancelCine() } label: {
-                            Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 22).padding(.vertical, 11)
-                                .background(Color.white.opacity(0.16), in: Capsule())
+                            Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                                .padding(.horizontal, 22).frame(minHeight: 44)
+                                .background(Theme.onScene.opacity(0.16), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.85))
             }
         }
     }
@@ -3013,7 +3013,9 @@ struct WalkthroughView: View {
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .trailing, spacing: 2) {
                 Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold))
-                Text(price).font(.caption2.weight(.semibold)).opacity(0.85)
+                // Уже рисуется — вместо цены, где смотреть ход: неактивная кнопка без причины непонятна.
+                Text(busy ? (icon == "film" ? "Уже снимаем — ход внизу экрана" : "Уже рисуем — ход внизу экрана").tr : price)
+                    .font(.caption2.weight(.semibold)).opacity(0.85)
                     .multilineTextAlignment(.trailing).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
@@ -3022,6 +3024,7 @@ struct WalkthroughView: View {
         }
         .buttonStyle(PremiumPressStyle())
         .disabled(busy)
+        .opacity(busy ? 0.6 : 1)
     }
 
     /// «Фото и видео»: платное (рисует ИИ) и бесплатное (считает iPhone) — разными разделами, цена или «бесплатно» видны
@@ -3430,7 +3433,7 @@ struct WalkthroughView: View {
     /// Большой план: касание — перейти в эту точку.
     private var bigPlan: some View {
         ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
+            Theme.scene.opacity(0.35).ignoresSafeArea().onTapGesture { withAnimation { bigMap = false } }
             VStack(spacing: 12) {
                 GeometryReader { geo in
                     WalkMiniMapView(map: model.map, state: model.poseState, current: model.room, labels: true,
@@ -3478,18 +3481,18 @@ struct WalkthroughView: View {
     private func exportOverlay(_ progress: Double) -> some View {
         VStack(spacing: 14) {
             ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
-            Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text("Камера идёт по маршруту авто‑прогулки. Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+            Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
+            Text("Камера идёт по маршруту авто‑прогулки. Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(Theme.onScene.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
             Button { Haptics.tap(); exportTask?.cancel() } label: {
-                Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 22).padding(.vertical, 11)
-                    .background(Color.white.opacity(0.16), in: Capsule())
+                Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                    .padding(.horizontal, 22).frame(minHeight: 44)
+                    .background(Theme.onScene.opacity(0.16), in: Capsule())
             }
             .buttonStyle(.plain)
             .padding(.top, 6)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.85))
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.85))
     }
 
     // MARK: Видео и ИИ‑кадр

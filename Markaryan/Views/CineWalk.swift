@@ -85,7 +85,7 @@ struct CineWalkPlayer: View {
         let state = track?.state(at: video.time, poses: poses)
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Color.black
+                Theme.scene
                 if letterbox {
                     CineVideoLayer(player: video.player, fill: true).blur(radius: 28).opacity(0.55).allowsHitTesting(false)
                     CineVideoLayer(player: video.player, fill: false)
@@ -184,7 +184,7 @@ struct CineWalkScreen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
+                Theme.scene.ignoresSafeArea()
                 CineWalkPlayer(url: shownVideo, track: shownTrack, map: map, frames: shownFrames, paused: busy != nil,
                                letterbox: geo.size.height > geo.size.width)
                     .id(current?.revision ?? 0)
@@ -193,19 +193,19 @@ struct CineWalkScreen: View {
                 if let busy {
                     VStack(spacing: 14) {
                         ProgressView().tint(Theme.goldLight).controlSize(.large)
-                        Text(busy).font(.headline).foregroundStyle(.white).multilineTextAlignment(.center).monospacedDigit()
+                        Text(busy).font(.headline).foregroundStyle(Theme.onScene).multilineTextAlignment(.center).monospacedDigit()
                         if let task = redrawTask {
                             Button { Haptics.tap(); task.cancel() } label: {
-                                Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 22).padding(.vertical, 11)
-                                    .background(Color.white.opacity(0.16), in: Capsule())
+                                Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                                    .padding(.horizontal, 22).frame(minHeight: 44)
+                                    .background(Theme.onScene.opacity(0.16), in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 6)
                         }
                     }
                     .padding(.horizontal, 30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.8))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.8))
                 }
             }
         }
@@ -268,7 +268,7 @@ struct CineWalkScreen: View {
                 Label(redrawTitle, systemImage: "wand.and.stars")
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 44)
                     .glassSurface(in: Capsule())
                     .contentShape(Capsule())
             }
@@ -480,7 +480,11 @@ struct CineWalkScreen: View {
             if let saved {
                 SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } })
             }
-            if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.ink).padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)) }
+            if let note {
+                Text(note.tr).font(.caption).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 16)
+            }
             if redraw > 0, busy == nil, liveStage != nil { redrawButton }
             if key == nil { demoBlock }
             actionRow
@@ -502,7 +506,7 @@ struct CineWalkScreen: View {
                 Image(systemName: "chevron.right")
             }
             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16).padding(.vertical, 11)
+            .padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 44)
             .glassSurface(in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
         }
@@ -659,21 +663,21 @@ struct CineWalkProgressOverlay: View {
         VStack(spacing: 14) {
             Image(systemName: "film.stack").font(.system(size: 34, weight: .semibold)).foregroundStyle(Theme.goldLight)
             ProgressView(value: progress).tint(Theme.goldLight).frame(width: 230)
-            Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(.white).monospacedDigit()
-            Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-            Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(.white.opacity(0.6))
+            Text("Собираем видеоролик прогулки".tr + " · \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
+            Text(stage).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.75))
+            Text("Около минуты, бесплатно. Снимает сам iPhone — не закрывайте экран.").font(.footnote).foregroundStyle(Theme.onScene.opacity(0.6))
                 .multilineTextAlignment(.center).padding(.horizontal, 34)
             if let onCancel {
                 Button { Haptics.tap(); onCancel() } label: {
-                    Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 22).padding(.vertical, 11)
-                        .background(Color.white.opacity(0.16), in: Capsule())
+                    Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                        .padding(.horizontal, 22).frame(minHeight: 44)
+                        .background(Theme.onScene.opacity(0.16), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 6)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.88))
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.88))
     }
 }
 

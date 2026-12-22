@@ -124,14 +124,16 @@ struct WalkCoachCard: View {
                 }
                 Text(goal.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, 28)   // не под крестиком
                 Text(goal.hint.tr).font(.caption).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if goal != .look {
                     HStack(spacing: 10) {
                         Button { Haptics.tap(); model.travel(to: goal.stop) } label: {
                             Label("Провести", systemImage: "arrow.turn.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .padding(.horizontal, 14).frame(minHeight: 44)
                                 .background(Theme.accentGradient, in: Capsule())
+                                .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                         if let target = model.goalPoint { WalkGoalArrow(state: model.poseState, target: target) }
@@ -160,12 +162,14 @@ struct WalkCoachCard: View {
             HStack(spacing: 8) {
                 Button { Haptics.tap(); model.travel(to: .inside) } label: {
                     Label("В дом", systemImage: "sofa.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
+                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentGradient, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 Button { Haptics.tap(); model.restartGuide() } label: {
                     Label("Ещё раз", systemImage: "arrow.counterclockwise").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentTint, in: Capsule())
+                        .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -180,7 +184,8 @@ struct WalkCoachCard: View {
         Button { Haptics.tap(); withAnimation(.easeOut(duration: 0.25)) { model.guideOn = false } } label: {
             Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
                 .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
-                .padding(6)
+                .padding(9)   // 26 + 9 + 9 = 44 pt
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Скрыть маршрут")
@@ -193,9 +198,10 @@ extension WalkthroughModel {
     /// и белый текст. Фото 360° нарисованы днём — там остаётся светлое.
     var hudDark: Bool { evening && !in360 }
     var hudTone: GlassTone { hudDark ? .dark : .light }
-    /// Текст на стекле кнопок — только токены темы (без цветов вручную): на тёмном стекле светлый, на светлом — обычный.
-    var hudInk: Color { hudDark ? Theme.onAccent : Theme.ink }
-    var hudInkSecondary: Color { hudDark ? Theme.onAccent.opacity(0.85) : Theme.inkSecondary }
+    /// Текст на стекле кнопок — только токены темы (без цветов вручную): на тёмном стекле светлый в обеих темах, на
+    /// светлом — обычный.
+    var hudInk: Color { hudDark ? Theme.onScene : Theme.ink }
+    var hudInkSecondary: Color { hudDark ? Theme.onScene.opacity(0.85) : Theme.inkSecondary }
 }
 
 struct WalkStopsBar: View {

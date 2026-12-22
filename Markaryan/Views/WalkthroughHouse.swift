@@ -284,7 +284,7 @@ struct WalkFloorPanel: View {
     let floors: WalkFloorSwitch
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             // Подпись сверху: цифры ниже — этажи, а не счётчик.
             Text("Этаж").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -297,7 +297,7 @@ struct WalkFloorPanel: View {
                 .frame(height: 16)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 4).padding(.top, 6).padding(.bottom, 2)
+        .padding(.top, 6).padding(.bottom, 2)
         .glassSurface(in: Capsule())
     }
 
@@ -311,7 +311,8 @@ struct WalkFloorPanel: View {
                 .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                 .frame(width: 36, height: 36)
                 .background { if on { Circle().fill(Theme.accentGradient) } }
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)   // кружок 36, касание — 44 pt
+                .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel(Text(String(format: "Этаж %lld".tr, index + 1)))
@@ -412,9 +413,9 @@ struct WalkHouseView: View {
         ZStack {
             WalkthroughView(model: session.model(for: session.level), title: session.title, floors: session.floorSwitch)
                 .id(session.level)
-            Color.black.opacity(session.dark).ignoresSafeArea().allowsHitTesting(false)
+            Theme.scene.opacity(session.dark).ignoresSafeArea().allowsHitTesting(false)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Theme.scene.ignoresSafeArea())
     }
 }
 

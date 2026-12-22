@@ -284,6 +284,10 @@ enum Theme {
     static let glassShadow = adaptive(DayUI.glassShadow, EveningUI.glassShadow)
     /// Тёмное стекло поверх камеры и тёмных 3D‑сцен (#181A1E 48 %) — одно в обеих темах.
     static let darkGlass = Color(red: 0.094, green: 0.102, blue: 0.118).opacity(0.48)
+    /// Экран поверх тёмной сцены, видео и ожидания съёмки: подложка и текст на ней — одни в обеих темах
+    /// (`onAccent` там не годится: в «Эспрессо» он тёмный).
+    static let scene = Color.black
+    static let onScene = Color.white
     /// Затемнение снизу фото‑героя (#060E16 72 %) — одно в обеих темах.
     static let heroShade = Color(red: 0.024, green: 0.055, blue: 0.086).opacity(0.72)
 
