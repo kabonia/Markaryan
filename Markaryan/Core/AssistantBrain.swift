@@ -109,7 +109,7 @@ struct AssistantAction: Codable, Hashable, Sendable {
 
     func string(_ key: String) -> String? { args[key]?.string }
     func number(_ key: String) -> Double? { args[key]?.number }
-    func int(_ key: String) -> Int? { number(key).map { Int($0.rounded()) } }
+    func int(_ key: String) -> Int? { number(key).flatMap { abs($0) < 1e9 ? Int($0.rounded()) : nil } }
     func bool(_ key: String) -> Bool? { args[key]?.bool }
 }
 
@@ -602,6 +602,8 @@ enum AssistantRisk: Equatable, Sendable {
     case wallLength(number: Int, meters: Double)
     /// kind: door, window, arch, opening; nil — любой проём.
     case removeOpening(kind: String?, wall: Int?)
+    /// Комната целиком, со сканом и мебелью; nil — текущая.
+    case deleteRoom(String?)
     case shopRemove(String)
     case shopClearDone
     case payStage(String, amount: Double?)
@@ -625,6 +627,7 @@ enum AssistantRisk: Equatable, Sendable {
         switch self {
         case .spend(let value, let item): return .spend(value, item: n(item))
         case .removeItem(let name): return .removeItem(n(name))
+        case .deleteRoom(let room): return .deleteRoom(n(room))
         case .removeOpening(let kind, let wall): return .removeOpening(kind: n(kind), wall: wall)
         case .shopRemove(let name): return .shopRemove(n(name) ?? "")
         case .payStage(let stage, let amount): return .payStage(n(stage) ?? "", amount: amount)
@@ -665,6 +668,7 @@ enum AssistantRisk: Equatable, Sendable {
             case .removeWall(_, let number): return .removeWall(number)
             case .setWallLength(_, let number, let meters): return .wallLength(number: number, meters: meters)
             case .removeOpening(let kind, _, let wall): return .removeOpening(kind: kind, wall: wall)
+            case .deleteRoom(let room): return .deleteRoom(room)
             case .render: return .render
             case .cineTour: return .cineTour
             default: return nil
@@ -792,7 +796,7 @@ enum AssistantToolCatalog {
                                  "width": "number? — ширина, м (у ленточного фундамента — мм)",
                                  "height": "number? — высота, м (у ленточного фундамента — мм)",
                                  "thickness": "number? — толщина, мм", "count": "int? — количество, шт.", "layers": "int? — число слоёв",
-                                 "diameter": "number? — диаметр, мм", "angle": "number? — уклон кровли, градусы", "volume": "number? — объём, м³"]),
+                                 "diameter": "number? — диаметр, мм", "perimeter": "number? — периметр, м", "angle": "number? — уклон кровли, градусы", "volume": "number? — объём, м³"]),
             AssistantTool("global.openDemo", "Открыть бесплатный пример проекта «Дом в соснах»"),
             AssistantTool("global.budget", "Задать бюджет ремонта", args: ["amount": "number — сумма, рубли"]),
             AssistantTool("global.spend", "Записать трату в бюджет объекта",
@@ -887,6 +891,8 @@ struct AssistantPlanStep: Equatable, Sendable {
     var credits: Int?
     /// Шаг делает нейросеть (рендер, кино‑прогулка) — помечен «Сделает ИИ».
     var byAI: Bool
+    /// Цену назовёт экран перед запуском (видеоролик прогулки) — в плане не «бесплатно».
+    var priceLater = false
 }
 
 enum AssistantStepPlan {
@@ -906,7 +912,7 @@ enum AssistantStepPlan {
             } else {
                 title = action.name
             }
-            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true)
+            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true, priceLater: risk == .cineTour)
         }
     }
 
@@ -962,10 +968,16 @@ enum AssistantMemoryOffer {
     private static let askWords = ["запомни", "запиши себе", "не забудь", "remember", "keep in mind", "don't forget", "dont forget",
                                    "recuerda", "no olvides", "记住", "别忘"]
 
+    private static let selfWords = ["меня зовут", "зови меня", "зовите меня", "называй меня", "называйте меня", "давай на ты", "давай на вы",
+                                    "давайте на ты", "давайте на вы", "my name is", "call me", "me llamo", "llámame", "tutéame"]
+
     /// Человек сам попросил запомнить.
     static func asked(_ said: String) -> Bool {
         let text = said.lowercased()
-        return askWords.contains { text.contains($0) }
+        // Имя и обращение человек называет, чтобы их помнили: карточки «Запомнить это?» в звонке нет.
+        let words = " " + text.split { !$0.isLetter }.joined(separator: " ") + " "
+        return askWords.contains { text.contains($0) } || selfWords.contains { words.contains(" " + $0 + " ") }
+            || ["我叫", "叫我"].contains { text.contains($0) }
     }
 
     /// Что предложить: уже предложенное — первым, без повторов и без того, что уже в памяти; не больше `limit`.
@@ -1198,10 +1210,10 @@ enum AssistantActionMapper {
             return .calculator(kind: kind, values: values)
         case "opendemo", "demo": return .openDemo
         case "budget", "setbudget":
-            guard let amount = a.number("amount", "value", "sum", "budget"), amount > 0 else { return nil }
+            guard let amount = a.number("amount", "value", "sum", "budget"), amount > 0, amount < 1e12 else { return nil }
             return .budget(amount)
         case "spend", "expense", "addexpense":
-            guard let amount = a.number("amount", "value", "sum"), amount > 0 else { return nil }
+            guard let amount = a.number("amount", "value", "sum"), amount > 0, amount < 1e12 else { return nil }
             return .spend(amount, item: a.string("item", "category", "what").flatMap { AssistantVocabulary.spendItem($0) })
         case "task", "addtask": return a.string("text", "title", "task").map { AssistantCommand.task($0) }
         case "note", "addnote", "log": return a.string("text", "note", "title").map { AssistantCommand.note($0) }

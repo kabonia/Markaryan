@@ -12,7 +12,7 @@ struct VoiceSkillGroup: Identifiable {
     static let all: [VoiceSkillGroup] = [
         VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange,
                         phrases: ["Убери ковёр в спальне", "Добавь стену в гостиной", "Сдвинь диван к окну", "Поверни кровать",
-                                  "Потолок 2,7 метра", "Добавь окно на третьей стене", "Пол — дуб ёлочкой", "Отмени"]),
+                                  "Потолок 2,7 метра", "Добавь окно на третьей стене", "Пол — светлый дуб", "Отмени"]),
         VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue,
                         phrases: ["Начни скан комнаты", "Отсканируй дом", "Открой AR‑рулетку", "Сделай 3D по фото"]),
         VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green,

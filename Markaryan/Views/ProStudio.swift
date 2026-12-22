@@ -2758,7 +2758,8 @@ extension ProStudioView {
             guard let item = studio.selectedItem else { reply("Сначала выберите предмет".tr, ok: false); return }
             studio.duplicateSelected()
             reply(String(format: "Копия: %@".tr, item.name.tr), undoable: true)
-        case .rotateSelected(let degrees):
+        case .rotateSelected(let asked):
+            let degrees = asked.isFinite ? asked.truncatingRemainder(dividingBy: 360) : 0
             guard studio.selectedItem != nil else { reply("Сначала выберите предмет".tr, ok: false); return }
             studio.rotateSelected(by: degrees)
             reply(String(format: "Повернул на %lld°".tr, Int(degrees.rounded())), undoable: true)

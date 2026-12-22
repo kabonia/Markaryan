@@ -1046,6 +1046,7 @@ private struct NikaPlanContent: View {
     }
 
     private func cost(_ step: AssistantPlanStep) -> String {
+        if step.priceLater { return "цена — перед съёмкой".tr }
         switch step.credits {
         case nil: return "бесплатно".tr
         case 0: return "из пакета".tr

@@ -249,10 +249,11 @@ import os
     private var voiceCineAt: Date?
     /// Вопрос без ответа дольше двух минут — снят: «да» потом к нему не относится.
     static let heldLimit: TimeInterval = 120
-    /// Как вернуть последнюю трату, бюджет, задачу или запись журнала («отмени», кнопка «Отменить»).
-    private var dataUndo: AssistantDataUndo?
-    /// Строка журнала «Что делал ИИ» для `dataUndo`: «Отменить» в панели отменяет через журнал.
-    private var dataUndoEntry: UUID?
+    /// Как вернуть одно действие: трату, бюджет, задачу, запись журнала — со строкой журнала «Что делал ИИ» (отмена идёт через
+    /// журнал) — или шаг студии.
+    private enum UndoStep { case data(AssistantDataUndo, entry: UUID?), studio }
+    /// Всё, что сделано по последней просьбе, по порядку: «отмени» и кнопка «Отменить» возвращают её целиком, а не последний шаг.
+    private var undoSteps: [UndoStep] = []
     /// Для журнала: фраза, по которой помощник действует (после «да» — исходная просьба), и как её дали.
     private var journalSaid = ""
     private var journalSource: AIActionSource = .voice
@@ -725,8 +726,7 @@ import os
         lastActivity = .distantPast
         dropHeld()
         droppedHeld = nil
-        dataUndo = nil
-        dataUndoEntry = nil
+        undoSteps = []
         journalSaid = ""
         memoryOffer = []
         // «Забыть всё»: и просьба, отложенная до согласия, — тоже.
@@ -1470,6 +1470,7 @@ import os
         working = true
         var results: [AssistantResult] = []
         var ends = false
+        var steps: [UndoStep] = []
         // Фраза и способ — этого ответа: пока идут долгие шаги, человек может сказать следующее.
         let said = journalSaid, source = journalSource
         for action in actions {
@@ -1481,8 +1482,8 @@ import os
             case .done(let result, let undo):
                 if let result {
                     outcome = result
-                    dataUndo = undo
-                    dataUndoEntry = undo == nil ? nil : entry
+                    if let undo { steps.append(.data(undo, entry: entry)) } else if result.undoable { steps.append(.studio) }
+                    undoSteps = steps
                 }
                 let text = [result?.title, result?.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
                 results.append(AssistantResult(name: action.name, ok: true, text: text))
@@ -1823,6 +1824,9 @@ import os
         case .removeItem(let name):
             guard let name, !name.isEmpty else { return "удалить выбранный предмет".tr }
             return String(format: "убрать «%@»".tr, name)
+        case .deleteRoom(let room):
+            guard let room, !room.isEmpty else { return "удалить текущую комнату".tr }
+            return String(format: "удалить комнату «%@»".tr, room)
         case .removeWall(let number):
             guard let number else { return "убрать выбранную стену с её дверями и окнами".tr }
             return String(format: "убрать стену %lld с её дверями и окнами".tr, number)
@@ -2092,7 +2096,9 @@ import os
             screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(details, 3900))
         } else {
             let helper = HelperCenter.shared
-            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(helper.screenDetails, 3900))
+            // На экранах сметы в описании — суммы: деньги в «Что видит» выключены — описание не уходит.
+            let details = AssistantMemory.shared.access.money ? helper.screenDetails : ""
+            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(details, 3900))
         }
         // Инструменты экрана, общие и студии (студию помощник откроет сам, если нужно), без повторов, не больше 90.
         var tools: [AssistantTool] = []
@@ -2281,6 +2287,12 @@ import os
             // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
             return inCall ? .done(nil) : .ended
         case .openStudio(let project, let mode):
+            // Назвали проект или комнату: такой нет — говорим, а не открываем пример как свой; студия открыта на другом — переходим.
+            if let project, !project.trimmingCharacters(in: .whitespaces).isEmpty, store?.floorPlans.isEmpty == false,
+               !(bus.studioMode != nil && AssistantScreenText.match(project, in: bus.studioRooms) != nil) {
+                guard matchingPlan(project) != nil else { return .failed(String(format: "Не нашёл проект «%@»".tr, project)) }
+                if bus.studioMode != nil { await clearModals() }
+            }
             usedStudio = true
             if bus.studioMode != nil {
                 if let mode { _ = await sendStudio(.mode(mode)) }
@@ -2314,7 +2326,7 @@ import os
             return .done(nil)
         case .openDemo:
             usedStudio = true
-            if bus.studioMode == nil {
+            if bus.studioMode == nil || !bus.studioIsDemo {
                 await clearModals()
                 bus.openStudio(demo: true)
                 guard await waitUntil(seconds: 8, { self.bus.studioMode != nil }) else { return .failed("Студия не открылась".tr) }
@@ -2392,8 +2404,10 @@ import os
 
     private func matchingPlan(_ project: String?) -> UUID? {
         guard let plans = store?.floorPlans, !plans.isEmpty else { return nil }
-        guard let project = project?.lowercased(), !project.isEmpty else { return plans.first?.id }
-        return plans.first { $0.name.lowercased().contains(project) }?.id
+        guard let project = project?.trimmingCharacters(in: .whitespaces), !project.isEmpty else { return plans.first?.id }
+        // Комната или квартира целиком, в любом падеже: «открой спальню», «открой дачу».
+        if let index = AssistantScreenText.match(project, in: plans.map { $0.name.tr }) { return plans[index].id }
+        return AssistantScreenText.match(project, in: plans.map { $0.apartmentName ?? "" }).map { plans[$0].id }
     }
 
     /// Открыть студию, если она закрыта, и дождаться, пока она опубликует режим.
@@ -2550,6 +2564,7 @@ import os
         working = true
         defer { working = false }
         var last: AssistantOutcome?
+        var made: [UndoStep] = []
         let said = journalSaid, source = journalSource
         for step in steps {
             let risk = AssistantRisk.of(step.command)
@@ -2565,8 +2580,8 @@ import os
                 if let result {
                     last = result
                     outcome = result
-                    dataUndo = undo
-                    dataUndoEntry = undo == nil ? nil : entry
+                    if let undo { made.append(.data(undo, entry: entry)) } else if result.undoable { made.append(.studio) }
+                    undoSteps = made
                 }
             case .failed(let message):
                 return (last, message, false)
@@ -2687,7 +2702,11 @@ import os
 
     /// Можно отменить последнее действие в студии.
     /// Можно отменить последнее действие помощника: трату, бюджет, задачу, запись журнала или шаг в студии.
-    var canUndo: Bool { outcome?.undoable == true && (dataUndo != nil || usedStudio && bus.studioMode != nil) }
+    var canUndo: Bool {
+        guard outcome != nil, let last = undoSteps.last else { return false }
+        if case .studio = last { return bus.studioMode != nil }
+        return true
+    }
 
     func undoLast() {
         Haptics.tap()
@@ -2719,10 +2738,30 @@ import os
     /// назад в студии. nil — возвращать нечего.
     /// said — «отмени» голосом или текстом; nil — кнопка «Отменить».
     private func revertLast(said: String?) async -> AssistantOutcome? {
-        if let undo = dataUndo {
-            dataUndo = nil
-            let entry = dataUndoEntry
-            dataUndoEntry = nil
+        let steps = undoSteps
+        undoSteps = []
+        // Просьба из нескольких дел: с последнего к первому. Шаги студии — пока она открыта.
+        if steps.count > 1 {
+            guard let store else { return nil }
+            var reverted = 0
+            for step in steps.reversed() {
+                switch step {
+                case .data(let undo, let entry):
+                    if undo.revert(entry: entry, store: store) { reverted += 1 }
+                case .studio:
+                    guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
+                    journal("studio.undo", .done(studio), said: said ?? "", source: said == nil ? (typing ? .text : .voice) : journalSource)
+                    reverted += 1
+                }
+            }
+            let ok = reverted == steps.count
+            let title = ok ? "" : (reverted == 0 ? "Это уже поменяли — возвращать нечего".tr
+                                   : String(format: "Вернулось не всё: %lld из %lld — остальное уже поменяли".tr, reverted, steps.count))
+            let result = AssistantOutcome(title: title, detail: nil, ok: ok, undoable: false)
+            outcome = result
+            return result
+        }
+        if case .data(let undo, let entry)? = steps.first {
             guard let store else { return nil }
             let ok = undo.revert(entry: entry, store: store)
             let result = AssistantOutcome(title: ok ? "" : "Это уже поменяли — возвращать нечего".tr, detail: nil, ok: ok, undoable: false)

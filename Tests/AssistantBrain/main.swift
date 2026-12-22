@@ -507,6 +507,12 @@ for other in ["запиши заметку голосом", "мужской го
     check(AssistantSpeech.voiceWish(other) == nil, "not voice wish: \(other)")
 }
 
+// Удаление комнаты — только после «да»; имя и «на ты» запоминаются сразу.
+check(AssistantRisk.of(.studio(.deleteRoom(room: "Спальня"))) == .deleteRoom("Спальня"), "delete room asks first")
+check(AssistantRisk.same([.deleteRoom("Спальня")], [.deleteRoom("спальня ")]), "delete room: same question")
+for said in ["Меня зовут Анна", "давай на ты", "My name is Ann", "我叫安娜"] { check(AssistantMemoryOffer.asked(said), "remember at once: \(said)") }
+for said in ["давай на выходных купим плитку", "положи плитку"] { check(!AssistantMemoryOffer.asked(said), "not at once: \(said)") }
+
 // После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
 for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",
             "I agree", "ok, I consent", "allow", "acepto", "doy mi consentimiento", "同意", "好的，我同意", "好了，我同意", "я не против",

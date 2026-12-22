@@ -2173,6 +2173,28 @@
         }
       }
     },
+    "%@ — когда исправят замечания.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — once the issues are fixed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — cuando se corrijan las observaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 问题修正后支付。"
+          }
+        }
+      }
+    },
     "%@ — когда исправят замечания. Напомним сами.": {
       "extractionState": "manual",
       "localizations": {
@@ -3193,6 +3215,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 帧彩色图像"
+          }
+        }
+      }
+    },
+    "%lld км": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld km"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld km"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 公里"
           }
         }
       }
@@ -30897,6 +30941,28 @@
         }
       }
     },
+    "Вернулось не всё: %lld из %lld — остальное уже поменяли": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not everything was undone: %lld of %lld — the rest had already been changed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se deshizo todo: %lld de %lld; el resto ya se había cambiado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能全部撤销：%lld / %lld——其余内容已被更改"
+          }
+        }
+      }
+    },
     "Вернуть": {
       "extractionState": "manual",
       "localizations": {
@@ -36132,6 +36198,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "您将加入他人的项目：可查看平面图、工程和照片，并与项目所有者共同管理。代码为 8 位字母和数字，由所有者在项目的“访问权限”中获取。"
+          }
+        }
+      }
+    },
+    "Войдёте в чужой объект: увидите план, работы и фото и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его даёт хозяин: «Работы» → «Команда» → «Совместный доступ».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ll join someone else’s project: see the plan and works and run it together with the owner. The code is 8 letters and digits; the owner finds it in “Labor” → “Team” → “Shared access”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrarás en el proyecto de otra persona: verás el plano y las obras y lo llevarás junto con el dueño. El código tiene 8 letras y cifras; el dueño lo encuentra en «Trabajos» → «Equipo» → «Acceso compartido»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您将加入他人的项目：查看平面图和施工，并与业主共同管理。代码为 8 位字母和数字，业主可在“施工”→“团队”→“共享访问”中找到。"
           }
         }
       }
@@ -51254,6 +51342,28 @@
         }
       }
     },
+    "График очищен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule cleared"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendario borrado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进度表已清空"
+          }
+        }
+      }
+    },
     "График платежей": {
       "extractionState": "manual",
       "localizations": {
@@ -51410,6 +51520,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "施工进度：%@"
+          }
+        }
+      }
+    },
+    "График собран заново из сметы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule rebuilt from the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendario rehecho a partir del presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进度表已根据估算重新生成"
           }
         }
       }
@@ -62335,6 +62467,28 @@
         }
       }
     },
+    "Добавлено в «%@» · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to “%@” · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido a «%@» · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加到“%@”· %@"
+          }
+        }
+      }
+    },
     "Добавлено в бюджет «Отделка»": {
       "extractionState": "manual",
       "localizations": {
@@ -69265,6 +69419,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "审核结论"
+          }
+        }
+      }
+    },
+    "ЗАМЕЧАНИЕ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ISSUE"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OBSERVACIÓN"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问题"
           }
         }
       }
@@ -82107,6 +82283,28 @@
         }
       }
     },
+    "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flatness was measured with the iPhone LiDAR (accuracy ±2 mm) with averaging; confirm disputed spots with a 2‑metre straightedge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La planeidad se midió con el LiDAR del iPhone (precisión ±2 mm) con promediado; confirme los puntos dudosos con una regla de 2 metros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平整度由 iPhone 激光雷达测量（精度 ±2 毫米）并取平均值；有争议处建议用 2 米靠尺确认。"
+          }
+        }
+      }
+    },
     "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом. Документ — техническое заключение собственника для предъявления замечаний.": {
       "extractionState": "manual",
       "localizations": {
@@ -83432,6 +83630,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "在电商平台搜索"
+          }
+        }
+      }
+    },
+    "Искать на этом фото ещё раз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search this photo again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar otra vez en esta foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这张照片上重新查找"
           }
         }
       }
@@ -96373,6 +96593,28 @@
         }
       }
     },
+    "Комнаты, работы, смета и бюджет объекта. Правки одного видят все участники, фото остаются у каждого в телефоне.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project’s rooms, works, estimate and budget. Everyone sees each other’s edits; photos stay on each person’s phone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitaciones, obras, presupuesto y gastos del proyecto. Todos ven los cambios de los demás; las fotos quedan en el teléfono de cada uno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目的房间、施工、估算和预算。所有成员都能看到彼此的修改，照片保留在各自手机上。"
+          }
+        }
+      }
+    },
     "Комнаты, стены и их размеры": {
       "extractionState": "manual",
       "localizations": {
@@ -107231,6 +107473,28 @@
         }
       }
     },
+    "Макет дома ещё не готов — откройте чуть позже.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house model isn’t ready yet — open it a bit later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo de la casa aún no está listo: ábrelo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋模型尚未完成——请稍后再打开。"
+          }
+        }
+      }
+    },
     "Макет дома снаружи": {
       "extractionState": "manual",
       "localizations": {
@@ -108739,6 +109003,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有师傅"
+          }
+        }
+      }
+    },
+    "Мастеру файлы уйдут без цен и бюджета. Нужны с ценами — выберите ниже «Себе и другим».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files go to the contractor without prices or the budget. Need prices? Choose “Save or share” below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos van al profesional sin precios ni presupuesto. ¿Con precios? Elige «Guardar o compartir» abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发给师傅的文件不含价格和预算。需要价格，请在下方选择“保存或分享”。"
           }
         }
       }
@@ -125056,6 +125342,28 @@
         }
       }
     },
+    "Не нашёл проект «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find the project “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontré el proyecto «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到项目“%@”"
+          }
+        }
+      }
+    },
     "Не нашёл такой калькулятор": {
       "extractionState": "manual",
       "localizations": {
@@ -128126,6 +128434,28 @@
         }
       }
     },
+    "Не удалось сохранить акт. Проверьте, есть ли место на iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the report. Check that your iPhone has free space."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el acta. Comprueba si hay espacio en el iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存报告。请检查 iPhone 是否有可用空间。"
+          }
+        }
+      }
+    },
     "Не удалось сохранить изменения на устройстве.": {
       "extractionState": "manual",
       "localizations": {
@@ -129944,6 +130274,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法访问相机——没有相机无法进行绕房扫描。请在 iPhone 设置中允许本应用使用相机。"
+          }
+        }
+      }
+    },
+    "Нет доступа к камере — включите его в Настройках iPhone и вернитесь сюда.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera access — turn it on in iPhone Settings and come back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin acceso a la cámara: actívalo en Ajustes del iPhone y vuelve aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有相机权限——请在 iPhone 设置中开启后返回。"
           }
         }
       }
@@ -133046,6 +133398,28 @@
         }
       }
     },
+    "Норма (справочно): %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard (for reference): %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Norma (referencia): %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规范（供参考）：%@"
+          }
+        }
+      }
+    },
     "Нормы": {
       "extractionState": "manual",
       "localizations": {
@@ -135173,6 +135547,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "激光雷达测量"
+          }
+        }
+      }
+    },
+    "Обмер не открылся": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan didn’t open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo no se abrió"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描未打开"
+          }
+        }
+      }
+    },
+    "Обмер хранится на сервере, а связи нет. Проверьте интернет и нажмите ещё раз.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan is stored on the server and there’s no connection. Check the internet and tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo está en el servidor y no hay conexión. Comprueba internet y toca otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描保存在服务器上，但当前没有网络。请检查网络后再点一次。"
           }
         }
       }
@@ -148004,6 +148422,28 @@
         }
       }
     },
+    "Открыть объект «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open project “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el proyecto «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开项目“%@”"
+          }
+        }
+      }
+    },
     "Открыть объект по коду": {
       "extractionState": "manual",
       "localizations": {
@@ -153851,6 +154291,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传时数据包损坏——正在重新发送…"
+          }
+        }
+      }
+    },
+    "Пакеты не загрузились: нет связи или App Store не ответил.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packs didn’t load: no connection, or the App Store didn’t respond."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los paquetes no se cargaron: no hay conexión o App Store no respondió."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套餐未加载：没有网络或 App Store 未响应。"
           }
         }
       }
@@ -163079,6 +163541,28 @@
         }
       }
     },
+    "По замерам: %lld %% проверок в норме · объектов: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By measurements: %lld%% of checks within tolerance · projects: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Según mediciones: %lld %% de comprobaciones en norma · proyectos: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按测量：%lld%% 的检查合格 · 项目：%lld"
+          }
+        }
+      }
+    },
     "По каждому помещению: виды отделки полов, стен, потолков и площади.": {
       "localizations": {
         "en": {
@@ -166402,6 +166886,28 @@
         }
       }
     },
+    "Подписанный акт не меняется. Нужно исправить — удалите его («Ещё») и соберите заново.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A signed report can’t be changed. To correct it, delete it (“More”) and create it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un acta firmada no se modifica. Para corregirla, elimínala («Más») y créala de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已签署的验收单不能更改。如需更正，请将其删除（“更多”）后重新创建。"
+          }
+        }
+      }
+    },
     "Подписано обоими — не забудьте отметить оплату этапа в «Деньгах»": {
       "extractionState": "manual",
       "localizations": {
@@ -166512,6 +167018,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "相机画面上的标签可点按：点按即可确认、移除或更正。"
+          }
+        }
+      }
+    },
+    "Подписи хранятся в объекте: на этом iPhone и, если включён совместный доступ, у его участников.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signatures are stored in the project: on this iPhone and, if sharing is on, with its members."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las firmas se guardan en el proyecto: en este iPhone y, si el acceso compartido está activado, con sus participantes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名保存在项目中：在此 iPhone 上；若已开启共享，成员也可见。"
           }
         }
       }
@@ -167112,6 +167640,28 @@
         }
       }
     },
+    "Подрядчик выбран: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractor chosen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contratista elegido: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选承包商：%@"
+          }
+        }
+      }
+    },
     "Подрядчик по тендеру «%@»": {
       "extractionState": "manual",
       "localizations": {
@@ -167154,6 +167704,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "承包商会收到工程量和城市——不含市场价，以便对方自行报价。"
+          }
+        }
+      }
+    },
+    "Подрядчик: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractor: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contratista: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包商：%@"
+          }
+        }
+      }
+    },
+    "Подрядчики": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractors"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contratistas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包商"
           }
         }
       }
@@ -170693,6 +171287,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "地板：橡木人字拼"
+          }
+        }
+      }
+    },
+    "Пол — светлый дуб": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floor — light oak"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suelo: roble claro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地面——浅色橡木"
           }
         }
       }
@@ -177193,6 +177809,28 @@
         }
       }
     },
+    "Предложений: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bids: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ofertas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报价：%lld"
+          }
+        }
+      }
+    },
     "Предложения": {
       "extractionState": "manual",
       "localizations": {
@@ -177509,6 +178147,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "物品、饰面、工具…"
+          }
+        }
+      }
+    },
+    "Представитель подрядчика или застройщика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractor’s or developer’s representative"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Representante del contratista o promotor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包商或开发商代表"
           }
         }
       }
@@ -178488,6 +179148,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "附件：操作 %@ · −%lld 积分（“%@”），版本 %@"
+          }
+        }
+      }
+    },
+    "Приложить к оплате": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach to payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjuntar al pago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附到付款"
           }
         }
       }
@@ -181743,6 +182425,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查 %lld 项，无问题"
+          }
+        }
+      }
+    },
+    "Проверок: %lld. Замечаний: %lld. В норме: %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks: %lld. Issues: %lld. Within tolerance: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobaciones: %lld. Observaciones: %lld. Dentro de norma: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查：%lld。问题：%lld。符合规范：%lld。"
           }
         }
       }
@@ -186214,6 +186918,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查项：%lld · 合格：%lld"
+          }
+        }
+      }
+    },
+    "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP and GOST clauses are given for reference: the binding requirements are those in the contract and design documents — check the current edition. This document is the owner’s technical statement for raising issues."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos de SP y GOST son de referencia: son obligatorios los requisitos del contrato y del proyecto; verifique la edición vigente. El documento es la declaración técnica del propietario para presentar observaciones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SP 和 GOST 条款仅供参考：以合同和设计文件中的要求为准——请核对规范版本。本文件是业主用于提出问题的技术说明。"
           }
         }
       }
@@ -197214,6 +197940,28 @@
         }
       }
     },
+    "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual measurements were taken with a straightedge, level or feeler gauge, as stated in each item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las mediciones manuales se hicieron con regla, nivel o galga, como se indica en cada punto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动测量使用靠尺、水平仪或塞尺，具体见各条目。"
+          }
+        }
+      }
+    },
     "Рынок · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -197324,6 +198072,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "市场价格"
+          }
+        }
+      }
+    },
+    "Рыночные цены %@ от %@. Позиций с рынком: %lld из %lld. Медиана предложений магазинов, маркетплейсов и мастеров, завышенные, заниженные и фейковые объявления отсечены. Позиции без рыночных данных отмечены «ориентир».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Market prices %@ as of %@. Items with market data: %lld of %lld. Median of offers from stores, marketplaces and tradespeople; overpriced, underpriced and fake listings are removed. Items without market data are marked as a guide price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de mercado %@ a fecha de %@. Partidas con datos de mercado: %lld de %lld. Mediana de ofertas de tiendas, marketplaces y profesionales; se descartan anuncios inflados, demasiado baratos y falsos. Las partidas sin datos de mercado se marcan como orientativas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市场价格%@，日期 %@。有市场数据的项目：%lld / %lld。取商店、电商平台和师傅报价的中位数，已剔除过高、过低和虚假报价。没有市场数据的项目标为参考价。"
           }
         }
       }
@@ -217164,6 +217934,28 @@
         }
       }
     },
+    "Собственник": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Propietario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "业主"
+          }
+        }
+      }
+    },
     "Собственник: ____________________        Представитель подрядчика / застройщика: ____________________": {
       "extractionState": "manual",
       "localizations": {
@@ -218510,6 +219302,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存"
+          }
+        }
+      }
+    },
+    "Сохранено в «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到“%@”"
           }
         }
       }
@@ -231982,6 +232796,28 @@
         }
       }
     },
+    "Тендер — по объекту «%@», а открыт другой. Проверки приёмки считаются в объекте тендера.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tender belongs to the project “%@”, but another one is open. Inspection checks are counted in the tender’s project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta licitación es del proyecto «%@», pero está abierto otro. Las comprobaciones se cuentan en el proyecto de la licitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该招标属于项目“%@”，但当前打开的是另一个项目。验收检查计入招标所属项目。"
+          }
+        }
+      }
+    },
     "Тендер — это ссылка на вашу смету для 3–5 бригад. Каждая впишет цену по строкам, а приложение сравнит и подскажет, кто честнее.": {
       "extractionState": "manual",
       "localizations": {
@@ -232070,6 +232906,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无招标。可从估算发起：房屋数字孪生的“工程量清单”、“按文件估算”或“房屋估算”→“收集承包商报价”。"
+          }
+        }
+      }
+    },
+    "Тендеры не загрузились: нет связи с сервером. Потяните экран вниз, чтобы повторить.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tenders didn’t load: no connection to the server. Pull down to try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las licitaciones no se cargaron: no hay conexión con el servidor. Desliza hacia abajo para reintentar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "招标未加载：无法连接服务器。下拉屏幕重试。"
           }
         }
       }
@@ -236448,6 +237306,28 @@
         }
       }
     },
+    "Требуется устранить замечания № %@ до подписания акта приёма‑передачи или оплаты этапа.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues No. %@ must be fixed before the handover report is signed or the stage is paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las observaciones n.º %@ deben corregirse antes de firmar el acta de entrega o pagar la etapa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在签署交接单或支付该阶段款项之前，必须整改问题 %@。"
+          }
+        }
+      }
+    },
     "Трековый светильник": {
       "extractionState": "manual",
       "localizations": {
@@ -239330,6 +240210,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone 设置中通知已关闭——去开启"
+          }
+        }
+      }
+    },
+    "Уведомления о доставках выключены: Профиль → Уведомления": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery notifications are off: Profile → Notifications"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los avisos de entregas están desactivados: Perfil → Notificaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送货通知已关闭：个人资料 → 通知"
           }
         }
       }
@@ -244230,6 +245132,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "安装坐便器"
+          }
+        }
+      }
+    },
+    "Устранить: %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix: %@ (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corregir: %@ (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整改：%@（%@）"
           }
         }
       }
@@ -254238,6 +255162,50 @@
         }
       }
     },
+    "Чек к оплате этапа: сумма уже в «Потрачено», второй раз не запишем.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt for a stage payment: the amount is already counted as spent and won’t be added twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibo del pago de la etapa: el importe ya consta como gastado y no se sumará dos veces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阶段付款的收据：金额已计入支出，不会重复记录。"
+          }
+        }
+      }
+    },
+    "Чек приложен к оплате": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt attached to the payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibo adjuntado al pago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收据已附到付款"
+          }
+        }
+      }
+    },
     "Чек с QR": {
       "extractionState": "manual",
       "localizations": {
@@ -254416,6 +255384,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫小票二维码——记入支出"
+          }
+        }
+      }
+    },
+    "Чеков пока нет. Выберите выше, какой у вас чек. Данные чека хранятся в объекте, а фото — только на этом iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No receipts yet. Choose your receipt type above. Receipt details are stored in the project; the photo stays only on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay recibos. Elige arriba qué recibo tienes. Los datos se guardan en el proyecto; la foto, solo en este iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有收据。请在上方选择收据类型。收据数据保存在项目中，照片仅保存在此 iPhone 上。"
           }
         }
       }
@@ -264933,6 +265923,28 @@
         }
       }
     },
+    "Это чек возврата: деньги вернулись. Уменьшите сумму статьи в «Статьи и траты»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a refund receipt: the money came back. Reduce the amount of the budget item instead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es un recibo de devolución: el dinero volvió. Reduce el importe de la partida del presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是退款收据：钱已退回。请减少相应预算项目的金额"
+          }
+        }
+      }
+    },
     "Это я пока не умею": {
       "extractionState": "manual",
       "localizations": {
@@ -264975,6 +265987,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "约等于 %lld 张效果图。"
+          }
+        }
+      }
+    },
+    "Этого обмера на сервере больше нет. Убрать его из объекта — долгое нажатие.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This scan is no longer on the server. To remove it from the project, touch and hold."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este escaneo ya no está en el servidor. Para quitarlo del proyecto, mantén pulsado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器上已没有该扫描。长按可将其从项目中移除。"
           }
         }
       }
@@ -265159,6 +266193,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "此类型应用到所有窗户"
+          }
+        }
+      }
+    },
+    "Этот чек уже записан в объекте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This receipt is already in the project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este recibo ya está en el proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该收据已记录在项目中"
           }
         }
       }
@@ -266680,6 +267736,28 @@
         }
       }
     },
+    "без цены: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no price: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin precio: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无价格：%lld"
+          }
+        }
+      }
+    },
     "без швов": {
       "extractionState": "manual",
       "localizations": {
@@ -267891,6 +268969,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "其中：柱子和壁柱"
+          }
+        }
+      }
+    },
+    "в таблице только цены и бюджет, а мастеру и «без цен» их не отправляем. Выберите «Смета PDF»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the table contains only prices and the budget, which aren’t sent to contractors or in “no prices” mode. Choose the PDF estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la tabla solo tiene precios y presupuesto, que no se envían al profesional ni en modo «sin precios». Elige el presupuesto en PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格只包含价格和预算，不会发给师傅，也不会在“无价格”模式下发送。请选择 PDF 估算"
           }
         }
       }
@@ -270835,6 +271935,28 @@
         }
       }
     },
+    "гарантия %lld мес.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld‑month warranty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "garantía de %lld meses"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保修 %lld 个月"
+          }
+        }
+      }
+    },
     "гардероб": {
       "extractionState": "manual",
       "localizations": {
@@ -272485,6 +273607,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "适用于 iPhone（USDZ）和 3D 软件（GLB）"
+          }
+        }
+      }
+    },
+    "для города %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（%@）"
           }
         }
       }
@@ -275812,6 +276956,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "伊尔库茨克"
+          }
+        }
+      }
+    },
+    "исправить: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fix: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "corregir: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整改：%@"
           }
         }
       }
@@ -283394,6 +284560,28 @@
         }
       }
     },
+    "ниже рынка на %lld %%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%% below market"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% bajo el mercado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低于市场 %lld%%"
+          }
+        }
+      }
+    },
     "нижний новгород": {
       "extractionState": "manual",
       "localizations": {
@@ -285261,6 +286449,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "起 "
+          }
+        }
+      }
+    },
+    "от %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 起"
           }
         }
       }
@@ -288275,6 +289485,28 @@
         }
       }
     },
+    "по ближайшему городу %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the nearest city, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para la ciudad más cercana, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（最近的城市 %@）"
+          }
+        }
+      }
+    },
     "по всей площади": {
       "extractionState": "manual",
       "localizations": {
@@ -288895,6 +290127,28 @@
         }
       }
     },
+    "по региону %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the %@ region"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "para la región de %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（%@ 地区）"
+          }
+        }
+      }
+    },
     "по рулетке": {
       "extractionState": "manual",
       "localizations": {
@@ -289396,6 +290650,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "按检查清单或扫描——不合格项将成为问题"
+          }
+        }
+      }
+    },
+    "по чек‑листу или сканом; что не так — запишите новым замечанием": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by checklist or scan; if something’s wrong, record it as a new issue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con lista de verificación o escaneo; lo que esté mal, anótalo como nueva observación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按检查清单或扫描；如有不合格，请记录为新问题"
           }
         }
       }
@@ -294194,6 +295470,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "市场价 %@/单位"
+          }
+        }
+      }
+    },
+    "рынок +%lld %%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "market +%lld%%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mercado +%lld %%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高于市场 %lld%%"
           }
         }
       }
@@ -301132,6 +302430,50 @@
         }
       }
     },
+    "удалить комнату «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delete the room “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eliminar la habitación «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除房间“%@”"
+          }
+        }
+      }
+    },
+    "удалить текущую комнату": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delete the current room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eliminar la habitación actual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除当前房间"
+          }
+        }
+      }
+    },
     "уже есть в закупке": {
       "extractionState": "manual",
       "localizations": {
@@ -302829,6 +304171,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格——启动前显示"
+          }
+        }
+      }
+    },
+    "цена — перед съёмкой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price shown before filming"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precio antes de grabar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄前显示价格"
           }
         }
       }

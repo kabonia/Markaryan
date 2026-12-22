@@ -2491,7 +2491,7 @@ extension FurnitureEditorView {
             return AssistantScreenText.done(String(format: "Сдвинуто: %@".tr, name),
                                             detail: String(format: "до стены %@ м".tr, PlanEditor.meters(ProStudioController.wallGap(moved, plan: plan))))
         case "furniture.rotate":
-            let degrees = action.number("degrees") ?? 90
+            let degrees = (action.number("degrees") ?? 90).truncatingRemainder(dividingBy: 360)
             guard degrees.isFinite, abs(degrees) >= 0.5 else { return AssistantScreenText.failed("На сколько повернуть?".tr) }
             let quarter = abs(degrees.truncatingRemainder(dividingBy: 90)) < 0.5
             change {
