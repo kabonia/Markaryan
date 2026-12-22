@@ -24,7 +24,7 @@ func item(_ name: String, _ kind: String, _ x: Double, _ y: Double, _ w: Double,
     DesignFurniture(name: name, kind: kind, x: x, y: y, width: w, depth: d, rotation: rotation)
 }
 func concept(_ furniture: [DesignFurniture], _ kind: RoomKind) -> DesignProposal {
-    var proposal = (try? JSONDecoder().decode(DesignProposal.self, from: Data("{}".utf8)))!
+    var proposal = DesignProposal()
     proposal.furniture = furniture
     proposal.roomKind = kind.rawValue
     proposal.layoutVersion = 2

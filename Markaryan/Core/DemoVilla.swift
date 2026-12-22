@@ -541,8 +541,7 @@ enum DemoVilla {
     }
 
     private static func proposal(_ spec: RoomSpec, index: Int) -> DesignProposal {
-        // У концепции нет поэлементного init: читаем пустую и заполняем поля.
-        var proposal = (try? JSONDecoder().decode(DesignProposal.self, from: Data("{}".utf8)))!
+        var proposal = DesignProposal()
         proposal.id = uuid(2, index, 0)
         proposal.createdAt = createdAt.addingTimeInterval(Double(index))
         proposal.title = spec.name

@@ -349,6 +349,28 @@ struct DesignProposal: Codable, Identifiable {
         case id, createdAt, title, style, summary, roomPurpose, zones, furniture, palette, materials, lighting, tips, budgetMin, budgetMax, renderPrompt, renderPromptEnglish, floor, walls, ceiling, roomKind, layoutVersion, layoutNotes, presentation, editedAt, designModel, skirting
     }
 
+    /// Пустая концепция — её заполняют примеры и проверки. Новое обязательное поле без значения здесь не соберётся
+    /// (а не уронит пример при запуске).
+    init() {
+        title = "Концепция"
+        style = ""
+        summary = ""
+        roomPurpose = ""
+        zones = []
+        furniture = []
+        palette = []
+        materials = []
+        lighting = ""
+        tips = []
+        budgetMin = 0
+        budgetMax = 0
+        renderPrompt = ""
+        renderPromptEnglish = ""
+        floor = DesignFinish()
+        walls = DesignFinish()
+        ceiling = DesignFinish()
+    }
+
     init(from decoder: Decoder) throws {
         // Lenient decoding: the AI may omit optional parts; the plan still renders.
         let c = try decoder.container(keyedBy: CodingKeys.self)
