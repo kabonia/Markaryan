@@ -315,6 +315,8 @@ export function pricingTable() {
     vision: typical('vision', primary, { chars: 4_000, images: 1 }),
     chat: typical('chat', primary, { chars: 6_000, images: 0 }),
     priceEstimate25: pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(25)),
+    // «До N» по числу позиций: место в списке — сколько позиций (0…40, больше за запрос не ищем).
+    priceEstimateBy: Array.from({ length: 41 }, (_, n) => (n ? pricing.creditsForUsd('priceEstimate', pricing.priceSearchUsd(n)) : 0)),
     // Смета по документам — по числу позиций, а не по листам: «от» (короткий перечень на 10 позиций) и оценка перед
     // запуском (POST /v1/ai/smeta {quote: true}) — приложение показывает позиции и цену до списания.
     smetaFrom: pricing.creditsForUsd('smeta', pricing.smetaUsd({ textChunks: 1, textPositions: 10 })), smetaQuote: true,
@@ -393,9 +395,10 @@ function answering(model, { helper = false } = {}) {
 // Daily limits + credits (when billing is on): credits are taken before the AI runs; when it fails they come back
 // minus what the AI already spent. Returns billing.chargeCall: {credits, free, budgetUsd, extraCredits}.
 // `ref` — ссылка на результат для «Истории кредитов» (ключ задачи приложения, номер задания).
-function consume(kind, installId, ip, units, billingKind, attested = false, ref = undefined) {
+// `live` — ответ отдаётся в этом же запросе: прерванное перезапуском сервера списание вернётся при запуске.
+function consume(kind, installId, ip, units, billingKind, attested = false, ref = undefined, { live = false } = {}) {
   const bk = billingKind ?? kind;
-  const paid = billing.chargeCall(installId, bk, units, ip, { attested, ref });
+  const paid = billing.chargeCall(installId, bk, units, ip, { attested, ref, live });
   // Оплачено кредитами или пакетом — без дневных лимитов (сколько хочет, столько и делает; каждый вызов не дороже
   // своей цены). Дневные лимиты — только на бесплатное: квота дня, бесплатные функции, оплата выключена.
   const free = !(paid.credits > 0 || paid.pack);
@@ -422,7 +425,9 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
  */
 // Повтор платного запроса с тем же ключом (приложение переспросило после обрыва связи или таймаута): тот же ответ
 // без второго списания; идёт — ждём его. Хранится 30 минут, не больше 1000 ответов.
-const PAID_KEEP_MS = 30 * 60_000;
+const PAID_KEEP_MS = billing.REPEAT_MS;
+/** Запуск сервера: ответы, отданные раньше, в памяти не сохранились (billing.claimRepeat). */
+const STARTED_AT = Date.now();
 /** Вторые круги помощника, уже выданные бесплатно (ключ первого круга) — по одному на фразу. */
 const assistantFollowUps = new Set();
 const paidAnswers = new Map();
@@ -447,7 +452,9 @@ async function paidCall(call, fn) {
 }
 async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref, receipt }, fn) {
   const bk = billingKind ?? kind;
-  const paid = consume(kind, installId, ip, units, bk, attested, ref);
+  const again = billing.claimRepeat(installId, bk, ref, STARTED_AT);
+  if (again) return repeatCall({ bk, installId, units, ref, receipt }, again, fn);
+  const paid = consume(kind, installId, ip, units, bk, attested, ref, { live: true });
   const track = {};
   // Человек никогда не платит больше показанной цены: доплата по факту — только до потолка, показанного на экране
   // («не больше M», units.cap); без потолка — ничего сверх списанного. Перерасход ИИ — наш расход, он пишется
@@ -471,6 +478,20 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
     markRefunded(error, paid);
     throw error;
+  }
+}
+/** Оплаченный ответ не пережил перезапуск сервера: выполнить ещё раз без списания, расход — за счёт сервера. */
+async function repeatCall({ bk, installId, units, ref, receipt }, { budgetUsd, undo }, fn) {
+  const held = billing.holdFree(installId, bk, budgetUsd);
+  try {
+    const result = await metered(bk, 0, fn, { budgetUsd, installId, free: true, units, ref, paidBy: 'repeat' });
+    if (receipt) Object.assign(receipt, { charged: 0 });
+    return result;
+  } catch (error) {
+    undo();
+    throw error;
+  } finally {
+    if (held) billing.release(installId, { op: held });
   }
 }
 /** Человеку ушёл общий текст — подробность (провайдер, код) остаётся в журнале сервера. */
@@ -913,23 +934,29 @@ async function handle(req, res) {
     const units = sized(req, billingKind, { ...answering(undefined, { helper }), ...textSize(params.system, messages), maxTokens: params.maxTokens });
     if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, units, attested, ref: body.requestKey }, () => ai.chat(params)) });
     // Server‑sent events: data: {"delta":"…"} … data: {"done":true}
-    const paid = consume(kind, installId, ip, units, billingKind, attested, body.requestKey);
-    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000);
-    let started = false;
-    const track = {};
+    // Списание, сверка и возврат — как у обычного ответа (paidCall): не дороже показанной цены, обрыв — возврат за вычетом
+    // потраченного ИИ, повтор с тем же ключом — тот же ответ. Поток открывается после списания: отказ (402) — обычный JSON.
+    let open = false, started = false;
+    const write = (event) => {
+      if (!open) { open = true; res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.flushHeaders(); }
+      if (event) res.write(event);
+    };
+    const heartbeat = setInterval(() => write(': ping\n\n'), 15_000);
     try {
-      await metered(billingKind, paid.credits, () => ai.chat({ ...params, onDelta: (delta) => { started = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); } }),
-        { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !started && !(paid.credits > 0)), track, units, op: paid.op, paidBy: paidByOf(paid) });
-      billing.settle(installId, billingKind, units, track.usd, paid.extraCredits, { ...paid, unmetered: track.unmetered });
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      const text = await paidCall({ kind, billingKind, installId, ip, units, attested, ref: body.requestKey }, () => {
+        write();
+        return ai.chat({ ...params, onDelta: (delta) => { started = true; write(`data: ${JSON.stringify({ delta })}\n\n`); } });
+      });
+      // Готовый ответ по ключу (или модель без потока) — одним куском.
+      if (!started && text) write(`data: ${JSON.stringify({ delta: text })}\n\n`);
+      write(`data: ${JSON.stringify({ done: true })}\n\n`);
     } catch (error) {
-      if (!started) { refund(kind, installId, ip, paid.credits, error?.costUsd || 0, billingKind, paid); markRefunded(error, paid); }
+      if (!open) throw error;
       logHidden(error);
       res.write(`data: ${JSON.stringify(errorBody(error))}\n\n`);
     } finally {
       clearInterval(heartbeat);
-      res.end();
+      if (open) res.end();
     }
     return;
   }
@@ -993,8 +1020,9 @@ async function handle(req, res) {
     try {
       // Новая фраза за кредиты — платный расход (защита от перерасхода видит и озвучку); из квоты дня и сбой (возврат
       // целиком) — бесплатный.
-      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey); } }),
+      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey, { live: true }); } }),
         { installId, free: (ok) => !ok || !(paid?.credits > 0), paidBy: () => paidByOf(paid) });
+      if (paid) billing.finish(installId, 'tts', paid);
       return sendAudio(res, result);
     } catch (error) {
       if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
@@ -1361,6 +1389,8 @@ const server = http.createServer((req, res) => {
 // ЮKassa autopay of plans: checked every hour.
 // Очередь CAD после перезапуска, возврат кредитов при сбое обработчика, уборка старых заданий.
 cad.start({ refund });
+// Вызовы ИИ, прерванные перезапуском: вернуть списанное — до приёма запросов.
+try { const n = billing.recoverInterrupted(); if (n) console.log(`[billing] после перезапуска: возвращено незавершённых списаний — ${n}`); } catch (error) { console.error('[billing] recover', error.message); }
 setInterval(() => payments.renewPlans().catch((error) => console.warn('[pay]', error.message)), 3_600_000).unref();
 server.requestTimeout = 300_000;
 server.headersTimeout = 60_000;

@@ -141,7 +141,19 @@ const APPLE_ROOT_G3_SHA256 = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C
 const bundleIds = () => String(process.env.APPLE_BUNDLE_ID || 'com.sochiart.markaryan').split(',').map((s) => s.trim()).filter(Boolean);
 const ourBundle = (id) => bundleIds().includes(String(id || ''));
 
-/** Verifies a JWS signed by the App Store: the chain up to Apple Root CA G3 and the ES256 signature. Returns the payload. */
+// Назначение сертификатов App Store (расширения Apple): лист подписывает покупки, промежуточный — Apple WWDR.
+const APPLE_LEAF_OID = Buffer.from('060a2a864886f7636406' + '0b01', 'hex');        // 1.2.840.113635.100.6.11.1
+const APPLE_INTERMEDIATE_OID = Buffer.from('060a2a864886f7636406' + '0201', 'hex'); // 1.2.840.113635.100.6.2.1
+/** Есть ли у сертификата расширение с этим OID: за OID сразу идёт значение (0x04) или признак critical (0x01 0x01 0xff). */
+function hasExtension(cert, oid) {
+  for (let at = cert.raw.indexOf(oid); at >= 0; at = cert.raw.indexOf(oid, at + 1)) {
+    const next = at + oid.length;
+    if (cert.raw[next] === 0x04 || (cert.raw[next] === 0x01 && cert.raw[next + 1] === 0x01 && cert.raw[next + 3] === 0x04)) return true;
+  }
+  return false;
+}
+
+/** Verifies a JWS signed by the App Store: the chain up to Apple Root CA G3, the certificate purposes and the ES256 signature. Returns the payload. */
 export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } = {}) {
   const parts = String(jws || '').split('.');
   if (parts.length !== 3) throw new ApiError(400, 'Неверная покупка.');
@@ -152,7 +164,8 @@ export function verifyAppleJWS(jws, { rootFingerprint = APPLE_ROOT_G3_SHA256 } =
   const now = Date.now();
   const valid = (c) => Date.parse(c.validFrom) <= now && now <= Date.parse(c.validTo);
   if (root.fingerprint256 !== rootFingerprint || !chain.every(valid)
-    || !leaf.verify(intermediate.publicKey) || !intermediate.verify(root.publicKey)) throw new ApiError(400, 'Подпись покупки не от Apple.');
+    || !leaf.verify(intermediate.publicKey) || !intermediate.verify(root.publicKey)
+    || !intermediate.ca || leaf.ca || !hasExtension(leaf, APPLE_LEAF_OID) || !hasExtension(intermediate, APPLE_INTERMEDIATE_OID)) throw new ApiError(400, 'Подпись покупки не от Apple.');
   const ok = crypto.verify('sha256', Buffer.from(`${parts[0]}.${parts[1]}`), { key: leaf.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(parts[2], 'base64url'));
   if (!ok) throw new ApiError(400, 'Подпись покупки не сходится.');
   return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));

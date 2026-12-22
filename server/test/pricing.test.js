@@ -175,6 +175,10 @@ test('сервер: новая сборка видит таблицу цен п�
   const frames = Object.values(fresh.pricing.frames);
   assert.ok(frames.length > 0 && frames.every((f) => f['4K'] >= f['2K']));
   assert.ok(fresh.pricing.priceEstimate25 > 0 && fresh.pricing.vision > 0);
+  const by = fresh.pricing.priceEstimateBy;
+  assert.equal(by.length, 41, 'price for 0…40 positions');
+  assert.equal(by[25], fresh.pricing.priceEstimate25);
+  assert.ok(by[40] > by[25] && by.every((x, n) => n === 0 || x >= by[n - 1]));
   const old = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: headers('Markaryan/129 CFNetwork/3860.700.2 Darwin/25.6.0') })).json();
   assert.equal(old.pricing, undefined);
   assert.equal(old.prices.imageEdit, billing.PRICES.imageEdit);
