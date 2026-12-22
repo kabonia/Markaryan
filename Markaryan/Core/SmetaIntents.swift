@@ -242,6 +242,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         var at = Date()
     }
     private var held: Held?
+    /// Просьба ждёт «да» на кредит за ответ (бесплатные вопросы кончились): после «да» — отвечаем на неё.
+    private var heldPay: (said: String, price: Int, at: Date)?
     /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СтройПлан 3D» → «отмени»).
     private var lastUndo: AssistantDataUndo?
     /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал.
@@ -263,6 +265,22 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
             remember(said, words)
             return .answer(words)
+        }
+        // Ответ на «дальше 1 кредит за ответ, продолжить?»: «да» — отвечаем на ту просьбу, «нет» — ничего не тратим.
+        if let waiting = heldPay {
+            heldPay = nil
+            if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                switch AssistantConfirm.answer(said) {
+                case .yes:
+                    NikaPay.shared.agree(waiting.price)
+                    return await handle(waiting.said)
+                case .no:
+                    NikaPay.shared.decline()
+                    return .answer(NikaPayText.declined)
+                case .other:
+                    break
+                }
+            }
         }
         // Ответ на «записать трату …?»: «да» — записываем, «нет» — ничего не трогаем; другая фраза — новая просьба.
         if let waiting = held {
@@ -289,7 +307,12 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let reply: AssistantReply
         let started = Date()
         do {
-            reply = try await AssistantClient.ask(request)
+            reply = try await AssistantClient.ask(request, pay: .agreedOnly)
+        } catch let need as NikaPayNeeded {
+            // Бесплатные вопросы кончились: окна у Siri нет — спрашиваем голосом. Недавно отказались — не переспрашиваем.
+            guard !NikaPay.shared.declinedRecently else { return .answer(NikaPayText.declined) }
+            heldPay = (said, need.price, Date())
+            return .question(NikaPayText.spoken(price: need.price))
         } catch {
             // Согласие отозвали, пока Siri спрашивала. Окна не было (приложение не на экране) — спросим в приложении;
             // человек сам нажал «Не сейчас» — так и ответить.

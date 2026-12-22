@@ -233,12 +233,12 @@ struct HelperMessage: Identifiable {
                 if let plan = me.plan { parts.append("тариф «\(plan.id)» до \(plan.until.prefix(10))") } else { parts.append("подписки нет") }
                 let packs = (me.packs ?? [:]).filter { $0.value > 0 }.map { "\($0.key)×\($0.value)" }.sorted()
                 if !packs.isEmpty { parts.append("пакеты функций: " + packs.joined(separator: ", ")) }
-                if let free = me.helperFreePerDay { parts.append("вопросов помощнику бесплатно в день: \(free)") }
-                var seen = Set<String>()
-                let prices: [String] = BillingView.functions.compactMap { function in
-                    guard let credits = billing.credits(for: function.key), seen.insert(function.title).inserted else { return nil }
-                    return "\(function.title) — \(credits)"
+                if let q = me.questions {
+                    parts.append("вопросы тебе и голосовому помощнику (одна квота): \(q.free) в день бесплатно, сегодня осталось \(q.left), дальше "
+                                 + "\(CreditsText.count(q.price)) за ответ и только с согласия человека; голос ответа отдельно не считается")
                 }
+                // Те же слова и цены, что видит человек (AIWork, AIPrices).
+                let prices = AIWork.priceList.filter { $0 != .question }.map { "\($0.title) — \(billing.price($0).text)" }
                 if !prices.isEmpty {
                     let note = billing.sizeBased ? " (оценка для обычной задачи; итог по факту, разница возвращается сама)" : ""
                     parts.append("цены функций в кредитах\(note): " + prices.joined(separator: "; "))
@@ -287,12 +287,19 @@ struct HelperMessage: Identifiable {
         // The conversation must start with the user; the last 12 turns are enough for context and keep it cheap.
         var history = Array(messages.suffix(12))
         while history.first?.role == .helper { history.removeFirst() }
-        let turns = history.map { ClaudeTurn(role: $0.role == .user ? .user : .assistant, text: $0.text.isEmpty ? "Посмотри фото." : $0.text, image: $0.image) }
+        // Снимок уходит только со своим вопросом: иначе и следующие вопросы словами считались бы вопросами с фото — платными.
+        let asked = history.last?.id
+        let turns = history.map { ClaudeTurn(role: $0.role == .user ? .user : .assistant, text: $0.text.isEmpty ? "Посмотри фото." : $0.text, image: $0.id == asked ? $0.image : nil) }
         messages.append(HelperMessage(role: .helper, text: ""))
         let index = messages.count - 1
         do {
             for try await chunk in engine.stream(system: systemPrompt, turns: turns, maxTokens: 900) { messages[index].text += chunk }
             if messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.emptyAnswer }
+        } catch let error as NikaPayDeclined {
+            // Бесплатные вопросы кончились, а тратить кредиты человек не стал: не сбой — без повтора и отчёта. Оператор бесплатный.
+            messages[index].text = error.localizedDescription
+            messages[index].offersOperator = true
+            return
         } catch let error as AIConsentDeclined {
             // Нет согласия на обработку нейросетью: не сбой — без тихого повтора (он спросил бы снова), отчёта и извинений.
             // Оператору нейросеть не нужна: кнопка «Позвать оператора» остаётся.
