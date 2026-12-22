@@ -104,6 +104,11 @@ for section in AppFunction.Section.allCases {
     check(Set(usual.map(\.id)) == Set(all.map(\.id)), "«\(section.title)»: на обычном iPhone те же функции")
     if let firstPro = usual.firstIndex(where: \.needsPro) { check(usual[firstPro...].allSatisfy(\.needsPro), "«\(section.title)»: недоступное — последним") }
 }
+// Платное не подписано «бесплатно», бесплатное — ценой; id цены — из витрины или один из двух своих.
+let paid = AppCatalog.all.filter { $0.price != nil }
+check(Set(paid.map(\.spot)) == [.planPhoto, .importRoom, .roomByPhotos, .houseOutside, .roomDesign, .designPhoto, .facade, .materials, .movie, .estimateDocs,
+                                .designPrice, .compareShops, .scanReceipt, .quoteCheck, .countPhoto, .cad, .nika], "платные функции: \(paid.map(\.title))")
+check(paid.allSatisfy { $0.price == $0.showcase || ["planPhoto", "atLaunch"].contains($0.price ?? "") }, "id цены: \(paid.map { ($0.title, $0.price ?? "") })")
 let proOnly = Set(AppCatalog.all.filter(\.needsPro).map(\.spot))
 check(proOnly == [.houseOutside, .item3D, .comparePlan], "нужен iPhone Pro: \(proOnly.map(\.name).sorted())")
 let someRoom = UUID()

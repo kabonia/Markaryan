@@ -92,7 +92,9 @@ struct AppFunction: Identifiable {
     var clip: String? = nil
     /// Функция в витрине: пример «посмотреть вживую».
     var showcase: String? = nil
-    /// Чья цена на метке: id витрины или «planPhoto»; nil — бесплатно.
+    /// Чья цена на метке: id витрины (`FeatureCatalog.price(of:)`), «planPhoto» (`MaketPrice`) или «atLaunch» — зависит от
+    /// задачи, на метке «цена — перед запуском». nil — бесплатно: платное внутри бесплатного (замечания по фото в «Приёмке»)
+    /// пишет цену на своей кнопке.
     var price: String? = nil
     /// Работает только на iPhone Pro: на обычном на полку не ставим, в списках — последней, с меткой «нужен iPhone Pro».
     var needsPro = false
@@ -184,7 +186,7 @@ enum AppCatalog {
                     ru: "готовые комнаты, шаблон, шаблоны, типовая планировка, типовая комната, кухня, спальня, гостиная, ванная, детская, санузел",
                     en: "ready room, template, typical layout, kitchen, bedroom, living room, bathroom",
                     es: "habitación lista, plantilla, cocina, dormitorio, salón, baño", zh: "现成房间, 模板, 厨房, 卧室, 客厅, 卫生间"),
-        AppFunction(spot: .importRoom, section: .measure, title: "Из файла", note: "план в PDF, картинка или копия объекта", clip: "box",
+        AppFunction(spot: .importRoom, section: .measure, title: "Из файла", note: "план в PDF, картинка или копия объекта", clip: "box", price: "planPhoto",
                     ru: "загрузить файл, открыть файл, импорт, pdf, восстановить копию, восстановить объект",
                     en: "from a file, import, open file, pdf, restore backup", es: "desde archivo, importar, pdf, restaurar copia", zh: "从文件导入, 导入, 恢复备份"),
         AppFunction(spot: .houseOutside, section: .measure, title: "Дом снаружи", note: "макет с размерами стен и крыши", clip: "housescan",
@@ -239,7 +241,7 @@ enum AppCatalog {
         AppFunction(spot: .pictures, section: .design, title: "Мои рендеры", note: "все рендеры объекта", clip: "render",
                     ru: "рендер, рендеры, готовые картинки, картинки, картинка, визуализация, визуализации, фотореализм, как будет, как станет, мои картинки",
                     en: "renders, render, pictures, visualisation, visualization, images", es: "renders, imágenes, visualización", zh: "渲染图, 图片, 效果图"),
-        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "ваша плитка, обои и мебель — в рендер", clip: "mats", showcase: "materials",
+        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "ваша плитка, обои и мебель — в рендер", clip: "mats", showcase: "materials", price: "materials",
                     ru: "мои материалы, свои материалы, своя плитка, свои обои, текстура, каталог материалов, добавить материал, своя мебель, usdz, glb",
                     en: "my materials, own materials, texture, catalogue, catalog, own tiles", es: "mis materiales, textura, catálogo, azulejo propio", zh: "我的材料, 纹理, 材料目录"),
         AppFunction(spot: .furniture, section: .design, title: "Мебель", note: "каталог и подбор в магазинах", clip: "finish",
@@ -306,7 +308,7 @@ enum AppCatalog {
         AppFunction(spot: .shopping, section: .money, title: "Закупка", note: "что купить и что уже куплено", clip: "cart", showcase: "purchase",
                     ru: "список покупок, список закупки, покупки, купить, купить материалы, купить плитку, купить краску, купить обои, краска, плитка, обои, сухие смеси, что купить, куплено, заказать материалы, доставка",
                     en: "shopping list, shopping, buy materials, what to buy, bought, delivery", es: "lista de compras, comprar materiales, qué comprar, entrega", zh: "购物清单, 买材料, 买什么, 送货"),
-        AppFunction(spot: .compareShops, section: .money, title: "Сравнить магазины", note: "где ваш список выйдет дешевле", clip: "bag",
+        AppFunction(spot: .compareShops, section: .money, title: "Сравнить магазины", note: "где ваш список выйдет дешевле", clip: "bag", price: "atLaunch",
                     ru: "где дешевле, дешевле, цены в магазинах, сравнить цены в магазинах, сэкономить, экономия, выгоднее",
                     en: "compare shops, where is it cheaper, cheaper, store prices, save money", es: "dónde es más barato, más barato, precios en tiendas, ahorrar", zh: "哪里便宜, 更便宜, 商店价格, 省钱"),
         AppFunction(spot: .barcode, section: .money, title: "Штрихкод", note: "отметить покупку в магазине", clip: "box",
@@ -362,7 +364,7 @@ enum AppCatalog {
                     ru: "новое замечание, добавить замечание, записать замечание, сфотографировать дефект, снять дефект",
                     en: "new issue, add an issue, photograph a defect, new remark", es: "nueva observación, añadir observación, fotografiar un defecto", zh: "新问题, 添加问题, 拍缺陷"),
         AppFunction(spot: .acceptance, section: .works, title: "Приёмка", note: "проверьте работу и подпишите акт", clip: "shield",
-                    showcase: "acceptance", price: "acceptance",
+                    showcase: "acceptance",
                     ru: "приёмка работ, принять работу, принять ремонт, принять квартиру, новостройка, застройщик, квартира от застройщика, проверить работу, проверить качество, подписать акт, акт, акт приёмки, акт выполненных работ, строительные нормы, сп, снип, чек лист, чек листы, чеклист",
                     en: "acceptance, accept the work, check the work, sign the act, sign off, acceptance certificate, building standards, checklist", es: "aceptar la obra, revisar el trabajo, firmar el acta, acta de recepción, normas, lista de control", zh: "验收工程, 检查质量, 签验收单, 验收单, 签字, 签名, 建筑规范, 检查清单"),
         AppFunction(spot: .comparePlan, section: .works, title: "Сравнить с планом", note: "где стены ушли от проекта", clip: "scan", showcase: "lidarAcceptance",
@@ -419,7 +421,7 @@ enum AppCatalog {
         AppFunction(spot: .send, section: .more, title: "Отправить", note: "мастеру, заказчику или себе", clip: "send",
                     ru: "отправить файлы, отправить мастеру, отправить жене, отправить семье, поделиться, экспорт, выгрузить, выгрузка, скачать, распечатать, печать, сохранить pdf, отправить смету",
                     en: "send files, share, export, download, print, link for the contractor, save as pdf", es: "enviar archivos, compartir, exportar, descargar, imprimir, enlace", zh: "发送文件, 分享, 导出, 下载, 打印, 链接"),
-        AppFunction(spot: .cad, section: .more, title: "Для программ (CAD)", note: "DXF, IFC и 3D‑модель", clip: "studio",
+        AppFunction(spot: .cad, section: .more, title: "Для программ (CAD)", note: "DXF, IFC и 3D‑модель", clip: "studio", price: "atLaunch",
                     ru: "cad, dxf, dwg, ifc, step, usdz, автокад, архикад, ревит, скетчап, блендер, файл для проектировщика, 3d файл",
                     en: "cad, dxf, dwg, ifc, step, usdz, autocad, archicad, revit, sketchup, blender", es: "cad, dxf, dwg, ifc, step, autocad, archicad, revit, sketchup", zh: "cad, dxf, dwg, ifc, step, autocad, revit, sketchup"),
         AppFunction(spot: .objects, section: .more, title: "Мои объекты", note: "переключить, назвать, в архив", clip: "house",
@@ -436,7 +438,7 @@ enum AppCatalog {
         AppFunction(spot: .repairPath, section: .more, title: "Путь ремонта", note: "шесть этапов и где вы сейчас", clip: "roller", showcase: "project",
                     ru: "этап, этапы, этапы ремонта, путь, порядок ремонта, что дальше, готовность, с чего начать ремонт, план ремонта",
                     en: "stages, renovation stages, what is next, progress, where to start", es: "etapas, etapas de la reforma, qué sigue, por dónde empezar", zh: "阶段, 装修阶段, 下一步, 从哪里开始"),
-        AppFunction(spot: .nika, section: .more, title: "Ника", note: "спросить или попросить голосом", clip: "nika", showcase: "helper",
+        AppFunction(spot: .nika, section: .more, title: "Ника", note: "спросить или попросить голосом", clip: "nika", showcase: "helper", price: "helper",
                     ru: "помощник, голосовой помощник, спросить, спросить нику, голос, поговорить, ии, искусственный интеллект, сказать голосом, микрофон",
                     en: "assistant, voice assistant, ask, voice, talk, ai", es: "asistente, asistente de voz, preguntar, voz, ia", zh: "助手, 语音助手, 提问, 语音"),
         AppFunction(spot: .support, section: .more, title: "Написать нам", note: "отвечает человек", clip: "voice",

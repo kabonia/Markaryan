@@ -318406,19 +318406,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Design tab"
+            "value": "Design"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pestaña Diseño"
+            "value": "Diseño"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“设计”标签页"
+            "value": "设计"
           }
         }
       }
@@ -318429,19 +318429,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Money tab"
+            "value": "Money"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pestaña Dinero"
+            "value": "Dinero"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“财务”标签页"
+            "value": "财务"
           }
         }
       }
@@ -318452,19 +318452,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Work tab"
+            "value": "Work"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pestaña Trabajos"
+            "value": "Obra"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“施工”标签页"
+            "value": "施工"
           }
         }
       }
@@ -318475,19 +318475,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home tab"
+            "value": "Home"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pestaña Inicio"
+            "value": "Inicio"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“首页”标签页"
+            "value": "首页"
           }
         }
       }
