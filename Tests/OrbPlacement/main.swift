@@ -35,6 +35,16 @@ check(rest([paid, send], bottom: 16) == rest([send, paid], bottom: 16), "order d
 let half = CGRect(x: 20, y: 763 - 66, width: 170, height: 56)
 check(rest([half], bottom: 16) == rest(bottom: 16), "a button on the other side")
 check(!covers(rest([half], left: true, bottom: 16), [half]), "but on its own side it is avoided")
+// Экран оставил шару место в ряду кнопок, а отметил весь ряд: шар стоит на своём месте, пока его не перетащили.
+let row = CGRect(x: 0, y: 763 - 80, width: 390, height: 80), slot = CGRect(x: 318, y: 763 - 70, width: 60, height: 60)
+let inSlot = OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row], slot: slot)
+check(OrbPlacement.frame(inSlot) == slot, "its own place in the row (\(inSlot))")
+check(OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row]).y == row.minY - 38, "without the place — above the row")
+let moved = OrbPlacement.rest(in: size, onLeft: true, storedY: 0.95, defaultBottom: 10, buttons: [row], slot: slot)
+check(!covers(moved, [row]) && moved.x == 42, "dragged onto the row — above it")
+let two2 = OrbPlacement.rest(in: size, onLeft: false, storedY: -1, defaultBottom: 10, buttons: [row, CGRect(x: 300, y: 763 - 74, width: 80, height: 30)], slot: slot)
+check(two2.y < slot.minY, "another button over its place still wins")
+
 // Места нет совсем: шар остаётся на экране.
 let wall = CGRect(x: 0, y: 0, width: 390, height: 763)
 check(rest([wall]).y == 38, "nowhere to go — at the top, still on the screen")
