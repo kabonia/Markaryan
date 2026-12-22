@@ -342,11 +342,9 @@ struct AsBuiltCheckView: View {
 
     private func adoptScan(_ plan: FloorPlan) {
         awaitingScan = false
-        var named = plan
-        named.name = String(format: "Приёмка: %@".tr, design.name)
-        store.savePlan(named)
         Haptics.success()
-        asBuilt = AsBuiltCheck.prepareScan(named)
+        // Скан готовой комнаты живёт внутри неё, а не отдельной комнатой объекта.
+        asBuilt = AsBuiltCheck.prepareScan(store.keepAfterScan(plan, of: design))
     }
 
     private func makeAct(_ report: AsBuiltReport) {

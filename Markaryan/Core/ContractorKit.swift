@@ -1,12 +1,13 @@
 import Foundation
 
 /// Для кого комплект объекта и ссылка. Владельцу — всё, с бюджетом (как раньше). Подрядчику — размеры, материалы,
-/// этапы, задачи и платежи по договору, без бюджета, план/факта, смет и их итогов. Исполнителю — только его задачи.
+/// этапы, график, задачи, замечания и платежи по договору, без бюджета, план/факта, смет и их итогов. Мастеру — только
+/// его работы, задачи и замечания, без денег.
 enum KitAudience: Equatable {
     case owner
     /// Подрядчик по договору: все задачи и платежи по договору.
     case contractor
-    /// Один исполнитель (имя из задач): только его задачи, без платежей по договору.
+    /// Один мастер (имя из задач, графика и замечаний): только своё, без платежей по договору.
     case assignee(String)
 
     var forOwner: Bool { self == .owner }
@@ -31,6 +32,11 @@ enum ContractorKit {
         var planned: Double
         var actual: Double
     }
+    /// Работа графика или замечание с мастером: готовая строка без цен.
+    struct Assigned: Equatable {
+        var text: String
+        var assignee: String
+    }
     /// Раздел ссылок объекта (сканы, сметы, расчёты). `ownerOnly` — со сметными суммами, подрядчику не уходит.
     struct LinkGroup: Equatable {
         var title: String
@@ -44,7 +50,9 @@ enum ContractorKit {
         var materials: [String] = []
         var links: [LinkGroup] = []
         var stages: [(title: String, done: Bool)] = []
+        var works: [Assigned] = []
         var tasks: [Job] = []
+        var remarks: [Assigned] = []
         var payments: [Payment] = []
         var budget: [BudgetLine] = []
         var budgetTotal: Double = 0
@@ -86,6 +94,14 @@ enum ContractorKit {
             if !input.stages.isEmpty {
                 out += ["", "ЭТАПЫ"] + input.stages.map { ($0.done ? "✓ " : "• ") + $0.title }
             }
+            func own(_ list: [Assigned]) -> [String] {
+                guard case .assignee(let name) = audience else {
+                    return list.map { "• " + $0.text + ($0.assignee.trimmingCharacters(in: .whitespaces).isEmpty ? "" : ", \($0.assignee)") }
+                }
+                return list.filter { same($0.assignee, name) }.map { "• " + $0.text }
+            }
+            let works = own(input.works)
+            if !works.isEmpty { out += ["", "ГРАФИК"] + works }
             let tasks: [Job]
             if case .assignee(let name) = audience { tasks = input.tasks.filter { same($0.assignee, name) } } else { tasks = input.tasks }
             if !tasks.isEmpty {
@@ -96,6 +112,8 @@ enum ContractorKit {
                     return line
                 }
             }
+            let remarks = own(input.remarks)
+            if !remarks.isEmpty { out += ["", "ЗАМЕЧАНИЯ"] + remarks }
             // Платежи по договору — подрядчику по договору; отдельному исполнителю не его деньги.
             if audience == .contractor, !input.payments.isEmpty {
                 out += ["", "ПЛАТЕЖИ ПО ДОГОВОРУ"] + input.payments.map { p in
