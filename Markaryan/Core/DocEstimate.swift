@@ -511,20 +511,6 @@ final class DocEstimateCenter: ObservableObject {
         return try? JSONDecoder().decode(DocEstimateResult.self, from: data)
     }
 
-    /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
-    func delete(_ id: String) {
-        let title = saved.first { $0.id == id }?.title ?? running.first { $0.id == id }?.title ?? "Смета"
-        DataDeletion.remove(.docEstimate, key: id, title: title)
-        saved.removeAll { $0.id == id }
-        running.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("\(id).json"))
-        // Настройки сметы (закупка, договор, поставки) — сразу вместе с ней, не ждём prune при следующем открытии сметы.
-        // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
-        persist()
-    }
-
     /// Удалить смету из списка с «Отменить»: результат, её настройки (закупка, договор, поставки) и место в списке вернутся
     /// как были. Время вышло — оплаченный результат уходит в «Оплаченные».
     func deleteWithUndo(_ id: String) {
@@ -547,6 +533,20 @@ final class DocEstimateCenter: ObservableObject {
             }
             persist()
         }
+    }
+
+    /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
+    func delete(_ id: String) {
+        let title = saved.first { $0.id == id }?.title ?? running.first { $0.id == id }?.title ?? "Смета"
+        DataDeletion.remove(.docEstimate, key: id, title: title)
+        saved.removeAll { $0.id == id }
+        running.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("\(id).json"))
+        // Настройки сметы (закупка, договор, поставки) — сразу вместе с ней, не ждём prune при следующем открытии сметы.
+        // Сюда же приходит удаление объекта целиком (DataDeletionCenter.purge) и из списка (DataDeletionCenter.delete).
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
+        persist()
     }
 
     /// Sends everything to the server and starts following the job (old way: the price — by sheets, charged at once).

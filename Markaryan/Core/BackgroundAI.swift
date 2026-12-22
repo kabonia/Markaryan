@@ -228,8 +228,10 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         content.title = String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title)
         let advice = (failed ? "Откройте — там причина и что можно сделать." : "Нажмите, чтобы открыть результат.").tr
         content.body = [stage, advice].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
-        content.sound = quiet ? nil : .default
-        if quiet { content.interruptionLevel = .passive }
+        // «Не беспокоить · 22:00–8:00» из «Уведомлений»: ночью — без звука.
+        let silent = quiet || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
+        content.sound = silent ? nil : .default
+        if silent { content.interruptionLevel = .passive }
         if let address { content.userInfo = [ResultAddress.notificationKey: address.url.absoluteString] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ResultAddress.readyID(id), content: content, trigger: nil))
     }

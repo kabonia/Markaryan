@@ -314726,19 +314726,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Room details from the scan"
+            "value": "Room details from a scan"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detalles de la habitación del escaneo"
+            "value": "Detalles de la habitación por escaneo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "扫描中的房间细节"
+            "value": "扫描识别房间细节"
           }
         }
       }
@@ -314772,7 +314772,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Issues from a photo"
+            "value": "Issues from photos"
           }
         },
         "es": {
@@ -314784,7 +314784,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片查问题"
+            "value": "按照片找问题"
           }
         }
       }
