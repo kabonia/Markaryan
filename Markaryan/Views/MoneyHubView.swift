@@ -33,34 +33,6 @@ enum MoneyHubSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// Куда ведёт «Деньги».
-enum MoneyRoute: Hashable {
-    case smeta(SmetaMaketView.Mode)
-    case shopping, receipts, payments
-    case payment(UUID)
-}
-
-struct MoneyRouteScreen: View {
-    let route: MoneyRoute
-
-    var body: some View { PlaceView(route.place) }
-}
-
-extension MoneyRoute {
-    /// Прежний маршрут — в место.
-    var place: AppPlace {
-        switch self {
-        case .smeta(.positions): return .spending
-        case .smeta(.calculators): return .calculators
-        case .smeta(.estimates): return .estimate
-        case .shopping: return .shopping
-        case .receipts: return .receipts
-        case .payments: return .payments
-        case .payment(let id): return .payment(id)
-        }
-    }
-}
-
 /// Корень «Денег»: потрачено, одно дело, четыре плитки и строки «Посчитать и проверить», «Справочно».
 /// Каркас: собрано из готовых деталей, доводит раздел «Деньги».
 struct MoneyHubView: View {

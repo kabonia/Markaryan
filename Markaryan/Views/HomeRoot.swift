@@ -220,7 +220,7 @@ struct HomeNextStep {
     @MainActor static func next(_ store: AppStore, path: MaketPath) -> HomeNextStep {
         let today = Calendar.current.startOfDay(for: .now)
         let soon = Calendar.current.date(byAdding: .day, value: 3, to: today) ?? today
-        if let task = LiveHomeView.nextTask(store.projectTasks), let due = task.dueDate, due <= soon {
+        if let task = nearest(store.projectTasks), let due = task.dueDate, due <= soon {
             let late = due < today
             let day = due.formatted(.dateTime.day().month(.abbreviated))
             return HomeNextStep(kicker: (late ? "Просрочено" : "Дальше").tr + " · " + day, title: task.title, button: "Открыть",
@@ -231,6 +231,13 @@ struct HomeNextStep {
         }
         let deal = self.deal(stage, store)
         return HomeNextStep(title: deal.title.tr, button: deal.button, place: deal.place, stage: stage.number)
+    }
+
+    /// Ближайшая задача со сроком: сначала ещё не начатые — то, что уже идёт, видно в «Работах».
+    private static func nearest(_ tasks: [ProjectTask]) -> ProjectTask? {
+        let dated = tasks.filter { $0.status != .done && $0.dueDate != nil }
+        let planned = dated.filter { $0.status != .inProgress }
+        return (planned.isEmpty ? dated : planned).min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
     }
 
     @MainActor private static func deal(_ stage: MaketStage, _ store: AppStore) -> (title: String, button: String, place: AppPlace) {

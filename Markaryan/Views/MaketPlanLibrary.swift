@@ -426,6 +426,9 @@ struct MaketPlanLibraryView: View {
         .contextMenu {
             Button { open(plan: plan) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
             Button { newName = plan.name; renamingPlan = plan } label: { Label("Переименовать", systemImage: "pencil") }
+            if workspaceID == (store.activeProjectID ?? AppStore.looseWorkID) {
+                Button { withAnimation(.snappy) { _ = store.duplicateRoom(plan.id) } } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
+            }
             Button { selected = [plan.id]; moving = true } label: { Label("Перенести в объект", systemImage: "folder.badge.plus") }
             if plan.apartmentID != nil {
                 Button { store.ungroupPlans([plan.id], in: workspaceID) } label: { Label("Вынуть из квартиры", systemImage: "scissors") }

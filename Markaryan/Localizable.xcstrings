@@ -319526,6 +319526,29 @@
           }
         }
       }
+    },
+    "Сделать своим": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make it mine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacerlo mío"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设为我的"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -96,8 +96,14 @@ struct MaketProfileView: View {
     @ObservedObject private var support = SupportCenter.shared
     @ObservedObject private var company = ProposalProfileStore.shared
     @ObservedObject private var contacts = ContactsBook.shared
+    /// «Как к вам обращаться?» — имя для приветствия и плитки в шапке.
+    @AppStorage(MaketUserName.key) private var ownName = ""
+    @State private var askingName = false
+    @State private var draftName = ""
 
     private var name: String {
+        let own = ownName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty { return own }
         let p = company.profile
         if !p.signerName.isEmpty { return p.signerName }
         if !p.company.isEmpty { return p.company }
@@ -114,21 +120,15 @@ struct MaketProfileView: View {
         let unread = support.tickets.first { support.isUnread($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 14) {
-                    Text(initials).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 64, height: 64).background(Theme.fill, in: MaketPlate())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(String(format: "Объектов: %lld".tr, store.objects.count)).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                }
+                Button { draftName = ownName; askingName = true } label: { person }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                    .accessibilityHint(Text("Как к вам обращаться"))
                 creditsCard.maketAppear(1)
                 groupTitle("Мой ремонт")
                 group {
-                    link("house", "Мои объекты", "квартиры и дома — открыть или переключить", "\(store.objects.count)") { ProjectsTabView() }
+                    link("house", "Мои объекты", "квартиры и дома — открыть или переключить", "\(store.objects.count)", .objects)
                     link("person.2", "Мастера и магазины", "телефоны бригады и поставщиков", "\(contacts.contacts.count)") { ContactsBookView() }
-                    link("folder", "Мои файлы", "фото, акты, чеки и PDF по объекту", "\(store.projectPhotos.count)") { ObjectMediaView() }
+                    link("folder", "Мои файлы", "фото, акты, чеки и PDF по объекту", "\(store.projectPhotos.count)", .myFiles)
                 }
                 .maketAppear(2)
                 groupTitle("Приложение")
@@ -142,7 +142,7 @@ struct MaketProfileView: View {
                 group {
                     link("headphones", "Поддержка", unread.map { String(format: "ответ по обращению №%lld".tr, $0.number) } ?? "написать нам, если что‑то не получается",
                          nil, dot: unread != nil) { SupportView() }
-                    link("questionmark.circle", "Что умеет приложение", "все функции, цены и примеры", nil) { MaketCapabilitiesView() }
+                    link("questionmark.circle", "Все функции", "с ценами и роликами", nil, .allFunctions)
                     link("slider.horizontal.3", "Все настройки", "полный список: компания для КП, расчёты и остальное", nil) { ProfileTabView() }
                 }
                 .maketAppear(4)
@@ -155,6 +155,28 @@ struct MaketProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Профиль")
         .task { await support.refresh() }
+        .alert("Как к вам обращаться?", isPresented: $askingName) {
+            TextField("Имя", text: $draftName).textContentType(.givenName)
+            Button("Сохранить") { ownName = String(draftName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30)) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Имя видно только на этом iPhone — в приветствии на главной.")
+        }
+    }
+
+    /// Плитка с буквами, имя и карандаш: касание — «Как к вам обращаться?».
+    private var person: some View {
+        HStack(spacing: 14) {
+            Text(initials).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 64, height: 64).background(Theme.fill, in: MaketPlate())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(String(format: "Объектов: %lld".tr, store.objects.count)).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "pencil").font(.headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
     }
 
     private var creditsCard: some View {
@@ -192,6 +214,12 @@ struct MaketProfileView: View {
     /// Подпись над группой строк: о чём эта группа.
     private func groupTitle(_ title: String) -> some View {
         SectionHeader(title).padding(.top, 6).padding(.bottom, -4)
+    }
+
+    /// Экран, у которого есть место: второго такого же не заводим.
+    private func link(_ symbol: String, _ title: String, _ detail: String?, _ value: String?, _ place: AppPlace) -> some View {
+        PlaceLink(place: place) { MaketProfileRow(symbol: symbol, title: title, detail: detail, value: value, dot: false) }
+            .buttonStyle(.plain)
     }
 
     private func link<Destination: View>(_ symbol: String, _ title: String, _ detail: String?, _ value: String?, dot: Bool = false,

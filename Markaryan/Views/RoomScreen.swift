@@ -72,6 +72,7 @@ struct RoomScreenView: View {
                     MaketTopBar(title: plan.name.tr + " · " + Units.area(plan.area, digits: 1), subtitle: store.projectDisplayName,
                                 back: { dismiss() }, titleAction: { switching = true }) {
                         Button { open(.sendRoom(plan.id)) } label: { Label("Отправить", systemImage: "paperplane") }
+                        Button { copy(plan.id) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
                         Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
                         Button { step = .networks } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
                         Button { openStudio(plan, mode: .plan) } label: { Label("План в 3D‑студии", systemImage: "square.on.square") }
@@ -117,6 +118,13 @@ struct RoomScreenView: View {
             }
             Button("Добавить комнату") { open(.addRoom) }
         }
+    }
+
+    /// Копия с размерами, вариантами и работами — рядом с оригиналом, сразу открыта (рендеры остаются у оригинала).
+    private func copy(_ id: UUID) {
+        guard let new = store.duplicateRoom(id) else { return }
+        Haptics.success()
+        open(.room(new, shown))
     }
 
     @ViewBuilder private func screen(_ step: Step, plan: FloorPlan) -> some View {

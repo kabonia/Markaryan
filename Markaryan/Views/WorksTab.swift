@@ -68,6 +68,8 @@ struct WorksTabView: View {
                     if book.schedule.isEmpty { planCard }
                     onSite.maketAppear(2)
                     waiting.maketAppear(3)
+                    // «Напомнить вам накануне?» — о ближайшем деле мастера; нет такого — ничего не показывает.
+                    MaketNikaHint()
                 }
                 MaketClipShelf(items: tiles, columns: 3).padding(.top, 8)
                 MaketActionGroup {
