@@ -112,7 +112,7 @@ struct FloorPlansView: View {
                 roomTools(search: total > 6)
             }
             if !query.isEmpty && singles.isEmpty && apartments.isEmpty {
-                ContentUnavailableView.search(text: query)
+                MaketEmptyState.nothingFound(query)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
                 ForEach(Array(apartments.enumerated()), id: \.element.id) { index, apartment in
@@ -432,7 +432,7 @@ private struct ProjectGalleryCard<PreviewContent: View, Destination: View>: View
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     ZStack {
-                        LinearGradient(colors: [Color(red: 0.984, green: 0.984, blue: 0.988), Theme.panelRaised], startPoint: .top, endPoint: .bottom)
+                        Theme.panelRaised
                         preview().padding(18)
                     }
                 }
@@ -525,9 +525,9 @@ struct DesignStartCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: prominent ? 0 : 196, alignment: .topLeading)
         .background(
-            LinearGradient(colors: [accent.opacity(prominent ? 0.20 : 0.12), Theme.panel], startPoint: .topLeading, endPoint: .bottomTrailing),
+            Theme.panel,
             in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(accent.opacity(0.25), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     }
 }
 

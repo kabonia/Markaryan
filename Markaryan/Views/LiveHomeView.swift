@@ -246,8 +246,7 @@ struct LiveHomeView: View {
         let layout = MaketLayout(plans: store.floorPlans)
         return VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                LinearGradient(colors: [Theme.Glass.fillTop.opacity(0.45), Theme.accentTint.opacity(0.45)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Theme.panelRaised
                 if layout.isEmpty {
                     MaketEmptyPlot(size: 150).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {

@@ -317,37 +317,23 @@ struct CatalogFeatureRow: View {
     }
 }
 
-/// Цена функции чипом: «4 кр.» (с монетой — на карточках «Лучшее»), «бесплатно» — с зелёным подарком, «Из пакета».
-/// Текст — цветом чернил, чтобы читался в обеих темах; цвет несут значок и подложка.
+/// Цена функции меткой: жёлтая «4 кредита», чёрная «бесплатно», тихая «Из пакета».
 struct CatalogPriceChip: View {
     let label: CatalogPriceLabel
-    var coin = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            switch label.style {
-            case .free:
-                Image(systemName: "gift.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
-            case .pack:
-                Image(systemName: "shippingbox.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
-            case .credits:
-                if coin { CreditCoin(size: 14, shine: false) }
-            }
-            Text(label.text).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(fill, in: MaketPlate())
-        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label.spoken)
+        MaketTag(label.text, kind: kind, icon: label.style == .pack ? "shippingbox.fill" : nil)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label.spoken)
     }
 
-    private var fill: Color {
+    /// «бесплатно» — чёрная метка, кредиты — жёлтая, «Из пакета» — тихая.
+    private var kind: MaketTag.Kind {
         switch label.style {
-        case .free: return Theme.success.opacity(0.12)
-        case .credits: return Theme.panelRaised
-        case .pack: return Theme.accentTint
+        case .free: return .dark
+        case .credits: return .action
+        case .pack: return .quiet
         }
     }
 }
@@ -440,7 +426,7 @@ struct CatalogBestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
                 HStack(spacing: 8) {
-                    if let price { CatalogPriceChip(label: price, coin: true) }
+                    if let price { CatalogPriceChip(label: price) }
                     Spacer(minLength: 0)
                     // Подпись вместо безымянной стрелки: сразу понятно, что карточка открывает функцию.
                     HStack(spacing: 4) {

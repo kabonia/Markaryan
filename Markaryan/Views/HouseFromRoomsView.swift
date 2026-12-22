@@ -1275,7 +1275,7 @@ private struct HouseFacadePreview: View {
 
     var body: some View {
         Canvas { context, size in draw(&context, size) }
-            .background(LinearGradient(colors: [Theme.sky.opacity(0.12), Theme.panelRaised], startPoint: .top, endPoint: .bottom),
+            .background(Theme.panelRaised,
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .animation(.easeInOut(duration: 0.3), value: roof.ridge)

@@ -229,32 +229,18 @@ struct CreditsHistoryView: View {
 
     @ViewBuilder private var emptyState: some View {
         if filter == .ai {
-            ContentUnavailableView {
-                Label("ИИ пока ничего не делал", systemImage: "sparkles")
-            } description: {
-                Text("Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».")
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(clip: "nika", title: "ИИ пока ничего не делал",
+                            text: "Когда вы попросите помощника поставить бюджет, записать трату или добавить задачу, это появится здесь — с кнопкой «Отменить».")
         } else {
-            ContentUnavailableView {
-                Label((filter == .all ? "Пока нет операций" : "Здесь пусто").tr, systemImage: "clock.arrow.circlepath")
-            } description: {
-                Text((filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось." : "В этом разделе пока ничего нет.").tr)
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(symbol: "clock.arrow.circlepath", title: filter == .all ? "Пока нет операций" : "Здесь пусто",
+                            text: filter == .all ? "Когда вы сделаете рендер, смету или прогулку, здесь будет видно, сколько это стоило и что получилось."
+                                : "В этом разделе пока ничего нет.")
         }
     }
 
     private func errorState(_ message: String) -> some View {
-        ContentUnavailableView {
-            Label("Не удалось загрузить историю", systemImage: "wifi.exclamationmark")
-        } description: {
-            Text(message)
-        } actions: {
-            Button("Повторить") { Task { await billing.loadHistory() } }
-                .buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
-        }
-        .padding(.vertical, 20)
+        MaketEmptyState(symbol: "wifi.exclamationmark", title: "Не удалось загрузить историю", text: message,
+                        button: "Повторить", icon: "arrow.clockwise") { Task { await billing.loadHistory() } }
     }
 
     // MARK: «Открыть»
@@ -304,12 +290,8 @@ struct CreditsHistoryView: View {
     @ViewBuilder private var archiveSection: some View {
         InfoNote(text: "Оплаченные результаты, которые вы удалили из проектов и списков, хранятся здесь. Удалить навсегда можно только отсюда.")
         if archive.isEmpty {
-            ContentUnavailableView {
-                Label("Архив пуст", systemImage: "archivebox")
-            } description: {
-                Text("Когда вы удалите оплаченный рендер, прогулку или смету, они останутся здесь.")
-            }
-            .padding(.vertical, 20)
+            MaketEmptyState(clip: "archive", title: "Архив пуст",
+                            text: "Когда вы удалите оплаченный рендер, прогулку или смету, они останутся здесь.")
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(archive.enumerated()), id: \.element.id) { index, item in
@@ -687,8 +669,7 @@ struct PaidArchiveViewer: View {
             .tabViewStyle(.page)
             .background(Color.black)
         } else {
-            ContentUnavailableView("Файл нельзя показать здесь", systemImage: "doc",
-                                   description: Text("Откройте его через «Поделиться»."))
+            MaketEmptyState(symbol: "doc", title: "Файл нельзя показать здесь", text: "Откройте его через «Поделиться».", page: true)
         }
     }
 

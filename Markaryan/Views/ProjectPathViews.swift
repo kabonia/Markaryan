@@ -1338,7 +1338,7 @@ struct AppSearchView: View {
             VStack(alignment: .leading, spacing: 0) {
                 chips(counts)
                 if (counts[filter] ?? 0) == 0 {
-                    ContentUnavailableView.search(text: query)
+                    MaketEmptyState.nothingFound(query)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 24)
                     Text((filter == .all ? "Проверьте написание или попробуйте другое слово. Ника поищет в данных объекта — кнопка ниже."

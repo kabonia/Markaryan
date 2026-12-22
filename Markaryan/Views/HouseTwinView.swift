@@ -34,7 +34,8 @@ struct HouseTwinEntry: View {
             HouseTwinView(twin: twin, look: Self.look(result), initialTab: initialTab) { revision += 1 }
                 .id(revision)
         } else {
-            ContentUnavailableView("Мало данных для модели", systemImage: "house.lodge", description: Text("Макет без контура стен — доснимите дом со всех сторон."))
+            MaketEmptyState(clip: "house", title: "Мало данных для модели",
+                            text: "Макет без контура стен — доснимите дом со всех сторон.", page: true)
         }
     }
 

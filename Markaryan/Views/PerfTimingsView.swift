@@ -144,8 +144,7 @@ struct PerfTimingsView: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if loaded && entries.isEmpty {
-                        ContentUnavailableView("Пока нет замеров", systemImage: "stopwatch",
-                                               description: Text("Сделайте рендер — его время появится здесь."))
+                        MaketEmptyState(symbol: "stopwatch", title: "Пока нет замеров", text: "Сделайте рендер — его время появится здесь.")
                     } else {
                         if let voice { voiceCard(voice) }
                         if !stats.isEmpty { summary }

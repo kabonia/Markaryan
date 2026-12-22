@@ -1545,7 +1545,7 @@ struct ProjectPhotoDiaryView: View {
                     }
                 }
                 if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger) }
-                if store.projectPhotos.isEmpty { ContentUnavailableView("Пока нет фото", systemImage: "photo.on.rectangle", description: Text("Сохраните первый этап, чтобы вести историю объекта.")) }
+                if store.projectPhotos.isEmpty { MaketEmptyState(clip: "photo", title: "Пока нет фото", text: "Сохраните первый этап, чтобы вести историю объекта.") }
                 else {
                     LazyVStack(spacing: 16) {
                         ForEach(store.projectPhotos) { photo in

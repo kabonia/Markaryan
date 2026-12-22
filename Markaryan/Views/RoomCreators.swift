@@ -120,7 +120,7 @@ struct StudioTabs<Value: Hashable>: View {
 
     @ViewBuilder private var backdrop: some View {
         let shape = RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
-        if glass { shape.fill(.ultraThinMaterial) } else { shape.fill(Theme.panel) }
+        shape.fill(Theme.panel)
     }
 
     private func button(_ tab: StudioTab<Value>) -> some View {

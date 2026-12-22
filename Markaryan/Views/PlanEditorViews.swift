@@ -99,7 +99,7 @@ struct FurnitureEditorView: View {
     var body: some View {
         Group {
             if let plan, let proposal { editor(plan, proposal) }
-            else { ContentUnavailableView("Концепция удалена", systemImage: "trash") }
+            else { MaketEmptyState(symbol: "trash", title: "Концепция удалена", page: true) }
         }
         .background(Theme.background)
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
@@ -1603,7 +1603,7 @@ struct PlanEditorView: View {
     var body: some View {
         Group {
             if let draft { content(draft) }
-            else if planMissing { ContentUnavailableView("План удалён", systemImage: "trash") }
+            else if planMissing { MaketEmptyState(symbol: "trash", title: "План удалён", page: true) }
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)

@@ -278,7 +278,7 @@ struct MeshEditorView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.meshBase, Color(red: 0.89, green: 0.9, blue: 0.925)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {

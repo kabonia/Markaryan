@@ -818,6 +818,6 @@ struct ReelMakerView: View {
         .frame(maxWidth: 720)
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
+        .background(Theme.background)
     }
 }

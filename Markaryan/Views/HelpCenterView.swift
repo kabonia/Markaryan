@@ -36,7 +36,7 @@ struct HelpCenterView: View {
                 if !guides.isEmpty { guideSection.appearStagger(index: 3) }
                 if !faq.isEmpty { faqSection.appearStagger(index: 4) }
                 if lessons.isEmpty && guides.isEmpty && faq.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    MaketEmptyState.nothingFound(query)
                     // Не нашлось в уроках и инструкциях — один понятный следующий шаг: спросить своими словами.
                     MaketChoiceCard(symbol: "sparkles", title: "Спросить помощника",
                                     detail: "Опишите вопрос своими словами — ответит сразу, а если не справится, позовёт оператора.",
@@ -153,11 +153,10 @@ struct HelpCenterView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [IconPalette.violet.deep, Theme.sky, Theme.orangeSoft],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            Theme.heroPanel,
             in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         )
-        .shadow(color: Theme.sky.opacity(0.3), radius: 22, y: 14)
+        .shadow(color: Theme.cardShadow, radius: 5, y: 2)
     }
 
     /// «Помощник поддержки» переходом здесь же, в «Помощи» (профиль остаётся открытым); подсказка — сразу вопрос.

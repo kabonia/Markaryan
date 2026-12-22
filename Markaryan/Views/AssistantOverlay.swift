@@ -788,10 +788,9 @@ private struct AssistantConversationDetail: View {
                 close()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
             } label: {
-                Label("Продолжить", systemImage: "mic.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 14)
+                MaketButtonFace(title: "Продолжить", icon: "mic.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.assistant)
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }

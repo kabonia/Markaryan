@@ -731,7 +731,7 @@ struct HelperChatContent: View {
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
         .background {
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(Theme.panel)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 .ignoresSafeArea()
         }

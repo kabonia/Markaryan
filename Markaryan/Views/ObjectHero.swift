@@ -201,7 +201,7 @@ struct ObjectHeroEmptyCard: View {
     /// Светлая «чертёжная» сцена: сетка, контур комнаты пунктиром и объёмный куб будущей модели.
     private var illustration: some View {
         ZStack {
-            LinearGradient(colors: [Theme.accentTint, Theme.panel], startPoint: .top, endPoint: .bottom)
+            Theme.panelRaised
             Canvas { context, size in
                 var grid = Path()
                 var x: CGFloat = 0

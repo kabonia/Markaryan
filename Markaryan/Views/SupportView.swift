@@ -511,7 +511,7 @@ struct SupportTicketView: View {
                 .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Отправить")
             }
-            .padding(12).background(.ultraThinMaterial)
+            .padding(12).background(Theme.panel)
             .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
         }
         .background { MeshBackground() }

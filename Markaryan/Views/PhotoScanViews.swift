@@ -396,7 +396,7 @@ struct PhotoScanTile: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.panelRaised, Color.white], startPoint: .top, endPoint: .bottom))
+                    .fill(Theme.panelRaised)
                 if let thumb { Image(uiImage: thumb).resizable().scaledToFit().padding(6).transition(.opacity) } else { SkeletonBlock(height: 120, radius: 16) }
             }
             .frame(height: 120)

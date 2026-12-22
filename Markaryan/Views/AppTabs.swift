@@ -567,7 +567,7 @@ struct ProjectTasksView: View {
             } else {
                 filterSection
                 if visibleTasks.isEmpty {
-                    ContentUnavailableView("Ничего не найдено", systemImage: "line.3.horizontal.decrease.circle")
+                    MaketEmptyState(symbol: "line.3.horizontal.decrease.circle", title: "Ничего не найдено", plain: true)
                 } else {
                     Section("План · \(openCount) открыто · \(doneCount) готово") {
                         ForEach(visibleTasks) { task in
@@ -619,17 +619,8 @@ struct ProjectTasksView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("Задач пока нет", systemImage: "checklist")
-        } description: {
-            Text("Добавьте работу, укажите ответственного и срок.")
-        } actions: {
-            Button { showNewTask = true } label: {
-                Text("Добавить задачу").fontWeight(.semibold).foregroundStyle(Theme.onAccent)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
-        }
+        MaketEmptyState(symbol: "checklist", title: "Задач пока нет", text: "Добавьте работу, укажите ответственного и срок.",
+                        button: "Добавить задачу", icon: "plus", plain: true) { showNewTask = true }
     }
 
     private var filterSection: some View {
@@ -1115,13 +1106,10 @@ struct ProfileTabView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                ZStack(alignment: .topTrailing) {
-                    Theme.heroGradient
-                    Circle().fill(Theme.mint.opacity(0.35)).frame(width: 220, height: 220).blur(radius: 60).offset(x: 60, y: -80)
-                }
+                Theme.heroPanel
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card + 4, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 22, y: 14)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .shadow(color: Theme.cardShadow, radius: 5, y: 2)
         }
         .buttonStyle(.pressScale)
     }

@@ -59,7 +59,7 @@ struct CalculatorsContent: View {
                 recentSection
             }
             calculatorGroups
-            if filtered.isEmpty { ContentUnavailableView.search(text: search) }
+            if filtered.isEmpty { MaketEmptyState.nothingFound(search) }
             InfoNote(text: "Объёмы и цены предварительные. Конструкции и нагрузки проверяются по проекту.")
         }
         .navigationDestination(isPresented: $openHouse) { HouseEstimateParamsView() }
@@ -597,7 +597,7 @@ struct WorksPriceListView: View {
                     Label(group.stage.title.tr, systemImage: group.stage.icon)
                 }
             }
-            if groups.isEmpty { ContentUnavailableView.search(text: search) }
+            if groups.isEmpty { MaketEmptyState.nothingFound(search) }
             Section {
                 Text(WorksPriceBook.baseLabel.tr + " · " + "работа без материалов, вилка — от недорогих до дорогих мастеров.".tr)
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -1831,13 +1831,9 @@ struct CalculationHistoryView: View {
         let items = filtered
         List {
             if store.calculations.isEmpty {
-                ContentUnavailableView {
-                    Label("Пока нет расчётов", systemImage: "function")
-                } description: {
-                    Text("Рассчитайте материалы и сохраните результат — он появится здесь.")
-                } actions: {
-                    Button { dismiss() } label: { Text("Выбрать калькулятор").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
-                }
+                MaketEmptyState(clip: "calc", title: "Пока нет расчётов",
+                                text: "Рассчитайте материалы и сохраните результат — он появится здесь.",
+                                button: "Выбрать калькулятор", plain: true) { dismiss() }
             } else if kinds.count > 1 || objectID != nil {
                 filterSection
             }
@@ -1845,12 +1841,9 @@ struct CalculationHistoryView: View {
                 NavigationLink { SavedCalculationView(item: item) } label: { CalculationHistoryRow(item: item) }
             }.onDelete { offsets in delete(offsets.map { items[$0].id }) }
             if !store.calculations.isEmpty && items.isEmpty {
-                ContentUnavailableView {
-                    Label("Ничего не найдено", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("Нет расчётов с таким фильтром.")
-                } actions: {
-                    Button("Показать все") { withAnimation(.snappy) { kindFilter = nil; onlyObject = false } }
+                MaketEmptyState(symbol: "line.3.horizontal.decrease.circle", title: "Ничего не найдено",
+                                text: "Нет расчётов с таким фильтром.", button: "Показать все", plain: true) {
+                    withAnimation(.snappy) { kindFilter = nil; onlyObject = false }
                 }
                 .listRowBackground(Color.clear)
             }

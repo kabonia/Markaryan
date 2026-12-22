@@ -685,7 +685,7 @@ private struct ContractRiskLoader: View {
             if let result, let model {
                 ContractRiskView(result: result, model: model)
             } else if missing {
-                ContentUnavailableView("Смета не найдена", systemImage: "doc.questionmark")
+                MaketEmptyState(symbol: "doc.questionmark", title: "Смета не найдена", page: true)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

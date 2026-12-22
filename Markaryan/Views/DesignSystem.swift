@@ -1282,24 +1282,54 @@ extension MaketStep where Content == EmptyView {
 // MARK: - Пустое состояние
 
 /// Пустой экран или раздел: ролик функции, заголовок, одна фраза и одна жёлтая кнопка. Вместо серого значка iPhone
-/// (`ContentUnavailableView`). Строки — русские ключи. `clip` — имя ролика полки: "cart", "docs", "photo"…
+/// (`ContentUnavailableView`). Строки — русские ключи. `clip` — имя ролика полки: "cart", "docs", "photo"…;
+/// ролика нет — `symbol`. `page` — на весь экран (раздел удалён, ещё ничего нет).
 struct MaketEmptyState: View {
-    let clip: String
+    var clip: String? = nil
+    var symbol: String = "tray"
     let title: String
-    let text: String
+    var text: String = ""
     var button: String? = nil
     var icon: String? = nil
     /// Без карточки — когда пустое состояние уже стоит внутри своей.
     var plain = false
+    /// Единственное содержимое экрана: по центру, на фоне страницы.
+    var page = false
     var action: (() -> Void)? = nil
 
+    /// «Ничего не найдено» — общий ответ пустого поиска.
+    static func nothingFound(_ query: String = "") -> MaketEmptyState {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = clean.isEmpty ? "Ничего не найдено".tr : String(format: "Нет ничего про «%@»".tr, clean)
+        return MaketEmptyState(symbol: "magnifyingglass", title: title,
+                               text: "Проверьте, как написано, или попробуйте другое слово.", plain: true)
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
+        if page {
+            card.padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { MeshBackground() }
+        } else {
+            card
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let clip {
             MaketShelfClipIcon(name: clip, size: 104, playing: true)
+        } else {
+            GradientIconTile(symbol, size: 72)
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 14) {
+            picture
             VStack(spacing: 6) {
                 Text(title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                if !text.isEmpty { Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted) }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

@@ -663,7 +663,7 @@ struct PlanFeaturesScreen: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             } else {
-                ContentUnavailableView("План удалён", systemImage: "trash")
+                MaketEmptyState(symbol: "trash", title: "План удалён", page: true)
             }
         }
         .screenBackground(mesh: false)

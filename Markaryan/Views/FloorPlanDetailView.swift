@@ -115,7 +115,7 @@ struct FloorPlanDetailView: View {
     var body: some View {
         Group {
             if let plan { content(plan) }
-            else { ContentUnavailableView("План удалён", systemImage: "trash") }
+            else { MaketEmptyState(symbol: "trash", title: "План удалён", page: true) }
         }
         .screenBackground(mesh: false)
         // Помощник знает все детали комнаты (короба, балки, арки, ступени, розетки…) — можно спросить голосом.

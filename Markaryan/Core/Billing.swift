@@ -472,14 +472,9 @@ struct BillingView: View {
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 8)
         }
         .background {
-            ZStack {
-                Theme.heroGradient
-                Circle().fill(Theme.mint.opacity(0.35)).frame(width: 220).blur(radius: 50).offset(x: 120, y: -70)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).fill(Theme.heroPanel)
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-        .shadow(color: Theme.cardShadow, radius: 22, y: 14)
+        .shadow(color: Theme.cardShadow, radius: 5, y: 2)
     }
 
     /// Что даёт оплата: три главные платные функции объёмными плитками — с ценой одной задачи под названием.

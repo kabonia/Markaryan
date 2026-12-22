@@ -30,8 +30,8 @@ struct ProcessDetailView: View {
         NavigationStack {
             Group {
                 if items.isEmpty {
-                    ContentUnavailableView("Процессов нет", systemImage: "checkmark.circle",
-                                           description: Text("Новые процессы появятся на плашке внизу экрана и в Dynamic Island."))
+                    MaketEmptyState(symbol: "checkmark.circle", title: "Процессов нет",
+                                    text: "Новые процессы появятся на плашке внизу экрана и в Dynamic Island.", page: true)
                 } else {
                     VStack(spacing: 0) {
                         if items.count > 1 { switcher(items) }

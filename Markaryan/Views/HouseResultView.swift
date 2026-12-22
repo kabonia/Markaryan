@@ -292,7 +292,7 @@ struct HouseResultView: View {
     private var model: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         return ZStack {
-            shape.fill(LinearGradient(colors: [Color(red: 0.93, green: 0.96, blue: 1), Theme.panel], startPoint: .top, endPoint: .bottom))
+            shape.fill(Theme.panelRaised)
             if let modelURL {
                 HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(shape)
                     .transition(.opacity)

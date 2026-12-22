@@ -319,8 +319,7 @@ struct ScanGuideIllustration: View {
         GeometryReader { geo in
             let iso = Iso(size: geo.size, length: Self.length, width: Self.width, height: Self.height)
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [Theme.meshBlue.opacity(0.10), Theme.meshLilac.opacity(0.10), Theme.meshMint.opacity(0.14)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Theme.panelRaised
                 Canvas { context, _ in draw(&context, iso) }
                 if showColumn { labels(iso) }
                 phone(iso)
@@ -607,7 +606,7 @@ struct ScanProgressBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 MaketPlate().fill(Color.white.opacity(0.3))
-                MaketPlate().fill(LinearGradient(colors: [Theme.mint, Theme.orangeSoft], startPoint: .leading, endPoint: .trailing))
+                MaketPlate().fill(Theme.fill)
                     .frame(width: max(8, geo.size.width * min(1, max(0, progress))))
                     .animation(.spring(response: 0.5, dampingFraction: 0.85), value: progress)
             }

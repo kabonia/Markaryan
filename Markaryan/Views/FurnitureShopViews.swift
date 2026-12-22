@@ -619,8 +619,9 @@ struct FurnitureShoppingListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if rooms.isEmpty {
-                ContentUnavailableView("Мебели пока нет", systemImage: "sofa",
-                                       description: Text("Добавьте мебель в студии — здесь появится список к покупке."))
+                MaketEmptyState(clip: "studio", title: "Мебели пока нет",
+                                text: "Добавьте мебель в студии — здесь появится список к покупке.")
+                    .padding(20)
             }
         }
         .sheet(item: $editing) { target in editor(target) }

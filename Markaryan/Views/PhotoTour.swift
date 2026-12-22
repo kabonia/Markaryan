@@ -1068,19 +1068,11 @@ struct MyFilesView: View {
                     .scrollClipDisabled()
                 }
                 if items.isEmpty && visibleWalks.isEmpty {
-                    ContentUnavailableView {
-                        Label("Пока пусто", systemImage: "folder")
-                    } description: {
-                        Text("Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.")
-                    } actions: {
-                        Button("Открыть Студию") {
-                            Haptics.tap()
-                            store.tab = 2
-                            dismiss()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
-                        .foregroundStyle(Theme.onAccent)
+                    MaketEmptyState(clip: "docs", title: "Пока пусто",
+                                    text: "Здесь появятся ваши рендеры, видеоролики прогулок, записи и фото 4K. Начните в «Студии»: откройте комнату и выберите дизайн — рендеры и прогулка делаются там же.",
+                                    button: "Открыть Студию") {
+                        store.tab = 2
+                        dismiss()
                     }
                 }
                 ForEach(MyFiles.Section.allCases) { section in

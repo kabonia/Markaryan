@@ -556,7 +556,7 @@ struct DocEstimateResultLoader: View {
         if let result = DocEstimateCenter.shared.result(id) {
             DocEstimateResultView(result: result, saveID: id)
         }
-        else { ContentUnavailableView("Смета не найдена", systemImage: "doc.questionmark") }
+        else { MaketEmptyState(symbol: "doc.questionmark", title: "Смета не найдена", page: true) }
     }
 }
 

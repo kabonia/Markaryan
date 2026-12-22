@@ -474,11 +474,8 @@ struct MaketHomeTopEdge: View {
             .frame(maxWidth: .infinity)
             .frame(height: topPadding)
             .background(alignment: .bottom) {
-                // Размытие и цвет страницы: плотно под часами, к капсуле сходит на нет.
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Theme.background.opacity(0.7)
-                }
+                // Цвет страницы: плотно под часами, к шапке сходит на нет.
+                Theme.background
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
                                              .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))

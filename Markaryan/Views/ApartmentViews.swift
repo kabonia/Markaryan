@@ -139,7 +139,7 @@ struct ApartmentView: View {
     var body: some View {
         Group {
             if let apartment { content(apartment) }
-            else { ContentUnavailableView("Квартира удалена", systemImage: "trash") }
+            else { MaketEmptyState(symbol: "trash", title: "Квартира удалена", page: true) }
         }
         .screenBackground(mesh: false)
         .navigationTitle(apartment?.name ?? store.objectKind.title.tr).helperScreen(apartment?.name ?? store.objectKind.title).featureIntro(.apartment)
