@@ -484,6 +484,12 @@
 		EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */; };
 		EE1000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */; };
 		EE1000000000000000000008 /* Markaryan/Core/EngineeringExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */; };
+		D134519FA71D3C8B59B6D467 /* Markaryan/Core/ObjectModelFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D234519FA71D3C8B59B6D467 /* Markaryan/Core/ObjectModelFile.swift */; };
+		D1B6E5AEA458C1E55FB9F4B2 /* Markaryan/Core/ObjectDocs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6E5AEA458C1E55FB9F4B2 /* Markaryan/Core/ObjectDocs.swift */; };
+		D1C1CDB46FC76427D76CD4E2 /* Markaryan/Core/ObjectReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C1CDB46FC76427D76CD4E2 /* Markaryan/Core/ObjectReport.swift */; };
+		D10E38247F98D490649B2B78 /* Markaryan/Core/SendRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20E38247F98D490649B2B78 /* Markaryan/Core/SendRunner.swift */; };
+		D1AC373605AB4DDB9313F7C8 /* Markaryan/Core/SendKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2AC373605AB4DDB9313F7C8 /* Markaryan/Core/SendKit.swift */; };
+		D1C1ECF893BD2020F733D955 /* Markaryan/Core/SendRecipient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C1ECF893BD2020F733D955 /* Markaryan/Core/SendRecipient.swift */; };
 		D1B1B48238A6986BDC957AEC /* Markaryan/Core/ModelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B1B48238A6986BDC957AEC /* Markaryan/Core/ModelLayout.swift */; };
 		D1C584E22CD22D946FAA94FE /* Markaryan/Core/DrawingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C584E22CD22D946FAA94FE /* Markaryan/Core/DrawingSettings.swift */; };
 		D1E7DE969777B1EC2CC90BCB /* Markaryan/Core/DrawingChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E7DE969777B1EC2CC90BCB /* Markaryan/Core/DrawingChoice.swift */; };
@@ -869,6 +875,12 @@
 		EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringChecks.swift; sourceTree = "<group>"; };
 		EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringCodes.swift; sourceTree = "<group>"; };
 		EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/EngineeringExport.swift; sourceTree = "<group>"; };
+		D234519FA71D3C8B59B6D467 /* Markaryan/Core/ObjectModelFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectModelFile.swift; sourceTree = "<group>"; };
+		D2B6E5AEA458C1E55FB9F4B2 /* Markaryan/Core/ObjectDocs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectDocs.swift; sourceTree = "<group>"; };
+		D2C1CDB46FC76427D76CD4E2 /* Markaryan/Core/ObjectReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectReport.swift; sourceTree = "<group>"; };
+		D20E38247F98D490649B2B78 /* Markaryan/Core/SendRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SendRunner.swift; sourceTree = "<group>"; };
+		D2AC373605AB4DDB9313F7C8 /* Markaryan/Core/SendKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SendKit.swift; sourceTree = "<group>"; };
+		D2C1ECF893BD2020F733D955 /* Markaryan/Core/SendRecipient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SendRecipient.swift; sourceTree = "<group>"; };
 		D2B1B48238A6986BDC957AEC /* Markaryan/Core/ModelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ModelLayout.swift; sourceTree = "<group>"; };
 		D2C584E22CD22D946FAA94FE /* Markaryan/Core/DrawingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingSettings.swift; sourceTree = "<group>"; };
 		D2E7DE969777B1EC2CC90BCB /* Markaryan/Core/DrawingChoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DrawingChoice.swift; sourceTree = "<group>"; };
@@ -1337,6 +1349,12 @@
 				EE2000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift */,
 				EE2000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift */,
 				EE2000000000000000000008 /* Markaryan/Core/EngineeringExport.swift */,
+				D234519FA71D3C8B59B6D467 /* Markaryan/Core/ObjectModelFile.swift */,
+				D2B6E5AEA458C1E55FB9F4B2 /* Markaryan/Core/ObjectDocs.swift */,
+				D2C1CDB46FC76427D76CD4E2 /* Markaryan/Core/ObjectReport.swift */,
+				D20E38247F98D490649B2B78 /* Markaryan/Core/SendRunner.swift */,
+				D2AC373605AB4DDB9313F7C8 /* Markaryan/Core/SendKit.swift */,
+				D2C1ECF893BD2020F733D955 /* Markaryan/Core/SendRecipient.swift */,
 				D2B1B48238A6986BDC957AEC /* Markaryan/Core/ModelLayout.swift */,
 				D2C584E22CD22D946FAA94FE /* Markaryan/Core/DrawingSettings.swift */,
 				D2E7DE969777B1EC2CC90BCB /* Markaryan/Core/DrawingChoice.swift */,
@@ -2173,6 +2191,12 @@
 				EE1000000000000000000004 /* Markaryan/Core/EngineeringChecks.swift in Sources */,
 				EE1000000000000000000005 /* Markaryan/Core/EngineeringCodes.swift in Sources */,
 				EE1000000000000000000008 /* Markaryan/Core/EngineeringExport.swift in Sources */,
+				D134519FA71D3C8B59B6D467 /* Markaryan/Core/ObjectModelFile.swift in Sources */,
+				D1B6E5AEA458C1E55FB9F4B2 /* Markaryan/Core/ObjectDocs.swift in Sources */,
+				D1C1CDB46FC76427D76CD4E2 /* Markaryan/Core/ObjectReport.swift in Sources */,
+				D10E38247F98D490649B2B78 /* Markaryan/Core/SendRunner.swift in Sources */,
+				D1AC373605AB4DDB9313F7C8 /* Markaryan/Core/SendKit.swift in Sources */,
+				D1C1ECF893BD2020F733D955 /* Markaryan/Core/SendRecipient.swift in Sources */,
 				D1B1B48238A6986BDC957AEC /* Markaryan/Core/ModelLayout.swift in Sources */,
 				D1C584E22CD22D946FAA94FE /* Markaryan/Core/DrawingSettings.swift in Sources */,
 				D1E7DE969777B1EC2CC90BCB /* Markaryan/Core/DrawingChoice.swift in Sources */,

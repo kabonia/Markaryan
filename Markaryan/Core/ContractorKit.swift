@@ -1,15 +1,36 @@
 import Foundation
 
 /// Для кого комплект объекта и ссылка. Владельцу — всё, с бюджетом (как раньше). Подрядчику — размеры, материалы,
-/// этапы, задачи и платежи по договору, без бюджета, план/факта, смет и их итогов. Исполнителю — только его задачи.
+/// этапы, задачи и платежи по договору, без бюджета, план/факта, смет и их итогов. Мастеру — то же, но ни одной суммы.
+/// Исполнителю — только его задачи. Заказчику — размеры, материалы, этапы и его платежи: без бюджета, смет и задач.
 enum KitAudience: Equatable {
     case owner
+    case client
     /// Подрядчик по договору: все задачи и платежи по договору.
     case contractor
+    /// Мастер, дизайнер, архитектор — кому отправляют из «Отправить»: всё для работы, а про деньги — ничего.
+    case master
     /// Один исполнитель (имя из задач): только его задачи, без платежей по договору.
     case assignee(String)
 
     var forOwner: Bool { self == .owner }
+
+    /// Надпись на обложке комплекта: заказчику и дизайнеру не пишем «для подрядчика».
+    var cover: String {
+        switch self {
+        case .owner, .client, .master, .assignee: return "КОМПЛЕКТ ОБЪЕКТА"
+        case .contractor: return "КОМПЛЕКТ ДЛЯ ПОДРЯДЧИКА"
+        }
+    }
+
+    /// Начало имени файла: «Объект — Квартира на Лесной.pdf». Файл без цен так и назван: рядом может лежать свой, с ценами.
+    var filePrefix: String {
+        switch self {
+        case .owner, .client: return "Объект"
+        case .master, .assignee: return "Объект без цен"
+        case .contractor: return "Подрядчику"
+        }
+    }
 }
 
 /// Текст комплекта объекта без UIKit: данные приходят готовыми строками и числами, деньги форматирует экран.
@@ -87,17 +108,21 @@ enum ContractorKit {
                 out += ["", "ЭТАПЫ"] + input.stages.map { ($0.done ? "✓ " : "• ") + $0.title }
             }
             let tasks: [Job]
-            if case .assignee(let name) = audience { tasks = input.tasks.filter { same($0.assignee, name) } } else { tasks = input.tasks }
+            switch audience {
+            case .assignee(let name): tasks = input.tasks.filter { same($0.assignee, name) }
+            case .client: tasks = []
+            case .owner, .contractor, .master: tasks = input.tasks
+            }
             if !tasks.isEmpty {
                 out += ["", "ЗАДАЧИ"] + tasks.map { t in
                     var line = "• \(t.title) — \(t.status)"
-                    if !t.assignee.trimmingCharacters(in: .whitespaces).isEmpty, audience == .contractor { line += ", \(t.assignee)" }
+                    if !t.assignee.trimmingCharacters(in: .whitespaces).isEmpty, audience == .contractor || audience == .master { line += ", \(t.assignee)" }
                     if let due = t.due { line += ", до \(due)" }
                     return line
                 }
             }
-            // Платежи по договору — подрядчику по договору; отдельному исполнителю не его деньги.
-            if audience == .contractor, !input.payments.isEmpty {
+            // Платежи по договору — тем, кто его подписал: подрядчику и заказчику; мастеру и исполнителю — не их деньги.
+            if audience == .contractor || audience == .client, !input.payments.isEmpty {
                 out += ["", "ПЛАТЕЖИ ПО ДОГОВОРУ"] + input.payments.map { p in
                     var line = "• \(p.title): \(money(p.amount))"
                     if !p.condition.isEmpty { line += " — \(p.condition)" }

@@ -42,5 +42,23 @@ let ivan = ContractorKit.text(input, audience: .assignee(" иван "), money: m
 check(ivan.contains("Положить плитку") && !ivan.contains("Развести электрику"), "только свои задачи")
 check(!ivan.contains("ПЛАТЕЖИ") && !ivan.contains("30000") && !ivan.contains("1234567") && !ivan.contains("БЮДЖЕТ"), "исполнителю без денег")
 
+// Мастер из «Отправить»: всё для работы и ни одной суммы — ни бюджета, ни смет, ни платежей по договору.
+let master = ContractorKit.text(input, audience: .master, money: money)
+for secret in ["БЮДЖЕТ", "ПЛАТЕЖИ", "Итого", "план", "факт", "₽", "30000", "70000", "1234567", "987 654"] {
+    check(!master.contains(secret), "мастеру без «\(secret)»")
+}
+check(master.contains("КОМНАТЫ") && master.contains("МАТЕРИАЛЫ") && master.contains("✓ Демонтаж") && master.contains("Развести электрику — К выполнению, Пётр"),
+      "мастеру — размеры, материалы, этапы и задачи")
+
+// Заказчик: его платежи и ход работ; бюджета мастера, смет и внутренних задач нет.
+let client = ContractorKit.text(input, audience: .client, money: money)
+for secret in ["БЮДЖЕТ", "Итого план", "факт", "1234567", "456789", "987 654", "ЗАДАЧИ", "Пётр"] {
+    check(!client.contains(secret), "заказчику без «\(secret)»")
+}
+check(client.contains("КОМНАТЫ") && client.contains("✓ Демонтаж") && client.contains("• Финал: 70000 ₽"), "заказчику — размеры, этапы и его платежи")
+check(KitAudience.client.cover == "КОМПЛЕКТ ОБЪЕКТА" && KitAudience.contractor.cover == "КОМПЛЕКТ ДЛЯ ПОДРЯДЧИКА", "обложка")
+check(KitAudience.owner.filePrefix == "Объект" && KitAudience.master.filePrefix == "Объект без цен" && KitAudience.assignee("Иван").filePrefix == "Объект без цен" && KitAudience.contractor.filePrefix == "Подрядчику",
+      "файл без цен не спутать со своим")
+
 check(ContractorKit.recipients(["Иван", " иван", "", "Анна", "Пётр "]) == ["Анна", "Иван", "Пётр"], "исполнители без повторов")
 print("ContractorKit tests passed: \(passed)")
