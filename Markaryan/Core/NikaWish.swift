@@ -43,6 +43,8 @@ enum NikaWish: Equatable, Sendable {
         if words.count >= 3, words[words.count - 2] == "на", ["минуту", "минутку", "секунду", "время"].contains(words[words.count - 1]) { words.removeLast(2) }
         let phrase = words.joined(separator: " ")
         if editing && editorPhrases.contains(phrase) || asked && answers.contains(phrase) { return nil }
+        // «Ты тут?», «Ника, ты здесь?» — позвали; одно «здесь» — о месте на экране.
+        if ["тут", "здесь"].contains(phrase) { return all.contains { $0 == "ты" || isName($0, of: name) } ? .unfold : nil }
         for (list, wish) in phrases where list.contains(phrase) { return wish }
         // «Всё, больше ничего», «всё, закройся» — решает то, что после «всё»; «всё, открой деньги» — просьба к приложению.
         if words[0] == "все", words.count > 1,
@@ -150,7 +152,7 @@ enum NikaWish: Equatable, Sendable {
         (list("не слушай, хватит слушать, все хватит слушать, перестань слушать, выключи микрофон, отключи микрофон, пауза, на паузу, stop listening, pause, mute, "
             + "pausa"), .mute),
         (list("не говори, не разговаривай, не болтай"), .hush),
-        (list("развернись, разверни, развернись обратно, покажись, появись, тут, здесь, слышишь, слышишь меня, меня слышишь, are there, unfold"), .unfold),
+        (list("развернись, разверни, развернись обратно, покажись, появись, слышишь, слышишь меня, меня слышишь, are there, unfold"), .unfold),
         (list("повтори, повтори еще раз, еще раз, скажи еще раз, что сказала, что сказал, не расслышала, не расслышал, не услышала, не услышал, как как, repeat, "
             + "say again, repite"), .again),
         (list("верни где я был, верни где я была, верни меня где я был, верни меня где я была, верни где мы были, предыдущий экран, прежний экран"), .back),
@@ -158,7 +160,7 @@ enum NikaWish: Equatable, Sendable {
     /// В студии и «Правке плана» это о предмете и правке: повернуть, вернуть отменённое.
     private static let editorPhrases = list("развернись, разверни, развернись обратно, повтори, повтори еще раз, еще раз")
     /// Ответы на вопрос Ники.
-    private static let answers = list("не вижу, ничего не вижу, не видно, ничего не видно, покажи экран, тут, здесь, повтори, еще раз, хочу посмотреть, я хочу посмотреть")
+    private static let answers = list("не вижу, ничего не вижу, не видно, ничего не видно, покажи экран, повтори, еще раз, хочу посмотреть, я хочу посмотреть")
     private static let chinese: [String: NikaWish] = [
         "收起": .fold, "收起来": .fold, "最小化": .fold, "让开": .fold, "关闭": .close, "关掉": .close, "再见": .close, "挂断": .close, "结束": .close, "谢谢": .thanks,
         "好了": .thanks, "就这样": .thanks, "别听了": .mute, "暂停": .mute, "停": .hush, "停止": .hush, "安静": .hush, "别说了": .hush, "等一下": .hush, "返回": .back, "回去": .back,
