@@ -142,6 +142,7 @@ struct ShoppingListView: View {
         }
         .onAppear(perform: load)
         .onChange(of: list) { _, newValue in save(newValue) }
+        .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { reload($0) }
         .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
     }
 
@@ -178,6 +179,12 @@ struct ShoppingListView: View {
         try? io.save(value)
     }
 
+    /// Соавтор отметил купленное или поправил список — показать его правки.
+    private func reload(_ note: Notification) {
+        guard demo == nil, loaded, note.object as? String == list.projectKey, let fresh = io.load(list.projectKey) else { return }
+        list = fresh
+    }
+
     private func saveMemory() {
         guard demo == nil else { return }
         try? io.saveMemory(memory)
@@ -198,11 +205,7 @@ struct ShoppingListView: View {
 
     private func clearAll() {
         // Очищенное не возвращается при следующем открытии; «Обновить из сметы» вернёт.
-        var empty = ShoppingList(projectKey: list.projectKey, title: list.title, reservePercent: list.reservePercent)
-        empty.dismissed = list.dismissed
-        empty.dismiss(list.items)
-        list = empty
-        if demo == nil { io.delete(list.projectKey) }
+        list.clear()
         cancelReminder()
     }
 
@@ -283,10 +286,8 @@ struct ShoppingListView: View {
     /// Купленное — в факт бюджета объекта по статьям (как «Потратил 20 тысяч на плитку» у помощника).
     private func recordSpend(_ lines: [ShoppingSpendLine]) {
         let total = lines.reduce(0) { $0 + $1.amount }
-        if demo == nil {
-            for line in lines { VoiceAction.spend(line.amount, item: line.title).apply(store: store) }
-        }
-        list.markSpendRecorded(lines.flatMap(\.itemIDs))
+        if demo == nil, let draft = store.purchaseDraft(list, ids: lines.flatMap(\.itemIDs)) { store.recordPurchase(draft, list: $list) }
+        list.markSpendRecorded(lines.flatMap(\.itemIDs).filter { list.item($0)?.recordedCount == nil })
         Haptics.success()
         show(String(format: "В бюджет объекта: %@".tr, CalculationEngine.money(total)))
     }

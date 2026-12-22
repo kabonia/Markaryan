@@ -119,8 +119,11 @@ struct ProjectWorkspace: Codable, Identifiable {
     var paymentContractSum: Double? = nil
     /// «Работы и приёмка»: график объекта, замечания, отчёты мастера, акты с подписями (ObjectWorks.swift).
     var works: ObjectWorks? = nil
-    /// «Деньги»: чеки объекта с фото и данными QR (ObjectMoney.swift).
+    /// «Деньги»: список трат и чеки объекта с фото и данными QR (ObjectMoney.swift).
     var money: ObjectMoney? = nil
+    /// Список закупки — только в пути к соавторам и обратно: хранится он своим файлом (ShoppingListStore), в снимок объекта
+    /// его кладёт `AppStore.workspaceSnapshot`, а пришедший записывает `AppStore.replaceWorkspace`.
+    var shopping: ShoppingList? = nil
 
     init(
         id: UUID = UUID(),
@@ -149,7 +152,7 @@ struct ProjectWorkspace: Codable, Identifiable {
         case priceSettings
         case team, budgetLimit, roomWorks, stamps, deletedIDs
         case paymentStages, paymentContractSum
-        case works, money
+        case works, money, shopping
     }
 
     init(from decoder: Decoder) throws {
@@ -175,6 +178,7 @@ struct ProjectWorkspace: Codable, Identifiable {
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
         works = (try? values.decodeIfPresent(ObjectWorks.self, forKey: .works)) ?? nil
         money = (try? values.decodeIfPresent(ObjectMoney.self, forKey: .money)) ?? nil
+        shopping = (try? values.decodeIfPresent(ShoppingList.self, forKey: .shopping)) ?? nil
     }
 
     var displayName: String {
@@ -605,10 +609,10 @@ struct ObjectTeamMember: Codable, Identifiable, Hashable {
 extension ProjectWorkspace {
     /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «passport»…
     enum SyncKey {
-        static let task = "task:", budget = "budget:", diary = "diary:", milestone = "milestone:", plan = "plan:"
+        static let task = "task:", budget = SpendMerge.itemKey, diary = "diary:", milestone = "milestone:", plan = "plan:"
         static let check = "check:", team = "team:", works = "works:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
-        static let payments = "payments", worksBook = "worksBook", moneyBook = "moneyBook"
+        static let payments = "payments", worksBook = "worksBook", shopping = "shopping"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -647,7 +651,8 @@ extension ProjectWorkspace {
     /// Что изменилось с прошлого сохранения открытого объекта. Комнаты сравниваются только когда менялись (`plansChanged`).
     mutating func recordChanges(from old: ProjectWorkspace, plansChanged: Bool, at now: Date = Date()) {
         recordList(SyncKey.task, from: old.tasks, to: tasks, key: { $0.id.uuidString }, at: now)
-        recordList(SyncKey.budget, from: old.budgetItems, to: budgetItems, key: { $0.id }, at: now)
+        // Статьи, траты и чеки — вместе: у каждой записи своя отметка, иначе одновременные траты двоих затирали бы друг друга.
+        SpendMerge.record(from: old.ledger, to: ledger, touch: { touch($0, at: now) }, bury: { bury($0, at: now) })
         recordList(SyncKey.diary, from: old.diary, to: diary, key: { $0.id.uuidString }, at: now)
         recordList(SyncKey.milestone, from: old.milestones, to: milestones, key: { $0.id }, at: now)
         if old.checklistDone != checklistDone {
@@ -663,7 +668,8 @@ extension ProjectWorkspace {
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works { touch(SyncKey.worksBook, at: now) }
-        if old.money != money { touch(SyncKey.moneyBook, at: now) }
+        // Список закупки хранится отдельно; его правка (`AppStore.shoppingChanged`) — повод отправить объект соавторам.
+        if old.stamps?[SyncKey.shopping] != stamps?[SyncKey.shopping] { touch(SyncKey.shopping, at: now) }
         if old.roomWorks != roomWorks {
             let before = old.roomWorks ?? [:], after = roomWorks ?? [:]
             for (planID, works) in after where before[planID] != works { touch(SyncKey.works + planID, at: now) }
@@ -766,11 +772,19 @@ extension ProjectWorkspace {
             if m.assigneeTelegram == nil { m.assigneeTelegram = mine.assigneeTelegram }
             return m
         }
-        out.budgetItems = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
+        let items = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)
             if m.planned == 0 { m.planned = l.planned }
             return m
+        }
+        // Траты и чеки складываются по записям, сумма статьи считается заново: обе траты на месте, ни одна не задвоена.
+        let book = SpendMerge(local: local.moneySide, remote: remote.moneySide, stamps: stamps, deleted: deleted).settled(items)
+        out.budgetItems = book.items
+        out.money = book.money.isEmpty ? nil : book.money
+        for id in book.revived {
+            stamps[SyncKey.budget + id] = now
+            deleted[SyncKey.budget + id] = nil
         }
         out.diary = list(SyncKey.diary, local.diary, remote.diary, key: { $0.id.uuidString }) { _, r in r }.sorted { $0.date > $1.date }
         out.milestones = list(SyncKey.milestone, local.milestones, remote.milestones, key: { $0.id }) { l, r in
@@ -825,33 +839,41 @@ extension ProjectWorkspace {
         // График платежей и сумма договора — вместе, более поздняя правка (без отметок — версия сервера, если в ней он есть).
         let localPayments = (local.paymentStages, local.paymentContractSum), remotePayments = (remote.paymentStages, remote.paymentContractSum)
         let payments = pick(SyncKey.payments, localPayments, remotePayments) { l, r in r.0 == nil && r.1 == nil ? l : r }
-        out.paymentStages = payments.0
+        out.paymentStages = PaymentStage.keepingLinks(payments.0, from: (local.paymentStages ?? []) + (remote.paymentStages ?? []))
         out.paymentContractSum = payments.1
         // «Работы и приёмка» — целиком, более поздняя правка (без отметок — версия сервера, если в ней они есть).
         out.works = pick(SyncKey.worksBook, local.works, remote.works) { l, r in r == nil ? l : r }
-        out.money = pick(SyncKey.moneyBook, local.money, remote.money) { l, r in r == nil ? l : r }
+        // Закупка — по одной позиции: отметка «куплено» одного не стирает правку другого.
+        out.shopping = ShoppingList.merged(local: local.shopping, remote: remote.shopping, now: now)
         out.stamps = stamps.isEmpty ? nil : stamps
         out.deletedIDs = deleted.isEmpty ? nil : deleted
         return out
     }
 }
 
+// MARK: - Деньги объекта: статьи и траты вместе
+
+extension ProjectWorkspace {
+    /// Статьи расходов, траты и чеки — одним целым (MoneyLedger.swift).
+    var ledger: MoneyLedger { MoneyLedger(items: budgetItems, money: money ?? ObjectMoney()) }
+
+    fileprivate var moneySide: SpendMerge.Side {
+        SpendMerge.Side(items: budgetItems, money: money ?? ObjectMoney(), stamps: stamps ?? [:], deleted: deletedIDs ?? [:])
+    }
+}
+
 // MARK: - Платежи по договору: график этапов и отметки оплаты
 
 extension ProjectWorkspace {
-    /// Трата бюджета, которой отмечена оплата этапа: «payment-<id этапа>» (сливается с соавторами как любая трата).
-    static let paymentBudgetPrefix = "payment-"
-    static func paymentBudgetID(_ stage: PaymentStage) -> String { paymentBudgetPrefix + stage.id.uuidString }
+    /// Статья платежа, для которого не выбрали обычные статьи: «payment-<id этапа>».
+    static let paymentBudgetPrefix = SpendBook.paymentPrefix
+    static func paymentBudgetID(_ stage: PaymentStage) -> String { MoneyLedger.paymentItemID(stage.id) }
 
     /// Суммы этапов по сумме договора, ₽ (последний этап забирает остаток копеек).
     var paymentAmounts: [Double] { PaymentStage.amounts(paymentStages ?? [], total: paymentContractSum ?? 0) }
 
     /// Оплачено по этапу, ₽; nil — этап ещё не оплачен.
-    func paymentPaid(_ stage: PaymentStage) -> Double? {
-        let id = Self.paymentBudgetID(stage)
-        guard let item = budgetItems.first(where: { $0.id == id }), item.actual > 0 else { return nil }
-        return item.actual
-    }
+    func paymentPaid(_ stage: PaymentStage) -> Double? { ledger.paid(stage) }
 }
 
 // MARK: - Копия объекта: дублирование и восстановление из файла
@@ -874,6 +896,7 @@ extension ProjectWorkspace {
         out.passport.name = name
         out.stamps = nil
         out.deletedIDs = nil
+        out.shopping = nil
         var planIDs: [String: String] = [:]
         var apartments: [UUID: UUID] = [:]
         out.floorPlans = floorPlans.map { original in
@@ -925,7 +948,14 @@ extension ProjectWorkspace {
                 }
                 return clean
             }
-            // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
+            // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены и без актов прежнего объекта.
+            out.paymentStages = paymentStages.map { list in
+                list.map { stage in
+                    var clean = stage
+                    clean.actIDs = nil
+                    return clean
+                }
+            }
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item
                 clean.actual = 0

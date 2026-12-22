@@ -1819,7 +1819,7 @@ import os
         case .budget(let value):
             return String(format: "поставить бюджет объекта %@".tr, CalculationEngine.money(value))
         case .spend(let value, let item):
-            let title = item ?? store?.budgetItems.first?.title ?? "Отделка"
+            let title = item.map { store?.ledger.article(like: $0) ?? $0 } ?? PurchaseArticle.other
             return String(format: "записать трату %@ — «%@»".tr, CalculationEngine.money(value), title.tr)
         case .removeItem(let name):
             guard let name, !name.isEmpty else { return "удалить выбранный предмет".tr }
@@ -2349,7 +2349,7 @@ import os
         case .budget(let value):
             return apply(.budget(value))
         case .spend(let value, let item):
-            return apply(.spend(value, item: item ?? store?.budgetItems.first?.title ?? "Отделка"))
+            return apply(.spend(value, item: item.map { store?.ledger.article(like: $0) ?? $0 } ?? PurchaseArticle.other))
         case .task(let text):
             return apply(.task(text))
         case .note(let text):
@@ -3202,11 +3202,7 @@ enum AssistantDataUndo {
             action.apply(store: store)
             guard let project else { return nil }
             return .budget(project: project, previous: previous, set: store.budgetLimit(for: project))
-        case .spend(let value, let item):
-            let existing = store.budgetItems.first { $0.title == item }?.id
-            action.apply(store: store)
-            guard let id = existing ?? store.budgetItems.last(where: { $0.title == item })?.id else { return nil }
-            return .spend(project: project, itemID: id, amount: value.rounded(), created: existing == nil)
+        case .spend(let value, let item): return store.addVoiceSpend(value, article: item)
         case .task:
             guard let id = action.apply(store: store) else { return nil }
             return .task(project: project, id: id)
@@ -3227,15 +3223,7 @@ enum AssistantDataUndo {
             store.setBudgetLimit(previous, for: project)
             return true
         case .spend(let project, let itemID, let amount, let created):
-            guard store.activeProjectID == project, let i = store.budgetItems.firstIndex(where: { $0.id == itemID }),
-                  store.budgetItems[i].actual >= amount else { return false }
-            let item = store.budgetItems[i]
-            if created, item.actual == amount, item.planned == 0 {
-                store.budgetItems.remove(at: i)
-            } else {
-                store.budgetItems[i].actual = item.actual - amount
-            }
-            return true
+            return store.activeProjectID == project && store.undoVoiceSpend(itemID, amount: amount, created: created)
         case .task(let project, let id):
             guard store.activeProjectID == project, let i = store.projectTasks.firstIndex(where: { $0.id == id }) else { return false }
             store.projectTasks.remove(at: i)
