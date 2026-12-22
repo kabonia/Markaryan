@@ -656,7 +656,7 @@ struct ReceiptsMaketView: View {
                     .padding(12).softCard(radius: 20)
                     .contextMenu {
                         Button(role: .destructive) {
-                            store.removeReceipt(receipt.id, keepSpend: true)
+                            store.updateMoney { $0.receipts.removeAll { $0.id == receipt.id } }
                         } label: { Label("Убрать чек из списка", systemImage: "trash") }
                     }
                 }

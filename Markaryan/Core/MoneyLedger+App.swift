@@ -337,6 +337,20 @@ struct MoneyUndo {
         return out.joined(separator: "\n")
     }
 
+    /// Для Ники, на вопрос «на что ушло»: последние траты по строке — «22 дек., плиточный клей (Леруа): 9 554 ₽, статья
+    /// «Отделка»». Имён мастеров здесь нет: из получателей — только магазины.
+    func spendDigest(_ count: Int = 10) -> [String] {
+        let book = ledger
+        let rows = book.items.flatMap { item in book.lines(item.id).filter { $0.origin != .rest }.map { (item: item, record: $0.record, title: $0.title) } }
+        return rows.sorted { SpendBook.newer($0.record, $1.record) }.prefix(count).map { row in
+            let isShop = row.record.stageID == nil && (row.record.receiptID != nil || row.record.source == .shopping)
+            let shop = isShop && !row.record.payee.isEmpty && row.title != row.record.payee ? " (" + row.record.payee + ")" : ""
+            let title = !isShop && row.title == row.record.payee ? "Трата".tr : row.title
+            let day = row.record.date.map { $0.formatted(.dateTime.day().month(.abbreviated)) + ", " } ?? ""
+            return day + title + shop + ": " + CalculationEngine.money(row.record.amount) + ", статья «" + row.item.displayTitle + "»"
+        }
+    }
+
     /// Таблица трат (первая строка — заголовок) для «Отправить»: дата, статья, на что, кому, сумма, чек.
     var spendTable: [[String]] {
         let book = ledger
