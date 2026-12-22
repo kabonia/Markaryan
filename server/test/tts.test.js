@@ -331,6 +331,22 @@ test('один голос (lock): только голос помощника —
   assert.deepEqual(tts.cachedVoice(input).audio, MP3(11));
 });
 
+test('одна фраза сразу от новой (lock) и старой сборки: у старой — запасной голос, у новой — отказ, друг другу не мешают', async () => {
+  const main = (call) => (call.body.model?.startsWith('elevenlabs/') ? jsonError(503, 'down') : audio(MP3(12)));
+  for (const [text, lockFirst] of [['Одна фраза, новая сборка первой.', true], ['Одна фраза, старая сборка первой.', false]]) {
+    script = main;
+    const old = tts.normalize({ text }), locked = tts.normalize({ text, lock: true });
+    const ask = (input) => tts.speak(input).then((r) => r, (error) => ({ error }));
+    const jobs = lockFirst ? [ask(locked), ask(old)] : [ask(old), ask(locked)];
+    const [a, b] = await Promise.all(jobs);
+    const [forLocked, forOld] = lockFirst ? [a, b] : [b, a];
+    assert.equal(forOld.error, undefined, 'старая сборка слышит запасной голос');
+    assert.equal(forOld.fallback, true);
+    assert.deepEqual(forOld.audio, MP3(12));
+    assert.ok(forLocked.error?.status >= 500, 'новой запасной голос не отдаём — она покажет текст');
+  }
+});
+
 test('поток SpeechKit: строки, склеенные объекты, переносы внутри, ошибка посреди потока', () => {
   const a = Buffer.from('первый кусок'), b = Buffer.from(' и второй');
   const chunk = (buf) => ({ result: { audioChunk: { data: buf.toString('base64') }, textChunk: { text: 'ok } {' } } });

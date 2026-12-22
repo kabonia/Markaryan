@@ -280,9 +280,11 @@ export async function speak(input, { beforeSynthesis } = {}) {
   const key = cacheKey(input, list[0].id);
   const hit = cached(key);
   if (hit) return { ...hit, voice: list[0].id, fallback: !list[0].primary };
-  if (inflight.has(key)) return { ...(await inflight.get(key)), cached: true };
+  // С `lock` и без — разные задания: одному запасной голос нельзя, другому без него — тишина.
+  const flight = input.lock ? `${key}:lock` : key;
+  if (inflight.has(flight)) return { ...(await inflight.get(flight)), cached: true };
   beforeSynthesis?.();
   const job = synthesize(input, list);
-  inflight.set(key, job);
-  try { return await job; } finally { inflight.delete(key); }
+  inflight.set(flight, job);
+  try { return await job; } finally { inflight.delete(flight); }
 }
