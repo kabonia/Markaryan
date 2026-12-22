@@ -597,7 +597,14 @@ struct DocEstimateResultView: View {
         let next = source.scoped(workspace.workspace.scope)
         guard next != scoped else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { scoped = next }
-        if let saveID { DocEstimateCenter.shared.setTotal(saveID, next.result.totals.typical.total) }
+        syncTotal(next.result.totals.typical.total)
+    }
+
+    /// Список смет и строка сметы в объекте показывают ту же сумму, что и этот экран.
+    private func syncTotal(_ total: Double) {
+        guard let saveID else { return }
+        DocEstimateCenter.shared.setTotal(saveID, total)
+        ObjectLinks.shared.setSubtitle(.docEstimate, id: saveID, CalculationEngine.money(total))
     }
 
     private func setScope(_ state: ScopeState, _ works: [DocWork]) {
@@ -669,6 +676,7 @@ struct DocEstimateResultView: View {
         .onChange(of: source) { _, _ in rescope() }
         .onAppear {
             rescope()
+            syncTotal(source.scoped(workspace.workspace.scope).result.totals.typical.total)
             guard !appeared else { return }
             if reduceMotion { appeared = true } else { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.15)) { appeared = true } }
         }
@@ -1353,9 +1361,13 @@ struct DocEstimateCompareView: View {
     private func rows(_ a: DocEstimateResult, _ b: DocEstimateResult) -> [Row] {
         var order: [String] = []
         for title in a.sections.map(\.title) + b.sections.map(\.title) where !order.contains(title) { order.append(title) }
-        return order.map { title in
+        var list = order.map { title in
             Row(id: title, old: a.sections.first { $0.title == title }?.total, new: b.sections.first { $0.title == title }?.total)
         }
+        // То, что начислено сверх разделов: без этой строки разница в итоге (например, добавили НДС) ничем не объяснена.
+        let old = a.totals.typical.total - a.sections.reduce(0) { $0 + $1.total }, new = b.totals.typical.total - b.sections.reduce(0) { $0 + $1.total }
+        if abs(old) >= 1 || abs(new) >= 1 { list.append(Row(id: "Доставка, резерв и НДС по смете", old: old, new: new)) }
+        return list
     }
 
     var body: some View {

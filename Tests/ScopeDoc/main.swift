@@ -101,6 +101,13 @@ let withVAT = plain.scoped(scope(plain, tax: "vat_on_top"))
 check(withVAT.tax == .vatOnTop && withVAT.result.options?.vat == true && withVAT.result.materialsNetOfVAT, "НДС сверху после расчёта: материалы без НДС розницы")
 check(near(withVAT.withVAT ?? 0, (withVAT.withoutVAT) * 1.22), "с НДС = без НДС × 1,22")
 
+// Смета на УСН 5 %: в options.vatPct — 5; после смены на «НДС 22 % сверху» ставка — 22, в итоге и в подписях.
+let usnBase = file.bases.first { $0.taxMode == "usn5" && $0.deliveryMode == "lines" }!
+check(usnBase.full.options?.vatPct == 5, "эталон: у УСН ставка в настройках — 5")
+let usnToVAT = usnBase.full.scoped(scope(usnBase.full, tax: "vat_on_top"))
+check(near((usnToVAT.withVAT ?? 0) / usnToVAT.withoutVAT, 1.22, 1e-6) && usnToVAT.result.taxRate(.vatOnTop) == 22, "УСН 5 % → НДС 22 %: ставка 22, а не 5")
+check(near(usnToVAT.withVAT ?? 0, usnBase.cases.first { $0.removed.isEmpty && $0.to == "vat_on_top" }!.expected.totals.typical.total), "УСН 5 % → НДС 22 % — как у сервера")
+
 // 5. Аренда и рейсы: по названию, а если название не говорит — по итогам сметы.
 check(full.scopeItems.filter { $0.kind == .rental }.count == 2 && full.scopeItems.filter { $0.kind == .delivery }.count == 2, "аренда — в «Машины», рейсы — в «Доставку»")
 var renamed = full

@@ -51,11 +51,15 @@ struct QuoteCheckView: View {
     @State private var error: String?
     @State private var reading: QuoteReading?
     @State private var verdicts: [QuoteVerdict] = []
+    /// Прочитанная смета этих страниц: сверка с рынком может не удаться отдельно.
+    @State private var kept: (pages: [UIImage], reading: QuoteReading)?
     @State private var city = ""
 
     private var quoteTotal: Double { reading?.total ?? verdicts.reduce(0) { $0 + $1.line.total } }
     private var marketTotal: Double { verdicts.reduce(0) { $0 + (($1.marketUnit ?? $1.line.price) * $1.line.quantity) } }
     private var overpay: Double { verdicts.reduce(0) { $0 + $1.overpay } }
+    /// Строки, для которых нашлась цена рынка.
+    private var checkedCount: Int { verdicts.filter { $0.level != .unknown }.count }
 
     private var stepIndex: Int {
         if reading != nil { return 2 }
@@ -138,8 +142,13 @@ struct QuoteCheckView: View {
             if overpay > 0 {
                 Label("Переплата ≈ \(CalculationEngine.money(overpay)) (\(Int(overpay / max(1, quoteTotal) * 100)) %) — по \(verdicts.filter { $0.level == .over }.count) позициям", systemImage: "exclamationmark.octagon.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
+            } else if checkedCount == 0 {
+                Label("Рыночных цен по этим строкам не нашли — сравнить не с чем", systemImage: "questionmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             } else {
                 Label("Цены в рынке — переплаты не нашли", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+            }
+            if checkedCount > 0, checkedCount < verdicts.count {
+                Text(String(format: "Сверено с рынком строк: %lld из %lld".tr, checkedCount, verdicts.count)).font(.caption).foregroundStyle(Theme.muted)
             }
             let cheap = verdicts.filter { $0.level == .cheap }.count
             if cheap > 0 { Label("Подозрительно дёшево: \(cheap) поз. — уточните, что входит (материалы, вывоз, гарантия)", systemImage: "questionmark.circle.fill").font(.caption).foregroundStyle(Theme.gold) }
@@ -216,6 +225,8 @@ struct QuoteCheckView: View {
         var loaded: [UIImage] = []
         for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { loaded.append(image) } }
         pages = Array((pages + loaded).prefix(4))
+        // Выбор сбрасываем: «Добавить страницы» не добавит прежние ещё раз.
+        if !items.isEmpty { pickerItems = [] }
     }
 
     private func loadPDF(_ url: URL) {
@@ -257,10 +268,17 @@ struct QuoteCheckView: View {
         Ничего не выдумывай: нечитаемую строку пропусти. Ответ — на языке пользователя.
         """
         do {
-            var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
-            turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
-            let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
-            let parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
+            // Чтение оплачено, а сверка цен не удалась — «повторить» сверяет уже прочитанное и второй раз за чтение не платит.
+            let parsed: QuoteReading
+            if let kept, kept.pages == pages {
+                parsed = kept.reading
+            } else {
+                var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
+                turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
+                let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
+                parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
+                if !parsed.lines.isEmpty { kept = (pages, parsed) }
+            }
             guard !parsed.lines.isEmpty else { error = "Не нашли строк сметы на фото — снимите ровнее и ближе."; return }
             let count = parsed.lines.count
             stage = AppLanguage.isRussian
@@ -318,6 +336,9 @@ struct ReceiptScanView: View {
         guard let value = Double(clean), value > 0, value < 100_000_000 else { return nil }
         return value
     }
+
+    /// Чек возврата (в QR признак «2»): деньги вернули — сумма вычитается из потраченного.
+    private var isRefund: Bool { fiscal?.kind == 2 }
 
     private var stepIndex: Int {
         if photo == nil { return 0 }
@@ -414,7 +435,7 @@ struct ReceiptScanView: View {
             .pickerStyle(.menu)
             .disabled(added)
             if added {
-                Label("Добавлено в «\(category)» · \(store.projectDisplayName)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
+                Label(isRefund ? String(format: "Возврат учтён в «%@»".tr, category.tr) : String(format: "Добавлено в «%@» · %@".tr, category.tr, store.projectDisplayName), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
                 MaketNextSteps([
                     MaketNextStep(symbol: "checkmark", title: "Готово", detail: "трата уже видна в «Деньги» → «Потрачено»") { dismiss() },
                     MaketNextStep(symbol: "camera.fill", title: "Снять ещё чек", detail: "следующая покупка — так же быстро") { showCamera = true }
@@ -424,7 +445,11 @@ struct ReceiptScanView: View {
                                    detail: "сумма уйдёт из статьи, фото чека удалим", destructive: true, chevron: false) { undo() }
                 }
             } else {
-                PrimaryButton(title: "Добавить в «Потрачено»", icon: "plus.circle") { add(r) }
+                if isRefund {
+                    Label("Это чек возврата — сумма вычтется из статьи.", systemImage: "arrow.uturn.backward.circle").font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: isRefund ? "Вычесть из «Потрачено»" : "Добавить в «Потрачено»", icon: isRefund ? "minus.circle" : "plus.circle") { add(r) }
                     .disabled(amount == nil)
                     .maketDisabled(amount == nil ? "Впишите сумму с чека — тогда можно записать" : nil, dims: false)
             }
@@ -434,14 +459,24 @@ struct ReceiptScanView: View {
 
     private func add(_ r: ReceiptReading) {
         guard let amount, !added else { return }
-        let sum = amount.rounded()
+        // Тот же чек второй раз (ФН, ФД и ФП совпали) — сумма в бюджете не удваивается.
+        if let fiscal, !fiscal.fd.isEmpty, store.objectMoney.receipts.contains(where: { $0.fn == fiscal.fn && $0.fd == fiscal.fd && $0.fp == fiscal.fp }) {
+            error = "Этот чек уже записан в объект."
+            Haptics.warning()
+            return
+        }
+        let sum = isRefund ? -amount.rounded() : amount.rounded()
         let itemID: String, created: Bool
+        /// На сколько изменилась статья (возврат не уводит её ниже нуля) — столько вернёт «Отменить».
+        var applied = max(sum, 0)
         if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
-            store.budgetItems[i].actual += sum
+            let before = store.budgetItems[i].actual
+            store.budgetItems[i].actual = max(0, before + sum)
+            applied = store.budgetItems[i].actual - before
             itemID = store.budgetItems[i].id; created = false
         } else {
             var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: category.isEmpty ? "Отделка" : category)
-            item.actual = sum
+            item.actual = applied
             store.budgetItems.append(item)
             itemID = item.id; created = true
         }
@@ -452,7 +487,7 @@ struct ReceiptScanView: View {
                                    fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", budgetItemID: itemID)
         store.updateMoney { $0.receipts.append(record) }
         lastReceipt = record.id
-        last = (itemID, sum, created, store.diary.first?.id)
+        last = (itemID, applied, created, store.diary.first?.id)
         added = true
         Haptics.success()
     }

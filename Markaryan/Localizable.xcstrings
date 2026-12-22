@@ -2173,6 +2173,29 @@
         }
       }
     },
+    "%@ — когда исправят замечания. До этого сумма видна во «Впереди».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — once the issues are fixed. Until then it stays in “Ahead”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: cuando corrijan los defectos. Hasta entonces figura en «Pendientes»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 整改完成后支付，在此之前显示在“待付”中。"
+          }
+        }
+      }
+    },
     "%@ — когда исправят замечания. Напомним сами.": {
       "extractionState": "manual",
       "localizations": {
@@ -5608,6 +5631,29 @@
         }
       }
     },
+    "100 кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 积分"
+          }
+        }
+      }
+    },
     "148 из 180 · на 1,4 млн ₽": {
       "extractionState": "manual",
       "localizations": {
@@ -5650,6 +5696,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "15.7 立方米"
+          }
+        }
+      }
+    },
+    "1500 кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1500 credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1500 créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1500 积分"
           }
         }
       }
@@ -6822,6 +6891,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "3条问题"
+          }
+        }
+      }
+    },
+    "3 сметы по проектам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 project estimates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 presupuestos por proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 份按图纸报价"
           }
         }
       }
@@ -8911,6 +9003,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "5. 灯具防护等级不低于 IP44，1 区采用 IP45；照明开关设在门外靠门处，高度 h = 900。"
+          }
+        }
+      }
+    },
+    "500 кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "500 credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "500 créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "500 积分"
           }
         }
       }
@@ -12858,6 +12973,190 @@
         }
       }
     },
+    "{n} шт по раскладке ({n} + {n} % запас; подрезок {n})": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} pcs by layout ({n} + {n}% spare; cut pieces: {n})"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} uds. según el despiece ({n} + {n} % de reserva; cortes: {n})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按排版 {n} 块（{n} + {n}% 余量；切割 {n} 块）"
+          }
+        }
+      }
+    },
+    "{n} кг/м², гребёнка {n} мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m², notched trowel {n} mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m², llana dentada {n} mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米，齿形刮板 {n} 毫米"
+          }
+        }
+      }
+    },
+    "{n} кг/м² в {n} слоя: пол {n} м² + стены {n} м² (заход {n} см)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² in {n} coats: floor {n} m² + walls {n} m² ({n} cm up the wall)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² en {n} capas: suelo {n} m² + paredes {n} m² (subida de {n} cm)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米，{n} 遍：地面 {n} 平方米 + 墙面 {n} 平方米（上翻 {n} 厘米）"
+          }
+        }
+      }
+    },
+    "{n} кг/м² в {n} слоя: пол {n} м² + стены {n} м² (заход {n} см, душевая зона {n} м)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² in {n} coats: floor {n} m² + walls {n} m² ({n} cm up the wall, shower area {n} m)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² en {n} capas: suelo {n} m² + paredes {n} m² (subida de {n} cm, zona de ducha {n} m)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米，{n} 遍：地面 {n} 平方米 + 墙面 {n} 平方米（上翻 {n} 厘米，淋浴区 {n} 米）"
+          }
+        }
+      }
+    },
+    "{n} кг/м² на {n} мм × {n} мм + {n} %, стены {n} м² без проёмов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² per {n} mm × {n} mm + {n}%, walls {n} m² without openings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² por {n} mm × {n} mm + {n} %, paredes {n} m² sin huecos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米/{n} 毫米 × {n} 毫米 + {n}%，墙面 {n} 平方米（不含门窗）"
+          }
+        }
+      }
+    },
+    "{n} кг/м² на {n} мм × {n} мм, пол {n} м²": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² per {n} mm × {n} mm, floor {n} m²"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² por {n} mm × {n} mm, suelo {n} m²"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米/{n} 毫米 × {n} 毫米，地面 {n} 平方米"
+          }
+        }
+      }
+    },
+    "{n} кг/м² на {n} мм × {n} мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² per {n} mm × {n} mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} kg/m² por {n} mm × {n} mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 公斤/平方米/{n} 毫米 × {n} 毫米"
+          }
+        }
+      }
+    },
+    "{n} л/м² × {n} слоя + {n} %, площадь {n} м²": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} L/m² × {n} coats + {n}%, area {n} m²"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} l/m² × {n} capas + {n} %, superficie {n} m²"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 升/平方米 × {n} 遍 + {n}%，面积 {n} 平方米"
+          }
+        }
+      }
+    },
     "«%@»": {
       "extractionState": "manual",
       "localizations": {
@@ -12877,6 +13176,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”"
+          }
+        }
+      }
+    },
+    "«%@» должно быть целым числом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” must be a whole number."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» debe ser un número entero."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”必须是整数。"
           }
         }
       }
@@ -35838,6 +36160,29 @@
         }
       }
     },
+    "Возврат учтён в «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refund recorded in “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolución registrada en «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退款已记入“%@”"
+          }
+        }
+      }
+    },
     "Возврат части подписки": {
       "extractionState": "manual",
       "localizations": {
@@ -45000,6 +45345,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "排风扇"
+          }
+        }
+      }
+    },
+    "Вычесть из «Потрачено»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtract from “Spent”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restar de «Gastado»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从“已花费”中扣除"
           }
         }
       }
@@ -57710,6 +58078,29 @@
         }
       }
     },
+    "Диаметр %@ мм, масса ≈ %@ кг": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diameter %@ mm, weight ≈ %@ kg"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diámetro %@ mm, peso ≈ %@ kg"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直径 %@ 毫米，重量 ≈ %@ 公斤"
+          }
+        }
+      }
+    },
     "Диаметр лунки под бетон": {
       "extractionState": "manual",
       "localizations": {
@@ -59928,6 +60319,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "长度，厘米"
+          }
+        }
+      }
+    },
+    "Длина: %@ м, общая длина %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length: %@ m, total length %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud: %@ m, longitud total %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长度：%@ 米，总长 %@ 米"
           }
         }
       }
@@ -62331,6 +62745,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "审核补充的施工项目"
+          }
+        }
+      }
+    },
+    "Добавлено в «%@» · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to “%@” · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido a «%@» · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加到“%@”· %@"
           }
         }
       }
@@ -74481,6 +74918,52 @@
         }
       }
     },
+    "Затирка — пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grout — floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lechada — suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填缝剂 — 地面"
+          }
+        }
+      }
+    },
+    "Затирка — стены до {n} м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grout — walls up to {n} m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lechada — paredes hasta {n} m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填缝剂 — 墙面至 {n} 米"
+          }
+        }
+      }
+    },
     "Затирку покупают отдельно; цвет часто выбирает заказчик.": {
       "localizations": {
         "en": {
@@ -80294,6 +80777,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "工程估算合计 · %@"
+          }
+        }
+      }
+    },
+    "ИТОГО материалы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOTAL materials"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOTAL materiales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料合计"
           }
         }
       }
@@ -94371,6 +94877,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "数量、包装、费用"
+          }
+        }
+      }
+    },
+    "Количество: %lld шт. (частей: %lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantity: %lld pcs (parts: %lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad: %lld uds. (partes: %lld)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量：%lld 件（分 %lld 部分）"
           }
         }
       }
@@ -109789,6 +110318,29 @@
         }
       }
     },
+    "Материалы: %@ — пол %@ м², стены %@ м², потолок %@ м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials: %@ — floor %@ m², walls %@ m², ceiling height %@ m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales: %@ — suelo %@ m², paredes %@ m², altura %@ m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料：%@ — 地面 %@ 平方米，墙面 %@ 平方米，层高 %@ 米"
+          }
+        }
+      }
+    },
     "Матовая краска": {
       "extractionState": "manual",
       "localizations": {
@@ -109969,6 +110521,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "地面找平冲筋条（高 10 mm，长 3 m）"
+          }
+        }
+      }
+    },
+    "Маяки штукатурные {n} мм, {n} м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plaster beads {n} mm, {n} m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maestras para enlucido {n} mm, {n} m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抹灰冲筋条 {n} 毫米，{n} 米"
           }
         }
       }
@@ -137874,6 +138449,29 @@
         }
       }
     },
+    "Объект под ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turnkey project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proyecto llave en mano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整体工程"
+          }
+        }
+      }
+    },
     "Объект принят": {
       "extractionState": "manual",
       "localizations": {
@@ -144272,6 +144870,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "余额"
+          }
+        }
+      }
+    },
+    "Остаток %@ оплачен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining %@ is paid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resto de %@ pagado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尾款 %@ 已付"
           }
         }
       }
@@ -160311,6 +160932,52 @@
         }
       }
     },
+    "Плитка {n}×{n} мм — пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile {n}×{n} mm — floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baldosa {n}×{n} mm — suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖 {n}×{n} 毫米 — 地面"
+          }
+        }
+      }
+    },
+    "Плитка {n}×{n} мм — стены до {n} м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile {n}×{n} mm — walls up to {n} m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azulejo {n}×{n} mm — paredes hasta {n} m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖 {n}×{n} 毫米 — 墙面至 {n} 米"
+          }
+        }
+      }
+    },
     "Плитка «кабанчик»": {
       "extractionState": "manual",
       "localizations": {
@@ -160925,6 +161592,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "C2 瓷砖胶"
+          }
+        }
+      }
+    },
+    "Плиточный клей — пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile adhesive — floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adhesivo para baldosas — suelo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖胶 — 地面"
+          }
+        }
+      }
+    },
+    "Плиточный клей — стены до {n} м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tile adhesive — walls up to {n} m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adhesivo para azulejos — paredes hasta {n} m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瓷砖胶 — 墙面至 {n} 米"
           }
         }
       }
@@ -181980,6 +182693,52 @@
         }
       }
     },
+    "Проверьте поле «%@»: введите неотрицательное число.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check “%@”: enter zero or a positive number."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revise «%@»: escriba cero o un número positivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查“%@”：输入零或正数。"
+          }
+        }
+      }
+    },
+    "Проверьте поле «%@»: введите положительное число.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check “%@”: enter a positive number."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revise «%@»: escriba un número positivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查“%@”：输入正数。"
+          }
+        }
+      }
+    },
     "Проверьте правила вашего региона": {
       "extractionState": "manual",
       "localizations": {
@@ -184267,6 +185026,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "工长 ____________________      业主 ____________________"
+          }
+        }
+      }
+    },
+    "Прораб на месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site manager — month"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jefe de obra — un mes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工长助手 — 一个月"
           }
         }
       }
@@ -189484,6 +190266,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "尺寸和楼层（至 8 米）"
+          }
+        }
+      }
+    },
+    "Размеры изменились, пока искали цены. Нажмите ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sizes changed while we were looking up prices. Tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las medidas cambiaron mientras buscábamos precios. Pulse otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查询价格时尺寸已更改，请再点一次。"
           }
         }
       }
@@ -197286,6 +198091,29 @@
         }
       }
     },
+    "Рыночных цен по этим строкам не нашли — сравнить не с чем": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No market prices found for these lines — nothing to compare with"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos precios de mercado para estas líneas: no hay con qué comparar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到这些项目的市场价，无法比较"
+          }
+        }
+      }
+    },
     "Рядов лаг": {
       "extractionState": "manual",
       "localizations": {
@@ -198862,6 +199690,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片计数"
+          }
+        }
+      }
+    },
+    "СЧЁТ ПО ФОТО · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PHOTO COUNT · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CONTEO POR FOTO · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照计数 · %@"
           }
         }
       }
@@ -200600,6 +201451,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "斯维尔德洛夫斯克州"
+          }
+        }
+      }
+    },
+    "Сверено с рынком строк: %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines checked against the market: %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas comparadas con el mercado: %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已与市场价核对：%lld / %lld 项"
           }
         }
       }
@@ -205392,6 +206266,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管线系统"
+          }
+        }
+      }
+    },
+    "Сечение %@×%@ мм, объём ≈ %@ м³": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section %@×%@ mm, volume ≈ %@ m³"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sección %@×%@ mm, volumen ≈ %@ m³"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截面 %@×%@ 毫米，体积 ≈ %@ 立方米"
           }
         }
       }
@@ -211853,6 +212750,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "分项预算和分阶段进度表"
+          }
+        }
+      }
+    },
+    "Смета по проекту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto por proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按图纸报价"
           }
         }
       }
@@ -218629,6 +219549,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存。之后会自动保存"
+          }
+        }
+      }
+    },
+    "Сохранено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardados: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存：%lld"
           }
         }
       }
@@ -226193,6 +227136,29 @@
         }
       }
     },
+    "Стоимость: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coste: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "费用：%@"
+          }
+        }
+      }
+    },
     "Стоит": {
       "extractionState": "manual",
       "localizations": {
@@ -227222,6 +228188,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "建筑规划 3D"
+          }
+        }
+      }
+    },
+    "СтройПлан 3D Про — 1 месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — monthly"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — mensual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — 月付"
+          }
+        }
+      }
+    },
+    "СтройПлан 3D Про — 1 год": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — yearly"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — anual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Pro — 年付"
+          }
+        }
+      }
+    },
+    "СтройПлан 3D Бизнес — 1 месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Business — monthly"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Business — mensual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BuildPlan 3D Business — 月付"
           }
         }
       }
@@ -229513,6 +230548,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在核算钢材用量和费用…"
+          }
+        }
+      }
+    },
+    "Считаем не больше 200 м в длину, 48 м в ширину и 12 м в высоту — расчёт идёт по пределу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We calculate up to 200 m long, 48 m wide and 12 m high — the limit is used here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculamos hasta 200 m de largo, 48 m de ancho y 12 m de alto: se usa el límite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多按长 200 米、宽 48 米、高 12 米计算，此处按上限计算。"
           }
         }
       }
@@ -252092,6 +253150,29 @@
         }
       }
     },
+    "Цена, %@ (необязательно)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price, %@ (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio, %@ (opcional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格，%@（选填）"
+          }
+        }
+      }
+    },
     "Цена, которую назвал мастер, — для сравнения предложений": {
       "extractionState": "manual",
       "localizations": {
@@ -264845,6 +265926,29 @@
         }
       }
     },
+    "Это чек возврата — сумма вычтется из статьи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a refund receipt — the amount will be subtracted from the category."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es un recibo de devolución: el importe se restará de la partida."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是退款小票，金额将从该项中扣除。"
+          }
+        }
+      }
+    },
     "Это я пока не умею": {
       "extractionState": "manual",
       "localizations": {
@@ -265071,6 +266175,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此类型应用到所有窗户"
+          }
+        }
+      }
+    },
+    "Этот чек уже записан в объект.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This receipt is already saved in the project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este recibo ya está guardado en el proyecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该小票已记入项目。"
           }
         }
       }
@@ -278048,6 +279175,29 @@
         }
       }
     },
+    "коробка ≈ {n} м²": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "box ≈ {n} m²"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "caja ≈ {n} m²"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盒 ≈ {n} 平方米"
+          }
+        }
+      }
+    },
     "коробов": {
       "extractionState": "manual",
       "localizations": {
@@ -288118,6 +289268,29 @@
         }
       }
     },
+    "площадь / {n} м + ряд у стены, до {n} ряд(ов) через ≤ {n} м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "area / {n} m + a row by the wall, up to {n} rows every ≤ {n} m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "área / {n} m + una fila junto a la pared, hasta {n} filas cada ≤ {n} m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面积 / {n} 米 + 靠墙一排，最多 {n} 排，间距 ≤ {n} 米"
+          }
+        }
+      }
+    },
     "площадь больше 200 м²": {
       "extractionState": "manual",
       "localizations": {
@@ -290571,6 +291744,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完整列表：报价用公司信息、计算等"
+          }
+        }
+      }
+    },
+    "полос {n} по {n} м, из рулона — {n}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "strips: {n}, {n} m each, per roll: {n}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tiras: {n} de {n} m, por rollo: {n}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{n} 幅，每幅 {n} 米，每卷可裁 {n} 幅"
           }
         }
       }
@@ -298265,6 +299461,52 @@
         }
       }
     },
+    "стык пола и стен, углы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "floor-to-wall joint, corners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unión de suelo y paredes, esquinas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地墙接缝、阴角"
+          }
+        }
+      }
+    },
+    "стык пола и стен, углы, углы душевой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "floor-to-wall joint, corners, shower corners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unión de suelo y paredes, esquinas, esquinas de la ducha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地墙接缝、阴角、淋浴区阴角"
+          }
+        }
+      }
+    },
     "стыка панелей": {
       "extractionState": "manual",
       "localizations": {
@@ -303683,6 +304925,29 @@
         }
       }
     },
+    "шаг ≤ {n} м по каждой стене, {n} ряд(а) по высоте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spacing ≤ {n} m along each wall, rows in height: {n}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "separación ≤ {n} m en cada pared, filas en altura: {n}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每面墙间距 ≤ {n} 米，高度方向 {n} 排"
+          }
+        }
+      }
+    },
     "шестнадцать": {
       "extractionState": "manual",
       "localizations": {
@@ -303909,6 +305174,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "柜"
+          }
+        }
+      }
+    },
+    "шов {n} мм, плитка {n} мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "joint {n} mm, tile {n} mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "junta {n} mm, baldosa {n} mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缝宽 {n} 毫米，砖厚 {n} 毫米"
+          }
+        }
+      }
+    },
+    "шов {n} мм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "joint {n} mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "junta {n} mm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缝宽 {n} 毫米"
           }
         }
       }

@@ -55,6 +55,8 @@ struct BillingMe: Decodable {
         var vision: Int?
         var chat: Int?
         var priceEstimate25: Int?
+        /// Цена поиска цен по числу позиций: место в списке — сколько позиций (0…40).
+        var priceEstimateBy: [Int]?
         var gpu: GPU?
         var netRubPerCredit: Double?
         /// Перерисовки после проверки геометрии — за счёт сервера (с 09.12): цена задачи — только её кадры.
@@ -108,13 +110,22 @@ final class BillingCenter: ObservableObject {
         }
         russia = await Storefront.current?.countryCode == "RUS"
         await refresh()
-        // Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать сейчас.
-        for await result in StoreKit.Transaction.unfinished {
-            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
-        }
+        await resendUnfinished()
         var current: [String] = []
         for await result in StoreKit.Transaction.currentEntitlements { current.append(result.jwsRepresentation) }
         if !current.isEmpty { await send(current) }
+    }
+
+    private var resending = false
+    /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске и при
+    /// каждом возвращении в приложение. Идёт покупка — её закрывает `buy`.
+    func resendUnfinished() async {
+        guard !resending, !busy else { return }
+        resending = true
+        defer { resending = false }
+        for await result in StoreKit.Transaction.unfinished {
+            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+        }
     }
 
     func refresh() async {
@@ -748,7 +759,7 @@ struct BillingView: View {
                         GradientIconTile(item.icon, palette: .orange, size: 30)
                         Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                         Spacer()
-                        PackTag(count: packs[item.key] ?? 0)
+                        PackTag(count: packs[BillingView.packKey(item.key)] ?? 0)
                     }
                 }
                 Text("Пока в пакете есть единицы, функции не тратят кредиты. Если ИИ не справился — единица возвращается.").font(.caption).foregroundStyle(Theme.muted)
@@ -823,6 +834,19 @@ extension BillingCenter {
         }
         guard let price = me.prices[kind], price > 0 else { return nil }
         return price
+    }
+
+    /// Больше позиций за один запрос цен сервер не ищет.
+    nonisolated static let priceItemsLimit = 40
+    /// «До N» за поиск цен по `items` позициям — столько сервер спишет самое большее.
+    func priceEstimateCredits(items: Int) -> Int? {
+        guard let base = credits(for: "priceEstimate25") else { return nil }
+        let n = min(max(items, 1), Self.priceItemsLimit)
+        guard sizeBased else { return base * ((n + 24) / 25) }
+        if let by = me?.pricing?.priceEstimateBy, by.indices.contains(n) { return by[n] }
+        // Сервер ещё не прислал список: цена 25 позиций по числу поисков (пачками по 5 и треть — повторно), вверх.
+        func searches(_ k: Int) -> Int { (k + 4) / 5 + (k * 3 + 9) / 10 }
+        return (base * searches(n) + searches(25) - 1) / searches(25)
     }
 
     /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).
@@ -927,10 +951,12 @@ struct ProductBadge: View {
 struct PaidNote: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
+    /// Для поиска цен: сколько позиций уйдёт на сервер.
+    var items = BillingCenter.priceItemsLimit
     var body: some View {
         if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
-        } else if let credits = billing.credits(for: kind) {
+        } else if let credits = kind == "priceEstimate25" ? billing.priceEstimateCredits(items: items) : billing.credits(for: kind) {
             HStack(spacing: 6) {
                 Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)

@@ -90,6 +90,8 @@ import AVFoundation
             if phase == .active {
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
+                // Оплата прошла, а сервер тогда не ответил — дослать покупку сейчас.
+                Task { await BillingCenter.shared.resendUnfinished() }
                 // Возможности сервера ИИ — при каждом возвращении в приложение.
                 Task { await store.refreshAICapabilities() }
                 // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.

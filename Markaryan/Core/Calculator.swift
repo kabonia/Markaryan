@@ -264,7 +264,14 @@ struct CalculationResult: Codable {
 }
 struct CalculationFailure: Error, LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    /// Название поля, если ошибка о нём: в тексте на его месте «%@» — так строку можно перевести.
+    var field: String? = nil
+    var errorDescription: String? { text { $0 } }
+    /// Текст на языке приложения: `translate` — перевод по каталогу.
+    func text(_ translate: (String) -> String) -> String {
+        guard let field else { return translate(message) }
+        return translate(message).replacingOccurrences(of: "%@", with: translate(field))
+    }
 }
 enum CalculationEngine {
     /// Язык чисел и валюта: по умолчанию русские («1 234,5», ₽); приложение при запуске ставит страну пользователя.
@@ -299,6 +306,16 @@ enum CalculationEngine {
     static func format(_ value: Double) -> String {
         formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
+    /// Число для поля ввода. В английском и китайском тысячи делит запятая: «2,200» `parse` прочёл бы как 2,2 — цена
+    /// работы становилась в тысячу раз меньше. Пробел между тысячами (русский) остаётся: его `parse` пропускает.
+    static func inputText(_ value: Double) -> String {
+        let text = format(value)
+        guard let mark = formatter.groupingSeparator, !mark.isEmpty, mark != formatter.decimalSeparator,
+              !mark.trimmingCharacters(in: .whitespaces).isEmpty else { return text }
+        return text.replacingOccurrences(of: mark, with: "")
+    }
+    /// Штуки к покупке, вверх. Хвост двоичной дроби (132,00000000000003) — не лишний мешок.
+    private static func whole(_ value: Double) -> Double { ceil(value - 1e-9) }
     static func calculate(_ kind: CalculationKind, values: [String: String]) throws -> CalculationResult {
         var numbers: [String: Double] = [:]
         for field in kind.fields {
@@ -307,10 +324,10 @@ enum CalculationEngine {
             // Пустое необязательное поле — это ноль, а не ошибка.
             if field.allowsZero && raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { numbers[field.id] = 0; continue }
             guard let value = parse(raw), value >= 0, (field.allowsZero || value > 0), value <= 1_000_000_000 else {
-                throw CalculationFailure(message: "Проверьте поле «\(field.title)»: введите \(field.allowsZero ? "неотрицательное" : "положительное") число.")
+                throw CalculationFailure(message: field.allowsZero ? "Проверьте поле «%@»: введите неотрицательное число." : "Проверьте поле «%@»: введите положительное число.", field: field.title)
             }
             if ["count", "layers", "rails", "coats", "corners", "sockets", "switches", "lights"].contains(field.id) && value.rounded() != value {
-                throw CalculationFailure(message: "«\(field.title)» должно быть целым числом.")
+                throw CalculationFailure(message: "«%@» должно быть целым числом.", field: field.title)
             }
             numbers[field.id] = value
         }
@@ -338,7 +355,7 @@ enum CalculationEngine {
             let area = v("length") * v("height") - v("openings")
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше общей площади стен.") }
             let face = (v("blockLength") + v("joint")) * (v("blockHeight") + v("joint")) / 1_000_000
-            quantity = ceil(area / face * factor)
+            quantity = whole(area / face * factor)
             work = area
             add("Площадь кладки", area, "м²"); add("Блоки с запасом", quantity, "шт.")
             let width = v("blockWidth") / 1000
@@ -350,14 +367,14 @@ enum CalculationEngine {
                 let isGlue = v("joint") <= 5
                 let mix = joints * (isGlue ? 1500 : 1800) * factor
                 add(isGlue ? "Клей для блоков" : "Сухая смесь для раствора", mix, "кг")
-                add("Мешки по 25 кг", ceil(mix / 25), "шт.")
+                add("Мешки по 25 кг", whole(mix / 25), "шт.")
             }
             formula = "N = площадь без проёмов / ((длина блока + шов) × (высота блока + шов)) × запас, вверх. Клей/раствор = объём швов × 1500 (клей, шов до 5 мм) или 1800 кг/м³ (раствор) × запас"
         case .screed, .plaster:
             let area = v("area") - v("openings")
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади поверхности.") }
             let mass = area * v("thickness") * v("consumption") * factor
-            quantity = ceil(mass / v("package"))
+            quantity = whole(mass / v("package"))
             work = area
             add("Рабочая площадь", area, "м²"); add("Геометрический объём слоя", area * v("thickness") / 1000, "м³")
             add("Сухая смесь с запасом", mass, "кг"); add("Мешки к покупке", quantity, "шт.")
@@ -366,18 +383,18 @@ enum CalculationEngine {
             let area = v("area") - v("openings")
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади поверхности.") }
             let liters = area * v("layers") * v("consumption") * factor
-            quantity = ceil(liters / v("package"))
+            quantity = whole(liters / v("package"))
             work = area
             add("Рабочая площадь", area, "м²"); add("Краска с запасом", liters, "л"); add("Банки к покупке", quantity, "шт.")
             formula = "Литры = площадь × слои × расход × запас. Банки округляются вверх"
         case .tiles:
             let area = v("area") * factor
-            quantity = ceil(area / v("package"))
+            quantity = whole(area / v("package"))
             work = v("area")
             add("Площадь с запасом", area, "м²"); add("Упаковки к покупке", quantity, "шт."); add("Площадь в упаковках", quantity * v("package"), "м²")
             if v("glue") > 0 {
                 let glue = v("area") * v("glue") * factor
-                add("Плиточный клей", glue, "кг"); add("Мешки клея", ceil(glue / v("glueBag")), "шт.")
+                add("Плиточный клей", glue, "кг"); add("Мешки клея", whole(glue / v("glueBag")), "шт.")
             }
             formula = "Упаковки = площадь × запас / площадь упаковки, вверх. Клей = площадь × расход × запас"
         case .rebar:
@@ -389,7 +406,7 @@ enum CalculationEngine {
             let piecesPerBar = floor(v("stock") / v("length") + 1e-9)
             let bars = piecesPerBar >= 1
                 ? ceil(ceil(v("count") * factor - 1e-9) / piecesPerBar)
-                : ceil(length * factor / v("stock"))
+                : whole(length * factor / v("stock"))
             quantity = bars * v("stock") * kgPerMeter
             work = length * kgPerMeter / 1000
             add("Прутков к покупке", bars, "шт."); add("Масса к покупке", quantity, "кг")
@@ -422,7 +439,7 @@ enum CalculationEngine {
             let litersPerKgCement = 1 / 3.1 + (v("sand") + v("gravel")) / 2.65 + v("water")
             let cementPerCubicMeter = 980 / litersPerKgCement
             let cement = volume * cementPerCubicMeter
-            quantity = ceil(cement / v("package"))
+            quantity = whole(cement / v("package"))
             work = v("volume")
             add("Бетон с запасом", volume, "м³"); add("Цемент", cement, "кг"); add("Мешки цемента", quantity, "шт.")
             add("Песок", cement * v("sand"), "кг"); add("Песок, насыпной объём ≈", cement * v("sand") / 1500, "м³")
@@ -434,20 +451,20 @@ enum CalculationEngine {
             let area = v("area") - v("openings")
             guard area > 0 else { throw CalculationFailure(message: "Проёмы должны занимать меньше площади обшивки.") }
             let sheetArea = v("sheetLength") * v("sheetWidth")
-            quantity = ceil(area * v("layers") * factor / sheetArea)
+            quantity = whole(area * v("layers") * factor / sheetArea)
             work = area * v("layers")
             add("Площадь обшивки", area, "м²"); add("Листы с запасом", quantity, "шт."); add("Саморезы", quantity * v("screws"), "шт.")
             formula = "Листы = площадь без проёмов × слои × запас / площадь листа, вверх. Саморезы = листы × саморезы на лист"
         case .insulation:
             let volume = v("area") * v("thickness") / 1000 * factor
-            quantity = ceil(volume / v("package"))
+            quantity = whole(volume / v("package"))
             work = v("area")
             add("Объём утеплителя с запасом", volume, "м³"); add("Упаковки к покупке", quantity, "шт.")
             formula = "Объём = площадь × толщина × запас. Упаковки = объём / объём упаковки, вверх"
         case .fence:
-            quantity = ceil(v("length") / v("sheetWidth") * factor)
+            quantity = whole(v("length") / v("sheetWidth") * factor)
             work = v("length")
-            let posts = ceil(v("length") / v("postStep")) + 1
+            let posts = whole(v("length") / v("postStep")) + 1
             add("Площадь забора", v("length") * v("height"), "м²"); add("Листы профнастила", quantity, "шт.")
             add("Столбы", posts, "шт."); add("Лаги (профтруба)", v("length") * v("rails") * factor, "м")
             add("Труба на столбы", posts * (v("height") + v("postDepth")), "м")
@@ -546,19 +563,21 @@ struct SavedCalculation: Codable, Identifiable {
     let values: [String: String]
     let result: CalculationResult
     var measurementNote: String? = nil
-    var report: String {
-        var parts = ["СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ", object, kind.title, date.formatted(date: .numeric, time: .shortened), "", "ИСХОДНЫЕ ДАННЫЕ"]
+    var report: String { reportText { $0 } }
+    /// Текст для «Отправить» на языке приложения: `t` — перевод по каталогу.
+    func reportText(_ t: (String) -> String) -> String {
+        var parts = [t("СТРОЙПЛАН 3D · СТРОИТЕЛЬНЫЙ РАСЧЁТ"), object, t(kind.title), date.formatted(date: .numeric, time: .shortened), "", t("ИСХОДНЫЕ ДАННЫЕ")]
         parts += kind.fields.compactMap { field in
             guard let value = values[field.id], !value.isEmpty else { return nil }
-            return "\(field.title): \(value) \(field.unit)"
+            return "\(t(field.title)): \(value) \(t(field.unit))"
         }
-        if let measurementNote { parts += ["", measurementNote] }
-        parts += ["", "РЕЗУЛЬТАТ"] + result.lines.map { "\($0.label): \($0.formatted)" }
-        if let cost = result.cost { parts.append("Материалы: \(CalculationEngine.money(cost))") }
-        if let labor = result.labor { parts.append("Работа: \(CalculationEngine.money(labor))") }
-        if result.labor != nil, let total = result.total { parts.append("Итого с работой: \(CalculationEngine.money(total))") }
+        if let measurementNote { parts += ["", t(measurementNote)] }
+        parts += ["", t("РЕЗУЛЬТАТ")] + result.lines.map { "\(t($0.label)): \(CalculationEngine.format($0.value)) \(t($0.unit))" }
+        if let cost = result.cost { parts.append(t("Материалы") + ": " + CalculationEngine.money(cost)) }
+        if let labor = result.labor { parts.append(t("Работа") + ": " + CalculationEngine.money(labor)) }
+        if result.labor != nil, let total = result.total { parts.append(t("Итого с работой") + ": " + CalculationEngine.money(total)) }
         let priced = result.labor == nil ? "Стоимость только материалов по введённой цене, без работ и доставки." : "Стоимость материалов и работ по введённым ценам, без доставки."
-        parts += ["", priced, kind.note, "Оценка количества материалов, не проектный расчёт несущих конструкций.", "", "—", "Посчитано в приложении «СтройПлан 3D»"]
+        parts += ["", t(priced), t(kind.note), t("Оценка количества материалов, не проектный расчёт несущих конструкций."), "", "—", t("Посчитано в приложении «СтройПлан 3D»")]
         return parts.joined(separator: "\n")
     }
 }
@@ -633,6 +652,8 @@ enum ArcMath {
     /// Листы на свод: кладут поперёк, каждый гнут по дуге. Полос = длина / полезная ширина, вверх; из листа выходит
     /// целое число полос длиной в дугу; дуга длиннее листа — полоса из нескольких листов со стыком.
     static func sheetsAlongArc(arc: Double, length: Double, sheetWidth: Double, sheetLength: Double) -> (strips: Int, sheets: Int) {
+        // Абсурдные размеры (лист в доли микрона) не помещаются в Int: отдаём «слишком много», расчёт покажет ошибку.
+        guard length / sheetWidth < 1e9, arc / sheetLength < 1e9, sheetLength / arc < 1e9 else { return (Int(1e18), Int(1e18)) }
         let strips = Int(ceil(length / sheetWidth - 1e-9))
         if arc <= sheetLength + 1e-9 {
             let perSheet = max(1, Int(floor(sheetLength / arc + 1e-9)))

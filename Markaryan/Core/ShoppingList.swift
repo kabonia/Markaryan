@@ -870,6 +870,9 @@ struct ShoppingList: Codable, Equatable, Sendable {
     var updatedAt: Date
     /// Заявки в магазины: кому и какие позиции (строка показывает «запрошено: Бауцентр, 7 дек»).
     var requests: [StoreRequest]
+    /// Убранное человеком («убрать купленное», «удалить», «очистить»): источник и ключ позиции → сколько тогда было нужно.
+    /// Расчёты объекта подтягиваются сами при каждом открытии и без этого возвращали бы убранное как «нужно».
+    var dismissed: [String: Double] = [:]
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -884,7 +887,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests
+        case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests, dismissed
     }
 
     init(from decoder: Decoder) throws {
@@ -900,6 +903,37 @@ struct ShoppingList: Codable, Equatable, Sendable {
         dismissedSuggestions = value(.dismissedSuggestions, [String]())
         updatedAt = value(.updatedAt, Date())
         requests = value(.requests, [ShoppingTolerant<StoreRequest>]()).compactMap(\.value)
+        dismissed = value(.dismissed, [String: Double]())
+    }
+
+    /// Копия объекта: у комнат новые номера — вклады идут под ними, иначе комнаты копии прибавились бы к старым.
+    mutating func renameIDs(_ map: [String: String]) {
+        func renamed(_ text: String) -> String { map.reduce(text) { $0.replacingOccurrences(of: $1.key, with: $1.value) } }
+        func renamedKeys(_ values: [String: Double]) -> [String: Double] { Dictionary(values.map { (renamed($0.key), $0.value) }, uniquingKeysWith: +) }
+        for index in items.indices {
+            items[index].key = renamed(items[index].key)
+            items[index].contributions = renamedKeys(items[index].contributions)
+        }
+        sources = sources.map { ShoppingImportSource(key: renamed($0.key), title: $0.title) }
+        dismissed = renamedKeys(dismissed)
+    }
+
+    /// Комнаты больше нет — её материалы уходят; купленное и поправленное руками остаётся.
+    @discardableResult
+    mutating func dropMissingRooms(existing: Set<UUID>) -> Int {
+        var removed = 0
+        for source in sources where source.key.hasPrefix("room-") {
+            guard let id = UUID(uuidString: String(source.key.dropFirst(5))), !existing.contains(id) else { continue }
+            removed += merge([], from: source).removed
+            sources.removeAll { $0.key == source.key }
+        }
+        return removed
+    }
+
+    private static func dismissKey(_ source: String, _ key: String) -> String { source + "|" + key }
+    /// Запомнить, что позиции убрал человек.
+    mutating func dismiss(_ removed: [ShoppingItem]) {
+        for item in removed { for (source, quantity) in item.contributions { dismissed[Self.dismissKey(source, item.key)] = quantity } }
     }
 
     /// Запас долей: 5 % → 0,05.
@@ -919,8 +953,9 @@ struct ShoppingList: Codable, Equatable, Sendable {
     /// Добавить строки одного источника. Повторное добавление того же источника заменяет его прежний вклад
     /// (не задваивает); одинаковое из разных источников складывается в одну позицию, упаковки считаются по сумме.
     /// Что источник больше не даёт — убирается (если позицию ещё не покупали и не правили).
+    /// `automatic` — список сам подтягивает расчёты объекта: убранное человеком не возвращается, пока не стало нужно больше.
     @discardableResult
-    mutating func merge(_ lines: [ShoppingSourceLine], from source: ShoppingImportSource, now: Date = Date()) -> ShoppingMergeReport {
+    mutating func merge(_ lines: [ShoppingSourceLine], from source: ShoppingImportSource, automatic: Bool = false, now: Date = Date()) -> ShoppingMergeReport {
         var report = ShoppingMergeReport()
         // 1. Одинаковое внутри источника — вместе (клей для пола и для стен — одна строка).
         var order: [String] = []
@@ -962,6 +997,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
             if let index = items.firstIndex(where: { $0.key == key }) {
                 var item = items[index]
                 let before = item.contributions[source.key]
+                let typed: Double? = item.custom && item.manualCount == nil ? item.quantity : nil
                 item.contributions[source.key] = line.quantity
                 if item.custom {
                     // Своя позиция совпала с расчётом: дальше её ведёт расчёт, введённое остаётся «вручную».
@@ -973,6 +1009,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
                     if let parsed = ShoppingPackage.parse(line.pack), parsed.unit == item.unit { item.package = parsed }
                     else { item.package = ShoppingPackage.infer(name: item.name, unit: item.unit, quantity: item.quantity) }
                 }
+                // Вписали «50 кг», а покупают мешками по 25 кг — это 2 мешка, а не 50.
+                if let typed, let size = item.package?.size, size > 0 { item.manualCount = max(1, (typed / size - 1e-6).rounded(.up)) }
                 if item.plannedPrice == nil { item.plannedPrice = ShoppingItem.price(of: line, package: item.package) }
                 if item.norm == nil { item.norm = line.norm }
                 // Запас учтён в источнике: позиция одного источника берёт его отметку; у сложенной из разных — только
@@ -984,6 +1022,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
                 if before == nil || abs((before ?? 0) - line.quantity) > 1e-9 { report.updated += 1 }
                 items[index] = item
             } else {
+                if automatic, let known = dismissed[Self.dismissKey(source.key, key)], line.quantity <= known + 1e-6 { continue }
+                dismissed[Self.dismissKey(source.key, key)] = nil
                 items.append(ShoppingItem(line: line, key: key, source: source, now: now))
                 report.added += 1
             }
@@ -1009,7 +1049,9 @@ struct ShoppingList: Codable, Equatable, Sendable {
             if item.custom && item.manualCount == nil {
                 item.quantity += count
             } else {
-                item.manualCount = item.buyCount(reserve: reserve) + count
+                // Количество — в расчётных единицах (50 кг), а покупают упаковками (2 мешка по 25 кг).
+                let units = item.package.map { $0.size > 0 ? max(1, (count / $0.size - 1e-6).rounded(.up)) : count } ?? count
+                item.manualCount = item.buyCount(reserve: reserve) + units
             }
             if item.status == .bought { item.status = .needed }
             if item.plannedPrice == nil, let price, price > 0 { item.plannedPrice = price }
@@ -1035,6 +1077,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
     }
 
     mutating func remove(_ id: UUID, now: Date = Date()) {
+        dismiss(items.filter { $0.id == id })
         items.removeAll { $0.id == id }
         sources.removeAll { s in !items.contains { $0.contributions[s.key] != nil } }
         updatedAt = now
@@ -1044,12 +1087,14 @@ struct ShoppingList: Codable, Equatable, Sendable {
     mutating func restore(_ item: ShoppingItem, at index: Int, sources removed: [ShoppingImportSource], now: Date = Date()) {
         guard !items.contains(where: { $0.id == item.id }) else { return }
         items.insert(item, at: min(max(0, index), items.count))
+        for source in item.contributions.keys { dismissed[Self.dismissKey(source, item.key)] = nil }
         for source in removed where !sources.contains(where: { $0.key == source.key }) { sources.append(source) }
         updatedAt = now
     }
 
     /// Убрать купленное из списка (траты, записанные в бюджет, остаются в бюджете).
     mutating func removeBought(now: Date = Date()) {
+        dismiss(items.filter { $0.status == .bought })
         items.removeAll { $0.status == .bought }
         sources.removeAll { s in !items.contains { $0.contributions[s.key] != nil } }
         updatedAt = now

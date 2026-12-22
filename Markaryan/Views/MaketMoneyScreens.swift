@@ -14,7 +14,12 @@ struct PaymentsMaketView: View {
         let stages = store.paymentStages
         let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
         let rows = stages.enumerated().map { (stage: $0.element, amount: $0.offset < amounts.count ? amounts[$0.offset] : 0) }
-        let ahead = rows.filter { store.paymentPaid($0.stage) == nil }
+        // Удержанные 10 % оплаченного этапа — тоже «впереди»: их платят, когда исправят замечания.
+        let held = rows.compactMap { row -> (stage: PaymentStage, amount: Double)? in
+            let left = store.paymentLeft(row.stage, full: row.amount)
+            return left > 0 ? (stage: row.stage, amount: left) : nil
+        }
+        let ahead = (rows.filter { store.paymentPaid($0.stage) == nil } + held)
             .sorted { ($0.stage.due ?? .distantFuture) < ($1.stage.due ?? .distantFuture) }
         let paid = rows.filter { store.paymentPaid($0.stage) != nil }
         let paidSum = paid.reduce(0.0) { $0 + (store.paymentPaid($1.stage) ?? 0) }

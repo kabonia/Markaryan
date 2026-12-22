@@ -102,6 +102,7 @@ struct MetalEstimateParamsView: View {
                     }
                     Text(fence ? "Площадь заполнения \(CalculationEngine.format(p.length * p.height)) м²" : "Площадь \(CalculationEngine.format(p.length * p.width)) м²")
                         .font(.caption).foregroundStyle(Theme.muted)
+                    if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
                 }
                 switch p.type {
                 case "canopy":
@@ -176,6 +177,13 @@ struct MetalEstimateParamsView: View {
         }
     }
 
+    /// Больше предела калькулятор берёт предел — сказать об этом, а не обрезать молча.
+    private var sizeLimitNote: String? {
+        let l = CalculationEngine.parse(lengthText) ?? 0, w = CalculationEngine.parse(widthText) ?? 0, h = CalculationEngine.parse(heightText) ?? 0
+        guard l > 200 || (!fence && w > 48) || h > 12 else { return nil }
+        return "Считаем не больше 200 м в длину, 48 м в ширину и 12 м в высоту — расчёт идёт по пределу.".tr
+    }
+
     private var canCalculate: Bool {
         let l = CalculationEngine.parse(lengthText) ?? 0, w = CalculationEngine.parse(widthText) ?? 0, h = CalculationEngine.parse(heightText) ?? 0
         return h >= 1 && (fence ? l >= 4 : l >= 2 && w >= 2)
@@ -183,7 +191,7 @@ struct MetalEstimateParamsView: View {
 
     private func load() {
         if let data = saved.data(using: .utf8), let old = try? JSONDecoder().decode(MetalParams.self, from: data) { p = old }
-        lengthText = CalculationEngine.format(p.length); widthText = CalculationEngine.format(p.width); heightText = CalculationEngine.format(p.height)
+        lengthText = CalculationEngine.inputText(p.length); widthText = CalculationEngine.inputText(p.width); heightText = CalculationEngine.inputText(p.height)
     }
 
     private func calculate() async {

@@ -182,7 +182,13 @@ struct CreditsHistoryView: View {
         let shown = billing.history.filter { filter.matches($0) }
         let actions = filter.showsAIActions ? aiLog.entries : []
         if shown.isEmpty && actions.isEmpty {
-            emptyState
+            if billing.historyNext != nil, filter != .ai {
+                // Подходящие операции могут быть дальше: догружаем, а не говорим «пусто».
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
+                    .task(id: billing.historyNext) { await billing.loadMoreHistory() }
+            } else {
+                emptyState
+            }
         } else {
             // Сервер отдал не всё — действия ИИ старше последней загруженной операции подождут её дня.
             let loadedUntil = billing.historyNext != nil ? billing.history.last?.date : nil

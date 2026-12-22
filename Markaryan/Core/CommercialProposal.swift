@@ -708,12 +708,15 @@ struct ProposalEdits: Equatable {
         func sum(_ list: [DocResource]) -> Double { list.reduce(0) { $0 + ($1.sum ?? 0) } }
 
         var r = base
-        var dW = 0.0, dM = 0.0, dK = 0.0
+        var dW = 0.0, dM = 0.0, dK = 0.0, dD = 0.0
+        // «Техника и доставка»: сумма строки лежит в `laborSum`, а в итогах аренда — «Машины», рейсы — «Доставка».
+        let kinds = Dictionary(base.scopeItems.map { ($0.key, $0.kind) }, uniquingKeysWith: { first, _ in first })
         for s in r.sections.indices {
             var section = r.sections[s]
-            var sW = 0.0, sM = 0.0, sK = 0.0
+            var sW = 0.0, sM = 0.0, sK = 0.0, sD = 0.0
             for i in section.items.indices {
                 var w = section.items[i]
+                let kind = kinds[DocEstimateResult.scopeKey(w)] ?? .work
                 let oldW = w.laborSum ?? 0, oldM = sum(w.materials), oldK = sum(w.machines)
                 let edit = items[Self.key(section: s, item: i)]
                 var ratio = 1.0
@@ -742,7 +745,12 @@ struct ProposalEdits: Equatable {
                 w.machines = scaledList(w.machines, quantity: ratio, money: k)
                 let newW = w.laborSum ?? 0, newM = sum(w.materials), newK = sum(w.machines)
                 w.sum = newW + newM + newK
-                sW += newW - oldW; sM += newM - oldM; sK += newK - oldK
+                switch kind {
+                case .work: sW += newW - oldW
+                case .rental: sK += newW - oldW
+                case .delivery: sD += newW - oldW
+                }
+                sM += newM - oldM; sK += newK - oldK
                 section.items[i] = w
             }
             func shifted(_ range: DocRange, _ d: Double) -> DocRange {
@@ -750,9 +758,9 @@ struct ProposalEdits: Equatable {
             }
             section.works = shifted(section.works, sW)
             section.materials = shifted(section.materials, sM)
-            section.machines = shifted(section.machines, sK)
+            section.machines = shifted(section.machines, sK + sD)
             r.sections[s] = section
-            dW += sW; dM += sM; dK += sK
+            dW += sW; dM += sM; dK += sK; dD += sD
         }
 
         // Итоги: исходные итоги + изменения разделов; доставка процентом и резерв — в той же доле; НДС — по режиму.
@@ -772,7 +780,7 @@ struct ProposalEdits: Equatable {
         }
         let works = max(t0.works + dW, 0)
         let machines = max(t0.machines + dK, 0)
-        let delivery = (base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery
+        let delivery = max(((base.options?.deliveryAsPercent ?? true) && grossM0 > 0.5 ? t0.delivery * grossM / grossM0 : t0.delivery) + dD, 0)
         let parts0 = t0.works + t0.materials + t0.machines + t0.delivery
         let parts = works + materials + machines + delivery
         let contingency = parts0 > 0.5 ? t0.contingency * parts / parts0 : t0.contingency
@@ -798,7 +806,18 @@ struct ProposalEdits: Equatable {
             r.options = options
         }
         r.unpriced = nil
+        r.assumptions = base.assumptions?.compactMap { Self.optionNote($0, factor: changesTax(of: base) ? nil : k) }
         return r
+    }
+
+    /// Строка примечаний об опции («что надо, что не надо»): её цена — с той же наценкой, что и КП. Сменили налог
+    /// только в КП — цена опции по нему не пересчитана, старую не печатаем (`factor` nil).
+    static func optionNote(_ note: String, factor: Double?) -> String? {
+        let all = note.hasPrefix("Все опции вместе добавят к итогу ")
+        guard all || note.hasPrefix("Опция ("), let range = note.range(of: "добав(?:ит|ят) к итогу .*$", options: .regularExpression) else { return note }
+        let digits = note[range].filter { ("0"..."9").contains($0) }
+        guard let factor, let amount = Double(digits) else { return all ? nil : note.replacingCharacters(in: range, with: "цена — отдельно, по запросу.") }
+        return note.replacingCharacters(in: range, with: (all ? "добавят" : "добавит") + " к итогу " + CalculationEngine.money(amount * factor) + ".")
     }
 }
 
@@ -1426,7 +1445,7 @@ private final class ProposalLayout {
         // Notes.
         // The estimator's assumptions, without the inner kitchen of the AI («агент», «ВОР», «чтение»): the client reads this.
         var notes = details.includeNotes ? (r.assumptions ?? []).filter { n in
-            !n.trimmed.isEmpty && n.range(of: "агент|ВОР|чтени", options: [.regularExpression, .caseInsensitive]) == nil
+            !n.trimmed.isEmpty && n.range(of: "(?<![а-яё])(?:агент|вор(?![а-яё]))|чтени", options: [.regularExpression, .caseInsensitive]) == nil
         } : []
         if anyEstimated { notes.append("* — цена экспертной оценки: конкретное предложение со ссылкой на дату расчёта не найдено.") }
         if unpricedCount > 0 { notes.append(unpricedNote) }

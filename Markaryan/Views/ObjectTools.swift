@@ -132,7 +132,9 @@ struct EstimateToObjectButtons: View {
     /// (даже с тем же названием), не трогает.
     private func toBudget() {
         let estimateKey = "estimate-\(result.title)-\(result.createdAt)"
+        var current = Set<String>()
         func put(id: String, legacy: String?, title: String, amount: Double) {
+            current.formUnion([id, legacy].compactMap { $0 })
             if let index = store.budgetItems.firstIndex(where: { $0.id == id || (legacy != nil && $0.id == legacy) }) {
                 store.budgetItems[index].planned = amount.rounded()
             } else {
@@ -144,11 +146,16 @@ struct EstimateToObjectButtons: View {
         var sum = 0.0
         for section in result.sections where section.total > 0 {
             put(id: "\(estimateKey)-\(section.title)", legacy: "estimate-\(section.title)", title: section.title, amount: section.total)
-            sum += section.total
+            sum += section.total.rounded()
         }
         let extras = result.totals.typical.total - sum
         if extras >= 1 {
             put(id: "\(estimateKey)-extras", legacy: nil, title: "Доставка, резерв и НДС по смете".tr, amount: extras)
+        }
+        // Раздел убрали из сметы («не надо», опция) — его план не остаётся в бюджете. Есть траты — строку оставляем с нулевым планом.
+        store.budgetItems.removeAll { $0.id.hasPrefix(estimateKey + "-") && !current.contains($0.id) && $0.actual == 0 }
+        for index in store.budgetItems.indices where store.budgetItems[index].id.hasPrefix(estimateKey + "-") && !current.contains(store.budgetItems[index].id) {
+            store.budgetItems[index].planned = 0
         }
         done = String(format: "Разделы сметы добавлены в бюджет «%@»".tr, store.projectDisplayName)
         Haptics.success()

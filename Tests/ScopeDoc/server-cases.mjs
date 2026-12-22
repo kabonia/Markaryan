@@ -4,7 +4,7 @@
 // Запуск: NODE_ENV=test DATA_DIR=<временная папка> node Tests/ScopeDoc/server-cases.mjs server/src/smeta.js <куда записать JSON>
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-const { assemble, totals, planTotals, unitKey } = await import(pathToFileURL(process.argv[2]).href);
+const { assemble, totals, planTotals, taxOptions, unitKey } = await import(pathToFileURL(process.argv[2]).href);
 const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${unitKey(unit)}`;
 const P = (t, spread = 0.12) => ({ low: +(t * (1 - spread)).toFixed(2), typical: t, high: +(t * (1 + spread * 1.4)).toFixed(2) });
 const W = (id, section, name, unit, quantity, price, materials = [], extra = {}) => ({ id, section, name, unit, quantity, basis: 'План, лист 1', confidence: 'high', price: P(price), materials, machines: [], ...extra });
@@ -50,7 +50,8 @@ const bases = [];
 const sets = [[], ['4.1'], ['4.2'], ['4.1', '4.2'], ['1.2', '3.1', '5.1'], ['Т1'], ['Т3'], ['2.1', '2.2', 'Т2', 'Т4'], ['1.1', '1.2', '1.3', '2.1', '2.2', '3.1', '3.2', '4.1', '4.2']];
 for (const taxMode of ['none', 'vat_on_top', 'vat_included', 'usn5', 'usn7']) {
   for (const deliveryMode of ['lines', 'percent']) {
-    const options = { vat: taxMode === 'vat_on_top', vatPct: 22, deliveryPct: 4, contingencyPct: 5, deliveryMode, taxMode };
+    // Поля налога — как их пишет сервер: у УСН vatPct — 5 или 7, а не 22.
+    const options = { ...taxOptions({ taxMode }), deliveryPct: 4, contingencyPct: 5, deliveryMode };
     const full = estimate([], options, true);
     const ids = new Set(full.sections.flatMap((s) => s.items.map((i) => i.id)));
     const cases = [];
@@ -59,7 +60,7 @@ for (const taxMode of ['none', 'vat_on_top', 'vat_included', 'usn5', 'usn7']) {
       if (!removed.every((id) => ids.has(id))) continue;
       // Пересчёт в другой налог: сервер считает ту же смету с другим режимом.
       for (const to of removed.length <= 1 ? ['', 'none', 'vat_on_top', 'usn5', 'vat_included'] : ['']) {
-        const o2 = to ? { ...options, taxMode: to, vat: to === 'vat_on_top' } : options;
+        const o2 = to ? { ...options, ...taxOptions({ taxMode: to }) } : options;
         cases.push({ removed, to, expected: estimate(removed, o2, true) });
       }
     }

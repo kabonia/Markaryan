@@ -433,7 +433,7 @@ enum RoomMaterials {
         (widthMM + lengthMM) / (widthMM * lengthMM) * thicknessMM * jointMM * 1.6 * 1.1
     }
 
-    private static func packs(_ quantity: Double, per pack: Double) -> Int { max(1, Int((quantity / pack).rounded(.up))) }
+    private static func packs(_ quantity: Double, per pack: Double) -> Int { max(1, Int((quantity / pack - 1e-9).rounded(.up))) }
     private static func fmt(_ v: Double, _ digits: Int = 1) -> String {
         let f = NumberFormatter()
         f.locale = locale
@@ -473,7 +473,7 @@ enum RoomMaterials {
             let pieces = layouts.reduce(0) { $0 + $1.pieces.count }
             let area = layouts.reduce(0) { $0 + $1.area }
             guard pieces > 0 else { return }
-            let buy = Int((Double(pieces) * 1.1).rounded(.up))
+            let buy = Int((Double(pieces) * 1.1 - 1e-9).rounded(.up))
             let cut = layouts.reduce(0) { $0 + $1.cut }
             let perBox = boxArea(tile)
             let buyArea = Double(buy) * tile.width * tile.length
@@ -488,7 +488,7 @@ enum RoomMaterials {
                                       norm: "\(fmt(adhesive.rate)) кг/м², гребёнка \(adhesive.comb) мм"))
             let grout = groutRate(widthMM: tile.width * 1000, lengthMM: tile.length * 1000, thicknessMM: w.tileThicknessMM, jointMM: w.jointMM) * area
             tiled.append(MaterialLine(name: "Затирка — \(surface)", quantity: grout, unit: "кг", packs: packs(grout, per: 2), pack: "упаковка 2 кг",
-                                      norm: "шов \(fmt(w.jointMM, 0)) мм, плитка \(fmt(w.tileThicknessMM, 0)) мм"))
+                                      norm: "шов \(fmt(w.jointMM, w.jointMM == w.jointMM.rounded() ? 0 : 1)) мм, плитка \(fmt(w.tileThicknessMM, 0)) мм"))
         }
         if w.floorTiles {
             let tile = TileSize(width: w.floorTileWidthMM / 1000, length: w.floorTileLengthMM / 1000)
@@ -507,7 +507,7 @@ enum RoomMaterials {
             let primer = tiledArea * 0.15
             tiled.append(MaterialLine(name: "Грунт глубокого проникновения под плитку", quantity: primer, unit: "л", packs: packs(primer, per: 10),
                                       pack: "канистра 10 л", norm: "0,15 л/м², 1 слой"))
-            tiled.append(MaterialLine(name: "Крестики или клинья для шва", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "шов \(fmt(w.jointMM, 0)) мм"))
+            tiled.append(MaterialLine(name: "Крестики или клинья для шва", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "шов \(fmt(w.jointMM, w.jointMM == w.jointMM.rounded() ? 0 : 1)) мм"))
         }
         if !tiled.isEmpty { groups.append(MaterialGroup(title: "Плитка", lines: tiled)) }
 
@@ -593,17 +593,22 @@ enum RoomMaterials {
         let openWalls = max(0, s.wallsNet - (w.wallTiles ? tiledAreaWalls(plan, w) : 0))
         let papered = w.wallpaper == true
         let paintArea = (w.paintWalls && !papered ? openWalls : 0) + (w.paintCeiling && w.resolvedCeiling == .paint ? s.ceiling : 0)
-        if paintArea > 0 {
-            let putty = paintArea * 1.2 * 1.07
+        // Шпаклёвка стен — по выбору «Шпаклёвка стен» (как в работах), потолка — вместе с его покраской.
+        let puttyArea = (w.resolvedPutty == .paint ? openWalls : 0) + (w.paintCeiling && w.resolvedCeiling == .paint ? s.ceiling : 0)
+        if paintArea > 0 || puttyArea > 0 {
+            let putty = puttyArea * 1.2 * 1.07
             let primer = paintArea * 0.12 * 1.1
             let liters = paintArea * 0.24 * 1.1
-            let paint = [
-                MaterialLine(name: "Шпаклёвка финишная", quantity: putty, unit: "кг", packs: packs(putty, per: 20), pack: "мешок 20 кг", norm: "1,2 кг/м² (слой ~1 мм) + 7 %", wastePct: 7),
+            var paint: [MaterialLine] = []
+            if puttyArea > 0 {
+                paint.append(MaterialLine(name: "Шпаклёвка финишная", quantity: putty, unit: "кг", packs: packs(putty, per: 20), pack: "мешок 20 кг", norm: "1,2 кг/м² (слой ~1 мм) + 7 %", wastePct: 7))
+            }
+            if paintArea > 0 { paint += [
                 MaterialLine(name: "Грунт под покраску", quantity: primer, unit: "л", packs: packs(primer, per: 10), pack: "канистра 10 л", norm: "0,12 л/м² + 10 %", wastePct: 10),
                 MaterialLine(name: "Краска интерьерная", quantity: liters, unit: "л", packs: packs(liters, per: 9), pack: "ведро 9 л",
                              norm: "0,12 л/м² × 2 слоя + 10 %, площадь \(fmt(paintArea)) м²", wastePct: 10),
                 MaterialLine(name: "Сетка (серпянка) и шкурка", quantity: 1, unit: "набор", packs: nil, pack: nil, norm: "по углам и стыкам"),
-            ]
+            ] }
             groups.append(MaterialGroup(title: "Шпаклёвка и покраска", lines: paint))
         }
 
@@ -719,13 +724,13 @@ enum RoomMaterials {
     }
 
     /// Текст для «Поделиться» и для поиска цен.
-    static func text(_ plan: FloorPlan, groups: [MaterialGroup]) -> String {
-        var lines = ["Материалы: \(plan.name) — пол \(fmt(plan.netFloorArea)) м², стены \(fmt(plan.netWallArea)) м², потолок \(fmt(plan.ceilingHeight, 2)) м"]
+    static func text(_ plan: FloorPlan, groups: [MaterialGroup], translate t: (String) -> String = { $0 }) -> String {
+        var lines = [String(format: t("Материалы: %@ — пол %@ м², стены %@ м², потолок %@ м"), t(plan.name), fmt(plan.netFloorArea), fmt(plan.netWallArea), fmt(plan.ceilingHeight, 2))]
         for group in groups {
-            lines.append("\n\(group.title.uppercased())")
+            lines.append("\n" + t(group.title).uppercased())
             for line in group.lines {
-                let packs = line.packs.map { " → \($0) × \(line.pack ?? "")" } ?? ""
-                lines.append("• \(line.name): \(fmt(line.quantity)) \(line.unit)\(packs)")
+                let packs = line.packs.map { " → \($0) × \(t(line.pack ?? ""))" } ?? ""
+                lines.append("• \(t(line.name)): \(fmt(line.quantity)) \(t(line.unit))\(packs)")
             }
         }
         return lines.joined(separator: "\n")

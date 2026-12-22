@@ -65,6 +65,40 @@ r = list.merge([ShoppingSourceLine(name: "Плиточный клей", quantity
 check(r.removed == 1 && !list.items.contains { $0.name == "Смеситель" }, "исчезнувшее убрано: \(r)")
 
 // 5. Статусы, итоги, траты.
+do {
+    // Убранное не возвращается само, а «Обновить из сметы» возвращает; выросла потребность — возвращается.
+    let source = ShoppingImportSource(key: "room-1", title: "Ванная")
+    let glue = ShoppingSourceLine(name: "Плиточный клей", quantity: 50, unit: "кг", pack: "мешок 25 кг")
+    var kept = ShoppingList(projectKey: "p", title: "")
+    kept.merge([glue], from: source, now: t0)
+    kept.setStatus(.bought, of: kept.items[0].id, now: t0)
+    kept.removeBought(now: t0)
+    check(kept.merge([glue], from: source, automatic: true, now: t0).added == 0 && kept.items.isEmpty, "Removed bought item does not come back")
+    var more = glue; more.quantity = 80
+    var grown = kept
+    check(grown.merge([more], from: source, automatic: true, now: t0).added == 1, "More needed: item is back")
+    check(kept.merge([glue], from: source, now: t0).added == 1, "Explicit refresh brings it back")
+    // «Добавь 50 кг» к мешкам по 25 кг — ещё 2 мешка.
+    kept.addCustom(name: "Плиточный клей", unit: "кг", count: 50, now: t0)
+    check(kept.items[0].buyCount() == 4, "50 kg added to 25 kg bags = 2 bags")
+    var typed = ShoppingList(projectKey: "p", title: "")
+    typed.addCustom(name: "Плиточный клей", unit: "кг", count: 50, now: t0)
+    typed.merge([glue], from: source, now: t0)
+    check(typed.items.count == 1 && typed.items[0].buyCount() == 2, "Typed 50 kg becomes 2 bags")
+}
+do {
+    // Копия объекта: вклад комнаты идёт под новым номером и не удваивается; комнаты нет — её материалы уходят.
+    let old = UUID(), new = UUID()
+    let glue = ShoppingSourceLine(name: "Плиточный клей", quantity: 50, unit: "кг", pack: "мешок 25 кг")
+    let tile = ShoppingSourceLine(name: "Плитка 600×600 мм — пол", quantity: 12, unit: "м²")
+    var copy = ShoppingList(projectKey: "p", title: "")
+    copy.merge([glue, tile], from: ShoppingImportSource(key: "room-" + old.uuidString, title: "Ванная"), now: t0)
+    copy.renameIDs([old.uuidString: new.uuidString])
+    let again = copy.merge([glue, tile], from: ShoppingImportSource(key: "room-" + new.uuidString, title: "Ванная"), automatic: true, now: t0)
+    check(again.added == 0 && copy.items.count == 2 && copy.items.allSatisfy { $0.contributions.count == 1 }, "Copied object does not double the list")
+    check(copy.dropMissingRooms(existing: [new]) == 0 && copy.items.count == 2, "Existing room stays")
+    check(copy.dropMissingRooms(existing: []) == 2 && copy.items.isEmpty && copy.sources.isEmpty, "Deleted room leaves the list")
+}
 list.addCustom(name: "Перчатки", unit: "пара", count: 2, price: 100, now: t0)
 let gloves = list.items.first { $0.name == "Перчатки" }!
 check(gloves.custom && gloves.stage == .tools, "перчатки — свои, инструмент: \(gloves.stage)")
