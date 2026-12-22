@@ -141,9 +141,11 @@ struct ProjectDeletionPreview: Identifiable {
         for proposal in plan.proposals {
             targets.append(DeletionTarget(kind: .studioRender, key: proposal.id.uuidString, title: "Рендеры · " + plan.name))
             targets.append(DeletionTarget(kind: .presentation, key: proposal.id.uuidString, title: "Презентация · " + plan.name))
+            targets.append(DeletionTarget(kind: .marketEstimate, key: proposal.id.uuidString, title: "Смета по рынку · " + plan.name))
         }
         if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
         if let folder = plan.scan3D?.folder { targets.append(DeletionTarget(kind: .roomScan, key: folder, title: "3D‑модель · " + plan.name)) }
+        targets.append(DeletionTarget(kind: .savedResult, key: SavedResults.key(.prices, plan.id), title: "Цены материалов · " + plan.name))
         let keys = derivedKeys([plan])
         targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
         targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
@@ -257,6 +259,7 @@ struct ProjectDeletionPreview: Identifiable {
     static func announce() {
         NotificationCenter.default.post(name: DataDeletion.changed, object: nil)
         NotificationCenter.default.post(name: MyFiles.changed, object: nil)
+        NotificationCenter.default.post(name: SavedResults.changed, object: nil)
     }
 
     // MARK: Внутреннее

@@ -157,9 +157,22 @@ swiftc -swift-version 5 -O \
 echo "== Cine (keyframes along the real tour) =="
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
+# Строки рынка (название, вилка цен, ссылки) описаны рядом с экраном сметы — в тесты берём только их, без самого экрана.
+sed -n '/^struct MarketEstimateSource/,/^\/\/\/ What goes to the price search/p' Markaryan/Views/MarketEstimateView.swift > "$OUT/MarketEstimateRows.swift"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+SAVED_FILES="$CORE/Calculator.swift $CORE/AIActionLog.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/PhotoCount.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
+# Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми), счёт по фото, размеры, цены материалов
+# комнаты; старые записи, черновики, повтор с тем же ключом, архив.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/SavedResults/main.swift -o "$OUT/markaryan-saved-results-tests"
+"$OUT/markaryan-saved-results-tests"
+# «Фото и файлы» и «Мои файлы» одним списком: кто чей, одна картинка — один раз, полки, поиск, удаление с копиями.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" Tests/FilesLibrary/main.swift -o "$OUT/markaryan-files-library-tests"
+"$OUT/markaryan-files-library-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

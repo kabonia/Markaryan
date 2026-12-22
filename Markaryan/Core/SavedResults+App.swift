@@ -1,0 +1,407 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Платные разборы, которые живут дольше экрана: проверка сметы мастера, цены материалов комнаты, размеры по фото.
+// Экран только показывает и нажимает: снимки и каждый ответ ложатся на диск здесь, поэтому «Назад», звонок или закрытие
+// приложения ничего не стоят. Правила и формат — SavedResults, QuoteCheck, FoundPrices; счёт по фото — PhotoCount+App.
+
+extension ResultText {
+    /// Язык, рубли и даты приложения.
+    static var app: ResultText {
+        ResultText(tr: { $0.tr }, money: { CalculationEngine.money($0) }, date: { $0.formatted(date: .abbreviated, time: .omitted) })
+    }
+}
+
+/// Что не получилось — для показа рядом с делом: текст уже переведён.
+struct SavedFailure: Equatable {
+    var text: String
+    /// Не хватает кредитов: вместо «Повторить» — «Пополнить».
+    var needsTopUp = false
+    /// Снимок не читается: повтор не поможет, нужны другие фото.
+    var needsNewPhotos = false
+
+    init(_ text: String, needsNewPhotos: Bool = false) {
+        self.text = text.tr
+        self.needsNewPhotos = needsNewPhotos
+    }
+
+    init(_ error: Error) {
+        text = error.localizedDescription
+        needsTopUp = (error as? ClaudeError)?.needsTopUp ?? false
+    }
+
+    static let noServer = SavedFailure("ИИ сейчас недоступен — обновите приложение или попробуйте позже.")
+    static let noPhotos = SavedFailure("Фото не открылись — снимите или выберите их ещё раз.", needsNewPhotos: true)
+    static let noCity = SavedFailure("Сначала выберите город — цены ищем в нём.")
+    /// Снимки не поместились — начинать не с чем.
+    static let noSpaceForPhotos = SavedFailure("Не удалось сохранить фото на iPhone. Проверьте свободное место и попробуйте ещё раз.")
+    /// Ответ не поместился: он пока только в памяти.
+    static let noSpace = SavedFailure("Не записалось на iPhone: мало места. Освободите место, пока открыт этот экран, — иначе результат пропадёт.")
+}
+
+extension FoundPrices {
+    /// Найти цены одним платным запросом (до `batch` позиций). Повтор с тем же ключом сервер не списывает.
+    @MainActor static func search(_ asks: [PriceAsk], city: String, requestKey: String) async throws -> MarketEstimate {
+        guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Поиск цен работает через сервер приложения.") }
+        let items = asks.prefix(batch).map { MarketEstimateRequestItem(name: $0.name, kind: $0.kind, unit: $0.unit, quantity: ($0.quantity * 100).rounded() / 100) }
+        return try await ServerAIClient(base: base).priceEstimate(city: city, items: Array(items), requestKey: requestKey)
+    }
+}
+
+extension SavedResults {
+    /// Снимки — в папку записи, уменьшенные до 2 400 px (ИИ получает 1 568): «0.jpg», «1.jpg»… Не на главном потоке.
+    static func keep(_ images: [UIImage], _ kind: SavedResultKind, _ id: UUID) async -> [String] {
+        await Task.detached(priority: .userInitiated) {
+            var names: [String] = []
+            for (index, image) in images.enumerated() {
+                let name = "\(index).jpg"
+                let small = CountSession.fitted(image, maxSide: 2400)
+                if let data = small.jpegData(compressionQuality: 0.85), write(data, name: name, kind, id) { names.append(name) }
+            }
+            return names
+        }.value
+    }
+
+    static func image(_ name: String, _ kind: SavedResultKind, _ id: UUID) -> UIImage? {
+        UIImage(contentsOfFile: file(name, kind, id).path)
+    }
+
+    /// Сигнал об изменениях этого вида: сохранили, удалили по одному или вместе с объектом.
+    static func watch(_ kind: SavedResultKind, _ changed: @escaping @MainActor () -> Void) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: SavedResults.changed, object: nil, queue: .main) { note in
+            guard note.object == nil || note.object as? String == kind.rawValue else { return }
+            Task { @MainActor in changed() }
+        }
+    }
+}
+
+// MARK: - Проверка сметы мастера
+
+/// Проверки сметы: список, чтение страниц и сверка цен. Экран: `start` → показать `record(id)`; `stages[id]` — что идёт
+/// сейчас, `failures[id]` — что не вышло и чем помочь. Работа не привязана к экрану: ушли — допишется сама.
+@MainActor final class QuoteChecks: ObservableObject {
+    static let shared = QuoteChecks()
+
+    enum Stage: Equatable {
+        case reading
+        /// Ищем цены: сколько позиций.
+        case prices(Int)
+    }
+
+    /// Свежие первыми; вместе с недочитанными (`isDraft`).
+    @Published private(set) var records: [QuoteCheckRecord]
+    @Published private(set) var stages: [UUID: Stage] = [:]
+    @Published private(set) var failures: [UUID: SavedFailure] = [:]
+    private var watcher: NSObjectProtocol?
+
+    private init() {
+        records = QuoteCheckRecord.all()
+        watcher = SavedResults.watch(.quote) { [weak self] in self?.reload() }
+    }
+
+    /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
+    private func reload() {
+        let onlyHere = records.filter { failures[$0.id] == .noSpace }
+        records = onlyHere + QuoteCheckRecord.all().filter { saved in !onlyHere.contains { $0.id == saved.id } }
+    }
+
+    func record(_ id: UUID) -> QuoteCheckRecord? { records.first { $0.id == id } }
+
+    /// Проверки объекта; nil — все.
+    func list(object: UUID?) -> [QuoteCheckRecord] { records.filter { object == nil || $0.object == object } }
+
+    /// Самое большее, что спишет проверка: чтение страниц и сверка `items` позиций. nil — оплата выключена или цена не пришла.
+    static func price(items: Int = FoundPrices.batch) -> Int? {
+        guard let read = BillingCenter.shared.credits(for: "vision"), let search = BillingCenter.shared.priceEstimateCredits(items: items) else { return nil }
+        return read + search
+    }
+
+    /// Новая проверка: страницы — на диск, и сразу номер записи; чтение и сверка идут дальше сами. `city` nil — город не
+    /// выбран: смету прочитаем, а поиск цен подождёт.
+    func start(_ pages: [UIImage], object: UUID?, city: String?, store: AppStore) async -> UUID {
+        var record = QuoteCheckRecord(object: object)
+        record.pages = await SavedResults.keep(pages, .quote, record.id)
+        keep(record)
+        if record.pages.isEmpty { failures[record.id] = .noSpaceForPhotos } else { resume(record.id, city: city, store: store) }
+        return record.id
+    }
+
+    /// С того места, где остановились: дочитать смету, потом сверить самые дорогие позиции.
+    func resume(_ id: UUID, city: String?, store: AppStore) {
+        guard stages[id] == nil, let record = record(id) else { return }
+        forgive(id)
+        guard record.isDraft else {
+            if record.outcome == .unchecked { searchNext(id, city: city, store: store) }
+            return
+        }
+        stages[id] = .reading
+        Task {
+            await read(record, store: store)
+            stages[id] = nil
+            if self.record(id)?.outcome == .unchecked { searchNext(id, city: city, store: store) }
+        }
+    }
+
+    /// Сверить следующие позиции (до 40).
+    func searchNext(_ id: UUID, city: String?, store: AppStore) {
+        search(id, city: city, store: store) { record, city in record.nextBatch(city: city) }
+    }
+
+    /// Обновить самые старые цены (до 40).
+    func refresh(_ id: UUID, city: String?, store: AppStore) {
+        search(id, city: city, store: store) { record, city in record.refreshBatch(city: city) }
+    }
+
+    func delete(_ id: UUID) {
+        guard let record = record(id) else { return }
+        SavedResults.remove(.quote, id, title: SavedResultKind.quote.title.tr + " · " + record.title(.app))
+        records.removeAll { $0.id == id }
+        failures[id] = nil
+    }
+
+    private func read(_ record: QuoteCheckRecord, store: AppStore) async {
+        let id = record.id
+        guard let base = AIServerConfig.baseURL else { failures[id] = .noServer; return }
+        let pages = record.pages.compactMap { SavedResults.image($0, .quote, id) }
+        guard !pages.isEmpty else { failures[id] = .noPhotos; return }
+        var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
+        turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
+        var client = ServerAIClient(base: base)
+        client.requestKey = record.readKey
+        do {
+            let data = try await client.structured(system: QuoteReading.system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика",
+                                                   schema: QuoteReading.schema, maxTokens: 8000)
+            let reading = try JSONDecoder().decode(QuoteReading.self, from: data)
+            guard !reading.lines.isEmpty else {
+                // Строк нет — хранить нечего: экран остаётся с выбранными страницами и просит снять ровнее.
+                SavedResults.erase(.quote, id)
+                records.removeAll { $0.id == id }
+                failures[id] = SavedFailure("Не нашли строк сметы на фото — снимите ровнее и ближе.", needsNewPhotos: true)
+                return
+            }
+            update(id) { $0.reading = reading }
+            store.track("quote_check")
+        } catch {
+            fail(id, error)
+        }
+    }
+
+    private func search(_ id: UUID, city: String?, store: AppStore, asks: (QuoteCheckRecord, String) -> [PriceAsk]) {
+        guard stages[id] == nil, let record = record(id) else { return }
+        guard let city, !city.isEmpty else { failures[id] = .noCity; return }
+        let batch = asks(record, city)
+        guard !batch.isEmpty else { return }
+        forgive(id)
+        stages[id] = .prices(batch.count)
+        let key = FoundPrices.requestKey(record.readKey, city: city, asks: batch, after: record.prices)
+        Task {
+            do {
+                let found = try await FoundPrices.search(batch, city: city, requestKey: key)
+                update(id) { $0.merge(batch, found) }
+                Haptics.success()
+            } catch {
+                fail(id, error)
+            }
+            stages[id] = nil
+        }
+    }
+
+    private func fail(_ id: UUID, _ error: Error) {
+        failures[id] = SavedFailure(error)
+        HelperCenter.shared.failed(error, action: SavedResultKind.quote.title)
+    }
+
+    /// Новая попытка — прежняя ошибка уходит. «Мало места» остаётся, пока запись действительно не ляжет на диск.
+    private func forgive(_ id: UUID) { if failures[id] != .noSpace { failures[id] = nil } }
+
+    /// Дописать ответ. Проверку успели удалить (или весь объект) — ответ её не воскрешает.
+    private func update(_ id: UUID, _ change: (inout QuoteCheckRecord) -> Void) {
+        guard var record = record(id), failures[id] == .noSpace || SavedResults.exists(.quote, id) else { return }
+        change(&record)
+        keep(record)
+    }
+
+    private func keep(_ record: QuoteCheckRecord) {
+        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        if let index = records.firstIndex(where: { $0.id == record.id }) { records[index] = record } else { records.insert(record, at: 0) }
+    }
+}
+
+// MARK: - Цены материалов комнаты
+
+extension PriceAsk {
+    /// Список материалов комнаты — позициями для поиска цен.
+    static func room(_ groups: [MaterialGroup]) -> [PriceAsk] {
+        groups.flatMap(\.lines).map { PriceAsk(material: $0.name, unit: $0.unit, quantity: $0.quantity, packs: $0.packs, pack: $0.pack) }
+    }
+}
+
+/// Купленные цены комнат. Экран: `fit(plan, groups)` — что показать; `fit.missing` — сколько новых материалов докупить.
+@MainActor final class RoomPrices: ObservableObject {
+    static let shared = RoomPrices()
+
+    @Published private(set) var records: [UUID: RoomPriceRecord] = [:]
+    /// Ищем сейчас: комната → сколько позиций.
+    @Published private(set) var searching: [UUID: Int] = [:]
+    @Published private(set) var failures: [UUID: SavedFailure] = [:]
+    private var watcher: NSObjectProtocol?
+
+    private init() {
+        reload()
+        watcher = SavedResults.watch(.prices) { [weak self] in self?.reload() }
+    }
+
+    /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
+    private func reload() {
+        var saved = Dictionary(SavedResults.list(RoomPriceRecord.self).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (id, record) in records where failures[id] == .noSpace { saved[id] = record }
+        records = saved
+    }
+
+    /// Нынешние материалы против купленных цен; nil — цен ещё не искали.
+    func fit(_ plan: UUID, _ groups: [MaterialGroup]) -> RoomPriceFit? {
+        records[plan].map { RoomPriceFit($0.prices, items: PriceAsk.room(groups)) }
+    }
+
+    /// Найти цены новых материалов, а `refresh` — обновить самые старые. До 40 позиций за раз; экран можно закрыть.
+    func search(_ plan: FloorPlan, _ groups: [MaterialGroup], city: String?, refresh: Bool = false, store: AppStore) {
+        let id = plan.id
+        guard searching[id] == nil else { return }
+        guard let city, !city.isEmpty else { failures[id] = .noCity; return }
+        let batch = Self.batch(PriceAsk.room(groups), known: records[id]?.prices, city: city, refresh: refresh)
+        guard !batch.isEmpty else { return }
+        if failures[id] != .noSpace { failures[id] = nil }
+        searching[id] = batch.count
+        let key = FoundPrices.requestKey(SavedResults.request(.prices, id), city: city, asks: batch, after: records[id]?.prices)
+        Task {
+            do {
+                let found = try await FoundPrices.search(batch, city: city, requestKey: key)
+                var prices = records[id]?.prices ?? FoundPrices(city: found.city)
+                prices.merge(batch, found.items, city: found.city)
+                keep(RoomPriceRecord(id: id, room: plan.name, prices: prices), store: store)
+                Haptics.success()
+            } catch {
+                failures[id] = SavedFailure(error)
+                HelperCenter.shared.failed(error, action: SavedResultKind.prices.title)
+            }
+            searching[id] = nil
+        }
+    }
+
+    /// Что уйдёт в поиск — по нему же цена на кнопке: «Найти цены 12 материалов · до N».
+    static func batch(_ items: [PriceAsk], known: FoundPrices?, city: String, refresh: Bool) -> [PriceAsk] {
+        let items = FoundPrices.unique(items.filter { $0.quantity > 0 })
+        guard let known, known.isFor(city) else { return Array(items.prefix(FoundPrices.batch)) }
+        return refresh ? known.oldest(in: items) : Array(known.missing(in: items).prefix(FoundPrices.batch))
+    }
+
+    private func keep(_ record: RoomPriceRecord, store: AppStore) {
+        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        let rooms = store.floorPlans + store.projectWorkspaces.flatMap(\.floorPlans)
+        guard rooms.contains(where: { $0.id == record.id }) else {
+            // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
+            SavedResults.remove(.prices, record.id, title: SavedResultKind.prices.title.tr + " · " + record.room)
+            return
+        }
+        records[record.id] = record
+    }
+}
+
+// MARK: - Размеры по фото
+
+/// Размеры комнаты по фото: каждый разбор — своя запись, пока из него не создали комнату.
+@MainActor final class PhotoSizes: ObservableObject {
+    static let shared = PhotoSizes()
+
+    @Published private(set) var records: [RoomSizesRecord]
+    @Published private(set) var reading: Set<UUID> = []
+    @Published private(set) var failures: [UUID: SavedFailure] = [:]
+    private var watcher: NSObjectProtocol?
+
+    private init() {
+        records = RoomSizesRecord.all()
+        watcher = SavedResults.watch(.sizes) { [weak self] in self?.reload() }
+    }
+
+    /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
+    private func reload() {
+        let onlyHere = records.filter { failures[$0.id] == .noSpace }
+        records = onlyHere + RoomSizesRecord.all().filter { saved in !onlyHere.contains { $0.id == saved.id } }
+    }
+
+    func record(_ id: UUID) -> RoomSizesRecord? { records.first { $0.id == id } }
+
+    /// Снимки — на диск, и сразу номер записи; оценка идёт дальше сама.
+    func start(_ photos: [UIImage], object: UUID?) async -> UUID {
+        var record = RoomSizesRecord(object: object)
+        record.photos = await SavedResults.keep(photos, .sizes, record.id)
+        keep(record)
+        if record.photos.isEmpty { failures[record.id] = .noSpaceForPhotos } else { read(record.id) }
+        return record.id
+    }
+
+    /// Оценить размеры; после обрыва связи — повторить тем же ключом, без второй оплаты.
+    func read(_ id: UUID) {
+        guard !reading.contains(id), let record = record(id), record.isDraft else { return }
+        if failures[id] != .noSpace { failures[id] = nil }
+        reading.insert(id)
+        Task {
+            await ask(record)
+            reading.remove(id)
+        }
+    }
+
+    private func ask(_ record: RoomSizesRecord) async {
+        let id = record.id
+        guard let base = AIServerConfig.baseURL else { failures[id] = .noServer; return }
+        let photos = record.photos.compactMap { SavedResults.image($0, .sizes, id) }
+        guard !photos.isEmpty else { failures[id] = .noPhotos; return }
+        var turns = photos.map { ClaudeTurn(role: .user, text: "Фото комнаты", image: $0) }
+        turns.append(ClaudeTurn(role: .user, text: "Оцени размеры комнаты."))
+        var client = ServerAIClient(base: base)
+        client.requestKey = record.requestKey
+        do {
+            let data = try await client.structured(system: PhotoRoomReading.system, turns: turns, toolName: "room_size", toolDescription: "Размеры комнаты по фото",
+                                                   schema: PhotoRoomReading.schema, maxTokens: 2000)
+            let answer = try JSONDecoder().decode(PhotoRoomReading.self, from: data)
+            update(id) { record in
+                record.reading = answer
+                record.length = CalculationEngine.format((answer.length * 10).rounded() / 10)
+                record.width = CalculationEngine.format((answer.width * 10).rounded() / 10)
+                record.height = CalculationEngine.format((answer.height * 100).rounded() / 100)
+                if let room = answer.room, !room.isEmpty { record.name = room.prefix(1).uppercased() + room.dropFirst() }
+            }
+            Haptics.success()
+        } catch {
+            failures[id] = SavedFailure(error)
+            HelperCenter.shared.failed(error, action: SavedResultKind.sizes.title)
+        }
+    }
+
+    /// Человек поправил название или цифру.
+    func edit(_ id: UUID, _ change: (inout RoomSizesRecord) -> Void) { update(id, change) }
+
+    /// Комната создана — запись больше не нужна.
+    func finish(_ id: UUID) {
+        SavedResults.erase(.sizes, id)
+        records.removeAll { $0.id == id }
+    }
+
+    func delete(_ id: UUID) {
+        guard let record = record(id) else { return }
+        SavedResults.remove(.sizes, id, title: [SavedResultKind.sizes.title.tr, record.name].filter { !$0.isEmpty }.joined(separator: " · "))
+        records.removeAll { $0.id == id }
+        failures[id] = nil
+    }
+
+    private func update(_ id: UUID, _ change: (inout RoomSizesRecord) -> Void) {
+        guard var record = record(id), failures[id] == .noSpace || SavedResults.exists(.sizes, id) else { return }
+        change(&record)
+        keep(record)
+    }
+
+    private func keep(_ record: RoomSizesRecord) {
+        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        if let index = records.firstIndex(where: { $0.id == record.id }) { records[index] = record } else { records.insert(record, at: 0) }
+    }
+}

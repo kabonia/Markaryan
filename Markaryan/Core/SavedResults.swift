@@ -1,0 +1,354 @@
+import Foundation
+
+// MARK: - Готовое ИИ, которое раньше жило, пока открыт экран: проверка сметы мастера, счёт по фото, размеры по фото,
+// цены материалов комнаты. Теперь каждый оплаченный ответ сразу ложится на диск (Application Support/SavedResults/
+// <вид>/<id>/: result.json и снимки рядом) и открывается снова бесплатно. До ответа там же лежит черновик (draft.json и
+// снимки): приложение закрылось посреди работы — снимать заново не нужно. Чей результат — в журнале DataLedger: вместе
+// с объектом он уходит из списков, а оплаченное остаётся в «Оплаченных». Только Foundation (Tests/SavedResults).
+//
+// Кто что хранит: QuoteCheck.swift — проверка сметы, PhotoCount.swift — счёт, FoundPrices.swift — цены, здесь — размеры.
+// Всё сохранённое одним списком, вместе с рендерами и прогулками, — FilesLibrary.swift.
+
+enum SavedResultKind: String, Codable, CaseIterable, Sendable {
+    /// Проверка сметы мастера.
+    case quote
+    /// Счёт по фото.
+    case count
+    /// Размеры комнаты по фото — до «Создать комнату».
+    case sizes
+    /// Цены материалов комнаты; id — комната.
+    case prices
+
+    /// Русский ключ: одно имя на кнопке, в «Моих файлах», в «Оплаченных» и в истории кредитов.
+    var title: String {
+        switch self {
+        case .quote: return "Проверка сметы"
+        case .count: return "Счёт по фото"
+        case .sizes: return "Размеры по фото"
+        case .prices: return "Цены материалов"
+        }
+    }
+}
+
+/// Запись, которую хранит `SavedResults`: у каждой своя папка.
+protocol SavedRecord: Codable, Identifiable {
+    static var savedKind: SavedResultKind { get }
+    var id: UUID { get }
+    /// В каком объекте сделано; nil — без хозяина (цены комнаты живут с комнатой, даже если её перенесли в другой объект).
+    var object: UUID? { get }
+    /// Ответа ещё нет: снимки лежат, платить было не за что.
+    var isDraft: Bool { get }
+}
+
+enum SavedResults {
+    /// Что‑то сохранено или удалено: спискам — перечитать. `object` — вид (`SavedResultKind.rawValue`); nil — любой.
+    static let changed = Notification.Name("SavedResultsChanged")
+    /// Оплаченный результат.
+    static let resultFile = "result.json"
+    /// Черновик: ответа ещё нет, в «Оплаченные» не попадает.
+    static let draftFile = "draft.json"
+
+    /// Ключ журнала и папки: «quote/<id>».
+    static func key(_ kind: SavedResultKind, _ id: UUID) -> String { kind.rawValue + "/" + id.uuidString }
+    static func kind(ofKey key: String) -> SavedResultKind? { SavedResultKind(rawValue: String(key.prefix { $0 != "/" })) }
+    static func id(ofKey key: String) -> UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
+
+    /// Начало ключа платных запросов этой записи: «quote:<id>». Сервер пишет ключ в историю кредитов — по нему строка
+    /// истории находит и саму запись (`owner(ofRequest:)`), и её архив (`PaidArchive.find`).
+    static func request(_ kind: SavedResultKind, _ id: UUID) -> String { kind.rawValue + ":" + id.uuidString }
+
+    /// Чей это платный запрос: «quote:<id>:1x2y» → проверка сметы <id>. nil — не наш.
+    static func owner(ofRequest ref: String) -> (kind: SavedResultKind, id: UUID)? {
+        let parts = ref.split(separator: ":")
+        guard parts.count >= 2, let kind = SavedResultKind(rawValue: String(parts[0])), let id = UUID(uuidString: String(parts[1])) else { return nil }
+        return (kind, id)
+    }
+
+    static func folder(_ kind: SavedResultKind, _ id: UUID) -> URL {
+        UserDataPaths.base.appendingPathComponent("SavedResults/" + key(kind, id), isDirectory: true)
+    }
+
+    // MARK: Запись и чтение
+
+    /// Сохранить запись; хозяин пишется в журнал один раз. false — не записалось (кончилось место): экран должен сказать
+    /// об этом, результат пока только в памяти.
+    @discardableResult
+    static func save<Record: SavedRecord>(_ record: Record) -> Bool {
+        let kind = Record.savedKind, dir = folder(kind, record.id)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let data = try? encoder().encode(record),
+              (try? data.write(to: dir.appendingPathComponent(record.isDraft ? draftFile : resultFile), options: .atomic)) != nil else { return false }
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(record.isDraft ? resultFile : draftFile))
+        let owner = key(kind, record.id)
+        if let object = record.object, DataLedger.project(of: .savedResult, key: owner) == nil {
+            DataLedger.record(.savedResult, key: owner, project: object)
+        }
+        announce(kind)
+        return true
+    }
+
+    /// Результат, а пока его нет — черновик.
+    static func load<Record: SavedRecord>(_ type: Record.Type, _ id: UUID) -> Record? {
+        for name in [resultFile, draftFile] {
+            guard let data = try? Data(contentsOf: folder(type.savedKind, id).appendingPathComponent(name)) else { continue }
+            if let record = try? decoder().decode(type, from: data) { return record }
+        }
+        return nil
+    }
+
+    /// Есть оплаченный результат.
+    static func isSaved(_ kind: SavedResultKind, _ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: folder(kind, id).appendingPathComponent(resultFile).path)
+    }
+
+    /// Есть хоть что‑то — результат или черновик. Пока шёл ответ, запись могли удалить: такой ответ не дописывают.
+    static func exists(_ kind: SavedResultKind, _ id: UUID) -> Bool {
+        isSaved(kind, id) || FileManager.default.fileExists(atPath: folder(kind, id).appendingPathComponent(draftFile).path)
+    }
+
+    /// Все записи вида вместе с черновиками (порядок — за вызывающим). Испорченный файл не мешает остальным.
+    static func list<Record: SavedRecord>(_ type: Record.Type) -> [Record] {
+        let root = UserDataPaths.base.appendingPathComponent("SavedResults/" + type.savedKind.rawValue, isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return names.compactMap { UUID(uuidString: $0) }.compactMap { load(type, $0) }
+    }
+
+    /// Снимок рядом с результатом («0.jpg»).
+    @discardableResult
+    static func write(_ data: Data, name: String, _ kind: SavedResultKind, _ id: UUID) -> Bool {
+        let dir = folder(kind, id)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return (try? data.write(to: dir.appendingPathComponent(name), options: .atomic)) != nil
+    }
+
+    static func file(_ name: String, _ kind: SavedResultKind, _ id: UUID) -> URL { folder(kind, id).appendingPathComponent(name) }
+
+    static func deleteFile(_ name: String, _ kind: SavedResultKind, _ id: UUID) {
+        try? FileManager.default.removeItem(at: file(name, kind, id))
+    }
+
+    // MARK: Удаление
+
+    /// Удалить из списков: оплаченное уходит в «Оплаченные» вместе со снимками, черновик стирается. `title` — уже
+    /// переведённая подпись там.
+    @discardableResult
+    static func remove(_ kind: SavedResultKind, _ id: UUID, title: String) -> DeletionReport {
+        let report = DataDeletion.remove(.savedResult, key: key(kind, id), title: title)
+        announce(kind)
+        DispatchQueue.main.async { NotificationCenter.default.post(name: DataDeletion.changed, object: nil) }
+        return report
+    }
+
+    /// Результат уже использован (по размерам создали комнату) или платить было не за что — стереть без архива.
+    static func erase(_ kind: SavedResultKind, _ id: UUID) {
+        guard FileManager.default.fileExists(atPath: folder(kind, id).path) else { return }
+        try? FileManager.default.removeItem(at: folder(kind, id))
+        DataLedger.forget(.savedResult, key: key(kind, id))
+        announce(kind)
+    }
+
+    private static func announce(_ kind: SavedResultKind) {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: kind.rawValue) }
+    }
+
+    // MARK: Формат
+
+    /// Бесконечность или «не число» в одной цифре не должны стоить всего оплаченного результата: пишем их словами.
+    private static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return encoder
+    }
+
+    fileprivate static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return decoder
+    }
+}
+
+/// Сохранённый результат по его файлу — для «Оплаченных» и строк истории: там известен только result.json.
+enum SavedResult {
+    case quote(QuoteCheckRecord)
+    case count(PhotoCountRecord)
+    case sizes(RoomSizesRecord)
+    case prices(RoomPriceRecord)
+
+    private struct Tag: Decodable { var kind: SavedResultKind }
+
+    /// nil — это не сохранённый результат (смета по документам, чужой файл).
+    static func read(_ data: Data) -> SavedResult? {
+        let decoder = SavedResults.decoder()
+        guard let kind = try? decoder.decode(Tag.self, from: data).kind else { return nil }
+        switch kind {
+        case .quote: return (try? decoder.decode(QuoteCheckRecord.self, from: data)).map(SavedResult.quote)
+        case .count: return (try? decoder.decode(PhotoCountRecord.self, from: data)).map(SavedResult.count)
+        case .sizes: return (try? decoder.decode(RoomSizesRecord.self, from: data)).map(SavedResult.sizes)
+        case .prices: return (try? decoder.decode(RoomPriceRecord.self, from: data)).map(SavedResult.prices)
+        }
+    }
+
+    /// Результат из «Оплаченных»: снимки лежат в той же папке архива (`PaidArchive.files`).
+    static func archived(_ item: PaidArchiveItem) -> SavedResult? {
+        PaidArchive.files(item).first { $0.lastPathComponent == SavedResults.resultFile }
+            .flatMap { try? Data(contentsOf: $0) }.flatMap(read)
+    }
+}
+
+/// Число из ответа ИИ: 1200, "1200", "1 200,50", "-15 000 ₽". За ответ уже заплачено — из‑за одной строки вместо числа
+/// его не бросаем. Отрицательное — только там, где оно имеет смысл (строка «Скидка» в смете).
+enum LooseNumber {
+    /// Больше не бывает ни цен, ни количеств: дальше ошибка чтения, а не число.
+    static let limit = 1e12
+
+    static func read<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K, signed: Bool = false) -> Double? {
+        let value: Double
+        if let number = try? c.decode(Double.self, forKey: key) {
+            value = number
+        } else if let text = try? c.decode(String.self, forKey: key), let number = parse(text) {
+            value = number
+        } else {
+            return nil
+        }
+        guard value.isFinite, abs(value) < limit, signed || value >= 0 else { return nil }
+        return value
+    }
+
+    /// «1 200,50 ₽» → 1200.5, «1.234.567,8» → 1234567.8, «100–200» и «25 кг × 3» — первое число.
+    static func parse(_ text: String) -> Double? {
+        var clean = "", negative = false
+        for character in text {
+            if character.isASCII, character.isNumber {
+                clean.append(character)
+            } else if clean.isEmpty {
+                // Минус — только прямо перед числом («Скидка −15 000»), а не дефис где‑то раньше.
+                negative = "-−–".contains(character) || (negative && character.isWhitespace)
+            } else if character == "." || character == "," {
+                clean.append(character)
+            } else if !" \u{00A0}\u{202F}'’".contains(character) {
+                break
+            }
+        }
+        while let last = clean.last, !last.isNumber { clean.removeLast() }
+        // Повторяется или стоит раньше другого знака — разделитель тысяч; последний и единственный — дробный.
+        for mark in [",", "."] where clean.components(separatedBy: mark).count > 2 { clean = clean.replacingOccurrences(of: mark, with: "") }
+        if let comma = clean.lastIndex(of: ","), let dot = clean.lastIndex(of: ".") {
+            clean = clean.replacingOccurrences(of: comma > dot ? "." : ",", with: "")
+        }
+        return Double(clean.replacingOccurrences(of: ",", with: ".")).map { negative ? -$0 : $0 }
+    }
+}
+
+// MARK: - Размеры комнаты по фото
+
+/// Что ИИ прочитал по фото комнаты.
+struct PhotoRoomReading: Codable, Hashable {
+    var room: String?
+    var length: Double
+    var width: Double
+    var height: Double
+    var windows: Int?
+    var doors: Int?
+    var confidence: String?
+    var notes: String?
+
+    init(room: String? = nil, length: Double, width: Double, height: Double, windows: Int? = nil, doors: Int? = nil,
+         confidence: String? = nil, notes: String? = nil) {
+        self.room = room
+        self.length = length
+        self.width = width
+        self.height = height
+        self.windows = windows
+        self.doors = doors
+        self.confidence = confidence
+        self.notes = notes
+    }
+
+    private enum CodingKeys: String, CodingKey { case room, length, width, height, windows, doors, confidence, notes }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let length = LooseNumber.read(c, .length), let width = LooseNumber.read(c, .width), length > 0, width > 0 else {
+            throw DecodingError.dataCorruptedError(forKey: .length, in: c, debugDescription: "no room size")
+        }
+        let height = LooseNumber.read(c, .height).flatMap { $0 > 0 ? $0 : nil } ?? 2.7
+        func whole(_ key: CodingKeys) -> Int? { LooseNumber.read(c, key).flatMap { $0 < 100 ? Int($0) : nil } }
+        self.init(room: try? c.decode(String.self, forKey: .room), length: length, width: width, height: height,
+                  windows: whole(.windows), doors: whole(.doors),
+                  confidence: try? c.decode(String.self, forKey: .confidence), notes: try? c.decode(String.self, forKey: .notes))
+    }
+
+    // MARK: Запрос
+
+    static let system = """
+    Ты — замерщик. По фото комнаты оцени её размеры в метрах: длину (большая сторона), ширину и высоту потолка.
+    Опоры масштаба: межкомнатная дверь 2,0–2,1 м высотой и 0,8 м шириной, розетка 0,3 м от пола, подоконник 0,8–0,9 м,
+    плитка 60×60 или 30×30 см, ламинат — доска 19–20 см шириной, типовой потолок 2,5–2,8 м. Сосчитай окна и двери.
+    room — тип помещения по‑русски (кухня, санузел, спальня…). confidence — «высокая», «средняя» или «низкая». notes — что мешало, одним предложением.
+    """
+
+    static var schema: [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(#"""
+        {"type":"object","properties":{"room":{"type":"string"},"length":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},
+          "windows":{"type":"integer"},"doors":{"type":"integer"},"confidence":{"type":"string"},"notes":{"type":"string"}},
+          "required":["length","width","height"]}
+        """#.utf8))) as? [String: Any] ?? [:]
+    }
+}
+
+/// Размеры по фото до «Создать комнату»: снимки, ответ ИИ и цифры, которые поправил человек. Создали комнату — запись
+/// больше не нужна (`SavedResults.erase`).
+struct RoomSizesRecord: SavedRecord, Hashable {
+    static let savedKind = SavedResultKind.sizes
+    var kind = SavedResultKind.sizes
+    var id: UUID
+    var createdAt: Date
+    var object: UUID?
+    /// nil — снимки выбраны, ответа ещё нет.
+    var reading: PhotoRoomReading?
+    var name: String
+    /// Как в полях ввода: «4,2».
+    var length: String
+    var width: String
+    var height: String
+    /// Снимки в папке записи.
+    var photos: [String]
+
+    init(id: UUID = UUID(), createdAt: Date = Date(), object: UUID? = nil, reading: PhotoRoomReading? = nil, name: String = "",
+         length: String = "", width: String = "", height: String = "", photos: [String] = []) {
+        self.id = id
+        self.createdAt = createdAt
+        self.object = object
+        self.reading = reading
+        self.name = name
+        self.length = length
+        self.width = width
+        self.height = height
+        self.photos = photos
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, id, createdAt, object, reading, name, length, width, height, photos }
+
+    /// Обязателен только номер: запись прежней или будущей версии открывается с тем, что в ней есть.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String { (try? c.decode(String.self, forKey: key)) ?? "" }
+        self.init(id: try c.decode(UUID.self, forKey: .id), createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? .distantPast,
+                  object: try? c.decode(UUID.self, forKey: .object), reading: try? c.decode(PhotoRoomReading.self, forKey: .reading),
+                  name: text(.name), length: text(.length), width: text(.width), height: text(.height),
+                  photos: (try? c.decode([String].self, forKey: .photos)) ?? [])
+    }
+
+    var isDraft: Bool { reading == nil }
+    /// Ключ платного запроса: повтор после обрыва связи сервер отдаёт без второй оплаты.
+    var requestKey: String { SavedResults.request(.sizes, id) }
+
+    /// Что посчитали: «Кухня · 4,2 × 3 м».
+    func headline(_ text: ResultText) -> String {
+        guard !isDraft else { return text.tr("Размеры ещё не оценили") }
+        return [length, width].joined(separator: " × ") + " " + text.tr("м")
+    }
+
+    /// Все записи, свежие первыми.
+    static func all() -> [RoomSizesRecord] { SavedResults.list(RoomSizesRecord.self).sorted { $0.createdAt > $1.createdAt } }
+}

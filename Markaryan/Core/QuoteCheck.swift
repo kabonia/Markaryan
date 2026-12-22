@@ -1,0 +1,386 @@
+import Foundation
+
+// MARK: - Проверка сметы мастера: прочитанная смета против цен города. Чтение и поиск цен — два отдельных платных шага,
+// поэтому каждый сохраняется сразу: прочитали — уже на диске, нашли цены — дописали. Сервер ищет цены не больше чем
+// по 40 позициям за раз: сначала сверяем самые дорогие, остальные честно числятся «не сверяли», а не «цену не нашли».
+// Запросы и хранение — QuoteCheck+App.swift. Только Foundation (Tests/SavedResults).
+
+struct QuoteLine: Codable, Hashable {
+    var name: String
+    /// work или material.
+    var kind: String
+    var unit: String
+    var quantity: Double
+    /// За единицу; у скидки — с минусом, 0 — в смете цены нет («включено», «по договорённости»).
+    var price: Double
+
+    /// Одна и та же работа в двух комнатах — одна цена рынка.
+    var key: String { FoundPrices.key(name, unit) }
+    var total: Double { quantity * price }
+
+    init(name: String, kind: String, unit: String, quantity: Double, price: Double) {
+        self.name = name
+        self.kind = kind
+        self.unit = unit
+        self.quantity = quantity
+        self.price = price
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, kind, unit, quantity, price }
+
+    /// Ответ ИИ не всегда строгий: число строкой, пропущенное количество. Прочитанная строка не должна теряться.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let title = ((try? c.decode(String.self, forKey: .name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .name, in: c, debugDescription: "line without name") }
+        name = title
+        kind = (try? c.decode(String.self, forKey: .kind)) == "work" ? "work" : "material"
+        unit = ((try? c.decode(String.self, forKey: .unit)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        quantity = LooseNumber.read(c, .quantity) ?? 1
+        price = LooseNumber.read(c, .price, signed: true) ?? 0
+    }
+}
+
+/// Смета, прочитанная с фото или PDF.
+struct QuoteReading: Codable, Hashable {
+    var contractor: String?
+    var total: Double?
+    var lines: [QuoteLine]
+    var possiblyMissing: [String]?
+    var notes: String?
+
+    init(contractor: String? = nil, total: Double? = nil, lines: [QuoteLine], possiblyMissing: [String]? = nil, notes: String? = nil) {
+        self.contractor = contractor
+        self.total = total
+        self.lines = lines
+        self.possiblyMissing = possiblyMissing
+        self.notes = notes
+    }
+
+    private enum CodingKeys: String, CodingKey { case contractor, total, lines, possiblyMissing, notes }
+    private struct Soft: Decodable {
+        let line: QuoteLine?
+        init(from decoder: Decoder) throws { line = try? QuoteLine(from: decoder) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String? {
+            (try? c.decode(String.self, forKey: key))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        contractor = text(.contractor).flatMap { $0.isEmpty ? nil : $0 }
+        total = LooseNumber.read(c, .total).flatMap { $0 > 0 ? $0 : nil }
+        lines = ((try? c.decode([Soft].self, forKey: .lines)) ?? []).compactMap(\.line)
+        possiblyMissing = (try? c.decode([String].self, forKey: .possiblyMissing))?
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        notes = text(.notes)
+    }
+
+    // MARK: Запрос
+
+    static let system = """
+    Ты — опытный сметчик. На фото — смета или коммерческое предложение подрядчика (ремонт, стройка). Перепиши каждую строку:
+    название работы или материала, вид (work/material), единицу (м², м, шт, м³, т, компл.), количество и цену за единицу в рублях.
+    Если указана только сумма — цена = сумма / количество. Скидку пиши отдельной строкой с отрицательной ценой. Цены в строке нет
+    («включено», «по договорённости») — ставь 0. Итоги разделов строками не пиши. Итог сметы — в total, название фирмы — в contractor.
+    В possiblyMissing перечисли 3–8 обычных для такого объёма работ позиций, которых нет в смете (грунтовка, вывоз мусора, расходники, демонтаж…).
+    Ничего не выдумывай: нечитаемую строку пропусти. Ответ — на языке пользователя.
+    """
+
+    static var schema: [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(#"""
+        {"type":"object","properties":{
+          "contractor":{"type":"string"},
+          "total":{"type":"number"},
+          "lines":{"type":"array","items":{"type":"object","properties":{
+            "name":{"type":"string"},"kind":{"type":"string","enum":["work","material"]},
+            "unit":{"type":"string"},"quantity":{"type":"number"},"price":{"type":"number"}},
+            "required":["name","kind","unit","quantity","price"]}},
+          "possiblyMissing":{"type":"array","items":{"type":"string"}},
+          "notes":{"type":"string"}},"required":["lines","possiblyMissing"]}
+        """#.utf8))) as? [String: Any] ?? [:]
+    }
+}
+
+/// Перевод, деньги и дата для текстов ядра — даёт приложение (`ResultText.app`), в тестах — свои.
+struct ResultText {
+    var tr: (String) -> String
+    var money: (Double) -> String
+    var date: (Date) -> String
+}
+
+/// Вердикт по строке: цена мастера против рынка города.
+struct QuoteVerdict: Identifiable {
+    enum Level: Equatable {
+        case over, fair, cheap
+        /// Искали — цену не нашли.
+        case unknown
+        /// Ещё не сверяли.
+        case skipped
+        /// Сверять нечего: в самой смете у строки нет цены или это скидка.
+        case blank
+    }
+
+    /// Номер строки в смете.
+    let id: Int
+    let line: QuoteLine
+    let market: MarketEstimateRow?
+
+    /// Обычная цена за единицу.
+    var marketUnit: Double? { (market?.hasPrice == true) ? market?.typical : nil }
+
+    var level: Level {
+        guard line.price > 0 else { return .blank }
+        guard let market else { return .skipped }
+        guard let typical = marketUnit, typical > 0 else { return .unknown }
+        let high = market.high ?? typical * 1.2, low = market.low ?? typical * 0.85
+        if line.price > high * 1.1 { return .over }
+        if line.price < low * 0.75 { return .cheap }
+        return .fair
+    }
+
+    /// Сколько переплата по строке против обычной цены рынка.
+    var overpay: Double { level == .over ? max(0, (line.price - (marketUnit ?? line.price)) * line.quantity) : 0 }
+
+    /// На сколько процентов цена мастера выше (или ниже) обычной.
+    var percent: Int {
+        guard let typical = marketUnit, typical > 0 else { return 0 }
+        return Int(min(9_999, max(-100, ((line.price / typical - 1) * 100).rounded())))
+    }
+
+    /// Ярлык строки словами.
+    func label(_ text: ResultText) -> String {
+        switch level {
+        case .over: return String(format: text.tr("дороже на %lld %%"), percent)
+        case .fair: return text.tr("цена обычная")
+        case .cheap: return text.tr("подозрительно дёшево")
+        case .unknown: return text.tr("не нашли цену")
+        case .skipped: return text.tr("не сверяли")
+        case .blank: return text.tr(line.price < 0 ? "скидка" : "цены в смете нет")
+        }
+    }
+}
+
+/// Проверка сметы целиком: страницы, прочитанное и цены. Лежит в SavedResults/quote/<id>/.
+struct QuoteCheckRecord: SavedRecord, Hashable {
+    static let savedKind = SavedResultKind.quote
+    var kind = SavedResultKind.quote
+    var id: UUID
+    var createdAt: Date
+    var object: UUID?
+    /// nil — страницы выбраны, а смету ещё не прочитали.
+    var reading: QuoteReading?
+    /// nil — цены города ещё не искали.
+    var prices: FoundPrices?
+    /// Снимки страниц в папке проверки.
+    var pages: [String]
+
+    init(id: UUID = UUID(), createdAt: Date = Date(), object: UUID? = nil, reading: QuoteReading? = nil, prices: FoundPrices? = nil,
+         pages: [String] = []) {
+        self.id = id
+        self.createdAt = createdAt
+        self.object = object
+        self.reading = reading
+        self.prices = prices
+        self.pages = pages
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, id, createdAt, object, reading, prices, pages }
+
+    /// Обязателен только номер: запись прежней или будущей версии открывается с тем, что в ней есть.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id), createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? .distantPast,
+                  object: try? c.decode(UUID.self, forKey: .object), reading: try? c.decode(QuoteReading.self, forKey: .reading),
+                  prices: try? c.decode(FoundPrices.self, forKey: .prices), pages: (try? c.decode([String].self, forKey: .pages)) ?? [])
+    }
+
+    var isDraft: Bool { reading == nil }
+    var lines: [QuoteLine] { reading?.lines ?? [] }
+
+    // MARK: Вывод
+
+    var verdicts: [QuoteVerdict] {
+        lines.enumerated().map { QuoteVerdict(id: $0.offset, line: $0.element, market: prices?.entries[$0.element.key]?.row) }
+    }
+
+    /// Сначала завышенные (по размеру переплаты), потом подозрительно дешёвые, остальное — как в смете.
+    var ranked: [QuoteVerdict] {
+        func rank(_ v: QuoteVerdict) -> Int {
+            switch v.level {
+            case .over: return 0
+            case .cheap: return 1
+            case .fair: return 2
+            case .unknown: return 3
+            case .skipped: return 4
+            case .blank: return 5
+            }
+        }
+        return verdicts.sorted {
+            let a = rank($0), b = rank($1)
+            if a != b { return a < b }
+            return $0.overpay != $1.overpay ? $0.overpay > $1.overpay : $0.id < $1.id
+        }
+    }
+
+    private var linesTotal: Double { max(0, lines.reduce(0) { $0 + $1.total }) }
+
+    /// Итог сметы: какой в ней написан. Меньше половины суммы строк — прочитан не тот итог (раздел, аванс): берём строки.
+    var quoteTotal: Double {
+        guard let total = reading?.total, total >= linesTotal / 2 else { return linesTotal }
+        return total
+    }
+
+    /// Переплата по завышенным строкам, до рубля.
+    var exactOverpay: Double { verdicts.reduce(0) { $0 + $1.overpay } }
+
+    /// Переплата для человека: цены рынка примерные, поэтому круглая — 123 456 → 123 000.
+    var overpay: Double {
+        let exact = exactOverpay
+        let step: Double = exact >= 100_000 ? 1_000 : exact >= 10_000 ? 100 : exact >= 1_000 ? 10 : 1
+        return (exact / step).rounded() * step
+    }
+
+    /// Та же смета, если завышенные строки сделать по обычной цене. `quoteTotal` − `overpay` — цифры на экране сходятся.
+    var usualTotal: Double { max(0, quoteTotal - overpay) }
+
+    func count(_ level: QuoteVerdict.Level) -> Int { verdicts.filter { $0.level == level }.count }
+    /// Строки, которым нашлась цена рынка.
+    var comparedCount: Int { count(.over) + count(.fair) + count(.cheap) }
+
+    /// Чем кончилась проверка.
+    enum Outcome: Equatable {
+        /// Смету ещё не прочитали: связь пропала, приложение закрыли.
+        case unread
+        /// Прочитали, а цены ещё не искали.
+        case unchecked
+        case over(Double)
+        /// Переплаты не видно; `all` — сверили всё, что можно.
+        case fair(all: Bool)
+        /// Ни одной цены рынка не нашлось.
+        case nothing
+        /// В самой смете нет ни одной цены за единицу — искать нечего.
+        case noPrices
+    }
+
+    var outcome: Outcome {
+        guard reading != nil else { return .unread }
+        let all = askCount, left = waiting.count
+        if all == 0 { return .noPrices }
+        if left == all { return .unchecked }
+        if overpay > 0 { return .over(overpay) }
+        return comparedCount == 0 ? .nothing : .fair(all: left == 0)
+    }
+
+    /// Чья смета: фирма из сметы или «Смета мастера».
+    func title(_ text: ResultText) -> String { reading?.contractor ?? text.tr("Смета мастера") }
+
+    /// Вывод одной строкой: первым и крупно на экране, второй строкой — в списке проверок.
+    func headline(_ text: ResultText) -> String {
+        switch outcome {
+        case .unread: return text.tr("Смету ещё не прочитали")
+        case .unchecked: return text.tr("Цены ещё не сверяли")
+        case .over(let sum): return String(format: text.tr("Переплата ≈ %@"), text.money(sum))
+        case .fair(let all): return text.tr(all ? "Цены обычные — переплаты не нашли" : "Пока переплаты не видно")
+        case .nothing: return text.tr("Цен по этим строкам не нашли — сравнить не с чем")
+        case .noPrices: return text.tr("В смете нет цен — сверять нечего")
+        }
+    }
+
+    /// Сколько сверили: «Сверили 40 из 100 позиций — это 92 % суммы сметы». nil — сверять ещё не начинали или сверили всё.
+    func progress(_ text: ResultText) -> String? {
+        let all = askCount, asked = all - waiting.count
+        guard asked > 0, asked < all else { return nil }
+        return String(format: text.tr("Сверили %lld из %lld позиций — это %lld %% суммы сметы"), asked, all, Int((checkedShare * 100).rounded(.down)))
+    }
+
+    // MARK: Что ещё сверить
+
+    /// Все позиции с ценой — одинаковые одной строкой, самые дорогие первыми: на них и бывает переплата.
+    private var asks: [PriceAsk] {
+        let priced = lines.filter { $0.price > 0 }
+        var sums: [String: Double] = [:]
+        for line in priced { sums[line.key, default: 0] += line.total }
+        return FoundPrices.unique(priced.map { PriceAsk(name: $0.name, kind: $0.kind, unit: $0.unit, quantity: $0.quantity) })
+            .enumerated().sorted { a, b in
+                let x = sums[a.element.key] ?? 0, y = sums[b.element.key] ?? 0
+                return x != y ? x > y : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    /// Разных позиций с ценой в смете.
+    var askCount: Int { asks.count }
+    /// Позиции, которых ещё не сверяли.
+    var waiting: [PriceAsk] { prices.map { $0.missing(in: asks) } ?? asks }
+
+    /// Что искать следующим запросом: сервер берёт не больше `FoundPrices.batch` позиций. Другой город — всё сначала.
+    func nextBatch(city: String? = nil, limit: Int = FoundPrices.batch) -> [PriceAsk] {
+        if let city, let prices, !prices.isFor(city) { return Array(asks.prefix(limit)) }
+        return Array(waiting.prefix(limit))
+    }
+
+    /// «Обновить цены»: самые старые, среди них — самые дорогие.
+    func refreshBatch(city: String? = nil, limit: Int = FoundPrices.batch) -> [PriceAsk] {
+        guard let prices, city.map(prices.isFor) ?? true else { return nextBatch(city: city, limit: limit) }
+        return prices.oldest(in: asks, limit: limit)
+    }
+
+    /// Дописать найденное.
+    mutating func merge(_ asked: [PriceAsk], _ found: MarketEstimate, at date: Date = Date()) {
+        var all = prices ?? FoundPrices(city: found.city)
+        all.merge(asked, found.items, city: found.city, at: date)
+        prices = all
+    }
+
+    /// Доля суммы сметы, которую уже сверили, 0…1.
+    var checkedShare: Double {
+        let priced = verdicts.filter { $0.level != .blank }
+        let all = priced.reduce(0) { $0 + $1.line.total }
+        guard all > 0 else { return 0 }
+        return priced.reduce(0) { $0 + ($1.level == .skipped ? 0 : $1.line.total) } / all
+    }
+
+    /// Ключ чтения: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.
+    var readKey: String { SavedResults.request(.quote, id) }
+
+    /// Все проверки, свежие первыми.
+    static func all() -> [QuoteCheckRecord] { SavedResults.list(QuoteCheckRecord.self).sorted { $0.createdAt > $1.createdAt } }
+
+    // MARK: Разбор текстом
+
+    /// Письмо мастеру: итог, завышенные строки со ссылками на цены, что уточнить и что забыли.
+    func report(_ text: ResultText) -> String {
+        let tr = text.tr, all = ranked
+        var out = [tr("Проверка сметы") + (reading?.contractor.map { " · " + $0 } ?? "")]
+        if case .over = outcome {
+            let city = prices.map(\.city).flatMap { $0.isEmpty ? nil : " (" + $0 + ")" } ?? ""
+            out.append(String(format: tr("В смете %@, обычно %@"), text.money(quoteTotal), text.money(usualTotal)) + city)
+        } else {
+            out.append(String(format: tr("В смете %@"), text.money(quoteTotal)))
+        }
+        out.append(headline(text))
+        if let progress = progress(text) { out.append(progress) }
+
+        func section(_ title: String, _ level: QuoteVerdict.Level, link: Bool) {
+            let rows = all.filter { $0.level == level }
+            guard !rows.isEmpty else { return }
+            out += ["", tr(title)]
+            for v in rows {
+                let unit = v.line.unit.isEmpty ? "" : "/" + v.line.unit
+                out.append("• " + v.line.name + ": " + text.money(v.line.price) + unit + ", "
+                           + String(format: tr("обычно %@"), text.money(v.marketUnit ?? 0)) + " (" + v.label(text) + ")")
+                if link, let url = v.market?.sources?.first(where: { !$0.url.isEmpty })?.url { out.append("  " + url) }
+            }
+        }
+        section("Дороже обычного", .over, link: true)
+        section("Подозрительно дёшево — что входит в цену?", .cheap, link: false)
+        if let missing = reading?.possiblyMissing, !missing.isEmpty {
+            out += ["", tr("Возможно, забыли")] + missing.map { "• " + $0 }
+        }
+        if let since = prices?.since() {
+            out += ["", String(format: tr("Обычная цена — по предложениям магазинов и мастеров города, %@."), text.date(since))]
+        }
+        return out.joined(separator: "\n")
+    }
+}

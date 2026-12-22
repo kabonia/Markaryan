@@ -1,0 +1,185 @@
+import ImageIO
+import SwiftUI
+import UIKit
+
+// MARK: - «Фото и файлы», «Мои файлы», «Готовые картинки» — один список одного экрана. Здесь — связка с приложением:
+// какие есть объекты, комнаты и фото, отпечатки картинок, удаление из всех мест сразу. Правила — Core/FilesLibrary.swift.
+
+/// Список для экрана: `@StateObject var files = FilesCenter()`, `.task { files.load(store) }`; дальше перечитывается сам,
+/// пока экран открыт. Что показать — `FilesLibrary.list(files.entries, scope:shelf:room:search:)`, `counts`, `days`.
+@MainActor final class FilesCenter: ObservableObject {
+    @Published private(set) var entries: [FileEntry] = []
+    /// false — первый раз ещё читаем: «пусто» показывать рано.
+    @Published private(set) var loaded = false
+
+    private weak var store: AppStore?
+    private var reading: Task<Void, Never>?
+    private var watchers: [NSObjectProtocol] = []
+
+    init() {
+        for name in [MyFiles.changed, SavedResults.changed, DataDeletion.changed] {
+            watchers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            })
+        }
+    }
+
+    deinit { for watcher in watchers { NotificationCenter.default.removeObserver(watcher) } }
+
+    func load(_ store: AppStore) {
+        self.store = store
+        refresh(after: 0)
+    }
+
+    /// Перечитать. Изменения идут пачками (рендер ложится сразу в три места) — ждём, пока улягутся.
+    func refresh(after delay: Double = 0.4) {
+        guard let store else { return }
+        reading?.cancel()
+        reading = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            let input = HouseBuildBox(value: Self.input(store))
+            // Первый раз — сразу показать; одинаковые картинки сойдутся в одну чуть позже, когда посчитаются отпечатки.
+            if !loaded {
+                let quick = await Task.detached(priority: .userInitiated) { FilesLibrary.scan(input.value) }.value
+                guard !Task.isCancelled else { return }
+                show(quick, store)
+            }
+            let full = await Task.detached(priority: .userInitiated) { () -> [FileEntry] in
+                defer { PictureMarks.save() }
+                return FilesLibrary.scan(input.value) { PictureMarks.mark($0) }
+            }.value
+            guard !Task.isCancelled else { return }
+            show(full, store)
+        }
+    }
+
+    private func show(_ found: [FileEntry], _ store: AppStore) {
+        entries = adopted(found, store)
+        loaded = true
+    }
+
+    // MARK: Удалить
+
+    /// Удалить вещь отовсюду: оплаченная уходит в «Оплаченные». Связи «В объект» и записи фото — тоже.
+    func delete(_ entry: FileEntry) {
+        entries.removeAll { $0.id == entry.id }
+        FilesLibrary.delete(entry, title: Self.archiveTitle(entry), projectName: store?.objectName(entry.objects.first))
+        for (data, key) in [(entry.data, entry.key)] + entry.copies.map({ ($0.data, $0.key) }) {
+            switch data {
+            case .projectPhoto: store?.deleteProjectPhoto(file: key)
+            case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
+            case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
+            case .docEstimate: DocEstimateCenter.shared.delete(key)
+            default: break
+            }
+        }
+        DataDeletionCenter.announce()
+    }
+
+    /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
+    static func archiveTitle(_ entry: FileEntry) -> String {
+        guard entry.data == .savedResult, let kind = SavedResults.kind(ofKey: entry.key), entry.title != kind.title.tr else { return entry.title }
+        return kind.title.tr + " · " + entry.title
+    }
+
+    // MARK: Что знает приложение
+
+    static func input(_ store: AppStore) -> FilesInput {
+        var input = FilesInput(text: .app)
+        input.objects = store.projectWorkspaces.map { workspace in
+            // Открытый объект — живой, остальные — из сохранённых рабочих мест.
+            let active = workspace.id == store.activeProjectID
+            let plans = active ? store.floorPlans : workspace.floorPlans, photos = active ? store.projectPhotos : workspace.projectPhotos
+            return FilesInput.Object(
+                id: workspace.id, name: store.objectName(workspace.id) ?? "Без объекта".tr,
+                rooms: plans.map { FilesInput.Room(id: $0.id, name: $0.name.tr, proposals: $0.proposals.map(\.id)) },
+                photos: photos.map { photo in
+                    FilesInput.Photo(id: photo.id, file: photo.filename, caption: photo.caption, date: photo.createdAt, room: photo.roomID,
+                                     hidden: photo.hidden == true, ai: ObjectMediaView.isAI(photo))
+                })
+        }
+        input.links = ObjectLinks.shared.links.map { FilesInput.Link(kind: $0.kind, id: $0.itemID, object: $0.object, title: $0.title, date: $0.addedAt) }
+        input.estimates = DocEstimateCenter.shared.saved.map { saved in
+            let place = saved.city.isEmpty ? "" : " · " + saved.city
+            return FilesInput.Estimate(id: saved.id, title: saved.title, note: CalculationEngine.money(saved.total) + place, date: saved.date)
+        }
+        input.design = { room, style in
+            let place = PhotoDesignRoom(rawValue: room)?.title.tr
+            let look = style.flatMap { id in DesignStyle.all.first { $0.id == id }?.title.tr }
+            return ["Дизайн по фото".tr, place, look].compactMap { $0 }.joined(separator: " · ")
+        }
+        return input
+    }
+
+    /// Прогулки и 360° старше журнала: хозяина узнаём по комнатам один раз и записываем в журнал.
+    private func adopted(_ found: [FileEntry], _ store: AppStore) -> [FileEntry] {
+        let orphans = found.filter { ($0.data == .walk || $0.data == .live360) && $0.objects.isEmpty && !Self.asked.contains($0.id) }
+        guard !orphans.isEmpty else { return found }
+        Self.asked.formUnion(orphans.map(\.id))
+        var walks: [String: UUID] = [:], live: [String: UUID] = [:]
+        for workspace in store.projectWorkspaces {
+            let keys = DataDeletionCenter.derivedKeys(workspace.id == store.activeProjectID ? store.floorPlans : workspace.floorPlans)
+            for key in keys.walks { walks[key.replacingOccurrences(of: "/", with: "-")] = workspace.id }
+            for key in keys.live360 { live[key.replacingOccurrences(of: "/", with: "-")] = workspace.id }
+        }
+        let result = FilesLibrary.adopt(found, walks: walks, live360: live)
+        for entry in result where Self.asked.contains(entry.id) {
+            if let owner = entry.objects.first { DataLedger.record(entry.data, key: entry.key, project: owner, at: entry.date) }
+        }
+        return result
+    }
+
+    /// О ком уже спрашивали в этом запуске: ключи комнат считать недёшево, а ничья прогулка останется ничьей.
+    private static var asked: Set<String> = []
+}
+
+// MARK: - Отпечатки картинок
+
+/// Отпечаток считается один раз: дальше — из кэша по имени и времени файла (Caches/PictureMarks.json).
+enum PictureMarks {
+    private static let lock = NSLock()
+    private static var known: [String: PictureMark]?
+    private static var fresh = false
+
+    private static var file: URL { UserDataPaths.caches.appendingPathComponent("PictureMarks.json") }
+
+    static func mark(_ url: URL) -> PictureMark? {
+        let time = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        let key = url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent + "|" + String(Int(time?.timeIntervalSince1970 ?? 0))
+        lock.lock()
+        if known == nil { known = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: PictureMark].self, from: $0) } ?? [:] }
+        let saved = known?[key]
+        lock.unlock()
+        if let saved { return saved }
+        guard let mark = read(url) else { return nil }
+        lock.lock()
+        known?[key] = mark
+        fresh = true
+        lock.unlock()
+        return mark
+    }
+
+    static func save() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard fresh, let known, let data = try? JSONEncoder().encode(known) else { return }
+        fresh = false
+        try? data.write(to: file, options: .atomic)
+    }
+
+    /// ImageIO читает JPEG сразу маленьким: полный снимок в память не раскрывается.
+    private static func read(_ url: URL) -> PictureMark? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), image.height > 0,
+              let bytes = PanoramaStitcher.rgba(image, width: PictureMark.side, height: PictureMark.side) else { return nil }
+        var colors = Data(capacity: PictureMark.side * PictureMark.side * 3)
+        for index in stride(from: 0, to: bytes.count, by: 4) { colors.append(contentsOf: bytes[index..<index + 3]) }
+        return PictureMark(aspect: Double(image.width) / Double(image.height), colors: colors)
+    }
+}

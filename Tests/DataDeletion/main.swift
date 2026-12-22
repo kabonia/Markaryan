@@ -91,6 +91,13 @@ touch("ObjectPictures/pic-1.jpg")
 touch("PhotoScans/\(linkedScan.uuidString)/model.usdz"); touch("PhotoScans/\(linkedScan.uuidString)/model-original.usdz")
 touch("PhotoScans/\(linkedScan.uuidString)/Images/1.heic"); touch("PhotoScans/\(linkedScan.uuidString)/meta.json")
 touch("doc-estimates/job-7.json", in: docs, "{\"total\":1}")
+touch("market-estimates/\(proposal.uuidString).json", "{\"city\":\"Сочи\"}")
+touch("SavedResults/prices/\(plan.uuidString)/result.json", "{\"kind\":\"prices\"}")
+let quote = UUID(), draft = UUID()
+touch("SavedResults/quote/\(quote.uuidString)/result.json", "{\"kind\":\"quote\"}"); touch("SavedResults/quote/\(quote.uuidString)/0.jpg")
+touch("SavedResults/count/\(draft.uuidString)/draft.json", "{\"kind\":\"count\"}"); touch("SavedResults/count/\(draft.uuidString)/a.jpg")
+DataLedger.record(.savedResult, key: "quote/\(quote.uuidString)", project: objectA)
+DataLedger.record(.savedResult, key: "count/\(draft.uuidString)", project: objectA)
 
 // Оплаченные файлы выбираются без служебных: миниатюр, глубины, метаданных, «до».
 let walkPaid = UserDataPaths.paidFiles(.walk, key: "w-a").map(\.lastPathComponent)
@@ -99,6 +106,8 @@ check(UserDataPaths.paidFiles(.live360, key: "l-a").map(\.lastPathComponent) == 
 check(UserDataPaths.paidFiles(.roomLook, key: plan.uuidString).map(\.lastPathComponent) == ["\(plan.uuidString).jpg"], "room look without base")
 check(UserDataPaths.paidFiles(.photoScan, key: linkedScan.uuidString).map(\.lastPathComponent) == ["model.usdz"], "photo3d model only")
 check(UserDataPaths.paidFiles(.myFile, key: "photos/p-a.jpg").isEmpty, "free file — nothing to archive")
+check(UserDataPaths.paidFiles(.savedResult, key: "quote/\(quote.uuidString)").map(\.lastPathComponent) == ["0.jpg", "result.json"], "quote check with its pages")
+check(UserDataPaths.paidFiles(.savedResult, key: "count/\(draft.uuidString)").isEmpty, "a draft without the answer is not paid")
 check(UserDataPaths.keepsFile(.photoDesign, name: "v1.jpg") && !UserDataPaths.keepsFile(.photoDesign, name: "thumb.jpg")
       && !UserDataPaths.keepsFile(.photoDesign, name: "source.jpg"), "design variants only")
 
@@ -121,30 +130,36 @@ check(!ids.contains("walk:w-b"), "other object's walk untouched")
 check(targets.filter { $0.kind == .walk && $0.key == "w-a" }.count == 1, "walk from keys and ledger — once")
 for expected in ["roomLook:\(plan.uuidString)", "studioRender:\(proposal.uuidString)", "presentation:\(proposal.uuidString)", "roomScan:room.usdz",
                  "projectPhoto:site.jpg", "walk:w-a", "live360:l-a", "myFile:renders/r-a.jpg", "myFile:photos/p-a.jpg", "panorama:pano-a",
-                 "objectPicture:pic-1", "photoScan:\(linkedScan.uuidString)", "docEstimate:job-7", "houseScan:srv-1"] {
+                 "objectPicture:pic-1", "photoScan:\(linkedScan.uuidString)", "docEstimate:job-7", "houseScan:srv-1",
+                 "marketEstimate:\(proposal.uuidString)", "savedResult:prices/\(plan.uuidString)", "savedResult:quote/\(quote.uuidString)",
+                 "savedResult:count/\(draft.uuidString)"] {
     check(ids.contains(expected), "target \(expected)")
 }
-check(targets.count == 14, "target count \(targets.count)")
+check(targets.count == 18, "target count \(targets.count)")
+check(targets.first { $0.key == "quote/\(quote.uuidString)" }?.title == "Проверка сметы · Квартира на Ленина", "archive title says what it is")
 
 // Сводка для листа подтверждения.
 let summary = DataDeletion.summary(footprint, targets: targets)
 func row(_ g: DeletionGroup) -> Int { summary.rows.first { $0.group == g }?.count ?? 0 }
 check(summary.name == "Квартира на Ленина", "summary name")
-check(row(.rooms) == 1 && row(.work) == 6 && row(.estimates) == 2, "rooms/work/estimates \(summary.rows)")
+// Расчёт, смета по документам, смета по рынку, цены комнаты, проверка сметы и счёт.
+check(row(.rooms) == 1 && row(.work) == 6 && row(.estimates) == 6, "rooms/work/estimates \(summary.rows)")
 check(row(.renders) == 5, "renders \(row(.renders))")      // отделка, студия, презентация, картинка в объекте, рендер в файлах
 check(row(.walks) == 1 && row(.panoramas) == 2 && row(.scans) == 2 && row(.photos) == 2, "walks/360/scans/photos \(summary.rows)")   // фото 4K — к фото
 check(summary.rows.map(\.group) == DeletionGroup.allCases.filter { row($0) > 0 }, "rows in fixed order")
-// Оплачено: прогулка, 360°, рендер в файлах, отделка, студия, презентация, картинка, фото‑3D, смета (скан дома не скачан).
-check(summary.paid == 9, "paid \(summary.paid)")
+// Оплачено: прогулка, 360°, рендер в файлах, отделка, студия, презентация, картинка, фото‑3D, смета (скан дома не скачан),
+// смета по рынку, цены комнаты, проверка сметы (счёт без ответа — нет).
+check(summary.paid == 12, "paid \(summary.paid)")
 
 // Удаление: оплаченное — в архив, всё остальное — стёрто; скан дома скрыт; журнал забыл ключи.
 let report = DataDeletion.execute(targets, projectName: footprint.name)
-check(report.archived == 9, "archived \(report.archived)")
-check(report.removed == 14, "removed \(report.removed)")
+check(report.archived == 12 && report.archiveIDs.count == 12, "archived \(report.archived)")
+check(report.removed == 18, "removed \(report.removed)")
 for gone in ["PhotoTours/w-a", "PhotoTours/w-a-partial", "CineWalks/w-a", "Live360/l-a", "MyFiles/renders/r-a.jpg", "MyFiles/photos/p-a.jpg",
              "Panoramas/pano-a", "RoomLooks/\(plan.uuidString).jpg", "RoomLooks/\(plan.uuidString).base.jpg", "StudioRenders/\(proposal.uuidString)",
              "MarkaryanPresentations/\(proposal.uuidString)", "MarkaryanRoomScans/room.usdz", "MarkaryanProjectPhotos/site.jpg",
-             "ObjectPictures/pic-1.jpg", "PhotoScans/\(linkedScan.uuidString)"] {
+             "ObjectPictures/pic-1.jpg", "PhotoScans/\(linkedScan.uuidString)", "market-estimates/\(proposal.uuidString).json",
+             "SavedResults/prices/\(plan.uuidString)", "SavedResults/quote/\(quote.uuidString)", "SavedResults/count/\(draft.uuidString)"] {
     check(!exists(gone), "removed \(gone)")
 }
 check(!exists("doc-estimates/job-7.json", in: docs), "estimate removed")
@@ -154,14 +169,14 @@ check(DataLedger.project(of: .walk, key: "w-a") == nil && DataLedger.project(of:
 check(DataLedger.project(of: .walk, key: "w-b") == objectB, "other ledger kept")
 
 let archive = PaidArchive.list()
-check(archive.count == 9, "archive items \(archive.count)")
+check(archive.count == 12, "archive items \(archive.count)")
 check(archive.allSatisfy { $0.projectName == "Квартира на Ленина" }, "project name on archive")
 let walkItem = archive.first { $0.kind == "walk" }
 check(walkItem?.ref == "walk:w-a" && walkItem?.files.count == 6, "walk archived with frames and video: \(walkItem?.files ?? [])")
 check(walkItem.map { PaidArchive.files($0).count } == 6, "walk files on disk")
 check(archive.first { $0.kind == "smeta" }?.ref == "job-7", "smeta ref")
 check(archive.first { $0.kind == "live360" }?.files == ["0-pano.jpg"], "360 archived pano only")
-check(Set(archive.map(\.kind)) == ["walk", "live360", "imageEdit", "image", "finish", "photo3d", "smeta"], "kinds \(Set(archive.map(\.kind)))")
+check(Set(archive.map(\.kind)) == ["walk", "live360", "imageEdit", "image", "finish", "photo3d", "smeta", "priceEstimate", "vision"], "kinds \(Set(archive.map(\.kind)))")
 // Строка истории «кадр прогулки 3» находит архив целой прогулки; 360° по точке — архив 360°.
 check(PaidArchive.find(kind: "walk", ref: "walk:w-a:3", near: Date(), window: 60)?.id == walkItem?.id, "frame ref → walk archive")
 check(PaidArchive.find(kind: "live360", ref: "live360:l-a:0:pano", near: Date(), window: 60)?.kind == "live360", "360 ref prefix")

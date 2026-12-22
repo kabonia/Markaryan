@@ -1,0 +1,310 @@
+import Foundation
+
+// Готовое ИИ на диске: проверка сметы мастера, счёт по фото, размеры по фото, цены материалов комнаты. Сохраняется само,
+// открывается снова (и записи прежних версий), количество меняется без новой оплаты, повтор после обрыва — с тем же
+// ключом, удалённое оплаченное — в «Оплаченных», черновик без ответа — нет.
+var failures = 0
+func check(_ c: Bool, _ m: String) { if !c { failures += 1; print("FAIL:", m) } }
+func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
+
+let fm = FileManager.default
+let tmp = fm.temporaryDirectory.appendingPathComponent("savedresults-\(UUID().uuidString)", isDirectory: true)
+UserDataPaths.baseOverride = tmp.appendingPathComponent("Support", isDirectory: true)
+UserDataPaths.documentsOverride = tmp.appendingPathComponent("Documents", isDirectory: true)
+PaidArchive.rootOverride = tmp.appendingPathComponent("Archive", isDirectory: true)
+DataLedger.fileOverride = tmp.appendingPathComponent("ledger.json")
+DataLedger.reset()
+
+let text = ResultText(tr: { $0 }, money: { "\(Int($0.rounded())) ₽" }, date: { _ in "12 мая" })
+let may = Date(timeIntervalSince1970: 1_790_000_000), june = may.addingTimeInterval(30 * 86_400)
+
+func row(_ name: String, _ typical: Double?, low: Double? = nil, high: Double? = nil, unit: String? = nil, url: String? = nil) -> MarketEstimateRow {
+    MarketEstimateRow(name: name, kind: "work", unit: unit, quantity: 1, low: low, typical: typical, high: high, example: nil,
+                      sources: url.map { [MarketEstimateSource(title: "Прайс", url: $0, price: typical)] }, missing: typical == nil ? true : nil)
+}
+func answer(_ rows: [MarketEstimateRow], _ city: String = "Сочи") -> MarketEstimate { MarketEstimate(city: city, updatedAt: "", items: rows) }
+func ask(_ name: String, _ unit: String, _ quantity: Double = 1) -> PriceAsk { PriceAsk(name: name, kind: "material", unit: unit, quantity: quantity) }
+func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T? { try? JSONDecoder().decode(type, from: Data(json.utf8)) }
+
+// MARK: Числа из ответа ИИ
+
+for (source, value) in [("1200", 1200.0), ("1 200,50 ₽", 1200.5), ("1.234.567,8", 1_234_567.8), ("1,234,567.8", 1_234_567.8), ("1.234,5", 1234.5),
+                        ("850 000,50", 850_000.5), ("100–200", 100), ("25 кг × 3", 25), ("Скидка −15 000 ₽", -15_000), ("- 500", -500), ("2,7 м", 2.7),
+                        ("1\u{202F}500", 1500), ("1.500.000", 1_500_000), ("900.", 900)] {
+    check(LooseNumber.parse(source).map { near($0, value) } == true, "number «\(source)»: \(LooseNumber.parse(source) ?? .nan)")
+}
+check(LooseNumber.parse("по договорённости") == nil && LooseNumber.parse("") == nil && LooseNumber.parse("—") == nil, "no number is nil")
+
+// MARK: Чтение сметы: числа строкой, пустое количество, сломанная строка — остальное не теряется
+
+let raw = #"""
+{"contractor":"  ООО Ремонт ","total":"850 000,50","possiblyMissing":["Грунтовка"," "],"lines":[
+ {"name":"Штукатурка стен","kind":"work","unit":"м²","quantity":"100","price":"900"},
+ {"name":"Вывоз мусора","kind":"work","unit":"рейс","price":0},
+ {"kind":"work","unit":"м²","quantity":1,"price":1},
+ {"name":"Ламинат","kind":"что-то","unit":"м²","quantity":20,"price":1500},
+ {"name":"Скидка","kind":"work","unit":"","quantity":1,"price":-10000},
+ {"name":"Сбой чтения","kind":"work","unit":"м²","quantity":1e30,"price":1e200}]}
+"""#
+let reading = decode(QuoteReading.self, raw)!
+check(reading.contractor == "ООО Ремонт" && near(reading.total ?? 0, 850_000.5), "contractor and total: \(reading.total ?? 0)")
+check(reading.lines.count == 5, "broken line skipped, others kept: \(reading.lines.count)")
+check(reading.lines[0].quantity == 100 && reading.lines[0].price == 900 && reading.lines[0].kind == "work", "numbers from strings")
+check(reading.lines[1].quantity == 1 && reading.lines[1].price == 0, "missing quantity is one")
+check(reading.lines[2].kind == "material", "unknown kind is a material")
+check(reading.lines[3].price == -10_000, "discount keeps its minus")
+check(reading.lines[4].price == 0 && reading.lines[4].quantity == 1, "impossible numbers are dropped, not crashed on")
+check(reading.possiblyMissing == ["Грунтовка"], "empty hints skipped")
+let bare = decode(QuoteReading.self, #"{"lines":[],"contractor":"","total":0}"#)!
+check(bare.contractor == nil && bare.total == nil && bare.lines.isEmpty, "empty answer")
+check(!QuoteReading.schema.isEmpty && !PhotoRoomReading.schema.isEmpty, "schemas are valid JSON")
+
+// MARK: Вердикты
+
+func verdict(_ price: Double, _ market: MarketEstimateRow?) -> QuoteVerdict {
+    QuoteVerdict(id: 0, line: QuoteLine(name: "a", kind: "work", unit: "м²", quantity: 10, price: price), market: market)
+}
+let usual = row("a", 500, low: 400, high: 600)
+check(verdict(900, usual).level == .over && near(verdict(900, usual).overpay, 4000), "over, overpay by quantity")
+check(verdict(675, usual).percent == 35 && verdict(674, usual).label(text) == "дороже на 35 %", "percent is rounded: \(verdict(674, usual).percent)")
+check(verdict(600, usual).level == .fair && verdict(600, usual).overpay == 0, "fair")
+check(verdict(200, usual).level == .cheap && verdict(200, usual).label(text) == "подозрительно дёшево", "cheap")
+check(verdict(200, row("a", nil)).level == .unknown, "searched, not found")
+check(verdict(200, nil).level == .skipped && verdict(200, nil).label(text) == "не сверяли", "not searched yet is not «not found»")
+check(verdict(0, nil).level == .blank && verdict(-500, usual).label(text) == "скидка", "no price or a discount — nothing to compare")
+check(verdict(1e11, row("a", 0.0001)).percent == 9_999, "absurd percent does not overflow")
+
+// MARK: Сотня строк: сервер берёт 40 за раз — сверяем самые дорогие, остальные не выдаём за проверенные
+
+let many = (0..<100).map { QuoteLine(name: "Работа \($0)", kind: "work", unit: "м²", quantity: 1, price: Double($0 + 1) * 100) }
+    + [QuoteLine(name: "Работа 99", kind: "work", unit: "м²", quantity: 3, price: 10_000), QuoteLine(name: "Скидка", kind: "work", unit: "", quantity: 1, price: -1000)]
+var big = QuoteCheckRecord(createdAt: may, reading: QuoteReading(lines: many))
+check(big.askCount == 100, "same work twice is asked once, a discount is not asked: \(big.askCount)")
+check(big.outcome == .unchecked && big.headline(text) == "Цены ещё не сверяли" && big.progress(text) == nil, "nothing checked yet")
+let first = big.nextBatch()
+check(first.count == 40 && first.first?.name == "Работа 99" && near(first.first?.quantity ?? 0, 4), "dearest first, quantities joined")
+big.merge(first, answer(first.map { row($0.name, 500, low: 400, high: 600) }), at: may)
+check(big.comparedCount == 41 && big.count(.unknown) == 0 && big.count(.skipped) == 60, "the rest is «not checked», not «no data»: \(big.count(.skipped))")
+check(big.checkedShare > 0.65 && big.checkedShare < 0.66, "dearest 40 of 100 are two thirds of the money: \(big.checkedShare)")
+check(big.progress(text) == "Сверили 40 из 100 позиций — это 65 % суммы сметы", "progress: \(big.progress(text) ?? "nil")")
+check(big.ranked.first?.line.name == "Работа 99" && big.ranked.last?.level == .blank, "biggest overpay first, nothing to compare last")
+let second = big.nextBatch()
+check(second.count == 40 && second.first?.name == "Работа 59", "next batch goes on")
+big.merge(second, answer(second.map { _ in row("", nil) }), at: june)
+check(big.count(.unknown) == 40 && big.waiting.count == 20 && big.prices?.since() == may, "searched and not found")
+// «Обновить цены»: сначала то, чего не искали, потом самые старые; не нашли заново — прежняя цена остаётся.
+let again = big.refreshBatch()
+check(again.count == 40 && again.first?.name == "Работа 19" && again.last?.name == "Работа 80", "refresh: \(again.first?.name ?? "") … \(again.last?.name ?? "")")
+big.merge(first, answer(first.map { row($0.name, $0.name == "Работа 99" ? nil : 700) }), at: june)
+check(big.prices?.row(ask("Работа 99", "м²"))?.typical == 500, "price is not lost when a refresh finds nothing")
+check(big.prices?.row(ask("Работа 98", "м²"))?.typical == 700, "refreshed price")
+check(big.prices?.entry(ask("Работа 99", "м²"))?.at == may && big.prices?.entry(ask("Работа 99", "м²"))?.lastTry == june, "old price keeps its date but is not the oldest try")
+check(big.prices?.oldest(in: first + second, limit: 5).contains { $0.name == "Работа 99" } == true, "a tie goes by the list")
+check(big.prices?.since(first) == may, "«Цены от …» is the oldest price shown")
+// Сменили город — всё сначала, самые дорогие первыми.
+check(big.nextBatch(city: "сочи ").count == 20 && big.nextBatch(city: "Москва").count == 40, "another city starts over")
+check(big.refreshBatch(city: "Москва").first?.name == "Работа 99", "refresh in another city: dearest first")
+var moved = big
+moved.merge(moved.nextBatch(city: "Москва"), answer(first.map { row($0.name, 900) }, "Москва"), at: june)
+check(moved.prices?.city == "Москва" && moved.prices?.entries.count == 40 && moved.waiting.count == 60, "cities do not mix")
+
+// Ключ платного запроса: то же самое — тот же ключ; дописали цены, другой город — другой.
+var fresh = QuoteCheckRecord(id: big.id, createdAt: may, reading: big.reading)
+let key = FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: first, after: fresh.prices)
+check(key == FoundPrices.requestKey(fresh.readKey, city: " сочи", asks: first, after: fresh.prices) && key.hasPrefix(fresh.readKey + ":"), "a retry has the same key")
+fresh.merge(first, answer(first.map { row($0.name, 500) }), at: may)
+check(key != FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: first, after: fresh.prices), "a refresh after the answer is a new request")
+check(key != FoundPrices.requestKey(fresh.readKey, city: "Москва", asks: first, after: nil) && key != FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: second, after: nil), "city and list matter")
+// По ключу, который сервер хранит в истории кредитов, находится сама запись.
+check(fresh.readKey == "quote:\(big.id.uuidString)" && SavedResults.owner(ofRequest: key)?.id == big.id && SavedResults.owner(ofRequest: key)?.kind == .quote, "history finds the check by the key")
+check(SavedResults.owner(ofRequest: "walk:abc:3") == nil && SavedResults.owner(ofRequest: UUID().uuidString) == nil && SavedResults.owner(ofRequest: "") == nil, "other keys are not ours")
+
+// MARK: Вывод: цифры на экране сходятся
+
+var small = QuoteCheckRecord(reading: QuoteReading(contractor: "ООО Ремонт", total: 100_000, lines: [
+    QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 10, price: 3000),
+    QuoteLine(name: "Грунт", kind: "work", unit: "м²", quantity: 10, price: 100),
+    QuoteLine(name: "Кабель", kind: "material", unit: "м", quantity: 10, price: 10)], possiblyMissing: ["Вывоз мусора"]))
+small.merge([ask("плитка ", "М²"), ask("Грунт", "м²"), ask("Кабель", "м")],
+            answer([row("Плитка", 2000, low: 1800, high: 2200, url: "https://a.ru/1"), row("Грунт", 100), row("Кабель", 100)]), at: may)
+check(near(small.overpay, 10_000) && near(small.quoteTotal, 100_000) && near(small.usualTotal, 90_000), "totals agree: \(small.usualTotal)")
+check(small.outcome == .over(10_000) && small.headline(text) == "Переплата ≈ 10000 ₽" && small.title(text) == "ООО Ремонт", "headline: \(small.headline(text))")
+check(small.progress(text) == nil, "everything is checked — no progress line")
+let report = small.report(text)
+for piece in ["Проверка сметы · ООО Ремонт", "В смете 100000 ₽, обычно 90000 ₽ (Сочи)", "Переплата ≈ 10000 ₽", "• Плитка: 3000 ₽/м², обычно 2000 ₽ (дороже на 50 %)", "https://a.ru/1",
+              "• Кабель: 10 ₽/м, обычно 100 ₽ (подозрительно дёшево)", "• Вывоз мусора", "12 мая"] {
+    check(report.contains(piece), "report has «\(piece)»:\n\(report)")
+}
+check(!report.contains("Грунт"), "fair lines do not clutter the letter")
+var rounding = QuoteCheckRecord(reading: QuoteReading(total: 900_000, lines: [QuoteLine(name: "Плитка", kind: "work", unit: "м²", quantity: 100, price: 2234.56)]))
+rounding.merge([ask("Плитка", "м²")], answer([row("Плитка", 1000)]), at: may)
+check(near(rounding.exactOverpay, 123_456) && near(rounding.overpay, 123_000) && near(rounding.usualTotal, 777_000), "rough overpay: \(rounding.overpay)")
+// Итог сметы прочитан не тот — считаем по строкам; скидка уменьшает сумму.
+check(near(QuoteCheckRecord(reading: QuoteReading(total: 85, lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 1000)])).quoteTotal, 1000), "wrong total ignored")
+check(near(QuoteCheckRecord(reading: QuoteReading(lines: many)).quoteTotal, 534_000), "discount is counted")
+var fair = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 100), QuoteLine(name: "b", kind: "work", unit: "", quantity: 1, price: 50)]))
+fair.merge([ask("a", "")], answer([row("a", 100)]), at: may)
+check(fair.outcome == .fair(all: false) && fair.headline(text) == "Пока переплаты не видно", "half checked is not «all fine»")
+fair.merge([ask("b", "")], answer([row("b", 50)]), at: may)
+check(fair.outcome == .fair(all: true), "all fine")
+var lost = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 100)]))
+lost.merge([ask("a", "")], answer([row("a", nil)]), at: may)
+check(lost.outcome == .nothing, "no market prices")
+check(QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 0)])).outcome == .noPrices, "a quote without prices")
+check(QuoteCheckRecord(reading: QuoteReading(lines: [])).outcome == .noPrices && QuoteCheckRecord().outcome == .unread, "empty and unread")
+check(QuoteCheckRecord().title(text) == "Смета мастера", "no firm name")
+
+// MARK: Цены: порядок ответа, другой город, повторы, старый файл
+
+var book = FoundPrices(city: "Сочи")
+let long = "Штукатурка стен гипсовая по маякам с подготовкой основания"
+book.merge([ask(long, "м²"), ask("Клей", "мешок"), ask("Краска", "л")], [row("Краска", 300), row(String(long.prefix(30)), 900)], city: "Сочи", at: may)
+check(book.row(ask(long, "м²"))?.typical == 900 && book.row(ask("Краска", "л"))?.typical == 300, "matched by name when the server dropped a line")
+check(book.row(ask("Клей", "мешок"))?.hasPrice == false && book.missing(in: [ask("Клей", "мешок")]).isEmpty, "dropped line is searched, not waiting")
+check(book.row(ask("Клей", "ведро")) == nil, "another unit is another price")
+check(near(book.row(ask("Краска", "л", 7))?.total ?? 0, 2100) && book.row(ask("Краска", "л"))?.unit == "л", "quantity changes for free, unit filled in")
+let oldPrices = decode(FoundPrices.self, #"{"city":"Сочи","entries":{"краска|л":{"row":{"name":"Краска","kind":"material","typical":300},"at":700000000},"клей|шт":{"row":"сломано","at":1}}}"#)
+check(oldPrices?.entries.count == 1 && oldPrices?.row(ask("Краска", "л"))?.typical == 300, "one broken price does not lose the others")
+
+// MARK: Комната: поменяли работы — цены на месте, новые материалы отдельно
+
+check(PriceAsk(material: "Клей", unit: "кг", quantity: 93, packs: 4, pack: "мешок 25 кг") == PriceAsk(name: "Клей (мешок 25 кг)", kind: "material", unit: "шт", quantity: 4), "packs are bought by the piece")
+check(PriceAsk(material: "Затирка", unit: "кг", quantity: 3, packs: nil, pack: nil) == PriceAsk(name: "Затирка", kind: "material", unit: "кг", quantity: 3), "the rest — by its unit")
+let room = UUID(), object = UUID()
+let before = [ask("Клей (мешок 25 кг)", "шт", 4), ask("Затирка", "кг", 3)]
+var roomPrices = FoundPrices(city: "Сочи")
+roomPrices.merge(before, [row("Клей", 500, low: 400, high: 700), row("Затирка", 200)], city: "Сочи", at: may)
+check(SavedResults.save(RoomPriceRecord(id: room, room: "Кухня", prices: roomPrices)), "prices saved")
+let stored = SavedResults.load(RoomPriceRecord.self, room)
+check(stored?.prices == roomPrices && stored?.room == "Кухня", "prices read back")
+let fit = RoomPriceFit(stored!.prices, items: [ask("Клей (мешок 25 кг)", "шт", 6), ask("Краска", "л", 10), ask("Лишнее", "шт", 0)])
+check(fit.rows.count == 1 && near(fit.total, 3000) && near(fit.low, 2400) && near(fit.high, 4200), "new quantity, no new payment: \(fit.total)")
+check(fit.missing.map(\.name) == ["Краска"] && fit.since == may && fit.city == "Сочи" && fit.notFound == 0, "only the new material is asked, zero quantity is not")
+check(fit.estimate.items.first?.name == "Клей (мешок 25 кг)" && fit.estimate.city == "Сочи", "shopping list finds the price by the same name")
+let none = RoomPriceFit(stored!.prices, items: [])
+check(none.rows.isEmpty && none.missing.isEmpty && none.since == nil, "no works — nothing to show")
+check(DataLedger.project(of: .savedResult, key: SavedResults.key(.prices, room)) == nil, "room prices follow the room, not the object")
+
+// MARK: Счёт по фото: метки, правки, непосчитанные снимки, деньги и тонны
+
+let dots = [CGPoint(x: 0.1, y: 0.2), CGPoint(x: 0.3, y: 0.4)]
+check(CountMarks.toggle(dots, at: CGPoint(x: 0.11, y: 0.2)) == [dots[1]], "tap on a mark removes it")
+check(CountMarks.toggle(dots, at: CGPoint(x: 0.5, y: 0.5)).count == 3 && CountMarks.toggle([], at: dots[0]) == [dots[0]], "tap on an empty place adds")
+check(CountMarks.toggle(dots, at: CGPoint(x: 0.11, y: 0.2), radius: 0.005).count == 3, "zoomed in — finer touch")
+check(CountMarks.unpack(CountMarks.pack([CGPoint(x: 0.123456, y: 1)])) == [CGPoint(x: 0.1235, y: 1)] && CountMarks.unpack([0.5]).isEmpty && CountMarks.unpack([]).isEmpty, "marks packed")
+
+var count = PhotoCountRecord(createdAt: may, editedAt: may, object: object, detectedName: "Арматура",
+                             parts: [.init(photo: "a.jpg", marks: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], counted: true), .init(photo: "b.jpg")])
+check(count.total == 3 && count.waiting == 1 && !count.isDraft, "total and waiting")
+check(count.headline(text) == "3 шт. · не посчитано снимков: 1" && count.title(text) == "Арматура", "list line: \(count.headline(text))")
+check(near(count.totalLength, 18) && abs(count.massKg - 15.98) < 0.01 && count.cost == nil, "12 mm × 18 m of rebar: \(count.massKg)")
+count.sizes.price = "70 000"
+check(abs((count.cost ?? 0) - 1118.8) < 0.5, "cost per tonne: \(count.cost ?? 0)")
+let boards = PhotoCountRecord(material: .board, sizes: .init(price: "20000"), parts: [.init(photo: "", marks: [0, 0, 1, 1], counted: true)])
+check(near(boards.volume, 0.09) && near(boards.cost ?? 0, 1800) && boards.title(text) == "Доски", "boards by volume: \(boards.volume)")
+check(PhotoCountRecord(material: .other, customObject: "Гайки М12").title(text) == "Гайки М12" && PhotoCountRecord(material: .other).title(text) == "Предметы", "own name")
+check(count.requestKey(count.parts[0]).hasSuffix(":0") && count.requestKey(count.parts[0]) != count.requestKey(count.parts[1])
+      && SavedResults.owner(ofRequest: count.requestKey(count.parts[0]))?.id == count.id, "every photo has its own key, history finds the count")
+
+let part = count.parts[1]
+check(SavedResults.write(Data([1, 2, 3]), name: "a.jpg", .count, count.id) && SavedResults.save(count), "count saved")
+SavedResults.save(PhotoCountRecord(object: object))
+let counts = PhotoCountRecord.all()
+check(counts.count == 1 && counts[0] == count, "counts read back, empty ones are not listed")
+check(DataLedger.project(of: .savedResult, key: SavedResults.key(.count, count.id)) == object, "owner recorded")
+count.parts[0].marks.removeLast(2)
+count.object = UUID()
+SavedResults.save(count)
+check(PhotoCountRecord.all()[0].total == 2, "edited marks saved")
+check(DataLedger.project(of: .savedResult, key: SavedResults.key(.count, count.id)) == object, "saving again keeps the owner")
+// Посчитанный снимок убрали, остался непосчитанный: записи снова нечего архивировать, и прежний результат не всплывает.
+count.parts = [part]
+SavedResults.save(count)
+check(!SavedResults.isSaved(.count, count.id) && SavedResults.exists(.count, count.id) && SavedResults.load(PhotoCountRecord.self, count.id)?.parts == [part], "back to a draft")
+count.parts[0].marks = [0.1, 0.1]
+count.parts[0].counted = true
+SavedResults.save(count)
+check(SavedResults.isSaved(.count, count.id), "counted again")
+
+// MARK: Проверки сметы: черновик → прочитано → цены
+
+var checked = QuoteCheckRecord(createdAt: may, object: object, pages: ["0.jpg"])
+SavedResults.write(Data([1]), name: "0.jpg", .quote, checked.id)
+SavedResults.save(checked)
+check(!SavedResults.isSaved(.quote, checked.id) && QuoteCheckRecord.all().first?.outcome == .unread, "pages wait on disk before the answer")
+checked.reading = reading
+SavedResults.save(checked)
+check(SavedResults.isSaved(.quote, checked.id) && !fm.fileExists(atPath: SavedResults.file(SavedResults.draftFile, .quote, checked.id).path), "answer replaces the draft")
+let later = QuoteCheckRecord(createdAt: june, object: object, reading: reading)
+SavedResults.save(later)
+check(QuoteCheckRecord.all().map(\.id) == [later.id, checked.id], "newest first")
+check(QuoteCheckRecord.all()[1] == checked && QuoteCheckRecord.all()[1].prices == nil, "paid reading is kept before prices")
+checked.prices = small.prices
+SavedResults.save(checked)
+check(QuoteCheckRecord.all()[1].prices == small.prices, "prices added to the same check")
+try? Data("сломано".utf8).write(to: SavedResults.folder(.quote, later.id).appendingPathComponent(SavedResults.resultFile))
+check(QuoteCheckRecord.all().map(\.id) == [checked.id], "a broken file does not hide the others")
+SavedResults.save(later)
+
+// MARK: Записи прежней версии открываются: обязателен только номер
+
+let id = "11111111-1111-4111-8111-111111111111"
+let oldQuote = decode(QuoteCheckRecord.self, #"{"kind":"quote","id":"\#(id)","createdAt":800000000,"object":"\#(id)","pages":["0.jpg"],"reading":{"contractor":"ИП Иванов","total":100,"lines":[{"name":"Плитка","kind":"work","unit":"м²","quantity":1,"price":100}]},"prices":{"city":"Сочи","entries":{"плитка|м²":{"at":800000000,"row":{"name":"Плитка","kind":"work","typical":50,"low":40,"high":60}}}}}"#)
+check(oldQuote?.overpay == 50 && oldQuote?.reading?.contractor == "ИП Иванов" && oldQuote?.pages == ["0.jpg"], "old quote check opens")
+check(decode(QuoteCheckRecord.self, #"{"id":"\#(id)"}"#)?.outcome == .unread && decode(QuoteCheckRecord.self, "{}") == nil, "only the number is required")
+let oldCount = decode(PhotoCountRecord.self, #"{"kind":"count","id":"\#(id)","createdAt":800000000,"material":"pipe","parts":[{"photo":"a.jpg","marks":[0.1,0.2]}],"sizes":{"length":"3"}}"#)
+check(oldCount?.total == 1 && oldCount?.waiting == 0 && oldCount?.sizes == .init(length: "3") && oldCount?.countMaterial == .pipe && oldCount?.editedAt == oldCount?.createdAt, "old count opens")
+check(decode(PhotoCountRecord.self, #"{"id":"\#(id)","material":"новое","parts":[]}"#)?.countMaterial == .other, "unknown material")
+check(decode(RoomPriceRecord.self, #"{"kind":"prices","id":"\#(id)","prices":{"city":"Сочи","entries":{}}}"#)?.prices.city == "Сочи", "old prices open")
+check(decode(RoomSizesRecord.self, #"{"id":"\#(id)","length":"4,2","новое поле":1}"#)?.length == "4,2", "old sizes open")
+
+// MARK: Размеры по фото
+
+let sizes = decode(PhotoRoomReading.self, #"{"room":"кухня","length":"4,2 м","width":3,"height":null,"doors":"1","windows":1e9}"#)!
+check(near(sizes.length, 4.2) && near(sizes.width, 3) && near(sizes.height, 2.7) && sizes.doors == 1 && sizes.windows == nil, "loose sizes")
+check(decode(PhotoRoomReading.self, #"{"room":"кухня"}"#) == nil && decode(PhotoRoomReading.self, #"{"length":0,"width":3}"#) == nil, "no sizes — an error")
+var measured = RoomSizesRecord(object: object, photos: ["0.jpg"])
+SavedResults.save(measured)
+check(RoomSizesRecord.all().first?.headline(text) == "Размеры ещё не оценили", "photos wait for the answer")
+measured.reading = sizes
+measured.length = "4,2"; measured.width = "3"; measured.height = "2,7"
+SavedResults.save(measured)
+SavedResults.save(RoomSizesRecord(createdAt: may, object: object, reading: sizes, length: "5", width: "4"))
+check(RoomSizesRecord.all().map { $0.headline(text) } == ["4,2 × 3 м", "5 × 4 м"], "another room does not replace a paid answer: \(RoomSizesRecord.all().map { $0.headline(text) })")
+SavedResults.erase(.sizes, measured.id)
+check(!SavedResults.exists(.sizes, measured.id) && DataLedger.project(of: .savedResult, key: SavedResults.key(.sizes, measured.id)) == nil && PaidArchive.list().isEmpty, "a room was made of it — gone without the archive")
+
+// MARK: Удаление: оплаченное — в архив целиком, вместе со снимками; черновик — нет
+
+SavedResults.remove(.quote, checked.id, title: "Проверка сметы · ООО Ремонт")
+let kept = PaidArchive.list()
+check(kept.count == 1 && kept[0].kind == "vision" && Set(kept[0].files) == ["0.jpg", "result.json"], "check archived with its page: \(kept.first?.files ?? [])")
+check(!SavedResults.exists(.quote, checked.id), "removed from the list")
+// Удалённая проверка открывается из истории кредитов: и по чтению, и по поиску цен.
+check(PaidArchive.find(kind: "vision", ref: checked.readKey, near: .distantPast, window: 1)?.id == kept[0].id
+      && PaidArchive.find(kind: "priceEstimate", ref: checked.readKey + ":1a2b", near: .distantPast, window: 1)?.id == kept[0].id, "history finds the archived check")
+if case .quote(let restored)? = SavedResult.archived(kept[0]) { check(restored == checked, "archived check opens as it was") } else { check(false, "archived check is recognised") }
+check(SavedResult.read(Data(#"{"title":"Смета","total":1}"#.utf8)) == nil && SavedResult.read(Data(#"{"kind":"будущее"}"#.utf8)) == nil, "other files are not saved results")
+if case .prices(let archivedPrices)? = SavedResult.read(try! JSONEncoder().encode(stored!)) { check(archivedPrices.prices == roomPrices, "prices recognised") } else { check(false, "prices recognised") }
+if case .count? = SavedResult.read(try! JSONEncoder().encode(count)) {} else { check(false, "count recognised") }
+if case .sizes? = SavedResult.read(try! JSONEncoder().encode(measured)) {} else { check(false, "sizes recognised") }
+
+let draft = QuoteCheckRecord(object: object, pages: ["0.jpg"])
+SavedResults.write(Data([1]), name: "0.jpg", .quote, draft.id)
+SavedResults.save(draft)
+SavedResults.remove(.quote, draft.id, title: "Черновик")
+check(PaidArchive.list().count == 1 && !SavedResults.exists(.quote, draft.id), "nothing was paid for a draft — nothing to keep")
+
+var footprint = ProjectFootprint(id: object, name: "Дача")
+footprint.planIDs = [room]
+footprint.ledger = DataLedger.entries(project: object)
+let targets = DataDeletion.targets(footprint)
+check(Set(targets.map(\.title)) == ["Цены материалов · Дача", "Проверка сметы · Дача", "Счёт по фото · Дача", "Размеры по фото · Дача"], "object takes its results: \(targets.map(\.title))")
+check(targets.allSatisfy { $0.paid && $0.kind.group(key: $0.key) == .estimates }, "all of them are estimates")
+let result = DataDeletion.execute(targets, projectName: "Дача")
+check(result.archived == targets.filter { !$0.key.isEmpty }.count - 1, "everything paid is archived, the empty count is not: \(result.archived) of \(targets.count)")
+check(QuoteCheckRecord.all().isEmpty && PhotoCountRecord.all().isEmpty && RoomSizesRecord.all().isEmpty && !SavedResults.exists(.prices, room), "nothing left in the lists")
+check(PaidArchive.list().contains { $0.kind == "priceEstimate" }, "room prices archived as prices")
+
+try? fm.removeItem(at: tmp)
+if failures == 0 { print("Saved results tests passed") } else { print("\(failures) saved results test(s) failed"); exit(1) }

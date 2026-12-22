@@ -36,6 +36,10 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case docEstimate
     /// макет дома снаружи: модель на iPhone HouseScans/models/<id>.obj; сам скан — на сервере (скрывается).
     case houseScan
+    /// Проверка сметы, счёт и размеры по фото, цены материалов: SavedResults/<вид>/<id>/; ключ — «вид/id».
+    case savedResult
+    /// «Смета по рынку» дизайна: market-estimates/<концепция>.json.
+    case marketEstimate
 
     /// Вид в архиве «Оплаченные» — как у операции в истории кредитов; nil — бесплатное, просто удаляется.
     func archiveKind(key: String) -> String? {
@@ -54,6 +58,8 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .photoScan: return "photo3d"
         case .docEstimate: return "smeta"
         case .houseScan: return "houseScan"
+        case .savedResult: return SavedResults.kind(ofKey: key) == .prices ? "priceEstimate" : "vision"
+        case .marketEstimate: return "priceEstimate"
         case .roomScan, .projectPhoto, .panorama: return nil
         }
     }
@@ -64,6 +70,8 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .walk: return (key.hasPrefix("house-") ? "house:" : "walk:") + key
         case .live360: return "live360:" + key
         case .docEstimate, .houseScan: return key
+        // «quote/<id>» → «quote:<id>»: так начинаются ключи её платных запросов.
+        case .savedResult: return key.replacingOccurrences(of: "/", with: ":")
         default: return nil
         }
     }
@@ -83,7 +91,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .roomScan: return .rooms
         case .projectPhoto: return .photos
         case .photoScan, .houseScan: return .scans
-        case .docEstimate: return .estimates
+        case .docEstimate, .savedResult, .marketEstimate: return .estimates
         }
     }
 }
@@ -182,6 +190,8 @@ enum UserDataPaths {
         case .photoScan: return [b.appendingPathComponent("PhotoScans/\(key)", isDirectory: true)]
         case .docEstimate: return [documents.appendingPathComponent("doc-estimates/\(key).json")]
         case .houseScan: return [b.appendingPathComponent("HouseScans/models/\(key).obj")]
+        case .savedResult: return [b.appendingPathComponent("SavedResults/\(key)", isDirectory: true)]
+        case .marketEstimate: return [b.appendingPathComponent("market-estimates/\(key).json")]
         }
     }
 
@@ -189,6 +199,10 @@ enum UserDataPaths {
     static func paidFiles(_ kind: UserDataKind, key: String) -> [URL] {
         guard kind.archiveKind(key: key) != nil else { return [] }
         let fm = FileManager.default
+        // Черновик без ответа ИИ — не оплаченный результат, а просто снимки.
+        if kind == .savedResult, !paths(kind, key: key).contains(where: { fm.fileExists(atPath: $0.appendingPathComponent(SavedResults.resultFile).path) }) {
+            return []
+        }
         var out: [URL] = []
         for path in paths(kind, key: key) {
             var isDir: ObjCBool = false
@@ -287,6 +301,20 @@ enum DataLedger {
     private struct State: Codable {
         var entries: [DataLedgerEntry] = []
         var hidden: [String] = []
+
+        init() {}
+
+        private struct Soft: Decodable {
+            let entry: DataLedgerEntry?
+            init(from decoder: Decoder) throws { entry = try? DataLedgerEntry(from: decoder) }
+        }
+
+        /// Запись незнакомого вида (журнал от новой версии) — не повод забыть хозяев всего остального.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            entries = ((try? c.decode([Soft].self, forKey: .entries)) ?? []).compactMap(\.entry)
+            hidden = (try? c.decode([String].self, forKey: .hidden)) ?? []
+        }
     }
 
     private static var fileURL: URL {
@@ -307,6 +335,7 @@ enum DataLedger {
         }
     }
 
+    static func entries() -> [DataLedgerEntry] { read().entries }
     static func entries(project: UUID) -> [DataLedgerEntry] { read().entries.filter { $0.project == project } }
     static func project(of kind: UserDataKind, key: String) -> UUID? { read().entries.last { $0.kind == kind && $0.key == key }?.project }
 
@@ -416,6 +445,8 @@ struct DeletionSummary: Equatable, Sendable {
 struct DeletionReport: Equatable, Sendable {
     var removed = 0
     var archived = 0
+    /// Что легло в «Оплаченные» (PaidArchiveItem.id): удаление отменили — оттуда его убирают.
+    var archiveIDs: [String] = []
 }
 
 enum DataDeletion {
@@ -442,10 +473,15 @@ enum DataDeletion {
             out.append(DeletionTarget(kind: kind, key: key, title: title))
         }
         let name = f.name
-        for id in f.planIDs { add(.roomLook, id.uuidString, "Отделка · " + name) }
+        for id in f.planIDs {
+            add(.roomLook, id.uuidString, "Отделка · " + name)
+            let prices = SavedResults.key(.prices, id)
+            add(.savedResult, prices, title(.savedResult, key: prices, name: name))
+        }
         for id in f.proposalIDs {
             add(.studioRender, id.uuidString, "Рендеры · " + name)
             add(.presentation, id.uuidString, "Презентация · " + name)
+            add(.marketEstimate, id.uuidString, "Смета по рынку · " + name)
         }
         for file in f.roomScanFiles { add(.roomScan, file, name) }
         for file in f.photoFiles { add(.projectPhoto, file, name) }
@@ -460,13 +496,15 @@ enum DataDeletion {
             default: break      // расчёты — не файлы, их убирает приложение
             }
         }
-        for entry in f.ledger.sorted(by: { $0.at < $1.at }) { add(entry.kind, entry.key, title(entry.kind, name: name)) }
+        for entry in f.ledger.sorted(by: { $0.at < $1.at }) { add(entry.kind, entry.key, title(entry.kind, key: entry.key, name: name)) }
         return out.filter { $0.hides || $0.exists }
     }
 
     /// Подпись в архиве по виду.
-    static func title(_ kind: UserDataKind, name: String) -> String {
+    static func title(_ kind: UserDataKind, key: String = "", name: String) -> String {
         switch kind {
+        case .savedResult:
+            return (SavedResults.kind(ofKey: key) ?? .prices).title + " · " + name
         case .walk: return "Прогулка · " + name
         case .live360: return "Рендер 360° · " + name
         case .myFile: return "Файл · " + name
@@ -507,9 +545,10 @@ enum DataDeletion {
             if let kind = target.archiveKind {
                 let files = UserDataPaths.paidFiles(target.kind, key: target.key)
                 if !files.isEmpty,
-                   PaidArchive.keep(kind: kind, title: target.title, ref: target.kind.archiveRef(key: target.key), files: files,
-                                    projectName: projectName, move: true) != nil {
+                   let item = PaidArchive.keep(kind: kind, title: target.title, ref: target.kind.archiveRef(key: target.key), files: files,
+                                               projectName: projectName, move: true) {
                     report.archived += 1
+                    report.archiveIDs.append(item.id)
                 }
             }
             for path in target.paths where fm.fileExists(atPath: path.path) { try? fm.removeItem(at: path) }

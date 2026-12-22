@@ -989,6 +989,17 @@ extension SmetaProBackup {
         projectPhotos[index] = photo
     }
 
+    /// Удалить фото любого объекта по имени файла: «Мои файлы» показывают фото всех объектов, а не только открытого.
+    func deleteProjectPhoto(file: String) {
+        if let index = projectPhotos.firstIndex(where: { $0.filename == file }) {
+            deleteProjectPhotos(at: IndexSet(integer: index))
+        } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.filename == file } }) {
+            projectWorkspaces[index].projectPhotos.removeAll { $0.filename == file }
+            if let folder = try? Self.projectImageFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
+    }
+
     func deleteProjectPhotos(at offsets: IndexSet) {
         for index in offsets { if let url = projectPhotoURL(projectPhotos[index]) { try? FileManager.default.removeItem(at: url) } }
         projectPhotos.remove(atOffsets: offsets)
@@ -1808,8 +1819,10 @@ extension SmetaProBackup {
     /// Counts bar/board/pipe ends on a photo with Claude vision.
     /// Returns centres in 0…1 image coordinates; the user then corrects them by tapping.
     /// - Parameter object: what to count, or nil to let the AI recognise the material itself.
-    func countObjectsOnPhoto(_ image: UIImage, object: String?) async throws -> (points: [CGPoint], note: String, kind: String, name: String) {
-        guard let claude = claudeClient else { throw ClaudeError.api("ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist.") }
+    /// `requestKey` — ключ этого счёта: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.
+    func countObjectsOnPhoto(_ image: UIImage, object: String?, requestKey: String? = nil) async throws -> (points: [CGPoint], note: String, kind: String, name: String) {
+        guard var claude = claudeClient else { throw ClaudeError.api("ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist.") }
+        if var server = claude as? ServerAIClient { server.requestKey = requestKey; claude = server }
         struct Result: Decodable {
             struct Point: Decodable { let x: Double; let y: Double }
             let points: [Lossy<Point>]

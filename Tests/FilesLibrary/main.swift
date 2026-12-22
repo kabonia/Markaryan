@@ -1,0 +1,217 @@
+import Foundation
+
+// Единый список «Фото и файлы» / «Мои файлы» / «Готовые картинки»: кто чей (журнал, комнаты, связи), одна и та же картинка —
+// один раз, полки, поиск, дни, удаление вместе с копиями. Папки и JSON — ровно как их пишут сегодняшние экраны.
+var failures = 0
+func check(_ c: Bool, _ m: String) { if !c { failures += 1; print("FAIL:", m) } }
+
+let fm = FileManager.default
+let tmp = fm.temporaryDirectory.appendingPathComponent("fileslibrary-\(UUID().uuidString)", isDirectory: true)
+let base = tmp.appendingPathComponent("Support", isDirectory: true)
+UserDataPaths.baseOverride = base
+UserDataPaths.documentsOverride = tmp.appendingPathComponent("Documents", isDirectory: true)
+PaidArchive.rootOverride = tmp.appendingPathComponent("Archive", isDirectory: true)
+DataLedger.fileOverride = tmp.appendingPathComponent("ledger.json")
+DataLedger.reset()
+
+let text = ResultText(tr: { $0 }, money: { "\(Int($0)) ₽" }, date: { _ in "12 мая" })
+let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+@discardableResult
+func put(_ path: String, _ content: String = "x", at date: Date = now) -> URL {
+    let url = base.appendingPathComponent(path)
+    try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? Data(content.utf8).write(to: url)
+    try? fm.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    return url
+}
+func exists(_ path: String) -> Bool { fm.fileExists(atPath: base.appendingPathComponent(path).path) }
+let stamp: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH-mm-ss"; return f }()
+/// Файл «Моих файлов» — с именем, как его даёт приложение.
+func myFile(_ section: String, _ title: String, _ content: String, at date: Date, ext: String = "jpg", owner: UUID?) -> String {
+    let name = "\(stamp.string(from: date)) \(title) A1B2.\(ext)"
+    put("MyFiles/\(section)/\(name)", content, at: date)
+    if let owner { DataLedger.record(.myFile, key: section + "/" + name, project: owner) }
+    return section + "/" + name
+}
+
+// MARK: Имена файлов
+
+check(MyFileName.title("2026-12-22 18-30-05 Кухня в стиле лофт AB12.jpg") == "Кухня в стиле лофт", "title from the file name")
+check(MyFileName.title("2026-12-22 18-30-05 AB12.jpg") == "AB12" || MyFileName.title("2026-12-22 18-30-05  AB12.jpg") == "", "empty title does not crash")
+check(MyFileName.title("Отпуск.jpg") == "Отпуск" && MyFileName.saved("Отпуск.jpg") == nil, "a foreign name stays")
+check(MyFileName.title("2026-12-22 18-30-05 Дом на улице Мира 12 00FF.mp4") == "Дом на улице Мира 12", "only the random tail is cut")
+check(MyFileName.saved("2026-12-22 18-30-05 Кухня AB12.jpg") == stamp.date(from: "2026-12-22 18-30-05"), "time from the file name")
+
+// MARK: Два объекта, их вещи
+
+let flat = UUID(), house = UUID(), gone = UUID()
+let kitchen = UUID(), bath = UUID(), proposal = UUID()
+let t0 = now, t1 = now + 1_000, t2 = now + 2_000, t3 = now + 3_000, t4 = now + 4_000
+
+// Рендер комнаты с отделкой: «Мои файлы» + картинка комнаты, секунда в секунду.
+let lookFile = myFile("renders", "Визуализация", "look", at: t0, owner: flat)
+put("RoomLooks/\(kitchen.uuidString).jpg", "look*", at: t0 + 2)
+put("RoomLooks/\(kitchen.uuidString).base.jpg", "3d", at: t0 + 2)
+// Рендер студии: копия у концепции с временем в имени.
+let studioFile = myFile("renders", "Квартира на Лесной", "studio", at: t1, owner: flat)
+put("StudioRenders/\(proposal.uuidString)/render-\(String(format: "%013lld", Int64((t1.timeIntervalSince1970 + 1) * 1000)))-fov0600.jpg", "studio*", at: t1 + 1)
+put("StudioRenders/\(proposal.uuidString)/render-0000000000001.jpg", "other")
+// Дизайн по фото: два варианта, каждый есть и в «Моих файлах».
+let design = UUID().uuidString
+let v1 = myFile("renders", "Визуализация", "v1", at: t2, owner: flat), v2 = myFile("renders", "Визуализация", "v2", at: t2 + 100, owner: flat)
+put("PhotoDesigns/\(design)/v1.jpg", "v1*", at: t2 + 1); put("PhotoDesigns/\(design)/v2.jpg", "v2*", at: t2 + 101)
+put("PhotoDesigns/\(design)/thumb.jpg"); put("PhotoDesigns/\(design)/source.jpg")
+let iso = ISO8601DateFormatter()
+put("PhotoDesigns/\(design)/meta.json", #"{"id":"\#(design)","date":"\#(iso.string(from: t2 + 101))","room":"kitchen","mode":"redesign","style":"loft","wishes":"","versions":["v1.jpg","v2.jpg"],"models":["a","b"]}"#)
+DataLedger.record(.photoDesign, key: design, project: flat)
+// Рендер без журнала (сделан до него) и картинка, которой человек сам сохранил копию в другой объект.
+_ = myFile("renders", "Visualization", "old", at: t3, owner: nil)
+let shared = myFile("renders", "Фасад", "shared", at: t4, owner: flat)
+put("ObjectPictures/pic-1.jpg", "shared*", at: t4 + 5_000)
+put("ObjectPictures/pic-2.jpg", "lonely", at: t4 + 5_000)
+// Кадры, видео, снимок 4K; чужой файл без нашего имени.
+_ = myFile("walks", "Прогулка", "f0", at: t0, owner: flat)
+let videoFile = myFile("videos", "Кухня для клиента", "mp4", at: t1, ext: "mp4", owner: house)
+_ = myFile("photos", "Фото 4K", "4k", at: t1, owner: flat)
+put("MyFiles/renders/.DS_Store")
+// Прогулка с роликом, прогулка без журнала, незаконченная.
+put("PhotoTours/w1/meta.json", #"[{"room":0,"x":1.5,"y":2,"yaw":0,"pitch":0},{"room":1}]"#)
+put("PhotoTours/w1/info.json", #"{"title":"Вся квартира","createdAt":\#(t3.timeIntervalSinceReferenceDate),"rooms":["Кухня","Ванная"]}"#)
+put("PhotoTours/w1/0.jpg"); put("PhotoTours/w1/1.jpg"); put("CineWalks/w1/walk.mp4")
+put("PhotoTours/w-old/meta.json", "[{}]", at: t0); put("PhotoTours/w-old/0.jpg")
+put("PhotoTours/w-half-partial/0.jpg")
+DataLedger.record(.walk, key: "w1", project: flat)
+// 360°, своя панорама, 3D‑модель (в журнале — один объект, связь — с другим), сломанная запись.
+put("Live360/rooms-1/0-pano.jpg", at: t2); put("Live360/rooms-1/1-pano.jpg", at: t2); put("Live360/rooms-1/0-depth.bin")
+DataLedger.record(.live360, key: "rooms-1", project: flat)
+let pano = UUID().uuidString, model = UUID().uuidString
+put("Panoramas/\(pano)/meta.json", #"{"id":"\#(pano)","title":"Панорама","createdAt":\#(t1.timeIntervalSinceReferenceDate)}"#)
+put("Panoramas/\(pano)/pano.jpg"); put("Panoramas/\(pano)/thumb.jpg")
+DataLedger.record(.panorama, key: pano, project: gone)
+put("PhotoScans/\(model)/meta.json", #"{"id":"\#(model)","title":"Шкаф","area":false,"createdAt":\#(t2.timeIntervalSinceReferenceDate)}"#)
+put("PhotoScans/\(model)/model.usdz"); DataLedger.record(.photoScan, key: model, project: flat)
+put("PhotoScans/\(UUID().uuidString)/capture.json", "{}"); put("Panoramas/\(UUID().uuidString)/meta.json", "сломано")
+// Проверка сметы, счёт, цены комнаты.
+let quote = QuoteCheckRecord(createdAt: t4 + 10, object: house, reading: QuoteReading(contractor: "ООО Ремонт", lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 5)]), pages: ["0.jpg"])
+SavedResults.write(Data([1]), name: "0.jpg", .quote, quote.id); SavedResults.save(quote)
+let count = PhotoCountRecord(createdAt: t4 + 20, editedAt: t4 + 20, object: flat, detectedName: "Арматура", parts: [.init(photo: "a.jpg", marks: [0, 0], counted: true)])
+SavedResults.write(Data([1]), name: "a.jpg", .count, count.id); SavedResults.save(count)
+var prices = FoundPrices(city: "Сочи")
+prices.merge([PriceAsk(name: "Клей", kind: "material", unit: "шт", quantity: 1)], [MarketEstimateRow(name: "Клей", kind: "material", typical: 5)], city: "Сочи", at: t1)
+SavedResults.save(RoomPriceRecord(id: bath, room: "Ванная", prices: prices))
+put("MarkaryanProjectPhotos/p1.jpg"); put("MarkaryanProjectPhotos/p2.jpg"); put("MarkaryanProjectPhotos/p3.jpg", "studio*")
+
+var input = FilesInput(text: text)
+input.objects = [
+    .init(id: flat, name: "Квартира", rooms: [.init(id: kitchen, name: "Кухня", proposals: [proposal]), .init(id: bath, name: "Ванная")], photos: [
+        .init(id: UUID(), file: "p1.jpg", caption: "", date: t0, room: bath),
+        .init(id: UUID(), file: "p2.jpg", caption: "Трассы за раковиной", date: t0, room: bath, hidden: true),
+        .init(id: UUID(), file: "p3.jpg", caption: "Рендер HD · Квартира", date: t4, ai: true),
+        .init(id: UUID(), file: "нет такого.jpg", caption: "Файл потерян", date: t0)]),
+    .init(id: house, name: "Дом")]
+input.links = [.init(kind: "picture", id: "pic-1", object: house, title: "Дом с отделкой", date: t4), .init(kind: "picture", id: "pic-2", object: house, title: "Крыльцо", date: t4),
+               .init(kind: "photoScan", id: model, object: house, title: "Шкаф", date: t4), .init(kind: "docEstimate", id: "job-1", object: flat, title: "Смета", date: t4)]
+input.estimates = [.init(id: "job-1", title: "Смета по чертежам", note: "1 200 000 ₽", date: t4)]
+input.design = { room, style in "Дизайн по фото · " + room + (style.map { ", " + $0 } ?? "") }
+
+/// Отпечаток для теста: одинаковое содержимое (без «*» — следов повторного сжатия) — одинаковая картинка.
+var decoded: [String: Int] = [:]
+func mark(_ url: URL) -> PictureMark? {
+    decoded[url.lastPathComponent, default: 0] += 1
+    guard let data = try? Data(contentsOf: url), var word = String(data: data, encoding: .utf8) else { return nil }
+    let noise = word.filter { $0 == "*" }.count
+    word.removeAll { $0 == "*" }
+    var bytes = Data(count: PictureMark.side * PictureMark.side * 3)
+    for (i, byte) in word.utf8.enumerated() { for k in stride(from: i, to: bytes.count, by: 7) { bytes[k] = byte } }
+    return PictureMark(aspect: 1.5, colors: Data(bytes.map { UInt8(min(255, Int($0) + noise)) }))
+}
+
+let all = FilesLibrary.scan(input, mark: mark)
+func find(_ kind: FileEntry.Kind, _ title: String) -> FileEntry? { all.first { $0.kind == kind && $0.title == title } }
+func titles(_ list: [FileEntry]) -> [String] { list.map(\.title) }
+
+check(Set(all.map(\.id)).count == all.count, "every thing once: \(all.map(\.id))")
+check(all.map(\.date) == all.map(\.date).sorted(by: >), "newest first")
+
+// MARK: Одна картинка — одна плитка
+
+let look = all.first { $0.key == lookFile }
+check(look?.title == "Кухня" && look?.room == kitchen && look?.copies.map(\.data) == [.roomLook], "render of a room is known by its room: \(look?.title ?? "nil")")
+let studio = all.first { $0.key == studioFile }
+check(studio?.room == kitchen && Set(studio?.copies.map(\.data) ?? []) == [.studioRender, .projectPhoto], "studio render, its copy in the room and in the object — one picture")
+let designs = all.first { $0.kind == .design }
+check(designs?.title == "Дизайн по фото · kitchen, loft" && designs?.note == "вариантов: 2" && designs?.file?.lastPathComponent == "v2.jpg" && designs?.preview?.lastPathComponent == "thumb.jpg", "design by photo is one tile")
+check(Set(designs?.copies.map(\.key) ?? []) == [v1, v2] && !all.contains { $0.key == v1 }, "its variants are not repeated")
+let copied = all.first { $0.key == shared }
+check(copied?.objects == [flat, house] && copied?.copies == [FileCopy(data: .objectPicture, key: "pic-1", files: [base.appendingPathComponent("ObjectPictures/pic-1.jpg")])], "saved into another object — belongs to both")
+check(find(.picture, "Крыльцо")?.data == .objectPicture && find(.picture, "Крыльцо")?.objects == [house], "a copy without the original stays")
+check(find(.picture, "Visualization")?.objects.isEmpty == true, "made before the ledger — nobody's")
+check(decoded.values.allSatisfy { $0 == 1 }, "a picture is decoded once")
+let rough = FilesLibrary.scan(input)
+check(rough.filter { $0.kind == .picture }.count == all.filter { $0.kind == .picture }.count + 2, "without marks manual copies are separate, nothing is lost")
+
+// MARK: Остальное
+
+let walk = find(.walk, "Вся квартира")
+check(walk?.note == "Видеоролик" && walk?.isVideo == true && walk?.file?.lastPathComponent == "walk.mp4" && walk?.objects == [flat] && walk?.date == t3, "walk with its film")
+check(find(.walk, "Прогулка")?.note == "Кадры: 1" && find(.walk, "Прогулка")?.objects.isEmpty == true && all.filter { $0.kind == .walk }.count == 2, "old walk, unfinished one is hidden")
+check(find(.video, "Кухня для клиента")?.isVideo == true && find(.video, "Кухня для клиента")?.key == videoFile, "video")
+check(find(.panorama, "Рендер 360°")?.note == "точек: 2" && find(.panorama, "Рендер 360°")?.preview?.lastPathComponent == "0-pano.jpg", "360 render")
+check(find(.panorama, "Панорама")?.objects.isEmpty == true && all.filter { $0.kind == .panorama }.count == 2, "panorama of a deleted object is nobody's, a broken one is skipped")
+check(find(.model, "Шкаф")?.objects == [flat, house] && all.filter { $0.kind == .model }.count == 1, "model by the ledger and by the link; no model — not listed")
+check(find(.quote, "ООО Ремонт")?.note == "Цены ещё не сверяли" && find(.quote, "ООО Ремонт")?.preview?.lastPathComponent == "0.jpg", "quote check")
+check(find(.count, "Арматура")?.note == "1 шт." && find(.prices, "Ванная")?.note == "Цены материалов · Сочи" && find(.prices, "Ванная")?.objects == [flat], "count and room prices")
+check(find(.estimate, "Смета по чертежам")?.objects == [flat], "estimate by its link")
+check(find(.photo, "Фото")?.note == "Ванная" && find(.hidden, "Трассы за раковиной")?.room == bath && find(.photo, "Файл потерян")?.file == nil, "object photos")
+check(!all.contains { $0.title.contains("DS_Store") }, "system files are skipped")
+
+// MARK: Экран: чей, полки, поиск, дни
+
+let mine = FilesLibrary.list(all, scope: .object(flat)), theirs = FilesLibrary.list(all, scope: .object(house))
+check(!mine.contains { $0.kind == .frame } && !mine.contains { $0.kind == .quote } && mine.contains { $0.key == shared }, "this object only, frames are inside walks")
+check(Set(titles(theirs)) == ["Фасад", "Крыльцо", "Кухня для клиента", "Шкаф", "ООО Ремонт"], "the other object: \(titles(theirs))")
+check(FilesLibrary.list(all, scope: .all).count == all.count - 1, "everything, but the frame")
+check(FilesLibrary.list(all, scope: .object(flat), shelf: .walks).filter(\.minor).count == 1, "frames are on their own shelf")
+let counts = FilesLibrary.counts(all, scope: .object(flat))
+check(counts[.pictures] == 5 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 3, "shelf counts: \(counts)")
+check(FilesLibrary.counts(all, scope: .object(UUID())).isEmpty, "an empty object has no shelves")
+check(Set(titles(FilesLibrary.list(all, scope: .object(flat), room: bath))) == ["Фото", "Трассы за раковиной", "Ванная"], "one room")
+check(titles(FilesLibrary.list(all, scope: .all, search: "ремонт ооо")) == ["ООО Ремонт"] && FilesLibrary.list(all, scope: .all, search: "ничего такого").isEmpty, "search by words")
+check(FilesLibrary.list(all, scope: .all, search: "  ").count == all.count - 1, "blank search shows everything")
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "UTC")!
+let days = FilesLibrary.days(mine, calendar: calendar)
+check(days.map(\.day) == days.map(\.day).sorted(by: >) && days.reduce(0) { $0 + $1.entries.count } == mine.count, "by days, nothing lost")
+check(FilesLibrary.adopt(all, walks: ["w-old": house, "w1": house], live360: [:]).filter { $0.objects == [house] && $0.kind == .walk }.map(\.key) == ["w-old"], "old walks find their object by the room key")
+check(FileEntry.Kind.allCases.allSatisfy { !$0.shelf.title.isEmpty && !$0.shelf.symbol.isEmpty }, "every kind has a shelf")
+
+// MARK: Время файла после переноса на новый iPhone
+
+let transferred = "2026-01-02 03-04-05 Рендер FFFF.jpg"
+put("MyFiles/renders/" + transferred, "z", at: now)
+check(FilesLibrary.scan(input).first { $0.key == "renders/" + transferred }?.date == stamp.date(from: "2026-01-02 03-04-05"), "name time beats the time of copying")
+
+// MARK: Удаление: отовсюду, в архив — один раз
+
+let removed = FilesLibrary.delete(studio!, title: "Рендер")
+check(removed.archived == 1 && removed.removed == 1 && PaidArchive.list().count == 1, "archived once")
+check(!exists("MyFiles/" + studioFile) && !exists("MarkaryanProjectPhotos/p3.jpg") && exists("StudioRenders/\(proposal.uuidString)/render-0000000000001.jpg"), "gone with copies, other studio renders stay")
+FilesLibrary.delete(look!, title: "Кухня")
+check(!exists("RoomLooks/\(kitchen.uuidString).jpg") && !exists("RoomLooks/\(kitchen.uuidString).base.jpg"), "room look goes with its base")
+FilesLibrary.delete(designs!, title: "Дизайн по фото")
+check(!exists("PhotoDesigns/\(design)") && !exists("MyFiles/" + v1) && !exists("MyFiles/" + v2) && PaidArchive.list().count == 3, "design goes with its variants")
+FilesLibrary.delete(find(.count, "Арматура")!, title: "Счёт по фото · Арматура")
+check(PhotoCountRecord.all().isEmpty && PaidArchive.list().contains { $0.kind == "vision" }, "count archived")
+let after = FilesLibrary.scan(input, mark: mark)
+check(!after.contains { [studioFile, lookFile, design, v1, v2].contains($0.key) }, "deleted things do not come back from other folders")
+
+// MARK: Журнал: незнакомый вид записи (новая версия) не стирает остальных хозяев
+
+try? Data(#"{"entries":[{"kind":"walk","key":"w1","project":"\#(flat.uuidString)","at":1},{"kind":"будущее","key":"x","project":"\#(flat.uuidString)","at":1}],"hidden":["houseScan:1"]}"#.utf8)
+    .write(to: tmp.appendingPathComponent("ledger.json"))
+DataLedger.reset()
+check(DataLedger.project(of: .walk, key: "w1") == flat && DataLedger.isHidden(.houseScan, key: "1") && DataLedger.entries().count == 1, "ledger from a newer version")
+
+try? fm.removeItem(at: tmp)
+if failures == 0 { print("Files library tests passed") } else { print("\(failures) files library test(s) failed"); exit(1) }
