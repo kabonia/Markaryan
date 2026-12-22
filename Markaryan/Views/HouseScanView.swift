@@ -47,6 +47,10 @@ private struct HouseScanWalkView: View {
     @State private var lowSpace = false
     /// Скан сохраняется (меш, manifest) — повторное «Отправить» не запускает второе сохранение.
     @State private var saving = false
+    @ObservedObject private var billing = BillingCenter.shared
+    /// Кредитов на обработку не хватает — показываем цену, баланс и «Пополнить».
+    @State private var showShort = false
+    @State private var topUp = false
 
     enum Phase { case intro, scanning, control, uploading, sent }
 
@@ -97,6 +101,8 @@ private struct HouseScanWalkView: View {
         .sheet(isPresented: $showScans) { HouseScansView() }
         .sheet(isPresented: $showIntro) { FeatureIntroSheet(intro: .houseScan) }
         .task { await autoIntro() }
+        .task { await billing.refresh() }
+        .sheet(isPresented: $topUp) { NavigationStack { BillingView() } }
     }
 
     /// Инструкция с анимацией — один раз, при первом входе (как у остальных функций); потом — кнопкой «?».
@@ -180,8 +186,11 @@ private struct HouseScanWalkView: View {
     }
 
     /// «Начать обход»: место в памяти, доступ к камере — и только потом камера.
-    private func beginScan() {
+    private func beginScan(anyway: Bool = false) {
         error = nil
+        // Хватит ли кредитов на обработку — до прогулки вокруг дома, а не после.
+        if !anyway, creditsShort != nil { showShort = true; return }
+        showShort = false
         if let free = HouseScanStore.freeBytes(), free < 500_000_000 {
             error = "Мало места в памяти iPhone. Освободите хотя бы 0,5 ГБ (лучше 1,5 ГБ), иначе обход оборвётся."
             return
@@ -201,11 +210,35 @@ private struct HouseScanWalkView: View {
         }
     }
 
+    /// Цена обработки и баланс, если кредитов не хватает; nil — хватает, есть пакет, бесплатно или баланс не загрузился
+    /// (тогда проверит сервер, а скан останется на iPhone).
+    private var creditsShort: (need: Int, have: Int)? {
+        guard let me = billing.me, me.enabled, (me.packs?[BillingView.packKey("houseScan")] ?? 0) <= 0,
+              let need = billing.credits(for: "houseScan"), me.credits < need else { return nil }
+        return (need, me.credits)
+    }
+
+    @ViewBuilder private var shortCard: some View {
+        if showShort, let short = creditsShort {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(String(format: "Обработка обхода стоит %lld кр., на балансе — %lld. Пополните баланс до прогулки вокруг дома.".tr, short.need, short.have),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Пополнить", icon: "plus.circle") { topUp = true }
+                Button { beginScan(anyway: true) } label: { SecondaryActionLabel(title: "Снять сейчас, оплатить потом", icon: "viewfinder") }
+                    .buttonStyle(PremiumPressStyle())
+                Text("Скан сохранится на iPhone — отправите его, когда пополните баланс.").font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14).softCard(radius: 20)
+        }
+    }
+
     private func startRecording() {
         // Этот обход уже сохранён и ждёт отправки: новый — в свою папку.
         if HouseScanStore.state(of: recorder.folder) != nil { newWalk(); return }
         lowSpace = false
-        recorder.parcel = ParcelStore.load()
+        recorder.parcel = ParcelStore.load(store.activeProjectID)
         recorder.start()
         phase = .scanning
         // Прошлый обход, уходя с экрана, разрешает iPhone гаснуть — после него запрещаем снова.
@@ -260,6 +293,7 @@ private struct HouseScanWalkView: View {
                 if HouseScanRecorder.canScanHouse {
                     PaidNote(kind: "houseScan")
                     PrimaryButton(title: "Начать обход", icon: "viewfinder") { beginScan() }
+                    shortCard
                     if cameraDenied {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("Нет доступа к камере — без неё обход не снять. Разрешите камеру для приложения в Настройках iPhone.", systemImage: "camera.fill")
@@ -356,7 +390,7 @@ private struct HouseScanWalkView: View {
     }
 
     private var parcelTitle: String {
-        guard let parcel = ParcelStore.load() else { return "Участок (по выписке ЕГРН)".tr }
+        guard let parcel = ParcelStore.load(store.activeProjectID) else { return "Участок (по выписке ЕГРН)".tr }
         return "Участок".tr + " " + parcel.cadNumber.tr
     }
 

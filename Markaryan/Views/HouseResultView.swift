@@ -186,6 +186,7 @@ extension ISO8601DateFormatter {
 
 /// Макет дома: 3D‑модель, размеры с метками достоверности, крыша, площади для сметы, проверка по участку.
 struct HouseResultView: View {
+    @EnvironmentObject private var store: AppStore
     let scan: HouseScanUploader.Remote
     @State private var modelURL: URL?
     @State private var modelError: String?
@@ -226,7 +227,7 @@ struct HouseResultView: View {
         Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
             .buttonStyle(PremiumCardPressStyle())
             .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
-        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel)
+        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel, imperial: imperial)
         SaveToObjectButton(kind: .houseScan, id: scan.id, title: "Макет дома снаружи",
                            subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
     }
@@ -260,7 +261,8 @@ struct HouseResultView: View {
                              hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
                     FeatureGuideCard(.houseResult)
                     nextBlock
-                    measuresBlock
+                    // Перерисовать цифры в новых единицах; смета и картинка выше остаются.
+                    VStack(alignment: .leading, spacing: 18) { measuresBlock }.id(imperial)
                     parcel
                     quality
                 }
@@ -283,7 +285,6 @@ struct HouseResultView: View {
                 .accessibilityHint(Text("Переключить метры и футы"))
             }
         }
-        .id(imperial)
     }
 
     // MARK: 3D
@@ -485,7 +486,7 @@ struct HouseResultView: View {
     // MARK: Участок
 
     @ViewBuilder private var parcel: some View {
-        if let stored = ParcelStore.load(), let building = result.siteBuilding(parcel: stored) {
+        if let stored = ParcelStore.load(store.activeProjectID), let building = result.siteBuilding(parcel: stored) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("УЧАСТОК \(stored.cadNumber)").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
                 ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }

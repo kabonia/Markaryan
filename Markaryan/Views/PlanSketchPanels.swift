@@ -525,6 +525,8 @@ struct SketchDimensionsSheet: View {
 /// Все правки здесь — через `edit` экрана: каждая отменяется стрелкой, как правка комнаты.
 struct SketchSettingsSheet: View {
     let sketch: PlanSketch
+    /// Чей черновик: картинка подложки лежит рядом с ним.
+    let object: UUID
     let edit: (_ coalesce: String?, _ change: (inout PlanSketch) throws -> Void) -> Bool
     let onCalibrate: () -> Void
     let onRestart: () -> Void
@@ -675,7 +677,7 @@ struct SketchSettingsSheet: View {
             // Своё имя файла у каждого фото: отмена вернёт прежнюю подложку вместе с её картинкой.
             let underlay = SketchUnderlay(origin: PlanPoint(x: 0, y: 0), metersPerPixel: 10 / Double(max(1, size.width)),
                                           opacity: 0.45, file: SketchDraft.newUnderlayFile())
-            guard let url = SketchDraft.underlayURL(underlay), let jpeg = resized.jpegData(compressionQuality: 0.85) else { return }
+            guard let url = SketchDraft.underlayURL(underlay, object: object), let jpeg = resized.jpegData(compressionQuality: 0.85) else { return }
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try jpeg.write(to: url, options: .atomic)

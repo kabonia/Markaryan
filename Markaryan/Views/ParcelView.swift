@@ -6,7 +6,10 @@ import CoreLocation
 /// Участок сохраняется и уходит в пакет скана. Кадастровую карту убрали: Росреестр не отвечает приложениям.
 struct ParcelView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var parcel: CadastralParcel? = ParcelStore.load()
+    @EnvironmentObject private var store: AppStore
+    @State private var parcel: CadastralParcel?
+    /// Объект, чей это участок.
+    @State private var object: UUID?
     @State private var number = ""
     @State private var area = ""
     @State private var category = Self.categories[0]
@@ -121,6 +124,11 @@ struct ParcelView: View {
     }
 
     private func fill() {
+        if object == nil {
+            let current = store.activeProjectID ?? AppStore.looseWorkID
+            object = current
+            parcel = ParcelStore.load(current)
+        }
         guard let parcel else { return }
         number = parcel.cadNumber == "без номера" ? "" : parcel.cadNumber
         // Без разделителя тысяч: «1,200» прочиталось бы как 1,2 м².
@@ -137,7 +145,7 @@ struct ParcelView: View {
         // Граница, если она уже была (снята раньше), остаётся.
         if let old = parcel, !old.isEmpty, old.cadNumber == saved.cadNumber { saved.outline = old.outline }
         parcel = saved
-        ParcelStore.save(saved)
+        ParcelStore.save(saved, object: object ?? AppStore.looseWorkID)
         Haptics.success()
     }
 }
@@ -169,16 +177,29 @@ struct FindingRow: View {
     }
 }
 
-/// Последний найденный участок (один файл в «HouseScans»).
+/// Участок объекта: у каждого объекта — свой файл в «HouseScans».
 enum ParcelStore {
-    private static var url: URL { HouseScanStore.root.appendingPathComponent("parcel.json") }
-    static func load() -> CadastralParcel? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+    private static var shared: URL { HouseScanStore.root.appendingPathComponent("parcel.json") }
+    private static func url(_ object: UUID) -> URL { HouseScanStore.root.appendingPathComponent("parcel-" + object.uuidString + ".json") }
+
+    /// Участок прежних версий был один на все объекты — он остаётся у объекта, который открыт сейчас.
+    private static func adoptShared(_ object: UUID) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: shared.path), !fm.fileExists(atPath: url(object).path) else { return }
+        try? fm.moveItem(at: shared, to: url(object))
+    }
+
+    static func remove(_ object: UUID) { try? FileManager.default.removeItem(at: url(object)) }
+
+    static func load(_ id: UUID?) -> CadastralParcel? {
+        let object = id ?? AppStore.looseWorkID
+        adoptShared(object)
+        guard let data = try? Data(contentsOf: url(object)) else { return nil }
         return try? JSONDecoder().decode(CadastralParcel.self, from: data)
     }
-    static func save(_ parcel: CadastralParcel) {
+    static func save(_ parcel: CadastralParcel, object: UUID) {
         try? FileManager.default.createDirectory(at: HouseScanStore.root, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(parcel).write(to: url)
+        try? JSONEncoder().encode(parcel).write(to: url(object), options: .atomic)
     }
 }
 

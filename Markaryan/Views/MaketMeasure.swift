@@ -1030,6 +1030,7 @@ struct MaketPlanPhotoSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var drafts = PlanImageDraft.shared
     @State private var reading = false
     @State private var topUp = false
     @State private var before: Set<UUID> = []
@@ -1037,6 +1038,8 @@ struct MaketPlanPhotoSheet: View {
     var body: some View {
         let price = MaketPrice.credits(.planPhoto)
         let balance = MaketPrice.balance
+        let object = store.activeProjectID ?? AppStore.looseWorkID
+        let saved = PlanImageDraft.exists(object) || drafts.reading.contains(object)
         let short = price.flatMap { need in balance.map { $0 < need } } ?? false
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
@@ -1066,7 +1069,13 @@ struct MaketPlanPhotoSheet: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
-                if short {
+                if saved {
+                    // План уже прочитан и оплачен — открываем его, без новой оплаты.
+                    MaketButton(title: "Открыть прочитанный план", icon: "doc.viewfinder", fill: true) {
+                        before = Set(store.floorPlans.map(\.id))
+                        reading = true
+                    }
+                } else if short {
                     MaketButton(title: "Пополнить", icon: "plus.circle", fill: true) { topUp = true }
                 } else {
                     MaketButton(title: String(format: "Прочитать · %@".tr, MaketPrice.label(price)), icon: "doc.viewfinder", fill: true) {

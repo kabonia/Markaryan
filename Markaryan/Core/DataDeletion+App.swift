@@ -68,6 +68,10 @@ struct ProjectDeletionPreview: Identifiable {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
         }
         ShoppingListStore().delete(workspace.id.uuidString)
+        // Участок и черновики («План пальцем», «План по картинке») этого объекта.
+        ParcelStore.remove(workspace.id)
+        SketchDraft.clear(workspace.id)
+        PlanImageDraft.clear(workspace.id)
 
         // Обмеры дома живут на сервере: из списков — сразу, макет (размеры и 3D‑модель) — в «Оплаченные».
         archiveAndHideHouseScans(targets.filter { $0.kind == .houseScan }, projectName: name)

@@ -128,12 +128,15 @@ struct HouseNextSteps: View {
     let result: HouseResult
     let snapshotter: SceneSnapshotter
     let hasModel: Bool
+    /// Единицы на экране макета: сменились — текст «Отправить размеры» пересобирается, а смета и картинка остаются.
+    let imperial: Bool
     @State private var params: HouseParams
     @State private var estimate: DocEstimateResult?
     @State private var estimating = false
     @State private var estimateError: String?
 
-    init(result: HouseResult, snapshotter: SceneSnapshotter, hasModel: Bool) {
+    init(result: HouseResult, snapshotter: SceneSnapshotter, hasModel: Bool, imperial: Bool) {
+        self.imperial = imperial
         self.result = result
         self.snapshotter = snapshotter
         self.hasModel = hasModel

@@ -430,16 +430,57 @@ enum PlanFromImage {
     }
 }
 
+/// Прочитанный ИИ план (оплаченный) до «Создать квартиру»: лежит на iPhone у своего объекта и открывается снова.
+/// Чтение доходит до конца и без экрана: вышли раньше — ответ всё равно сохранится сюда.
+@MainActor final class PlanImageDraft: ObservableObject {
+    static let shared = PlanImageDraft()
+    /// Объекты, чей план ИИ читает прямо сейчас.
+    @Published private(set) var reading: Set<UUID> = []
+    /// Чем закончилось неудачное чтение (уже переведено).
+    @Published var failures: [UUID: String] = [:]
+
+    private static func folder(_ object: UUID) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PlanFromImage/" + object.uuidString, isDirectory: true)
+    }
+    private static func answerURL(_ object: UUID) -> URL { folder(object).appendingPathComponent("answer.json") }
+    private static func imageURL(_ object: UUID) -> URL { folder(object).appendingPathComponent("plan.jpg") }
+
+    static func exists(_ object: UUID) -> Bool { FileManager.default.fileExists(atPath: answerURL(object).path) }
+
+    static func load(_ object: UUID) -> (reading: PlanReading, image: UIImage?)? {
+        guard let data = try? Data(contentsOf: answerURL(object)), let reading = try? JSONDecoder().decode(PlanReading.self, from: data) else { return nil }
+        return (reading, (try? Data(contentsOf: imageURL(object))).flatMap { UIImage(data: $0) })
+    }
+
+    static func save(answer: Data, image: UIImage, object: UUID) {
+        try? FileManager.default.createDirectory(at: folder(object), withIntermediateDirectories: true)
+        try? image.jpegData(compressionQuality: 0.8)?.write(to: imageURL(object), options: .atomic)
+        try? answer.write(to: answerURL(object), options: .atomic)
+    }
+
+    static func clear(_ object: UUID) { try? FileManager.default.removeItem(at: folder(object)) }
+
+    func begin(_ object: UUID) { failures[object] = nil; reading.insert(object) }
+    func end(_ object: UUID, failure: String? = nil) { failures[object] = failure; reading.remove(object) }
+}
+
 struct PlanFromImageView: View {
+    @ObservedObject private var drafts = PlanImageDraft.shared
+    /// Объект, для которого читали план: результат — его.
+    @State private var object: UUID?
+    /// Показан сохранённый результат прошлого чтения.
+    @State private var restored = false
+    @State private var confirmRestart = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var pickerItem: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var plans: [FloorPlan] = []
     @State private var name = "Моя квартира".tr
-    @State private var busy = false
     @State private var error: String?
 
+    private var busy: Bool { object.map { drafts.reading.contains($0) } ?? false }
     private var step: Int { plans.isEmpty ? (image == nil ? 0 : 1) : 2 }
 
     var body: some View {
@@ -462,11 +503,11 @@ struct PlanFromImageView: View {
                         SecondaryActionLabel(title: image == nil ? "Выбрать план из Фото" : "Другая картинка", icon: "photo.on.rectangle")
                     }
                     .buttonStyle(PremiumPressStyle())
-                    // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё.
-                    .disabled(busy).opacity(busy ? 0.5 : 1)
+                    // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё. Готовый результат — сначала «Начать заново».
+                    .disabled(busy || !plans.isEmpty).opacity(busy || !plans.isEmpty ? 0.5 : 1)
                     Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.caption).foregroundStyle(Theme.muted)
                 }
-                if image != nil && plans.isEmpty {
+                if (image != nil || busy) && plans.isEmpty {
                     StepCard(number: 2, title: "ИИ читает план") {
                         if busy {
                             HStack(spacing: 10) {
@@ -484,6 +525,9 @@ struct PlanFromImageView: View {
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
                 if !plans.isEmpty {
                     StepCard(number: 3, title: "Проверьте комнаты") {
+                        Text(restored ? "Это сохранённый результат прошлого чтения — платить второй раз не нужно."
+                                      : "Результат сохранён: можно выйти и вернуться к нему позже.")
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         TextField("Название квартиры", text: $name)
                             .padding(12).fieldSurface()
                         ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
@@ -499,6 +543,8 @@ struct PlanFromImageView: View {
                                     Units.area(plans.reduce(0) { $0 + $1.netFloorArea })))
                             .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         PrimaryButton(title: "Создать квартиру", icon: "checkmark.circle") { create() }
+                        Button { confirmRestart = true } label: { SecondaryActionLabel(title: "Начать заново", icon: "arrow.counterclockwise") }
+                            .buttonStyle(PremiumPressStyle())
                     }
                 }
             }
@@ -508,6 +554,16 @@ struct PlanFromImageView: View {
         .screenBackground(mesh: false)
         .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
         .hidesFloatingTabBar()
+        .onAppear {
+            if object == nil { object = store.activeProjectID ?? AppStore.looseWorkID }
+            restore()
+        }
+        // Чтение, начатое до выхода с экрана, закончилось — показываем его результат или ошибку.
+        .onChange(of: busy) { _, now in if !now { restore() } }
+        .confirmationDialog("Удалить прочитанный план? Новое чтение — снова платно.", isPresented: $confirmRestart, titleVisibility: .visible) {
+            Button("Удалить и начать заново", role: .destructive) { restart() }
+            Button("Отмена", role: .cancel) {}
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 guard let item else { return }
@@ -523,12 +579,32 @@ struct PlanFromImageView: View {
         }
     }
 
-    private func read() async {
-        guard let image else { return }
-        guard let engine = store.claudeClient else { error = "ИИ сейчас недоступен — проверьте интернет.".tr; return }
-        busy = true
+    private func restore() {
+        guard let object, plans.isEmpty, !busy else { return }
+        if let failure = drafts.failures[object] { error = failure; drafts.failures[object] = nil }
+        guard let draft = PlanImageDraft.load(object) else { return }
+        let apartment = draft.reading.apartment.flatMap { $0.isEmpty ? nil : $0 } ?? name
+        let made = PlanFromImage.plans(draft.reading, apartment: apartment)
+        guard !made.isEmpty else { return }
+        name = apartment
+        if let saved = draft.image { image = saved }
+        restored = true
         error = nil
-        defer { busy = false }
+        withAnimation(.snappy) { plans = made }
+    }
+
+    private func restart() {
+        if let object { PlanImageDraft.clear(object) }
+        withAnimation(.snappy) { plans = []; image = nil; pickerItem = nil }
+        restored = false
+        error = nil
+    }
+
+    private func read() async {
+        guard let image, let object, !busy else { return }
+        guard let engine = store.claudeClient else { error = "ИИ сейчас недоступен — проверьте интернет.".tr; return }
+        error = nil
+        drafts.begin(object)
         do {
             let answer = try await engine.structuredAnswer(system: PlanFromImage.system,
                                                            turns: [ClaudeTurn(role: .user, text: "Прочитай этот план: все помещения с размерами, двери и окна.", image: image)],
@@ -537,11 +613,15 @@ struct PlanFromImageView: View {
             let reading = try JSONDecoder().decode(PlanReading.self, from: answer.data)
             if let apartment = reading.apartment, !apartment.isEmpty { name = apartment }
             let made = PlanFromImage.plans(reading, apartment: name)
-            guard !made.isEmpty else { error = "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее.".tr; return }
+            guard !made.isEmpty else { error = "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее.".tr; drafts.end(object, failure: error); return }
+            // Оплаченный ответ — сразу на диск: выход с экрана, звонок или закрытие приложения его не теряют.
+            PlanImageDraft.save(answer: answer.data, image: image, object: object)
             withAnimation(.snappy) { plans = made }
+            drafts.end(object)
             Haptics.success()
         } catch {
             self.error = error.localizedDescription
+            drafts.end(object, failure: error.localizedDescription)
             HelperCenter.shared.failed(error, action: "План по картинке")
         }
     }
@@ -551,6 +631,7 @@ struct PlanFromImageView: View {
         let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
         for room in rooms { MaketMeasureLog.set(.photo, for: room.id) }
         store.floorPlans.append(contentsOf: rooms)
+        if let object { PlanImageDraft.clear(object) }
         store.track("plan_from_image")
         Haptics.success()
         if let id = rooms.first?.apartmentID { store.apartmentToOpen = id }

@@ -159,7 +159,7 @@ struct HouseTwinView: View {
     private var longitude: Double { twin.longitude ?? store.userRegion?.longitude ?? 37.62 }
     private var russia: Bool { AppLanguage.isRussian }
     private var parcelPerimeter: Double? {
-        guard let parcel = ParcelStore.load(), !parcel.isEmpty else { return nil }
+        guard let parcel = ParcelStore.load(store.activeProjectID), !parcel.isEmpty else { return nil }
         let pts = GeoMath.local(parcel.outline, origin: parcel.centroid)
         var sum = 0.0
         for i in pts.indices {

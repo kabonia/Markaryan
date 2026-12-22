@@ -47,6 +47,41 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
             return item
         }.sorted { $0.createdAt > $1.createdAt }
     }
+    /// Съёмка без модели: приложение закрылось во время съёмки или сборки, кадры остались.
+    struct Unfinished: Identifiable, Equatable {
+        let id: UUID
+        let area: Bool
+        let heap: Bool
+        let createdAt: Date
+        let shots: Int
+        /// Собрать модель можно от 20 кадров — как «Готово» при съёмке.
+        var enough: Bool { shots >= 20 }
+    }
+    private struct CaptureNote: Codable { var area: Bool; var heap: Bool; var createdAt: Date }
+
+    /// Что снимаем — в начале съёмки: по этой записи незаконченная съёмка показывается в списке.
+    static func noteCapture(_ id: UUID, area: Bool, heap: Bool) {
+        if let data = try? JSONEncoder().encode(CaptureNote(area: area, heap: heap, createdAt: Date())) {
+            try? data.write(to: folder(id).appendingPathComponent("capture.json"), options: .atomic)
+        }
+    }
+
+    static func unfinished() -> [Unfinished] {
+        let fm = FileManager.default
+        let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        return dirs.compactMap { dir -> Unfinished? in
+            guard let id = UUID(uuidString: dir.lastPathComponent),
+                  !fm.fileExists(atPath: dir.appendingPathComponent("meta.json").path) else { return nil }
+            let shots = ((try? fm.contentsOfDirectory(atPath: dir.appendingPathComponent("Images").path)) ?? []).filter { !$0.hasPrefix(".") }.count
+            guard shots > 0 else { return nil }
+            // Съёмки прежних версий — без записи: считаем предметом.
+            let note = (try? Data(contentsOf: dir.appendingPathComponent("capture.json"))).flatMap { try? JSONDecoder().decode(CaptureNote.self, from: $0) }
+            let created = note?.createdAt ?? (try? dir.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+            return Unfinished(id: id, area: note?.area ?? false, heap: note?.heap ?? false, createdAt: created, shots: shots)
+        }.sorted { $0.createdAt > $1.createdAt }
+    }
+    static func deleteUnfinished(_ id: UUID) { try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString)) }
+
     static func item(_ id: String) -> PhotoScanItem? { list().first { $0.id.uuidString == id } }
     static func save(_ item: PhotoScanItem) {
         if let data = try? JSONEncoder().encode(item) { try? data.write(to: folder(item.id).appendingPathComponent("meta.json")) }
@@ -74,6 +109,9 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
 struct PhotoScanHubView: View {
     @EnvironmentObject private var store: AppStore
     @State private var items: [PhotoScanItem] = []
+    @State private var unfinished: [PhotoScanStore.Unfinished] = []
+    @State private var resuming: PhotoScanStore.Unfinished?
+    @State private var deleting: PhotoScanStore.Unfinished?
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
     @State private var lidar = false
@@ -89,6 +127,7 @@ struct PhotoScanHubView: View {
                          hint: items.isEmpty ? "выберите ниже, что снимаете, и обойдите это по кругу" : "откройте модель — меряйте, правьте, выгружайте")
                     .padding(14).softCard(radius: 22)
                 FeatureGuideCard(.photoScan)
+                if !unfinished.isEmpty { unfinishedSection }
                 // Что снимаем: у каждого входа — что это и зачем в жизни.
                 SectionHeader("Что снимаем")
                 if !PhotoScanStore.captureSupported {
@@ -123,7 +162,24 @@ struct PhotoScanHubView: View {
         .screenBackground()
         .navigationTitle("Скан предметов и участка").navigationBarTitleDisplayMode(.inline)
         .featureIntro(.photoScan)
-        .fullScreenCover(item: $capture) { req in
+        .fullScreenCover(item: $resuming, onDismiss: { reload() }) { draft in
+            PhotoCaptureView(resume: draft) { item in
+                reload()
+                openTool = draft.heap ? .volume : .look
+                opened = item
+                store.registerMeaningfulAction()
+            }
+        }
+        .confirmationDialog("Удалить кадры этой съёмки?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) {
+                if let deleting { PhotoScanStore.deleteUnfinished(deleting.id) }
+                deleting = nil
+                withAnimation { reload() }
+            }
+            Button("Отмена", role: .cancel) { deleting = nil }
+        }
+        .fullScreenCover(item: $capture, onDismiss: { reload() }) { req in
             PhotoCaptureView(area: req.area, heap: req.heap) { item in
                 items = PhotoScanStore.list()
                 openTool = req.heap ? .volume : .look
@@ -141,7 +197,43 @@ struct PhotoScanHubView: View {
             }
         }
         .navigationDestination(item: $opened) { item in PhotoModelView(item: item, initialTool: openTool) { items = PhotoScanStore.list() } }
-        .onAppear { items = PhotoScanStore.list() }
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        items = PhotoScanStore.list()
+        unfinished = PhotoScanStore.unfinished()
+    }
+
+    /// Кадры есть, а модели нет: собрать по ним или удалить.
+    private var unfinishedSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Незаконченные съёмки")
+            ForEach(unfinished) { draft in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        GradientIconTile(draft.area ? "map.fill" : (draft.heap ? "mountain.2.fill" : "cube.fill"), palette: .amber, size: 42)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((draft.area ? "Территория" : (draft.heap ? "Куча или яма" : "Предмет")).tr)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(verbatim: draft.createdAt.formatted(date: .abbreviated, time: .shortened) + " · " + String(format: "кадров: %lld".tr, draft.shots))
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Text((draft.enough ? "Съёмка прервалась, кадры сохранились — модель соберётся по ним." 
+                                       : "Кадров мало для модели (нужно от 20) — снимите заново, а эти удалите.").tr)
+                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        if draft.enough, PhotoScanStore.captureSupported {
+                            MaketButton(title: "Собрать модель", icon: "cube", fill: true) { resuming = draft }
+                        }
+                        MaketButton(title: "Удалить", icon: "trash", primary: false) { deleting = draft }
+                    }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+            }
+        }
     }
 
     private var hero: some View {
@@ -339,16 +431,34 @@ struct PhotoScanTile: View {
     /// Новая модель при пересборке — сначала сюда; на место старой — только если собралась.
     private var rebuildOutput: URL { PhotoScanStore.folder(id).appendingPathComponent("model-rebuild.usdz") }
 
-    init(area: Bool) {
+    init(area: Bool, heap: Bool = false) {
         self.area = area
+        self.heap = heap
         self.id = UUID()
         self.existing = nil
+        self.resumed = false
     }
+
+    /// Незаконченная съёмка: модель собирается по оставшимся кадрам; отмена и сбой кадры не стирают.
+    init(resume draft: PhotoScanStore.Unfinished) {
+        self.area = draft.area
+        self.heap = draft.heap
+        self.id = draft.id
+        self.existing = nil
+        self.resumed = true
+    }
+
+    /// Сборка по готовым кадрам, без камеры: пересборка модели или незаконченная съёмка.
+    var fromPhotos: Bool { isRebuild || resumed }
+    private let heap: Bool
+    private let resumed: Bool
 
     init(rebuild item: PhotoScanItem) {
         self.area = item.area
         self.id = item.id
         self.existing = item
+        self.heap = false
+        self.resumed = false
     }
 
     var isRebuild: Bool { existing != nil }
@@ -374,6 +484,7 @@ struct PhotoScanTile: View {
     func start() {
         try? FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        PhotoScanStore.noteCapture(id, area: area, heap: heap)
         let s = ObjectCaptureSession()
         var configuration = ObjectCaptureSession.Configuration()
         configuration.checkpointDirectory = checkpoints
@@ -405,7 +516,9 @@ struct PhotoScanTile: View {
         photogrammetry?.cancel()
         photogrammetry = nil
         // Пересборку остановили — готовая модель и её кадры остаются.
-        if existing != nil { try? FileManager.default.removeItem(at: rebuildOutput) } else { PhotoScanStore.delete(id) }
+        if existing != nil { try? FileManager.default.removeItem(at: rebuildOutput) }
+        else if resumed { try? FileManager.default.removeItem(at: PhotoScanStore.model(id)) }
+        else { PhotoScanStore.delete(id) }
     }
 
     /// Сборка модели прямо на iPhone (облегчённая детализация — так устроен iOS).
@@ -481,8 +594,15 @@ struct PhotoCaptureView: View {
     private let heap: Bool
 
     init(area: Bool, heap: Bool = false, onDone: @escaping (PhotoScanItem) -> Void) {
-        _model = StateObject(wrappedValue: PhotoCaptureModel(area: area))
+        _model = StateObject(wrappedValue: PhotoCaptureModel(area: area, heap: heap))
         self.heap = heap
+        self.onDone = onDone
+    }
+
+    /// Собрать модель по кадрам незаконченной съёмки.
+    init(resume draft: PhotoScanStore.Unfinished, onDone: @escaping (PhotoScanItem) -> Void) {
+        _model = StateObject(wrappedValue: PhotoCaptureModel(resume: draft))
+        self.heap = draft.heap
         self.onDone = onDone
     }
 
@@ -529,7 +649,7 @@ struct PhotoCaptureView: View {
                 CircleGlassButton("xmark", label: "Закрыть", tone: isCapturing ? .dark : .light) {
                     if case .processing = model.phase { confirmClose = true }
                     // Снятые кадры крестик стёр бы без вопроса.
-                    else if !model.isRebuild, model.hasShots { confirmDiscard = true }
+                    else if !model.fromPhotos, model.hasShots { confirmDiscard = true }
                     else { model.cancel(); dismiss() }
                 }
             }
@@ -540,7 +660,7 @@ struct PhotoCaptureView: View {
             Button("Продолжить", role: .cancel) {}
         }
         .confirmationDialog("Остановить сборку модели?", isPresented: $confirmClose, titleVisibility: .visible) {
-            if model.isRebuild {
+            if model.fromPhotos {
                 Button("Остановить", role: .destructive) { model.cancel(); dismiss() }
             } else {
                 Button("Остановить и удалить", role: .destructive) { model.cancel(); dismiss() }
@@ -550,7 +670,7 @@ struct PhotoCaptureView: View {
         .onAppear {
             model.onModel = { item in onDone(item); dismiss() }
             UIApplication.shared.isIdleTimerDisabled = true
-            if model.isRebuild {
+            if model.fromPhotos {
                 if case .capture = model.phase { model.rebuild() }
             } else if model.session == nil, case .capture = model.phase { model.start() }
         }
@@ -668,7 +788,7 @@ struct PhotoCaptureView: View {
                     .padding(.horizontal, 40)
             }
             Button { model.cancel(); dismiss() } label: {
-                SecondaryActionLabel(title: model.isRebuild || !model.canRebuild ? "Закрыть" : "Закрыть и удалить кадры", icon: "xmark")
+                SecondaryActionLabel(title: model.fromPhotos || !model.canRebuild ? "Закрыть" : "Закрыть и удалить кадры", icon: "xmark")
             }
             .buttonStyle(PremiumPressStyle()).padding(.horizontal, 40)
         }
@@ -683,6 +803,10 @@ struct PhotoCaptureView: View {
     let onDone: (PhotoScanItem) -> Void
     init(area: Bool, heap: Bool = false, onDone: @escaping (PhotoScanItem) -> Void) {
         self.area = area
+        self.onDone = onDone
+    }
+    init(resume draft: PhotoScanStore.Unfinished, onDone: @escaping (PhotoScanItem) -> Void) {
+        self.area = draft.area
         self.onDone = onDone
     }
     init(rebuild item: PhotoScanItem, onDone: @escaping (PhotoScanItem) -> Void) {
