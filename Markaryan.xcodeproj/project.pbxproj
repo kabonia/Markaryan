@@ -17,6 +17,8 @@
 		C1B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */; };
 		C171FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift in Sources */ = {isa = PBXBuildFile; fileRef = C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */; };
 		C19793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */; };
+		C1BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */; };
+		C1DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */; };
 		C122561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift in Sources */ = {isa = PBXBuildFile; fileRef = C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */; };
 		C1B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */; };
 		C1511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */; };
@@ -519,6 +521,8 @@
 		C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaketMeasureCore.swift; sourceTree = "<group>"; };
 		C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectMoney.swift; sourceTree = "<group>"; };
 		C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectWorks.swift; sourceTree = "<group>"; };
+		C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectAccess.swift; sourceTree = "<group>"; };
+		C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BarcodeSession.swift; sourceTree = "<group>"; };
 		C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksWaiting.swift; sourceTree = "<group>"; };
 		C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksSync.swift; sourceTree = "<group>"; };
 		C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksPlan.swift; sourceTree = "<group>"; };
@@ -1034,6 +1038,8 @@
 				C2B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift */,
 				C271FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift */,
 				C29793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift */,
+				C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */,
+				C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */,
 				C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */,
 				C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */,
 				C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */,
@@ -1823,6 +1829,8 @@
 				C1B89E5C4745F74595C880D3 /* Markaryan/Core/MaketMeasureCore.swift in Sources */,
 				C171FEB0FF8DB90F35CFDA47 /* Markaryan/Core/ObjectMoney.swift in Sources */,
 				C19793527AD95A8949A84182 /* Markaryan/Core/ObjectWorks.swift in Sources */,
+				C1BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift in Sources */,
+				C1DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift in Sources */,
 				C122561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift in Sources */,
 				C1B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift in Sources */,
 				C1511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift in Sources */,

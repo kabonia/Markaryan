@@ -110,8 +110,7 @@ import UIKit
         for _ in 0..<3 {
             guard let local = store.workspaceSnapshot(id) else { return }
             // Эти правки уже уходят — отдельной отправки для них не нужно.
-            pending?.cancel()
-            pending = nil
+            pending.removeValue(forKey: id)?.cancel()
             let json = try await request("v1/objects/\(code)", method: "PUT", body: ["baseVersion": version(id), "workspace": try payload(local)])
             if json["conflict"] as? Bool == true, let remote = decode(json["workspace"]) {
                 // Пока шёл запрос, здесь могли что-то поправить — сливаем с тем, что есть сейчас, а не с отправленным.
@@ -128,12 +127,13 @@ import UIKit
     // MARK: Само, без кнопки
 
     private static var busy = Set<UUID>()
-    private static var pending: Task<Void, Never>?
+    /// Правки, которые ещё не ушли, — у каждого объекта свои: человек мог поправить один и сразу открыть другой.
+    private static var pending: [UUID: Task<Void, Never>] = [:]
 
-    /// Обменяться правками открытого объекта, если он общий. Без `force` — не чаще раза в минуту. Нет связи — молча:
+    /// Обменяться правками общего объекта (nil — открытого). Без `force` — не чаще раза в минуту. Нет связи — молча:
     /// всё сохранено на iPhone и уйдёт в следующий раз.
-    static func refresh(_ store: AppStore, force: Bool = false) async {
-        guard !ScreenshotMode.active, let id = store.activeProjectID, code(id) != nil, !busy.contains(id) else { return }
+    static func refresh(_ store: AppStore, object: UUID? = nil, force: Bool = false) async {
+        guard !ScreenshotMode.active, let id = object ?? store.activeProjectID, code(id) != nil, !busy.contains(id) else { return }
         if !force, let last = syncedAt(id), Date().timeIntervalSince(last) < 60 { return }
         busy.insert(id)
         defer { busy.remove(id) }
@@ -143,27 +143,32 @@ import UIKit
     /// Здесь что‑то поправили: отправить, когда человек остановится (15 секунд без новых правок).
     static func changed(_ store: AppStore) {
         guard !ScreenshotMode.active, let id = store.activeProjectID, code(id) != nil else { return }
-        pending?.cancel()
-        pending = Task { @MainActor [weak store] in
+        sendLater(id, store)
+    }
+
+    private static func sendLater(_ id: UUID, _ store: AppStore) {
+        pending[id]?.cancel()
+        pending[id] = Task { @MainActor [weak store] in
             try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled, let store else { return }
-            pending = nil
-            await refresh(store, force: true)
+            pending[id] = nil
+            // Обмен ещё идёт и этой правки мог не захватить — отправим следом.
+            if busy.contains(id) { sendLater(id, store) } else { await refresh(store, object: id, force: true) }
         }
     }
 
     /// Уходят из приложения: недосланное — сейчас, пока iOS даёт на это время.
     static func leaving(_ store: AppStore) {
-        guard pending != nil else { return }
-        pending?.cancel()
-        pending = nil
+        let waiting = Array(pending.keys)
+        guard !waiting.isEmpty else { return }
+        for id in waiting { pending.removeValue(forKey: id)?.cancel() }
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask {
             UIApplication.shared.endBackgroundTask(task)
             task = .invalid
         }
         Task { @MainActor in
-            await refresh(store, force: true)
+            for id in waiting { await refresh(store, object: id, force: true) }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
     }

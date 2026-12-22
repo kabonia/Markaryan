@@ -83,20 +83,27 @@ struct StageMark: Codable, Equatable, Identifiable {
 
 /// Что видно по данным объекта.
 struct StageFacts: Equatable {
+    /// Комнаты; дом, снятый снаружи, — тоже обмер.
     var rooms = 0
     /// Комнат с дизайном; или картинка дизайна, сделанная по фото.
     var designs = 0
     /// Сумма сметы или смета, посчитанная по документам.
     var hasEstimate = false
-    /// Позиции закупки.
+    /// Список закупки: всего позиций и куплено (0 — списка нет или он ещё не прочитан).
     var toBuy = 0
     var bought = 0
-    /// Работы графика, а если его нет — задачи.
+    /// Списка закупки нет, но траты есть уже во всех статьях сметы: закупка позади. «Куплено 3 из 8» по статьям не
+    /// пишем — это не покупки.
+    var costsSpent = false
+    /// Работы графика.
     var works = 0
     var worksDone = 0
-    /// Ремонт уже идёт: работа начата, есть отчёт мастера или подпись под актом.
+    /// Задачи: по ним видна доля «Ремонта», пока графика нет. Сам этап они не закрывают: «позвонить мастеру» — не ремонт.
+    var tasks = 0
+    var tasksDone = 0
+    /// Ремонт уже идёт: работа начата, есть отчёт за день или подпись под актом.
     var worksStarted = false
-    /// Приняты все комнаты или объект целиком.
+    /// Хозяин принял все комнаты или объект целиком.
     var accepted = false
     /// Отмеченные вехи старого «Плана стройки».
     var milestones: Set<String> = []
@@ -140,16 +147,17 @@ struct ObjectStagePath: Equatable {
         case .measure: return facts.rooms > 0
         case .design: return facts.designs > 0
         case .estimate: return facts.hasEstimate
-        case .purchase: return facts.toBuy > 0 && facts.bought >= facts.toBuy
+        case .purchase: return facts.toBuy > 0 ? facts.bought >= facts.toBuy : facts.costsSpent
         case .works: return facts.accepted || (facts.works > 0 && facts.worksDone >= facts.works)
         case .acceptance: return facts.accepted
         }
     }
 
     private func isBehind(_ stage: ObjectStage) -> Bool {
-        if mark(stage) != nil || isDoneByFacts(stage) { return true }
+        func passed(_ stage: ObjectStage) -> Bool { mark(stage) != nil || isDoneByFacts(stage) }
+        if passed(stage) || passed(.acceptance) { return true }
         // Ремонт идёт — обмер, дизайн, смету и закупку уже не ждём: раньше такой объект навсегда оставался «на дизайне».
-        return stage.index < ObjectStage.works.index && (facts.worksStarted || mark(.works) != nil || facts.accepted)
+        return stage.index < ObjectStage.works.index && (facts.worksStarted || passed(.works))
     }
 
     /// Первый этап, который ещё не позади; nil — пройдены все.
@@ -173,7 +181,9 @@ struct ObjectStagePath: Equatable {
     var share: Double {
         switch current {
         case .purchase: return facts.toBuy > 0 ? Double(facts.bought) / Double(facts.toBuy) : 0
-        case .works: return facts.works > 0 ? Double(facts.worksDone) / Double(facts.works) : 0
+        case .works:
+            if facts.works > 0 { return Double(facts.worksDone) / Double(facts.works) }
+            return facts.tasks > 0 ? Double(facts.tasksDone) / Double(facts.tasks) : 0
         default: return 0
         }
     }
@@ -216,8 +226,8 @@ extension ObjectWorks {
         }
     }
 
-    /// Работы на объекте уже идут: это видно по графику, отчёту мастера или подписи под актом.
+    /// Работы на объекте уже идут: это видно по графику, отчёту за день или подписи под актом.
     var isUnderway: Bool {
-        schedule.contains { $0.kind == .work && $0.status != .waiting } || reports.contains { !$0.isOwn } || acts.contains(where: \.isSigned)
+        schedule.contains { $0.kind == .work && $0.status != .waiting } || !reports.isEmpty || acts.contains(where: \.isSigned)
     }
 }

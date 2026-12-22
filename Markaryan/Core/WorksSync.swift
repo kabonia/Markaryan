@@ -181,7 +181,8 @@ extension ObjectWorks {
             if let lines = book.acts[index].lines {
                 book.acts[index].lines = lines.map { line in
                     var next = line
-                    next.photo = newPhoto(line.photo)
+                    next.before = newPhoto(line.before)
+                    next.after = newPhoto(line.after)
                     return next
                 }
             }

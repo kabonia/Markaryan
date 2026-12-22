@@ -952,6 +952,8 @@ extension ProjectWorkspace {
                 return clone
             }
             out.works = works?.remapped(room: { room($0) }, photo: { photoIDs[$0] }, plan: { plan($0) })
+            // Дубль проходит этапы заново, как и вехи выше; «дизайн не нужен» остаётся — это про сам объект.
+            if mode == .full { out.works?.stages.removeAll { $0.state == .done } }
             if var book = money {
                 for index in book.receipts.indices { book.receipts[index].photoID = book.receipts[index].photoID.flatMap { photoIDs[$0] } }
                 out.money = book

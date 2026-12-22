@@ -51,10 +51,14 @@ struct ObjectWorks: Codable, Equatable {
 
     func remark(_ id: UUID) -> Remark? { remarks.first { $0.id == id } }
 
-    /// После любой правки (`AppStore.updateWorks`): номер запомнен, а «исправлено» у проверки — то же, что у её
-    /// замечания. Замечание удалили — проверка больше не держит комнату: человек решил, что это не проблема.
+    /// После любой правки (`AppStore.updateWorks`): номер запомнен, подписанный акт застыл, а «исправлено» у проверки —
+    /// то же, что у её замечания. Замечание удалили — проверка больше не держит комнату: человек решил, что это не проблема.
     mutating func tidy() {
         lastNumber = max(lastNumber, remarks.map(\.number).max() ?? 0)
+        // Прошлая версия «Не принято» не писала: её подписанные акты (без `autoWorks`) — принятые.
+        for index in acts.indices where acts[index].isSigned && acts[index].lines == nil {
+            acts[index] = sealed(acts[index], refusable: acts[index].autoWorks != nil)
+        }
         guard checks.contains(where: { $0.remarkID != nil }) else { return }
         let closed = Dictionary(remarks.map { ($0.id, $0.isClosed) }, uniquingKeysWith: { first, _ in first })
         for index in checks.indices {
@@ -65,6 +69,16 @@ struct ObjectWorks: Codable, Equatable {
                 checks[index].remarkID = nil
                 checks[index].fixed = true
             }
+        }
+    }
+}
+
+extension ObjectWorks {
+    /// Название комнаты — рядом с замечанием: переименовали — новое, удалили — остаётся последнее известное.
+    mutating func nameRooms(_ names: [UUID: String]) {
+        for index in remarks.indices {
+            guard let id = remarks[index].roomID, let name = names[id], remarks[index].room != name else { continue }
+            remarks[index].room = name
         }
     }
 }
@@ -350,6 +364,9 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     var autoExecutor: String?
     /// Замечания на день подписи: подписанный акт не меняется, даже если замечание потом закрыли или удалили.
     var lines: [ActLine]?
+    /// Подписали «Не принято»: в день подписи оставалось неисправленное замечание «Не принимать». Комната после такого
+    /// акта не принята — исправят, и нужен новый.
+    var refused = false
     /// Подписи — PNG штриха пальцем.
     var ownerSignature: Data?
     var ownerSignedAt: Date?
@@ -377,6 +394,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
         autoWorks = (try? c.decodeIfPresent(String.self, forKey: .autoWorks)) ?? nil
         autoExecutor = (try? c.decodeIfPresent(String.self, forKey: .autoExecutor)) ?? nil
         lines = (try? c.decodeIfPresent([ActLine].self, forKey: .lines)) ?? nil
+        refused = (try? c.decodeIfPresent(Bool.self, forKey: .refused)) ?? false
         ownerSignature = try? c.decodeIfPresent(Data.self, forKey: .ownerSignature)
         ownerSignedAt = try? c.decodeIfPresent(Date.self, forKey: .ownerSignedAt)
         executorSignature = try? c.decodeIfPresent(Data.self, forKey: .executorSignature)
@@ -385,13 +403,15 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, roomID, room, date, works, executor, executorID, checked, passed, remarkIDs, verdict
-        case autoVerdict, autoWorks, autoExecutor, lines
+        case autoVerdict, autoWorks, autoExecutor, lines, refused
         case ownerSignature, ownerSignedAt, executorSignature, executorSignedAt
     }
 
     var signedByBoth: Bool { ownerSignature != nil && executorSignature != nil }
     /// Есть хотя бы одна подпись: содержимое больше не меняется.
     var isSigned: Bool { ownerSignature != nil || executorSignature != nil }
+    /// Хозяин принял работу. Подпись мастера может прийти позже — о ней напомнит «Ждёт вас».
+    var acceptsRoom: Bool { ownerSignature != nil && !refused }
 
     /// День подписания: у акта с двумя подписями — день второй; nil — не подписан, даты у акта ещё нет.
     var signedAt: Date? {
@@ -405,20 +425,34 @@ struct ActLine: Codable, Equatable {
     var remarkID: UUID?
     var number: Int
     var title: String
+    var room: String = ""
     var place: String = ""
     var due: Date?
     /// К дню подписи замечание было закрыто.
     var closed: Bool = false
-    var photo: UUID?
+    /// Фото «было» и «стало».
+    var before: UUID?
+    var after: UUID?
 
     init(_ remark: Remark) {
         remarkID = remark.id
         number = remark.number
         title = remark.title
+        room = remark.room
         place = remark.place
         due = remark.due
         closed = remark.isClosed
-        photo = remark.afterPhoto ?? remark.beforePhoto
+        before = remark.beforePhoto
+        after = remark.afterPhoto
+    }
+
+    var photo: UUID? { after ?? before }
+
+    /// Под названием замечания: «Кухня, пол у окна · исправить до 25 дек». Комната — только в акте на весь объект.
+    func caption(whole: Bool, day: (Date) -> String = RoomAcceptance.day) -> String {
+        let spot = [whole ? room : "", place].filter { !$0.isEmpty }.joined(separator: ", ")
+        let when = closed ? "исправлено".tr : due.map { String(format: "исправить до %@".tr, day($0)) } ?? ""
+        return [spot, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     init(from decoder: Decoder) throws {
@@ -426,13 +460,15 @@ struct ActLine: Codable, Equatable {
         remarkID = (try? c.decodeIfPresent(UUID.self, forKey: .remarkID)) ?? nil
         number = (try? c.decode(Int.self, forKey: .number)) ?? 0
         title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        room = (try? c.decodeIfPresent(String.self, forKey: .room)) ?? ""
         place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? ""
         due = (try? c.decodeIfPresent(Date.self, forKey: .due)) ?? nil
         closed = (try? c.decodeIfPresent(Bool.self, forKey: .closed)) ?? false
-        photo = (try? c.decodeIfPresent(UUID.self, forKey: .photo)) ?? nil
+        before = (try? c.decodeIfPresent(UUID.self, forKey: .before)) ?? nil
+        after = (try? c.decodeIfPresent(UUID.self, forKey: .after)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case remarkID, number, title, place, due, closed, photo }
+    private enum CodingKeys: String, CodingKey { case remarkID, number, title, room, place, due, closed, before, after }
 }
 
 /// Скан комнаты после ремонта: строка «Скан после ремонта, 17 дек» внутри комнаты. Планом объекта не считается —

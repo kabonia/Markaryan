@@ -41,6 +41,12 @@ extension AppStore {
         floorPlans.sorted { $0.createdAt < $1.createdAt }.map { acceptancePlace($0.id) } + [acceptancePlace(nil)]
     }
 
+    /// Какую комнату открыть с плитки «Приёмка»: первую ещё не принятую.
+    var acceptanceToOpen: AcceptancePlace {
+        let places = acceptancePlaces
+        return places.first { roomAcceptance($0.roomID).state != .accepted } ?? places.first ?? acceptancePlace(nil)
+    }
+
     /// Состояние приёмки комнаты: чек‑лист, замечания, акт (`renewed` — начали новый акт после подписанного).
     func roomAcceptance(_ roomID: UUID?, renewed: Bool = false) -> RoomAcceptance { objectWorks.acceptance(of: acceptancePlace(roomID), renewed: renewed) }
 
@@ -55,7 +61,7 @@ extension AppStore {
     /// Кому поручить замечание в этой комнате: кто делал там работу по графику, а если мастер в команде один — он.
     /// Нескольких не угадываем: чужое имя в акте хуже пустого места.
     func worker(at place: AcceptancePlace) -> RemarkWorker? {
-        if let known = objectWorks.worker(at: place.name) { return known }
+        if let known = objectWorks.worker(at: place.name, rooms: Array(roomNames.values)) { return known }
         return masters.count == 1 ? masters.first.map { RemarkWorker(id: $0.id, name: $0.name) } : nil
     }
 
@@ -98,6 +104,30 @@ extension AppStore {
         return remark
     }
 
+    /// Снять ошибочную отметку «В порядке».
+    func uncheckPoint(_ point: AcceptancePoint, in place: AcceptancePlace) { updateWorks { $0.uncheck(point, in: place) } }
+
+    /// Скан готовой комнаты сравнили с планом: что не по плану — одним замечанием с картой отклонений (`photo`).
+    @discardableResult
+    func addPlanCheck(_ differences: [String], compared: Int, photo: UIImage?, in place: AcceptancePlace) -> Remark? {
+        let photoID = keepCheckPhoto(photo, place: place), worker = self.worker(at: place)
+        var remark: Remark?
+        updateWorks { book in
+            remark = book.recordPlan(differences, compared: compared, in: place, photo: photoID, worker: worker)
+            if let index = book.scans.firstIndex(where: { $0.roomID == place.roomID }) { book.scans[index].issues = differences.count }
+        }
+        return remark
+    }
+
+    /// Удалить проверку; возвращает, что вернёт «Отменить» (`restoreCheck`).
+    func removeCheck(_ id: UUID) -> RemovedCheck? {
+        var removed: RemovedCheck?
+        updateWorks { removed = $0.removeCheck(id) }
+        return removed
+    }
+
+    func restoreCheck(_ removed: RemovedCheck) { updateWorks { $0.restore(removed) } }
+
     /// «Осмотрел сам, замечаний нет».
     func lookedAround(_ place: AcceptancePlace) { updateWorks { $0.record(.looked(room: place.name), in: place) } }
 
@@ -106,6 +136,20 @@ extension AppStore {
     }
 
     // MARK: Замечания
+
+    /// Заготовка для формы: комната, мастер, который там работал, и срок через три дня. `point` — пункт чек‑листа, где
+    /// нажали «Есть проблема».
+    func remarkDraft(in place: AcceptancePlace? = nil, point: AcceptancePoint? = nil) -> RemarkDraft {
+        var draft = point.map { RemarkDraft(check: .pointCheck($0, room: place?.name ?? "", ok: false)) } ?? RemarkDraft()
+        draft.roomID = place?.roomID
+        draft.room = place?.roomID == nil ? "" : place?.name ?? ""
+        if let worker = place.flatMap({ self.worker(at: $0) }) {
+            draft.assigneeID = worker.id
+            draft.assignee = worker.name
+        }
+        draft.due = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: Date()))
+        return draft
+    }
 
     /// Новое замечание. Мастеру оно ещё не ушло: «у мастера» — после `remarksSent`.
     @discardableResult
@@ -156,7 +200,7 @@ extension AppStore {
         let book = objectWorks
         var works: [String]
         if let id = place.roomID {
-            works = book.works(at: place.name).map(\.title) + MaketRoomInfo.tasks(of: id, plans: floorPlans, tasks: projectTasks).map(\.title)
+            works = book.works(at: place.name, rooms: Array(roomNames.values)).map(\.title) + MaketRoomInfo.tasks(of: id, plans: floorPlans, tasks: projectTasks).map(\.title)
         } else {
             works = book.schedule.filter { $0.kind == .work }.sorted { $0.start < $1.start }.map(\.title)
         }
@@ -203,25 +247,43 @@ extension AppStore {
 
     // MARK: Этапы
 
-    /// Путь объекта из шести этапов: что видно по данным и что отметил человек.
-    var stagePath: ObjectStagePath {
-        let book = objectWorks
-        let done = ProjectPath.done(store: self, links: ObjectLinks.shared, smeta: DocEstimateCenter.shared)
-        let included = budgetItems.filter(\.included)
-        let toBuy = included.filter { $0.planned > 0 }
+    /// Путь открытого объекта из шести этапов: что видно по его данным и что отметил человек.
+    var stagePath: ObjectStagePath { activeWorkspace.map { stagePath(of: $0) } ?? ObjectStagePath(facts: StageFacts()) }
+
+    /// Путь любого объекта — для списка «Мои объекты». Только данные самого объекта: смета или расчёт другого объекта
+    /// этап этому не закрывают (раньше закрывал любой расчёт в приложении). `purchase` — сколько куплено по списку
+    /// покупок (`ShoppingListStore().progress`, читать в фоне); nil — списка нет, закупка по нему не идёт.
+    func stagePath(of workspace: ProjectWorkspace, purchase: (bought: Int, total: Int)? = nil) -> ObjectStagePath {
+        func has(_ kind: ObjectLinks.Kind) -> Bool { !ObjectLinks.shared.items(in: workspace.id, kind: kind).isEmpty }
+        let book = workspace.works ?? ObjectWorks()
         let works = book.schedule.filter { $0.kind == .work }
         var facts = StageFacts()
-        facts.rooms = floorPlans.isEmpty && done.contains(.measure) ? 1 : floorPlans.count
-        facts.designs = max(floorPlans.filter { !$0.proposals.isEmpty }.count, done.contains(.design) ? 1 : 0)
-        facts.hasEstimate = included.contains { $0.planned > 0 } || done.contains(.smeta)
-        facts.toBuy = toBuy.count
-        facts.bought = toBuy.filter { $0.actual > 0 }.count
-        facts.works = works.isEmpty ? projectTasks.count : works.count
-        facts.worksDone = works.isEmpty ? projectTasks.filter { $0.status == .done }.count : works.filter { $0.status == .done }.count
+        facts.rooms = max(workspace.floorPlans.count, has(.houseScan) ? 1 : 0)
+        facts.designs = max(workspace.floorPlans.filter { !$0.proposals.isEmpty }.count, has(.picture) ? 1 : 0)
+        let costs = workspace.budgetItems.filter { $0.included && $0.planned > 0 }
+        // Сметы, сделанные до привязки к объектам: объект один — значит, они его.
+        let loose = objects.count == 1 && objects.first?.id == workspace.id
+            && DocEstimateCenter.shared.saved.contains { ObjectLinks.shared.object(of: .docEstimate, id: $0.id) == nil }
+        facts.hasEstimate = !costs.isEmpty || has(.docEstimate) || loose
+        facts.toBuy = purchase?.total ?? 0
+        facts.bought = purchase?.bought ?? 0
+        facts.costsSpent = !costs.isEmpty && costs.allSatisfy { $0.actual > 0 }
+        facts.works = works.count
+        facts.worksDone = works.filter { $0.status == .done }.count
+        facts.tasks = workspace.tasks.count
+        facts.tasksDone = workspace.tasks.filter { $0.status == .done }.count
         facts.worksStarted = book.isUnderway
-        facts.accepted = book.allAccepted(rooms: floorPlans.map(\.id))
-        facts.milestones = Set(milestones.filter(\.completed).map(\.id))
+        facts.accepted = book.allAccepted(rooms: workspace.floorPlans.map(\.id))
+        facts.milestones = Set(workspace.milestones.filter(\.completed).map(\.id))
         return ObjectStagePath(facts: facts, marks: book.stages)
+    }
+
+    /// До какого дня гарантия мастера — строка паспорта «Гарантия до 17 дек. 2028»: срок из выбранного предложения, счёт
+    /// с приёмки объекта. nil — объект не принят или срока никто не называл: тогда строки нет.
+    var warrantyUntil: Date? {
+        guard let accepted = objectWorks.acceptedAt(rooms: floorPlans.map(\.id)),
+              let months = TenderCenter.shared.warrantyMonths(for: inObject ? activeProjectID : nil) else { return nil }
+        return Calendar.current.date(byAdding: .month, value: months, to: accepted)
     }
 
     /// «Уже сделано», «Не нужно» или nil — вернуть. Возвращают и старую веху «Плана стройки»: иначе этап остался бы пройденным.
@@ -268,6 +330,37 @@ extension AppStore {
         return count
     }
 
+    /// Метка дня в полосе недели.
+    func dayMark(_ day: Date) -> DayMark? {
+        objectWorks.mark(on: day, payments: paymentStages.filter { paymentPaid($0) == nil }.compactMap(\.due),
+                         tasks: projectTasks.filter { $0.status != .done }.compactMap(\.dueDate))
+    }
+
+    /// Задачи объекта по срокам — для экрана «Задачи».
+    func taskGroups(now: Date = Date()) -> [(group: TaskGroup, items: [ProjectTask])] {
+        TaskGroup.split(projectTasks, due: \.dueDate, done: { $0.status == .done }, now: now)
+    }
+
+    // MARK: Ссылка мастеру
+
+    /// График и замечания для ссылки подрядчику и мастеру (ContractorKit): без цен.
+    var kitWorks: [ContractorKit.Assigned] {
+        objectWorks.schedule.sorted { $0.start < $1.start }.map { item in
+            let dates = WorksWaiting.day(item.start) + (Calendar.current.isDate(item.start, inSameDayAs: item.end) ? "" : "–" + WorksWaiting.day(item.end))
+            return ContractorKit.Assigned(text: item.titleWithPlace + ", " + dates, assignee: item.assignee)
+        }
+    }
+
+    var kitRemarks: [ContractorKit.Assigned] {
+        objectWorks.remarks.filter { !$0.isClosed }.sorted { $0.number < $1.number }
+            .map { ContractorKit.Assigned(text: RemarkMessage.line($0, room: roomName(of: $0)), assignee: $0.assignee) }
+    }
+
+    /// Кому можно дать ссылку «только своё»: у кого в объекте есть задача, работа или замечание, и мастера команды.
+    var kitRecipients: [String] {
+        ContractorKit.recipients(projectTasks.map(\.assignee) + objectWorks.schedule.map(\.assignee) + objectWorks.remarks.map(\.assignee) + masters.map(\.name))
+    }
+
     // MARK: Отчёты
 
     /// Подпись под своим отчётом: имя, а не «Вы», — в общем объекте его прочитает и второй человек.
@@ -279,7 +372,8 @@ extension AppStore {
     // MARK: Ждёт вас
 
     /// Что ждёт человека в открытом объекте — одна функция для «Работ» и для «Дальше» на «Доме» (`isPressing`).
-    func waiting(now: Date = Date()) -> [WaitingItem] {
+    /// `purchase` — напоминание о закупке: список лежит файлом, его читают в фоне.
+    func waiting(now: Date = Date(), purchase: WaitingSource.Purchase? = nil) -> [WaitingItem] {
         var source = WaitingSource()
         source.works = objectWorks
         source.rooms = roomNames
@@ -291,6 +385,7 @@ extension AppStore {
         }
         source.jobs = waitingJobs
         source.offers = TenderCenter.shared.offers(for: inObject ? activeProjectID : nil)
+        source.purchase = purchase
         return WorksWaiting.items(source, now: now)
     }
 

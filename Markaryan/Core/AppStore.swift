@@ -1111,6 +1111,7 @@ extension SmetaProBackup {
         guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
         var book = projectWorkspaces[index].works ?? ObjectWorks()
         change(&book)
+        book.nameRooms(roomNames)
         book.tidy()
         let next: ObjectWorks? = book.isEmpty ? nil : book
         guard projectWorkspaces[index].works != next else { return }
@@ -1817,6 +1818,8 @@ extension SmetaProBackup {
     /// Оплаченное — в «Оплаченные» (DataDeletionCenter.purge(plan:)).
     func deletePlan(_ plan: FloorPlan) {
         DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
+        // Название комнаты остаётся у её замечаний, даже когда самой комнаты уже нет.
+        updateWorks { _ in }
         floorPlans.removeAll { $0.id == plan.id }
         // Сканы этой комнаты после ремонта — вместе с ней; замечания и акты остаются: это история работ.
         let scans = objectWorks.scans.filter { $0.roomID == plan.id }

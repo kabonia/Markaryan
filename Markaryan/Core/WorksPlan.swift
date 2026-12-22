@@ -126,21 +126,105 @@ extension ObjectWorks {
     var hasOwnSchedule: Bool { schedule.contains { $0.kind == .work } }
 
     /// Кто делает работы в этой комнате — для акта и нового замечания: по последней работе графика этого места.
-    func worker(at place: String) -> RemarkWorker? {
-        let own = schedule.filter { $0.kind == .work && !$0.assignee.isEmpty && Self.samePlace($0.place, place) }
+    func worker(at place: String, rooms: [String] = []) -> RemarkWorker? {
+        let own = schedule.filter { $0.kind == .work && !$0.assignee.isEmpty && Self.samePlace($0.place, place, rooms: rooms) }
         return own.max { ($0.end, $0.start) < ($1.end, $1.start) }.map { RemarkWorker(id: $0.assigneeID, name: $0.assignee) }
     }
 
-    /// Работы графика в этой комнате.
-    func works(at place: String) -> [WorkItem] {
-        schedule.filter { $0.kind == .work && Self.samePlace($0.place, place) }.sorted { $0.start < $1.start }
+    /// Работы графика в этой комнате; `rooms` — названия всех комнат объекта.
+    func works(at place: String, rooms: [String] = []) -> [WorkItem] {
+        schedule.filter { $0.kind == .work && Self.samePlace($0.place, place, rooms: rooms) }.sorted { $0.start < $1.start }
     }
 
-    /// «санузел» и «Санузел 1», «кухня» и «Кухня‑столовая» — одно место: место работы человек пишет словами.
-    static func samePlace(_ a: String, _ b: String) -> Bool {
-        let x = a.lowercased().trimmingCharacters(in: .whitespacesAndNewlines), y = b.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    /// «санузел» и «Санузел 1», «кухня» и «Кухня‑столовая» — одно место: место работы человек пишет словами. Но если
+    /// написано точное имя другой комнаты из `rooms`, это она: «Комната 2» — не «Комната».
+    static func samePlace(_ written: String, _ room: String, rooms: [String] = []) -> Bool {
+        func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let x = plain(written), y = plain(room)
         guard !x.isEmpty, !y.isEmpty else { return false }
-        return x == y || x.contains(y) || y.contains(x)
+        if x == y { return true }
+        return !rooms.contains { plain($0) == x } && (x.contains(y) || y.contains(x))
+    }
+}
+
+// MARK: Неделя и задачи
+
+/// Метка дня в полосе недели — одна, самая важная. Черновик акта меткой не считается: раньше он появлялся сам, стоило
+/// открыть комнату.
+enum DayMark: String, CaseIterable {
+    case acceptance, payment, remark, event, task
+
+    var symbol: String {
+        switch self {
+        case .acceptance: return "checkmark.shield"
+        case .payment: return "banknote"
+        case .remark: return "exclamationmark.circle"
+        case .event: return "shippingbox"
+        case .task: return "checklist"
+        }
+    }
+
+    /// Русский ключ — для VoiceOver.
+    var title: String {
+        switch self {
+        case .acceptance: return "приёмка"
+        case .payment: return "платёж"
+        case .remark: return "срок замечания"
+        case .event: return "событие"
+        case .task: return "задача"
+        }
+    }
+}
+
+extension ObjectWorks {
+    /// `payments` и `tasks` — сроки неоплаченных платежей и открытых задач.
+    func mark(on day: Date, payments: [Date] = [], tasks: [Date] = [], calendar: Calendar = .current) -> DayMark? {
+        func here(_ date: Date?) -> Bool { date.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
+        let events = events(on: day, calendar: calendar)
+        if events.contains(where: { WorksWaiting.isAcceptance($0.title) }) || acts.contains(where: { here($0.signedAt) }) { return .acceptance }
+        if payments.contains(where: here) { return .payment }
+        if remarks.contains(where: { !$0.isClosed && here($0.due) }) { return .remark }
+        if !events.isEmpty { return .event }
+        return tasks.contains(where: here) ? .task : nil
+    }
+}
+
+/// Задачи по срокам: просроченные → на сегодня → дальше → готовые.
+enum TaskGroup: String, CaseIterable, Identifiable {
+    case overdue, today, later, done
+
+    var id: String { rawValue }
+
+    /// Русский ключ.
+    var title: String {
+        switch self {
+        case .overdue: return "Просрочено"
+        case .today: return "На сегодня"
+        case .later: return "Дальше"
+        case .done: return "Готово"
+        }
+    }
+
+    static func of(due: Date?, done: Bool, now: Date = Date(), calendar: Calendar = .current) -> TaskGroup {
+        if done { return .done }
+        guard let due else { return .later }
+        let day = calendar.startOfDay(for: due), today = calendar.startOfDay(for: now)
+        return day < today ? .overdue : (day == today ? .today : .later)
+    }
+
+    /// Группы с задачами по порядку; внутри — ранний срок первым, без срока — последними, готовые — как лежали.
+    static func split<T>(_ list: [T], due: (T) -> Date?, done: (T) -> Bool, now: Date = Date(), calendar: Calendar = .current) -> [(group: TaskGroup, items: [T])] {
+        allCases.compactMap { group in
+            var items = list.filter { of(due: due($0), done: done($0), now: now, calendar: calendar) == group }
+            guard !items.isEmpty else { return nil }
+            if group != .done {
+                items = items.enumerated().sorted { a, b in
+                    let x = due(a.element) ?? .distantFuture, y = due(b.element) ?? .distantFuture
+                    return x == y ? a.offset < b.offset : x < y
+                }.map(\.element)
+            }
+            return (group, items)
+        }
     }
 }
 

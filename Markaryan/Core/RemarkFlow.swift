@@ -148,6 +148,16 @@ extension Remark {
         log.append(RemarkEvent(.accepted, date: date))
     }
 
+    /// Закрыли по ошибке («Отменить»): замечание там же, где было, а не «вернули мастеру».
+    mutating func undoAccept() {
+        guard isClosed else { return }
+        if log.last?.kind == .accepted { log.removeLast() }
+        closedAt = nil
+        if fixedAt != nil { status = .fixed }
+        else if let returnedAt, returnedAt >= sentAt ?? .distantPast { status = .returned }
+        else { status = log.contains { $0.kind == .returned } ? .returned : (sentAt == nil ? .open : .sent) }
+    }
+
     /// Вернуть мастеру или, если уже закрыто, снова в работу. Фото прошлой попытки уходит в историю, а не пропадает.
     mutating func giveBack(note: String = "", photo: UUID? = nil, at date: Date = Date()) {
         if let afterPhoto, !log.contains(where: { $0.photo == afterPhoto }) {

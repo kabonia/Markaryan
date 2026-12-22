@@ -200,6 +200,11 @@ struct TenderLineDraft {
         }
     }
 
+    /// Гарантия мастера, которого выбрали для этого объекта, в месяцах; nil — не выбирали или гарантию он не назвал.
+    func warrantyMonths(for object: UUID?) -> Int? {
+        tenders.filter { self.object(of: $0) == object }.compactMap { $0.winnerBid?.warrantyMonths }.filter { $0 > 0 }.max()
+    }
+
     /// Человек открыл цены мастеров: в «Ждёт вас» они уходят вниз, пока не придут новые.
     func markSeen(_ tender: Tender) {
         guard UserDefaults.standard.integer(forKey: "tenderSeen.\(tender.id)") != tender.bids.count else { return }

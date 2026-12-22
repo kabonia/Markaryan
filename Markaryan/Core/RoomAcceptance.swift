@@ -168,11 +168,11 @@ extension AcceptanceCheck {
         return nil
     }
 
-    /// «Отклонение 3,5 мм · допуск 2 мм» в мм или дюймах — как выбрано в «м / ft».
+    /// «Отклонение 3,5 мм, по норме до 2 мм» в мм или дюймах — как выбрано в «м / ft».
     var measureText: String? {
         guard let deviationMm, let toleranceMm else { return nil }
         let per = measureKind?.perMeter ?? false
-        return String(format: "Отклонение %@ · допуск %@".tr, AcceptanceUnits.text(deviationMm, perMeter: per), AcceptanceUnits.text(toleranceMm, perMeter: per))
+        return String(format: "Отклонение %@, по норме до %@".tr, AcceptanceUnits.text(deviationMm, perMeter: per), AcceptanceUnits.text(toleranceMm, perMeter: per))
     }
 
     /// Замер в акт: вид проверки, комната, отклонение против допуска.
@@ -309,6 +309,57 @@ struct RoomAcceptance: Equatable {
         return "Принято без замечаний".tr
     }
 
+    /// Где место на пути приёмки — одной строкой: список комнат, страница комнаты, карточка «2. Подпишите акт».
+    func line(day: (Date) -> String = RoomAcceptance.day) -> String {
+        switch state {
+        case .notChecked: return "ещё не проверяли".tr
+        case .remarks:
+            if !toCheck.isEmpty { return String(format: "исправлено, проверьте: %lld".tr, toCheck.count) }
+            return String(format: "замечаний: %lld".tr, unresolved.count + problems.count)
+        case .clean: return "замечаний нет — можно подписать".tr
+        case .waitsExecutor: return "ждём подпись мастера".tr
+        case .waitsOwner: return "ждёт вашей подписи".tr
+        case .accepted: return act?.signedAt.map { String(format: "принято %@".tr, day($0)) } ?? "принято".tr
+        }
+    }
+
+    /// Что сейчас главное — жёлтая кнопка внизу приёмки.
+    enum Action: Equatable {
+        case check
+        /// Мастер исправил — проверить.
+        case verify(Int)
+        case sendRemarks(Int)
+        case sign
+        /// Хозяин подписал — дать телефон мастеру.
+        case askSign
+        case sendAct
+
+        /// Уже переведено.
+        var title: String {
+            switch self {
+            case .check: return "Проверить по списку".tr
+            case .verify(let count): return String(format: "Проверить исправленное: %lld".tr, count)
+            case .sendRemarks(let count): return String(format: "Отправить мастеру: %lld".tr, count)
+            case .sign: return "Подписать акт".tr
+            case .askSign: return "Дать подписать мастеру".tr
+            case .sendAct: return "Отправить акт".tr
+            }
+        }
+    }
+
+    var action: Action {
+        switch state {
+        case .notChecked: return .check
+        case .remarks:
+            if !toCheck.isEmpty { return .verify(toCheck.count) }
+            let unsent = open.filter(\.needsSending).count
+            return unsent > 0 ? .sendRemarks(unsent) : .sign
+        case .clean, .waitsOwner: return .sign
+        case .waitsExecutor: return .askSign
+        case .accepted: return .sendAct
+        }
+    }
+
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
 }
 
@@ -330,16 +381,27 @@ extension ObjectWorks {
         acts.filter { $0.roomID == place.roomID }.sorted { ($0.signedAt ?? $0.date) > ($1.signedAt ?? $1.date) }
     }
 
+    /// С актом закончили: подписали оба или то, из‑за чего не приняли, уже исправлено — тогда нужен новый акт.
+    func isSettled(_ act: RoomAcceptanceAct) -> Bool {
+        if act.signedByBoth { return true }
+        guard act.refused else { return false }
+        let ids = Set(act.remarkIDs)
+        return !remarks.contains { ids.contains($0.id) && $0.severity == .reject && !$0.isClosed }
+    }
+
     /// Акт, с которым сейчас работают: ещё не подписанный обоими, а если такого нет — последний подписанный.
     /// Черновик, в котором человек ничего не сделал, актом не считаем.
     func currentAct(of place: AcceptancePlace) -> RoomAcceptanceAct? {
         let list = acts(of: place).filter { !$0.isDraft }
-        return list.first { !$0.signedByBoth } ?? list.first
+        if let active = list.first(where: { !isSettled($0) }) { return active }
+        // Последний акт — «Не принято»: он остаётся в списке актов, а приёмка комнаты продолжается.
+        return list.first.flatMap { $0.refused ? nil : $0 }
     }
 
     /// Когда закончилась прошлая приёмка места (две подписи под прежним актом): новые проверки считаем с этого дня.
+    /// «Не принято» приёмку не заканчивает — проверки до него остаются в счёте.
     func acceptedBefore(_ place: AcceptancePlace, except act: UUID?) -> Date? {
-        acts(of: place).filter { $0.signedByBoth && $0.id != act }.compactMap(\.signedAt).max()
+        acts(of: place).filter { $0.signedByBoth && !$0.refused && $0.id != act }.compactMap(\.signedAt).max()
     }
 
     /// Состояние приёмки места. `renewed` — человек начал новый акт после подписанного: прежние проверки не в счёт.
@@ -383,12 +445,19 @@ extension ObjectWorks {
                               problems: checks.filter { $0.isOpen && $0.remarkID == nil }.map { RemarkDraft(check: $0).title }, act: act)
     }
 
-    /// Все комнаты приняты (две подписи под актом каждой) или подписан один акт на объект целиком — этап «Приёмка» пройден.
+    /// Хозяин принял каждую комнату или весь объект одним актом — этап «Приёмка» пройден.
     func allAccepted(rooms: [UUID]) -> Bool {
-        if acts.contains(where: { $0.roomID == nil && $0.signedByBoth }) { return true }
+        if acts.contains(where: { $0.roomID == nil && $0.acceptsRoom }) { return true }
         guard !rooms.isEmpty else { return false }
-        let accepted = Set(acts.filter(\.signedByBoth).compactMap(\.roomID))
+        let accepted = Set(acts.filter(\.acceptsRoom).compactMap(\.roomID))
         return rooms.allSatisfy(accepted.contains)
+    }
+
+    /// Когда приняли объект: день, когда хозяин подписал акт на всё или последнюю комнату. С него идёт гарантия.
+    func acceptedAt(rooms: [UUID]) -> Date? {
+        func first(_ room: UUID?) -> Date? { acts.filter { $0.roomID == room && $0.acceptsRoom }.compactMap { $0.ownerSignedAt ?? $0.signedAt }.min() }
+        if let whole = first(nil) { return whole }
+        return allAccepted(rooms: rooms) ? rooms.compactMap(first).max() : nil
     }
 }
 
@@ -422,7 +491,7 @@ extension ObjectWorks {
                     if check.remarkID == nil { check.remarkID = id }
                 }
                 checks.removeAll { check in old.contains { $0.id == check.id } }
-            } else if let same = sameProblem(old, draft: draft), let at = remarks.firstIndex(where: { $0.id == same.remarkID }) {
+            } else if let same = sameProblem(old, draft: check.kind == .plan ? nil : draft), let at = remarks.firstIndex(where: { $0.id == same.remarkID }) {
                 // Та же проблема, что уже записана: второе замечание не заводим; закрытое возвращаем в работу.
                 if remarks[at].isClosed { remarks[at].giveBack(note: draft?.detail ?? "", photo: photo, at: check.date) }
                 checks.removeAll { $0.id == same.id }
@@ -461,6 +530,17 @@ extension ObjectWorks {
         }
     }
 
+    /// Снять ошибочную отметку «В порядке». Замечание, которое она закрыла, снова там, где было.
+    mutating func uncheck(_ point: AcceptancePoint, in place: AcceptancePlace) {
+        let since = acceptedBefore(place, except: nil) ?? .distantPast
+        let marked = checks.filter { $0.ok && $0.point == point.id && $0.roomID == place.roomID && $0.date > since }
+        for id in marked.compactMap(\.remarkID) {
+            guard let at = remarks.firstIndex(where: { $0.id == id }) else { continue }
+            remarks[at].undoAccept()
+        }
+        checks.removeAll { check in marked.contains { $0.id == check.id } }
+    }
+
     /// Ответ поиска дефектов: каждый дефект — проверка и замечание с этим фото; дефектов нет — проверка «в порядке».
     @discardableResult
     mutating func record(_ reading: DefectReading, in place: AcceptancePlace, photo: UUID?, worker: RemarkWorker? = nil, due: Date? = nil,
@@ -490,6 +570,32 @@ extension ObjectWorks {
         return added
     }
 
+    /// Сравнение скана готовой комнаты с планом — одна проверка приёмки. Что не по плану — одно замечание со списком, а не
+    /// десять отдельных: стены и проёмы мастер правит вместе. Новый скан заменяет прежний: сошлось — замечание закрыто.
+    @discardableResult
+    mutating func recordPlan(_ differences: [String], compared: Int, in place: AcceptancePlace, photo: UUID? = nil, worker: RemarkWorker? = nil,
+                             date: Date = Date()) -> Remark? {
+        var check = AcceptanceCheck(kind: .plan, room: place.name, title: differences.isEmpty ? "Размеры по плану" : "Размеры не по плану",
+                                    detail: String(format: "Сравнили размеров: %lld".tr, compared), norm: "", ok: differences.isEmpty)
+        check.date = date
+        check.point = "plan"
+        guard !differences.isEmpty else {
+            record(check, in: place, photo: photo)
+            return nil
+        }
+        var draft = RemarkDraft(title: "Размеры не по плану".tr)
+        draft.detail = differences.joined(separator: "\n")
+        guard let remark = record(check, in: place, photo: photo, draft: draft, worker: worker) else { return nil }
+        if remark.detail != draft.detail {
+            change(remark.id) { next in
+                next.detail = draft.detail
+                if let photo { next.beforePhoto = photo }
+                if next.sentAt != nil { next.editedAt = date }
+            }
+        }
+        return self.remark(remark.id)
+    }
+
     /// «Исправлено» / «Не исправлено» у проверки — вместе с её замечанием.
     mutating func setFixed(check id: UUID, _ fixed: Bool, at date: Date = Date()) {
         guard let index = checks.firstIndex(where: { $0.id == id }) else { return }
@@ -500,13 +606,40 @@ extension ObjectWorks {
     }
 
     /// Убрать проверку. Замечание, которое ещё никому не отправляли, уходит вместе с ней; отправленное остаётся:
-    /// мастер его уже видел.
-    mutating func removeCheck(_ id: UUID) {
-        guard let index = checks.firstIndex(where: { $0.id == id }) else { return }
-        let check = checks.remove(at: index)
-        guard let remarkID = check.remarkID, let at = remarks.firstIndex(where: { $0.id == remarkID }) else { return }
-        if remarks[at].status == .open, remarks[at].sentAt == nil { remarks.remove(at: at) } else { remarks[at].checkID = nil }
+    /// мастер его уже видел. Возвращает, что вернёт «Отменить».
+    @discardableResult
+    mutating func removeCheck(_ id: UUID) -> RemovedCheck? {
+        guard let index = checks.firstIndex(where: { $0.id == id }) else { return nil }
+        var removed = RemovedCheck(check: checks.remove(at: index), index: index)
+        guard let remarkID = removed.check.remarkID, let at = remarks.firstIndex(where: { $0.id == remarkID }) else { return removed }
+        if remarks[at].status == .open, remarks[at].sentAt == nil {
+            removed.remark = remarks.remove(at: at)
+            removed.remarkIndex = at
+        } else {
+            remarks[at].checkID = nil
+        }
+        return removed
     }
+
+    /// «Отменить» удаление проверки: она снова на своём месте, и её замечание тоже.
+    mutating func restore(_ removed: RemovedCheck) {
+        guard !checks.contains(where: { $0.id == removed.check.id }) else { return }
+        checks.insert(removed.check, at: min(removed.index, checks.count))
+        if let remark = removed.remark, !remarks.contains(where: { $0.id == remark.id }) {
+            remarks.insert(remark, at: min(removed.remarkIndex, remarks.count))
+        } else if let at = remarks.firstIndex(where: { $0.id == removed.check.remarkID }) {
+            remarks[at].checkID = removed.check.id
+        }
+        tidy()
+    }
+}
+
+/// Удалённая проверка и замечание, которое ушло вместе с ней.
+struct RemovedCheck: Equatable {
+    var check: AcceptanceCheck
+    var index: Int
+    var remark: Remark?
+    var remarkIndex = 0
 }
 
 // MARK: Акт
@@ -588,14 +721,21 @@ extension ObjectWorks {
         }
     }
 
+    /// Содержимое акта застывает: замечания — какими они сегодня, и осталось ли неисправленное «Не принимать».
+    func sealed(_ act: RoomAcceptanceAct, refusable: Bool = true) -> RoomAcceptanceAct {
+        var act = act
+        let ids = Set(act.remarkIDs)
+        let listed = remarks.filter { ids.contains($0.id) }.sorted { $0.number < $1.number }
+        act.lines = listed.map(ActLine.init)
+        act.refused = refusable && listed.contains { !$0.isClosed && $0.severity == .reject }
+        return act
+    }
+
     /// Подпись под актом. С первой подписью акт застывает: день, числа и замечания — какими были сегодня.
     @discardableResult
     mutating func sign(_ act: RoomAcceptanceAct, by signer: ActSigner, png: Data, at date: Date = Date()) -> RoomAcceptanceAct {
         var signed = acts.first { $0.id == act.id && $0.isSigned } ?? act
-        if !signed.isSigned {
-            let ids = Set(signed.remarkIDs)
-            signed.lines = remarks.filter { ids.contains($0.id) }.sorted { $0.number < $1.number }.map(ActLine.init)
-        }
+        if !signed.isSigned { signed = sealed(signed) }
         switch signer {
         case .owner:
             signed.ownerSignature = png

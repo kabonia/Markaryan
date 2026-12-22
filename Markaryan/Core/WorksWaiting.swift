@@ -11,7 +11,35 @@ import Foundation
 struct WaitingItem: Identifiable, Equatable {
     enum Kind: Int, Equatable {
         // Порядок — вес внутри одной срочности: деньги и люди важнее своих дел.
-        case payment, remarkCheck, remarkLate, remarkSend, act, report, offers, acceptance, event, task, work
+        case payment, remarkCheck, remarkLate, remarkDue, remarkSend, act, report, offers, acceptance, event, purchase, task, work
+
+        /// Ролик `shelf-<имя>` и значок строки — одни на «Доме» и в «Работах».
+        var clip: String {
+            switch self {
+            case .payment: return "pay"
+            case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "remarks"
+            case .act, .acceptance: return "shield"
+            case .report: return "photo"
+            case .offers: return "quotecheck"
+            case .event, .work: return "cal"
+            case .purchase: return "cart"
+            case .task: return "hammer"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .payment: return "banknote"
+            case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "exclamationmark.bubble"
+            case .act: return "signature"
+            case .acceptance: return "checkmark.shield"
+            case .report: return "doc.text"
+            case .offers: return "person.2"
+            case .event, .work: return "calendar"
+            case .purchase: return "cart"
+            case .task: return "checklist"
+            }
+        }
     }
 
     enum Urgency: Int, Equatable, Comparable {
@@ -31,8 +59,9 @@ struct WaitingItem: Identifiable, Equatable {
         case task(UUID)
         case work(UUID)
         case schedule
-        /// Цены мастеров: номер тендера.
+        /// Цены мастеров: номер запроса.
         case offers(String)
+        case purchase
     }
 
     var id: String
@@ -45,9 +74,12 @@ struct WaitingItem: Identifiable, Equatable {
     var title: String
     var subtitle: String
     var button: String
+    /// Просрочено больше двух недель назад.
+    var isStale = false
 
-    /// Дело на сейчас: такое «Дом» ставит в «Дальше» раньше следующего этапа.
-    var isPressing: Bool { urgency != .soon }
+    /// Дело на сейчас: такое «Дом» ставит в «Дальше» раньше следующего этапа. Давно забытое дорогу не загораживает — оно
+    /// остаётся в «Работах» красным; неоплаченный платёж не забываем.
+    var isPressing: Bool { urgency != .soon && (!isStale || kind == .payment) }
 }
 
 /// Данные для списка: из объекта, платежей, задач и тендеров — простыми значениями.
@@ -69,6 +101,12 @@ struct WaitingSource {
         var done: Bool
     }
 
+    /// Закупка: сколько позиций осталось и когда человек просил напомнить.
+    struct Purchase {
+        var left: Int
+        var reminder: Date?
+    }
+
     /// Мастера прислали цены по ссылке.
     struct Offers {
         var id: String
@@ -84,6 +122,7 @@ struct WaitingSource {
     var payments: [Payment] = []
     var jobs: [Job] = []
     var offers: [Offers] = []
+    var purchase: Purchase?
 }
 
 enum WorksWaiting {
@@ -120,6 +159,13 @@ enum WorksWaiting {
                                    title: String(format: "Замечание %lld: срок прошёл".tr, remark.number),
                                    subtitle: line(remark.title, remark.assignee, remark.due.map { String(format: "срок %@".tr, day($0)) }), button: button.tr))
         }
+        // Срок сегодня. Выбрали мастера, но не отправили — об этом строка ниже.
+        for remark in works.remarks where !remark.isClosed && !remark.awaitsCheck && urgency(remark.due) == .today {
+            guard !remark.needsSending || remark.assignee.isEmpty else { continue }
+            out.append(WaitingItem(id: "remark-\(remark.id)", kind: .remarkDue, urgency: .today, date: remark.due, target: .remark(remark.id),
+                                   title: String(format: "Замечание %lld: срок сегодня".tr, remark.number),
+                                   subtitle: line(remark.title, remark.assignee, room(remark)), button: "Открыть".tr))
+        }
         let unsent = works.remarks.filter { remark in
             remark.needsSending && !remark.assignee.isEmpty && !late.contains { $0.id == remark.id }
         }.sorted { $0.number < $1.number }
@@ -140,7 +186,7 @@ enum WorksWaiting {
         }
 
         // Акты: не хватает одной подписи; черновик со словами человека. Нетронутый черновик не ждёт.
-        for act in works.acts where !act.signedByBoth && !act.isDraft {
+        for act in works.acts where !act.isDraft && !works.isSettled(act) {
             let title: String, subtitle: String, button: String
             if act.isSigned && act.ownerSignature == nil {
                 (title, subtitle, button) = ("Подпишите акт: %@", "мастер уже подписал", "Подписать")
@@ -166,6 +212,10 @@ enum WorksWaiting {
             out.append(WaitingItem(id: "payment-\(payment.id)", kind: .payment, urgency: when, date: payment.due, target: .payment(payment.id),
                                    title: String(format: "Платёж: %@".tr, payment.name),
                                    subtitle: line(payment.amount, payment.due.map(day)), button: "Открыть".tr))
+        }
+        if let purchase = source.purchase, purchase.left > 0, let when = urgency(purchase.reminder) {
+            out.append(WaitingItem(id: "purchase", kind: .purchase, urgency: when, date: purchase.reminder, target: .purchase,
+                                   title: "Купить материалы".tr, subtitle: String(format: "осталось позиций: %lld".tr, purchase.left), button: "Открыть".tr))
         }
         for job in source.jobs where !job.done {
             guard let when = urgency(job.due) else { continue }
@@ -196,9 +246,12 @@ enum WorksWaiting {
                                    subtitle: behind.map(\.title).prefix(3).joined(separator: ", "), button: "Открыть".tr))
         }
 
+        for index in out.indices where out[index].urgency == .overdue {
+            out[index].isStale = out[index].date.map { days(to: $0) < -staleDays } ?? false
+        }
         func rank(_ item: WaitingItem) -> Int {
             switch item.urgency {
-            case .overdue: return item.date.map { days(to: $0) < -staleDays } == true ? 2 : 0
+            case .overdue: return item.isStale ? 2 : 0
             case .today: return 1
             case .soon: return 3
             }
@@ -275,7 +328,7 @@ struct WorksDigest: Equatable {
         let today = calendar.startOfDay(for: now)
         let planned = works.schedule.filter { $0.kind == .event && $0.status != .done && WorksWaiting.isAcceptance($0.title) && calendar.startOfDay(for: $0.start) >= today }
             .min { $0.start < $1.start }
-        let accepted = Set(works.acts.filter(\.signedByBoth).compactMap(\.roomID)).intersection(rooms.keys)
+        let accepted = Set(works.acts.filter(\.acceptsRoom).compactMap(\.roomID)).intersection(rooms.keys)
         if works.allAccepted(rooms: Array(rooms.keys)) {
             acceptance = "всё принято".tr
         } else if let planned {
