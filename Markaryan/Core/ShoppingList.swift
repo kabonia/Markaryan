@@ -561,6 +561,10 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var article: String?
     /// Запас уже в количестве источника — общий запас списка не прибавляется (nil — старые позиции и свои).
     var reserveIncluded: Bool?
+    /// Когда поправили «что нужно» и когда — отметки покупки: по ним список сливается с правками соавтора (внизу файла).
+    /// nil — не трогали: собрано из расчётов само или прежней версией.
+    var needAt: Date? = nil
+    var markAt: Date? = nil
 
     init(id: UUID = UUID(), key: String, name: String, unit: String, quantity: Double, contributions: [String: Double] = [:],
          package: ShoppingPackage? = nil, fixedPacks: Int? = nil, packLabel: String? = nil, manualCount: Double? = nil,
@@ -632,7 +636,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, key, name, unit, quantity, contributions, package, fixedPacks, packLabel, manualCount, stage, section, status
         case boughtCount, plannedPrice, actualPrice, spentRecorded, recordedCount, purchaseID, barcodes, note, norm, custom, addedAt, boughtAt
-        case storeName, productURL, article, reserveIncluded
+        case storeName, productURL, article, reserveIncluded, needAt, markAt
     }
 
     /// Чтение с запасом на будущее: чего нет в файле — по умолчанию, незнакомый этап или статус не ломают список.
@@ -671,6 +675,8 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.productURL = optional(.productURL, String.self)
         self.article = optional(.article, String.self)
         self.reserveIncluded = optional(.reserveIncluded, Bool.self)
+        self.needAt = optional(.needAt, Date.self)
+        self.markAt = optional(.markAt, Date.self)
     }
 
     /// Ключ для памяти штрихкодов: название и единица, без источника.
@@ -897,6 +903,10 @@ struct ShoppingList: Codable, Equatable, Sendable {
     /// Убранное человеком («убрать купленное», «удалить», «очистить»): источник и ключ позиции → сколько тогда было нужно.
     /// Расчёты объекта подтягиваются сами при каждом открытии и без этого возвращали бы убранное как «нужно».
     var dismissed: [String: Double] = [:]
+    /// Убранное с этого списка: ключ позиции → когда. У соавтора она уйдёт тоже, если он не правил её позже.
+    var removed: [String: Date] = [:]
+    /// Когда меняли запас списка.
+    var reserveAt: Date? = nil
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -912,6 +922,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests, dismissed
+        case removed, reserveAt
     }
 
     init(from decoder: Decoder) throws {
@@ -928,6 +939,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
         updatedAt = value(.updatedAt, Date())
         requests = value(.requests, [ShoppingTolerant<StoreRequest>]()).compactMap(\.value)
         dismissed = value(.dismissed, [String: Double]())
+        removed = value(.removed, [String: Date]())
+        reserveAt = (try? c.decodeIfPresent(Date.self, forKey: .reserveAt)) ?? nil
     }
 
     /// Копия объекта: у комнат новые номера — вклады идут под ними, иначе комнаты копии прибавились бы к старым.
@@ -940,6 +953,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
         }
         sources = sources.map { ShoppingImportSource(key: renamed($0.key), title: $0.title) }
         dismissed = renamedKeys(dismissed)
+        // Копия — свой объект: с правками оригинала её не сливают.
+        removed = [:]
     }
 
     /// Комнаты больше нет — её материалы уходят; купленное и поправленное руками остаётся.
@@ -1048,7 +1063,10 @@ struct ShoppingList: Codable, Equatable, Sendable {
             } else {
                 if automatic, let known = dismissed[Self.dismissKey(source.key, key)], line.quantity <= known + 1e-6 { continue }
                 dismissed[Self.dismissKey(source.key, key)] = nil
-                items.append(ShoppingItem(line: line, key: key, source: source, now: now))
+                var item = ShoppingItem(line: line, key: key, source: source, now: now)
+                // Добавил человек, а не список сам: у соавтора эта позиция могла быть убрана — возвращается.
+                if !automatic { item.needAt = now }
+                items.append(item)
                 report.added += 1
             }
         }
@@ -1121,6 +1139,17 @@ struct ShoppingList: Codable, Equatable, Sendable {
         dismiss(items.filter { $0.status == .bought })
         items.removeAll { $0.status == .bought }
         sources.removeAll { s in !items.contains { $0.contributions[s.key] != nil } }
+        updatedAt = now
+    }
+
+    /// «Очистить список»: само убранное не вернётся, запас остаётся.
+    mutating func clear(now: Date = Date()) {
+        dismiss(items)
+        items = []
+        sources = []
+        requests = []
+        dismissedSuggestions = []
+        reminder = nil
         updatedAt = now
     }
 
@@ -1216,6 +1245,31 @@ struct ShoppingList: Codable, Equatable, Sendable {
                 let list = visible.filter { $0.section == section }
                 return list.isEmpty ? nil : group(section.rawValue, section.title, section.symbol, list)
             }
+        }
+    }
+
+    /// В каком порядке покупают по ходу ремонта: черновое, сети, потом чистовое.
+    private static let workOrder: [ShoppingStage] = [.rough, .electrical, .plumbing, .finish, .tools]
+
+    /// Этап, который закупают сейчас, — первый по ходу ремонта, где ещё есть что купить.
+    var currentStage: ShoppingStage? {
+        Self.workOrder.first { stage in items.contains { $0.stage == stage && $0.status == .needed } }
+    }
+
+    /// Список по очереди — так он открывается: «В корзине», «Сейчас» (`currentStage`), «Позже», «Куплено». Пустых групп нет.
+    func queue() -> [ShoppingGroup] {
+        let now = currentStage, r = reserve
+        let later = Self.workOrder.flatMap { stage in items.filter { $0.status == .needed && $0.stage == stage && stage != now } }
+        let parts: [(String, String, String, [ShoppingItem])] = [
+            ("cart", "В корзине", "cart.fill", items.filter { $0.status == .inCart }),
+            ("now", "Сейчас", now?.symbol ?? "bag", items.filter { $0.status == .needed && $0.stage == now }),
+            ("later", "Позже", "calendar", later),
+            ("bought", "Куплено", "checkmark.circle", items.filter(\.isBought))
+        ]
+        return parts.compactMap { id, title, symbol, list in
+            guard !list.isEmpty else { return nil }
+            return ShoppingGroup(id: id, title: title, symbol: symbol, items: list, bought: id == "bought" ? list.count : 0,
+                                 planned: list.compactMap { $0.plannedTotal(reserve: r) }.reduce(0, +))
         }
     }
 
@@ -2100,15 +2154,54 @@ final class ShoppingListStore {
         }
     }
 
-    func save(_ list: ShoppingList) throws {
+    /// Список изменили на этом iPhone — отправить соавторам. `object` — ключ объекта.
+    static let changed = Notification.Name("shopping.changed")
+    /// Пришли правки соавтора — открытый список перечитать. `object` — ключ объекта.
+    static let received = Notification.Name("shopping.received")
+
+    /// Сохранить правки этого iPhone: изменившееся получает время, убранное запоминается — по ним список сольётся с правками
+    /// соавтора. Ничего не изменилось — файл не трогаем.
+    func save(_ list: ShoppingList, now: Date = Date()) throws {
+        let old = current(list.projectKey)
+        var next = list
+        if let old {
+            next.stampChanges(from: old, now: now)
+            guard !next.sameContent(as: old) else { return }
+        }
+        try write(next)
+        NotificationCenter.default.post(name: Self.changed, object: list.projectKey)
+    }
+
+    /// Список после слияния с правками соавтора — как есть, без новых отметок. Название и напоминание у каждого свои.
+    /// false — ничего нового.
+    @discardableResult
+    func receive(_ list: ShoppingList, for projectKey: String) -> Bool {
+        let mine = current(projectKey)
+        var next = list
+        next.projectKey = projectKey
+        next.title = mine?.title ?? list.title
+        next.reminder = mine?.reminder
+        if let mine, next.sameContent(as: mine) { return false }
+        guard (try? write(next)) != nil else { return false }
+        NotificationCenter.default.post(name: Self.received, object: projectKey)
+        return true
+    }
+
+    private func write(_ list: ShoppingList) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(list).write(to: url(for: list.projectKey), options: .atomic)
+        let file = url(for: list.projectKey)
+        try encoder.encode(list).write(to: file, options: .atomic)
+        remember(list, at: file.path)
     }
 
     func delete(_ projectKey: String) {
-        try? FileManager.default.removeItem(at: url(for: projectKey))
+        let file = url(for: projectKey)
+        try? FileManager.default.removeItem(at: file)
+        Self.cacheLock.lock()
+        Self.cache[file.path] = nil
+        Self.cacheLock.unlock()
     }
 
     func loadMemory() -> ShoppingBarcodeMemory {
@@ -2124,27 +2217,39 @@ final class ShoppingListStore {
     }
 
     /// Сколько куплено из скольких (nil — списка ещё нет): плитка «Закупка» на «Деньгах» и «Доме», этап «Закупка» — все по
-    /// этому числу. Файл разбирается заново, только когда изменился, — можно звать при каждом показе экрана.
+    /// этому числу. Можно звать при каждом показе экрана.
     func progress(_ projectKey: String) -> ShoppingProgress? {
-        let path = url(for: projectKey).path
-        let values = try? FileManager.default.attributesOfItem(atPath: path)
-        guard let values, let date = values[.modificationDate] as? Date else { return nil }
-        let stamp = ProgressStamp(date: date, size: (values[.size] as? NSNumber)?.intValue ?? 0)
-        Self.progressLock.lock()
-        let known = Self.progressCache[path]
-        Self.progressLock.unlock()
-        if let known, known.stamp == stamp { return known.value }
-        let list = load(projectKey)
-        let value = list.flatMap { $0.items.isEmpty ? nil : ShoppingProgress(bought: $0.items.filter(\.isBought).count, total: $0.items.count) }
-        Self.progressLock.lock()
-        Self.progressCache[path] = (stamp, value)
-        Self.progressLock.unlock()
-        return value
+        guard let items = current(projectKey)?.items, !items.isEmpty else { return nil }
+        return ShoppingProgress(bought: items.filter(\.isBought).count, total: items.count)
     }
 
-    private struct ProgressStamp: Equatable { let date: Date, size: Int }
-    private static let progressLock = NSLock()
-    private static var progressCache: [String: (stamp: ProgressStamp, value: ShoppingProgress?)] = [:]
+    /// Сохранённый список. Файл разбирается заново, только когда изменился.
+    func current(_ projectKey: String) -> ShoppingList? {
+        let path = url(for: projectKey).path
+        guard let stamp = Self.stamp(path) else { return nil }
+        Self.cacheLock.lock()
+        let known = Self.cache[path]
+        Self.cacheLock.unlock()
+        if let known, known.stamp == stamp { return known.list }
+        guard let list = load(projectKey) else { return nil }
+        remember(list, at: path)
+        return list
+    }
+
+    private func remember(_ list: ShoppingList, at path: String) {
+        guard let stamp = Self.stamp(path) else { return }
+        Self.cacheLock.lock()
+        Self.cache[path] = (stamp, list)
+        Self.cacheLock.unlock()
+    }
+
+    private struct FileStamp: Equatable { let date: Date, size: Int }
+    private static func stamp(_ path: String) -> FileStamp? {
+        guard let values = try? FileManager.default.attributesOfItem(atPath: path), let date = values[.modificationDate] as? Date else { return nil }
+        return FileStamp(date: date, size: (values[.size] as? NSNumber)?.intValue ?? 0)
+    }
+    private static let cacheLock = NSLock()
+    private static var cache: [String: (stamp: FileStamp, list: ShoppingList)] = [:]
 }
 
 /// Сколько куплено из списка закупки.
@@ -2157,4 +2262,123 @@ struct ShoppingProgress: Equatable, Sendable {
     var isDone: Bool { total > 0 && left == 0 }
     /// «куплено 4 из 15».
     var text: String { String(format: ShoppingText.t("куплено %lld из %lld"), bought, total) }
+}
+
+// MARK: - Общий список: закупка едет соавтору вместе с объектом
+//
+// Муж и жена открыли один объект, а списки у них были разные: одно и то же можно купить дважды. Теперь список уходит и
+// приходит с объектом (`ProjectWorkspace.shopping`). У позиции две отметки правки — «что нужно» и «куплено»: один поправил
+// количество, другой в это время купил — остаётся и то и другое.
+
+extension ShoppingItem {
+    /// Та же позиция с отметками покупки от `other`.
+    fileprivate func marked(like other: ShoppingItem) -> ShoppingItem {
+        var out = self
+        out.status = other.status
+        out.boughtCount = other.boughtCount
+        out.boughtAt = other.boughtAt
+        out.actualPrice = other.actualPrice
+        out.spentRecorded = other.spentRecorded
+        out.recordedCount = other.recordedCount
+        out.purchaseID = other.purchaseID
+        out.markAt = other.markAt
+        return out
+    }
+
+    /// Поставить время тому, что изменилось с прошлого сохранения (`old`).
+    fileprivate mutating func stamp(from old: ShoppingItem, now: Date) {
+        var need = marked(like: old)
+        need.needAt = old.needAt
+        var mark = old.marked(like: self)
+        mark.markAt = old.markAt
+        needAt = need == old ? old.needAt : now
+        markAt = mark == old ? old.markAt : now
+    }
+
+    /// Собранное из расчётов само — «никогда»: у соавтора та же позиция, и его правка важнее.
+    fileprivate var needDate: Date { needAt ?? (custom ? addedAt : .distantPast) }
+    fileprivate var markDate: Date { markAt ?? boughtAt ?? .distantPast }
+
+    private var progressRank: Int { status == .bought ? 2 : (status == .inCart ? 1 : 0) }
+
+    /// Одна позиция с двух iPhone. Номер — пришедший: списки, собранные порознь, сходятся на одном.
+    fileprivate static func merged(_ mine: ShoppingItem, _ theirs: ShoppingItem, reserve: Double) -> ShoppingItem {
+        let need = mine.needDate > theirs.needDate ? mine : theirs
+        let sameTime = mine.markDate == theirs.markDate
+        let mark = (sameTime ? mine.progressRank > theirs.progressRank : mine.markDate > theirs.markDate) ? mine : theirs
+        var out = need.marked(like: mark)
+        out.id = theirs.id
+        // Один купил всё, что было нужно, а другой увеличил количество — «докупить».
+        let wasEnough = mark.buyCount(reserve: reserve) <= mark.boughtCount + 1e-9
+        if out.status == .bought, wasEnough, out.buyCount(reserve: reserve) > out.boughtCount + 1e-9 { out.status = .needed }
+        return out
+    }
+}
+
+extension ShoppingList {
+    private static let removedLifetime: TimeInterval = 90 * 24 * 3600
+
+    /// Отметить, что изменилось с прошлого сохранения (`old` — что лежит в файле).
+    mutating func stampChanges(from old: ShoppingList, now: Date = Date()) {
+        let was = Dictionary(old.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        removed.merge(old.removed) { max($0, $1) }
+        for index in items.indices {
+            if let before = was[items[index].id] {
+                items[index].stamp(from: before, now: now)
+            } else if removed.removeValue(forKey: items[index].key) != nil {
+                // Убранное вернули («Отменить», стало нужно больше) — это новее удаления.
+                items[index].needAt = now
+            }
+        }
+        let ids = Set(items.map(\.id)), keys = Set(items.map(\.key))
+        for item in old.items where !ids.contains(item.id) && !keys.contains(item.key) { removed[item.key] = now }
+        removed = removed.filter { now.timeIntervalSince($0.value) < Self.removedLifetime }
+        reserveAt = reservePercent == old.reservePercent ? old.reserveAt : now
+    }
+
+    /// То же самое, кроме времени последнего сохранения.
+    func sameContent(as other: ShoppingList) -> Bool {
+        var probe = self
+        probe.updatedAt = other.updatedAt
+        return probe == other
+    }
+
+    /// Слить список соавтора (`remote`) со своим: у каждой позиции — более поздняя правка, убранное позже правки уходит.
+    static func merged(local: ShoppingList?, remote: ShoppingList?, now: Date = Date()) -> ShoppingList? {
+        guard let local, let remote else { return local ?? remote }
+        var out = local
+        out.removed = local.removed.merging(remote.removed) { max($0, $1) }.filter { now.timeIntervalSince($0.value) < removedLifetime }
+        if (remote.reserveAt ?? .distantPast) >= (local.reserveAt ?? .distantPast) {
+            out.reservePercent = remote.reservePercent
+            out.reserveAt = remote.reserveAt
+        }
+        var byID: [UUID: ShoppingItem] = [:], byKey: [String: ShoppingItem] = [:]
+        for item in local.items {
+            byID[item.id] = item
+            byKey[item.key] = byKey[item.key] ?? item
+        }
+        var used = Set<UUID>(), renamed: [UUID: UUID] = [:]
+        var items: [ShoppingItem] = []
+        for theirs in remote.items {
+            // По номеру, а у списков, собранных на двух телефонах порознь, — по ключу.
+            guard let mine = byID[theirs.id] ?? byKey[theirs.key], used.insert(mine.id).inserted else { items.append(theirs); continue }
+            if mine.id != theirs.id { renamed[mine.id] = theirs.id }
+            items.append(ShoppingItem.merged(mine, theirs, reserve: out.reserve))
+        }
+        items += local.items.filter { !used.contains($0.id) }
+        out.items = items.filter { item in
+            guard let gone = out.removed[item.key] else { return true }
+            return max(item.needDate, item.markDate) > gone
+        }
+        let known = Set(remote.sources.map(\.key))
+        out.sources = (remote.sources + local.sources.filter { !known.contains($0.key) }).filter { source in
+            out.items.contains { $0.contributions[source.key] != nil }
+        }
+        out.dismissed = local.dismissed.merging(remote.dismissed) { max($0, $1) }
+        out.dismissedSuggestions = remote.dismissedSuggestions + local.dismissedSuggestions.filter { !remote.dismissedSuggestions.contains($0) }
+        let mine = local.requests.map { StoreRequest(date: $0.date, store: $0.store, itemIDs: $0.itemIDs.map { renamed[$0] ?? $0 }) }
+        out.requests = (remote.requests + mine.filter { own in !remote.requests.contains { $0.date == own.date && $0.store == own.store } }).sorted { $0.date < $1.date }
+        out.updatedAt = max(local.updatedAt, remote.updatedAt)
+        return out
+    }
 }

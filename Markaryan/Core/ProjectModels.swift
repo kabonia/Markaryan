@@ -121,6 +121,9 @@ struct ProjectWorkspace: Codable, Identifiable {
     var works: ObjectWorks? = nil
     /// «Деньги»: список трат и чеки объекта с фото и данными QR (ObjectMoney.swift).
     var money: ObjectMoney? = nil
+    /// Список закупки — только в пути к соавторам и обратно: хранится он своим файлом (ShoppingListStore), в снимок объекта
+    /// его кладёт `AppStore.workspaceSnapshot`, а пришедший записывает `AppStore.replaceWorkspace`.
+    var shopping: ShoppingList? = nil
 
     init(
         id: UUID = UUID(),
@@ -149,7 +152,7 @@ struct ProjectWorkspace: Codable, Identifiable {
         case priceSettings
         case team, budgetLimit, roomWorks, stamps, deletedIDs
         case paymentStages, paymentContractSum
-        case works, money
+        case works, money, shopping
     }
 
     init(from decoder: Decoder) throws {
@@ -175,6 +178,7 @@ struct ProjectWorkspace: Codable, Identifiable {
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
         works = (try? values.decodeIfPresent(ObjectWorks.self, forKey: .works)) ?? nil
         money = (try? values.decodeIfPresent(ObjectMoney.self, forKey: .money)) ?? nil
+        shopping = (try? values.decodeIfPresent(ShoppingList.self, forKey: .shopping)) ?? nil
     }
 
     var displayName: String {
@@ -608,7 +612,7 @@ extension ProjectWorkspace {
         static let task = "task:", budget = SpendMerge.itemKey, diary = "diary:", milestone = "milestone:", plan = "plan:"
         static let check = "check:", team = "team:", works = "works:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
-        static let payments = "payments", worksBook = "worksBook"
+        static let payments = "payments", worksBook = "worksBook", shopping = "shopping"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -664,6 +668,8 @@ extension ProjectWorkspace {
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works { touch(SyncKey.worksBook, at: now) }
+        // Список закупки хранится отдельно; его правка (`AppStore.shoppingChanged`) — повод отправить объект соавторам.
+        if old.stamps?[SyncKey.shopping] != stamps?[SyncKey.shopping] { touch(SyncKey.shopping, at: now) }
         if old.roomWorks != roomWorks {
             let before = old.roomWorks ?? [:], after = roomWorks ?? [:]
             for (planID, works) in after where before[planID] != works { touch(SyncKey.works + planID, at: now) }
@@ -837,6 +843,8 @@ extension ProjectWorkspace {
         out.paymentContractSum = payments.1
         // «Работы и приёмка» — целиком, более поздняя правка (без отметок — версия сервера, если в ней они есть).
         out.works = pick(SyncKey.worksBook, local.works, remote.works) { l, r in r == nil ? l : r }
+        // Закупка — по одной позиции: отметка «куплено» одного не стирает правку другого.
+        out.shopping = ShoppingList.merged(local: local.shopping, remote: remote.shopping, now: now)
         out.stamps = stamps.isEmpty ? nil : stamps
         out.deletedIDs = deleted.isEmpty ? nil : deleted
         return out
@@ -888,6 +896,7 @@ extension ProjectWorkspace {
         out.passport.name = name
         out.stamps = nil
         out.deletedIDs = nil
+        out.shopping = nil
         var planIDs: [String: String] = [:]
         var apartments: [UUID: UUID] = [:]
         out.floorPlans = floorPlans.map { original in

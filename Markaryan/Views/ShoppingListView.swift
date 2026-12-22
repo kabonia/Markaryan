@@ -142,6 +142,7 @@ struct ShoppingListView: View {
         }
         .onAppear(perform: load)
         .onChange(of: list) { _, newValue in save(newValue) }
+        .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { reload($0) }
         .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
     }
 
@@ -178,6 +179,12 @@ struct ShoppingListView: View {
         try? io.save(value)
     }
 
+    /// Соавтор отметил купленное или поправил список — показать его правки.
+    private func reload(_ note: Notification) {
+        guard demo == nil, loaded, note.object as? String == list.projectKey, let fresh = io.load(list.projectKey) else { return }
+        list = fresh
+    }
+
     private func saveMemory() {
         guard demo == nil else { return }
         try? io.saveMemory(memory)
@@ -198,11 +205,7 @@ struct ShoppingListView: View {
 
     private func clearAll() {
         // Очищенное не возвращается при следующем открытии; «Обновить из сметы» вернёт.
-        var empty = ShoppingList(projectKey: list.projectKey, title: list.title, reservePercent: list.reservePercent)
-        empty.dismissed = list.dismissed
-        empty.dismiss(list.items)
-        list = empty
-        if demo == nil { io.delete(list.projectKey) }
+        list.clear()
         cancelReminder()
     }
 

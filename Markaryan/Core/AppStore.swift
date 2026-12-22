@@ -300,6 +300,10 @@ extension SmetaProBackup {
         }
         migrateProjectKinds()
         migrateWorkspaceExtras()
+        NotificationCenter.default.addObserver(forName: ShoppingListStore.changed, object: nil, queue: .main) { [weak self] note in
+            guard let key = note.object as? String else { return }
+            Task { @MainActor in self?.shoppingChanged(key) }
+        }
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
 
@@ -464,12 +468,27 @@ extension SmetaProBackup {
             // Отметки правок — сейчас, а не через полсекунды: снимок уходит соавторам и сливается по ним.
             flushStamps()
         }
-        return projectWorkspaces.first { $0.id == id }
+        var snapshot = projectWorkspaces.first { $0.id == id }
+        snapshot?.shopping = ShoppingListStore().current(id.uuidString)
+        return snapshot
+    }
+
+    /// Список закупки изменили на этом iPhone: отметка правки, чтобы общий объект ушёл соавторам вместе со списком.
+    func shoppingChanged(_ projectKey: String) {
+        guard let id = UUID(uuidString: projectKey), ObjectSync.code(id) != nil,
+              let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        projectWorkspaces[index].touch(ProjectWorkspace.SyncKey.shopping)
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if id == activeProjectID { scheduleStamps() }
     }
 
     /// Объект пришёл с сервера (правки другого человека): заменить и, если он открыт, показать.
     func replaceWorkspace(_ workspace: ProjectWorkspace) {
         var workspace = workspace
+        // Список закупки — в свой файл; открытый экран перечитает его сам (`ShoppingListStore.received`).
+        let shopping = workspace.shopping
+        workspace.shopping = nil
+        defer { if let shopping { ShoppingListStore().receive(shopping, for: workspace.id.uuidString) } }
         if workspace.passport.kind == nil {
             if let local = projectWorkspaces.first(where: { $0.id == workspace.id })?.passport, local.kind != nil {
                 // Соавтор на старой версии не знает типа и теряет его при сохранении — оставляем наш тип и этаж.
@@ -1378,7 +1397,9 @@ extension SmetaProBackup {
     /// Резервная копия объекта: файл «<Объект>.smetapro» во временной папке — его сохраняют в «Файлы» или отправляют.
     /// Сборка и запись — не на главном потоке.
     func exportBackup(_ id: UUID) async throws -> SmetaProBackup.Export {
-        guard let workspace = workspaceSnapshot(id) else { throw SmetaProBackup.Failure.notFound }
+        guard var workspace = workspaceSnapshot(id) else { throw SmetaProBackup.Failure.notFound }
+        // Список закупки едет в копии отдельным полем.
+        workspace.shopping = nil
         let photoFolder = try Self.projectImageFolder()
         let scanFolder = try Self.planModelFolder()
         let input = HouseBuildBox(value: workspace)
