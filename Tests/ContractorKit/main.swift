@@ -53,6 +53,7 @@ check(ContractorKit.recipients(["Иван", " иван", "", "Анна", "Пёт
 // Обещание до создания кода или ссылки сходится с тем, что уходит.
 check(ObjectAccess.allCases.filter(\.seesMoney) == [.family], "весь бюджет — только по коду объекта")
 check(ObjectAccess.master.line.contains("Денег там нет") && ObjectAccess.family.line.contains("бюджет и траты"), "сказано до создания")
+check([contractor, ivan].allSatisfy { $0.contains("ул. Лесная, 1") && $0.contains("ЭТАПЫ") } && [ObjectAccess.contractor, .master].allSatisfy { $0.sees[0].hasPrefix("Адрес") }, "адрес уходит — и это написано")
 check(!ivan.contains("₽") && ObjectAccess.master.hides.contains { $0.contains("платежи") }, "мастеру — ни одной суммы")
 check(contractor.contains("ПЛАТЕЖИ ПО ДОГОВОРУ") && ObjectAccess.contractor.sees.contains("Платежи по договору"), "подрядчик видит свои платежи — и это написано")
 check(ObjectAccess.allCases.allSatisfy { !$0.title.isEmpty && $0.sees.count >= 3 && !$0.hides.isEmpty }, "у каждого способа — что увидит и чего нет")
