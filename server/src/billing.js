@@ -1272,9 +1272,10 @@ export const TOOL_FEATURES = {
   floor_plan: 'planPhoto', design_proposal: 'roomDesign', count_result: 'photoCount', receipt: 'receipt', quote: 'quoteCheck',
   room_size: 'roomSize', defects: 'defects',
 };
-const REF_FEATURES = { photodesign: 'photoDesign', live360: 'photo360', walk: 'walkVideo', house: 'house360', render: 'render', design: 'render' };
+const REF_FEATURES = { photodesign: 'photoDesign', facade: 'facade', live360: 'photo360', street360: 'photo360', walk: 'walkVideo', house: 'house360', house360: 'house360', housephotos: 'house360',
+  render: 'render', design: 'render' };
 export const FEATURE_TITLES = {
-  planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Счёт штук по фото', receipt: 'Чек', quoteCheck: 'Проверка сметы мастера',
+  planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Посчитать штуки по фото', receipt: 'Чек', quoteCheck: 'Проверить смету мастера',
   roomSize: 'Размеры по фото', defects: 'Замечания по фото', photoDesign: 'Дизайн по фото', photo360: 'Фото 360°', walkVideo: 'Видеоролик прогулки',
   house360: 'Дом в 360°', render: 'Рендер', facade: 'Фасад дома', scanDetails: 'Детали комнаты по скану', photoQuestion: 'Вопрос с фото',
   materialPrices: 'Цены материалов',
