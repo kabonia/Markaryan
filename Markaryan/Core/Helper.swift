@@ -339,11 +339,24 @@ struct HelperMessage: Identifiable {
             Task { @MainActor in self.showConsentNotice(text) }
             return
         }
+        // Человек решил не тратить кредиты — тоже не сбой.
+        if error is NikaPayDeclined || error is NikaPayNeeded { return }
         let description = error.localizedDescription
+        // Цена вышла выше той, что на кнопке: ничего не списано и ничего не сломалось — сказать цену, отчёта не слать.
+        if error is AIPayNeeded {
+            Task { @MainActor in self.showPrice(description) }
+            return
+        }
         // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
         let topUp = (error as? ClaudeError)?.needsTopUp ?? false
         let explained = error is ClaudeError || error is DocEstimateError
         Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
+    }
+
+    private func showPrice(_ text: String) {
+        needsTopUp = false
+        consentNotice = false
+        notice = text
     }
 
     private func showConsentNotice(_ text: String) {

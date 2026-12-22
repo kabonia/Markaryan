@@ -41,8 +41,8 @@ struct BillingMe: Decodable {
     struct Trial: Decodable { var days: Int; var credits: Int }
     var trial: Trial?
     /// Цена по размеру задачи (сервер с 04.12): кадр — по движку и разрешению (4K у панорамы 360° дороже), концепция — по
-    /// модели, цены рынка — по позициям без готовой цены, фото‑3D — по числу фото. Итог сервер сверяет по факту с одной и той же
-    /// наценкой: вышло дешевле оценки — разница возвращается сама.
+    /// модели, цены рынка — по позициям без готовой цены, фото‑3D — по числу фото. Вышло дешевле оценки — сервер
+    /// возвращает разницу сам.
     struct Pricing: Decodable {
         struct GPU: Decodable { var rubPerMin: Double; var photo3dBaseMin: Double; var photo3dMinPerImage: Double; var walkRubPerFrame: Double; var walkRubPerTask: Double }
         var version: Int
@@ -72,6 +72,8 @@ struct BillingMe: Decodable {
     /// Подарок новичку: сколько в нём кредитов и ждёт ли он ещё (придёт в другой день).
     var welcomeCredits: Int?
     var welcomePending: Bool?
+    /// Кредиты уже тратили или покупали: остаток, равный подарку, — уже не подарок. nil — сервер старше.
+    var welcomeUsed: Bool?
 }
 
 // MARK: Цены по прайсу
@@ -185,13 +187,13 @@ enum CreditsText {
     /// «от 1 кредита», «от 18 кредитов».
     static func from(_ n: Int) -> String {
         if AppLanguage.isRussian { return "от " + genitive(n) }
-        return n == 1 ? count(1) : String(format: "от %lld кредитов".tr, n)
+        return String(format: (n == 1 ? "от %lld кредита" : "от %lld кредитов").tr, n)
     }
 
     /// «до 1 кредита», «до 7 кредитов» — больше не спишется.
     static func upTo(_ n: Int) -> String {
         if AppLanguage.isRussian { return "до " + genitive(n) }
-        return n == 1 ? count(1) : String(format: "до %lld кредитов".tr, n)
+        return String(format: (n == 1 ? "до %lld кредита" : "до %lld кредитов").tr, n)
     }
 
     /// «Не хватает 3 кредитов» — строкой сверху на «Кредитах».

@@ -273,6 +273,13 @@ struct ServerAIClient: AIEngine {
     var tier: String? = nil
     /// Вопросы помощнику (`tier`): что делать, когда бесплатные кончились, — спросить согласие на кредит или обойтись.
     var pay: NikaPayMode = .ask
+    /// Служебная просьба помощнику, а не вопрос человека: "prompt" — перевод пожеланий к картинке, часть рендера. Новый сервер в
+    /// вопросы дня её не считает.
+    var purpose: String? = nil
+    /// Дизайн: свой ключ запроса и ключ оплаченного, за которым идёт второй заход (в первом не вышло ни одного предмета), —
+    /// он за счёт сервера или никакой.
+    var requestKey: String? = nil
+    var redoOf: String? = nil
     /// Ключ вопроса помощнику: поток оборвался — тихий повтор тем же ключом отдаёт тот же ответ, а не второй вопрос.
     private let questionKey = UUID().uuidString
 
@@ -360,19 +367,18 @@ struct ServerAIClient: AIEngine {
         status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
     }
 
-    /// Вопрос помощнику одного содержания — один ключ (переписка могла вырасти — ключ другой).
-    private func key(for turns: [ClaudeTurn]) -> String {
-        questionKey + "-" + AILaunch.mark(turns.flatMap { [$0.role.rawValue, $0.text] })
+    /// Вопрос помощнику одного содержания — один ключ (переписка выросла или снимок другой — ключ другой).
+    private func questionKey(_ messages: [[String: Any]]) -> String { questionKey + "-" + AILaunch.mark(Self.content(messages)) }
+
+    private static func content(_ messages: [[String: Any]]) -> [String] {
+        messages.flatMap { m in ["role", "text", "image"].map { m[$0] as? String ?? "" } }
     }
 
     private func post(_ path: String, _ sent: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
         guard await AIConsent.require(forPath: path, body: sent) else { throw AIConsentDeclined() }
-        var body = sent
-        if let launch = AILaunch.current {
-            // Цена, которую человек видел на кнопке: дороже неё сервер не спишет, а спросит (`AIPayNeeded`).
-            if body["maxCredits"] == nil, let shown = launch.maxCredits { body["maxCredits"] = shown }
-            if let key = body["requestKey"] as? String { AILaunchLog.remember(key, launch) }
-        }
+        // Просьба к помощнику внутри запуска (перевод пожеланий к картинке) — не сама работа: своя цена и своя строка в истории.
+        let launch = sent["tier"] as? String == "helper" ? nil : AILaunch.current
+        let body = launch?.signed(sent) ?? sent
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path) {
@@ -410,13 +416,14 @@ struct ServerAIClient: AIEngine {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens, "stream": true]
+                    let messages = Self.messages(turns)
+                    var body: [String: Any] = ["system": system, "messages": messages, "maxTokens": maxTokens, "stream": true]
                     if let tier { body["tier"] = tier }
                     // Вид содержимого — по телу: с фото в разговоре окно скажет «ваши фото», а не «текст вашего запроса».
                     guard await AIConsent.require(forPath: "v1/ai/chat", body: body) else { throw AIConsentDeclined() }
                     let bytes: URLSession.AsyncBytes
                     if tier == "helper" {
-                        body["requestKey"] = key(for: turns)
+                        body["requestKey"] = questionKey(messages)
                         let question = body
                         bytes = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
                             var agreed = question
@@ -458,9 +465,14 @@ struct ServerAIClient: AIEngine {
     }
 
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
-        var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
+        let messages = Self.messages(turns)
+        var body: [String: Any] = ["system": system, "messages": messages, "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        body["requestKey"] = tier == "helper" ? key(for: turns) : UUID().uuidString
+        if let purpose { body["purpose"] = purpose }
+        body["requestKey"] = tier == "helper" ? questionKey(messages) : UUID().uuidString
+        // Новый сервер служебную просьбу вопросом не считает — спрашивать о кредите не о чем.
+        let known = await BillingCenter.shared.me?.question != nil
+        let asks = tier == "helper" && !(purpose != nil && known)
         func answer(_ body: [String: Any]) async throws -> [String: Any] {
             do {
                 return try await post("v1/ai/chat", body)
@@ -469,7 +481,7 @@ struct ServerAIClient: AIEngine {
             }
         }
         let json: [String: Any]
-        if tier == "helper" {
+        if asks {
             let question = body
             json = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
                 var agreed = question
@@ -495,8 +507,11 @@ struct ServerAIClient: AIEngine {
         if let designModel { body["model"] = designModel }
         // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
         // (`AILaunch`) ключ — от него и от содержания: «Повторить» на экране — тоже повтор, а не новая покупка.
-        let content = [toolName, designModel ?? "", system] + messages.flatMap { m in ["role", "text", "image"].map { m[$0] as? String ?? "" } }
-        body["requestKey"] = AILaunch.current?.requestKey(content) ?? UUID().uuidString
+        body["requestKey"] = requestKey ?? AILaunch.current?.requestKey([toolName, designModel ?? "", system] + Self.content(messages)) ?? UUID().uuidString
+        if let redoOf {
+            body["parentKey"] = redoOf
+            body["maxCredits"] = 0
+        }
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
@@ -982,9 +997,10 @@ enum RenderRetry {
 /// Копия номера установки в файле приложения (Application Support/install-id): переживает перенос приложения
 /// в другую команду разработчика, когда связка ключей становится пустой. Баланс хранится на сервере — копия его не удвоит.
 enum InstallIDBackup {
+    static let name = "install-id"
     private static var file: URL? {
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return dir.appendingPathComponent("install-id")
+        return dir.appendingPathComponent(name)
     }
 
     static func read() -> String? {

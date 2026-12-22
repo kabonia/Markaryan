@@ -270,9 +270,10 @@ final class NikaPay {
     /// Ответ человека: «Продолжить» — до конца дня не спрашиваем; «Не сейчас» — ничего не списано. Вопрос с фото — ни то ни
     /// другое не запоминается: следующий снимок спросит снова.
     func answer(_ yes: Bool, prompt id: Int? = nil) {
-        if let id, id != prompt { return }
-        if asking?.photo == true { finish(yes, declined: false); return }
-        if yes { agree(asking?.price ?? 1) } else { finish(false, declined: true) }
+        // Ответили вслед за другим окном или уже никто не ждёт — ни согласия на день, ни «Не сейчас» из этого не выходит.
+        guard let question = asking, id == nil || id == prompt else { return }
+        if question.photo { finish(yes, declined: false); return }
+        if yes { agree(question.price) } else { finish(false, declined: true) }
     }
 
     /// Согласиться без окна: кнопка в чате, «да» голосом или Siri.

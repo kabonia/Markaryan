@@ -11,7 +11,7 @@ struct StorePrice: Equatable, Sendable {
     var name: String
     var note: String
     var price: Decimal
-    /// Цена строкой App Store: «1 190,00 ₽».
+    /// Цена строкой App Store: «1 190,00 ₽», у подписки — с периодом: «990 ₽ / месяц».
     var shown: String
     var style: Decimal.FormatStyle.Currency
     var subscription = false
@@ -142,9 +142,10 @@ struct CreditShelf: Equatable, Sendable {
     }
 
     /// Что выбрать заранее: самый маленький набор, а если известно, сколько не хватает, — самый маленький, которого хватит.
+    /// Не хватает кредитов, а наборов магазин не дал — заранее ничего: пакет сметы нехватку не закроет.
     func suggested(missing: Int? = nil) -> CreditOffer? {
         guard let missing, missing > 0 else { return packs.first ?? estimate ?? all.first }
-        return packs.first { ($0.credits ?? 0) >= missing } ?? packs.last ?? all.first
+        return packs.first { ($0.credits ?? 0) >= missing } ?? packs.last ?? subscriptions.first
     }
 
     /// Метка «Выгоднее» — у набора с самым дешёвым кредитом, если наборов несколько и он правда дешевле остальных.
@@ -255,7 +256,7 @@ enum CreditGift {
             guard me.credits <= 0 else { return nil }
             return String(format: "Подарок — %@ — придёт в ближайшие дни".tr, CreditsText.count(gift))
         }
-        guard me.credits == gift, me.plan == nil, (me.packs ?? [:]).values.allSatisfy({ $0 <= 0 }) else { return nil }
+        guard me.credits == gift, me.welcomeUsed != true, me.plan == nil, (me.packs ?? [:]).values.allSatisfy({ $0 <= 0 }) else { return nil }
         let start = String(format: "В подарок %@".tr, CreditsText.count(gift))
         guard let price = me.listCredits(.photoDesign), price > 0, gift / price > 0 else { return start }
         return start + " — " + String(format: "хватит на %@".tr, CreditBuys.count(.photoDesign, gift / price))

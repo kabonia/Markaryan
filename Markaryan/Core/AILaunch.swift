@@ -46,6 +46,22 @@ struct AILaunch: Equatable, Sendable {
     /// Ключ запроса внутри запуска: у повтора того же содержания — тот же, у другого — свой (сервер по ключу отдаёт прежний
     /// ответ, что бы в запросе ни лежало).
     func requestKey(_ content: [String]) -> String { key + "-" + Self.mark(content) }
+    /// То же — по телу запроса целиком: у кого своего ключа нет.
+    func requestKey(_ body: [String: Any]) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
+        return requestKey([data.map { String(decoding: $0, as: UTF8.self) } ?? ""])
+    }
+
+    /// Запрос от имени этого запуска: цена с кнопки — потолком (дороже сервер не спишет, а спросит), ключ повтора — у кого его
+    /// нет, комната — под этим ключом, для «На что ушли кредиты». Так подписан каждый платный запрос приложения.
+    func signed(_ body: [String: Any], log: UserDefaults = .standard) -> [String: Any] {
+        var signed = body
+        let own = body["requestKey"] as? String ?? requestKey(body)
+        signed["requestKey"] = own
+        if body["maxCredits"] == nil, let maxCredits { signed["maxCredits"] = maxCredits }
+        AILaunchLog.remember(own, self, defaults: log)
+        return signed
+    }
 
     /// Короткая метка содержания: одинаковая на всех запусках приложения (в отличие от `hashValue`).
     static func mark(_ parts: [String]) -> String {
@@ -74,6 +90,8 @@ enum AILaunchLog {
     static let storageKey = "ai.launches"
     /// Помним столько последних запросов — это месяцы работы и десятки килобайт.
     static let limit = 400
+    /// Картинки одной задачи идут по несколько сразу: без очереди одна запись затёрла бы другую.
+    private static let queue = NSLock()
 
     static func entries(_ defaults: UserDefaults = .standard) -> [Entry] {
         defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
@@ -82,6 +100,8 @@ enum AILaunchLog {
     /// Запомнить запрос; тот же ключ (повтор) — без второй записи.
     static func remember(_ key: String, _ launch: AILaunch, at now: Date = Date(), defaults: UserDefaults = .standard) {
         guard !key.isEmpty else { return }
+        queue.lock()
+        defer { queue.unlock() }
         var all = entries(defaults).filter { $0.key != key }
         all.append(Entry(key: key, work: launch.work.rawValue, place: launch.place, at: now))
         if let data = try? JSONEncoder().encode(Array(all.suffix(limit))) { defaults.set(data, forKey: storageKey) }

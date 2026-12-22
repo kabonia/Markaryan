@@ -317009,7 +317009,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sus paquetes"
+            "value": "Tus paquetes"
           }
         },
         "zh-Hans": {
@@ -319293,6 +319293,466 @@
           "stringUnit": {
             "state": "translated",
             "value": "已删除"
+          }
+        }
+      }
+    },
+    "от %lld кредита": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %lld credit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde %lld crédito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 积分起"
+          }
+        }
+      }
+    },
+    "до %lld кредита": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %lld credit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta %lld crédito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 积分"
+          }
+        }
+      }
+    },
+    "ИИ не смог расставить мебель, кредиты вернулись. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI couldn't place the furniture, so your credits are back. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no pudo colocar los muebles y tus créditos han vuelto. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能摆放家具，积分已退回。请重试。"
+          }
+        }
+      }
+    },
+    "ИИ не смог расставить мебель. Попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI couldn't place the furniture. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no pudo colocar los muebles. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 未能摆放家具。请重试。"
+          }
+        }
+      }
+    },
+    "В копию поместились не все фото и сканы: %1$@. Остальные — в папках «%2$@» и «%3$@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some photos and scans didn't fit in the copy: %1$@. The rest are in the “%2$@” and “%3$@” folders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la copia no cupieron todas las fotos y escaneos: %1$@. El resto está en las carpetas «%2$@» y «%3$@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分照片和扫描未能放入副本：%1$@。其余文件在“%2$@”和“%3$@”文件夹中。"
+          }
+        }
+      }
+    },
+    "Цены работ и материалов — по вашему городу. Смените его — суммы по комнатам пересчитаются сами, а сохранённые сметы останутся прежними.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor and material prices follow your city. Change it and the room totals update on their own; saved estimates stay as they were."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios de mano de obra y materiales son los de tu ciudad. Si la cambias, los totales por habitación se recalculan solos; los presupuestos guardados se quedan como estaban."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工和材料价格按您所在城市计算。更换城市后，各房间的合计会自动更新，已保存的预算保持不变。"
+          }
+        }
+      }
+    },
+    "Снимите комнату камерой или сфотографируйте — получите план, варианты дизайна, рендеры, чертежи и смету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the room with your camera or take a photo — get a floor plan, design options, renders, drawings and an estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea la habitación con la cámara o hazle una foto: obtendrás el plano, variantes de diseño, renders, planos técnicos y el presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机扫描房间或拍张照片，即可获得平面图、设计方案、效果图、图纸和预算。"
+          }
+        }
+      }
+    },
+    "Рендер дома снаружи: фасад, крыша, забор и участок — по фото или по описанию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A render of the house exterior — facade, roof, fence and yard — from a photo or a description."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render de la casa por fuera: fachada, techo, cerca y terreno, a partir de una foto o de una descripción."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋外观效果图：外立面、屋顶、围栏和院子，根据照片或文字描述生成。"
+          }
+        }
+      }
+    },
+    "Длина, площадь и периметр — камерой iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length, area and perimeter — with your iPhone camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitud, superficie y perímetro con la cámara del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iPhone 相机测量长度、面积和周长。"
+          }
+        }
+      }
+    },
+    "Всё о вашем объекте: этапы, сколько потрачено из бюджета, задачи, фото скрытых работ и договорённости.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything about your project: stages, how much of the budget is spent, tasks, photos of hidden work and agreements."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo sobre tu obra: etapas, cuánto se ha gastado del presupuesto, tareas, fotos de trabajos ocultos y acuerdos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目的一切：阶段、预算已花多少、任务、隐蔽工程照片和约定事项。"
+          }
+        }
+      }
+    },
+    "Сколько стоит этот дизайн по ценам магазинов и мастеров вашего города: материалы и работы, от и до.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What this design costs at the stores and tradesmen of your city: materials and labor, from low to high."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuánto cuesta este diseño con los precios de tiendas y profesionales de tu ciudad: materiales y mano de obra, de mínimo a máximo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按您所在城市的商店和师傅价格，这套设计要花多少钱：材料和人工，从低到高。"
+          }
+        }
+      }
+    },
+    "Проверьте ремонт или новостройку сами: iPhone Pro меряет ровность по строительным нормам, ИИ находит замечания на фото, в конце — акт приёмки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect your renovation or new flat yourself: iPhone Pro measures flatness against building codes, the AI finds issues in photos, and you finish with an acceptance report."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa tú mismo la reforma o la vivienda nueva: el iPhone Pro mide la planitud según las normas de construcción, la IA encuentra defectos en las fotos y al final obtienes el acta de recepción."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己验收装修或新房：iPhone Pro 按建筑规范测量平整度，AI 从照片中找出问题，最后生成验收报告。"
+          }
+        }
+      }
+    },
+    "Сфотографируйте смету мастера — сверим каждую строку с ценами города и покажем, где переплата и что забыли.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photograph the tradesman's quote — we'll check every line against city prices and show where you'd overpay and what was left out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografía el presupuesto del profesional: compararemos cada línea con los precios de tu ciudad y mostraremos dónde pagas de más y qué se olvidó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下师傅的报价单，我们会逐项对比城市价格，指出哪里多付、漏了什么。"
+          }
+        }
+      }
+    },
+    "Нет iPhone Pro — размеры комнаты по фото, дальше материалы, цены и рендер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No iPhone Pro? Get the room size from a photo, then materials, prices and a render."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No tienes un iPhone Pro? Medidas de la habitación por foto y, después, materiales, precios y un render."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 iPhone Pro？用照片得出房间尺寸，再看材料、价格和效果图。"
+          }
+        }
+      }
+    },
+    "Готовый макет дома: размеры, крыша, окна, площади — и сразу смета, рендер и отправка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The finished house model: dimensions, roof, windows, areas — plus an estimate, a render and sending."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La maqueta de la casa lista: medidas, techo, ventanas y superficies; y además el presupuesto, el render y el envío."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成的房屋模型：尺寸、屋顶、窗户、面积，还可直接出预算、效果图并发送。"
+          }
+        }
+      }
+    },
+    "Расставьте мебель, поменяйте отделку и получите рендер комнаты — всё на одном экране.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrange furniture, change finishes and get a render of the room — all on one screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coloca los muebles, cambia los acabados y obtén un render de la habitación, todo en una sola pantalla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摆放家具、更换饰面并获得房间效果图，全部在一个屏幕上完成。"
+          }
+        }
+      }
+    },
+    "Макет вашего дома в 3D: список материалов, теплопотери, чертежи и фото 360° — по одному обходу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your house in 3D: a list of materials, heat loss, drawings and 360° photos — from a single walk-around."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu casa en 3D: lista de materiales, pérdidas de calor, planos y fotos 360°, con un solo recorrido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您房屋的 3D 模型：材料清单、热损失、图纸和 360° 照片，只需绕房一圈。"
+          }
+        }
+      }
+    },
+    "3D‑копия предмета, кучи или двора, как на фото. Собирается прямо на iPhone, бесплатно: размеры касанием, объём кучи и машины на вывоз, просмотр в AR, файлы для Unreal Engine и Blender. Комнаты снимайте в «Скане комнаты».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 3D copy of an object, pile or yard that looks like the photo. Built right on your iPhone, free: sizes with a tap, pile volume and haul‑away trucks, AR viewing, files for Unreal Engine and Blender. Capture rooms in Room scan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia 3D de un objeto, un montón o un patio, igual que en la foto. Se genera en el propio iPhone, gratis: medidas con un toque, volumen del montón y camiones de retirada, vista en RA y archivos para Unreal Engine y Blender. Las habitaciones se capturan en «Escaneo de habitación»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与照片一样的物品、料堆或院子 3D 副本。直接在 iPhone 上免费生成：点按测量尺寸、堆体体积与清运车次、AR 查看，以及用于 Unreal Engine 和 Blender 的文件。房间请用“房间扫描”拍摄。"
+          }
+        }
+      }
+    },
+    "Ника подскажет на любом шаге: просто спросите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika can help at any step — just ask."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika te ayuda en cualquier paso: solo pregúntale."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 可在每一步为你提示：直接问就行。"
+          }
+        }
+      }
+    },
+    "Камера меряет приблизительно: для закупки и разметки перепроверьте обычной рулеткой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera measures approximately: double-check with a regular tape measure before buying materials or marking out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara mide de forma aproximada: verifica con una cinta métrica normal antes de comprar materiales o hacer el trazado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机测量为近似值：采购和放线前，请用普通卷尺复核。"
           }
         }
       }

@@ -112,11 +112,12 @@ enum RenderRefund {
         let reason: String?
     }
 
-    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет.
-    static func reject(requestKey: String) async -> Result? {
+    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет. `design` — это ключ не
+    /// кадра, а дизайна, в котором в комнату не встал ни один предмет (прежний сервер за него не возвращает — тоже nil).
+    static func reject(requestKey: String, design: Bool = false) async -> Result? {
         guard let base = AIServerConfig.baseURL else { return nil }
-        var request = AIServerConfig.request(base, "v1/ai/render/reject", method: "POST", timeout: 10)
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": "geometry"])
+        var request = AIServerConfig.request(base, design ? "v1/ai/json/reject" : "v1/ai/render/reject", method: "POST", timeout: 10)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": design ? "empty" : "geometry"])
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
