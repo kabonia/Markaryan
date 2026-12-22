@@ -444,6 +444,8 @@ struct ARMeasureView: View {
                 if store.arStartsWithArea { model.mode = .area; store.arStartsWithArea = false }
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.mode)
+            // Контур пола набран: ссылка и голос его не закроют.
+            .holdsScreen(model.mode == .area && !model.points.isEmpty)
             .helperScreen("AR‑замер").featureIntro(.ar)
             .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }
             .confirmationDialog("Использовать площадь в расчёте", isPresented: $showTransfer, titleVisibility: .visible) {

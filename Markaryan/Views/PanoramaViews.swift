@@ -311,6 +311,7 @@ struct PanoramaCaptureView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .holdsScreen(model.captured > 0)
         .confirmationDialog("Прервать съёмку? Снятые кадры пропадут.", isPresented: $confirmCancel, titleVisibility: .visible) {
             Button("Прервать", role: .destructive) { model.stop(); dismiss() }
             Button("Продолжить съёмку", role: .cancel) {}
