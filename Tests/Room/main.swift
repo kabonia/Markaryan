@@ -231,15 +231,24 @@ f.remarksToCheck = 0; f.tasksStarted = 3; f.tasksDone = 3
 same(RoomStep.next(f), .openRemarks(2), "Работы готовы, замечания у мастера")
 f.remarksOpen = 0
 same(RoomStep.next(f), .accept, "Всё сделано — принимать")
-f.act = .draft
-same(RoomStep.next(f), .signAct, "Акт составлен — подписать")
+f.act = .partly
+same(RoomStep.next(f), .signAct, "Один подписал — нужна вторая подпись")
 f.act = .signed
 same(RoomStep.next(f), .accepted, "Подписан обоими — принята")
 f.tasks = 4
 same(RoomStep.next(f), .photo(before: false), "После приёмки добавили работу — снова идут работы")
+f.act = .partly
+same(RoomStep.next(f), .signAct, "Вторая подпись важнее неотмеченной задачи")
 var masters = RoomFacts()
 masters.tasks = 2; masters.tasksStarted = 1; masters.photos = 1
 same(RoomStep.next(masters), .photo(before: false), "Работы без дизайна: дизайн не навязываем")
+var planned = RoomFacts()
+planned.tasks = 1
+same(RoomStep.next(planned), .design, "«Заказать кухню» записали, но не начали — сначала дизайн")
+planned.variants = 1
+same(RoomStep.next(planned), .estimate, "…потом смета")
+planned.tasksStarted = 1
+same(RoomStep.next(planned), .photo(before: false), "Начали — дальше ведут работы")
 var onlyRemarks = RoomFacts()
 onlyRemarks.remarks = 1
 same(RoomStep.next(onlyRemarks), .accept, "Замечания приняты, задач нет — подписываем приёмку")
@@ -284,10 +293,14 @@ same(RoomButton.on(.estimate, b).action, .materials, "Комната в смет
 b.estimate = .outdated
 same(RoomButton.on(.estimate, b).title, "Пересчитать общую смету", "Смета устарела")
 b.tasks = 1
-same(RoomButton.on(.works, b).action, .startCheck, "Работы есть — проверка")
-b.remarks = 1; b.remarksOpen = 1; b.remarksToCheck = 1
+same(RoomButton.on(.works, b).action, .addWork, "Работы записаны, но не начаты — проверять нечего")
+b.tasksStarted = 1
+same(RoomButton.on(.works, b).action, .startCheck, "Работы идут — проверка")
+b.remarks = 1; b.remarksOpen = 1; b.remarksToSend = 1
+same(RoomButton.on(.works, b), RoomButton(action: .sendRemarks, title: "Отправить замечания мастеру: %lld", count: 1), "Замечание записали — отправить")
+b.remarksToSend = 0; b.remarksToCheck = 1
 same(RoomButton.on(.works, b), RoomButton(action: .checkRemarks, title: "Проверить исправленное: %lld", count: 1), "Сначала то, что исправил мастер")
-b.remarksToCheck = 0; b.remarksOpen = 0; b.act = .draft
+b.remarksToCheck = 0; b.remarksOpen = 0; b.act = .partly
 same(RoomButton.on(.works, b).action, .signAct, "Акт ждёт подписи")
 b.act = .signed; b.tasksDone = 1; b.tasksStarted = 1
 same(RoomButton.on(.works, b).action, .openAct, "Комната принята")
@@ -295,22 +308,44 @@ for step in RoomStep.Tab.allCases { check(!RoomButton.on(step, b).title.isEmpty,
 
 // MARK: Задачи комнаты
 
-let kitchenID = UUID(), bathID = UUID(), bed1 = UUID(), bed2 = UUID(), hallID = UUID()
-let rooms = RoomTasks.Rooms([(kitchenID, "Кухня"), (bathID, "Ванная"), (bed1, "Спальня"), (bed2, "Спальня 2"), (hallID, "Зал")])
-func about(_ text: String, link: UUID? = nil) -> [UUID] { [kitchenID, bathID, bed1, bed2, hallID].filter { RoomTasks.belongs(text: text, link: link, to: $0, in: rooms) } }
+let kitchenID = UUID(), bathID = UUID(), bed1 = UUID(), bed2 = UUID(), hallID = UUID(), toiletID = UUID(), studyID = UUID()
+let rooms = RoomTasks.Rooms([(kitchenID, "Кухня"), (bathID, "Ванная"), (bed1, "Спальня"), (bed2, "Спальня 2"), (hallID, "Зал"), (toiletID, "Санузел"), (studyID, "Кабинет")])
+func about(_ text: String, link: UUID? = nil) -> Set<UUID> { RoomTasks.rooms(text: text, link: link, in: rooms) }
 same(about("Плитка в ванной"), [bathID], "Комната названа словами")
 same(about("Устранить: скол (Кухня)"), [kitchenID], "…и в скобках")
-same(about("Покрасить спальню 2"), [], "Две спальни: «спальню» не называет ни одну")
+same(about("Плитка в кухне и ванной"), [kitchenID, bathID], "Две комнаты — в обеих")
+same(about("Покрасить спальню 2"), [bed2], "Название в другом падеже и с номером")
 same(about("Обои, спальня 2"), [bed2], "Полное название — про вторую спальню, а не про обе")
-same(about("Обои, спальня: углы"), [bed1], "…а просто «спальня» — про первую")
+same(about("Обои в спальне: 2 рулона"), [bed1], "Число после двоеточия — не номер комнаты")
+same(about("Обои в спальне"), [bed1], "Просто «спальня» — та, что так и называется")
+same(about("Обои в спальне и спальне 2"), [bed1, bed2], "Названы обе")
 same(about("Залить пол"), [], "«Залить» — не зал")
 same(about("Люстра в зале"), [hallID], "Короткое название — с одной буквой окончания")
+same(about("Трап в санузле"), [toiletID], "Беглая гласная")
+same(about("Душевая кабина"), [], "«Кабина» — не кабинет")
+same(about("Розетки в кабинете"), [studyID], "…а «кабинете» — он")
 same(about("Плитка в ванной", link: kitchenID), [kitchenID], "Привязана к кухне — слова не важны")
 same(about("Проводка", link: bed2), [bed2], "Привязка работает и без названия")
 same(about("Плитка в ванной", link: UUID()), [bathID], "Комнату удалили — снова по словам")
 same(about("Проводка"), [], "Задача объекта — ни в одной комнате")
-check(!RoomTasks.belongs(text: "Кухня", link: nil, to: UUID(), in: rooms), "Чужая комната — нет")
-same(RoomTasks.firstWord("WC"), "", "Коротких названий по словам не ищем")
+same(about(""), [], "Пустая задача")
+func only(_ names: [String], _ text: String) -> [String] {
+    let list = names.map { (id: UUID(), name: $0) }
+    let found = RoomTasks.rooms(text: text, link: nil, in: RoomTasks.Rooms(list))
+    return list.filter { found.contains($0.id) }.map(\.name)
+}
+same(only(["Кухня‑столовая", "Прихожая"], "Фартук на кухне"), ["Кухня‑столовая"], "Одна кухня — хватает первого слова")
+same(only(["Кухня", "Кухня‑гостиная"], "Свет в кухне-гостиной"), ["Кухня‑гостиная"], "Длинное название — не заодно и короткое")
+same(only(["Гостиная", "Кухня‑гостиная"], "Свет в кухне-гостиной"), ["Кухня‑гостиная"], "…и не то, которым оно кончается")
+same(only(["Мастер‑спальня", "Большой зал"], "Позвонить мастеру, большие окна"), [], "Общие слова комнату не называют")
+same(only(["Мастер‑спальня", "Большой зал"], "Шторы в большом зале"), ["Большой зал"], "…а название целиком — называет")
+same(only(["Комната 1", "Комната 2", "Комната 21"], "Дверь в комнату 2"), ["Комната 2"], "Номер — точно")
+same(only(["2 спальня", "Кухня"], "Купить 2 мешка"), [], "Число само по себе — не комната")
+same(only(["Тёмная", "WC"], "Полка в темной; вентилятор в WC"), ["Тёмная", "WC"], "«Ё» и «е» — одно, короткое название — целым словом")
+same(only(["С/у"], "Плитка с узором у двери"), [], "Предлоги — не санузел")
+same(only(["Bedroom", "Kitchen"], "Paint the kitchen"), ["Kitchen"], "По‑английски")
+same(only(["厨房", "卧室"], "厨房瓷砖"), ["厨房"], "Иероглифы не разделены пробелами")
+same(only([], "Кухня"), [], "Комнат нет")
 
 // MARK: Стены: буквы, длины, окна и двери
 

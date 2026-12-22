@@ -7,7 +7,8 @@ import Foundation
 
 /// Что известно о комнате.
 struct RoomFacts: Equatable {
-    enum Act: Equatable { case missing, draft, signed }
+    /// Акт приёмки. `partly` — подписал один из двоих; пустой черновик, который приложение завело само, — это ещё не акт.
+    enum Act: Equatable { case missing, partly, signed }
 
     // Дизайн
     /// Сколько вариантов.
@@ -26,6 +27,7 @@ struct RoomFacts: Equatable {
     // Смета
     var estimate: FloorPlan.EstimateState = .missing
     // Работы
+    /// Дела комнаты: её задачи и работы графика.
     var tasks = 0
     /// Начатые: в работе и готовые.
     var tasksStarted = 0
@@ -39,8 +41,9 @@ struct RoomFacts: Equatable {
     /// Снимков этой комнаты.
     var photos = 0
 
-    /// Работы в комнате начались: дальше ведут они, а не дизайн со сметой.
-    var worksStarted: Bool { tasks > 0 || remarks > 0 || act != .missing }
+    /// Работы в комнате начались: дальше ведут они, а не дизайн со сметой. Записанные, но не начатые дела («заказать
+    /// кухню») дизайну не мешают.
+    var worksStarted: Bool { tasksStarted > 0 || remarks > 0 || act != .missing }
 }
 
 /// Следующий шаг комнаты.
@@ -74,22 +77,19 @@ enum RoomStep: Equatable {
             switch f.estimate {
             case .missing: return .estimate
             case .outdated: return .recount
-            case .ready: return .addWork
+            case .ready: break
             }
+            if f.tasks == 0 { return .addWork }
+            // Снимок «до ремонта» потом не сделать — он раньше начала работ.
+            return f.photos == 0 ? .photo(before: true) : .startWork
         }
         if f.remarksToCheck > 0 { return .checkRemarks(f.remarksToCheck) }
         if f.remarksToSend > 0 { return .sendRemarks(f.remarksToSend) }
-        if f.tasksDone < f.tasks {
-            // Снимок «до ремонта» потом не сделать — он раньше начала работ.
-            if f.tasksStarted == 0 { return f.photos == 0 ? .photo(before: true) : .startWork }
-            return .photo(before: false)
-        }
+        // Один уже подписал — вторая подпись важнее неотмеченных задач.
+        if f.act == .partly { return .signAct }
+        if f.tasksDone < f.tasks { return f.tasksStarted == 0 ? .startWork : .photo(before: false) }
         if f.remarksOpen > 0 { return .openRemarks(f.remarksOpen) }
-        switch f.act {
-        case .signed: return .accepted
-        case .draft: return .signAct
-        case .missing: return .accept
-        }
+        return f.act == .signed ? .accepted : .accept
     }
 
     /// Вкладки страницы комнаты.
@@ -276,70 +276,118 @@ struct RoomButton: Equatable {
         return another
     }
 
+    /// Работы: сначала то, что ждёт человека (как в следующем шаге), иначе — проверка; проверять ещё нечего — добавить работу.
     private static func works(_ facts: RoomFacts) -> RoomButton {
-        if facts.remarksToCheck > 0 { return RoomButton(action: .checkRemarks, title: "Проверить исправленное: %lld", count: facts.remarksToCheck) }
-        if facts.act == .draft { return RoomButton(action: .signAct, title: "Подписать акт") }
-        if facts.act == .signed && facts.remarksOpen == 0 && facts.tasksDone == facts.tasks { return RoomButton(action: .openAct, title: "Открыть акт приёмки") }
-        if !facts.worksStarted { return RoomButton(action: .addWork, title: "Добавить работу") }
-        return RoomButton(action: .startCheck, title: "Начать проверку")
+        guard facts.worksStarted else { return RoomButton(action: .addWork, title: "Добавить работу") }
+        switch RoomStep.next(facts) {
+        case .checkRemarks(let count): return RoomButton(action: .checkRemarks, title: "Проверить исправленное: %lld", count: count)
+        case .sendRemarks(let count): return RoomButton(action: .sendRemarks, title: "Отправить замечания мастеру: %lld", count: count)
+        case .signAct: return RoomButton(action: .signAct, title: "Подписать акт")
+        case .accepted: return RoomButton(action: .openAct, title: "Открыть акт приёмки")
+        default: return RoomButton(action: .startCheck, title: "Начать проверку")
+        }
     }
 }
 
 // MARK: Задачи комнаты
 
-/// Какие задачи — про эту комнату: привязанные к ней и, у старых задач без привязки, те, где комната названа словами
-/// («Плитка в ванной» → «Ванная»). Две «Спальни» — ищем полное название («спальня 2»).
+/// Какие дела — про эту комнату: привязанные к ней и, если привязки нет (старые задачи, работы графика), те, где комната
+/// названа словами в любом падеже: «Плитка в ванной» → «Ванная», «Обои в спальне 2» → «Спальня 2».
 enum RoomTasks {
-    /// Имена комнат объекта в порядке создания — по ним видно, что «спальня» одна.
+    /// Комнаты объекта: имена — словами, чтобы не разбирать их заново для каждой задачи.
     struct Rooms {
-        let names: [UUID: String]
-        private let counts: [String: Int]
+        private struct Room {
+            let id: UUID
+            let words: [String]
+            /// Комнату узнать по первому слову: у «Кухни‑столовой» это «кухня». Не годится, если так начинается ещё одна
+            /// комната или слово ни о чём не говорит («Большая спальня»), — тогда нужно название целиком.
+            let byFirst: Bool
+            /// Иероглифы между словами не разделяют — ищем название целиком.
+            let whole: String?
+        }
+
+        private let list: [Room]
+        private let ids: Set<UUID>
 
         init(_ rooms: [(id: UUID, name: String)]) {
-            names = Dictionary(rooms.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let named = rooms.map { (id: $0.id, name: $0.name, words: RoomTasks.words($0.name)) }
             var counts: [String: Int] = [:]
-            for room in rooms {
-                let base = RoomTasks.firstWord(room.name)
-                if !base.isEmpty { counts[base, default: 0] += 1 }
+            for room in named { if let first = room.words.first { counts[first, default: 0] += 1 } }
+            list = named.map { room in
+                let name = RoomTasks.fold(room.name).trimmingCharacters(in: .whitespacesAndNewlines)
+                let ideographic = name.unicodeScalars.contains { $0.properties.isIdeographic }
+                let byFirst = room.words.first.map { counts[$0] == 1 && $0.first?.isLetter == true && !RoomTasks.vague.contains(RoomTasks.stem($0)) } ?? false
+                return Room(id: room.id, words: room.words, byFirst: byFirst, whole: ideographic ? name : nil)
             }
-            self.counts = counts
+            ids = Set(rooms.map(\.id))
         }
 
-        fileprivate func isUnique(_ base: String) -> Bool { !base.isEmpty && counts[base] == 1 }
-    }
+        func contains(_ id: UUID) -> Bool { ids.contains(id) }
 
-    /// `text` — название и заметки задачи, `link` — комната, к которой её привязали.
-    static func belongs(text: String, link: UUID?, to room: UUID, in rooms: Rooms) -> Bool {
-        guard let name = rooms.names[room] else { return false }
-        // Привязана к другой комнате этого объекта — слова не важны; комнату удалили — снова ищем по словам.
-        if let link, rooms.names[link] != nil { return link == room }
-        let lower = text.lowercased()
-        let base = firstWord(name)
-        if rooms.isUnique(base) { return mentions(lower, base) }
-        let full = clean(name)
-        guard full.count >= 3, lower.contains(full) else { return false }
-        // «Обои, спальня 2» — про «Спальню 2», а не заодно и про «Спальню».
-        return !rooms.names.values.contains { other in
-            let longer = clean(other)
-            return longer.count > full.count && longer.contains(full) && lower.contains(longer)
+        /// Комнаты, названные в тексте. «Спальня 2» — это не заодно и «Спальня»: слова, занятые более длинным названием
+        /// другой комнаты, второй раз не считаются.
+        func named(in text: String) -> Set<UUID> {
+            let words = RoomTasks.words(text, stops: true), folded = RoomTasks.fold(text)
+            var full: [(id: UUID, range: Range<Int>)] = []
+            for room in list where !room.words.isEmpty && room.words.count <= words.count {
+                for start in 0...(words.count - room.words.count)
+                where room.words.indices.allSatisfy({ RoomTasks.isForm(words[start + $0], of: room.words[$0]) }) {
+                    full.append((room.id, start..<(start + room.words.count)))
+                }
+            }
+            var found = Set<UUID>()
+            for room in list {
+                if let whole = room.whole, folded.contains(whole) { found.insert(room.id); continue }
+                var places = full.filter { $0.id == room.id }.map(\.range)
+                if room.byFirst, let first = room.words.first {
+                    places += words.indices.filter { RoomTasks.isForm(words[$0], of: first) }.map { $0..<($0 + 1) }
+                }
+                let own = places.contains { place in
+                    !full.contains { $0.id != room.id && $0.range.count > place.count && $0.range.lowerBound <= place.lowerBound && $0.range.upperBound >= place.upperBound }
+                }
+                if own { found.insert(room.id) }
+            }
+            return found
         }
     }
 
-    private static func clean(_ name: String) -> String { name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    /// Первое слово названия строчными: «Кухня‑столовая» → «кухня»; короче трёх букв («WC») — пусто.
-    static func firstWord(_ name: String) -> String {
-        let word = name.lowercased().split(whereSeparator: { !$0.isLetter }).first.map { String($0) } ?? ""
-        return word.count >= 3 ? word : ""
+    /// Комнаты, про которые дело: `text` — название и заметки, `link` — комната, к которой его привязали. Привязано к
+    /// комнате этого объекта — слова не важны; комнату удалили — снова ищем по словам.
+    static func rooms(text: String, link: UUID?, in rooms: Rooms) -> Set<UUID> {
+        if let link, rooms.contains(link) { return [link] }
+        return rooms.named(in: text)
     }
 
-    /// Упомянута ли комната: слово начинается с основы («кухня» → «кухн…»). Короткое название («зал», «холл») — само
-    /// слово или с одной буквой окончания: «залить» — не зал.
-    static func mentions(_ text: String, _ base: String) -> Bool {
-        let words = text.split(whereSeparator: { !$0.isLetter })
-        let count = base.count
-        guard count > 4 else { return words.contains { $0 == base || ($0.count == count + 1 && $0.hasPrefix(base)) } }
-        let stem = String(base.prefix(max(4, count - 2)))
-        return words.contains { $0.hasPrefix(stem) }
+    static func fold(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "ё", with: "е") }
+
+    /// Слова и числа строчными. Одиночные буквы («с/у») словами не считаем: предлогов вокруг слишком много. `stops` — на
+    /// месте знаков препинания пустое слово: «Обои в спальне: 2 рулона» — не про «Спальню 2».
+    static func words(_ text: String, stops: Bool = false) -> [String] {
+        let parts = stops ? fold(text).split { ":;.,()—\n".contains($0) }.map { String($0) } : [fold(text)]
+        return Array(parts.map { part in
+            part.split { !$0.isLetter && !$0.isNumber }.map { String($0) }.filter { $0.count > 1 || $0.first?.isNumber == true }
+        }.joined(separator: [""]))
     }
+
+    /// Тот же ли это слово в другом падеже: «кухне» — «кухня», «санузле» — «санузел». «Залить» — не «зал», «кабина» — не
+    /// «кабинет»; номера — только точно.
+    static func isForm(_ word: String, of base: String) -> Bool {
+        if word == base { return true }
+        guard base.count > 2, base.first?.isLetter == true else { return false }
+        guard base.count > 4 else { return word.count == base.count + 1 && word.hasPrefix(base) }
+        return word.hasPrefix(stem(base))
+    }
+
+    /// Основа: без окончания «‑ая», «‑ое», «‑ий», без последней гласной, у «санузел» — без беглой «е».
+    fileprivate static func stem(_ word: String) -> String {
+        for ending in ["ая", "яя", "ое", "ее", "ый", "ий", "ой", "ел"] where word.hasSuffix(ending) { return String(word.dropLast(2)) }
+        guard let last = word.last, "аеиоуыьэюяй".contains(last) || "aeiou".contains(last) else { return word }
+        return String(word.dropLast())
+    }
+
+    /// По этим словам комнату не узнать: «большие окна», «позвонить мастеру» — не про «Большую спальню» и «Мастер‑спальню».
+    fileprivate static let vague: Set<String> = [
+        "больш", "мал", "маленьк", "главн", "верхн", "нижн", "перв", "втор", "треть", "нов", "стар", "общ", "дальн", "ближн", "лев", "прав",
+        "мастер", "комнат", "помещени", "этаж", "big", "small", "main", "master", "first", "second", "new", "old", "room",
+    ]
 }

@@ -275,6 +275,17 @@ enum MaketMeasureMethod: String {
         }
     }
 
+    /// Метка на плане комнаты: как он получен. Русский ключ.
+    var badge: String {
+        switch self {
+        case .scan: "Скан камерой"
+        case .manual: "План по размерам"
+        case .photo: "План по фото"
+        case .sketch: "План по рисунку"
+        case .camera: "Пол обведён камерой"
+        }
+    }
+
     /// Точность словами: «точно» или «проверить рулеткой».
     var accuracy: String { precise ? "точно" : "проверить рулеткой" }
     var precise: Bool { self == .scan || self == .manual }

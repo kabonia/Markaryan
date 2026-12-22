@@ -7,20 +7,34 @@ import UIKit
 extension AppStore {
     // MARK: Что известно о комнате
 
-    /// Задачи комнаты открытого объекта: привязанные к ней и старые, где она названа словами.
-    func roomTasks(_ planID: UUID) -> [ProjectTask] { roomTasks(planID, in: taskRooms) }
-
-    private var taskRooms: RoomTasks.Rooms { RoomTasks.Rooms(floorPlans.map { (id: $0.id, name: $0.name) }) }
-
-    private func roomTasks(_ planID: UUID, in rooms: RoomTasks.Rooms) -> [ProjectTask] {
-        projectTasks.filter { RoomTasks.belongs(text: $0.title + " " + $0.notes, link: $0.roomID, to: planID, in: rooms) }
+    /// Дела комнаты: задачи — привязанные к ней и старые, где она названа словами; работы графика — по месту.
+    struct RoomDeals {
+        var tasks: [ProjectTask] = []
+        var jobs: [WorkItem] = []
     }
+
+    /// Дела всех комнат открытого объекта — за один проход по задачам и графику.
+    private func dealsByRoom() -> [UUID: RoomDeals] {
+        let rooms = RoomTasks.Rooms(floorPlans.map { (id: $0.id, name: $0.name) })
+        var deals: [UUID: RoomDeals] = [:]
+        for task in projectTasks {
+            for id in RoomTasks.rooms(text: task.title + " " + task.notes, link: task.roomID, in: rooms) { deals[id, default: RoomDeals()].tasks.append(task) }
+        }
+        for job in objectWorks.schedule where job.kind == .work {
+            for id in RoomTasks.rooms(text: job.place + " " + job.title, link: nil, in: rooms) { deals[id, default: RoomDeals()].jobs.append(job) }
+        }
+        return deals
+    }
+
+    func roomDeals(_ planID: UUID) -> RoomDeals { dealsByRoom()[planID] ?? RoomDeals() }
 
     /// Замечания, которые человек сам отметил на приёмке этой комнаты.
     func roomRemarks(_ planID: UUID) -> [Remark] { objectWorks.remarks.filter { $0.roomID == planID } }
 
-    /// Последний акт приёмки комнаты.
-    func roomAct(_ planID: UUID) -> RoomAcceptanceAct? { objectWorks.acts.last { $0.roomID == planID } }
+    /// Последний акт приёмки комнаты, под которым есть хоть одна подпись: пустой черновик приложение заводило само.
+    func roomAct(_ planID: UUID) -> RoomAcceptanceAct? {
+        objectWorks.acts.filter { $0.roomID == planID && ($0.ownerSignature != nil || $0.executorSignature != nil) }.max { $0.date < $1.date }
+    }
 
     /// Снимки этой комнаты, новые первыми.
     func roomPhotos(_ planID: UUID) -> [ProjectPhoto] {
@@ -29,9 +43,9 @@ extension AppStore {
 
     /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
     /// `shots` — сколько ракурсов у комнаты (`Room3DBuilder.interiorShots`, не больше четырёх): от них цена рендеров.
-    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, rooms: taskRooms) }
+    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, deals: roomDeals(plan.id)) }
 
-    private func roomFacts(_ plan: FloorPlan, shots: Int, rooms: RoomTasks.Rooms) -> RoomFacts {
+    private func roomFacts(_ plan: FloorPlan, shots: Int, deals: RoomDeals) -> RoomFacts {
         var facts = RoomFacts()
         let design = plan.chosenProposal
         facts.variants = plan.proposals.count
@@ -42,17 +56,16 @@ extension AppStore {
         facts.shots = shots
         facts.canRender = photorealAvailable || usesAIServer
         facts.estimate = estimateState(plan)
-        let tasks = roomTasks(plan.id, in: rooms)
-        facts.tasks = tasks.count
-        facts.tasksStarted = tasks.filter { $0.status != .planned }.count
-        facts.tasksDone = tasks.filter { $0.status == .done }.count
+        facts.tasks = deals.tasks.count + deals.jobs.count
+        facts.tasksStarted = deals.tasks.filter { $0.status != .planned }.count + deals.jobs.filter { $0.status != .waiting }.count
+        facts.tasksDone = deals.tasks.filter { $0.status == .done }.count + deals.jobs.filter { $0.status == .done }.count
         let remarks = roomRemarks(plan.id)
         facts.remarks = remarks.count
         facts.remarksOpen = remarks.filter { !$0.isClosed }.count
         facts.remarksToSend = remarks.filter { $0.status == .open }.count
         facts.remarksToCheck = remarks.filter(\.awaitsCheck).count
-        facts.act = roomAct(plan.id).map { $0.signedByBoth ? .signed : .draft } ?? .missing
-        facts.photos = roomPhotos(plan.id).count
+        facts.act = roomAct(plan.id).map { $0.signedByBoth ? .signed : .partly } ?? .missing
+        facts.photos = projectPhotos.filter { $0.roomID == plan.id }.count
         return facts
     }
 
@@ -69,14 +82,14 @@ extension AppStore {
 
     /// Шаги всех комнат открытого объекта разом (плитки «Комнаты»).
     func roomSteps() -> [UUID: RoomStep] {
-        let rooms = taskRooms
-        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, rooms: rooms))) }, uniquingKeysWith: { first, _ in first })
+        let deals = dealsByRoom()
+        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals()))) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Сводка квартиры или дома: этажи, комнаты, что дальше.
     func apartmentSummary(_ apartment: Apartment) -> ApartmentSummary {
-        let rooms = taskRooms
-        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, rooms: rooms) }
+        let deals = dealsByRoom()
+        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, deals: deals[$0.id] ?? RoomDeals()) }
     }
 
     // MARK: Варианты дизайна
