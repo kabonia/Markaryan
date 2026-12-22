@@ -199,7 +199,7 @@ struct RegionChip: View {
         Button { store.showRegionPicker = true } label: {
             HStack(spacing: 10) {
                 GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 30)
-                Text(store.userRegion.map { String(format: "Цены для: %@".tr, $0.city) } ?? "Выберите город для цен")
+                Text(store.userRegion.map { String(format: "Цены для: %@".tr, $0.city) } ?? "Выберите город для цен".tr)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 if store.regionDetecting { ProgressView().controlSize(.small).tint(Theme.accent) }
