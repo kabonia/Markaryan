@@ -49,6 +49,18 @@ enum SendRunner {
         return result
     }
 
+    /// Чертежи квартиры и отдельных комнат — каждые своим файлом. Где листов для этого мастера нет, нет и файла; нет
+    /// нигде — ошибка со словами, что сделать.
+    static func parts<File>(_ makes: [() async throws -> File]) async throws -> [File] {
+        var files: [File] = []
+        var empty: DrawingEmptySet?
+        for make in makes {
+            do { files.append(try await make()) } catch let error as DrawingEmptySet { empty = error }
+        }
+        if files.isEmpty, let empty { throw empty }
+        return files
+    }
+
     /// Тяжёлая работа вне главного потока, которая останавливается вместе с листом: отменили задачу экрана — отменилась
     /// и она (обычный `Task.detached` про отмену не узнаёт и досчитывает до конца).
     static func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {

@@ -13,21 +13,22 @@ enum SendMoney: String {
     case prices
     /// Только платежи по договору — подрядчику, который его подписал.
     case payments
-    /// Ни цен, ни бюджета, ни платежей — мастерам, дизайнеру, проектировщику.
+    /// Ни цен, ни бюджета, ни платежей — мастерам, дизайнеру, проектировщику, близким.
     case none
 }
 
 /// Кому отправляем.
 enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
-    case master, electrician, plumber, designer, client, me
-    case contractor, tiler, heating, furniture, architect, approval
+    case family, master, electrician, plumber, client, me
+    case designer, tiler, heating, furniture, contractor, architect, approval
 
     var id: String { rawValue }
 
     /// Видны сразу; остальные — под «Ещё».
-    static let main: [SendRecipient] = [.master, .electrician, .plumber, .designer, .client, .me]
-    static let more: [SendRecipient] = [.tiler, .heating, .furniture, .contractor, .architect, .approval]
-    /// Тот же вопрос в «Чертежах»: сначала — себе, полный комплект. Подрядчику — те же листы, что мастеру.
+    static let main: [SendRecipient] = [.family, .master, .electrician, .plumber, .client, .me]
+    static let more: [SendRecipient] = [.designer, .tiler, .heating, .furniture, .contractor, .architect, .approval]
+    /// Тот же вопрос в «Чертежах»: сначала — себе, полный комплект. Подрядчику — те же листы, что мастеру, близкому —
+    /// те же, что заказчику.
     static let sheets: [SendRecipient] = [.me, .master, .electrician, .plumber, .tiler]
     static let sheetsMore: [SendRecipient] = [.heating, .furniture, .designer, .client, .architect, .approval]
 
@@ -35,6 +36,7 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
     var name: String {
         switch self {
         case .me: return "Себе"
+        case .family: return "Близкому"
         case .master: return "Мастеру"
         case .electrician: return "Электрику"
         case .plumber: return "Сантехнику"
@@ -53,6 +55,7 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
     var button: String {
         switch self {
         case .me: return "Сохранить себе"
+        case .family: return "Отправить близкому"
         case .master: return "Отправить мастеру"
         case .electrician: return "Отправить электрику"
         case .plumber: return "Отправить сантехнику"
@@ -70,6 +73,7 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
     var symbol: String {
         switch self {
         case .me: return "arrow.down.doc"
+        case .family: return "heart.fill"
         case .master: return "wrench.and.screwdriver.fill"
         case .electrician: return "bolt.fill"
         case .plumber: return "drop.fill"
@@ -89,18 +93,21 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         case .me: return .all
         case .client: return .prices
         case .contractor: return .payments
-        case .master, .electrician, .plumber, .designer, .tiler, .heating, .furniture, .architect, .approval: return .none
+        case .family, .master, .electrician, .plumber, .designer, .tiler, .heating, .furniture, .architect, .approval: return .none
         }
     }
 
-    /// Какие листы чертежей уйдут: каждому мастеру — только его.
+    /// Близкому можно показать всё сразу и надолго: рядом — «Пригласить в объект».
+    var invites: Bool { self == .family }
+
+    /// Какие листы чертежей уйдут: каждому мастеру — только его (из «Электрики и труб» — см. `SendKit.sheets`).
     var drawings: DrawingAudience {
         switch self {
         case .me, .designer: return .full
         case .master, .contractor: return .foreman
         case .electrician: return .electrician
         case .plumber: return .plumber
-        case .client: return .client
+        case .client, .family: return .client
         case .tiler: return .tiler
         case .heating: return .hvac
         case .furniture: return .furniture
@@ -115,12 +122,12 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         case .all: return context.docEstimate ? "С ценами — только для вас" : "С бюджетом и тратами — только для вас"
         case .prices: return context.docEstimate ? "С ценами сметы, без вашего бюджета и трат" : "Без вашего бюджета и трат"
         case .payments: return "Без бюджета и цен — только платежи по договору"
-        case .none: return "Без цен и бюджета. Нужно с ценами — выберите «Себе»"
+        case .none: return invites ? "Без цен и бюджета. Чтобы видел всё — пригласите в объект" : "Без цен и бюджета. Нужно с ценами — выберите «Себе»"
         }
     }
 
     /// Чей это комплект объекта: заказчику — без бюджета, с его платежами; подрядчику — платежи по договору; мастерам,
-    /// дизайнеру и архитектору — ни одной суммы.
+    /// дизайнеру, архитектору и близким — ни одной суммы.
     var kit: KitAudience {
         switch money {
         case .all: return .owner
@@ -129,9 +136,6 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         case .none: return .master
         }
     }
-
-    /// Кому идут листы с проводкой и трубами: они расчётные, об этом — строка в сообщении.
-    var getsNetworks: Bool { !drawings.sections.isDisjoint(with: [.electric, .water, .heating]) }
 
     init(_ who: EngAdvice.Who) {
         switch who {
@@ -142,9 +146,10 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         }
     }
 
-    /// Человек из «Команды» → кто он для отправки. `trades` — специальности из книги контактов; нет их — смотрим, как
-    /// человека записали («Сергей сантехник», роль «Электрик»), потом заметку. Прорабу нужны все листы, что бы ни было в
-    /// заметке. Не поняли — «Мастеру»: без цен и бюджета.
+    /// Человек из «Команды» → кто он для отправки. `trades` — специальности из книги контактов. Нет их — смотрим, как
+    /// его подписали: сначала роль («Электрик»), потом имя («Сергей сантехник»), потом заметку: фамилия вроде «Печкин» —
+    /// не специальность, если роль названа. Прорабу нужны все листы, что бы ни было в заметке. Не поняли — «Мастеру»:
+    /// без цен и бюджета.
     static func of(name: String = "", role: String, trades: [Trade] = [], note: String? = nil) -> SendRecipient {
         let words = CraftText.normalized(role)
         let known = ContactRole(rawValue: role)
@@ -152,10 +157,19 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         if words.contains("архитект") || words.contains("проектировщик") { return .architect }
         if known == .designer || words.contains("дизайн") { return .designer }
         if known == .management || words.contains("тсж") || words.contains("управля") { return .approval }
-        if words.contains("подрядчик") { return .contractor }
         if known == .foreman || words.contains("прораб") || words.contains("бригадир") { return .master }
         let label = known == nil ? Trade.match(role) : nil
-        switch trades.first ?? Trade.match(name) ?? label ?? note.flatMap(Trade.match) {
+        // Договор — с подрядчиком. «Субподрядчик» и «подрядчик по электрике» делают свою часть: чужих платежей им не видно.
+        if label == nil, words.contains("подрядчик"), !words.contains("субподрядчик") { return .contractor }
+        let crafts = Set((trades.isEmpty ? [label ?? Trade.match(name)].compactMap { $0 } : trades).map(of))
+        // И электрик, и сантехник сразу — листы прораба: в них есть и то и другое.
+        if let craft = crafts.first { return crafts.count == 1 ? craft : .master }
+        if isFamily(role) || isFamily(name) { return .family }
+        return note.flatMap(Trade.match).map(of) ?? .master
+    }
+
+    private static func of(_ trade: Trade) -> SendRecipient {
+        switch trade {
         case .electrician: return .electrician
         case .plumber: return .plumber
         case .heating: return .heating
@@ -164,6 +178,11 @@ enum SendRecipient: String, CaseIterable, Identifiable, Codable, Hashable {
         default: return .master
         }
     }
+
+    /// «Жена», «Мама», «Муж Сергей» — слово целиком: Женя и Мамонов — мастера.
+    private static func isFamily(_ text: String) -> Bool { !relatives.isDisjoint(with: CraftText.tokens(text)) }
+    private static let relatives: Set<String> = ["муж", "жена", "супруг", "супруга", "мама", "папа", "мать", "отец", "родители", "сын", "дочь", "дочка", "брат", "сестра",
+                                                 "бабушка", "дедушка", "теща", "тесть", "свекровь", "свекор", "зять", "невестка", "семья", "близкий", "родственник"]
 }
 
 /// Человек, которому отправляем: из «Команды» или из задач объекта.

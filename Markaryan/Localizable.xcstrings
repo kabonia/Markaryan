@@ -19270,13 +19270,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For architects"
+            "value": "For the architect"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para arquitectos"
+            "value": "Para el arquitecto"
           }
         },
         "zh-Hans": {
@@ -162413,7 +162413,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para el azulejero"
+            "value": "Para el alicatador"
           }
         },
         "zh-Hans": {
@@ -168862,13 +168862,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contractor under the contract"
+            "value": "For the contractor under the contract"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al contratista del contrato"
+            "value": "Para el contratista del contrato"
           }
         },
         "zh-Hans": {
@@ -201874,7 +201874,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para el plomero"
+            "value": "Para el fontanero"
           }
         },
         "zh-Hans": {
@@ -258360,7 +258360,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drawing for the designer (DXF)"
+            "value": "Drawing for the design engineer (DXF)"
           }
         },
         "es": {
@@ -258372,7 +258372,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设计人员用图纸（DXF）"
+            "value": "给设计工程师的图纸（DXF）"
           }
         }
       }
@@ -313645,7 +313645,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A draft for a design firm, not an official project"
+            "value": "A draft for a design firm, not an official design document"
           }
         },
         "es": {
@@ -314893,7 +314893,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo pusimos en la esquina más cercana. ¿Dónde está en realidad?"
+            "value": "La pusimos en la esquina más cercana. ¿Dónde está en realidad?"
           }
         },
         "zh-Hans": {
@@ -316348,7 +316348,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电线靠近水管"
+            "value": "电线靠近管道"
           }
         }
       }
@@ -317233,7 +317233,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calculating the layout…"
+            "value": "Working out the layout…"
           }
         },
         "es": {
@@ -317245,7 +317245,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在计算线路图…"
+            "value": "正在计算管线图…"
           }
         }
       }
@@ -317584,7 +317584,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: no incluido"
+            "value": "%@: no incluida"
           }
         },
         "zh-Hans": {
@@ -317607,7 +317607,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: no incluidos"
+            "value": "%@: no incluidas"
           }
         },
         "zh-Hans": {
@@ -317647,7 +317647,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing here according to the layout"
+            "value": "Nothing here on the layout"
           }
         },
         "es": {
@@ -317659,7 +317659,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按图示，此处没有管线"
+            "value": "管线图上此处没有管线"
           }
         }
       }
@@ -317866,7 +317866,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电线和水管"
+            "value": "电线和管道"
           }
         }
       }
@@ -319832,7 +319832,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the full IFC model for the designer"
+            "value": "the full IFC model for the design engineer"
           }
         },
         "es": {
@@ -319844,7 +319844,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "给设计人员的完整 IFC 模型"
+            "value": "给设计工程师的完整 IFC 模型"
           }
         }
       }
@@ -319947,7 +319947,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ %% done"
+            "value": "%@%% done"
           }
         },
         "es": {
@@ -319959,7 +319959,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已完成 %@ %%"
+            "value": "已完成 %@%%"
           }
         }
       }
@@ -320016,7 +320016,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reports"
+            "value": "Acceptance reports"
           }
         },
         "es": {
@@ -320200,7 +320200,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check a tradesman's estimate"
+            "value": "Check a tradesman's quote"
           }
         },
         "es": {
@@ -320212,7 +320212,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查师傅的报价"
+            "value": "核查师傅的报价"
           }
         }
       }
@@ -320246,7 +320246,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proposal for the client"
+            "value": "Client proposal"
           }
         },
         "es": {
@@ -320258,7 +320258,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "给客户的报价方案"
+            "value": "给客户的报价书"
           }
         }
       }
@@ -320292,7 +320292,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drawing for the designer"
+            "value": "Drawing for the design engineer"
           }
         },
         "es": {
@@ -320304,7 +320304,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设计人员用图纸"
+            "value": "给设计工程师的图纸"
           }
         }
       }
@@ -320397,6 +320397,558 @@
           "stringUnit": {
             "state": "translated",
             "value": "尺寸、材料、阶段和合同付款，浏览器打开，30 天有效"
+          }
+        }
+      }
+    },
+    "по всему объекту, а не только по выбранному": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for the whole project, not only what you selected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de todo el proyecto, no solo de lo elegido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涵盖整个项目，不只是所选部分"
+          }
+        }
+      }
+    },
+    "последние десять картинок, похожих на фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the last ten pictures that look like photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "las diez últimas imágenes que parecen fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近十张看起来像照片的图片"
+          }
+        }
+      }
+    },
+    "картинки, похожие на фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pictures that look like photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "imágenes que parecen fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看起来像照片的图片"
+          }
+        }
+      }
+    },
+    "Готовим рендеры…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing renders…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando los renders…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备渲染图…"
+          }
+        }
+      }
+    },
+    "появится, когда на плане будет сантехника: сделайте дизайн санузла": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "available once the plan has plumbing fixtures: design the bathroom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "disponible cuando haya sanitarios en el plano: diseña el baño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面图上有卫浴洁具后可用：请先设计卫生间"
+          }
+        }
+      }
+    },
+    "появится, когда сделаете первый рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "available once you make your first render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "disponible cuando hagas tu primer render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做好第一张渲染图后可用"
+          }
+        }
+      }
+    },
+    "%@ (по всему объекту)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (for the whole project)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (de todo el proyecto)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（整个项目）"
+          }
+        }
+      }
+    },
+    "рендеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图"
+          }
+        }
+      }
+    },
+    "ссылка на прогулку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link to the walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un enlace al recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫游链接"
+          }
+        }
+      }
+    },
+    "ссылка на 3D‑модель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link to the 3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un enlace al modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 模型链接"
+          }
+        }
+      }
+    },
+    "ссылка на страницу объекта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link to the project page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un enlace a la página del proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目页面链接"
+          }
+        }
+      }
+    },
+    "пройти по комнатам в браузере, 60 дней": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walk through the rooms in a browser, 60 days"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "recorrer las habitaciones en el navegador, 60 días"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器中漫游各个房间，60 天有效"
+          }
+        }
+      }
+    },
+    "появится, когда сделаете прогулку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "available once you make a walkthrough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "disponible cuando hagas un recorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做好漫游后可用"
+          }
+        }
+      }
+    },
+    "Близкому": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For family"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para la familia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给家人"
+          }
+        }
+      }
+    },
+    "Отправить близкому": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to family"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar a la familia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发给家人"
+          }
+        }
+      }
+    },
+    "Без цен и бюджета. Чтобы видел всё — пригласите в объект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No prices or budget. To show everything, invite them to the project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin precios ni límite de gasto. Para que lo vea todo, invítale al proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不含价格和预算。想让对方看到全部，请邀请对方加入项目"
+          }
+        }
+      }
+    },
+    "«%@»: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：%@。"
+          }
+        }
+      }
+    },
+    "Листы %1$@ — печатайте на %1$@: на %2$@ размеры не совпадут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sheets: print them on %1$@ — on %2$@ the scale will be wrong"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Láminas %1$@: imprímelas en %1$@; en %2$@ la escala no coincidirá"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸为 %1$@：请用 %1$@ 打印，%2$@ 上比例不准"
+          }
+        }
+      }
+    },
+    "В наборе нет ни одного листа. Включите разделы или выберите другую комнату.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no sheets in this set. Turn on more sections or choose another room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ninguna lámina en este juego. Activa más secciones o elige otra habitación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这套图纸是空的。请打开更多部分，或选择其他房间。"
+          }
+        }
+      }
+    },
+    "Здесь нет листов для этого мастера. Выберите все комнаты или другого получателя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no sheets for this tradesman here. Choose all rooms or another recipient."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí no hay láminas para este profesional. Elige todas las habitaciones u otro destinatario."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里没有给这位师傅的图纸。请选择全部房间或其他接收人。"
+          }
+        }
+      }
+    },
+    "Для программ (CAD)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For CAD software"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para programas CAD"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于 CAD 软件"
+          }
+        }
+      }
+    },
+    "Договор с мастером": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contract with your contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrato con el profesional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与师傅的合同"
+          }
+        }
+      }
+    },
+    "работы, цена, сроки и платежи — на бумаге": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "work, price, dates and payments on paper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trabajos, precio, plazos y pagos por escrito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作内容、价格、工期和付款都写在纸上"
+          }
+        }
+      }
+    },
+    "IFC, STEP и 3D‑модель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IFC, STEP and 3D model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IFC, STEP y modelo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IFC、STEP 和 3D 模型"
           }
         }
       }
